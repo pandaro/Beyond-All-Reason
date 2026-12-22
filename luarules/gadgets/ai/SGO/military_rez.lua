@@ -2,7 +2,7 @@
 --purpose rez; a squad of vehicles takes the layers, one of bots the rez) are counted with the army (RezWant). By areas
 --(order 32, the user: from the line behind toward the front): a rez goes to the cell of wrecks closest to the base
 --(RezCell: metal in the wrecks of EcoAM, no threat for it, reached, no other rez of ours there) with one FIGHT to its
---middle (SquadsTM:rezArea); the cell where it went idle it leaves for another. Without such a cell it goes behind the
+--middle (MilitaryTM:rezArea); the cell where it went idle it leaves for another. Without such a cell it goes behind the
 --army (rezBehind), or to the rally point. The engine repairs, then resurrects (only with ALT), then reclaims (with ALT
 --only what cannot be resurrected). It is not in the force of the squad. The layers lay no mine for now: they repair and
 --reclaim the same way.
@@ -99,7 +99,7 @@ function MilitaryTM:RezText()
 		WHY[why] = 0
 	end
 	local alive = 0
-	for _, support in ipairs(self.squadstm.SUPPORTS) do
+	for _, support in ipairs(self.SUPPORTS) do
 		if support.rez then
 			alive = alive + 1
 			local why = support.rezWhy or "none"
@@ -117,7 +117,7 @@ function MilitaryTM:RezText()
 		end
 	end
 	local rez, reclaim = self.ai.ecoam:WreckMetal()
-	local counts = self.squadstm.counts
+	local counts = self.counts
 	local fights, reclaims = counts.rezFights - self.rezFightsLine, counts.reclaims - self.reclaimsLine
 	self.rezFightsLine, self.reclaimsLine = counts.rezFights, counts.reclaims
 	return string.format(
@@ -134,7 +134,7 @@ function MilitaryTM:RezText()
 		reclaim,
 		fights,
 		self.rezMetal,
-		self.squadstm:Reclaimer() and 1 or 0,
+		self:Reclaimer() and 1 or 0,
 		reclaims
 	)
 end
@@ -195,7 +195,7 @@ function MilitaryTM:rezCellGood(support, i, x, z)
 end
 
 function MilitaryTM:rezCellTaken(support, i) --another rez of ours has the cell, or an engineer (order 60)
-	for _, OTHER in ipairs(self.squadstm.SUPPORTS) do
+	for _, OTHER in ipairs(self.SUPPORTS) do
 		if OTHER ~= support and OTHER.rezCell == i then
 			return true
 		end

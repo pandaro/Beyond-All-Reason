@@ -297,7 +297,7 @@ local function newLine(anchor)
 		anchor = anchor,
 		MEMBERS = {}, --the MilitaryB in it, this turn
 		count = 0,
-		turn = -1, --the turn of SquadsTM it was looked at last
+		turn = -1, --the turn (MilitaryTM.turns) it was looked at last
 		x = 0, --the middle of its units
 		z = 0,
 		reach = 0, --the reach of a contact of its units (MilitaryTM:contactReach)
@@ -351,7 +351,7 @@ end
 --the lines of the units of the squads that form: their units, their places, their fights; a line with
 --no unit left, or whose post is no longer one, ends its fight, lets its spot go and goes
 function MilitaryTM:turnLines(frame)
-	local LINES, turn = self.LINES, self.squadstm.turn
+	local LINES, turn = self.LINES, self.turns
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if SQUAD.escorting then
 			for _, behaviour in ipairs(SQUAD.MEMBERS) do
@@ -649,7 +649,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 				behaviour.called, behaviour.fightX = nil, nil
 			elseif unitX and not stepping and moved then
 				local command = hunt and CMD.MOVE or CMD.FIGHT
-				local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
+				local timeout = behaviour:TimeoutTo(unitX, unitZ, x, z)
 				behaviour:Order(command, x, z, timeout, hunt and "hunt" or "fight")
 				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
 				behaviour.lineX = nil --back to its place after the fight
@@ -1041,7 +1041,7 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	behaviour.inLine = behaviour.inLine or distance <= far
 	local out = unitX and post and post < JOIN_KEY and buildingstm:Passed(unitX, unitZ) == false
 	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
-		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, goX, goZ)
+		local timeout = behaviour:TimeoutTo(unitX, unitZ, goX, goZ)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout
 		local why = post == FRONT_KEY and self:armyWhy() or (post and post < JOIN_KEY) and "hunt" or "place"
 		behaviour:Order(pushing and CMD.FIGHT or CMD.MOVE, goX, goZ, timeout, why)
@@ -2093,7 +2093,7 @@ function MilitaryTM:pushRepairers()
 	for _, builder in ipairs(builderstm and builderstm.LIST or NO_BUILDERS) do
 		count = count + ((builder.pushX or builder.armyX) and 1 or 0) --order 59: the commander behind the army
 	end
-	for _, support in ipairs(self.ai.squadstm.SUPPORTS) do
+	for _, support in ipairs(self.SUPPORTS) do
 		count = count + (support.pushX and 1 or 0)
 	end
 	return count

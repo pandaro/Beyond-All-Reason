@@ -19,7 +19,7 @@ describe("SGO OrderQueue", function()
 		for k = 1, count do
 			CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, { 100 + 10 * k, 0, 300 }, k > 1 and CMD.OPT_SHIFT or 0
 		end
-		return militarytm.squadstm:UnitQueue(unit, CMDS, PARAMS, OPTS, TIMEOUT)
+		return unit:GiveQueue(CMDS, PARAMS, OPTS, TIMEOUT)
 	end
 
 	-- the 2-1 orders to the unit, from the n-th on
@@ -136,16 +136,15 @@ describe("SGO OrderQueue", function()
 		end)
 
 		it("an order to a squad refused: false, nothing counted, a line for the squad", function()
-			local squadstm = militarytm.squadstm
-			local orders, timeout = squadstm.orders, SQUAD.timeout
+			local orders, timeout = militarytm.orders, SQUAD.timeout
 			world.refuseOrders = true
 			M.nextTurn()
-			assert.is_false(squadstm:Order(SQUAD, CMD.FIGHT, 500, 500))
-			assert.same({ orders, timeout }, { squadstm.orders, SQUAD.timeout })
+			assert.is_false(militarytm:OrderSquad(SQUAD, CMD.FIGHT, 500, 500))
+			assert.same({ orders, timeout }, { militarytm.orders, SQUAD.timeout })
 			assert.equal(1, #M.lines("%[SGO order%] refused .* who=squad id=" .. SQUAD.id .. " cmd=" .. CMD.FIGHT))
 			world.refuseOrders = false
-			assert.is_true(squadstm:Order(SQUAD, CMD.FIGHT, 500, 500))
-			assert.equal(orders + 1, squadstm.orders)
+			assert.is_true(militarytm:OrderSquad(SQUAD, CMD.FIGHT, 500, 500))
+			assert.equal(orders + 1, militarytm.orders)
 		end)
 
 		it("the line is off with its switch", function()

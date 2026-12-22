@@ -219,7 +219,7 @@ function MilitaryTM:gather(SQUAD)
 	if not moving then --a new place: in another cell than where it forms
 		self.gathers = self.gathers + 1
 		SQUAD.rallyX, SQUAD.rallyZ, SQUAD.formFight = x, z, false
-		self.squadstm:Order(SQUAD, CMD.MOVE, x, z)
+		self:OrderSquad(SQUAD, CMD.MOVE, x, z)
 	end
 	return true
 end
@@ -298,7 +298,7 @@ function MilitaryTM:turnForming(SQUAD, frame)
 	if SQUAD.contactFrame <= 0 or frame - SQUAD.contactFrame >= QUIET_FRAMES then
 		if SQUAD.formFight then
 			SQUAD.formFight = false
-			self.squadstm:Order(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ)
+			self:OrderSquad(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ)
 			return true
 		end
 		return false
@@ -323,7 +323,7 @@ function MilitaryTM:fightForming(SQUAD)
 	end
 	SQUAD.formFight = true
 	self.counts.formFights = self.counts.formFights + 1
-	self.squadstm:Order(SQUAD, CMD.FIGHT, BLOB.POS.x, BLOB.POS.z)
+	self:OrderSquad(SQUAD, CMD.FIGHT, BLOB.POS.x, BLOB.POS.z)
 	return true
 end
 

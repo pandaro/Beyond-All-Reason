@@ -114,7 +114,7 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 		toX, toZ = self:clearOfTowers(x, z)
 	end
 	toX, toZ = math.min(Game.mapSizeX - 8, math.max(8, toX)), math.min(Game.mapSizeZ - 8, math.max(8, toZ))
-	local timeout = self.squadstm:unitTimeout(behaviour, x, z, toX, toZ)
+	local timeout = behaviour:TimeoutTo(x, z, toX, toZ)
 	behaviour:Order(CMD.MOVE, toX, toZ, timeout, "step")
 	behaviour.stepUntil, behaviour.lineX, behaviour.fightX = timeout, nil, nil
 	if DebugGM.BLACKBOX then
@@ -132,12 +132,12 @@ function MilitaryTM:hurt(behaviour)
 	if behaviour.unrepaired then
 		return false
 	end
-	local health, maxHealth = self.squadstm:Health(behaviour.id)
+	local health, maxHealth = behaviour:Health()
 	return health ~= nil and health < RETREAT_HEALTH * maxHealth and health
 end
 
 function MilitaryTM:wound(behaviour) --the unit leaves its squad and goes to be repaired
-	self.squadstm:leave(behaviour)
+	self:leave(behaviour)
 	local health = self:hurt(behaviour) or 0
 	behaviour.wounded, behaviour.health, behaviour.repairFrame, behaviour.idleThere = true, health, 0, false
 	behaviour.woundFrame = spGetGameFrame()
@@ -226,7 +226,7 @@ function MilitaryTM:toRepair(behaviour)
 	end
 	behaviour.repairAt, behaviour.idleThere = nano and "nano" or "rally", false
 	behaviour.repairX, behaviour.repairZ = toX, toZ
-	behaviour:Order(CMD.MOVE, toX, toZ, self.squadstm:unitTimeout(behaviour, x, z, toX, toZ), "repair")
+	behaviour:Order(CMD.MOVE, toX, toZ, behaviour:TimeoutTo(x, z, toX, toZ), "repair")
 end
 
 function MilitaryTM:repairIdle(behaviour) --a wounded unit is where it is repaired (or its order was dropped)
@@ -241,7 +241,7 @@ function MilitaryTM:turnWounded(frame)
 	local WOUNDED = self.WOUNDED
 	for n = #WOUNDED, 1, -1 do
 		local behaviour = WOUNDED[n]
-		local health, maxHealth = self.squadstm:Health(behaviour.id)
+		local health, maxHealth = behaviour:Health()
 		if health then
 			if health >= REPAIRED_HEALTH * maxHealth then
 				self:healed(behaviour, true)

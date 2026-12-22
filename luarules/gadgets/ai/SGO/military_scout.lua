@@ -293,7 +293,7 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 		return
 	end
 	scout.radarX, scout.radarZ = toX, toZ
-	scout:Order(CMD.MOVE, toX, toZ, self.squadstm:unitTimeout(scout, x, z, toX, toZ))
+	scout:Order(CMD.MOVE, toX, toZ, scout:TimeoutTo(x, z, toX, toZ))
 	if DebugGM.BLACKBOX then
 		local text = string.format("unit=%d name=%s x=%d z=%d back=%d", scout.id, scout.UNIT.name, toX, toZ, back)
 		DebugGM.BB(frame, self.teamId, "radar", text)
@@ -473,7 +473,7 @@ function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	for k = 1, count do
 		local px, pz = ROUTE[2 * k - 1], ROUTE[2 * k]
 		local POINT = PARAMS[k] or {}
-		POINT[1], POINT[2], POINT[3] = px, self.squadstm:Ground(px, pz), pz
+		POINT[1], POINT[2], POINT[3] = px, 0, pz
 		CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, POINT, k == 1 and 0 or CMD.OPT_SHIFT
 		length = length + Toolbox.Distance(px, pz, lastX, lastZ)
 		lastX, lastZ = px, pz
@@ -481,8 +481,8 @@ function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	for k = #CMDS, count + 1, -1 do
 		CMDS[k], OPTS[k] = nil, nil
 	end
-	local timeout = self.squadstm:Timeout(UNIT.speed or 0, length)
-	if self.squadstm:UnitQueue(scout, CMDS, PARAMS, OPTS, timeout) then
+	local timeout = MilitaryB.Timeout(UNIT.speed or 0, length)
+	if scout:GiveQueue(CMDS, PARAMS, OPTS, timeout) then
 		scout.timeout = timeout
 	end
 	return length
@@ -726,7 +726,7 @@ function MilitaryTM:aggress(scout, unitID, frame) --ATTACK it, for AGGRESS_FRAME
 	local enemyam = self.ai.enemyam ---@type table
 	local ENEMY = enemyam.ENEMIES[unitID] or enemyam.STATICS[unitID] ---@type table?
 	TRIP.prey = ENEMY and ENEMY.UNIT and ENEMY.UNIT.name or "?"
-	self.squadstm:UnitOnUnit(scout, CMD.ATTACK, unitID, scout.aggressTimeout)
+	scout:OrderOnUnit(CMD.ATTACK, unitID, scout.aggressTimeout)
 end
 
 --the prey is dead (killed), out of sight (gone), the attack lasted too long (timeout), or the scout no longer beats it

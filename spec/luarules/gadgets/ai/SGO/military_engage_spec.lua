@@ -30,7 +30,7 @@ describe("SGO military_engage", function()
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])
 		M.moveTo(list, 200, 100)
-		militarytm.squadstm:centre(SQUAD)
+		militarytm:centre(SQUAD)
 		M.nextTurn()
 	end)
 
@@ -204,7 +204,7 @@ describe("SGO military_engage", function()
 				militarytm.FORMING.bot = nil -- a squad of its own, the one of 12 far
 				M.moveTo(list, 3000, 3000)
 				F = M.squadOf(M.army(2)[1])
-				militarytm.squadstm:centre(F)
+				militarytm:centre(F)
 				M.nextTurn()
 			end)
 

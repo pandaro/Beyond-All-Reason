@@ -96,15 +96,15 @@ describe("SGO tactic_push", function()
 		end)
 
 		it("does not give an order on an area beyond the line, and brings back the points of a queue", function()
-			militarytm.squadstm:UnitArea(unit, CMD.RECLAIM, 640, 900, 100)
+			unit:OrderArea(CMD.RECLAIM, 640, 900, 100, nil)
 			assert.equal(0, #world.orders)
-			militarytm.squadstm:UnitQueue(unit, { CMD.MOVE, CMD.FIGHT }, { { 600, 0, 600 }, { 640, 0, 900 } }, { 0, 0 })
+			unit:GiveQueue({ CMD.MOVE, CMD.FIGHT }, { { 600, 0, 600 }, { 640, 0, 900 } }, { 0, 0 })
 			assert.same({ 600, 500 }, { world.orders[1].params[1][3], world.orders[1].params[2][3] })
 		end)
 
 		it("a squad that forms with no post does not go to an enemy beyond the line", function()
 			local SQUAD = M.squadOf(unit)
-			militarytm.squadstm:Order(SQUAD, CMD.FIGHT, 640, 900, math.huge)
+			militarytm:OrderSquad(SQUAD, CMD.FIGHT, 640, 900)
 			assert.equal(500, world.orders[1].params[1][3])
 		end)
 

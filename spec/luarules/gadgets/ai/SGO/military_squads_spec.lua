@@ -20,13 +20,13 @@ describe("SGO military_squads", function()
 			assert.same({ true, true }, { radar.support, radar.waiting })
 			assert.equal(1, #militarytm.SUPPORTS)
 			local moves = #M.ordersOf(CMD.MOVE)
-			militarytm.squadstm:supportWaits(radar)
+			militarytm:supportWaits(radar)
 			assert.equal(moves, #M.ordersOf(CMD.MOVE)) -- once
 		end)
 
 		it("removeSupport takes it out of the list", function()
 			local radar = M.unit("armmark")
-			militarytm.squadstm:removeSupport(radar)
+			militarytm:removeSupport(radar)
 			assert.equal(0, #militarytm.SUPPORTS)
 		end)
 

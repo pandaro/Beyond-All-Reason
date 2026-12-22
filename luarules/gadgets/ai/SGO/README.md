@@ -70,11 +70,10 @@ Every module has a scope (its suffix) and one role:
 | `TacticTM` | team | decider | the labs (which, when) and what they make, the defence, what the army does (`Pick`, `Intents`); the gifts to the allies |
 | `CompositionTM` | team | decider | which unit a lab makes and how many, which builder; which tower |
 | `PlacementTM` | team | decider | where: the point of a tower, the metal spot, the place near what, the exact place in a cell (from the free places of `BuildingsTM`) |
-| `MilitaryTM` | team | decider | the army: the lines and the places on them, the push, the hunts, the wounded, the scouts, the air. It gives no order |
+| `MilitaryTM` | team | decider | the army: which units, in which squad or post, in which place; the lines, the push, the hunts, the wounded, the supports, the scouts, the air. It gives no order |
 | `BuildersTM` | team | executor | gives each builder its job: the first intent of `ManagementTM` and `TacticTM` (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders; which builder does it and how |
 | `LabsTM` | team | executor | orders the batches of the labs: the lot of `TacticTM`, the units of `CompositionTM` |
-| `SquadsTM` | team | executor | the squads of the army as objects: members, forming, supports, the orders and their timeouts. The one module that gives orders to the army; it reads the engine for our units and the ground. `squads_tm.lua`, `squads_supports.lua`; it has no turn of its own and works in the turn of `MilitaryTM` |
-| `BuildersB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | executor | a commander or builder, a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it |
+| `BuildersB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | executor | a commander or builder, a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it. `MilitaryB` (order 90) is the one place that gives an order to a unit of the army, with its timeout, and the last look at the line (`Gate`); it reads the engine for its unit |
 
 Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `chooser.lua` (`Chooser`) is the base class of `ManagementTM` and `TacticTM`: the options, their inputs, their scores, the intents; an input of the other one is asked to it (`Input`), not worked out again. `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `tactic_roles.lua`, `tactic_labs.lua`, `tactic_t2.lua` and `tactic_push.lua` (order 90: which unit of the army may pass the line) are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `builders_static.lua` of `BuildersTM` (the jobs of a static builder); `control_quota.lua` of `ControlAM` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance); `openings.lua` holds the openings, as data.
 
@@ -96,7 +95,7 @@ Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`U
 
 ### The files of the army
 
-The army has three roles. `EnemyAM` perceives (for the alliance), `MilitaryTM` decides, `SquadsTM` executes. The missions left are of units that go alone (the scouts, the air): the core of `MilitaryTM` does not name them, it asks their fields and hooks (`MISSION.*`).
+The army has three roles. `EnemyAM` perceives (for the alliance), `MilitaryTM` decides, `MilitaryB` executes. The missions left are of units that go alone (the scouts, the air): the core of `MilitaryTM` does not name them, it asks their fields and hooks (`MISSION.*`).
 
 The files of `MilitaryTM` beyond `military_tm.lua`:
 
@@ -108,7 +107,8 @@ The files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_bomb.lua` | the strike of the hidden mode (order 77): the whole group from the rally point against the building worth the most, explosions included |
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
 | `military_engage.lua` | the contact of a squad, the estimate of a fight, a squad that forms and is attacked |
-| `military_squads.lua` | the rally point of a squad that forms, which units are support |
+| `military_squads.lua` | the squads (order 90, once `SquadsTM`): members, a squad that forms and its rally point, its order, one to each unit |
+| `military_supports.lua` | the supports: which units, waiting at the rally point, the rez on wrecks |
 | `military_escort.lua` | the lines: the army stands on the line, fights what comes, pushes out of it and goes back |
 | `military_repair.lua` | the wounded: to a nano turret, and back; the step back out of a range |
 | `military_rez.lua` | the rez: how many, in which cell of wrecks, behind the army |
@@ -136,7 +136,7 @@ One pace for all: 57 frames, the turn of the 8v8 when the turns went one module 
 
 Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `ThreatAM`, `AlliesAM` and of the air and the sea of `BlobsAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
 
-The army has two turns. `MilitaryTM:Plan` does the army (the lines, wounded, supports, the hooks of the missions) and the turn of every squad not in contact. `MilitaryTM:React` turns only the squads in contact (`inContact`: an enemy met in the last `QUIET_FRAMES`). Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
+The army has two turns. `MilitaryTM:Plan` does the army (the lines, wounded, supports, the hooks of the missions) and the turn of every squad not in contact. `MilitaryTM:React` turns only the squads in contact (`inContact`: an enemy met in the last `QUIET_FRAMES`). One order a squad a turn. `MilitaryTM:OrderSquad` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
 
 ## The register of the units
 
@@ -188,7 +188,7 @@ All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured
 
 ## The army
 
-Three roles, three places. `EnemyAM` (ally) perceives: where an enemy is, whether it is alive, the ones in sight this frame, the antiair seen (a memory of the alliance), the intruders of each team in a ring that `MilitaryTM` reads at its turn; `BlobsAM` (ally) puts the enemies in lumps (the ground at every turn, the air and the submerged in turns). `MilitaryTM` (team) decides: it reads nothing of the engine but the frame. `SquadsTM` (team) executes: it is the one module that gives orders to the army, and it reads the engine for our units and the ground.
+Three roles, three places. `EnemyAM` (ally) perceives: where an enemy is, whether it is alive, the ones in sight this frame, the antiair seen (a memory of the alliance), the intruders of each team in a ring that `MilitaryTM` reads at its turn; `BlobsAM` (ally) puts the enemies in lumps (the ground at every turn, the air and the submerged in turns). `MilitaryTM` (team) decides who goes and where. `MilitaryB` (the behaviour of each unit) executes: every order to a unit of the army goes out of it, after the gate.
 
 ### The line, the push, the hunt
 

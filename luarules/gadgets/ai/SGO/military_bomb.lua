@@ -293,7 +293,7 @@ function MilitaryTM:startStrike(frame, k, risk, force, UNIT)
 		length, lastX, lastZ =
 			length + Toolbox.Distance(ROAD[2 * n - 1], ROAD[2 * n], lastX, lastZ), ROAD[2 * n - 1], ROAD[2 * n]
 	end
-	STRIKE.timeout = self.squadstm:Timeout(mathMax(UNIT.speed or 0, 1), length)
+	STRIKE.timeout = MilitaryB.Timeout(mathMax(UNIT.speed or 0, 1), length)
 	local AT, place = STRIKE.AT, { fighter = 0, scout = 0, bomber = 0 }
 	local reach = RALLY_REACH * RALLY_REACH
 	for _, plane in ipairs(self.PLANES) do
@@ -335,7 +335,7 @@ function MilitaryTM:strikeQueue(plane, side)
 	local function add(cmd, x, z)
 		n = n + 1
 		local POINT = PARAMS[n] or {}
-		POINT[1], POINT[2], POINT[3] = x, self.squadstm:Ground(x, z), z
+		POINT[1], POINT[2], POINT[3] = x, 0, z
 		CMDS[n], PARAMS[n], OPTS[n] = cmd, POINT, n == 1 and 0 or CMD.OPT_SHIFT
 	end
 	for k = 1, count do
@@ -368,7 +368,7 @@ function MilitaryTM:strikeQueue(plane, side)
 		CMDS[k], OPTS[k] = nil, nil
 	end
 	plane.airAt, plane.airIdle = "strike", false
-	self.squadstm:UnitQueue(plane, CMDS, PARAMS, OPTS, STRIKE.timeout)
+	plane:GiveQueue(CMDS, PARAMS, OPTS, STRIKE.timeout)
 end
 
 --how the strike is over: killed (its target dead or no longer known), bombers (none alive), done (the ones alive idle

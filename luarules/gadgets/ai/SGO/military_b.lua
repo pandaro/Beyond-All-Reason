@@ -1,11 +1,23 @@
---how a unit that fights works: it tells MilitaryTM when it is there (out of the lab, built), idle, hit and dead, and
---takes the orders of one unit through SquadsTM. Where to go is for MilitaryTM
+shard_include("toolbox")
+shard_include("order_queue")
+
+--a unit that fights: it tells MilitaryTM when it is there (out of the lab, built), idle, hit and dead, and gives its own
+--orders to the engine, the only one that does it for the army (order 90): at a point, on an area, on a unit, a queue. Every
+--place of an order passes the gate first (Gate). Where to go is for MilitaryTM
 MilitaryB = class(Behaviour)
 
 local PRIORITY = 100 --of the behaviours of a unit that fights, the one that has it
+--TEMPORARY: the timeout of a MOVE or a FIGHT: the frame of the order, and the road over the speed of the unit by
+--TIMEOUT_FACTOR, and TIMEOUT_MARGIN frames
+local TIMEOUT_FACTOR = 2 --@tune 1 4
+local TIMEOUT_MARGIN = 300 --@tune 150 600
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitHealth = Spring.GetUnitHealth
+local spGetGroundHeight = Spring.GetGroundHeight
 local spGetGameFrame = Spring.GetGameFrame
+local mathSqrt = math.sqrt
+local mathFloor = math.floor
 
 function MilitaryB:Name()
 	return "MilitaryB"
@@ -47,16 +59,71 @@ function MilitaryB:Init()
 	self.stepUntil = 0 ---@type integer the timeout of its step back out of the range of who hits it (order 61)
 	self.why = "lab" ---@type string who gave its last order (order 88, military_over.lua)
 	self.gateWhy = nil ---@type string? the why of its last order, if the gate corrected it (order 90)
-	self.PARAMS = { 0, 0, 0 } ---@type number[] of its orders at a place (SquadsTM:UnitOrder)
-	self.GUARD = { 0 } ---@type number[] of its orders on a unit (SquadsTM:UnitOnUnit)
+	self.PARAMS = { 0, 0, 0 } ---@type number[] of its orders at a place (Order)
+	self.AREA = { 0, 0, 0, 0 } ---@type number[] of its orders on an area (OrderArea)
+	self.TARGET = { 0 } ---@type number[] of its orders on a unit (OrderOnUnit)
 	self:SetPriority(PRIORITY)
 end
 
---one order to this unit alone, dropped after the frame timeout; why: who gives it (military_over.lua), nil in the air
---and for a scout
-function MilitaryB:Order(cmdID, x, z, timeout, why)
+-- the orders
+
+--the frame after which an order along length elmos at speed (elmos a second) is dropped
+function MilitaryB.Timeout(speed, length)
+	local frames = (speed > 0 and length < math.huge) and length / speed * Toolbox.SECOND * TIMEOUT_FACTOR or 0
+	return spGetGameFrame() + mathFloor(frames) + TIMEOUT_MARGIN
+end
+
+function MilitaryB:TimeoutTo(x, z, toX, toZ) --of this unit, in a straight line from x, z
+	return MilitaryB.Timeout(self.UNIT.speed or 0, mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ)))
+end
+
+--one order at x, z (where the gate lets it go), dropped after the frame timeout (nil: never); why: who gives it
+--(military_over.lua), nil in the air and for a scout; options: CMD.OPT_* (0 if nil). Whether the outbox took it
+function MilitaryB:Order(cmdID, x, z, timeout, why, options)
 	self.why = why
-	self.ai.squadstm:UnitOrder(self, cmdID, x, z, timeout)
+	self.ai.militarytm:Ordered()
+	x, z = self:Gate(x, z, why)
+	local PARAMS = self.PARAMS
+	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
+	return self.game:GiveOrder(self.id, cmdID, PARAMS, options or 0, "1-1", timeout)
+end
+
+--one order on an area (RECLAIM: order 59), never dropped; none if the gate does not let it go there
+function MilitaryB:OrderArea(cmdID, x, z, radius, why)
+	self.why = why
+	local _, _, may = self:Gate(x, z, why)
+	if not may then
+		return
+	end
+	self.ai.militarytm:Ordered()
+	local AREA = self.AREA
+	AREA[1], AREA[2], AREA[3], AREA[4] = x, spGetGroundHeight(x, z), z, radius
+	self.game:GiveOrder(self.id, cmdID, AREA, 0, "1-1")
+end
+
+function MilitaryB:OrderOnUnit(cmdID, unitID, timeout) --one order on a unit (ATTACK), dropped after the frame timeout
+	self.ai.militarytm:Ordered()
+	self.TARGET[1] = unitID
+	self.game:GiveOrder(self.id, cmdID, self.TARGET, 0, "1-1", timeout)
+end
+
+--a queue of commands (OrderQueue.Give), its points where the gate lets it go, their height put here: whether the
+--outbox took it
+function MilitaryB:GiveQueue(CMDS, PARAMS, OPTS, timeout)
+	self.ai.militarytm:Ordered()
+	for n = 1, #CMDS do
+		local POINT = PARAMS[n]
+		if #POINT >= 3 then
+			local x, z = self:Gate(POINT[1], POINT[3], self.why)
+			POINT[1], POINT[2], POINT[3] = x, spGetGroundHeight(x, z), z
+		end
+	end
+	return OrderQueue.Give(self, CMDS, PARAMS, OPTS, timeout)
+end
+
+function MilitaryB:GiveRest() --idle: the rest of its long queue, if any (OrderQueue.GiveRest)
+	self.ai.militarytm:Ordered()
+	return OrderQueue.GiveRest(self)
 end
 
 --the gate (order 90, pandaro: out of the line only in a push): the last look before an order at x, z, whoever chose the
@@ -82,6 +149,11 @@ function MilitaryB:Position() --x, z; nil if it is gone
 	return x, z
 end
 
+function MilitaryB:Health() --its health and its whole health; nil if it is gone
+	local health, maxHealth = spGetUnitHealth(self.id)
+	return health, maxHealth
+end
+
 -- the events of its unit
 
 function MilitaryB:OwnerBuilt()
@@ -98,7 +170,7 @@ function MilitaryB:OwnerBuilt()
 end
 
 function MilitaryB:OwnerIdle() --the rest of a long queue first (OrderQueue)
-	if self.ai.squadstm:GiveRest(self) then
+	if self:GiveRest() then
 		return
 	end
 	if self.ready and not self.isScout then

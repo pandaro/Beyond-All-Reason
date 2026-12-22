@@ -454,7 +454,7 @@ function MilitaryTM:lookAirLine(UNIT)
 		local CMDS, PARAMS, OPTS = self.AIR_LINE_CMDS, self.AIR_LINE_PARAMS, self.AIR_LINE_OPTS
 		for k = 1, n do
 			local POINT = PARAMS[k] or {}
-			POINT[1], POINT[2], POINT[3] = X[k], self.squadstm:Ground(X[k], Z[k]), Z[k]
+			POINT[1], POINT[2], POINT[3] = X[k], 0, Z[k]
 			CMDS[k], PARAMS[k], OPTS[k] = CMD.PATROL, POINT, k == 1 and 0 or CMD.OPT_SHIFT
 		end
 		for k = #CMDS, n + 1, -1 do
@@ -466,7 +466,7 @@ end
 
 function MilitaryTM:toAirLine(plane) --PATROL along the line, in a loop: no timeout
 	plane.airAt, plane.airIdle = "line", false
-	self.squadstm:UnitQueue(plane, self.AIR_LINE_CMDS, self.AIR_LINE_PARAMS, self.AIR_LINE_OPTS, nil)
+	plane:GiveQueue(self.AIR_LINE_CMDS, self.AIR_LINE_PARAMS, self.AIR_LINE_OPTS, nil)
 end
 
 --the line mode, at a look of the air: the points of the patrol again; every fighter not on it, or all of them if they

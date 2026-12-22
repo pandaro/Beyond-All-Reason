@@ -1454,7 +1454,7 @@ function SgoTeam.loadMilitary(world)
 		self.antiairFrame = -1
 		return env.EnemyAM.Antiair(self)
 	end
-	for _, className in ipairs({ "LotsGM", "SquadsTM", "MilitaryTM" }) do
+	for _, className in ipairs({ "LotsGM", "MilitaryTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
@@ -1902,7 +1902,7 @@ function SgoTeam.military()
 	end
 
 	function M.nextTurn() -- the squads may have an order again
-		militarytm.squadstm.turn = militarytm.squadstm.turn + 1
+		militarytm.turns = militarytm.turns + 1
 	end
 
 	function M.newID() -- the ID of a new unit of ours

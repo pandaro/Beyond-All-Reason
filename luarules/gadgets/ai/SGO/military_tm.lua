@@ -1,15 +1,14 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
-shard_include("squads_tm")
 
---what the units that fight do, simply and cheaply: no micro, no paths of its own. MilitaryTM decides and SquadsTM
---(squads_tm.lua) does: the squads as things, their units and their orders. The units of a movement network (mtype) gather
---in a squad, a list of units: the army of the ground takes a post in the lines at once (military_escort.lua), and in a
+--what the units that fight do, simply and cheaply: no micro, no paths of its own. MilitaryTM knows who is of what and in
+--which place it stands; the orders are given by the units (MilitaryB). The units of a movement network (mtype) gather
+--in a squad, a list of units (military_squads.lua): the army of the ground takes a post in the lines at once (military_escort.lua), and in a
 --push goes out of the line (military_targets.lua), or hunts (military_hunt.lua); the units with no post (the opening, with
 --no front, and the gunships) stay at the rally point of the lab, and fight or gather there with an enemy in contact
 --(military_engage.lua). A squad gets at most one order a turn. The support (radar, jammer, shield, targeting, rez) makes no
---squad (squads_supports.lua). A wounded unit goes to be repaired from the squad that forms at its rally point, and forms
+--squad (military_supports.lua). A wounded unit goes to be repaired from the squad that forms at its rally point, and forms
 --again once repaired (military_repair.lua). The missions, of units that go alone, are in their own files: the scouts, each
 --to the cell of the best value (military_scout.lua), and the air (military_air.lua). Two turns (SCHEDULE of ai.lua): Plan,
 --the army and the squads not in contact; React, the squads with an enemy in contact (inContact).
@@ -36,6 +35,8 @@ local COUNTS = {
 	"bombs", --the strikes of the air, and their targets killed (order 77, military_bomb.lua)
 	"bombed",
 	"formFights", --squads that form that FIGHT to an enemy in contact
+	"rezFights", --the FIGHTs and the RECLAIMs of the rez
+	"reclaims",
 }
 MilitaryTM.COUNTS = COUNTS
 --the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. aggress: a prey that a
@@ -98,15 +99,17 @@ function MilitaryTM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self:EchoDebug("MilitaryTM START")
 	self.teamId = self.ai.id ---@type integer
-	local squadstm = self.ai.squadstm ---@type table the executor: the squads, their units, their orders
-	self.squadstm = squadstm
-	--of SquadsTM, read here (it writes them): all the squads, the one that forms by network, the rally points, the
-	--units by network, the supports
-	self.SQUADS = squadstm.SQUADS ---@type table[] all the squads, in a row
-	self.FORMING = squadstm.FORMING ---@type table<string, table?> mtype -> the squad that forms at its rally point
-	self.RALLY = squadstm.RALLY ---@type table<string, table?> mtype -> x, z of its rally point
-	self.UNITS_OF = squadstm.UNITS_OF ---@type table<string, integer> mtype -> its units in the squads
-	self.SUPPORTS = squadstm.SUPPORTS ---@type table[] the MilitaryB of the support units, in a row
+	self.SQUADS = {} ---@type table[] all the squads, in a row
+	self.FORMING = {} ---@type table<string, table?> mtype -> the squad that forms at its rally point
+	self.RALLY = {} ---@type table<string, table?> mtype -> x, z of its rally point (the door of its lab)
+	self.UNITS_OF = {} ---@type table<string, integer> mtype -> its units in the squads
+	self.squadCount = 0 ---@type integer the squads made so far, for their ids
+	self.SUPPORTS = {} ---@type table[] the MilitaryB of the support units, in a row
+	self.turns = 0 ---@type integer the turns so far (Plan, React): the orders of a squad are counted by turn
+	self.turnOrdersMost = 0 ---@type integer the most orders that a squad had in a turn (1, by construction)
+	self.orders = 0 ---@type integer the orders to whole squads so far
+	self.sameOrders = 0 ---@type integer the orders to whole squads not given again: the squad had them (OrderSquad)
+	self.unitOrders = 0 ---@type integer the orders to the units so far (Ordered)
 	self.FORCE_OF = {} ---@type table<string, number> mtype -> the metal of its squads, for Force
 	self.SCOUTS = {} ---@type table[] the MilitaryB of the scouts
 	self.CLAIMED = {} ---@type table<integer, integer> cell -> the scout that goes there
@@ -168,14 +171,14 @@ function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 	local mtype = UNIT.mtype
 	local x, z = behaviour:Position()
 	if x and ((self.UNITS_OF[mtype] or 0) == 0 or not self.RALLY[mtype]) then --the first of its network: in front of
-		self.squadstm:Door(mtype, x, z) --the door of its lab
+		self:Door(mtype, x, z) --the door of its lab
 		local SQUAD = self.FORMING[mtype]
 		if SQUAD then
 			SQUAD.rallyX, SQUAD.rallyZ = self:coveredRally(SQUAD, x, z)
 		end
 	end
 	if MilitaryTM.IsSupport(UNIT) or behaviour.rez then
-		self.squadstm:addSupport(behaviour)
+		self:addSupport(behaviour)
 		return
 	end
 	self:toSquad(behaviour)
@@ -183,7 +186,7 @@ end
 
 --the unit joins the squad that forms in its network, and goes to its post, or to its rally point if it is far
 function MilitaryTM:toSquad(behaviour)
-	local SQUAD = self.squadstm:enlist(behaviour)
+	local SQUAD = self:enlist(behaviour)
 	local x, z = behaviour:Position()
 	if not x then
 		return
@@ -195,7 +198,7 @@ function MilitaryTM:toSquad(behaviour)
 			CMD.MOVE,
 			SQUAD.rallyX,
 			SQUAD.rallyZ,
-			self.squadstm:unitTimeout(behaviour, x, z, SQUAD.rallyX, SQUAD.rallyZ),
+			behaviour:TimeoutTo(x, z, SQUAD.rallyX, SQUAD.rallyZ),
 			"rally"
 		)
 	end
@@ -219,11 +222,11 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 		self:unwound(behaviour)
 	end
 	if behaviour.support then
-		self.squadstm:removeSupport(behaviour)
+		self:removeSupport(behaviour)
 		return
 	end
 	self:LineDead(behaviour)
-	self.squadstm:leave(behaviour)
+	self:leave(behaviour)
 end
 
 --the line fallen of the black box: the unit, its metal, where it was (forming in a squad, or scout, support, wounded),
@@ -260,7 +263,7 @@ function MilitaryTM:Idle(behaviour)
 	elseif behaviour.wounded then
 		self:repairIdle(behaviour)
 	elseif behaviour.rez then
-		self.squadstm:rezIdle(behaviour)
+		self:rezIdle(behaviour)
 	end
 end
 
@@ -403,7 +406,7 @@ end
 --which: "all", "plan" or "react". A squad is turned by the one of its contact; the rest of the army by plan
 function MilitaryTM:turn(which)
 	local frame = spGetGameFrame()
-	self.squadstm:NewTurn()
+	self.turns = self.turns + 1 --every squad may have an order again
 	local plan = which ~= "react"
 	if plan then
 		self:planStart(frame)
@@ -432,7 +435,7 @@ function MilitaryTM:planEnd(frame) --after the squads: the lines, the wounded, t
 	local MISSIONS = self.MISSION_LIST
 	self:turnLines(frame)
 	self:turnWounded(frame)
-	self.squadstm:turnSupports()
+	self:turnSupports()
 	for n = 1, #MISSIONS do
 		local RoundEnd = MISSIONS[n].RoundEnd
 		if RoundEnd then
@@ -466,18 +469,13 @@ end
 --lines on the posts (postSquad, military_escort.lua), else it fights an enemy in contact (fightForming). Nothing if the
 --squad had an order in this turn already
 function MilitaryTM:turnSquad(SQUAD, frame)
-	if
-		#SQUAD.MEMBERS == 0
-		or not self.squadstm:centre(SQUAD)
-		or not self.squadstm:mayOrder(SQUAD)
-		or self:WoundedAtRally(SQUAD)
-	then
+	if #SQUAD.MEMBERS == 0 or not self:centre(SQUAD) or not self:mayOrder(SQUAD) or self:WoundedAtRally(SQUAD) then
 		return
 	end
 	if not SQUAD.escorting and self:turnForming(SQUAD, frame) then --the lines fight on their own
 		return
 	end
-	if not self:postSquad(SQUAD) and self.squadstm:mayOrder(SQUAD) then
+	if not self:postSquad(SQUAD) and self:mayOrder(SQUAD) then
 		self:fightForming(SQUAD)
 	end
 end
@@ -551,7 +549,7 @@ end
 --now, the orders to whole squads and the most of them that a squad had in a turn, the places it gathered at (cover), for
 --the summary and the black box; the columns of the squads that went out (order 90) stay, at 0
 function MilitaryTM:CountsText()
-	local C, squadstm = self.counts, self.squadstm
+	local C = self.counts
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d attached=0 aa_attack=0 aa_garrison=0"
 			.. " supports=%d"
@@ -567,9 +565,9 @@ function MilitaryTM:CountsText()
 		#self.SUPPORTS,
 		#self.WOUNDED,
 		C.formFights,
-		squadstm.orders,
-		squadstm.sameOrders,
-		squadstm.turnOrdersMost,
+		self.orders,
+		self.sameOrders,
+		self.turnOrdersMost,
 		self.gathers
 	)
 end
@@ -593,6 +591,7 @@ end
 
 shard_include("military_engage")
 shard_include("military_squads")
+shard_include("military_supports")
 shard_include("military_repair")
 shard_include("military_escort")
 shard_include("military_targets")

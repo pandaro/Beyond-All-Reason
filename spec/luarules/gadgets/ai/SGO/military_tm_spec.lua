@@ -68,7 +68,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("gives a squad at most one order a turn: what an event cannot order waits for the turn", function()
 			local list = army(1)
 			local SQUAD = squadOf(list[1])
-			militarytm.squadstm:Order(SQUAD, CMD.MOVE, 500, 500) -- its order in this turn
+			militarytm:OrderSquad(SQUAD, CMD.MOVE, 500, 500) -- its order in this turn
 			unit("armpw") -- the event: it may not order the squad in this turn
 			assert.equal(2, membersOf(SQUAD))
 			world.blobs.G[1] = newBlob(1, 200, 100, 10) -- in contact
@@ -76,7 +76,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(0, fightsTo(200, 100))
 			turn()
 			assert.equal(2, fightsTo(200, 100))
-			assert.equal(1, militarytm.squadstm.turnOrdersMost)
+			assert.equal(1, militarytm.turnOrdersMost)
 		end)
 
 		it(
@@ -84,28 +84,27 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			function()
 				local list = army(3)
 				local SQUAD = squadOf(list[1])
-				local squads = militarytm.squadstm ---@type table
 				local function order(x, far) -- far: how far it is, 1000 elmos if nil
-					squads:NewTurn()
+					M.nextTurn()
 					local before = #world.orders
 					SQUAD.centreX, SQUAD.centreZ = x, 500 - (far or 1000)
-					assert.is_true(squads:Order(SQUAD, CMD.MOVE, x, 500))
+					assert.is_true(militarytm:OrderSquad(SQUAD, CMD.MOVE, x, 500))
 					return (#world.orders - before) / 3 -- an order a unit
 				end
 				assert.equal(1, order(500))
 				local timeout = SQUAD.timeout
-				assert.same({ 0, 1 }, { order(500), squads.sameOrders }) -- the one it has: not given again
-				assert.same({ timeout, false }, { SQUAD.timeout, squads:mayOrder(SQUAD) }) -- but a turn with an order
+				assert.same({ 0, 1 }, { order(500), militarytm.sameOrders }) -- the one it has: not given again
+				assert.same({ timeout, false }, { SQUAD.timeout, militarytm:mayOrder(SQUAD) }) -- but a turn with an order
 				assert.equal(1, order(600)) -- another point
-				squads:UnitOnUnit(list[2], CMD.GUARD, list[1].id)
+				list[2]:OrderOnUnit(CMD.GUARD, list[1].id)
 				assert.equal(1, order(600)) -- after an order of another kind
 				assert.equal(1, order(600, 3000)) -- a later timeout
 				assert.equal(0, order(600, 1000)) -- an earlier one: the order it has is enough
-				SQUAD.dirty = true
+				SQUAD.members = SQUAD.members + 1
 				assert.equal(1, order(600)) -- other units
 				world.frame = SQUAD.timeout
 				assert.equal(1, order(600)) -- its order dropped
-				assert.same({ 6, 2 }, { squads.orders, squads.sameOrders })
+				assert.same({ 6, 2 }, { militarytm.orders, militarytm.sameOrders })
 			end
 		)
 
@@ -211,8 +210,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("is in every order of a squad: the road over the speed of the slowest unit, twice, and a margin", function()
 			local list = army(2)
 			unit("armham") -- 46.2 elmos a second
-			militarytm.squadstm:centre(squadOf(list[1]))
-			militarytm.squadstm:Order(squadOf(list[1]), CMD.FIGHT, BASE_X, BASE_Z)
+			militarytm:centre(squadOf(list[1]))
+			militarytm:OrderSquad(squadOf(list[1]), CMD.FIGHT, BASE_X, BASE_Z)
 			local order = ordersOf(CMD.FIGHT)[3]
 			local road = math.sqrt(2 * 284 * 284)
 			assert.equal(world.frame + math.floor(road / 46.2 * 30 * 2) + TIMEOUT_MARGIN, order.timeout)
@@ -691,7 +690,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	describe("the stats", function()
 		it("are a summary of the squads, the scouts and what the team killed and lost", function()
 			local SQUAD = squadOf(army(3)[1])
-			militarytm.squadstm:Order(SQUAD, CMD.MOVE, BASE_X, BASE_Z)
+			militarytm:OrderSquad(SQUAD, CMD.MOVE, BASE_X, BASE_Z)
 			unit("armflea")
 			world.frame = 1800
 			militarytm:writeSummary(1800)
@@ -705,7 +704,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("are in the black box too: a line military every minute", function()
 			world.env.DebugGM.BLACKBOX = true
-			militarytm.squadstm:Order(squadOf(army(3)[1]), CMD.MOVE, BASE_X, BASE_Z)
+			militarytm:OrderSquad(squadOf(army(3)[1]), CMD.MOVE, BASE_X, BASE_Z)
 			world.frame = 1800
 			militarytm:Update()
 
@@ -804,14 +803,14 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	describe("the core, method by method", function()
 		it("turnSquad: nothing for a squad that had an order in this turn", function()
 			local SQUAD = squadOf(army(2)[1])
-			militarytm.squadstm:Order(SQUAD, CMD.MOVE, 500, 500)
+			militarytm:OrderSquad(SQUAD, CMD.MOVE, 500, 500)
 			local looked = 0
 			militarytm.postSquad = function()
 				looked = looked + 1
 			end
 			militarytm:turnSquad(SQUAD, world.frame)
 			assert.equal(0, looked)
-			militarytm.squadstm:NewTurn()
+			M.nextTurn()
 			militarytm:turnSquad(SQUAD, world.frame)
 			assert.equal(1, looked)
 		end)
@@ -819,19 +818,19 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("leave: the force goes down with each unit, and the squad is gone with the last", function()
 			local list = army(3)
 			local SQUAD = squadOf(list[1])
-			militarytm.squadstm:leave(list[1])
+			militarytm:leave(list[1])
 			assert.same({ 2, 108, 2 }, { membersOf(SQUAD), SQUAD.force, militarytm.UNITS_OF.bot })
-			militarytm.squadstm:leave(list[2])
-			militarytm.squadstm:leave(list[3])
+			militarytm:leave(list[2])
+			militarytm:leave(list[3])
 			assert.same({ 0, true, 0 }, { membersOf(SQUAD), SQUAD.gone, #militarytm.SQUADS })
 			assert.is_nil(list[3].squad)
 		end)
 
 		it("Timeout: the road over the speed, twice, and TIMEOUT_MARGIN; the margin alone without a speed", function()
 			world.frame = 1000
-			assert.equal(1000 + 400 / 40 * 30 * 2 + TIMEOUT_MARGIN, militarytm.squadstm:Timeout(40, 400))
-			assert.equal(1000 + TIMEOUT_MARGIN, militarytm.squadstm:Timeout(0, 400))
-			assert.equal(1000 + TIMEOUT_MARGIN, militarytm.squadstm:Timeout(40, math.huge))
+			assert.equal(1000 + 400 / 40 * 30 * 2 + TIMEOUT_MARGIN, world.env.MilitaryB.Timeout(40, 400))
+			assert.equal(1000 + TIMEOUT_MARGIN, world.env.MilitaryB.Timeout(0, 400))
+			assert.equal(1000 + TIMEOUT_MARGIN, world.env.MilitaryB.Timeout(40, math.huge))
 		end)
 
 		it(
