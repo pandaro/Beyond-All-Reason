@@ -22,21 +22,21 @@ end
 function CoverAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.COVER = Toolbox.NewThreat(self.ai.gridgm) --in metal, by the layer the turrets hit
-	self.CHANGED = Toolbox.NewChanged() --the cells of COVER that came to or left 0, for ControlAM
-	self.version = 0 ---@type integer another number when COVER changes, for StaticAM
+	self.COVER_CHANGED = Toolbox.NewChanged() --the cells of COVER that came to or left 0, for ControlAM
+	self.coverVersion = 0 ---@type integer another number when COVER changes, for StaticAM
 end
 
 function CoverAM:AddTurret(TURRET) --UNIT in the cell INDEX
-	Toolbox.AddThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX, self.CHANGED)
-	self.version = self.version % MAX_VERSION + 1
-	self.ai.controlam:Changed(self.CHANGED)
+	Toolbox.AddThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX, self.COVER_CHANGED)
+	self.coverVersion = self.coverVersion % MAX_VERSION + 1
+	self.ai.controlam:Changed(self.COVER_CHANGED)
 	self:DrawDebug()
 end
 
 function CoverAM:RemoveTurret(TURRET)
-	Toolbox.RemoveThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX, self.CHANGED)
-	self.version = self.version % MAX_VERSION + 1
-	self.ai.controlam:Changed(self.CHANGED)
+	Toolbox.RemoveThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX, self.COVER_CHANGED)
+	self.coverVersion = self.coverVersion % MAX_VERSION + 1
+	self.ai.controlam:Changed(self.COVER_CHANGED)
 	self:DrawDebug()
 end
 

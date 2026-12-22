@@ -33,27 +33,27 @@ end
 function ThreatAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events of EnemyAM
-	self.CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
+	self.THREAT_CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
 	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
 	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
-	self:mobile()
+	self:makeThreatMobile()
 end
 
 function ThreatAM:Update() --the steps owed since the last turn
-	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
-		self:step()
+	for _ = 1, Schedule.Steps(self, "threatStepFrame", self.game:Frame()) do
+		self:threatStep()
 	end
 end
 
-function ThreatAM:step()
-	self.turn = self.turn % #TURNS + 1
-	if self.turn == 1 then
+function ThreatAM:threatStep()
+	self.threatPlace = self.threatPlace % #TURNS + 1
+	if self.threatPlace == 1 then
 		self:groupMobiles()
 	end
-	local layer = TURNS[self.turn] --[[@as string]]
-	self:clearMobiles(layer)
+	local layer = TURNS[self.threatPlace] --[[@as string]]
+	self:clearThreat(layer)
 	self:spreadMobiles(layer)
-	if self.turn == #TURNS then
+	if self.threatPlace == #TURNS then
 		self:DrawDebug()
 	end
 end
@@ -132,22 +132,22 @@ end
 
 -- THREAT_STATIC: only the events of EnemyAM change it
 
-function ThreatAM:AddStatic(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
-	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.CHANGED)
-	self.ai.controlam:Changed(self.CHANGED)
+function ThreatAM:AddStaticThreat(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
+	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.THREAT_CHANGED)
+	self.ai.controlam:Changed(self.THREAT_CHANGED)
 end
 
-function ThreatAM:RemoveStatic(BUILDING)
-	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.CHANGED)
-	self.ai.controlam:Changed(self.CHANGED)
+function ThreatAM:RemoveStaticThreat(BUILDING)
+	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.THREAT_CHANGED)
+	self.ai.controlam:Changed(self.THREAT_CHANGED)
 end
 
 -- THREAT_MOBILE: again every round of TURNS, one Spread for all the units of a cell that reach as far at the same layer
 
-function ThreatAM:mobile()
+function ThreatAM:makeThreatMobile()
 	self.THREAT_MOBILE = Toolbox.NewThreat(self.ai.gridgm)
-	self.turn = 0 ---@type integer the place in TURNS of the last step
-	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
+	self.threatPlace = 0 ---@type integer the place in TURNS of the last step
+	self.threatStepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self.TOUCHED = {} ---@type table<string, integer[]> layer -> the cells of THREAT_MOBILE that are not 0
 	self.GROUPS = {} ---@type table<string, table[]> layer -> the groups: range in cells, CELLS and the METAL in each
 	self.GROUP_OF = {} ---@type table<string, table<integer, table>> layer -> range in cells -> GROUP
@@ -216,7 +216,7 @@ function ThreatAM:addToGroup(GROUP, i, threat)
 	end
 end
 
-function ThreatAM:clearMobiles(layer) --only the cells of the last round
+function ThreatAM:clearThreat(layer) --only the cells of the last round
 	local DENSE, TOUCHED = self.THREAT_MOBILE[layer], self.TOUCHED[layer]
 	for n = #TOUCHED, 1, -1 do
 		DENSE:Set(TOUCHED[n], 0)

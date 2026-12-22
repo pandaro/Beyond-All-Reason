@@ -352,7 +352,7 @@ local function newAlly(world)
 				return world.territories[class .. " " .. i] or "ours"
 			end,
 		},
-		threatam = newRecorder(world, { "AddStatic", "RemoveStatic" }),
+		threatam = newRecorder(world, { "AddStaticThreat", "RemoveStaticThreat" }),
 		coveram = newRecorder(world, { "AddTurret", "RemoveTurret" }),
 	}
 	for _, UNIT in ipairs(world.DEFS) do
@@ -514,12 +514,12 @@ function SgoAlly.register(world, TEAMS)
 	}
 end
 
--- the G, A and S of a table, in a row
 -- the steps that every Update of a module that works in steps (Schedule.Steps) does, its turns at FRAMES: its step
--- only counted
-function SgoAlly.stepsAt(world, module, FRAMES)
-	local count, step = 0, module.step
-	module.step = function()
+-- only counted (the method stepName, "step" if nil)
+function SgoAlly.stepsAt(world, module, FRAMES, stepName)
+	stepName = stepName or "step"
+	local count, step = 0, module[stepName]
+	module[stepName] = function()
 		count = count + 1
 	end
 	local STEPS = {}
@@ -528,10 +528,11 @@ function SgoAlly.stepsAt(world, module, FRAMES)
 		module:Update()
 		STEPS[n] = count
 	end
-	module.step = step
+	module[stepName] = step
 	return STEPS
 end
 
+-- the G, A and S of a table, in a row
 function SgoAlly.gas(LAYERS)
 	return { LAYERS.G, LAYERS.A, LAYERS.S }
 end

@@ -32,33 +32,33 @@ function BlobsAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:kinds()
 	self:resetBlobs()
-	self.turn = 0 ---@type integer the place in the round of the last step
-	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
-	self.staticVersion = 0 ---@type integer the one of EnemyAM that the immobile blobs were made from
+	self.blobsPlace = 0 ---@type integer the place in the round of the last step
+	self.blobsStepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
+	self.blobsStaticVersion = 0 ---@type integer the one of EnemyAM that the immobile blobs were made from
 end
 
 function BlobsAM:Update() --what changes at every turn, then the steps owed since the last one
-	self:look()
-	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
-		self:step()
+	self:lookBlobs()
+	for _ = 1, Schedule.Steps(self, "blobsStepFrame", self.game:Frame()) do
+		self:blobsStep()
 	end
 end
 
-function BlobsAM:look() --the immobile ones when they changed, and the ground
+function BlobsAM:lookBlobs() --the immobile ones when they changed, and the ground
 	local version = self.ai.enemyam.staticVersion
-	if version ~= self.staticVersion then --only when they changed
-		self.staticVersion = version
+	if version ~= self.blobsStaticVersion then --only when they changed
+		self.blobsStaticVersion = version
 		self:makeStatics()
 	end
 	self:makeMobiles(GROUND)
 end
 
-function BlobsAM:step() --a kind of the other layers, or the drawings, or nothing
-	self.turn = self.turn % ROUND + 1
-	local layer = OTHER_LAYERS[self.turn]
+function BlobsAM:blobsStep() --a kind of the other layers, or the drawings, or nothing
+	self.blobsPlace = self.blobsPlace % ROUND + 1
+	local layer = OTHER_LAYERS[self.blobsPlace]
 	if layer then
 		self:makeMobiles(layer)
-	elseif self.turn == #OTHER_LAYERS + 1 then
+	elseif self.blobsPlace == #OTHER_LAYERS + 1 then
 		self:DrawDebug()
 	end
 end
@@ -222,7 +222,7 @@ end
 function BlobsAM:makeMobiles(layer)
 	local KIND = self.KINDS[layer]
 	local enemyam = self.ai.enemyam
-	self:start(KIND)
+	self:startKind(KIND)
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		if ENEMY.INDEX and ENEMY.layer == layer and not ENEMY.unknownPlace then --no INDEX: out of the map, or not counted yet
 			self:find(KIND, ENEMY)
@@ -242,7 +242,7 @@ function BlobsAM:makeMobiles(layer)
 			self:addGuess(BLOB, ENEMY, self.ai.enemyam:DotMetal(ENEMY))
 		end
 	end
-	self:finish(KIND)
+	self:finishKind(KIND)
 end
 
 function BlobsAM:findMemory(KIND, enemyam) --the units of the memory of the ground, not seen empty
@@ -261,7 +261,7 @@ end
 function BlobsAM:makeStatics() --the buildings seen, and the dots of the radar that never moved
 	local KIND = self.KINDS[STATIC]
 	local enemyam = self.ai.enemyam
-	self:start(KIND)
+	self:startKind(KIND)
 	for _, i in ipairs(enemyam.ENEMY_STATIC.LIST) do
 		KIND.CELLS:Mark(i)
 	end
@@ -275,10 +275,10 @@ function BlobsAM:makeStatics() --the buildings seen, and the dots of the radar t
 	for _, ENEMY in ipairs(self.FOUND) do
 		self:addGuess(KIND.OWNER[ENEMY.INDEX], ENEMY, ENEMY.metal)
 	end
-	self:finish(KIND)
+	self:finishKind(KIND)
 end
 
-function BlobsAM:start(KIND) --the blobs become the old ones
+function BlobsAM:startKind(KIND) --the blobs become the old ones
 	KIND.BLOBS, KIND.OLD = KIND.OLD, KIND.BLOBS
 	KIND.OWNER, KIND.OLD_OWNER = KIND.OLD_OWNER, KIND.OWNER
 	KIND.CELLS:Clear()
@@ -361,7 +361,7 @@ local function isBigger(BLOB, OTHER) --more cells, or more metal; the first cell
 	return BLOB.CELLS[1] < OTHER.CELLS[1]
 end
 
-function BlobsAM:finish(KIND) --the numbers that need the sums, the IDs, and the old blobs are spare
+function BlobsAM:finishKind(KIND) --the numbers that need the sums, the IDs, and the old blobs are spare
 	local frame = self.game:Frame()
 	for _, BLOB in ipairs(KIND.BLOBS) do
 		self:measure(BLOB)

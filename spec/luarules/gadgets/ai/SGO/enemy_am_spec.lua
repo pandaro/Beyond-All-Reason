@@ -336,13 +336,13 @@ describe("SGO EnemyAM", function()
 			see("UnitEnteredLos", 20)
 			seen(10, "tank", LAND)
 			seen(22, "hat", LAND)
-			assert.same({ { "AddStatic", "turret", LAND }, { "AddStatic", "lab", 5 } }, world.calls)
+			assert.same({ { "AddStaticThreat", "turret", LAND }, { "AddStaticThreat", "lab", 5 } }, world.calls)
 
 			world.calls = {}
 			for _, unitID in ipairs({ 20, 10, 22, 20 }) do
 				enemyam:UnitDead(world:engineUnit(unitID))
 			end
-			assert.same({ { "RemoveStatic", "turret", LAND } }, world.calls)
+			assert.same({ { "RemoveStaticThreat", "turret", LAND } }, world.calls)
 		end)
 
 		it("does not count a hat, seen or on radar after", function()

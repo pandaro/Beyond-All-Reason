@@ -95,7 +95,7 @@ describe("SGO CoverAM", function()
 			{ sorted(world.changed[1].G), world.changed[1].A, world.changed[1].S, sorted(world.changed[1].W) }
 		)
 		assert.equal(1, #world.changed)
-		assert.same({}, coveram.CHANGED.G)
+		assert.same({}, coveram.COVER_CHANGED.G)
 
 		world:place(11, "turret", 1, LAND)
 		round()

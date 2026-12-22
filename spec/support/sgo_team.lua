@@ -773,7 +773,7 @@ local function newAI(world)
 	})
 	-- the cover of the land of the turrets of the alliance: world.cover (cell -> metal)
 	ai.coveram = {
-		version = 0,
+		coverVersion = 0,
 		COVER = {
 			G = {
 				Get = function(_, i)

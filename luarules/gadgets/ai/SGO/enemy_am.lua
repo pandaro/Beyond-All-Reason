@@ -662,7 +662,7 @@ function EnemyAM:addStatic(unitID, UNIT) --once
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
 	self:countStatic(CELL, BUILDING)
 	self:staticChanged()
-	self.ai.threatam:AddStatic(BUILDING)
+	self.ai.threatam:AddStaticThreat(BUILDING)
 end
 
 function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest range can be another
@@ -673,7 +673,7 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 	self.antiairFrame = -1 --Antiair is read again
 	self.STATICS[unitID] = nil
 	self:staticChanged()
-	self.ai.threatam:RemoveStatic(BUILDING)
+	self.ai.threatam:RemoveStaticThreat(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
 	for n, OTHER in ipairs(CELL.BUILDINGS) do
 		if OTHER == BUILDING then

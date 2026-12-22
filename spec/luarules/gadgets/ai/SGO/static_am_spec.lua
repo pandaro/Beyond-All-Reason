@@ -74,7 +74,7 @@ describe("SGO StaticAM", function()
 				return GROUND.NETWORKS:Get(i) > 0 and i or nil
 			end,
 		}
-		ally.coveram = { COVER = { G = world.grid:NewDense() }, version = 0 }
+		ally.coveram = { COVER = { G = world.grid:NewDense() }, coverVersion = 0 }
 		ally.alliesam = {
 			TEAMS = { OURS, 2 },
 			STARTS = {},
@@ -145,7 +145,7 @@ describe("SGO StaticAM", function()
 
 	local function cover(X, Z, metal)
 		world.ally.coveram.COVER.G:Set(cell(X, Z), metal)
-		world.ally.coveram.version = world.ally.coveram.version + 1
+		world.ally.coveram.coverVersion = world.ally.coveram.coverVersion + 1
 	end
 
 	local function turn() -- the territory changed: the entries are chosen again

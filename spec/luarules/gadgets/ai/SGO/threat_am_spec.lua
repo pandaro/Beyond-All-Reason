@@ -34,7 +34,7 @@ describe("SGO ThreatAM", function()
 	local function round()
 		enemyam:Update()
 		for _ = 1, 4 do
-			threatam:step()
+			threatam:threatStep()
 		end
 	end
 
@@ -73,9 +73,12 @@ describe("SGO ThreatAM", function()
 	it("does a step every Schedule.STEP frames, whatever the period of its turns", function()
 		assert.equal(57, world.env.Schedule.STEP) -- a turn of the 8v8 before the calendar
 		local stepsAt = SgoAlly.stepsAt
-		assert.same({ 1, 1, 1 }, stepsAt(world, threatam, { 0, 57, 114 })) -- the 8v8 before the calendar: as then
-		assert.same({ 0, 0, 0, 1, 0, 0, 0, 1 }, stepsAt(world, threatam, { 129, 144, 159, 174, 189, 204, 219, 234 }))
-		assert.same({ 2, 3, 3 }, stepsAt(world, threatam, { 384, 534, 684 })) -- every 150 frames
+		assert.same({ 1, 1, 1 }, stepsAt(world, threatam, { 0, 57, 114 }, "threatStep")) -- the 8v8 before the calendar: as then
+		assert.same(
+			{ 0, 0, 0, 1, 0, 0, 0, 1 },
+			stepsAt(world, threatam, { 129, 144, 159, 174, 189, 204, 219, 234 }, "threatStep")
+		)
+		assert.same({ 2, 3, 3 }, stepsAt(world, threatam, { 384, 534, 684 }, "threatStep")) -- every 150 frames
 	end)
 
 	describe("THREAT_STATIC", function()
@@ -120,7 +123,7 @@ describe("SGO ThreatAM", function()
 				{ world.changed[2].G, world.changed[2].W, world.changed[3].G, world.changed[3].W }
 			)
 			assert.same({ cells, cells }, { sorted(world.changed[4].G), sorted(world.changed[4].W) })
-			assert.same({}, threatam.CHANGED.G)
+			assert.same({}, threatam.THREAT_CHANGED.G)
 		end)
 
 		it("has a building that is being built, whole", function()
@@ -238,15 +241,15 @@ describe("SGO ThreatAM", function()
 			unitOf("plane").THREAT = { G = 0, A = 80, S = 0, W = 0 }
 			enemyam:Update()
 
-			threatam:step()
+			threatam:threatStep()
 			assert.same({ 0, 0, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
 			seen(12, "tank", 6)
 			enemyam:Update()
-			threatam:step()
+			threatam:threatStep()
 			assert.same({ 2700, 0, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
-			threatam:step()
+			threatam:threatStep()
 			assert.same({ 2700, 80, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
-			threatam:step()
+			threatam:threatStep()
 			assert.same({ 2700, 80, 2700, 2700 }, at(threatam.THREAT_MOBILE, 6))
 
 			round()
@@ -327,7 +330,7 @@ describe("SGO ThreatAM", function()
 		it("takes what EnemyAM has not counted yet, or out of the map, for nothing", function()
 			seen(10, "tank", LAND)
 			for _ = 1, 4 do
-				threatam:step()
+				threatam:threatStep()
 			end
 			assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
 

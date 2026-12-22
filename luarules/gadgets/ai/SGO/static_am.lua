@@ -99,7 +99,7 @@ function StaticAM:Update()
 		if self:entriesDue() then
 			self:lookEntries(GROUND)
 		end
-		if self.stale or self.ai.coveram.version ~= self.coverVersion then
+		if self.stale or self.ai.coveram.coverVersion ~= self.coverVersion then
 			self:penetrate(GROUND)
 		end
 		self:shutCells()
@@ -484,7 +484,7 @@ end
 -- the paths: one Dijkstra from all the entries, the cover of the turrets on the steps
 
 function StaticAM:penetrate(GROUND)
-	self.stale, self.coverVersion = false, self.ai.coveram.version
+	self.stale, self.coverVersion = false, self.ai.coveram.coverVersion
 	self.dijkstras = self.dijkstras + 1
 	self:costs()
 	local pathgm = self.ai.pathgm

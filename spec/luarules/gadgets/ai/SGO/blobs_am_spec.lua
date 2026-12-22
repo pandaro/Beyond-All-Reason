@@ -37,8 +37,8 @@ describe("SGO BlobsAM", function()
 	local function round() -- EnemyAM counts, then every step of a round, each with the ground, in this frame
 		enemyam:Update()
 		for _ = 1, ROUND do
-			blobsam:look()
-			blobsam:step()
+			blobsam:lookBlobs()
+			blobsam:blobsStep()
 		end
 	end
 
@@ -157,8 +157,8 @@ describe("SGO BlobsAM", function()
 			enemyam:Update()
 			seen(12, "tank", 3)
 			for _ = 1, ROUND do
-				blobsam:look()
-				blobsam:step()
+				blobsam:lookBlobs()
+				blobsam:blobsStep()
 			end
 
 			assert.same({}, blobsam:Blobs("G"))
@@ -325,16 +325,16 @@ describe("SGO BlobsAM", function()
 			enemyam:Update()
 			local STEP = world.env.Schedule.STEP ---@type integer
 			blobsam:Update() -- the first turn owes a step: A
-			assert.same({ 1, 1 }, { blobsam.turn, #blobsam:Blobs("G") })
+			assert.same({ 1, 1 }, { blobsam.blobsPlace, #blobsam:Blobs("G") })
 			seen(11, "plane", 1)
 			seen(12, "sub", 1)
 			enemyam:Update()
 			world.frame = STEP - 1 -- a turn before the step is owed: only the ground
 			blobsam:Update()
-			assert.same({ 1, 0 }, { blobsam.turn, #blobsam:Blobs("A") })
+			assert.same({ 1, 0 }, { blobsam.blobsPlace, #blobsam:Blobs("A") })
 			world.frame = STEP * 3 -- three steps owed: S, the drawings, one without them; A waits for its own
 			blobsam:Update()
-			assert.same({ 4, 0, 1 }, { blobsam.turn, #blobsam:Blobs("A"), #blobsam:Blobs("S") })
+			assert.same({ 4, 0, 1 }, { blobsam.blobsPlace, #blobsam:Blobs("A"), #blobsam:Blobs("S") })
 		end)
 	end)
 
