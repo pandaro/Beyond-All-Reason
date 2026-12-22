@@ -121,9 +121,12 @@ function MilitaryB:GiveQueue(CMDS, PARAMS, OPTS, timeout)
 	return OrderQueue.Give(self, CMDS, PARAMS, OPTS, timeout)
 end
 
-function MilitaryB:GiveRest() --idle: the rest of its long queue, if any (OrderQueue.GiveRest)
-	self.ai.militarytm:Ordered()
-	return OrderQueue.GiveRest(self)
+function MilitaryB:GiveRest() --idle: the rest of its long queue, if any (OrderQueue.GiveRest); an order only then
+	local given = OrderQueue.GiveRest(self)
+	if given then
+		self.ai.militarytm:Ordered()
+	end
+	return given
 end
 
 --the gate (order 90, pandaro: out of the line only in a push): the last look before an order at x, z, whoever chose the

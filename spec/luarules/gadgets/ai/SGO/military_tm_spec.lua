@@ -108,6 +108,27 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			end
 		)
 
+		it("counts no order for a unit idle without the rest of a queue, one for the next part of a rest", function()
+			local list = army(3)
+			local SQUAD = squadOf(list[1])
+			assert.is_true(militarytm:OrderSquad(SQUAD, CMD.MOVE, 500, 500))
+			local before = militarytm.unitOrders
+			list[1]:OwnerIdle()
+			assert.equal(before, militarytm.unitOrders)
+			M.nextTurn()
+			assert.is_true(militarytm:OrderSquad(SQUAD, CMD.MOVE, 500, 500))
+			assert.same({ before, 1 }, { militarytm.unitOrders, militarytm.sameOrders }) -- the one it has: not given again
+			local CMDS, PARAMS = {}, {}
+			for n = 1, 25 do -- more than a message holds: a rest is kept
+				CMDS[n], PARAMS[n] = CMD.MOVE, { 100, 0, 100 }
+			end
+			list[1]:GiveQueue(CMDS, PARAMS)
+			assert.equal(before + 1, militarytm.unitOrders)
+			list[1]:OwnerIdle() -- where the first part ends: the rest goes
+			assert.equal(before + 2, militarytm.unitOrders)
+			assert.equal(5, #world.orders[#world.orders].commands)
+		end)
+
 		it("turns a squad in contact in React, the others and the army in Plan, every squad once in Update", function()
 			world.blobs.G[1] = newBlob(1, 1000, 700, 10)
 			local list = army(12)
