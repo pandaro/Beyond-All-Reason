@@ -334,7 +334,7 @@ function MilitaryTM:scoutValues(frame)
 		IMP[i] = importance
 	end
 	local staticam = self.ai.staticam ---@type table
-	for _, i in ipairs(staticam.Entries and staticam:Entries() or {}) do
+	for _, i in ipairs(staticam:Entries()) do
 		IMP[i] = IMP[i] * IMP_ENTRY
 	end
 	self:startValues(gridgm, IMP)
@@ -344,9 +344,6 @@ end
 --IMP_START for each of them
 function MilitaryTM:startValues(gridgm, IMP)
 	local enemyam = self.ai.enemyam ---@type table
-	if not enemyam.STARTS or not enemyam.Sighted then
-		return
-	end
 	local CELLS, FACTOR = self.AVOID_CELLS, self.START_IMP --[[@as table]]
 	for i in pairs(FACTOR) do --only the cells near a start are in it: # would see none of them
 		FACTOR[i] = 1
@@ -825,9 +822,6 @@ end
 --the commanders and labs of the enemy teams alive seen, over two for each team: 0 to 1
 function MilitaryTM:enemiesSighted()
 	local enemyam = self.ai.enemyam ---@type table
-	if not enemyam.Sighted then
-		return 0
-	end
 	local seen, teams = 0, 0
 	for _, team in ipairs(enemyam.ENEMY_LIST or {}) do
 		if not (enemyam.DEAD and enemyam.DEAD[team]) then

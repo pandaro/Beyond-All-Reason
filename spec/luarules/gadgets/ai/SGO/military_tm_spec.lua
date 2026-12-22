@@ -407,7 +407,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				assert.equal(cell(3, 2), second.targetCell)
 				second:OwnerDead()
 				local third = unit("armflea", 100, 100)
-				world.ai.staticam.Entries = nil
+				world.ai.staticam.Entries = function()
+					return {}
+				end
 				SgoTeam.zones(world, { { x = 896, z = 640 }, { x = 256, z = 256 } }, {}, function(x)
 					return x > 768 and 1 or 2
 				end)

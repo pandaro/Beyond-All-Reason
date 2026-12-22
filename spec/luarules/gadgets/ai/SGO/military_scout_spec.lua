@@ -174,13 +174,10 @@ describe("SGO military_scout", function()
 			assert.equal(1, IMP[cell(4, 3)])
 		end)
 
-		it("startValues: nothing without the starts or Sighted", function()
+		it("startValues: nothing without the starts", function()
 			local IMP = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }
-			world.ai.enemyam.STARTS = nil
+			world.ai.enemyam.STARTS = {}
 			sighted(false, false)
-			militarytm:startValues(world.grid, IMP)
-			world.ai.enemyam.STARTS, world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, {}
-			world.ai.enemyam.Sighted = nil
 			militarytm:startValues(world.grid, IMP)
 			assert.same({ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, IMP)
 		end)
@@ -475,7 +472,7 @@ describe("SGO military_scout", function()
 		end)
 
 		it(
-			"enemiesSighted: the commanders and labs seen over two a team alive; 1 without teams, 0 without Sighted",
+			"enemiesSighted: the commanders and labs seen over two a team alive; 1 without teams, 0 with nothing seen",
 			function()
 				assert.equal(0, militarytm:enemiesSighted())
 				sighted(true, false)

@@ -799,6 +799,9 @@ local function newAI(world)
 		FreePath = function(_, i)
 			return world.breaches[i]
 		end,
+		Entries = function()
+			return {}
+		end,
 		InBases = function(_, x, z)
 			return world.inBases ~= nil and world.inBases(x, z)
 		end,
@@ -955,6 +958,9 @@ local function newAI(world)
 		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },
 		STARTS = {}, -- the starts of the enemy teams and the dead ones (Players)
 		DEAD = {},
+		Sighted = function() -- no commander seen, no lab
+			return false, false
+		end,
 		-- order 77: the threat of the air seen (frame, why): world.airThreat, world.airThreatWhy; none if not set
 		AirThreat = function()
 			return world.airThreat, world.airThreatWhy

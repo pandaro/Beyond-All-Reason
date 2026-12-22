@@ -364,7 +364,7 @@ function INPUTS.radarGaps(self)
 		end
 	end
 	local staticam, controlam, CELLS = self.ai.staticam, self.ai.controlam, self.ai.gridgm.CELLS
-	for _, i in ipairs(staticam.Entries and staticam:Entries() or {}) do
+	for _, i in ipairs(staticam:Entries()) do
 		local territory = controlam:TerritoryAt("G", i)
 		if territory == "ours" or territory == "contested" then
 			addGap(self, CELLS[i].POS.x, CELLS[i].POS.z)
