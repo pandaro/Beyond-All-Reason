@@ -270,7 +270,7 @@ local function newLine(anchor)
 		hitFrame = 0, --for Circle: a line keeps no hit
 		hitRange = 0,
 		holdFrame = 0, --its last line push arrive or hold
-		placeX = nil, --the middle of its places, at its last linePlaces
+		placeX = nil, --the middle of its places, at its last linePlaces; nil after armyOut, until the new ones
 		placeZ = nil,
 		arriveFrame = nil, --at its spot since, nil if not there
 		lostAll = 0, --metal of its units dead, fight or not (the black box)
@@ -1190,6 +1190,7 @@ end
 --line is one at once, not only at the next lookPosts (React runs between)
 function MilitaryTM:armyOut(LINE, x, z)
 	LINE.killedAll, LINE.lostAll, LINE.arriveFrame = 0, 0, nil
+	LINE.placeX, LINE.placeZ = nil, nil --the old places say nothing of the target (linePush)
 	local frontX, frontZ = self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY]
 	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x, z
 	if frontX and not self.POST_ORDER[JOIN_KEY] then
@@ -1218,15 +1219,15 @@ end
 
 --the army that pushes at its target: arrives (its middle within LINE_MOVE of the middle of its places, or GATHER_SHARE
 --of its units within GATHER_REACH of the point: order 57-bis; it leaves past twice that, and not so many there), and
---holds it: a line push hold every HOLD_FRAMES while there
+--holds it: a line push hold every HOLD_FRAMES while there. With no new places yet (armyOut) only its units say it
 function MilitaryTM:linePush(LINE, frame)
 	local tactictm = self.ai.tactictm
 	local T = tactictm.PUSH
-	if LINE.anchor ~= FRONT_KEY or not T or not LINE.placeX then
+	if LINE.anchor ~= FRONT_KEY or not T then
 		LINE.arriveFrame = nil
 		return
 	end
-	local distance = Toolbox.DistanceSquared(LINE.x, LINE.z, LINE.placeX, LINE.placeZ)
+	local distance = LINE.placeX and Toolbox.DistanceSquared(LINE.x, LINE.z, LINE.placeX, LINE.placeZ) or HUGE
 	local there = tactictm:gathered(LINE, T.x, T.z) --order 57-bis: spread, but there
 	if LINE.arriveFrame and distance > 4 * LINE_MOVE * LINE_MOVE and not there then
 		LINE.arriveFrame = nil

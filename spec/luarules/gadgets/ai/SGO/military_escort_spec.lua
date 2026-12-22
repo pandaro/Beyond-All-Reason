@@ -1748,6 +1748,20 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=4"))
 		end)
 
+		it("just out, its middle still on the places of the gather: not arrived, until its units are there", function()
+			local LINE = spotLine(4)
+			LINE.x, LINE.z, LINE.placeX, LINE.placeZ = 2000, 2000, 2000, 2000
+			M.moveTo(list, 2000, 2000)
+			setPush(5)
+			militarytm:armyOut(LINE, 600, 600)
+			militarytm:linePush(LINE, 1000)
+			assert.same({ nil, false }, { LINE.arriveFrame, tactictm.pushArrived })
+			assert.equal(0, #M.lines("event=arrive"))
+			M.moveTo(list, 600, 900, 1, 3) -- 3 of 4, with no new places yet
+			militarytm:linePush(LINE, 1001)
+			assert.same({ 1001, true }, { LINE.arriveFrame, tactictm.pushArrived })
+		end)
+
 		it("arrived, its spot free and no expander alive: it ends (nobuilder), the next target another", function()
 			local builderstm = world.ai.builderstm
 			builderstm.pushExpanderID = nil
