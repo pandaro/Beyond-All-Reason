@@ -290,11 +290,6 @@ function Players:Player(team) --read only
 	return self.PLAYERS[team]
 end
 
-function Players:EnergyTier(team) --nil if the team has no card
-	local CARD = self.PLAYERS[team] ---@type PlayerCard?
-	return CARD and CARD.energyTier
-end
-
 -- what a type of unit says, the first time a team has it
 
 --DEDUCED: the LAB that makes it, of an enemy; x, z: where the unit is, or what it hit, if known

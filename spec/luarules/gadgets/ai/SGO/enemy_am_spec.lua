@@ -975,7 +975,7 @@ describe("SGO EnemyAM", function()
 
 			assert.same({ "tier", "class", "eco", "energyTier", "energyTier" }, kinds())
 			assert.same({ 2, 2 }, { enemyam:Player(ENEMY).level, enemyam:Player(ENEMY).ECO.fusion })
-			assert.equal(2, enemyam:EnergyTier(ENEMY)) -- 1500 energy
+			assert.equal(2, enemyam:Player(ENEMY).energyTier) -- 1500 energy
 			assert.equal(1500, enemyam:Player(ENEMY).energy)
 		end)
 
