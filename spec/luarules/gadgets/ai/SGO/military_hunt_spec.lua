@@ -78,7 +78,6 @@ describe("SGO military_hunt", function()
 		tactictm.blobSpeed = function()
 			return speed
 		end
-		world.freeNext[cell(2, 3)], world.freeNext[cell(2, 2)], world.freeNext[cell(2, 1)] = cell(2, 2), cell(2, 1), -1
 		world.env.DebugGM.BLACKBOX = true
 		militarytm:lookPosts(0) -- the front post, then every unit at it
 		M.nextTurn()

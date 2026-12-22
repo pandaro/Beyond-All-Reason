@@ -10,8 +10,7 @@ shard_include("debug_gm")
 --The free paths (order 54, pandaro: the bases must never be reached at cost 0): a cell is closed when its centre is in
 --the range on the ground of a tower of the alliance, finished, under way or that a builder of an AI of ours goes to make
 --(as StaticTM:coveredAt), and it is out of the bases (InBases); a free path enters no closed cell. Of every base, the
---shortest free path from the entries (FreePath); of every cell, whether a free path goes from it to a base and the next
---cell of the shortest (FreeNext). Made again only when the closed cells, the entries or the targets change
+--shortest free path from the entries (FreePath). Made again only when the closed cells, the entries or the targets change
 StaticAM = class(Module)
 
 local MTYPE = "bot" --the ground of the paths (ControlAM): the widest of the land
@@ -88,7 +87,6 @@ function StaticAM:Init()
 	self.CLOSED_LIST, self.NEXT_CLOSED_LIST = {}, {} ---@type integer[], integer[]
 	self.BASE_X, self.BASE_Z = {}, {} ---@type number[], number[] the starts of the teams of the alliance alive
 	self.FREE = {} ---@type table<integer, integer[]?> base target cell -> its free path from the entry, the entry first
-	self.FREE_NEXT = grid:NewDense() --the next cell toward the closest base on a free path, -1 in a base, 0 with none
 	self.freeStale = true ---@type boolean the free paths are to make again
 	self.freeSearches = 0 ---@type integer
 	self:initReach()
@@ -161,13 +159,6 @@ end
 --entry first; nil if none
 function StaticAM:FreePath(i)
 	return self.FREE[i]
-end
-
---the next cell of the shortest free path from the cell i to a base (order 54): -1 if i is in a base, nil if no free path
---goes from i to a base
-function StaticAM:FreeNext(i)
-	local next = self.FREE_NEXT:Get(i)
-	return next ~= 0 and next or nil
 end
 
 --x, z is in a base of the alliance: within Toolbox.BASE_REACH of the start of a team alive (order 54)
@@ -581,31 +572,18 @@ function StaticAM:close(x, z, range) --the cells out of the bases whose centre i
 	end
 end
 
---two searches with PathGM:Dijkstra on the cells not closed: from the entries, the free path to every base target; from
---the base targets, the next cell toward them of every cell (FREE_NEXT)
+--a search with PathGM:Dijkstra from the entries on the cells not closed: the free path to every base target
 function StaticAM:freePaths(GROUND)
 	self.freeStale = false
 	self.freeSearches = self.freeSearches + 1
-	local pathgm, BASES = self.ai.pathgm, self.NEXT_TARGETS
+	local pathgm = self.ai.pathgm
 	pathgm:Dijkstra(GROUND.LINKS, self.ENTRY_CELLS, nil, self.CLOSED)
 	self.FREE = {}
-	Toolbox.ClearTail(BASES, 0)
 	for n, i in ipairs(self.TARGET_CELLS) do
-		if self.TARGET_KINDS[n] == "base" then
-			BASES[#BASES + 1] = i
-			if pathgm.DISTANCE[i] < FAR then
-				self.FREE[i] = self:pathTo(i, true)
-			end
+		if self.TARGET_KINDS[n] == "base" and pathgm.DISTANCE[i] < FAR then
+			self.FREE[i] = self:pathTo(i, true)
 		end
 	end
-	local NEXT = self.FREE_NEXT
-	NEXT:Clear()
-	local FROM, ORDER = pathgm.FROM, pathgm.ORDER
-	for k = 1, pathgm:Dijkstra(GROUND.LINKS, BASES, nil, self.CLOSED) do
-		local i = ORDER[k]
-		NEXT:Set(i, FROM[i] == 0 and -1 or FROM[i])
-	end
-	Toolbox.ClearTail(BASES, 0)
 	self:EchoDebug("free paths", #self.CLOSED_LIST, "closed cells")
 end
 

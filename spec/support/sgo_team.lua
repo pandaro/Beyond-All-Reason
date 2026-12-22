@@ -783,10 +783,6 @@ local function newAI(world)
 		InBases = function(_, x, z)
 			return world.inBases ~= nil and world.inBases(x, z)
 		end,
-		-- world.freeNext: cell -> the next cell toward a base on a free path, -1 in a base; none without
-		FreeNext = function(_, i)
-			return world.freeNext[i]
-		end,
 		-- world.treads: cell -> the traffic there in metal
 		TrafficMetal = function(_, i)
 			return world.treads[i] or 0
@@ -1173,7 +1169,7 @@ function SgoTeam.new(spots)
 	world.labList = {}
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
 	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)
-	world.cover, world.traffic, world.territory, world.treads, world.freeNext = {}, {}, {}, {}, {}
+	world.cover, world.traffic, world.territory, world.treads = {}, {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>
 	world.reached = {} ---@type table<integer, boolean?> order 57
 	world.calls = {} ---@type table<integer, number[]?> order 87: commander unit ID -> where it was when it called

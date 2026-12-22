@@ -520,9 +520,6 @@ describe("SGO StaticAM", function()
 			tower(2, 6, 3, true) -- of an ally
 			static:Update()
 			assert.is_nil(static:FreePath(cell(16, 2)))
-			assert.is_nil(static:FreeNext(cell(1, 1)))
-			assert.equal(-1, static:FreeNext(cell(16, 2)))
-			assert.equal(cell(16, 2), static:FreeNext(cell(15, 1)) or static:FreeNext(cell(15, 2)))
 		end)
 
 		it("leave the towers under way and promised closed, and the cells of the bases open", function()
