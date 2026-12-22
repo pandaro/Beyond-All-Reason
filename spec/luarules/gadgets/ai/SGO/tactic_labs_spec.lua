@@ -194,7 +194,7 @@ describe("SGO TacticTM, the kind of lab", function()
 		it("is never a spare lab while we have a T1 lab of the land, with the metal held too", function()
 			unreached(false) -- ours reaches: no other kind (order 15)
 			local HELD = { metalHeld = 0.7, metalSurplus = 1.4 }
-			tactictm.Input = function(_, name)
+			world.ai.managementtm.Input = function(_, name)
 				return HELD[name]
 			end
 			assert.are.same({ 0, nil }, { newLab(), tactictm:NewLab() })

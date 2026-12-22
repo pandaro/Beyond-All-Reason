@@ -294,7 +294,7 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.nanoFirst = function()
 				return false
 			end
-			world.ai.tactictm.RoleEnergy = function()
+			world.ai.managementtm.RoleEnergy = function()
 				return false
 			end
 			builderstm.needOf = function()
@@ -869,7 +869,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		before_each(function()
 			world.ai.armygm.UNITS.armcom.buildDistance = 200
-			world.ai.tactictm.OpeningOver = function()
+			world.ai.managementtm.OpeningOver = function()
 				return true
 			end
 			buildingstm.BaseCentre = function()
@@ -1245,7 +1245,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		before_each(function()
 			world.ai.armygm.UNITS.armcom.buildDistance = 200
-			world.ai.tactictm.OpeningOver = function()
+			world.ai.managementtm.OpeningOver = function()
 				return true
 			end
 			PUSH = nil

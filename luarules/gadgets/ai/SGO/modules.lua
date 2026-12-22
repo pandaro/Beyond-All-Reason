@@ -20,6 +20,7 @@ shard_include("scouted_am")
 shard_include("buildings_tm")
 shard_include("economy_tm")
 shard_include("placement_tm")
+shard_include("management_tm")
 shard_include("tactic_tm")
 shard_include("composition_tm")
 shard_include("builders_tm")
@@ -55,6 +56,7 @@ return {
 	BuildingsTM,
 	EconomyTM,
 	PlacementTM,
+	ManagementTM,
 	TacticTM,
 	CompositionTM,
 	BuildersTM,

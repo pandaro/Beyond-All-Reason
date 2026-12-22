@@ -1,6 +1,7 @@
 --how the economy of the team goes: now (a short average of what the engine says every second), the history (one entry
 --for every sample of the statistics of the engine, with the average level of the storage, that the engine does not
---keep) and the trends (the slope of the history over a few windows); and which energy the team makes
+--keep) and the trends (the slope of the history over a few windows); and the wind and the tides of the map. What to
+--make of it is for ManagementTM
 EconomyTM = class(Module)
 
 shard_include("debug_gm")
@@ -9,12 +10,7 @@ local SHORT_SECONDS = 8 --@tune 8 30 the readings of the short average: the last
 local TREND_MINUTES = { 1, 5, 10, 0 } ---@type integer[] the windows of the trends, in minutes of game; 0 the whole game
 local ENERGY_SHORT = 0.25 --@tune 0.125 0.5 part of the storage under which the average level of the energy is short
 local RATIO_MINUTES = 1 --of the history: metal produced over spent, in the line [SGO economy] (LINES.economyStats)
---which energy: FIRST_SOLARS solars, then wind generators if the average wind of the map is over WIND_AVERAGE, else
---solars; wind generators from the start over WIND_EARLY. Tidal generators in the water, for a builder that makes them, if
---the tides of the map (Game.tidal) are TIDAL_LEAST or more
-local WIND_AVERAGE = 7.5 --@tune 3.75 15
-local WIND_EARLY = 12 --@tune 6 24
-local FIRST_SOLARS = 2 --@tune 1 4
+--tidal generators in the water, for a builder that makes them, if the tides of the map (Game.tidal) are TIDAL_LEAST or more
 local TIDAL_LEAST = 15 --@tune 8 30
 local STATS_TREND = "income" --the field whose trends the line of STATS writes, with the level's
 
@@ -118,17 +114,6 @@ function EconomyTM:Idle() --the builders of the team without a job
 	return self.ai.builderstm:Waiting()
 end
 
---what makes the energy of the team on land now: solar or wind (FIRST_SOLARS, WIND_AVERAGE, WIND_EARLY)
-function EconomyTM:EnergyKind()
-	if self.wind > WIND_EARLY then
-		return "wind"
-	elseif self.wind <= WIND_AVERAGE then
-		return "solar"
-	end
-	local solar = self:defOf("solar")
-	return (solar and self.ai.buildingstm:CountOf(solar) or 0) < FIRST_SOLARS and "solar" or "wind"
-end
-
 function EconomyTM:Tidal() --the tides are enough for tidal generators, where the water is
 	return self.tidal >= TIDAL_LEAST
 end
@@ -228,11 +213,6 @@ function EconomyTM:average(resource, frame) --NOW of the resource: the readings 
 		NOW[field] = NOW[field] / count
 	end
 	NOW.levelMin, NOW.levelMax = levelMin, levelMax
-end
-
-function EconomyTM:defOf(kind) --the unit def ID of a building of FactionLists for the team, nil before its side is known
-	local DEFS = self.ai.builderstm.DEFS
-	return DEFS and DEFS[kind]
 end
 
 --the units the team killed and lost so far, from the last sample of the engine (the one still summing); 0, 0 without
@@ -381,7 +361,7 @@ function EconomyTM:teamStats()
 	local ratio = self:MetalRatio(RATIO_MINUTES)
 	return string.format(
 		"energy_kind=%s ratio=%s builders=%s",
-		self:EnergyKind(),
+		self.ai.managementtm:EnergyKind(),
 		ratio == math.huge and "inf" or ratio and string.format("%.2f", ratio) or "-", --format refuses the infinite
 		self.ai.builderstm:NeedStats()
 	)

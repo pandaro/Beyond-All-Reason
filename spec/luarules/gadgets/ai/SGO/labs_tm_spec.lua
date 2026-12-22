@@ -194,10 +194,10 @@ describe("SGO LabsTM and LabsB", function()
 
 	-- order 75 (pandaro): in the opening the lab waits while the team stalls
 	describe("the pause of the opening", function()
-		it("waits while TacticTM:OpeningPause says, with no line t2, and goes on after it", function()
+		it("waits while ManagementTM:OpeningPause says, with no line t2, and goes on after it", function()
 			finishLab()
-			local tactictm, pause = world.ai.tactictm, "metal" ---@type table, string?
-			tactictm.OpeningPause = function()
+			local pause = "metal" ---@type string?
+			world.ai.managementtm.OpeningPause = function()
 				return pause
 			end
 			local function waits() -- the WAIT orders of the lab

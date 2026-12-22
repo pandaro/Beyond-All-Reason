@@ -8,7 +8,7 @@ local SECOND = 30
 describe("SGO the level 2", function()
 	local world ---@type table
 	local ids ---@type table<string, integer>
-	local tactictm ---@type table
+	local tactictm, managementtm ---@type table, table
 	local builderstm ---@type table
 	local buildingstm ---@type table
 	local labstm ---@type table
@@ -35,7 +35,8 @@ describe("SGO the level 2", function()
 		end
 		SgoTeam.load(world)
 		labstm = SgoTeam.loadLabs(world)
-		tactictm, builderstm, buildingstm = world.ai.tactictm, world.ai.builderstm, world.ai.buildingstm
+		tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
+		builderstm, buildingstm = world.ai.builderstm, world.ai.buildingstm
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
 		SgoTeam.behaviour(world, 10)
 	end)
@@ -54,21 +55,24 @@ describe("SGO the level 2", function()
 		world.metal = held * world.metalStorage
 		world.frame = world.frame + 16 * SECOND
 		economytm:Update()
+		managementtm:refresh(true)
 		tactictm:refresh(true)
 	end
 
 	local function intent(name) -- the record of the option for the team
-		for _, RECORD in ipairs(tactictm.INTENTS) do
-			if RECORD.name == name then
-				return RECORD
+		for _, module in ipairs({ managementtm, tactictm }) do
+			for _, RECORD in ipairs(module.INTENTS) do
+				if RECORD.name == name then
+					return RECORD
+				end
 			end
 		end
 	end
 
-	-- what TacticTM says of the fusion, 1 wanted, 0 not; the eco of level 2 takes its jobs one at a time (t2EcoJob)
+	-- what ManagementTM says of the fusion, 1 wanted, 0 not; the eco of level 2 takes its jobs one at a time (t2EcoJob)
 	local ONE = { pending = 1 }
 	local function fusionWanted()
-		return tactictm:Input("fusionWanted")
+		return managementtm:Input("fusionWanted")
 	end
 
 	local function lines(pattern)
@@ -227,7 +231,7 @@ describe("SGO the level 2", function()
 		it("is the first intent to build with the metal in excess and a low energy income", function()
 			world.energy, world.flows.energy.pull = 100, 120 -- the energy wanted (order 52): an intent too
 			economy(0.8, 1.5, 32, 100)
-			assert.are.equal("lab:t2", tactictm:firstBuild().name)
+			assert.are.equal("lab:t2", builderstm:toBuild()[1].name)
 			local energy = intent("energy").score
 			assert.is_true(energy > 0 and energy < intent("lab:t2").score)
 		end)
@@ -391,7 +395,7 @@ describe("SGO the level 2", function()
 				assert.are.same({ -ids.armmoho, 520, 300 }, { orderOf(con.id) })
 				for k, spot in ipairs({ 2, 1 }) do
 					make("armmoho", SPOTS[spot].x, SPOTS[spot].z, con.id)
-					assert.are.equal(k, tactictm.T2.firstMex)
+					assert.are.equal(k, builderstm.firstMex)
 				end
 				assert.are.same({ -ids.armmoho, 300, 600 }, { orderOf(con.id) }) -- the third, closer than the far one
 				labstm:retry()
@@ -518,20 +522,20 @@ describe("SGO the level 2", function()
 			builderstm.LegalBuilders = function()
 				return 5, 4
 			end
-			assert.is_nil(tactictm:LabToReclaim())
+			assert.is_nil(managementtm:LabToReclaim())
 			builderstm.LegalBuilders = function()
 				return 5, 5
 			end
-			local input = tactictm.Input
-			tactictm.Input = function(self, name) -- a fusion of ours finished
+			local input = managementtm.Input
+			managementtm.Input = function(self, name) -- a fusion of ours finished
 				return name == "fusions" and 1 or input(self, name)
 			end
-			assert.is_nil(tactictm:LabToReclaim())
+			assert.is_nil(managementtm:LabToReclaim())
 		end)
 
 		it("is reclaimed by a builder when the metal is short while the advanced lab makes something", function()
 			economy(0.01, 1, 34, 800)
-			assert.are.equal(T1.id, tactictm:LabToReclaim())
+			assert.are.equal(T1.id, managementtm:LabToReclaim())
 			local con = builder("armck", 400, 400)
 			assert.are.equal("reclaimLab", con.need)
 			assert.are.same({ CMD.RECLAIM, T1.id }, { orderOf(con.id) })
@@ -555,13 +559,13 @@ describe("SGO the level 2", function()
 				local part = 650 / world.ai.armygm.DEFS[ids.armalab].metalCost
 				unit.progress = 1 - part * 1.1 -- the T1 lab does not finish it
 				economy(0.01, 1, 34, 800)
-				assert.is_nil(tactictm:LabToReclaim())
+				assert.is_nil(managementtm:LabToReclaim())
 				unit.progress = 1 - part * 0.9
-				assert.are.equal(T1.id, tactictm:LabToReclaim())
+				assert.are.equal(T1.id, managementtm:LabToReclaim())
 				local con = builder("armck", 400, 400)
 				assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id .. ".* why=finish"))
 				economy(0.06, 1, 34, 800) -- over RECLAIM_LEVEL: no reclaim
-				assert.is_nil(tactictm:LabToReclaim())
+				assert.is_nil(managementtm:LabToReclaim())
 			end
 		)
 
@@ -576,15 +580,15 @@ describe("SGO the level 2", function()
 			SgoTeam.dead(world, T1.id)
 			lab("armap", cell(4, 3))
 			economy(0.01, 1, 34, 800)
-			assert.is_nil(tactictm:LabToReclaim())
+			assert.is_nil(managementtm:LabToReclaim())
 		end)
 
 		it("is kept while the metal is not short, or the advanced lab makes nothing", function()
 			economy(0.3, 1, 34, 800)
-			assert.is_nil(tactictm:LabToReclaim())
+			assert.is_nil(managementtm:LabToReclaim())
 			economy(0.01, 1, 34, 800)
 			world.units[T2.id].building = nil
-			assert.is_nil(tactictm:LabToReclaim())
+			assert.is_nil(managementtm:LabToReclaim())
 		end)
 	end)
 
@@ -598,8 +602,8 @@ describe("SGO the level 2", function()
 			builderstm.LegalBuilders = function()
 				return LEGAL[1], LEGAL[2]
 			end
-			local input = tactictm.Input
-			tactictm.Input = function(self, name)
+			local input = managementtm.Input
+			managementtm.Input = function(self, name)
 				if name == "fusions" then
 					return FUSIONS
 				end
@@ -723,7 +727,8 @@ describe("SGO the level 2", function()
 			economy(0.8, 1.5, 34, 2000) -- the energy full
 			economy(0.8, 1.5, 34, 2000)
 			con = builder("armack", 300, 100)
-			tactictm:T2BuilderOut(con)
+			builderstm:T2BuilderOut(con)
+			managementtm:refresh(true)
 			tactictm:refresh(true)
 		end)
 
@@ -744,7 +749,7 @@ describe("SGO the level 2", function()
 		-- as under
 		it("wants the fusion with the converters hungry, not sated; with none by the rule of the energy", function()
 			local capacity, use = 0, 0
-			tactictm.Converters = function()
+			managementtm.Converters = function()
 				return capacity, use
 			end
 			world.flows.energy.pull = 1100
@@ -774,27 +779,26 @@ describe("SGO the level 2", function()
 				local fusion = make("armfus", x, z, con.id)
 				world.energy = 40 -- 4%
 				economy(0.8, 1.5, 34, 20)
-				assert.are.equal(1, tactictm.VALUES.fusions)
+				assert.are.equal(1, managementtm.VALUES.fusions)
 				assert.is_true(intent("energy").score > 0)
-				assert.is_true(tactictm:RoleEnergy("eco"))
+				assert.is_true(managementtm:RoleEnergy("eco"))
 				world.energy = 60 -- 6%
 				economy(0.8, 1.5, 34, 20)
 				assert.are.equal(0, intent("energy").score)
-				assert.is_false(tactictm:RoleEnergy("eco"))
+				assert.is_false(managementtm:RoleEnergy("eco"))
 				SgoTeam.dead(world, fusion)
 				economy(0.8, 1.5, 34, 20)
-				assert.are.equal(0, tactictm.VALUES.fusions)
+				assert.are.equal(0, managementtm.VALUES.fusions)
 				assert.is_true(intent("energy").score > 0) -- the rule of order 52: asked 1.5 times the income
-				assert.is_true(tactictm:RoleEnergy("eco"))
+				assert.is_true(managementtm:RoleEnergy("eco"))
 			end
 		)
 
 		it("with a fusion of ours the energy is the solar: never the advanced one, the wind or the tides", function()
-			local economytm = world.ai.economytm
-			economytm.EnergyKind = function()
+			managementtm.EnergyKind = function()
 				return "wind"
 			end
-			economytm.Tidal = function()
+			world.ai.economytm.Tidal = function()
 				return true
 			end
 			builderstm.advancedSolar = function()
@@ -822,7 +826,7 @@ describe("SGO the level 2", function()
 			local function over(level)
 				world.energy = level * 1000
 				economy(0.8, 1.5, 34, 2000)
-				return tactictm.VALUES.converterOver == 1 and intent("converter").score > 0
+				return managementtm.VALUES.converterOver == 1 and intent("converter").score > 0
 			end
 			con.post = "eco"
 			assert.is_false(over(0.94))
@@ -838,7 +842,7 @@ describe("SGO the level 2", function()
 		end)
 
 		it("makes the advanced converter as the economy wants, and the fusion, in cells of their own", function()
-			assert.are.equal(1, tactictm:Input("energyOver")) -- the energy full and over the use: no layout needed
+			assert.are.equal(1, managementtm:Input("energyOver")) -- the energy full and over the use: no layout needed
 			assert.is_true(builderstm:tryAconverter(con, ONE))
 			local command, x, z = orderOf(con.id)
 			assert.are.equal(-ids.armmmkr, command)
@@ -1099,8 +1103,8 @@ describe("SGO the level 2", function()
 		before_each(function()
 			world.env.DebugGM.BLACKBOX = true
 			VALUES, ORDERS = { fusions = 2, metalLevel = 0.4, energyLevel = 0.8 }, {}
-			local input = tactictm.Input
-			tactictm.Input = function(self, name)
+			local input = managementtm.Input
+			managementtm.Input = function(self, name)
 				return VALUES[name] or input(self, name)
 			end
 			lab("armalab", cell(1, 1)) -- NanoCentre
@@ -1117,7 +1121,7 @@ describe("SGO the level 2", function()
 			NANO.Back = function(self)
 				self.reclaimID, ORDERS[id] = nil, "back"
 			end
-			tactictm:NanoAdd(NANO)
+			managementtm:NanoAdd(NANO)
 			return NANO
 		end
 
@@ -1131,16 +1135,16 @@ describe("SGO the level 2", function()
 			for _, CHANGE in ipairs({ { "fusions", 1 }, { "metalLevel", 0.6 }, { "energyLevel", 0.7 } }) do
 				local before = VALUES[CHANGE[1]]
 				VALUES[CHANGE[1]] = CHANGE[2]
-				tactictm:watchNanos()
+				managementtm:watchNanos()
 				assert.is_nil(ORDERS[N.id])
 				VALUES[CHANGE[1]] = before
 			end
-			tactictm:watchNanos()
+			managementtm:watchNanos()
 			assert.are.equal(solar, ORDERS[N.id])
 			assert.are.equal(1, #lines("nanoreclaim event=start nanos=1 bp=10 total=10"))
 			assert.are.equal(1, #lines("nanoreclaim event=target unit=" .. N.id .. " building=" .. solar))
 			VALUES.metalLevel = 0.6 -- over: back
-			tactictm:watchNanos()
+			managementtm:watchNanos()
 			assert.are.equal("back", ORDERS[N.id])
 			assert.are.equal(1, #lines("nanoreclaim event=back unit=" .. N.id))
 		end)
@@ -1149,13 +1153,13 @@ describe("SGO the level 2", function()
 			for k = 1, 10 do
 				nano(200 + 40 * k, 200)
 			end
-			assert.are.same({ 1, 10, 100 }, { tactictm:chooseNanos() })
-			assert.is_true(tactictm.NANO_LIST[1].chosen)
-			assert.are.equal(nextID - 9, tactictm.NANO_LIST[1].id) -- the closest
+			assert.are.same({ 1, 10, 100 }, { managementtm:chooseNanos() })
+			assert.is_true(managementtm.NANO_LIST[1].chosen)
+			assert.are.equal(nextID - 9, managementtm.NANO_LIST[1].id) -- the closest
 			for k = 1, 15 do
 				nano(200 + 40 * k, 400)
 			end
-			assert.are.same({ 3, 30, 250 }, { tactictm:chooseNanos() })
+			assert.are.same({ 3, 30, 250 }, { managementtm:chooseNanos() })
 		end)
 
 		it("reclaim only the energy of level 1 in their reach, the closest first", function()
@@ -1167,11 +1171,11 @@ describe("SGO the level 2", function()
 			building("armwin", 800, 300) -- out of reach
 			local far = building("armsolar", 600, 300)
 			local near = building("armsolar", 450, 300)
-			tactictm:watchNanos()
+			managementtm:watchNanos()
 			assert.are.equal(near, ORDERS[N.id])
 			SgoTeam.dead(world, near)
 			N.reclaimID = nil -- idle: back to its patrol
-			tactictm:watchNanos()
+			managementtm:watchNanos()
 			assert.are.equal(far, ORDERS[N.id])
 		end)
 	end)

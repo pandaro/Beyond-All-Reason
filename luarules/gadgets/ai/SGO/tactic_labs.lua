@@ -19,13 +19,11 @@ TacticTM.LAB_CONSIDERATIONS = LAB_CONSIDERATIONS
 local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
 local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another lab, while no lab of ours reaches the targets
 --order 15: a lab spends at most what its units take to come out (Comet, with 34 nanos: a bot of 54 metal started every
---60-70 frames, built in 20). With the metal held (metalHeld at SPARE_HELD or more and metalSurplus at SPARE_SURPLUS or
---more) another lab of the kind of our first T1 lab of the land, while our T1 labs of the land,
---built, under way or taken by a builder, are fewer than SPARE_LABS (spareLab). Order 60 (pandaro): 1, the second T1 lab
---put off (the T2 first); the code stays, for maps with water or for the air
+--60-70 frames, built in 20). With the metal held (ManagementTM:MetalSpare) another lab of the kind of our first T1 lab
+--of the land, while our T1 labs of the land, built, under way or taken by a builder, are fewer than SPARE_LABS
+--(spareLab). Order 60 (pandaro): 1, the second T1 lab put off (the T2 first); the code stays, for maps with water or
+--for the air
 local SPARE_LABS = 1 --@tune 1 4
-local SPARE_HELD = 0.6 --@tune 0.3 0.9
-local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
 --order 77 (pandaro: the air works without what makes its lab be born; that is decided later): the switch of the lab of
 --planes, here only. On, once an advanced lab of ours is finished (T2Finished), the T1 lab of planes of the faction
 --(labOfKind), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
@@ -246,7 +244,7 @@ end
 
 --the unit def ID of our first T1 lab of the land ready, with the metal held and fewer such labs than SPARE_LABS; nil
 function TacticTM:spareLab()
-	if self:Input("metalHeld") < SPARE_HELD or self:Input("metalSurplus") < SPARE_SURPLUS then
+	if not self.ai.managementtm:MetalSpare() then
 		return nil
 	end
 	local DEFS, first, count = self.ai.armygm.DEFS, nil, 0 ---@type table, table?, integer

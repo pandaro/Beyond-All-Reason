@@ -4,9 +4,9 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local MINUTE = 1800
 
-describe("SGO TacticTM", function()
+describe("SGO TacticTM and ManagementTM", function()
 	local world ---@type table
-	local tactictm ---@type table
+	local tactictm, managementtm ---@type table, table
 	local ids ---@type table<string, integer>
 
 	local SPOTS = {
@@ -20,28 +20,47 @@ describe("SGO TacticTM", function()
 		ids = world.ids
 		SgoTeam.load(world)
 		SgoTeam.loadLabs(world)
-		tactictm = world.ai.tactictm
+		tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
 		SgoTeam.place(world, 20, "armck", 1)
 		SgoTeam.behaviour(world, 20) -- the side of the team
 	end)
 
-	-- a turn of EconomyTM and of TacticTM at the frame
+	-- a turn of EconomyTM, of ManagementTM and of TacticTM at the frame
 	local function turnAt(frame)
 		world.frame = frame
 		world.ai.economytm:Update()
+		managementtm:Update()
 		tactictm:Update()
 	end
 
-	local function intent(name)
-		for _, RECORD in ipairs(tactictm:Intents()) do
-			if RECORD.name == name then
-				return RECORD
+	-- the options of both (order 89), by score, of two as high the one of ManagementTM first; and how many over 0
+	local function intents()
+		local LIST, PLACE, total = {}, {}, 0
+		for _, module in ipairs({ managementtm, tactictm }) do
+			local INTENTS, count = module:Intents()
+			total = total + count
+			for _, RECORD in ipairs(INTENTS) do
+				LIST[#LIST + 1], PLACE[RECORD] = RECORD, #LIST
+			end
+		end
+		table.sort(LIST, function(a, b)
+			return a.score > b.score or a.score == b.score and PLACE[a] < PLACE[b]
+		end)
+		return LIST, total
+	end
+
+	local function intent(name) -- its record, and the module it is of
+		for _, module in ipairs({ managementtm, tactictm }) do
+			for _, RECORD in ipairs(module:Intents()) do
+				if RECORD.name == name then
+					return RECORD, module
+				end
 			end
 		end
 	end
 
 	local function names()
-		local INTENTS, count = tactictm:Intents()
+		local INTENTS, count = intents()
 		local list = {}
 		for n = 1, count do
 			list[n] = INTENTS[n].name
@@ -51,7 +70,7 @@ describe("SGO TacticTM", function()
 
 	it("has these scores, to the last digit, in this order, of the intents and of a family", function()
 		turnAt(0)
-		local LIST, count = tactictm:Intents()
+		local LIST, count = intents()
 		local SCORES = {}
 		for n = 1, count do
 			SCORES[n] = { LIST[n].name, LIST[n].score }
@@ -117,13 +136,13 @@ describe("SGO TacticTM", function()
 
 		it("is 0 with a consideration at 0, a veto: the intent is not counted", function()
 			turnAt(0)
-			local _, count = tactictm:Intents()
+			local _, count = intents()
 			for k = 1, #SPOTS do
 				world.ai.buildingstm:TakeSpot(k, ids.armmex, 102 + k)
 			end
 			turnAt(1)
 			assert.are.equal(0, intent("mex").score)
-			local _, after = tactictm:Intents()
+			local _, after = intents()
 			assert.are.equal(count - 1, after)
 		end)
 
@@ -161,7 +180,7 @@ describe("SGO TacticTM", function()
 			world.flows.energy.pull = pull or expense
 			frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
 			turnAt(frame)
-			return tactictm:RoleEnergy(role)
+			return managementtm:RoleEnergy(role)
 		end
 
 		-- order 52 (pandaro): one rule for every role, asked 1.1 times the income at least and the storage under 0.75
@@ -178,14 +197,14 @@ describe("SGO TacticTM", function()
 		)
 
 		it("counts in the asked the converters: what they may eat, not what they eat now", function()
-			tactictm.Converters = function()
+			managementtm.Converters = function()
 				return 70, 20 -- capacity, use
 			end
 			world.energy = 500
 			world.flows.energy.income, world.flows.energy.pull = 100, 70 -- 50 of others and the 20 of the converters
 			turnAt(16 * 30)
-			assert.near(1.2, tactictm.VALUES.energyAsk, 1e-9)
-			assert.equal(1, tactictm.VALUES.energyWanted)
+			assert.near(1.2, managementtm.VALUES.energyAsk, 1e-9)
+			assert.equal(1, managementtm.VALUES.energyWanted)
 		end)
 
 		it(
@@ -203,10 +222,11 @@ describe("SGO TacticTM", function()
 	local function scoreWith(name, VALUES)
 		turnAt(0)
 		for input, value in pairs(VALUES) do
-			tactictm.VALUES[input] = value
+			local module = managementtm.INPUTS[input] and managementtm or tactictm
+			module.VALUES[input] = value
 		end
-		local RECORD = intent(name)
-		tactictm:score(RECORD, nil)
+		local RECORD, owner = intent(name)
+		owner:score(RECORD, nil)
 		return RECORD.score
 	end
 
@@ -221,7 +241,7 @@ describe("SGO TacticTM", function()
 
 		before_each(function()
 			turnAt(0)
-			tactictm.VALUES.energyLevel, tactictm.VALUES.metalLevel = 0.5, 0.8
+			managementtm.VALUES.energyLevel, managementtm.VALUES.metalLevel = 0.5, 0.8
 		end)
 
 		it("any is the most of them, with its floor, and says the input of the most", function()
@@ -283,7 +303,7 @@ describe("SGO TacticTM", function()
 					world.flows.metal.income, world.flows.energy.income = metalIncome, energyIncome
 					frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
 					turnAt(frame)
-					return tactictm.VALUES.mstorageDue == 1 and intent("mstorage").score > 0
+					return managementtm.VALUES.mstorageDue == 1 and intent("mstorage").score > 0
 				end
 				assert.is_true(due(950, 21, 201))
 				assert.is_false(due(850, 21, 201))
@@ -304,10 +324,10 @@ describe("SGO TacticTM", function()
 			world.flows.energy.income = 700 -- one armmakr: 70 of 700 converted
 			world.energy = 700
 			turnAt(16 * 30)
-			assert.same({ 0, 0 }, { tactictm.VALUES.converterOver, intent("converter").score })
+			assert.same({ 0, 0 }, { managementtm.VALUES.converterOver, intent("converter").score })
 			world.energy = 800
 			turnAt(32 * 30)
-			assert.equal(1, tactictm.VALUES.converterOver)
+			assert.equal(1, managementtm.VALUES.converterOver)
 			assert.is_true(intent("converter").score > 0)
 			assert.are.equal(0, scoreWith("converter", { converterOver = 1, converted = 0.8 }))
 		end)
@@ -318,7 +338,7 @@ describe("SGO TacticTM", function()
 			end
 			world.flows.energy.income = 700
 			turnAt(0)
-			assert.is_near(3 * 70 / 700, tactictm.VALUES.converted, 1e-9)
+			assert.is_near(3 * 70 / 700, managementtm.VALUES.converted, 1e-9)
 		end)
 
 		-- order 83 (pandaro): an energy storage every 500 of energy income from 250, at most 2, over 0.75 of the
@@ -367,7 +387,7 @@ describe("SGO TacticTM", function()
 				storages = 2
 				local storage = scores(5000)
 				assert.are.equal(0, storage)
-				assert.are.equal(0, tactictm.VALUES.storagesLeft)
+				assert.are.equal(0, managementtm.VALUES.storagesLeft)
 			end)
 
 			it("not under 0.75 of the storage", function()
@@ -475,8 +495,8 @@ describe("SGO TacticTM", function()
 			world = SgoTeam.new(SPOTS)
 			world.opening = true
 			SgoTeam.load(world)
-			tactictm = world.ai.tactictm
-			OPENING = tactictm.OPENING
+			tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
+			OPENING = managementtm.OPENING
 			world.ai.builderstm.Doing = function()
 				return 0
 			end
@@ -492,8 +512,8 @@ describe("SGO TacticTM", function()
 				end
 				local function up(income, pull, level)
 					NOW.income, NOW.pull, NOW.level, NOW.storage = income, pull, level, 1000
-					tactictm:refresh(true)
-					return tactictm:EnergyUp()
+					managementtm:refresh(true)
+					return managementtm:EnergyUp()
 				end
 				assert.is_true(up(30, 30, 200))
 				assert.is_false(up(30, 30, 199)) -- the storage under 20%
@@ -515,30 +535,30 @@ describe("SGO TacticTM", function()
 			world.DEFS[ids.armcom].buildSpeed = 300
 			local commander = SgoTeam.behaviour(world, 10)
 			NOW.income, NOW.pull, NOW.level, NOW.storage = 40, 30, 500, 1000
-			tactictm:refresh(true)
-			assert.is_false(tactictm:EnergyUp()) -- 40 against 30 and 15
+			managementtm:refresh(true)
+			assert.is_false(managementtm:EnergyUp()) -- 40 against 30 and 15
 			assert.are.equal(300, power)
 			commander.job = "assist" -- what it asks is in the pull
-			assert.is_true(tactictm:EnergyUp())
+			assert.is_true(managementtm:EnergyUp())
 		end)
 
 		it("is over when the nano and the light laser tower are finished, in any order", function()
 			open()
-			tactictm:OpeningEvent("llt")
-			assert.is_false(tactictm:OpeningOver())
-			tactictm:OpeningEvent("nano")
-			assert.is_true(tactictm:OpeningOver())
+			managementtm:OpeningEvent("llt")
+			assert.is_false(managementtm:OpeningOver())
+			managementtm:OpeningEvent("nano")
+			assert.is_true(managementtm:OpeningOver())
 		end)
 
 		it("is over when its lab is let go", function()
 			open()
 			local LAB = {}
-			tactictm:OpeningLab(LAB) -- the first one finished
-			tactictm:OpeningLab({})
-			tactictm:Release({})
-			assert.is_false(tactictm:OpeningOver())
-			tactictm:Release(LAB)
-			assert.is_true(tactictm:OpeningOver())
+			managementtm:OpeningLab(LAB) -- the first one finished
+			managementtm:OpeningLab({})
+			managementtm:LabGone({})
+			assert.is_false(managementtm:OpeningOver())
+			managementtm:LabGone(LAB)
+			assert.is_true(managementtm:OpeningOver())
 		end)
 	end)
 
@@ -560,7 +580,7 @@ describe("SGO TacticTM", function()
 
 		it("is its target with nothing finished: 0.4 in the opening and after it", function()
 			assert.are.equal(0.4, share(0))
-			tactictm.OPENING.over = false
+			managementtm.OPENING.over = false
 			assert.are.equal(0.4, share(1))
 		end)
 
@@ -578,7 +598,7 @@ describe("SGO TacticTM", function()
 			world = SgoTeam.new(SPOTS)
 			SgoTeam.load(world)
 			SgoTeam.loadLabs(world)
-			tactictm = world.ai.tactictm
+			tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
 			SgoTeam.place(world, 20, "armck", 1)
 			SgoTeam.behaviour(world, 20)
 			finished("armck", 10)
@@ -587,15 +607,18 @@ describe("SGO TacticTM", function()
 			turnAt(40)
 			world.frame = 10 + 3 * MINUTE
 			local NAMES = {}
-			for name in pairs(world.env.TacticTM.INPUTS) do
-				NAMES[#NAMES + 1] = name
+			for _, class in ipairs({ world.env.ManagementTM, world.env.TacticTM }) do
+				for name in pairs(class.INPUTS) do
+					NAMES[#NAMES + 1] = name
+				end
 			end
 			table.sort(NAMES, function(a, b)
 				return (a < b) ~= reverse
 			end)
 			local VALUES = {}
 			for _, name in ipairs(NAMES) do
-				VALUES[name] = tactictm:Input(name)
+				local module = managementtm.INPUTS[name] and managementtm or tactictm
+				VALUES[name] = module:Input(name)
 			end
 			return VALUES
 		end
@@ -800,7 +823,7 @@ describe("SGO TacticTM", function()
 					turnAt(0)
 					assert.same({ eco = 0.4, defence = 0.2, army = 0.4 }, tactictm:Shares())
 					assert.are.equal(1, tactictm.VALUES.defenceQuota) -- nothing spent: its target
-					tactictm.OPENING.over = false
+					managementtm.OPENING.over = false
 					SgoTeam.point(world, 1000, 700)
 					lookAt(1)
 					assert.same({ eco = 0.4, defence = 0.2, army = 0.4 }, tactictm:Shares())
@@ -980,7 +1003,7 @@ describe("SGO TacticTM", function()
 	describe("the line", function()
 		it("has the first three options, their scores and the considerations of the first", function()
 			turnAt(0)
-			local INTENTS = tactictm:Intents()
+			local INTENTS = intents()
 			tactictm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
 			assert.matches(
 				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=batch:army score=0.30"
@@ -1019,7 +1042,7 @@ describe("SGO TacticTM", function()
 				"tacticStats",
 				"^%[SGO opening%] team=1 frame=0 event=start",
 				function()
-					tactictm:openingLine("start")
+					managementtm:openingLine("start")
 				end,
 			},
 			{

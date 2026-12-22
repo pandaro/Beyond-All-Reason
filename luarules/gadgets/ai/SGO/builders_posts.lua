@@ -42,10 +42,34 @@ function BuildersTM:initPosts()
 	self.crossFrames, self.mexFrames = nil, nil ---@type number?, number? the times of expandersWanted, by area
 	self.crossDead = nil ---@type integer? the areaDead of BuildingsTM they were made at
 	self.expanders = FIRST_EXPANDERS ---@type integer N, at the last posts
+	self.T2_OUT = {} ---@type integer[] the unit IDs of the advanced builders out, in order
+	self.firstMex = 0 ---@type integer the advanced extractors started by the first advanced builder
 end
 
 local function levelOf(builder)
 	return TacticTM.IsAdvanced(builder.UNIT) and 2 or 1
+end
+
+-- the roles
+
+--after the opening a builder of level 1 has a post or helps (see the top): eco, expansion, static, or helper. An eco
+--builder makes the jobs of the eco, never towers nor extractors; one of the expansion takes the next extractor
+--(PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come back to
+--the base for its jobs; a static the defences of the front and the rest of the role support of STAI (staticJob). The
+--commander works only where the team may (BuildingsTM:MayWork; order 43: CommanderB)
+
+--the role of a builder: the commander of the expansion while it expands, else commander; an advanced builder is
+--advanced; in the opening a builder of level 1 is of the opening; after it, its post (eco, expansion, static) or helper
+--(BuildersB.post)
+function BuildersTM:BuilderRole(builder)
+	if builder.isCommander then
+		return builder.step == 1 and "expansion" or "commander" --CommanderB
+	elseif TacticTM.IsAdvanced(builder.UNIT) then
+		return "advanced"
+	elseif not self.ai.managementtm:OpeningOver() then
+		return "opening"
+	end
+	return builder.post or "helper"
 end
 
 --a builder of a post or a helper: not the commander, out (exit), not fled, not on its way to an ally
@@ -142,7 +166,7 @@ end
 --the posts again (see the top) after the opening: the ones left, the empty ones taken. finisher: the builder that
 --finished a job (Ready), the expanders with no extractor look again
 function BuildersTM:posts(finisher)
-	if not self.ai.tactictm:OpeningOver() then
+	if not self.ai.managementtm:OpeningOver() then
 		return
 	end
 	local gift = self.ai.tactictm.T2.GIFT.unitID
@@ -549,6 +573,36 @@ function BuildersTM:commanderText() --what the commander does, for the line post
 	return commander.home and "home" or commander:StepName()
 end
 
+-- the builders of level 2
+
+function BuildersTM:T2BuilderOut(builder) --an advanced builder is out
+	local LIST = self.T2_OUT
+	LIST[#LIST + 1] = builder.id
+	self.ai.tactictm:t2Line(
+		"builder",
+		string.format("unit=%d name=%s builders=%d", builder.id, builder.UNIT.name, #LIST)
+	)
+end
+
+--the builder is the first advanced one, and has started fewer than Openings.T2_FIRST_MEX advanced extractors: it makes
+--them before anything else
+function BuildersTM:FirstT2Mex(builder)
+	return self.T2_OUT[1] == builder.id and self.firstMex < Openings.T2_FIRST_MEX
+end
+
+function BuildersTM:T2MexStarted(builder) --an advanced builder started an advanced extractor
+	if self.T2_OUT[1] == builder.id then
+		self.firstMex = self.firstMex + 1
+	end
+end
+
+--the first advanced builder started its extractors (Openings.T2_FIRST_MEX), or came out and died: the advanced lab goes
+--on (TacticTM:T2Batch)
+function BuildersTM:FirstT2Over()
+	local first = self.T2_OUT[1]
+	return self.firstMex >= Openings.T2_FIRST_MEX or first ~= nil and self.BUILDERS[first] == nil
+end
+
 --order 62 (pandaro): the lab of level 3 when it is due (TacticTM:T3Due), by a builder of level 2 that builds it, the eco
 --of level 2 first (another only without one), in the cell of PlacementTM:T3Place: true if taken
 function BuildersTM:tryT3(builder)
@@ -594,27 +648,32 @@ end
 
 local ONE_UNDER_WAY = { pending = 1 } --one of each kind under way at a time
 
---the eco of level 2 (order 72, pandaro), in this order: the advanced converter if the energy is not needed because the
---storage is enough (TacticTM: fusionWanted 0, energyOver 1); energy, if the converters eat (TacticTM:Converters) and the
---energy does not overflow (EconomyTM: excess 0): the fusion (or the advanced one, tryFusion), else the advanced
---geothermal (tryAgeo); else the advanced extractors. None: an error, the thresholds are wrong (t2idle why=noeco)
+--how the builder tries a job of ManagementTM:T2EcoJobs, and its need
+---@type table<string, {need: string, try: string}>
+local T2_ECO = {
+	aconverter = { need = "t2eco:aconverter", try = "tryAconverter" },
+	fusion = { need = "t2eco:energy", try = "tryFusion" },
+	ageo = { need = "t2eco:energy", try = "tryAgeo" },
+	mex2 = { need = "t2mex", try = "tryMex2" },
+}
+
+--the eco of level 2 (order 72, pandaro): of the jobs that ManagementTM wants, in its order (T2EcoJobs), the first that
+--the builder can do. None: an error, the thresholds are wrong (t2idle why=noeco)
 function BuildersTM:t2EcoJob(builder)
-	local tactictm = self.ai.tactictm
-	local stored = tactictm:Input("fusionWanted") == 0 and tactictm:Input("energyOver") == 1
-	local _, use = tactictm:Converters()
-	local overflow = self.ai.economytm:Now("energy", "excess") > 0
-	if stored and self:tryAconverter(builder, ONE_UNDER_WAY) then
-		builder.need = "t2eco:aconverter"
-		return true
-	elseif use > 0 and not overflow and (self:tryFusion(builder, ONE_UNDER_WAY) or self:tryAgeo(builder)) then
-		builder.need = "t2eco:energy"
-		return true
-	elseif self:tryMex2(builder) then
-		builder.need = "t2mex"
-		return true
+	local JOBS, count, stored, converting, overflow = self.ai.managementtm:T2EcoJobs()
+	for n = 1, count do
+		local JOB = T2_ECO[JOBS[n]] ---@type table
+		if self[JOB.try](self, builder, ONE_UNDER_WAY) then
+			builder.need = JOB.need
+			return true
+		end
 	end
-	local text =
-		string.format(" stored=%s converting=%s overflow=%s", tostring(stored), tostring(use > 0), tostring(overflow))
+	local text = string.format(
+		" stored=%s converting=%s overflow=%s",
+		tostring(stored),
+		tostring(converting),
+		tostring(overflow)
+	)
 	return self:t2Idle(builder, "noeco", text)
 end
 

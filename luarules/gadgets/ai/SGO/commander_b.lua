@@ -166,7 +166,7 @@ function CommanderB:Turn(frame)
 	if self.ready and self.home then
 		self:fleeTurn(frame)
 	end
-	if not self.ready or not self.ai.tactictm:OpeningOver() then
+	if not self.ready or not self.ai.managementtm:OpeningOver() then
 		return
 	end
 	if not self.home then

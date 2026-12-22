@@ -333,12 +333,12 @@ end
 --switch: the order reaches the lab later); in every turn, not on the events. The lines [SGO t2] hold and release, with
 --level=1. Order 72 (pandaro): the same for our labs of level 2 but the ones of planes while TacticTM:T2LabsHeld (our lab
 --of level 3 under way), level=2. Order 75 (pandaro): the T1 labs wait too in the opening while the team stalls
---(TacticTM:OpeningPause), with no line t2 (TacticTM writes openpause); the release after a hold for the level 2 has
+--(ManagementTM:OpeningPause), with no line t2 (ManagementTM writes openpause); the release after a hold for the level 2 has
 --its line (order 82)
 function LabsTM:hold(frame)
 	local tactictm = self.ai.tactictm
 	local t2 = tactictm:T1LabsHeld()
-	self:holdLevel(frame, 1, t2 or tactictm:OpeningPause() ~= nil, not (t2 or self.heldByT2))
+	self:holdLevel(frame, 1, t2 or self.ai.managementtm:OpeningPause() ~= nil, not (t2 or self.heldByT2))
 	self.heldByT2 = t2
 	self:holdLevel(frame, 2, tactictm:T2LabsHeld())
 end
@@ -362,7 +362,7 @@ function LabsTM:holdLevel(frame, level, held, quiet)
 		end
 	end
 	if held ~= HELD[level] then
-		local metal = self.ai.tactictm:Input("metalLevel")
+		local metal = self.ai.managementtm:Input("metalLevel")
 		local text = held and string.format("level=%d labs=%d metal_level=%.2f", level, labs, metal)
 			or string.format(
 				"level=%d labs=%d metal_level=%.2f seconds=%d",
@@ -428,7 +428,7 @@ function LabsTM:Ready(behaviour) --built: the first batch
 	local rec = self.LABS[behaviour.id]
 	if rec then
 		rec.ready = true
-		self.ai.tactictm:OpeningLab(rec)
+		self.ai.managementtm:OpeningLab(rec)
 		self:ask(rec)
 	end
 end
@@ -440,6 +440,7 @@ function LabsTM:Remove(behaviour) --dead: what was in its queue is gone
 		self:clear(rec)
 		self.LABS[rec.id] = nil
 		self.ai.tactictm:Release(rec)
+		self.ai.managementtm:LabGone(rec)
 		self.ai.compositiontm:LabGone(rec)
 	end
 end

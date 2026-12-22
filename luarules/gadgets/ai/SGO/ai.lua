@@ -21,6 +21,7 @@ SGO.SCHEDULE = {
 	{ "ScoutedAM", "Update", 57 },
 	{ "EconomyTM", "Update", 57 },
 	{ "PlacementTM", "Update", 57 },
+	{ "ManagementTM", "Update", 57 },
 	{ "TacticTM", "Update", 57 },
 	{ "BuildersTM", "Update", 57 },
 	{ "LabsTM", "Update", 57 },

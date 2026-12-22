@@ -35,6 +35,7 @@ local WATCHED = {
 	"PathGM.Path",
 	"MapGM.Reachable",
 	"MilitaryTM.Estimate",
+	"ManagementTM.refresh",
 	"TacticTM.refresh",
 	"BuildingsTM.Spots",
 	"BuildingsTM.BaseCentre",

@@ -1,11 +1,11 @@
--- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, TacticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
+-- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
 -- modules they ask (BuildGM, MapGM, EcoAM, ThreatAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
 -- LotsGM, LabsTM and MilitaryTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
 local ROOT = "luarules/gadgets/ai/"
-local TEAM_MODULES = { "buildingstm", "builderstm", "labstm", "placementtm", "tactictm" } -- the modules that hear the events of units
+local TEAM_MODULES = { "buildingstm", "builderstm", "labstm", "placementtm", "managementtm", "tactictm" } -- the modules that hear the events of units
 local SQUARE = 8
 
 local SgoTeam = {
@@ -1377,7 +1377,7 @@ function SgoTeam.new(spots)
 	return world
 end
 
--- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, TacticTM and BuildersTM, with their Init done on the world as it is. The opening is
+-- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM and BuildersTM, with their Init done on the world as it is. The opening is
 -- over at once unless world.opening is true
 function SgoTeam.load(world)
 	local env = world.env
@@ -1388,19 +1388,20 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/buildings_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/economy_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/placement_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/management_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/tactic_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the missions add their options to TacticTM before its Init
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/commander_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
-	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "PlacementTM", "TacticTM", "BuildersTM" }) do
+	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "PlacementTM", "ManagementTM", "TacticTM", "BuildersTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
 	end
 	if not world.opening then
-		world.ai.tactictm.OPENING.over = true
+		world.ai.managementtm.OPENING.over = true
 	end
 	return world.ai.buildingstm, world.ai.builderstm
 end

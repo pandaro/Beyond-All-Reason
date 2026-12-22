@@ -39,6 +39,10 @@ function Toolbox.DistanceSquared(x1, z1, x2, z2) --the square of Distance, to co
 	return dx * dx + dz * dz
 end
 
+function Toolbox.Ramp(x, low, high) --x linear from 0 at low to 1 at high
+	return math.min(math.max((x - low) / (high - low), 0), 1)
+end
+
 function Toolbox.ClearTail(list, n) --drop what a longer use left in list after n: 0 empties it
 	for k = #list, n + 1, -1 do
 		list[k] = nil

@@ -1,18 +1,6 @@
 shard_include("toolbox")
 
---the roles of the builders and the kinds of the labs of the team (methods of TacticTM).
---after the opening a builder of level 1 has a post or helps (order 49, BuildersTM, builders_posts.lua): eco, expansion,
---static, or helper. An eco builder makes the jobs of the eco, never towers nor extractors (BuildersTM); one of the
---expansion takes the next extractor (PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our
---area, and does not come back to the base for its jobs; a static the defences of the front and the rest of the role
---support of STAI (BuildersTM:staticJob). The commander works only where the team may (BuildingsTM:MayWork; order 43:
---CommanderB)
---TEMPORARY, all the numbers
---the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
---make it at once: every role by the rule of the energy (order 52, pandaro: TacticTM:EnergyWanted). And every role, the user (decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL
---and the energy level under WALL_ENERGY_LEVEL
-local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
-local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
+--the kinds of the labs of the team, and the lines (methods of TacticTM)
 local NAVAL = { shp = true, sub = true } ---@type table<string, boolean> the mtypes of the army of a shipyard
 
 local spGetGameFrame = Spring.GetGameFrame
@@ -113,35 +101,6 @@ function INPUTS.labRoleQuota(self, rec)
 		end
 	end
 	return 0
-end
-
--- the roles of the builders
-
---the role of a builder of BuildersTM: the commander of the expansion while it expands, else commander; an advanced builder is advanced; in the opening
---a builder of level 1 is of the opening; after it, its post (eco, expansion, static) or helper (BuildersB.post)
-function TacticTM:BuilderRole(builder)
-	if builder.isCommander then
-		return builder.step == 1 and "expansion" or "commander" --CommanderB
-	elseif TacticTM.IsAdvanced(builder.UNIT) then
-		return "advanced"
-	elseif not self:OpeningOver() then
-		return "opening"
-	end
-	return builder.post or "helper"
-end
-
---the builder of level 1, of role (BuilderRole), makes energy now: by the rule of the energy (energyWanted, order 52),
---or with the metal high and the energy low. Never an advanced builder: its energy is the option energy. With a fusion
---of ours finished, only by the rule of the energy (order 58: the storage under FUSION_ENERGY_LOW, as the option energy)
-function TacticTM:RoleEnergy(role)
-	if role == "advanced" then
-		return false
-	elseif self:Input("fusions") > 0 then
-		return self:Input("energyWanted") == 1
-	elseif self:Input("metalLevel") > WALL_METAL_LEVEL and self:Input("energyLevel") < WALL_ENERGY_LEVEL then
-		return true
-	end
-	return self:Input("energyWanted") == 1
 end
 
 -- the lines

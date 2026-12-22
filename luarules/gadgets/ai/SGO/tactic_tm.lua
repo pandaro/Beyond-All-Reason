@@ -1,148 +1,31 @@
 shard_include("openings")
-shard_include("schedule")
 shard_include("toolbox")
-shard_include("utility")
+shard_include("chooser")
 shard_include("debug_gm")
 
---what the team does, as a utility AI: every option (a building, a lot of the labs, what the army does) has a few
---considerations, each a datum passed through a curve from 0 to 1; its score is their product by the weight of the
---option (WEIGHTS), and a consideration at 0 is a veto. The intents are the options by score. The
---executors do them and do not decide: a builder takes the first intent to build that it can do (BuildersTM), a lab
---(LabsTM) and a squad of the army (MilitaryTM) pick theirs here; a lab keeps it while it is not beaten by more than
---COMMIT, a squad until its mission is over
-TacticTM = class(Module)
+--what the team does but its economy (ManagementTM, order 89), as a utility AI (Chooser): the army, the labs, the
+--defence. The executors do the intents and do not decide: a builder takes the first intent to build that it can do, of
+--the ones here and of ManagementTM together (BuildersTM:toBuild), a lab (LabsTM) and a squad of the army (MilitaryTM)
+--pick theirs here; a lab keeps it while it is not beaten by more than COMMIT, a squad until its mission is over
+TacticTM = class(Chooser)
 
---TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
---STAI (STAI/taskshst.lua, startRolesParams; STAI/labsbst.lua, countCheck): a threshold of STAI is the middle of a curve,
---an "or" of STAI a consideration any
+--TEMPORARY, all the numbers: a first tuning, to be measured
 local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab or of a group is left for another whose score is this part over it
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
---order 52 (pandaro), one rule for the energy of level 1 and the fusions: the energy asked (with what the converters may
---eat, energyAsk) at least ENERGY_ASK times the income, and the storage under ENERGY_FULL (EnergyWanted); the converters
---of both levels only over ENERGY_FULL: the converters of the game (game_energy_conversion.lua) turn only the energy over
---75% of the storage
-local ENERGY_ASK = 1.1 --@tune 1 1.3
-local ENERGY_FULL = 0.75 --@tune 0.5 0.9
-TacticTM.ENERGY_ASK, TacticTM.ENERGY_FULL = ENERGY_ASK, ENERGY_FULL
---order 58 (pandaro): with a fusion of ours finished and alive, the energy of level 1 only under FUSION_ENERGY_LOW of the
---storage (energyWanted), and only the solar; with an eco builder of level 2 alive the converters of level 1 only over
---T2_CONVERTER_FULL (converterOver)
-local FUSION_ENERGY_LOW = 0.05 --@tune 0.02 0.1
-local T2_CONVERTER_FULL = 0.95 --@tune 0.9 0.98
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --order 35: without enemies in the air seen for so long, the antiair holds at its least (watchAir)
 local NO_AIR_MINUTES = 10 --@tune 5 20
---order 83 (pandaro): an energy storage of level 1 for every STORAGE_STEP of energy income, the first at STORAGE_FIRST,
---at most STORAGE_MOST (storagesLeft); it comes with the storage over ENERGY_FULL, as the converter, and before it
---(storageDue)
-local STORAGE_FIRST = 250
-local STORAGE_STEP = 500
-local STORAGE_MOST = 2
---a metal storage, of STAI (_mstor_, decision 60): the metal level over MSTORAGE_METAL_LEVEL, its income over
---MSTORAGE_METAL_INCOME and the energy income over MSTORAGE_ENERGY_INCOME, while fewer than MSTORAGE_MOST: no curve
-local MSTORAGE_METAL_LEVEL = 0.9 --@tune 0.5 0.9
-local MSTORAGE_METAL_INCOME = 20 --@tune 10 40
-local MSTORAGE_ENERGY_INCOME = 200 --@tune 100 400
-local MSTORAGE_MOST = 1 --@tune 1 2
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
 --guessed on the radar, and of the ones seen before that are in the pile of EnemyAM, without a place (PileMetal), both with
 --ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind, towers, and the eco before the
 --army
 local ADVANTAGE_EVEN = 300 --@tune 150 600
---order 82 (pandaro): one nano turret of the base for every NANO_INCOME of metal income, the same for every side (nanoRoom)
-local NANO_INCOME = 10 --@tune 5 20
---curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
---ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto;
---ceiling (optional, 1 if not given) the most, for an option inside another (the hold in military:defense).
---A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
 --given), batch (type: the purpose of LotsGM; which unit is for CompositionTM). The family military
 --(mode: the mission of MilitaryTM) is added by the files of the missions (AddOption), with their inputs (AddInput)
 local OPTIONS = {
-	{
-		name = "mex",
-		family = "build",
-		job = "mex",
-		CONSIDERATIONS = {
-			{ input = "spots", curve = "linear", from = 0, to = 2 },
-			{ input = "energyLevel", curve = "linear", from = 0.1, to = 0.3, floor = 0.4 },
-			{ input = "metalLevel", curve = "inverse", from = 0.5, to = 1, floor = 0.3 },
-			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5, floor = 0.7 }, --behind, the eco first
-		},
-	},
-	{
-		name = "energy",
-		family = "build",
-		job = "energy",
-		CONSIDERATIONS = {
-			{ input = "energyWanted", curve = "linear", from = 0, to = 1 }, --order 52: 1 or 0, EnergyWanted (order 58)
-			{ input = "metalLevel", curve = "linear", from = 0.1, to = 0.6, floor = 0.5 },
-		},
-	},
-	{
-		name = "storage",
-		family = "build",
-		job = "storage",
-		pending = 1,
-		CONSIDERATIONS = { --order 83 (pandaro): the storage over ENERGY_FULL, while the income allows one more
-			{ input = "energyOver", curve = "linear", from = 0, to = 1 },
-			{ input = "storagesLeft", curve = "linear", from = 0, to = 1 },
-		},
-	},
-	{
-		name = "mstorage",
-		family = "build",
-		job = "mstorage",
-		pending = 1,
-		CONSIDERATIONS = { --1 or 0: see MSTORAGE_METAL_LEVEL
-			{ input = "mstorageDue", curve = "linear", from = 0, to = 1 },
-		},
-	},
-	{
-		name = "converter",
-		family = "build",
-		job = "converter",
-		pending = 1,
-		CONSIDERATIONS = { --order 52 (pandaro): the storage over ENERGY_FULL (converterOver, 1 or 0; order 58)
-			{ input = "converterOver", curve = "linear", from = 0, to = 1 },
-			--the user: no converter that turns more than 80% of the energy made
-			{ input = "converted", curve = "inverse", from = 0.7, to = 0.8 },
-			--order 83 (pandaro): the energy storage first, while it is due
-			{ input = "storageDue", curve = "inverse", from = 0, to = 1 },
-		},
-	},
-	{
-		name = "buildpower",
-		family = "build",
-		job = "buildpower",
-		pending = 2,
-		CONSIDERATIONS = { --STAI _nano_: (E.full > 0.3 and M.full > 0.3 and M.income > 10 and E.income > 100) or
-			--(no nano and M.income > 10 and E.income > 60); order 82 (pandaro): not the metal stored, and one nano
-			--turret for every NANO_INCOME of metal income
-			{ input = "metalIncome", curve = "soft", from = 8, to = 12 },
-			{ input = "nanoRoom", curve = "linear", from = 0, to = 1 },
-			{
-				any = {
-					{
-						all = {
-							{ input = "energyLevel", curve = "linear", from = 0.25, to = 0.35 },
-							{ input = "energyIncome", curve = "soft", from = 90, to = 110 },
-						},
-					},
-					{
-						all = {
-							{ input = "nanos", curve = "inverse", from = 0, to = 1 },
-							{ input = "energyIncome", curve = "soft", from = 50, to = 70 },
-						},
-					},
-				},
-			},
-			{ input = "nanos", curve = "inverse", from = 0, to = 16, floor = 0.3 },
-			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5, floor = 0.7 },
-		},
-	},
 	{
 		name = "defence",
 		family = "build",
@@ -220,12 +103,6 @@ local OPTIONS = {
 --target to spend (the user: "if you have a budget of 20%, use it in the best place"): the option defence is wanted fully
 --under 0.6 of it, half at it, never from 1.4 of it (defenceQuota), where the points of PlacementTM want towers. TEMPORARY
 local WEIGHTS = {
-	mex = 0.8,
-	energy = 1,
-	storage = 0.7,
-	mstorage = 0.6,
-	converter = 0.6,
-	buildpower = 0.9,
 	defence = 1,
 	lab = 1,
 	["lab:t2"] = 2.5,
@@ -245,22 +122,9 @@ local SHARES = {
 --(or of the lab that asks: labBuilders)
 ---@type table<string, boolean>
 local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of MilitaryTM (AddInput)
---the inputs in the order they are worked out: an input that reads another one reads it with Input (baseDanger
---reads baseThreat, storagesLeft storages, the quotas the shares), so that they may be read in any order
+--the inputs in the order they are worked out (Chooser): baseDanger reads baseThreat, the quotas the shares. The ones of
+--the economy that the options here read (spots, metalIncome, energyIncome) are of ManagementTM
 local INPUT_ORDER = {
-	"spots",
-	"energyLevel",
-	"metalLevel",
-	"energyIncome",
-	"metalIncome",
-	"metalRatio",
-	"storages",
-	"storagesLeft",
-	"mstorages",
-	"mstorageDue",
-	"converted",
-	"nanos",
-	"nanoRoom",
 	"defences",
 	"builders",
 	"scouts",
@@ -271,13 +135,6 @@ local INPUT_ORDER = {
 	"defenceShare",
 	"armyQuota",
 	"defenceQuota",
-	"energyAsk",
-	"fusions", --before energyWanted (order 58)
-	"energyWanted",
-	"energyOver",
-	"converterOver",
-	"storageDue",
-	"fusionWanted",
 	"unscouted",
 	"radarGaps",
 	"defenceNeed",
@@ -288,24 +145,15 @@ local INPUT_ORDER = {
 	"t2Labs",
 	"t2Due",
 	"t2Building",
-	"metalHeld",
-	"metalSurplus",
-	"newLab", --reads metalHeld and metalSurplus (spareLab)
+	"newLab",
 } ---@type string[] then the inputs of AddInput, in the order they come
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
 --frames between two summaries [SGO tactic]; with DebugGM.LINES.tacticStats, a line [SGO tactic] when the choice of an
---executor changes (the first three options, their scores, the considerations of the first) and a line [SGO opening] at
---every event of the opening and every job of its executors
+--executor changes (the first three options, their scores, the considerations of the first)
 local STATS_FRAMES = 1800
---the executors of the opening, for its lines
-local EXECUTORS = { "commander", "builder1", "builder2" } ---@type string[]
---the slots of the builders of the labs in the opening: a builder out takes the lowest that no builder alive holds
-local SLOTS = { "builder1", "builder2" } ---@type string[]
-
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitResources = Spring.GetUnitResources
 
 function TacticTM:Name()
 	return "TacticTM"
@@ -322,28 +170,17 @@ end
 function TacticTM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self:EchoDebug("TacticTM START")
-	self.teamId = self.ai.id ---@type integer
-	self.WEIGHTS = {} ---@type table<string, number> of the team: a copy of WEIGHTS
-	for name, weight in pairs(WEIGHTS) do
-		self.WEIGHTS[name] = weight
-	end
+	self:initChoices()
 	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
 	self.airState = nil ---@type string? of the antiair for PlacementTM: hold or nil (watchAir)
-	self.VALUES = {} ---@type table<string, number> input -> its value for the team, at valuesFrame
-	self.valuesFrame = -1 ---@type integer
-	self.INPUT_FRAME = {} ---@type table<string, integer?> input -> the frame it was worked out alone at (Input)
-	self.INTENTS = {} ---@type table[] the options scored for the team, the highest first
-	self.intentCount = 0 ---@type integer the ones over 0
 	self.FAMILIES = {} ---@type table<string, table[]> family -> its options, scored for who picks
 	for rank, OPTION in ipairs(OPTIONS) do
-		self.INTENTS[#self.INTENTS + 1] = self:newRecord(OPTION, rank)
 		local LIST = self.FAMILIES[OPTION.family] or {}
 		self.FAMILIES[OPTION.family] = LIST
 		LIST[#LIST + 1] = self:newRecord(OPTION, rank)
 	end
 	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab, a group) -> the record of its intent
 	self.REFUSED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
-	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
 	self.SPENT_DEFENCE = {} ---@type boolean[]
@@ -352,41 +189,16 @@ function TacticTM:Init()
 	self.spentDefence = 0 ---@type number
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
-	self.BUILDERS = { who = "builders" } --who the line of the builders is about
+	self.frontX, self.frontZ = nil, nil ---@type number?, number? the front point, once found
 	self.nextStats = STATS_FRAMES ---@type integer
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
-	self:initOpening()
 	self:initLabs()
 	self:initT2()
 	self:EchoDebug("TacticTM STOP")
 end
 
-function TacticTM:newRecord(OPTION, rank)
-	return {
-		OPTION = OPTION,
-		rank = rank, --its place in OPTIONS
-		name = OPTION.name,
-		family = OPTION.family,
-		job = OPTION.job,
-		type = OPTION.type,
-		mode = OPTION.mode,
-		pending = OPTION.pending,
-		score = 0,
-		VALUES = {}, --consideration -> the datum (of an any or all, of the one that decides)
-		RESULTS = {}, --consideration -> what its curve gave
-		NAMES = {}, --consideration -> the input of its datum
-	}
-end
-
 -- what the executors ask
-
---the options for the team, the highest score first: records with name, family, job, type, mode, pending (how many of
---its buildings may be under way, nil no limit) and score; and how many have a score over 0. Do not change them
-function TacticTM:Intents()
-	self:refresh(false)
-	return self.INTENTS, self.intentCount
-end
 
 --the intent of the family for who picks (a lab, a group; CONTEXT the lab or the group, for their own inputs), done by
 --executor:Accept(record, who), that is true if it does it. The one it has, while it is not vetoed or beaten by more
@@ -432,24 +244,14 @@ end
 
 function TacticTM:Release(who) --its intent is over (done or failed), or who is dead: the next pick is a new one
 	self.CHOSEN[who], self.REFUSED[who] = nil, nil
-	if who == self.OPENING.LAB and not self.OPENING.over then
-		self:EndOpening("lab lost")
-	end
 end
 
 -- the turn
 
 function TacticTM:Update()
 	self:watchAir()
-	local first = self:firstBuild()
-	self:refresh(true)
-	local now = self:firstBuild()
-	if DebugGM.LINES.tacticStats and now ~= first and now then
-		self:writeLine(self.BUILDERS, now, self.INTENTS, "build")
-	end
-	self:watchOpening()
+	self:look()
 	self:watchGift()
-	self:watchNanos()
 	self:DrawDebug()
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
@@ -469,52 +271,6 @@ function TacticTM:watchAir()
 	end
 end
 
-function TacticTM:firstBuild() --the record of the first intent to build, nil if none
-	for n = 1, self.intentCount do
-		local RECORD = self.INTENTS[n] --[[@as table]]
-		if RECORD.family == "build" then
-			return RECORD
-		end
-	end
-end
-
---the inputs of the team and the intents, once a frame unless forced
-function TacticTM:refresh(force)
-	local frame = spGetGameFrame()
-	if not force and frame == self.valuesFrame then
-		return
-	end
-	self.valuesFrame = frame
-	self:dropSpent(frame)
-	local VALUES, INPUTS, AT = self.VALUES, self.INPUTS, self.INPUT_FRAME
-	for _, name in ipairs(INPUT_ORDER) do --but the ones worked out alone in the frame (Input), unless forced
-		if force or AT[name] ~= frame then
-			VALUES[name] = (INPUTS[name] --[[@as fun(self: table): number]])(self)
-		end
-	end
-	local LIST, count = self.INTENTS, 0
-	for n = 1, #LIST do
-		local RECORD = LIST[n]
-		RECORD.pending = RECORD.OPTION.pending
-		self:score(RECORD, nil)
-		count = count + (RECORD.score > 0 and 1 or 0)
-	end
-	self:sort(LIST)
-	self.intentCount = count
-end
-
---the value of an input of the team, worked out once a frame: of the refresh of the frame if there was one, else of
---this input alone, that the refresh of the frame does not work out again. For who reads one input and needs no intent
-function TacticTM:Input(name)
-	local frame = spGetGameFrame()
-	if frame ~= self.valuesFrame and frame ~= self.INPUT_FRAME[name] then
-		self:dropSpent(frame)
-		self.VALUES[name] = (self.INPUTS[name] --[[@as fun(self: table): number]])(self)
-		self.INPUT_FRAME[name] = frame
-	end
-	return self.VALUES[name]
-end
-
 function TacticTM:scoreFamily(family, CONTEXT) --its records scored for CONTEXT, the highest first
 	self:refresh(false)
 	local LIST = self.FAMILIES[family]
@@ -529,30 +285,6 @@ function TacticTM:scoreFamily(family, CONTEXT) --its records scored for CONTEXT,
 	return LIST
 end
 
---the datum of an input for a consideration (Utility.Consider): of the group or the lab CONTEXT for the inputs of a
---group, else the value of the turn
-function TacticTM.ReadInput(self, input, CONTEXT)
-	if CONTEXT and GROUP_INPUTS[input] then
-		return (self.INPUTS[input] --[[@as fun(self: table, CONTEXT: table): number]])(self, CONTEXT)
-	end
-	return self.VALUES[input]
-end
-
---the product of the considerations by the weight of the option (Utility.Score); the inputs of a group or a lab from
---CONTEXT
-function TacticTM:score(RECORD, CONTEXT)
-	local weight = self.WEIGHTS[RECORD.name] or 0
-	RECORD.score = Utility.Score(RECORD, RECORD.OPTION.CONSIDERATIONS, weight, TacticTM.ReadInput, self, CONTEXT)
-end
-
-local function lowerRank(a, b) --of two records as high, the first of OPTIONS first
-	return a.rank < b.rank
-end
-
-function TacticTM:sort(LIST) --by score, the highest first (Utility.Sort); of two as high, the first of OPTIONS first
-	Utility.Sort(LIST, #LIST, lowerRank)
-end
-
 function TacticTM:chose(who, RECORD, LIST)
 	if self.CHOSEN[who] ~= RECORD then
 		self.CHOSEN[who] = RECORD
@@ -563,160 +295,13 @@ function TacticTM:chose(who, RECORD, LIST)
 	return RECORD
 end
 
--- the opening (Openings): its steps on events, the executors in slots
-
----@class SgoOpening
----@field STEPS table[]
----@field EVENTS table<string, boolean?>
----@field SLOT_OF table<integer, string?>
----@field builders integer
----@field DONE table<string, integer?>
----@field LAB table?
----@field over boolean
----@field frontX number?
----@field frontZ number?
----@field pause string? the resource that stalls in the opening (watchPause)
----@field pauseFrame integer? the frame of the last change of pause
-
-function TacticTM:initOpening()
-	---@type SgoOpening
-	self.OPENING = {
-		STEPS = Openings.STEPS,
-		EVENTS = { start = true }, --the ones that happened
-		SLOT_OF = {}, --unit ID of a builder of the lab alive -> builder1, builder2 (SLOTS)
-		builders = 0, --builders of the labs out so far
-		DONE = {}, --job -> the buildings of the opening started for it
-		LAB = nil, --the record of LabsTM of the lab of the opening: the first one finished (OpeningLab)
-		over = false,
-		frontX = nil, --the front point, once found
-		frontZ = nil,
-		pause = nil, --the resource that stalls, the lab waits (OpeningPause, order 75)
-		pauseFrame = 0, --when pause changed
-	}
-	self.JOBS = {} ---@type string[] what OpeningJobs gives
-	self.OUT_OF_SHARE = {} ---@type table<integer, boolean?> unit ID of the tower or radar of the base of the opening
-	self:openingLine("start")
-end
-
-function TacticTM:stepOf(who) --the step of the executor: the last one whose event happened; nil if none
-	local EVENTS, found = self.OPENING.EVENTS, nil ---@type table<string, boolean?>, table?
-	for _, STEP in ipairs(self.OPENING.STEPS) do
-		if STEP.who == who and EVENTS[STEP.on] then
-			found = STEP
-		end
-	end
-	return found
-end
-
---the jobs of the opening that a builder (a BuildersB) is to try now, in order, and how many; none: the utility
-function TacticTM:OpeningJobs(builder)
-	local OPENING, JOBS, count = self.OPENING, self.JOBS, 0
-	local who = OPENING.SLOT_OF[builder.id] or builder.isCommander and "commander" or nil
-	local STEP = not OPENING.over and who and self:stepOf(who)
-	if STEP and STEP.JOBS then
-		for _, job in ipairs(STEP.JOBS) do
-			if self:wantsJob(job) then
-				count = count + 1
-				JOBS[count] = job
-			end
-		end
-	end
-	Toolbox.ClearTail(JOBS, count)
-	return JOBS, count
-end
-
-function TacticTM:OpeningSlot(builder) --builder1, builder2 or commander in the opening; nil
-	if self.OPENING.over then
-		return nil
-	end
-	return self.OPENING.SLOT_OF[builder.id] or builder.isCommander and "commander" or nil
-end
-
-local WANTS = {} ---@type table<string, fun(self: table): boolean> job -> it is wanted now
-
---the buildings of the kind of FactionLists, built and under way; of the nano turrets not the ones of the front (order 44:
---frontNano, in cells of the role outpost)
-local function countOf(self, kind)
-	local defID = self.ai.builderstm.DEFS[kind]
-	return defID and self.ai.buildingstm:CountOf(defID, kind == "nano" and "outpost" or nil) or 0
-end
-
-function WANTS.startMex(self)
-	local buildingstm = self.ai.buildingstm
-	return buildingstm:Count("lab") == 0 and buildingstm:Count() < Openings.START_MEX
-end
-
-function WANTS.startEnergy(self)
-	return countOf(self, "solar") + countOf(self, "wind") + countOf(self, "tide") < Openings.START_ENERGY
-end
-
-function WANTS.lab(self)
-	return self.ai.buildingstm:Count("lab") == 0
-end
-
-function WANTS.energyUntilUp(self) --order 52: by the rule of the energy (EnergyWanted)
-	return not self.OPENING.EVENTS.energyUp and self:EnergyWanted()
-end
-
-function WANTS.energyShort(self) --order 52: the rule of the energy
-	return self:EnergyWanted()
-end
-
-function WANTS.converter(self)
-	return countOf(self, "converter") < Openings.CONVERTERS and self:Input("converterOver") == 1
-end
-
-function WANTS.mstorage(self)
-	return self.VALUES.mstorageDue == 1
-end
-
-function WANTS.nano(self)
-	return countOf(self, "nano") == 0
-end
-
-function WANTS.assistNano(self)
-	return not self.OPENING.EVENTS.nano
-end
-
-function WANTS.llt(self)
-	return not self.OPENING.EVENTS.llt
-end
-
-function WANTS.baseRadar(self)
-	return (self.OPENING.DONE.baseRadar or 0) == 0
-end
-
-function WANTS.assistRadar(self) --order 75: until the radar is finished
-	return not self.OPENING.EVENTS.radar
-end
-
-function WANTS.assistLlt(self) --order 75
-	return not self.OPENING.EVENTS.llt
-end
-
---order 75: while the lab waits for the stall (OpeningPause); order 83 (pandaro: energy only when the energy is short,
---never because the metal is): only while the energy stalls
-function WANTS.energyStall(self)
-	return self.OPENING.pause == "energy"
-end
-
-local function always()
-	return true
-end
-WANTS.assistLab, WANTS.expand, WANTS.eco = always, always, always
-
-function TacticTM:wantsJob(job)
-	self:refresh(false)
-	local wants = WANTS[job]
-	return wants ~= nil and wants(self)
-end
+-- the front
 
 --x, z of the front: of the points of ControlAM contested, or on the frontier and not of the enemy, the closest to the
 --base. Kept once found; nil while there is none
 function TacticTM:FrontPoint()
-	local OPENING = self.OPENING
-	if OPENING.frontX then
-		return OPENING.frontX, OPENING.frontZ
+	if self.frontX then
+		return self.frontX, self.frontZ
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if not baseX then
@@ -727,10 +312,10 @@ function TacticTM:FrontPoint()
 		local onFront = POINT.territory == "contested" or POINT.territory ~= "enemy" and self:onFrontier(POINT)
 		local distance = (POINT.POS.x - baseX) ^ 2 + (POINT.POS.z - baseZ) ^ 2
 		if onFront and distance < least then
-			least, OPENING.frontX, OPENING.frontZ = distance, POINT.POS.x, POINT.POS.z
+			least, self.frontX, self.frontZ = distance, POINT.POS.x, POINT.POS.z
 		end
 	end
-	return OPENING.frontX, OPENING.frontZ
+	return self.frontX, self.frontZ
 end
 
 function TacticTM:onFrontier(POINT) --its position on the frontier (ControlAM:Position) for some mtype
@@ -745,226 +330,13 @@ function TacticTM:onFrontier(POINT) --its position on the frontier (ControlAM:Po
 	return false
 end
 
---a builder of the labs is out: it takes the lowest slot free (SLOTS), each its event; a slot is free again when its
---builder dies, and the next one out takes its jobs. True if it took one: then BuildersTM gives it its job before the
---others look again (OpeningChanged)
-function TacticTM:BuilderOut(builder)
-	local OPENING = self.OPENING
-	if OPENING.over or builder.isCommander or OPENING.SLOT_OF[builder.id] then
-		return false
-	end
-	local slot = self:freeSlot()
-	if not slot then
-		return false
-	end
-	OPENING.builders = OPENING.builders + 1
-	OPENING.SLOT_OF[builder.id] = slot
-	OPENING.EVENTS[slot] = true
-	self:openingLine(slot)
-	return true
-end
-
-function TacticTM:freeSlot() --the lowest of SLOTS that no builder alive holds; nil if none
-	for _, slot in ipairs(SLOTS) do
-		local held = false
-		for _, other in pairs(self.OPENING.SLOT_OF) do
-			held = held or other == slot
-		end
-		if not held then
-			return slot
-		end
-	end
-	return nil
-end
-
---a nano turret of ours died before it was finished: nobody helped it, it decayed or it was killed. Without the event
---nano the opening is over; the utility asks for the nano
-function TacticTM:NanoLost()
-	if not self.OPENING.EVENTS.nano then
-		self:EndOpening("nano lost")
-	end
-end
-
---a building of the opening, unitID, was started for the job. The tower and the radar of the base are out of the share
---of the defence (the user)
-function TacticTM:OpeningBuilt(job, unitID)
-	local DONE = self.OPENING.DONE
-	DONE[job] = (DONE[job] or 0) + 1
-	if (job == "llt" or job == "baseRadar") and unitID then
-		self.OUT_OF_SHARE[unitID] = true
-	end
-end
-
---an event of the opening (lab, energyUp, nano, radar, llt): the steps after it start, and the builders that help or wait look
---again. The opening is over with the nano and the light laser tower
-function TacticTM:OpeningEvent(name)
-	local OPENING = self.OPENING
-	if OPENING.over or OPENING.EVENTS[name] then
-		return
-	end
-	OPENING.EVENTS[name] = true
-	if OPENING.EVENTS.nano and OPENING.EVENTS.llt then
-		OPENING.over = true
-	end
-	self:openingLine(name)
-	self.ai.builderstm:OpeningChanged()
-end
-
-function TacticTM:EndOpening(reason) --the utility decides from now on
-	local OPENING = self.OPENING
-	if OPENING.over then
-		return
-	end
-	OPENING.over = true
-	self:openingLine(reason)
-	self.ai.builderstm:OpeningChanged()
-end
-
-function TacticTM:OpeningOver()
-	return self.OPENING.over
-end
-
-function TacticTM:OpeningLab(rec) --a lab is finished: the first is the one of the opening, over if it dies (Release)
-	self.OPENING.LAB = self.OPENING.LAB or rec
-end
-
-function TacticTM:watchOpening() --in the turn: the energy that grows again after the lab; the stall (watchPause)
-	local OPENING = self.OPENING
-	local up = OPENING.EVENTS.lab and not OPENING.EVENTS.energyUp
-	if up and not OPENING.over and self:EnergyUp() then
-		self:OpeningEvent("energyUp")
-	end
-	self:watchPause()
-end
-
---the storage of the resource does not last a turn of SGO: level < (expense - income) * the seconds of a turn
---(Schedule.STEP), of EconomyTM now
-local function stalls(economytm, resource)
-	local spent = economytm:Now(resource, "expense") - economytm:Now(resource, "income")
-	return economytm:Now(resource, "level") < spent * Schedule.STEP / Toolbox.SECOND
-end
-
---order 75 (pandaro): only in the opening, while metal or energy stalls (stalls) the lab waits (LabsTM:hold) and the
---commander makes energy (energyStall); then the lab goes on. The builders that help or wait look again. The black box:
---"[SGO bb] <frame> <team> openpause event=pause res=metal level=12 expense=9.5 income=4.0" when the lab waits,
---"event=resume res=metal ... seconds=14" when it goes on, of the resource that stalled
-function TacticTM:watchPause()
-	local OPENING, economytm = self.OPENING, self.ai.economytm
-	local pause = nil ---@type string?
-	if not OPENING.over then
-		pause = stalls(economytm, "metal") and "metal" or stalls(economytm, "energy") and "energy" or nil
-	end
-	if pause == OPENING.pause then
-		return
-	end
-	local frame, was = spGetGameFrame(), OPENING.pause
-	if DebugGM.BLACKBOX then
-		local res = pause or was --[[@as string]]
-		local text = string.format(
-			"event=%s res=%s level=%d expense=%.1f income=%.1f",
-			pause and "pause" or "resume",
-			res,
-			economytm:Now(res, "level"),
-			economytm:Now(res, "expense"),
-			economytm:Now(res, "income")
-		)
-		text = was and string.format("%s seconds=%d", text, (frame - OPENING.pauseFrame) / Toolbox.SECOND) or text
-		DebugGM.BB(frame, self.teamId, "openpause", text)
-	end
-	OPENING.pause, OPENING.pauseFrame = pause, frame
-	self.ai.builderstm:OpeningChanged()
-end
-
---the resource that stalls in the opening (watchPause), nil if none: the lab waits (LabsTM:hold)
-function TacticTM:OpeningPause()
-	return self.OPENING.pause
-end
-
---the energy income over what is asked, with what the labs that build nothing now ask when they build and what the
---commander asks when it helps the lab (its next job), is at least ENERGY_UP, and the energy storage is at least
---ENERGY_UP_LEVEL full
-function TacticTM:EnergyUp()
-	local economytm, labstm = self.ai.economytm, self.ai.labstm ---@type table, table
-	local income = economytm:Now("energy", "income")
-	local asked = economytm:Now("energy", "pull") + labstm:IdleDrain()
-	local commander = self.ai.builderstm:Commander()
-	if commander and commander.job ~= "assist" then
-		asked = asked + labstm:AssistDrain(commander.UNIT.buildSpeed or 0)
-	end
-	local flow = asked > 0 and income / asked or income > 0 and 2 or 1
-	return flow >= Openings.ENERGY_UP and self.VALUES.energyLevel >= Openings.ENERGY_UP_LEVEL
-end
-
 -- the inputs: one small function each, a number
 
 local INPUTS = {} ---@type table<string, fun(self: table, GROUP: table?): number>
 
-function INPUTS.spots(self) --the spots free and safe for the T1 builder of the team from the start
-	local FACTION = self.ai.builderstm.FACTION
-	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder]
-	return UNIT and self.ai.buildingstm:StartSpots(UNIT, self.SPOTS) or 0
-end
-
-local function part(self, resource) --the short average of the level over the storage; 1 before the storage is known
-	local economytm = self.ai.economytm
-	local storage = economytm:Now(resource, "storage")
-	return storage > 0 and economytm:Now(resource, "level") / storage or 1
-end
-
-function INPUTS.energyLevel(self)
-	return part(self, "energy")
-end
-
-function INPUTS.metalLevel(self)
-	return part(self, "metal")
-end
-
-function INPUTS.energyIncome(self)
-	return self.ai.economytm:Now("energy", "income")
-end
-
-function INPUTS.metalIncome(self)
-	return self.ai.economytm:Now("metal", "income")
-end
-
-function INPUTS.metalRatio(self) --metal produced over spent in the last minute, 0 without the history
-	return self.ai.economytm:MetalRatio(1) or 0
-end
-
-function INPUTS.storages(self)
-	return countOf(self, "storage")
-end
-
---the energy storages that the energy income allows (order 83: one at STORAGE_FIRST, one more every STORAGE_STEP, at
---most STORAGE_MOST) but the ones built and under way; 0 or more
-function INPUTS.storagesLeft(self)
-	local allowed = math.floor((self:Input("energyIncome") - STORAGE_FIRST) / STORAGE_STEP) + 1
-	allowed = math.min(math.max(allowed, 0), STORAGE_MOST)
-	return math.max(allowed - self:Input("storages"), 0)
-end
-
-function INPUTS.mstorages(self)
-	return countOf(self, "mstorage")
-end
-
-function INPUTS.mstorageDue(self) --1 if a metal storage is due (see MSTORAGE_METAL_LEVEL), else 0
-	local due = self:Input("mstorages") < MSTORAGE_MOST
-		and self:Input("metalLevel") > MSTORAGE_METAL_LEVEL
-		and self:Input("metalIncome") > MSTORAGE_METAL_INCOME
-		and self:Input("energyIncome") > MSTORAGE_ENERGY_INCOME
-	return due and 1 or 0
-end
-
-function INPUTS.nanos(self)
-	return countOf(self, "nano")
-end
-
-function INPUTS.nanoRoom(self) --the nano turrets of the base that the metal income still wants (NANO_INCOME)
-	return self:Input("metalIncome") / NANO_INCOME - self:Input("nanos")
-end
-
 function INPUTS.defences(self)
-	return countOf(self, "llt")
+	local defID = self.ai.builderstm.DEFS.llt
+	return defID and self.ai.buildingstm:CountOf(defID) or 0
 end
 
 local function units(self, purpose) --of the purpose, alive, in a lab or ordered
@@ -1007,7 +379,7 @@ end
 
 --the units finished before the last ARMY_MINUTES leave the window of the spending, and its sums: before any input is
 --read (armyShare and defenceShare read the sums)
-function TacticTM:dropSpent(frame)
+function TacticTM:dropOld(frame)
 	local from = frame - ARMY_MINUTES * Toolbox.MINUTE
 	local FRAMES = self.SPENT_FRAME
 	while self.spentFirst <= self.spentLast and FRAMES[self.spentFirst] <= from do
@@ -1046,85 +418,6 @@ end
 
 function INPUTS.defenceQuota(self)
 	return quota(self:Input("defenceShare"), self:Shares().defence)
-end
-
---the converters of ours finished: the energy they may eat in a second (energyconv_capacity, ArmyGM.energyConv) and the
---energy they eat now (Spring.GetUnitResources: the game sets it, game_energy_conversion.lua)
-function TacticTM:Converters()
-	local capacity, use = 0, 0
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "converter")) do
-		if CARD.finished then
-			capacity = capacity + (CARD.UNIT.energyConv or 0)
-			local _, _, _, energyUse = spGetUnitResources(CARD.id)
-			use = use + (energyUse or 0)
-		end
-	end
-	return capacity, use
-end
-
---the energy asked over the income (order 52): what is asked (pull) but what the converters eat, with what they may eat
---(their capacity); 2 with nothing made and something asked, 1 with neither
-function INPUTS.energyAsk(self)
-	local economytm = self.ai.economytm
-	local capacity, use = self:Converters()
-	local asked = economytm:Now("energy", "pull") - use + capacity
-	local income = economytm:Now("energy", "income")
-	if income <= 0 then
-		return asked > 0 and 2 or 1
-	end
-	return asked / income
-end
-
---1 if the energy of level 1 is wanted (order 52): asked at least ENERGY_ASK times the income, the storage under
---ENERGY_FULL; with a fusion of ours finished (order 58), only the storage under FUSION_ENERGY_LOW. Else 0
-function INPUTS.energyWanted(self)
-	if self:Input("fusions") > 0 then
-		return self:Input("energyLevel") < FUSION_ENERGY_LOW and 1 or 0
-	end
-	return self:Input("energyAsk") >= ENERGY_ASK and self:Input("energyLevel") < ENERGY_FULL and 1 or 0
-end
-
-function INPUTS.energyOver(self) --1 if the storage is over ENERGY_FULL (the converters), else 0
-	return self:Input("energyLevel") > ENERGY_FULL and 1 or 0
-end
-
---1 while an energy storage is due (order 83): one more allowed by the income and the storage over ENERGY_FULL; the
---converters wait for it. Else 0
-function INPUTS.storageDue(self)
-	return self:Input("storagesLeft") > 0 and self:Input("energyOver") == 1 and 1 or 0
-end
-
---1 if the storage is over the level of the converters of level 1 (order 58): T2_CONVERTER_FULL with an eco builder of
---level 2 alive, else ENERGY_FULL; else 0
-function INPUTS.converterOver(self)
-	local full = self.ai.builderstm:holder(2, "eco") and T2_CONVERTER_FULL or ENERGY_FULL
-	return self:Input("energyLevel") > full and 1 or 0
-end
-
---1 if a fusion is wanted (order 52): the rule of the energy, the storage under ENERGY_FULL or the converters that eat
---less than they may (the storage held there by them); else 0
-function INPUTS.fusionWanted(self)
-	local capacity, use = self:Converters()
-	local under = self:Input("energyLevel") < ENERGY_FULL or use < capacity
-	return self:Input("energyAsk") >= ENERGY_ASK and under and 1 or 0
-end
-
-function TacticTM:EnergyWanted() --the energy of level 1 by the rule of order 52 (energyWanted)
-	self:refresh(false)
-	return self.VALUES.energyWanted == 1
-end
-
-local function finished(self, kind) --the buildings of the kind of FactionLists, finished
-	local defID = self.ai.builderstm.DEFS[kind]
-	if not defID then
-		return 0
-	end
-	local total, pending = self.ai.buildingstm:CountOf(defID)
-	return total - (pending or 0) --a CountOf of the specs gives one value
-end
-
-function INPUTS.fusions(self) --our fusions finished, the advanced ones too (order 34: the option energy stops)
-	return finished(self, "fusion") + finished(self, "afusion")
 end
 
 function INPUTS.unscouted(self) --the part of the cells not seen for a while, at the last sweep of ScoutedAM
@@ -1238,7 +531,10 @@ function INPUTS.defenceNeed(self)
 	return self.ai.placementtm:Need()
 end
 
-TacticTM.INPUTS = INPUTS
+TacticTM.OPTIONS, TacticTM.WEIGHTS = OPTIONS, WEIGHTS
+TacticTM.INPUTS, TacticTM.INPUT_ORDER, TacticTM.GROUP_INPUTS = INPUTS, INPUT_ORDER, GROUP_INPUTS
+TacticTM.OTHER = "managementtm" --the decider asked for the inputs that are not here: the economy
+TacticTM.lineFamily = "tactic"
 
 --an option of another module (the missions of MilitaryTM), before the Init of TacticTM: after the ones here, in the
 --order they come; one of the same name takes its place
@@ -1269,7 +565,7 @@ end
 
 ---@return table
 function TacticTM:Shares() --the shares of the metal spent that the team aims at now: eco, defence, army
-	return self.OPENING.over and SHARES.after or SHARES.opening
+	return self.ai.managementtm:OpeningOver() and SHARES.after or SHARES.opening
 end
 
 -- the events: the metal and the energy of the units finished, the radars
@@ -1280,13 +576,6 @@ function TacticTM:UnitCreated(_, unitDefId, teamId)
 		return
 	end
 	self:t2Created(unitDefId)
-end
-
-function TacticTM:UnitDead(unit)
-	local unitID = unit:ID()
-	self.OPENING.SLOT_OF[unitID] = nil
-	self.OUT_OF_SHARE[unitID] = nil
-	self:t2Dead(unitID)
 end
 
 --a unit of ours finished, built or given (AIBase:UnitGiven tells a unit given as created, and built if it is
@@ -1315,7 +604,7 @@ function TacticTM:unitArrived(unitID, unitDefId)
 end
 
 --the metal and the energy of a unit of ours built, in the window of the shares; the tower and the radar of the base
---of the opening are eco, not defence
+--of the opening are eco, not defence (ManagementTM:OutOfShare)
 function TacticTM:countSpent(unitID, unitDefId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	local metal = UNIT and UNIT.metalCost or 0
@@ -1325,7 +614,7 @@ function TacticTM:countSpent(unitID, unitDefId)
 	local n = self.spentLast + 1
 	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
 	local army = purpose ~= nil and FIGHTING[purpose] == true
-	local defence = UNIT ~= nil and PlacementTM.IsTower(UNIT) and not self.OUT_OF_SHARE[unitID]
+	local defence = UNIT ~= nil and PlacementTM.IsTower(UNIT) and not self.ai.managementtm:OutOfShare(unitID)
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
 	self.SPENT_DEFENCE[n] = defence
 	self.spentLast = n
@@ -1347,10 +636,7 @@ end
 
 local COLOURS = Toolbox.COLOURS
 local CHANNEL = DebugGM.CHANNELS.tactictm ---@type integer of the drawings
---the events of the opening in the order they come, for its state
-local OPENING_EVENTS = { "start", "lab", "builder1", "energyUp", "builder2", "nano", "llt" } ---@type string[]
-
---the state of the opening and the first option to build, with the advantage, on the base
+--the state of the opening and the first option to build, of ManagementTM or of here, with the advantage, on the base
 function TacticTM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
@@ -1365,16 +651,14 @@ end
 
 --"opening at builder1 | build mex 0.80 | advantage 1.20 | air off"
 function TacticTM:stateText()
-	local OPENING, step = self.OPENING, "-"
-	for _, event in ipairs(OPENING_EVENTS) do
-		if OPENING.EVENTS[event] then
-			step = event
-		end
+	local managementtm = self.ai.managementtm
+	local first, other = managementtm:firstBuild(), self:firstBuild()
+	if not first or other and other.score > first.score then
+		first = other
 	end
-	local first = self:firstBuild()
 	return string.format(
 		"opening %s | build %s %.2f | advantage %.2f | air %s",
-		OPENING.over and "over" or "at " .. step,
+		managementtm:StateText(),
 		first and first.name or "-",
 		first and first.score or 0,
 		self.VALUES.advantage or 0,
@@ -1384,37 +668,9 @@ end
 
 -- the stats
 
-local function recordName(RECORD)
-	return RECORD.name
-end
-
---"[SGO tactic] team=1 frame=900 who=lab:600 chose=batch:light score=0.62 top=batch:light:0.62,batch:builder:0.40,...
---why=armyShare:0.31>0.95,...": the line of the choice (Utility.ChoiceLine), the top of LIST of family, if given
-function TacticTM:writeLine(who, RECORD, LIST, family)
-	local keep = family and function(OTHER)
-		return OTHER.family == family
-	end or nil
-	local CONSIDERATIONS = RECORD.OPTION.CONSIDERATIONS
-	local frame = spGetGameFrame()
-	local text = Utility.ChoiceLine(
-		"tactic",
-		self.teamId,
-		frame,
-		who.who or "-",
-		RECORD.name,
-		RECORD,
-		CONSIDERATIONS,
-		LIST,
-		#LIST,
-		recordName,
-		keep
-	)
-	Spring.Echo(text)
-end
-
 function TacticTM:writeSummary() --the inputs that tell how the team goes
 	local VALUES = self.VALUES
-	local placementtm = self.ai.placementtm ---@type table
+	local placementtm, managementtm = self.ai.placementtm, self.ai.managementtm ---@type table, table
 	Spring.Echo(
 		string.format(
 			"[SGO tactic] team=%d frame=%d summary army_share=%.2f defence_share=%.2f defence_need=%.2f towers=%d"
@@ -1434,68 +690,21 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 			VALUES.builders,
 			VALUES.fighters,
 			VALUES.scouts,
-			VALUES.nanos,
+			managementtm:Input("nanos"),
 			VALUES.defences,
 			VALUES.armyForce,
 			VALUES.baseThreat,
 			VALUES.unscouted,
-			VALUES.metalLevel,
-			VALUES.energyLevel,
-			VALUES.energyAsk,
+			managementtm:Input("metalLevel"),
+			managementtm:Input("energyLevel"),
+			managementtm:Input("energyAsk"),
 			VALUES.labBuilders,
 			VALUES.radarGaps,
-			VALUES.storages,
-			VALUES.mstorages,
-			math.min(VALUES.converted, 99)
+			managementtm:Input("storages"),
+			managementtm:Input("mstorages"),
+			math.min(managementtm:Input("converted"), 99)
 		)
 	)
-end
-
---"[SGO opening] team=1 frame=900 event=builder1 commander=energyShort+assistNano builder1=nano+assistNano builder2=-":
---the program of every executor after an event (- none: the utility)
-function TacticTM:openingLine(event)
-	if not DebugGM.LINES.tacticStats then
-		return
-	end
-	local OPENING, PARTS = self.OPENING, {}
-	for n, who in ipairs(EXECUTORS) do
-		local STEP = not OPENING.over and self:stepOf(who)
-		local program = "-"
-		if STEP and STEP.JOBS then
-			program = table.concat(STEP.JOBS, "+")
-		end
-		PARTS[n] = who .. "=" .. program
-	end
-	Spring.Echo(
-		string.format(
-			"[SGO opening] team=%d frame=%d event=%s over=%s %s",
-			self.teamId,
-			spGetGameFrame(),
-			event,
-			tostring(OPENING.over),
-			table.concat(PARTS, " ")
-		)
-	)
-end
-
-function TacticTM:jobLine(who, unitID, job) --what an executor of the opening does
-	if not DebugGM.LINES.tacticStats then
-		return
-	end
-	Spring.Echo(
-		string.format(
-			"[SGO opening] team=%d frame=%d who=%s unit=%d job=%s",
-			self.teamId,
-			spGetGameFrame(),
-			who,
-			unitID,
-			job
-		)
-	)
-end
-
-function TacticTM:OpeningLine(builder, job) --for BuildersTM: a builder of the opening took a job
-	self:jobLine(self:OpeningSlot(builder) or "-", builder.id, job)
 end
 
 shard_include("tactic_labs")

@@ -104,7 +104,7 @@ FactionLists = {
 --order 53 (pandaro, a test): the army of the ground of the labs of bots from a fixed list instead of the vote
 --(CompositionTM:fromList); off with ON false, and every lab votes as before. A table of its own: FactionLists has only
 --the sides. UNITS: name -> kind: base, of level 1 or 2; one, one for the team alive or in a lab; metal, with the metal
---stored over TacticTM.ENERGY_FULL of the storage; energy, so with the energy, and at most one every SNIPE units of the
+--stored over ManagementTM.ENERGY_FULL of the storage; energy, so with the energy, and at most one every SNIPE units of the
 --army (pandaro)
 ArmyList = {}
 ArmyList.ON = true

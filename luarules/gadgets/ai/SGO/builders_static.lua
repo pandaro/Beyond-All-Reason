@@ -1,4 +1,4 @@
---the jobs of a static builder (TacticTM:BuilderRole, order 25): what the role support of STAI did (STAI/taskshst.lua,
+--the jobs of a static builder (BuildersTM:BuilderRole, order 25): what the role support of STAI did (STAI/taskshst.lua,
 --self.roles.support), not where it put it: the places are of SGO. Methods of BuildersTM (builders_tm.lua)
 
 --the economy of the radar, of STAI: E full (level over storage)

@@ -6,8 +6,8 @@ shard_include("debug_gm")
 shard_include("schedule")
 
 --who builds and where each builder goes: the builders of the team, the job of each, the constructions they help. A free
---builder does the first job of the opening that it can do (TacticTM:OpeningJobs), else the first intent to build of
---TacticTM that it can do; with none, it helps the lab or a construction
+--builder does the first job of the opening that it can do (ManagementTM:OpeningJobs), else the first intent to build of
+--ManagementTM and TacticTM (toBuild) that it can do; with none, it helps the lab or a construction
 BuildersTM = class(Module)
 
 local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
@@ -16,7 +16,7 @@ local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes. Within it is in the base
 --(InBase): one of the expansion does not work there (decision 66). An eco builder has no limit of distance (order 14)
 local BASE_REACH = Toolbox.BASE_REACH
---the intents to build that an eco builder takes (TacticTM:BuilderRole), by their kind, wherever (order 14): energy,
+--the intents to build that an eco builder takes (BuilderRole), by their kind, wherever (order 14): energy,
 --storages, converters, nano turrets, labs. Never a tower, an extractor, a radar. The ones of the base that a
 --builder of the expansion leaves are BASE_JOBS
 ---@type table<string, boolean>
@@ -140,6 +140,7 @@ function BuildersTM:Init()
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
+	self.TO_BUILD = {} ---@type table[] what toBuild gives
 	self:initVote() --builders_vote.lua
 	self:initPosts() --builders_posts.lua
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (builders_big.lua): id, need, defID
@@ -262,7 +263,6 @@ end
 --opening; the helpers of an expander of level 1 that made an extractor choose again
 function BuildersTM:Ready(builder)
 	local built = not builder.ready
-	local tactictm = self.ai.tactictm ---@type table
 	builder.ready = true
 	if built then
 		self.exits, self.version = self.exits + 1, self.version + 1
@@ -277,12 +277,12 @@ function BuildersTM:Ready(builder)
 	end
 	self:release(builder)
 	local advanced = TacticTM.IsAdvanced(builder.UNIT)
-	if built and advanced and tactictm:GiftOut(builder) then
+	if built and advanced and self.ai.tactictm:GiftOut(builder) then
 		return
 	end
-	local event = built and not builder.isCommander and not advanced and tactictm:BuilderOut(builder)
+	local event = built and not builder.isCommander and not advanced and self.ai.managementtm:BuilderOut(builder)
 	if built and advanced and not builder.engineer then
-		tactictm:T2BuilderOut(builder)
+		self:T2BuilderOut(builder)
 	end
 	self:posts(builder)
 	self:assign(builder)
@@ -321,7 +321,7 @@ function BuildersTM:Doing(job) --the builders on the job of the opening
 	return count
 end
 
---the opening changed (TacticTM:OpeningEvent): the builders that help or wait take their next job, the others when their
+--the opening changed (ManagementTM:OpeningEvent): the builders that help or wait take their next job, the others when their
 --building is done
 function BuildersTM:OpeningChanged()
 	for _, builder in ipairs(self.LIST) do
@@ -439,7 +439,7 @@ function BuildersTM:BBDead(builder)
 		builder.UNIT.name,
 		tostring(builder.job),
 		tostring(builder.need),
-		self.ai.tactictm:BuilderRole(builder),
+		self:BuilderRole(builder),
 		base,
 		base < 0 and -1 or base / diagonal,
 		builder.step or 0 --of the commander (CommanderB)
@@ -485,7 +485,7 @@ function BuildersTM:assign(builder)
 		return
 	elseif self.FACTION and self:pairJob(builder) then
 		return
-	elseif self.FACTION and builder.isCommander and not builder.home and self.ai.tactictm:OpeningOver() then
+	elseif self.FACTION and builder.isCommander and not builder.home and self.ai.managementtm:OpeningOver() then
 		builder:Job() --order 64: the commander only by CommanderB, no intent of others
 		self:pairStart(builder)
 		return
@@ -517,16 +517,16 @@ end
 
 --the job of the post (builders_posts.lua), taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced
 --builder its own jobs (advancedJob). In the opening, the first intent it can do; after it, a static its own jobs
---(staticJob); energy if its role wants it (TacticTM:RoleEnergy); then an eco builder another T1 lab or the nano turret
---if TacticTM wants one (order 14, pandaro: no energy, no nano), before the storages, else the intents but the
+--(staticJob); energy if its role wants it (ManagementTM:RoleEnergy); then an eco builder another T1 lab or the nano
+--turret if one is wanted (order 14, pandaro: no energy, no nano), before the storages, else the intents but the
 --extractors; an expander its own jobs (expansionJob); a helper helps (helpJob)
 function BuildersTM:roleJob(builder)
-	local tactictm = self.ai.tactictm
+	local managementtm = self.ai.managementtm
 	if self:tryReclaimLab(builder) then
 		return true
 	elseif TacticTM.IsAdvanced(builder.UNIT) then
 		return self:advancedJob(builder)
-	elseif not tactictm:OpeningOver() then
+	elseif not managementtm:OpeningOver() then
 		return self:intentJob(builder, false)
 	end
 	if builder.home then --fled home: the jobs of the base (limitOf)
@@ -534,10 +534,10 @@ function BuildersTM:roleJob(builder)
 	elseif builder.isCommander then
 		return builder:Job() --CommanderB
 	end
-	local role = tactictm:BuilderRole(builder)
+	local role = self:BuilderRole(builder)
 	if role == "static" then
 		return self:staticJob(builder)
-	elseif tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
+	elseif managementtm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
 		builder.need = "energy:" .. role
 		return true
 	elseif role == "eco" then --order 58: with no job of its own it helps as a helper (helpJob)
@@ -578,7 +578,7 @@ end
 
 --the intent lab:t2 of TacticTM with a score over 0 (due, none of ours yet), taken: true
 function BuildersTM:t2First(builder)
-	local INTENTS, count = self.ai.tactictm:Intents()
+	local INTENTS, count = self:toBuild()
 	for n = 1, count do
 		local INTENT = INTENTS[n]
 		if INTENT.job == "t2lab" and self:tryIntent(builder, INTENT) then
@@ -627,10 +627,10 @@ function BuildersTM:engineerWrecks(builder) --its cell of wrecks (engineerJob), 
 	return true
 end
 
---the intent lab or buildpower of TacticTM, the higher first, if there is one (its rule true): taken, true. The lab too
+--the intent lab (TacticTM) or buildpower (ManagementTM), the higher first, if there is one (its rule true): taken, true. The lab too
 --(order 15): a lab spends at most what its units take to come out, and more nanos by it do not make them come out faster
 function BuildersTM:nanoFirst(builder)
-	local INTENTS, count = self.ai.tactictm:Intents()
+	local INTENTS, count = self:toBuild()
 	for n = 1, count do
 		local INTENT = INTENTS[n]
 		if (INTENT.job == "buildpower" or INTENT.job == "lab") and self:tryIntent(builder, INTENT) then
@@ -641,20 +641,20 @@ function BuildersTM:nanoFirst(builder)
 	return false
 end
 
---the first advanced builder upgrades our extractors first (TacticTM:FirstT2Mex); then the job of its post
+--the first advanced builder upgrades our extractors first (FirstT2Mex); then the job of its post
 --(builders_posts.lua)
 function BuildersTM:advancedJob(builder)
-	if self.ai.tactictm:FirstT2Mex(builder) and self:tryMex2(builder) then
+	if self:FirstT2Mex(builder) and self:tryMex2(builder) then
 		builder.need = "t2first"
 		return true
 	end
 	return self:t2Job(builder)
 end
 
---the T1 lab that TacticTM wants reclaimed (LabToReclaim), if no other builder reclaims it and the builder reaches it;
+--the T1 lab that ManagementTM wants reclaimed (LabToReclaim), if no other builder reclaims it and the builder reaches it;
 --a lab of ours finished, by its card: not once it is dead, as LabsTM hears of it after this module
 function BuildersTM:tryReclaimLab(builder)
-	local labId = self.ai.tactictm:LabToReclaim()
+	local labId = self.ai.managementtm:LabToReclaim()
 	local x, _, z = spGetUnitPosition(builder.id)
 	local LAB = labId and self.ai.alliesam:Unit(labId) ---@type table?
 	local ours = LAB ~= nil and not LAB.dead and LAB.team == self.teamId and LAB.finished and LAB.x ~= nil
@@ -672,7 +672,7 @@ function BuildersTM:tryReclaimLab(builder)
 	end
 	builder:Reclaim(labId, nil, nil, labX, labZ)
 	builder.need = "reclaimLab"
-	self.ai.tactictm:ReclaimStarted(builder, labId)
+	self.ai.managementtm:ReclaimStarted(builder, labId)
 	return true
 end
 
@@ -717,10 +717,9 @@ end
 
 --the builder is the closest to x, z (in a straight line) of the builders in expansion that make defID and reach it
 function BuildersTM:closestExpansion(builder, defID, x, z)
-	local tactictm, least, best = self.ai.tactictm, math.huge, nil ---@type table, number, table?
+	local least, best = math.huge, nil ---@type number, table?
 	for _, other in ipairs(self.LIST) do
-		local expanding = other == builder
-			or other.ready and not other.home and tactictm:BuilderRole(other) == "expansion"
+		local expanding = other == builder or other.ready and not other.home and self:BuilderRole(other) == "expansion"
 		if expanding and self:mayDefend(other, defID, x, z) then
 			local otherX, _, otherZ = spGetUnitPosition(other.id)
 			local distance = (otherX - x) ^ 2 + (otherZ - z) ^ 2
@@ -801,8 +800,8 @@ local ASSISTS = { assistLab = true, assistNano = true, assistRadar = true, assis
 --the first job of the opening for the builder that it can do, taken: true if so. Of the ones before the job before,
 --if given
 function BuildersTM:openingJob(builder, before)
-	local tactictm = self.ai.tactictm
-	local JOBS, count = tactictm:OpeningJobs(builder)
+	local managementtm = self.ai.managementtm
+	local JOBS, count = managementtm:OpeningJobs(builder)
 	for n = 1, count do
 		local job = JOBS[n] --[[@as string]]
 		if job == before then
@@ -812,14 +811,14 @@ function BuildersTM:openingJob(builder, before)
 			if ASSISTS[job] then
 				builder.helping, builder.checkFrame = true, spGetGameFrame()
 			end
-			tactictm:OpeningLine(builder, builder.need)
+			managementtm:OpeningLine(builder, builder.need)
 			return true
 		end
 	end
 	return false
 end
 
---what a builder does for a job: of an intent of TacticTM (INTENT its record) or of the opening (see Openings; INTENT
+--what a builder does for a job: of an intent to build (INTENT its record) or of the opening (see Openings; INTENT
 --nil, but for the build jobs of OPENING_INTENTS). True if it took it. A job that is not here builds near the middle of
 --the base (nearBase)
 local JOBS = {} ---@type table<string, fun(self: table, builder: table, INTENT: table?): boolean>
@@ -951,18 +950,43 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 	return true
 end
 
---the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex. Far
+--the intents to build with a score over 0 of ManagementTM and TacticTM together (order 89), the highest first, of two as
+--high the one of ManagementTM: their records, and how many. The list is used again at every call
+function BuildersTM:toBuild()
+	local LIST, total = self.TO_BUILD, 0
+	local ECO, ecoCount = self.ai.managementtm:Intents()
+	local OTHERS, otherCount = self.ai.tactictm:Intents()
+	local e, o = 1, 1
+	while e <= ecoCount or o <= otherCount do
+		local A, C = e <= ecoCount and ECO[e] or nil, o <= otherCount and OTHERS[o] or nil ---@type table?, table?
+		local NEXT = A --[[@as table]]
+		if not A or C and C.score > A.score then
+			NEXT, o =
+				C, --[[@as table]]
+				o + 1
+		else
+			e = e + 1
+		end
+		if NEXT.family == "build" then
+			total = total + 1
+			LIST[total] = NEXT
+		end
+	end
+	Toolbox.ClearTail(LIST, total)
+	return LIST, total
+end
+
+--the first intent to build (toBuild) that the builder can do, taken: true if so; but the extractors with noMex. Far
 --from the base, the extractors and the towers only, if a builder is near the base (but an eco builder, that goes back).
 --An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS, a static only the defence (limitOf). The
 --buildings of level 2 are not intents (order 89): the advanced builders have their own jobs (t2Job)
 local FAR_JOBS = { mex = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
-	local tactictm = self.ai.tactictm
-	local INTENTS, count = tactictm:Intents()
+	local INTENTS, count = self:toBuild()
 	local limit = self:limitOf(builder)
 	local far = limit ~= "eco" and self:farFromBase(builder)
 	--after the opening a builder of level 1 makes energy by its role (roleJob), not for the option
-	local noEnergy = tactictm:OpeningOver() and not TacticTM.IsAdvanced(builder.UNIT)
+	local noEnergy = self.ai.managementtm:OpeningOver() and not TacticTM.IsAdvanced(builder.UNIT)
 	for n = 1, count do
 		local INTENT = INTENTS[n]
 		local job = INTENT.job
@@ -972,7 +996,7 @@ function BuildersTM:intentJob(builder, noMex)
 			and (limit ~= "eco" and limit ~= "home" or ECO_JOBS[job])
 			and not (limit == "expansion" and BASE_JOBS[job])
 			and not (limit == "static" and job ~= "defence")
-		if INTENT.family == "build" and allowed and self:tryIntent(builder, INTENT) then
+		if allowed and self:tryIntent(builder, INTENT) then
 			builder.need = INTENT.name
 			return true
 		end
@@ -980,13 +1004,9 @@ function BuildersTM:intentJob(builder, noMex)
 	return false
 end
 
-function BuildersTM:buildIntents() --the intents to build of TacticTM with a score over 0
-	local INTENTS, count = self.ai.tactictm:Intents()
-	local builds = 0
-	for n = 1, count do
-		builds = builds + (INTENTS[n].family == "build" and 1 or 0)
-	end
-	return builds
+function BuildersTM:buildIntents() --how many intents to build have a score over 0
+	local _, count = self:toBuild()
+	return count
 end
 
 --the builder is beyond BASE_REACH from the middle of the base, and another builder is within it
@@ -1014,20 +1034,20 @@ end
 
 --the role of the builder that limits what it does (decision 66): eco (ECO_JOBS, ECO_HELP), expansion (not back to the
 --base for its jobs) or static (the defences, order 25), of a builder of level 1 after the opening
---(TacticTM:BuilderRole); nil for the
---commander (home at its step home, order 64), an advanced builder and in the opening. A builder fled home (flee): home, the jobs of eco in the base
+--(BuilderRole); nil for the commander (home at its step home, order 64), an advanced builder and in the opening. A
+--builder fled home (flee): home, the jobs of eco in the base
 function BuildersTM:limitOf(builder)
 	if builder.home then
 		return "home"
 	elseif builder.isCommander then
 		return builder.step == 4 and "home" or nil --order 64: home (CommanderB)
 	end
-	local role = self.ai.tactictm:BuilderRole(builder)
+	local role = self:BuilderRole(builder)
 	return (role == "eco" or role == "expansion" or role == "static") and role or nil
 end
 
 --an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
---for it: true if so. energy: a tidal generator in the water, else the solar or the wind generator of EconomyTM;
+--for it: true if so. energy: a tidal generator in the water, else the solar or the wind generator (ManagementTM:EnergyKind);
 --storage, mstorage, converter: near the middle of the base; defence: a tower for the point of PlacementTM; radar: near the
 --extractor or point out of radar closest to the builder
 function BuildersTM:tryIntent(builder, INTENT)
@@ -1069,12 +1089,12 @@ function BuildersTM:tryMex2(builder)
 	return true
 end
 
---the fusion of the level 2, or the advanced one if the builder builds it, TacticTM wants it (AdvancedFusion) and fewer
+--the fusion of the level 2, or the advanced one if the builder builds it, ManagementTM wants it (AdvancedFusion) and fewer
 --than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in a cell of its own (tryPlace)
 function BuildersTM:tryFusion(builder, INTENT)
-	local tactictm = self.ai.tactictm
+	local managementtm = self.ai.managementtm
 	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
-	local wanted = advanced and self:builds(builder, advanced) and tactictm:AdvancedFusion(defID)
+	local wanted = advanced and self:builds(builder, advanced) and managementtm:AdvancedFusion(defID)
 	if wanted and not self:underWay(advanced, INTENT) then
 		defID = advanced
 	end
@@ -1145,12 +1165,12 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 end
 
 --a tidal generator in a cell of the role mix if the tides are enough and the builder makes it, else the solar or the
---wind generator of EconomyTM, the advanced solar instead of them if due (advancedSolar: on Isidis the wind falls to 4
+--wind generator (ManagementTM:EnergyKind), the advanced solar instead of them if due (advancedSolar: on Isidis the wind falls to 4
 --a generator for minutes, order 15); while fewer energy buildings than pending are under way. A builder of the expansion makes it where it is, in a cell of the role outpost
 --(order 15; STAI: the role expansion builds it by itself), else in the base. With a fusion of ours finished (order 58)
 --only the solar, wherever the wind
 function BuildersTM:tryEnergy(builder, INTENT)
-	local economytm = self.ai.economytm
+	local managementtm = self.ai.managementtm
 	local pending = 0
 	for _, kind in ipairs(ENERGY_KINDS) do
 		local _, under = self.ai.buildingstm:CountOf(self.DEFS[kind] or 0)
@@ -1159,11 +1179,11 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	if INTENT.pending ~= nil and pending >= INTENT.pending then
 		return false
 	end
-	local fusion = self.ai.tactictm:Input("fusions") > 0 --order 58: with a fusion of ours, only the solar
+	local fusion = managementtm:Input("fusions") > 0 --order 58: with a fusion of ours, only the solar
 	local tide = self.DEFS.tide
 	if
 		not fusion
-		and economytm:Tidal()
+		and self.ai.economytm:Tidal()
 		and tide
 		and self:builds(builder, tide)
 		and self:tryPlace(builder, "tide", tide, "mix")
@@ -1173,7 +1193,7 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	if not fusion and self:advancedSolar(builder) and self:tryPlace(builder, "advsol", self.DEFS.advsol, "mix") then
 		return true
 	end
-	local kind = fusion and "solar" or economytm:EnergyKind()
+	local kind = fusion and "solar" or managementtm:EnergyKind()
 	local defID = self.DEFS[kind]
 	if not defID or not self:builds(builder, defID) then
 		return false
@@ -1892,9 +1912,9 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		builder:Bind(unitID)
 		self:bigStarted(builder, unitID)
 		if builder.opening then
-			self.ai.tactictm:OpeningBuilt(builder.need, unitID)
+			self.ai.managementtm:OpeningBuilt(builder.need, unitID)
 		elseif builder.job == "mex2" then
-			self.ai.tactictm:T2MexStarted(builder)
+			self:T2MexStarted(builder)
 		end
 	end
 end
@@ -1919,11 +1939,11 @@ end
 --tower
 function BuildersTM:openingEvent(defID)
 	if defID == self.DEFS.nano then
-		self.ai.tactictm:OpeningEvent("nano")
+		self.ai.managementtm:OpeningEvent("nano")
 	elseif defID == self.DEFS.radar then
-		self.ai.tactictm:OpeningEvent("radar")
+		self.ai.managementtm:OpeningEvent("radar")
 	elseif defID == self.DEFS.llt then
-		self.ai.tactictm:OpeningEvent("llt")
+		self.ai.managementtm:OpeningEvent("llt")
 	end
 end
 
@@ -1933,7 +1953,7 @@ function BuildersTM:UnitDead(unit)
 	local unitID = unit:ID()
 	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
 	if CARD and CARD.team == self.teamId and not CARD.finished and CARD.defId == self.DEFS.nano then
-		self.ai.tactictm:NanoLost()
+		self.ai.managementtm:NanoLost()
 	end
 	self:bigOver(unitID, "dead")
 	self:freeBound(unitID)
@@ -1955,7 +1975,7 @@ end
 function BuildersTM:labFinished(defID) --the first lab of ours finished: an event of the opening
 	if self:isLab(defID) and not self.labFrame then
 		self.labFrame = spGetGameFrame()
-		self.ai.tactictm:OpeningEvent("lab")
+		self.ai.managementtm:OpeningEvent("lab")
 	end
 end
 

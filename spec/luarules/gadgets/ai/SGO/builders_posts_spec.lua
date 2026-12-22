@@ -6,7 +6,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	local world ---@type table
 	local builderstm ---@type table
-	local tactictm ---@type table
+	local managementtm ---@type table
 	local B ---@type table<integer, table>
 	local safe, mex, upgrades, wanted ---@type integer, boolean, integer, integer
 	local expandersWanted ---@type function the real one
@@ -24,7 +24,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		world = SgoTeam.new(SPOTS)
 		local _
 		_, builderstm = SgoTeam.load(world)
-		tactictm = world.ai.tactictm
+		managementtm = world.ai.managementtm
 		world.env.DebugGM.BLACKBOX = true
 		local UNITS = world.ai.armygm.UNITS
 		UNITS.armck.buildSpeed, UNITS.armack.buildSpeed, UNITS.armcom.buildSpeed = 90, 180, 300
@@ -81,7 +81,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		builderstm.nanoFirst = function()
 			return false
 		end
-		tactictm.RoleEnergy = function()
+		managementtm.RoleEnergy = function()
 			return false
 		end
 		local needOf = builderstm.needOf
@@ -163,7 +163,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			"eco,expansion,expansion,expansion,static,eco",
 			"eco,expansion,expansion,expansion,static,eco,static,expansion,helper",
 		}, { SEEN[1], SEEN[2], SEEN[5], SEEN[6], SEEN[9] })
-		assert.same({ "eco", "helper" }, { tactictm:BuilderRole(B[21]), tactictm:BuilderRole(B[29]) })
+		assert.same({ "eco", "helper" }, { builderstm:BuilderRole(B[21]), builderstm:BuilderRole(B[29]) })
 		assert.same(
 			{ 2, 4, 2 },
 			{ lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") }
@@ -336,11 +336,11 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			end
 		end
 		local VALUES, use, excess = { fusionWanted = 0, energyOver = 1 }, 0, 0
-		local Input = tactictm.Input
-		tactictm.Input = function(self, name)
+		local Input = managementtm.Input
+		managementtm.Input = function(self, name)
 			return VALUES[name] or Input(self, name)
 		end
-		tactictm.Converters = function()
+		managementtm.Converters = function()
 			return 600, use
 		end
 		local Now = world.ai.economytm.Now
