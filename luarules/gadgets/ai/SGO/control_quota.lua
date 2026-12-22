@@ -63,12 +63,19 @@ function ControlAM.BalanceUnits(ai, B)
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		local range = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT)) and UNIT.RANGE.G or 0
-		local ground = range > 0 and (not UNIT.isImmobile or UNIT.category == "turret")
+		local ground = range > 0 and not UNIT.isImmobile
 		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
 			foes = foes + 1
 			FX[foes], FZ[foes] = ENEMY.x, ENEMY.z
 			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
 			FR[foes] = UNIT and range or ai.threatam.UNKNOWN_RANGE
+		end
+	end
+	for _, BUILDING in pairs(enemyam.STATICS or {}) do --a building seen is not in LIST
+		local UNIT, POS = BUILDING.UNIT, BUILDING.POS
+		if UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0 then
+			foes = foes + 1
+			FX[foes], FZ[foes], FM[foes], FR[foes] = POS.x, POS.z, UNIT.metalCost, UNIT.RANGE.G
 		end
 	end
 	for _, CARD in ipairs(ai.alliesam.ALL) do

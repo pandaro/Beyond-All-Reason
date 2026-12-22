@@ -2629,10 +2629,12 @@ describe("SGO BuildersTM and BuildersB", function()
 						{ part(400, 300 ^ 2), part(400, 440 ^ 2), part(400, 480 ^ 2), part(400, 600 ^ 2) }
 					)
 					assert.equal(0, part(0, 0))
-					local LIST = world.ai.enemyam.LIST
-					LIST[1] = { UNIT = world.DEFS[ids.armllt], x = 640, z = 640 } -- an enemy tower, 85, range 430
-					LIST[2] = { x = 640, z = 1540, layer = "G" } -- a dot: 50, range 600
-					LIST[3] = { UNIT = world.DEFS[ids.armllt], x = 3000, z = 3000 } -- too far
+					local LIST, STATICS = world.ai.enemyam.LIST, world.ai.enemyam.STATICS
+					STATICS[801] = { UNIT = world.DEFS[ids.armllt], POS = { x = 640, z = 640 } } -- an enemy tower, 85, range 430
+					LIST[1] = { x = 640, z = 1540, layer = "G" } -- a dot: 50, range 600
+					STATICS[802] = { UNIT = world.DEFS[ids.armllt], POS = { x = 3000, z = 3000 } } -- too far
+					STATICS[803] = { UNIT = world.DEFS[ids.armrl], POS = { x = 640, z = 640 } } -- only against the air
+					STATICS[804] = { UNIT = world.DEFS[ids.armmex], POS = { x = 640, z = 640 } } -- no weapon
 					statictm:balanceUnits()
 					local foes, ours = statictm:balanceParts(640, 640)
 					assert.same({ 85, 0 }, { foes, ours }) -- the dot 900 away: past 1.2 times 600
