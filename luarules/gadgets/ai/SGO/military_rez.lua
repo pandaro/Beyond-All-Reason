@@ -7,10 +7,11 @@
 --only what cannot be resurrected). It is not in the force of the squad. The layers lay no mine for now: they repair and
 --reclaim the same way.
 --How many (RezWant, for the option batch:rez of TacticTM): of every network, one for every squad with units at least,
---and one every REZ_EVERY units of its squads, REZ_EVERY from REZ_EVERY_FEW (few wrecks, tight economy) to REZ_EVERY_MANY
+--and one every so many units of its squads (every), from REZ_EVERY_FEW (few wrecks, tight economy) to REZ_EVERY_MANY
 --(many wrecks, rich economy); REZ_MOST at most for the team. The situation s, from 0 to 1, is the simplest curve of the
 --two numbers: the average of min(1, the metal in the wrecks of the map / WRECKS_FULL) (EcoAM:WreckMetal, both kinds)
---and min(1, our income of metal / INCOME_FULL) (EconomyTM); REZ_EVERY = REZ_EVERY_FEW - (REZ_EVERY_FEW - REZ_EVERY_MANY) * s.
+--and min(1, our income of metal / INCOME_FULL) (EconomyTM);
+--every = REZ_EVERY_FEW - (REZ_EVERY_FEW - REZ_EVERY_MANY) * s.
 --ALT (RezAlt; never for a layer of mines, that does not resurrect): on with the metal in overflow; else off where the threat for the rez is not 0 (ThreatAM), with the
 --energy short (EconomyTM:EnergyShort); else on.
 --The black box has a line rez every minute (RezText): the rez alive,
@@ -36,8 +37,8 @@ function MilitaryTM:RezSituation()
 	return (wrecks + income) / 2
 end
 
---the rez wanted for the network mtype: one for every squad with units of it, and one every REZ_EVERY of their units;
---REZ_MOST at most
+--the rez wanted for the network mtype: one for every squad with units of it, and one every so many of their units
+--(every); REZ_MOST at most
 function MilitaryTM:RezWant(mtype)
 	local squads, units = 0, 0
 	for _, SQUAD in ipairs(self.SQUADS) do

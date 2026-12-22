@@ -532,7 +532,7 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	return self:arcPlaces(LINE, BLOB, take)
 end
 
---the places of the first take units of FIGHT_UNITS (order 56, as military_arc.lua): on an arc around the target, on
+--the places of the first take units of FIGHT_UNITS (order 56): on an arc around the target, on
 --our side (centred on the way from the target to the point of the line closest to it: linePoints), at ARC_RANGE of the
 --range of the unit, a unit every LINE_SPACING, at most a half circle; a full arc goes on one LINE_SPACING farther.
 --Different ranges make different arcs. The units of an arc in the order of their angle around the target, so they do

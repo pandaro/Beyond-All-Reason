@@ -24,7 +24,8 @@
 --narrowest of those chokes over its width (order 83, pandaro: a narrow choke is closed with few towers and takes a
 --whole flank away, a wide one is worth little: there the units are needed; the narrowest is worth 1); middle:
 --BuildingsTM:Middle up to p = 0.5 (p: FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
---pandaro: the bolder, the more a tower beyond the middle is worth; boldBy); fort (order 49, where we fortified): the metal of the towers of the ground of ours finished that
+--pandaro: the bolder, the more a tower beyond the middle is worth; TacticTM:boldNow); fort (order 49, where we
+--fortified): the metal of the towers of the ground of ours finished that
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
 --line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers); nano
 --(order 51, pandaro): 1 if a nano turret of ours finished covers the centre of the cell (within its build distance),
@@ -38,7 +39,7 @@
 --is closed. The cells of the open breach are the ones of those parts. Of two as voted (order 46) first the towers the
 --income holds (metal income at least cost * TOWER_INCOME), the dearer first; then the others, the cheaper first; then the
 --cell closer to the builder.
---Who may fire there (order 50, pandaro, in place of BALANCE_REACH): a unit or a tower is worth its whole metal at a point
+--Who may fire there (order 50, pandaro): a unit or a tower is worth its whole metal at a point
 --within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
 --balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
 --ground known (EnemyAM, the dots of the radar too, as in ThreatAM:Outweighs, with the range ThreatAM.UNKNOWN_RANGE)
@@ -89,7 +90,7 @@ function StaticTM:initVote() --tables used again by every vote
 	--strong (order 46): the cells left by the balance
 	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
-	self.voteBold = 0 ---@type number the boldness of the team at the last Vote (boldBy)
+	self.voteBold = 0 ---@type number the boldness of the team at the last Vote (TacticTM:boldNow)
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
 	self.VOTE_FORT = {} ---@type table<integer, number> cell -> the metal of fortMetal, of a Vote
 	--x, z, metal and range on the ground of the units of the balance, ours and the enemy ones, read again at every Vote
@@ -101,7 +102,7 @@ function StaticTM:initVote() --tables used again by every vote
 	self.breachPaths = 0 ---@type integer the open free paths
 	self.PATH_HIT = {} ---@type integer[] free path -> the stamp of the last pair that covers it (lastItem)
 	self.hitStamp = 0 ---@type integer
-	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (mexItem)
+	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (redExtractors)
 	self.mexCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the extractor of the tower voted (ExtractorTower)
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell

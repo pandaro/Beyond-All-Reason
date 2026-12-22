@@ -277,7 +277,7 @@ end
 --least metal of, alive or in a lab (LabsTM:ArmyMetal), of two the cheapest: admitted when it costs at most the seconds
 --of metal income where the cost of the vote ends (to of cost: 11 at level 1, T2_COST_TO at 2) and, of its kind, one
 --(none of the team alive or in a lab), metal (the metal stored over ManagementTM.ENERGY_FULL of the storage), energy (so
---the energy, and fewer than one every ARMY_LIST_SNIPE units of the army). None admitted: the cheapest base
+--the energy, and at most one every ArmyList.SNIPE units of the army). None admitted: the cheapest base
 function CompositionTM:fromList(CANDIDATES, advanced)
 	local LIST, DEFS = ArmyList.UNITS, self.ai.armygm.DEFS
 	local antiair = self.aaLackPart > 0 and self:leastHeld(CANDIDATES, true, 0)

@@ -1,11 +1,10 @@
 shard_include("utility")
 
---what the army of the ground does, and against whom (order 90, once in MilitaryTM: military_escort.lua,
---military_targets.lua), methods of TacticTM. MilitaryTM knows who is in the army and where each one stands: it asks here
---the state of the army and its target, and says what happens (its line gone, how many are there, arrived, called back to
---a hunt). Nothing here gives an order. Every decision is taken in the turn of the army, where MilitaryTM asks it: the end
---of a push before the posts (pushKeep, makePosts), fight or go back in the turn of its line (armyFight), the rest once
---its lines are made (armyTurn).
+--what the army of the ground does, and against whom (order 90), methods of TacticTM. MilitaryTM knows who is in the
+--army and where each one stands: it asks here the state of the army and its target, and says what happens (its line
+--gone, how many are there, arrived, called back to a hunt). Nothing here gives an order. Every decision is taken in the
+--turn of the army, where MilitaryTM asks it: the end of a push before the posts (pushKeep, makePosts), fight or go back
+--in the turn of its line (armyFight), the rest once its lines are made (armyTurn).
 --The army has a state (army, order 59): line, on our line; push, all of it to a target beyond the line; back, on the
 --line moved back.
 --A push (order 53), one at a time, to a target by the vote (order 67, pushVote; the cells of our
@@ -142,7 +141,7 @@ function TacticTM:initTargets()
 	self.CANDIDATE_SPOTS, self.CANDIDATE_GEOS = {}, {} ---@type integer[], integer[] of PushSpots and PushGeos
 	self.ENEMY_POWER = {} ---@type table<string, number> side and level -> build power (enemyBuildPower)
 	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
-	--the signals of the boldness (boldSignals), area and cover once a minute (lookBoldness, at frame)
+	--the signals of the boldness (boldSignals); cover once a minute (lookBoldness, at frame)
 	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -math.huge }
 	--order 83: the quotas of the team and of the alliance the signals mex and area come from (ControlAM:Quotas)
 	self.BOLD.mexQ, self.BOLD.areaQ, self.BOLD.allyMexQ, self.BOLD.allyAreaQ = 0, 0, 0, 0
@@ -740,7 +739,7 @@ end
 -- the state of the army
 
 function TacticTM:initPush() --the state of the army, and its push
-	--order 67: the target of the push, one at a time (a copy of a candidate of the vote, military_targets.lua), nil if
+	--order 67: the target of the push, one at a time (a copy of a candidate of the vote, pushVote), nil if
 	--none; the target of the gather, while gatherX; their tables
 	self.PUSH, self.PUSH_TARGET, self.GATHER = nil, {}, {} ---@type table?, table, table
 	--what is still to build at the target of the push (pushNeeds): a spot, a geo, the point of a breach or a choke

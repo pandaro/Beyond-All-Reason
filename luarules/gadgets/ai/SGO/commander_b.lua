@@ -25,7 +25,8 @@ shard_include("builders_b")
 --line (BuildingsTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
 --advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,
 --and safe at its place (BuildersTM:fleesAt); then its place and its jobs never farther from our base than the middle
---of the army (notPast). Out of a push it does not follow: it waits at the cell of its section of the line closest to it
+--of the army (armyPlace, mayWork). Out of a push it does not follow: it waits at the cell of its section of the line
+--closest to it
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers
 --is closed (openBreach, looked at every HELP_RECHECK); with none to follow any more back to 1 (order 87, the reviewer),
 --or to 2 if an enemy tower took it out of the expansion
@@ -97,7 +98,7 @@ function CommanderB:Init()
 	self.breachNext, self.breachOpen = 0, false ---@type integer, boolean the breach looked at (t2MexLeader)
 	self.stepRetreat = 0 ---@type integer the retreat of the army (TacticTM.retreats) of its last LLT (stepTower)
 	--the last armyPlace: the middle of the base, the way to the army (a unit vector), the middle of the army from the base
-	--along it (notPast)
+	--along it (mayWork)
 	self.baseX, self.baseZ, self.wayX, self.wayZ, self.depth = 0, 0, 1, 0, 0 ---@type number, number, number, number, number
 	--order 87, of the flight (Flee): where it stops, with no job (army, home; nil: at home with the jobs of the base),
 	--the cloak on, and no more cloak in this flight (the income or the energy ended it)

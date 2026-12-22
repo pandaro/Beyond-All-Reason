@@ -88,8 +88,9 @@ function TacticTM:huntBlob(HUNT, BLOB)
 	HUNT.aimX, HUNT.aimZ = self:MayGo(nil, self.ai.militarytm:huntAim(BLOB)) --never beyond the line (order 90)
 end
 
---the hunts going are looked at (they end, or their post moves), then a hunt for every blob past the line in our lane
---with none, and the units of every hunt (huntUnits); with no line, every hunt ends and none starts
+--the hunts going are looked at (they end, or their post moves), then a hunt for every blob past the line, of every
+--lane of the alliance (order 84), or called (order 87), with none, and the units of every hunt (huntUnits); with no
+--line, every hunt ends and none starts
 function TacticTM:huntLook(frame)
 	local militarytm = self.ai.militarytm
 	local buildingstm, blobsam, HUNTS = self.ai.buildingstm, self.ai.blobsam, self.HUNTS
