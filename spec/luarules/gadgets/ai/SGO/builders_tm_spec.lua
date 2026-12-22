@@ -1033,6 +1033,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm:Update()
 			assert.are.same({ CMD.GUARD, 500 }, { orderOf(10) })
 			assert.are.equal(-1, commander.key)
+			assert.are.same({ "mex", 500 }, { commander.job, commander.buildingID }) -- still its job
 			assert.are.equal(1, builderstm.counts.stalled)
 		end)
 	end)
@@ -1934,6 +1935,17 @@ describe("SGO BuildersTM and BuildersB", function()
 				builder.pairNext, builder.pairID = "tower", 502
 				builderstm:assign(builder)
 				assert.equal("pairTower", builder.need)
+			end)
+
+			it("the extractor stopped under way and gone on with: finished, the tower", function()
+				take(0.05)
+				create(502, "armmex", 500, 300, 20) -- begun
+				world.units[20].cmd = nil
+				world.frame = world.frame + ORDER_GRACE + 1
+				builderstm:Update()
+				assert.same({ "mex", CMD.GUARD, 502 }, { builder.job, orderOf(20) })
+				SgoTeam.finished(world, 502)
+				assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
 			end)
 
 			it("the commander as an expander too", function()

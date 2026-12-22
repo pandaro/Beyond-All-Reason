@@ -1767,7 +1767,7 @@ function BuildersTM:check(builder)
 	elseif builder.buildingID then
 		if cmdID == nil then --the building is there, not finished: go on with it
 			counts.stalled = counts.stalled + 1
-			builder:Assist(builder.buildingID, false)
+			builder:GoOn()
 		end
 	elseif self:placeTaken(builder) then
 		self:Ready(builder)

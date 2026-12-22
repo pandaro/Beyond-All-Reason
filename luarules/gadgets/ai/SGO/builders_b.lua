@@ -141,14 +141,20 @@ end
 --guard the building: it helps while it is built, and the order does not end with it, so the builder is never idle
 --before the next job; that comes from the events of the building. A lab is guarded while it makes something
 function BuildersB:Assist(unitID, isLab)
-	local key = self.buildingID == unitID and self.key or nil --a building of its own that stopped: still its place
 	self:Clear()
-	self.job, self.key, self.buildingID, self.assistLab = "assist", key, unitID, isLab
+	self.job, self.buildingID, self.assistLab = "assist", unitID, isLab
 	self.why = "help"
 	self.GUARD_PARAMS[1] = unitID
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
 	self.lastOrder = "assist " .. unitID
+end
+
+function BuildersB:GoOn() --its own building stopped: the order again, by a guard, and it keeps its job
+	self.GUARD_PARAMS[1] = self.buildingID
+	local x, _, z = spGetUnitPosition(self.buildingID)
+	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
+	self.lastOrder = "go on " .. self.buildingID
 end
 
 --fled to the turret of ours unitID (BuildersTM:flee): it guards it, so it walks there and repairs it when damaged; the
