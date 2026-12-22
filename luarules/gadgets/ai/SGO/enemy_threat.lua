@@ -88,7 +88,7 @@ end
 --for a dot of the radar) reaches the place or the straight road to it, against the metal of the army of the ground of the
 --team (finished, mobile, armed on the ground, not builders) that arrives at the place, in a straight line at its speed,
 --before the builder. True if ours is more
-function EnemyAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
+local function outweighs(self, teamId, UNIT, x, z, toX, toZ)
 	local enemy = 0
 	for _, ENEMY in ipairs(self.LIST) do
 		local reach = ENEMY.UNIT and ENEMY.UNIT.RANGE.G or DOT_REACH
@@ -113,6 +113,18 @@ function EnemyAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
 		end
 	end
 	return ours > enemy
+end
+
+--TEMPORARY (order 94, 3A): the account is going to ControlAM; until then its value is held against this one, that counts
+function EnemyAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
+	local old = outweighs(self, teamId, UNIT, x, z, toX, toZ)
+	if DebugGM.LINES.probe then
+		local new = self.ai.controlam:Outweighs(teamId, UNIT, x, z, toX, toZ)
+		local same = old == new
+		local detail = not same and string.format("old=%s new=%s", tostring(old), tostring(new)) or nil
+		DebugGM.Probe("outweighs", teamId, same, detail)
+	end
+	return old
 end
 
 -- THREAT_STATIC: only the events change it (addStatic, removeStatic)

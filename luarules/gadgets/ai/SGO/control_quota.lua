@@ -22,10 +22,12 @@ shard_include("debug_gm")
 --enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
 --line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness of
---TacticTM (tactic_push.lua)
+--TacticTM (tactic_push.lua). Outweighs: our army that arrives first against the enemies at a place
 
 local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
+--order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
+local DOT_REACH = 600 --@tune 300 1200
 local HUGE = math.huge
 local NONE = -1 --the label of a cell with no team: team 0 is a team
 
@@ -149,6 +151,45 @@ function ControlAM:Armies()
 	local army = enemyam:ArmyMetal() + enemyam:PileMetal()
 	local oursTech = ours > 0 and oursLevel / ours or 1
 	return ours + army > 0 and ours / (ours + army) or 0, oursTech - (theirs > 0 and theirsLevel / theirs or 1)
+end
+
+local function toSegment(px, pz, ax, az, bx, bz) --the distance squared from p to the segment a - b
+	local dx, dz = bx - ax, bz - az
+	local length = dx * dx + dz * dz
+	local s = length > 0 and math.max(0, math.min(1, ((px - ax) * dx + (pz - az) * dz) / length)) or 0 ---@type number
+	return (px - ax - s * dx) ^ 2 + (pz - az - s * dz) ^ 2
+end
+
+--order 43 (pandaro): the enemy at a place is weighed against our units that arrive there first. A builder of type UNIT
+--of the team at x, z going to toX, toZ: the metal of the mobile enemies whose range on the ground (DOT_REACH
+--for a dot of the radar) reaches the place or the straight road to it, against the metal of the army of the ground of the
+--team (finished, mobile, armed on the ground, not builders) that arrives at the place, in a straight line at its speed,
+--before the builder. True if ours is more
+function ControlAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
+	local enemyam, enemy = self.ai.enemyam, 0
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local reach = ENEMY.UNIT and ENEMY.UNIT.RANGE.G or DOT_REACH
+		if ENEMY.x and reach > 0 and toSegment(ENEMY.x, ENEMY.z, x, z, toX, toZ) <= reach * reach then
+			enemy = enemy + (ENEMY.UNIT and ENEMY.UNIT.metalCost or enemyam:DotMetal(ENEMY))
+		end
+	end
+	if enemy <= 0 then
+		return true
+	end
+	local time, ours = Toolbox.Distance(x, z, toX, toZ) / math.max(UNIT.speed or 0, 1), 0
+	for _, CARD in ipairs(self.ai.alliesam.ALL) do
+		local ARMY = CARD.UNIT
+		if CARD.team == teamId and CARD.finished and not ARMY.isImmobile and not ARMY.isBuilder then
+			local unitX, _, unitZ = nil, nil, nil
+			if ARMY.RANGE.G > 0 and ARMY.mtype ~= "air" and (ARMY.speed or 0) > 0 then
+				unitX, _, unitZ = spGetUnitPosition(CARD.id)
+			end
+			if unitX and Toolbox.Distance(unitX, unitZ, toX, toZ) / ARMY.speed < time then
+				ours = ours + ARMY.metalCost
+			end
+		end
+	end
+	return ours > enemy
 end
 
 -- the territory

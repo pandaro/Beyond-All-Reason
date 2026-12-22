@@ -668,7 +668,7 @@ end
 
 -- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), and the count
 -- of the armies (Armies) and the lengths on foot (FootFrom), the real ones, on CONTROL, a made-up ControlAM of ai
-local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder", "Armies", "FootFrom" }
+local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder", "Armies", "FootFrom", "Outweighs" }
 local function withPlaces(world, ai, CONTROL)
 	if not world.env.ControlAM then
 		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")
