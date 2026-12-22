@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Il termometro di una serie di partite di SGO (ordine SGO 3, §3.2): i numeri di ogni partita e, per la serie, mediana,
-minimo e massimo. Con due serie, per ogni numero il giudizio del §3.3: «migliorato» o «peggiorato» solo se la mediana
-della serie dopo sta fuori dall'intervallo minimo–massimo della serie prima, altrimenti «non distinguibile».
+minimo e massimo. Con due serie niente giudizio: le coppie, la partita i della prima con la partita i della seconda (lo
+stesso startscript prima e dopo), il valore prima e dopo, e in quante coppie il numero sale, scende o resta uguale (solo
+quelle dove tutti e due i valori ci sono). Se le due serie non hanno lo stesso numero di partite lo dice e non fa coppie:
+solo mediana, minimo e massimo di ognuna.
 
 Uso: .ai-notes/tools/termometro.py <infolog> ...                      una serie
      .ai-notes/tools/termometro.py <infolog> ... -- <infolog> ...     la serie prima, -- , la serie dopo
@@ -19,7 +21,9 @@ I numeri, sommati sulle squadre SGO della partita salvo dove è detto «medio» 
 - metallo perso in costruttori (righe lost, classe builder) entro il minuto 20;
 - tempi di MilitaryTM e TacticTM (somma s, massimo ms, picchi) dal riepilogo dei timer del framework;
 - righe [AI Loader] error, [SGO order] e avvisi dell'outbox; esito.
-Una partita finita prima di un minuto non ha i numeri di quel minuto (vuoto).
+Una partita finita prima di un minuto non ha i numeri di quel minuto («–»).
+Con due serie le somme su tutta la partita (SUMS: morti in formazione, secondi di MilitaryTM e TacticTM) sono al minuto
+di partita giocata, perché le partite durano diversamente.
 """
 
 import os
@@ -33,49 +37,55 @@ import blackbox  # noqa: E402
 FPM = blackbox.FRAMES_PER_MINUTE
 DEFENSE = ("defense", "hold")
 TIMER = re.compile(r"\[Shard timer summary\] name=(\w+) kind=\w+ calls=\d+ min=[\d.]+ max=([\d.]+) avg=[\d.]+ sum=([\d.]+) spikes=(\d+)")
-# the numbers in the order of the tables; better: "up" if a higher number is better, "down" if lower, None if neither
+# the numbers in the order of the tables
 KEYS = [
-    ("unità per attacco (mediana)", "up"),
-    ("unità per difesa (mediana)", "up"),
-    ("viaggi d'attacco", None),
-    ("viaggi di difesa", None),
-    ("ucciso min 10", "up"),
-    ("perso min 10", "down"),
-    ("ucciso min 20", "up"),
-    ("perso min 20", "down"),
-    ("ucciso min 30", "up"),
-    ("perso min 30", "down"),
-    ("perso dalla difesa min 10–20", "down"),
-    ("unità di difesa morte min 10–20 (metallo)", "down"),
-    ("ingaggi di difesa", None),
-    ("unità per ingaggio di difesa (mediana)", "up"),
-    ("ucciso/perso negli ingaggi di difesa", "up"),
-    ("morti in formazione", "down"),
-    ("ucciso/perso negli ingaggi", "up"),
-    ("ingaggi sotto 0,8", None),
-    ("ucciso/perso sotto 0,8", "up"),
-    ("ingaggi 0,8–2", None),
-    ("ucciso/perso 0,8–2", "up"),
-    ("ingaggi ≥ 2", None),
-    ("ucciso/perso ≥ 2", "up"),
-    ("metallo prodotto medio min 10", "up"),
-    ("metallo prodotto medio min 20", "up"),
-    ("metallo prodotto medio min 25", "up"),
-    ("metallo prodotto medio min 30", "up"),
-    ("esercito medio min 10", "up"),
-    ("esercito medio min 20", "up"),
-    ("esercito medio min 25", "up"),
-    ("esercito medio min 30", "up"),
-    ("perso in costruttori min 20", "down"),
-    ("MilitaryTM s", "down"),
-    ("MilitaryTM max ms", "down"),
-    ("MilitaryTM picchi", "down"),
-    ("TacticTM s", "down"),
-    ("[AI Loader] error", "down"),
-    ("[SGO order]", "down"),
-    ("avvisi outbox", "down"),
-    ("minuto di fine", None),
+    "unità per attacco (mediana)",
+    "unità per difesa (mediana)",
+    "viaggi d'attacco",
+    "viaggi di difesa",
+    "ucciso min 10",
+    "perso min 10",
+    "ucciso min 20",
+    "perso min 20",
+    "ucciso min 30",
+    "perso min 30",
+    "perso dalla difesa min 10–20",
+    "unità di difesa morte min 10–20 (metallo)",
+    "ingaggi di difesa",
+    "unità per ingaggio di difesa (mediana)",
+    "ucciso/perso negli ingaggi di difesa",
+    "morti in formazione",
+    "ucciso/perso negli ingaggi",
+    "ingaggi sotto 0,8",
+    "ucciso/perso sotto 0,8",
+    "ingaggi 0,8–2",
+    "ucciso/perso 0,8–2",
+    "ingaggi ≥ 2",
+    "ucciso/perso ≥ 2",
+    "metallo prodotto medio min 10",
+    "metallo prodotto medio min 20",
+    "metallo prodotto medio min 25",
+    "metallo prodotto medio min 30",
+    "esercito medio min 10",
+    "esercito medio min 20",
+    "esercito medio min 25",
+    "esercito medio min 30",
+    "perso in costruttori min 20",
+    "MilitaryTM s",
+    "MilitaryTM max ms",
+    "MilitaryTM picchi",
+    "TacticTM s",
+    "[AI Loader] error",
+    "[SGO order]",
+    "avvisi outbox",
+    "minuto di fine",
 ]
+# the sums of the whole game: with two series they are by minute played (the name of the row, what a unit counts)
+SUMS = {
+    "morti in formazione": ("morti in formazione al minuto", 1),
+    "MilitaryTM s": ("MilitaryTM ms al minuto", 1000),
+    "TacticTM s": ("TacticTM ms al minuto", 1000),
+}
 
 
 def ratio(killed, lost):
@@ -202,21 +212,58 @@ def triple(s):
     return "–" if s is None else "%s (%s–%s)" % (fmt(s[0]), fmt(s[1]), fmt(s[2]))
 
 
-def verdict(before, after, better):
-    if before is None or after is None:
-        return "–"
-    median = after[0]
-    if before[1] <= median <= before[2]:
-        return "non distinguibile"
-    if better is None:
-        return "più alto" if median > before[2] else "più basso"
-    up = median > before[2]
-    return "migliorato" if up == (better == "up") else "peggiorato"
-
-
 def series(paths):
     games = [numbers(p) for p in paths]
-    return games, {key: stats([g[0].get(key) for g in games]) for key, _ in KEYS}
+    return games, {key: stats([g[0].get(key) for g in games]) for key in KEYS}
+
+
+def by_minute(games):
+    """the games with the sums of the whole game (SUMS) by minute played"""
+    out = []
+    for values, _ in games:
+        values = dict(values)
+        for key, (_, scale) in SUMS.items():
+            if values[key] is not None:
+                values[key] = values[key] * scale / values["minuto di fine"] if values["minuto di fine"] else None
+        out.append(values)
+    return out
+
+
+def compare(first, second):
+    """two series: the games in pairs, the one i of the first with the one i of the second; no judgement"""
+    before_games, after_games = [numbers(p) for p in first], [numbers(p) for p in second]
+    before, after = by_minute(before_games), by_minute(after_games)
+    names = {key: SUMS[key][0] if key in SUMS else key for key in KEYS}
+    if len(first) != len(second):
+        print("Niente coppie: %d partite prima, %d dopo" % (len(first), len(second)))
+        print()
+        print("| partita | esito |")
+        print("|---|---|")
+        for path, (_, outcome) in zip(first + second, before_games + after_games):
+            print("| %s | %s |" % (os.path.basename(path), outcome))
+        print()
+        print("| numero | prima: mediana (min–max) | dopo: mediana (min–max) |")
+        print("|---|---|---|")
+        for key in KEYS:
+            print("| %s | %s | %s |" % (names[key], *(triple(stats([g[key] for g in games])) for games in (before, after))))
+        return
+    print("Coppie: %d" % len(first))
+    print()
+    print("| coppia | prima | esito | dopo | esito |")
+    print("|---|---|---|---|---|")
+    for n, (path, path2, game, game2) in enumerate(zip(first, second, before_games, after_games), 1):
+        print("| c%d | %s | %s | %s | %s |" % (n, os.path.basename(path), game[1], os.path.basename(path2), game2[1]))
+    print()
+    print("| numero | sale | scende | uguale | " + " | ".join("c%d" % (n + 1) for n in range(len(first))) + " |")
+    print("|---|---|---|---|" + "---|" * len(first))
+    for key in KEYS:
+        pairs = [(b[key], a[key]) for b, a in zip(before, after)]
+        both = [(b, a) for b, a in pairs if b is not None and a is not None]
+        same = sum(fmt(b) == fmt(a) for b, a in both)  # equal as the table shows them
+        up = sum(a > b and fmt(b) != fmt(a) for b, a in both)
+        counts = (up, len(both) - up - same, same)
+        cells = " | ".join("%s → %s" % (fmt(b), fmt(a)) for b, a in pairs)
+        print("| %s | %d | %d | %d | %s |" % (names[key], *counts, cells))
 
 
 def main(args):
@@ -225,28 +272,20 @@ def main(args):
         return 2
     if "--" in args:
         cut = args.index("--")
-        first, second = args[:cut], args[cut + 1 :]
-    else:
-        first, second = args, []
-    before_games, before = series(first)
-    print("Serie: %d partite" % len(first))
+        compare(args[:cut], args[cut + 1 :])
+        return 0
+    games, all_stats = series(args)
+    print("Serie: %d partite" % len(args))
     print()
     print("| partita | esito |")
     print("|---|---|")
-    for path, (_, outcome) in zip(first + second, before_games + (series(second)[0] if second else [])):
+    for path, (_, outcome) in zip(args, games):
         print("| %s | %s |" % (os.path.basename(path), outcome))
     print()
-    if not second:
-        print("| numero | mediana (min–max) | " + " | ".join("p%d" % (n + 1) for n in range(len(first))) + " |")
-        print("|---|---|" + "---|" * len(first))
-        for key, _ in KEYS:
-            print("| %s | %s | " % (key, triple(before[key])) + " | ".join(fmt(g[0].get(key)) for g in before_games) + " |")
-        return 0
-    _, after = series(second)
-    print("| numero | prima: mediana (min–max) | dopo: mediana (min–max) | giudizio |")
-    print("|---|---|---|---|")
-    for key, better in KEYS:
-        print("| %s | %s | %s | %s |" % (key, triple(before[key]), triple(after[key]), verdict(before[key], after[key], better)))
+    print("| numero | mediana (min–max) | " + " | ".join("p%d" % (n + 1) for n in range(len(args))) + " |")
+    print("|---|---|" + "---|" * len(args))
+    for key in KEYS:
+        print("| %s | %s | " % (key, triple(all_stats[key])) + " | ".join(fmt(g[0].get(key)) for g in games) + " |")
     return 0
 
 

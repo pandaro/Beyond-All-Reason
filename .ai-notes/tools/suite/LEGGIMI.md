@@ -103,7 +103,9 @@ in `coda/scartate/` con il perché.
   `manifest.json` e nella colonna `costanti` di `partite` (testo JSON); `costanti_hash` le contiene già. Esempio:
   `"costanti_commit": {"ritirata": {"EXIT": 0.3, "MIN_ENGAGE": 150}}`.
 - `riassunti`, alla fine, per serie, sulle partite giocate fino in fondo: `termometro` e `scaletta` (il primo commit
-  contro ognuno degli altri), `perso` (`blackbox.py --perso`) e `tempi` (`tempi.py`), uno per commit. Più
+  contro ognuno degli altri, solo sulle coppie complete: la stessa ripetizione giocata con tutti e due; quelle senza
+  coppia sono nominate in testa al file; il termometro dà per ogni numero il valore prima e dopo di ogni coppia e in
+  quante sale, scende o resta uguale, senza giudizio), `perso` (`blackbox.py --perso`) e `tempi` (`tempi.py`), uno per commit. Più
   `partite.tsv`, ogni tentativo di ogni partita.
 
 ## I replay

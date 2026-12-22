@@ -648,15 +648,18 @@ def journal():
     return games
 
 
-def run_tool(arguments, target):
+def run_tool(arguments, target, head=""):
     with open(target, "w") as file:
+        file.write(head)
+        file.flush()
         subprocess.run([sys.executable, "-B", *arguments], stdout=file, stderr=subprocess.STDOUT, cwd=TOOLS)
 
 
 def summarize(name, card, out):
     """The summaries of a card in dati/<card>/: partite.tsv (every attempt) and, for every series, the tools asked
     (termometro and scaletta: the first commit against each other; perso and tempi: one per commit), on the
-    infologs of the games that played to their end with data."""
+    infologs of the games that played to their end with data. A comparison takes only the complete pairs, the same
+    repetition with both labels, in the same order; the repetitions without a pair are named in its first line."""
     os.makedirs(out, exist_ok=True)
     games = [g for g in journal() if g.get("scheda") == name]
     columns = ("indice", "serie", "ripetizione", "etichetta_commit", "commit", "startscript", "mappa", "tentativo",
@@ -670,12 +673,13 @@ def summarize(name, card, out):
     temporary = os.path.join(SUITE, "lavoro", f"riassunto-{name}")
     shutil.rmtree(temporary, ignore_errors=True)
     os.makedirs(temporary)
-    files = collections.defaultdict(list)  # (serie, label) -> infologs
+    files = collections.defaultdict(dict)  # (serie, label) -> repetition -> infolog
     for g in sorted(usable.values(), key=lambda g: g["indice"]):
-        path = os.path.join(temporary, f"{g['serie']}-{g['etichetta_commit']}-{g['ripetizione']:02d}_{g['partita_id']}.txt")
+        script = f"{g['startscript']}_" if g.get("startscript") else ""
+        path = os.path.join(temporary, f"{g['serie']}-{g['etichetta_commit']}-{g['ripetizione']:02d}_{script}{g['partita_id']}.txt")
         with gzip.open(g["infolog"], "rb") as packed, open(path, "wb") as plain:
             shutil.copyfileobj(packed, plain)
-        files[(g["serie"], g["etichetta_commit"])].append(path)
+        files[(g["serie"], g["etichetta_commit"])][g["ripetizione"]] = path
     for serie in dict.fromkeys(g["serie"] for g in usable.values()):
         labels = [label for label in card.get("commit", {}) if files.get((serie, label))]
         for kind in card.get("riassunti", []):
@@ -683,15 +687,24 @@ def summarize(name, card, out):
                 tool = os.path.join(TOOLS, kind + ".py")
                 first = files[(serie, labels[0])]
                 if len(labels) == 1:
-                    run_tool([tool, *first], os.path.join(out, f"{serie}-{kind}-{labels[0]}.txt"))
+                    run_tool([tool, *first.values()], os.path.join(out, f"{serie}-{kind}-{labels[0]}.txt"))
                 for label in labels[1:]:
-                    run_tool([tool, *first, "--", *files[(serie, label)]],
-                             os.path.join(out, f"{serie}-{kind}-{labels[0]}-{label}.txt"))
+                    second = files[(serie, label)]
+                    pairs = [n for n in first if n in second]
+                    alone = sorted({g["ripetizione"] for g in games if g["serie"] == serie
+                                    and g["etichetta_commit"] in (labels[0], label)} - set(pairs))
+                    head = f"Ripetizioni senza coppia: {', '.join(map(str, alone))}\n\n" if alone else ""
+                    target = os.path.join(out, f"{serie}-{kind}-{labels[0]}-{label}.txt")
+                    if pairs:
+                        run_tool([tool, *(first[n] for n in pairs), "--", *(second[n] for n in pairs)], target, head)
+                    else:
+                        with open(target, "w") as file:
+                            file.write(head + "Nessuna coppia completa: niente confronto\n")
             else:
                 tool = [os.path.join(TOOLS, "blackbox.py"), "--perso"] if kind == "perso" else [
                     os.path.join(TOOLS, "tempi.py")]
                 for label in labels:
-                    run_tool([*tool, *files[(serie, label)]], os.path.join(out, f"{serie}-{kind}-{label}.txt"))
+                    run_tool([*tool, *files[(serie, label)].values()], os.path.join(out, f"{serie}-{kind}-{label}.txt"))
     shutil.rmtree(temporary, ignore_errors=True)
 
 
