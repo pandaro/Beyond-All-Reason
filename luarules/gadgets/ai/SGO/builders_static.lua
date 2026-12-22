@@ -7,11 +7,6 @@ local RADAR_E_FULL = 0.5 --@tune 0.25 0.75 radar: E full over it
 local FRONT_NANO_E = 0.1 --@tune 0.05 0.3
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
 local TURRET_KEY = "turret" --the same of a tower
---the jobs of a static (order 39): a tower of the ground first, if the vote has one urgent (order 44, frontTower), but
---not twice in a row while the round gives a job (order 54); then these in the order of STAI, going round (as
---BuildersBST:ProgressQueue): a free static looks from the job after its last one taken, the first it can do; then the
---tower of the ground with the best vote. aa: the antiair towers, only with a threat of the air (order 63, AntiairJob)
-local STATIC_JOBS = { "radar", "aa" } ---@type string[]
 local RADAR_KEY = "radar" --the category of ArmyGM of a radar, and its key in the lists of AlliesAM
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -22,19 +17,14 @@ local function full(economytm, resource) --level over storage, 0 without storage
 	return storage > 0 and economytm:Now(resource, "level") / storage or 0
 end
 
---the economy lets the job be done now: the radar by the number of STAI at the top; the antiair always (order 63: by the
---threat of the air only)
-function BuildersTM:staticEconomy(job)
-	if job == "radar" then
-		return full(self.ai.economytm, "energy") > RADAR_E_FULL
-	end
-	return true
+function BuildersTM:radarEconomy() --the economy lets a radar be made now: by the number of STAI at the top
+	return full(self.ai.economytm, "energy") > RADAR_E_FULL
 end
 
 --the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
---the round first (order 54: with the breach open almost always it would do nothing else); the first of STATIC_JOBS from
---the one after its last, that the economy lets it do and that it can do; an urgent tower, if not looked at already; the
---tower of the line with the best vote. A line staticjob. True if taken
+--the radar first (order 54: with the breach open almost always it would do nothing else); the radar, if the economy
+--lets it; an urgent tower, if not looked at already; the tower of the line with the best vote. The antiair is not here:
+--every builder makes it (AntiairJob, order 91). A line staticjob. True if taken
 function BuildersTM:staticJob(builder)
 	if self:frontNano(builder) then
 		self:staticLine(builder, "frontnano")
@@ -45,7 +35,9 @@ function BuildersTM:staticJob(builder)
 	HOLE[builder.id] = nil
 	if not afterHole and self:staticHole(builder) then
 		return true
-	elseif self:staticRound(builder) then
+	elseif self:radarEconomy() and self:staticRadar(builder) then
+		builder.need = builder.need or "static:radar"
+		self:staticLine(builder, "radar")
 		return true
 	elseif afterHole and self:staticHole(builder) then
 		return true
@@ -56,36 +48,13 @@ function BuildersTM:staticJob(builder)
 	return false
 end
 
-function BuildersTM:staticHole(builder) --an urgent tower of the line, true if taken: the next job of the static is the round
+function BuildersTM:staticHole(builder) --an urgent tower of the line, true if taken: the next job of the static is the radar
 	if not self:frontTower(builder, true) then
 		return false
 	end
 	self.STATIC_HOLE[builder.id] = true
 	self:staticLine(builder, "hole")
 	return true
-end
-
-function BuildersTM:staticRound(builder) --the first of STATIC_JOBS from the one after its last (see staticJob)
-	local NEXT = self.STATIC_NEXT
-	local start, count = NEXT[builder.id] or 1, #STATIC_JOBS
-	for step = 0, count - 1 do
-		local n = (start + step - 1) % count + 1
-		local job = STATIC_JOBS[n]
-		if self:staticEconomy(job) and self:staticTry(builder, job) then
-			NEXT[builder.id] = n % count + 1
-			builder.need = builder.need or "static:" .. job
-			self:staticLine(builder, job)
-			return true
-		end
-	end
-	return false
-end
-
-function BuildersTM:staticTry(builder, job) --the job done by the builder, true if taken
-	if job == "radar" then
-		return self:staticRadar(builder)
-	end
-	return self:AntiairJob(builder)
 end
 
 --the nano turret where there are many towers (order 52, pandaro; order 44 before): of the cells around our towers of
@@ -207,14 +176,15 @@ function BuildersTM:frontTower(builder, urgent)
 	return true
 end
 
---the tower of StaticTM:Antiair made by the builder, a defence of the base or of the line (aa): true if taken
+--the tower of StaticTM:Antiair made by the builder, a defence of the base or of the line: true if taken. Order 91: every
+--builder that looks for a job, before its other jobs (assign, recheck, ecoRecheck)
 function BuildersTM:AntiairJob(builder)
 	local where, key, defID, x, z = self.ai.statictm:Antiair(builder)
 	if not where then
 		return false
 	end
 	builder:Build("defence", key, defID, x, z)
-	builder.need, builder.aa = "static:aa" .. where, where
+	builder.need, builder.antiair = "antiair:" .. where, true
 	return true
 end
 
@@ -234,8 +204,8 @@ function BuildersTM:safeTower(builder, x, z)
 	return placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) ~= nil
 end
 
---the radar of the static in its round (order 58): the place of RadarPlace, if it reaches it; the radar of the base in a
---cell of the role mix near the middle of the base, the others in a cell of the role outpost (tryOutpost). A line radar
+--the radar of the static (order 58): the place of RadarPlace, if it reaches it; the radar of the base in a cell of the
+--role mix near the middle of the base, the others in a cell of the role outpost (tryOutpost). A line radar
 function BuildersTM:staticRadar(builder)
 	local defID = self.DEFS.radar
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -255,7 +225,7 @@ function BuildersTM:staticRadar(builder)
 end
 
 --order 58 (pandaro): an expander that finished an extractor and its tower (pairStart) makes a radar there first, if
---that extractor is the place of RadarPlace, with the economy of the radar of the static (staticEconomy); once for the
+--that extractor is the place of RadarPlace, with the economy of the radar of the static (radarEconomy); once for the
 --extractor. A line radar
 function BuildersTM:expanderRadar(builder)
 	local defID, pairX, pairZ = self.DEFS.radar, builder.pairX, builder.pairZ
@@ -263,7 +233,7 @@ function BuildersTM:expanderRadar(builder)
 		return false
 	end
 	builder.pairRadar = builder.pairKey
-	if not self:builds(builder, defID) or not self:staticEconomy("radar") then
+	if not self:builds(builder, defID) or not self:radarEconomy() then
 		return false
 	end
 	local kind, x, z, distance, value = self:RadarPlace(defID)

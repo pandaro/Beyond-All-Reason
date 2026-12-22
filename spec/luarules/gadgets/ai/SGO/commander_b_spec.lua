@@ -892,7 +892,7 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.RadarPlace = function()
 				return nil
 			end
-			builderstm.staticEconomy = function()
+			builderstm.radarEconomy = function()
 				return true
 			end
 			builderstm.frontNano = function()

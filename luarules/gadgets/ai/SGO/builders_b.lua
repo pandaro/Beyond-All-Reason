@@ -74,6 +74,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.x, self.z = nil, nil ---@type number?, number? where
 	self.beyond = false ---@type boolean what it builds is beyond the line (order 90): it calls the push (tactic_call.lua)
 	self.buildingID = nil ---@type integer? the building it made, or helps
+	self.antiair = false ---@type boolean what it builds is a tower of the air (BuildersTM:AntiairJob): an eco keeps it
 	self.assistLab = false ---@type boolean the building it helps is a lab
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
 	self.turretID = nil ---@type integer? the turret of ours that it fled to and guards (BuildersTM:flee)

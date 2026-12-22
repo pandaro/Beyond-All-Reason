@@ -35,15 +35,27 @@ describe("SGO StaticTM", function()
 			end
 		end)
 
-		it("are the cheapest and the dearest of the ones that hit the layer; none of a builder without", function()
+		it("are the ones that hit the layer, the cheapest first; none of a builder without", function()
 			local CK = world.DEFS[ids.armck]
-			assert.equal(ids.armllt, statictm:TowerOf(CK, "G", "cheapest"))
-			assert.is_true(
-				world.DEFS[statictm:TowerOf(CK, "G", "dearest")].metalCost > world.DEFS[ids.armllt].metalCost
-			)
-			assert.equal(ids.armrl, statictm:TowerOf(CK, "A", "cheapest"))
-			assert.is_nil(statictm:TowerOf(CK, "S", "cheapest"))
-			assert.is_nil(statictm:TowerOf(world.DEFS[ids.armlab], "G", "dearest"))
+			local LIST = statictm:byCost(CK, "G")
+			assert.equal(ids.armllt, LIST[1])
+			assert.is_true(world.DEFS[LIST[#LIST]].metalCost > world.DEFS[ids.armllt].metalCost)
+			assert.equal(ids.armrl, statictm:byCost(CK, "A")[1])
+			assert.same({}, statictm:byCost(CK, "S"))
+			assert.same({}, statictm:byCost(world.DEFS[ids.armlab], "G"))
+		end)
+
+		it("of the air of an advanced builder are its flak: the cheapest of level 2 (order 91)", function()
+			local ACK, UNITS = world.DEFS[ids.armack], world.ai.armygm.UNITS
+			for name, metal in pairs({ flak = 820, mercury = 1600 }) do
+				ACK.BUILDS[#ACK.BUILDS + 1] = name
+				local UNIT = { name = name, defId = 9000 + metal, metalCost = metal, techLevel = 2, isImmobile = true }
+				UNIT.category, UNIT.RANGE, UNIT.DPS = "turret", { A = 850, G = 0 }, { A = 100, G = 0, S = 0 }
+				rawset(UNITS, name, UNIT)
+				world.ai.armygm.DEFS[UNIT.defId] = UNIT
+			end
+			assert.same({ 9820 }, statictm:byCost(ACK, "A"))
+			assert.same({ ids.armpb }, statictm:byCost(ACK, "G"))
 		end)
 	end)
 end)

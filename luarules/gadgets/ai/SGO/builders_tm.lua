@@ -137,7 +137,6 @@ function BuildersTM:Init()
 	self.HELP_DISTANCES = {} ---@type number[]
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
-	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
 	self.TO_BUILD = {} ---@type table[] what toBuild gives
 	self:initPosts() --builders_posts.lua
@@ -245,7 +244,7 @@ function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (bu
 	end
 	self:release(builder)
 	self.BUILDERS[builder.id] = nil
-	self.STATIC_NEXT[builder.id], self.STATIC_HOLE[builder.id] = nil, nil
+	self.STATIC_HOLE[builder.id] = nil
 	self.ai.controlam:TeamBuilder(self.teamId, builder.id, false)
 	for n, other in ipairs(self.LIST) do
 		if other == builder then
@@ -484,6 +483,8 @@ function BuildersTM:assign(builder)
 		builder:Job() --order 64: the commander only by CommanderB, no intent of others
 		self:pairStart(builder)
 		return
+	elseif self.FACTION and self:AntiairJob(builder) then --order 91: with a threat of the air, before the other jobs
+		return
 	elseif self.FACTION and TacticTM.IsAdvanced(builder.UNIT) and not builder.isCommander then
 		if self:roleJob(builder) then
 			self:pairStart(builder)
@@ -590,7 +591,7 @@ end
 function BuildersTM:ecoRecheck(builder, frame)
 	builder.checkFrame = frame
 	local leaderID = builder.leaderID
-	if not self:ecoJob(builder) then
+	if not self:AntiairJob(builder) and not self:ecoJob(builder) then
 		return
 	end
 	self.counts.leftHelp = self.counts.leftHelp + 1
@@ -1574,11 +1575,11 @@ function BuildersTM:Update()
 	end
 end
 
---a builder that became eco with a job of ECO_DROP, not of the opening, leaves it and takes another (order 14bis): true
---if so. A line ecodrop of the black box
+--a builder that became eco with a job of ECO_DROP, not of the opening nor an antiair tower, leaves it and takes another
+--(order 14bis): true if so. A line ecodrop of the black box
 function BuildersTM:ecoDrop(builder)
 	local job = builder.job
-	if not job or not ECO_DROP[job] or builder.opening or self:limitOf(builder) ~= "eco" then
+	if not job or not ECO_DROP[job] or builder.antiair or builder.opening or self:limitOf(builder) ~= "eco" then
 		return false
 	end
 	self.counts.ecoDrop = self.counts.ecoDrop + 1
@@ -1720,7 +1721,9 @@ end
 function BuildersTM:recheck(builder, frame)
 	builder.checkFrame = frame
 	local took ---@type boolean
-	if builder.opening then
+	if self:AntiairJob(builder) then
+		took = true
+	elseif builder.opening then
 		took = self:openingJob(builder, builder.need)
 	else
 		took = self:openingJob(builder, nil) or self:roleJob(builder)

@@ -659,9 +659,8 @@ end
 
 --the jobs of a builder of level 2 by its post (order 72, pandaro: «they are technology: they are helped, they do not
 --help»; no help, no job of level 1): for all the lab of level 3 first, when it is due (tryT3); mex the advanced
---extractors, else the jobs of the static; static the antiair (AntiairJob, order 63), then the tower of level 2 by the
---vote (frontTower): a place for a tower must be there, none is an error (notower); eco the economy of level 2
---(t2EcoJob). True if taken; else false and a line t2idle (t2Idle)
+--extractors, else the jobs of the static; static the tower of level 2 by the vote (frontTower): a place for a tower must
+--be there, none is an error (notower); eco the economy of level 2 (t2EcoJob). True if taken; else false and a line t2idle (t2Idle)
 function BuildersTM:t2Job(builder)
 	local post = builder.post
 	if self:tryT3(builder) then
@@ -673,8 +672,6 @@ function BuildersTM:t2Job(builder)
 		return self:t2EcoJob(builder)
 	elseif not post then
 		return self:t2Idle(builder, "nopost", "")
-	elseif self:AntiairJob(builder) then
-		return true
 	elseif self:frontTower(builder, false) then
 		builder.need = "t2tower"
 		return true

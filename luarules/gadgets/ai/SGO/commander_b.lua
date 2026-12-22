@@ -509,7 +509,7 @@ end
 function CommanderB:armyRadar(x, z, radius)
 	local builderstm = self.ai.builderstm
 	local defID = builderstm.DEFS.radar
-	if not defID or not builderstm:builds(self, defID) or not builderstm:staticEconomy("radar") then
+	if not defID or not builderstm:builds(self, defID) or not builderstm:radarEconomy() then
 		return false
 	end
 	local kind, placeX, placeZ, distance, value = builderstm:RadarPlace(defID)

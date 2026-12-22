@@ -1,131 +1,138 @@
---the antiair towers (order 63, pandaro): only with a threat of the air (EnemyAM:GunshipMetal over 0). Methods of StaticTM
---(static_tm.lua)
+--the antiair towers (order 91, pandaro: "build the antiair in the base when there is a threat of the air; build it at
+--the front when there is a threat of the air"). The threat is there from the first plane, or lab of planes, of the enemy
+--seen (EnemyAM:AirThreat), and does not go away with it. Every builder that looks for a job asks, before its other
+--jobs (BuildersTM:AntiairJob). In the base, near the lab of the highest level (PlacementTM:NanoCentre): the light one, then
+--the next dearer one, up to the dearest that the income holds. At the front: a light one, or the flak of a builder of
+--level 2, where the planes that cross the line are taken: its range behind the line, toward the base. A point is
+--covered by a tower of the air of ours as dear, or dearer, that reaches it. Methods of StaticTM (static_tm.lua)
 
 local TURRET_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
+local FAILED_FRAMES = 1800 --@tune 450 3600 a point without a place for a tower is left so long
 
 local spGetGameFrame = Spring.GetGameFrame
+local spGetUnitPosition = Spring.GetUnitPosition
 
---the towers of the air the builder makes: the light one (aa1: the cheapest of level 1), the big one (aa2: the dearest of
---level 1) and the flak (the cheapest tower of level 2 that hits planes); nil for one it does not make
-function StaticTM:antiairDefs(builder)
-	local aa1 = self:TowerOf(builder.UNIT, "A", "cheapest")
-	local aa2 = self:TowerOf(builder.UNIT, "A", "dearest")
-	local UNITS, flak, least = self.ai.armygm.UNITS, nil, math.huge ---@type table, integer?, number
-	for _, name in ipairs(builder.UNIT.BUILDS or {}) do
+--the flak of a builder of level 2: the cheapest tower of level 2 it makes that hits planes; nil if none
+function StaticTM:flakOf(BUILDER)
+	local UNITS, flak = self.ai.armygm.UNITS, nil ---@type table, table?
+	for _, name in ipairs(BUILDER.BUILDS) do
 		local UNIT = UNITS[name] ---@type table?
-		local tower = UNIT and UNIT.isImmobile and UNIT.category == "turret" and (UNIT.techLevel or 1) >= 2
-		if tower and UNIT.RANGE.A > 0 and (UNIT.DPS and UNIT.DPS.A or 0) > 0 and UNIT.metalCost < least then
-			flak, least = UNIT.defId, UNIT.metalCost
+		local tower = UNIT and UNIT.isImmobile and UNIT.category == TURRET_KEY and (UNIT.techLevel or 1) >= 2
+		if tower and UNIT.RANGE.A > 0 and UNIT.DPS.A > 0 and (not flak or UNIT.metalCost < flak.metalCost) then
+			flak = UNIT
 		end
 	end
-	return aa1, aa2, flak
+	return flak
 end
 
---the antiair tower for the builder: with a threat of the air, the base first, then the line. Where (base or line), the
---key of the place promised, the tower and x, z; nil if none
+--the antiair tower for the builder, with a threat of the air: of the base for one that is in it, else of the front. The
+--eco, the commander and one fled home stay in the base. Where (base or line), the key of the place promised, the tower
+--and x, z; nil if none
 function StaticTM:Antiair(builder)
-	local threat, airX, airZ = self.ai.enemyam:GunshipMetal()
 	self:antiairDone()
-	if threat <= 0 then
+	local x, _, z = spGetUnitPosition(builder.id)
+	if not x or not self.ai.enemyam:AirThreat() then
 		return nil
 	end
-	local aa1, aa2, flak = self:antiairDefs(builder)
-	local t2 = self.ai.tactictm:T2Finished()
-	local baseID, lineID = t2 and flak or not t2 and aa2 or nil, flak or aa1
-	local key, x, z = self:antiairBase(builder, baseID)
-	if key then
-		self:antiairLineOf("base", baseID, x, z)
-		return "base", key, baseID, x, z
+	local stays = builder.home or builder.isCommander or builder.post == "eco"
+	local where, defID, toX, toZ = "base", nil, nil, nil ---@type string, integer?, number?, number?
+	if stays or self.ai.builderstm:InBase(x, z) then
+		defID, toX, toZ = self:airBase(builder)
 	end
-	key, x, z = self:antiairLine(builder, lineID, airX, airZ)
-	if key then
-		self:antiairLineOf("line", lineID, x, z)
-		return "line", key, lineID, x, z
+	if not defID and not stays then
+		where = "line"
+		defID, toX, toZ = self:airFront(builder, x, z)
 	end
-	return nil
-end
-
---an antiair tower of ours, built or under way, at x, z within reach; one in the base (InBase) if base, one out of it
---else; or a builder of ours that goes to make one there (BuildersTM:AntiairJob: aa base or line)
-function StaticTM:antiairWithin(x, z, reach, base)
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
-		local air = CARD.x and CARD.UNIT.RANGE.A > 0 and (CARD.UNIT.RANGE.G or 0) == 0
-		if
-			air
-			and self.ai.builderstm:InBase(CARD.x, CARD.z) == base
-			and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach
-		then
-			return true
-		end
-	end
-	local where, DEFS = base and "base" or "line", self.ai.armygm.DEFS
-	for _, other in ipairs(self.ai.builderstm.LIST) do
-		local going = other.job == "defence" and other.aa == where and not other.buildingID and other.x
-		if going and DEFS[other.defID].RANGE.A > 0 and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= reach * reach then
-			return true
-		end
-	end
-	return false
-end
-
---the base (pandaro): one medium antiair near the lab of the highest level and the nano turrets (NanoCentre), the big
---one of level 1, or the flak with a T2 of ours finished (defID); one for the team, made again if it dies. The key of
---the place promised and x, z; nil if none
-function StaticTM:antiairBase(builder, defID)
-	local x, z = self.ai.placementtm:NanoCentre()
-	if
-		not defID
-		or not x
-		or self:antiairWithin(x, z, math.huge, true)
-		or not self.ai.builderstm:mayDefend(builder, defID, x, z)
-	then
-		return nil
-	end
-	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z, "A")
-	if not key then
-		return nil
-	end
-	if not self.ai.builderstm:InBase(placeX, placeZ) then
-		self.ai.buildingstm:Release(key, builder.id)
-		return nil
-	end
-	return key, placeX, placeZ
-end
-
---the line (pandaro): only the light one of level 1 or the flak (defID), one for every cell of our towers of the ground
---finished in our lane (a group), the group closest to the planes of the enemy (x, z) first; a group is covered by an
---antiair of ours out of the base within the range on the air of the tower; the place the free one closest to its
---first tower, within that range, behind the line (BuildingsTM:Passed, never ahead), in our lane, safe (safeTower). The
---key of the place promised and x, z; nil if none
-function StaticTM:antiairLine(builder, defID, airX, airZ)
 	if not defID then
 		return nil
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
-	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
-	local best, bestX, bestZ, least = nil, nil, nil, math.huge ---@type integer?, number?, number?, number
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
-		local i = CARD.finished and CARD.x and (CARD.UNIT.RANGE.G or 0) > 0 and grid:RawPosToIndex(CARD.x, CARD.z)
-		if i and i ~= best and buildingstm:InLane(CARD.x, CARD.z) and not self.ai.builderstm:InBase(CARD.x, CARD.z) then
-			local distance = (CARD.x - airX) ^ 2 + (CARD.z - airZ) ^ 2
-			if distance < least and not self:antiairWithin(CARD.x, CARD.z, range, false) then
-				best, bestX, bestZ, least = i, CARD.x, CARD.z, distance
+	local key, placeX, placeZ = self.ai.placementtm:PlaceWithin("outpost", defID, builder, toX, toZ, range, "A")
+	if key and self.ai.buildingstm:Passed(placeX, placeZ) == false then --ahead of the line
+		self.ai.buildingstm:Release(key, builder.id)
+		key = nil
+	end
+	if not key then
+		self.AA_FAILED[self.ai.gridgm:RawPosToIndex(toX, toZ) or 0] = spGetGameFrame()
+		return nil
+	end
+	self:antiairLineOf(where, defID, placeX, placeZ)
+	return where, key, defID, placeX, placeZ
+end
+
+--the tower of the base: the cheapest that is not there yet, nor a dearer one, and the point; nil if none, or if the
+--income does not hold it
+function StaticTM:airBase(builder)
+	local x, z = self.ai.placementtm:NanoCentre()
+	for _, defID in ipairs(x and self:byCost(builder.UNIT, "A") or {}) do
+		if self:airOpen(builder, defID, x, z) then
+			if self:airHolds(builder, defID) then
+				return defID, x, z
 			end
+			return nil
 		end
 	end
-	if not best or not self.ai.builderstm:mayDefend(builder, defID, bestX, bestZ) then
+	return nil
+end
+
+--the tower of the front: the cheapest of the builder, and the point open closest to it (x, z) of the ones behind the
+--cells of our section of the line: by the range of the tower, the base at most; nil if none
+function StaticTM:airFront(builder, x, z)
+	local buildingstm = self.ai.buildingstm
+	local defID = self:byCost(builder.UNIT, "A")[1]
+	local baseX, baseZ = buildingstm:BaseCentre()
+	if not defID or not baseX or not self:airHolds(builder, defID) then
 		return nil
 	end
-	local key, placeX, placeZ = self.ai.placementtm:PlaceWithin("outpost", defID, builder, bestX, bestZ, range, "A")
-	if not key then
-		return nil
+	local range = self.ai.armygm.DEFS[defID].RANGE.A
+	local XS, ZS, count = buildingstm:Line()
+	local bestX, bestZ, least = nil, nil, math.huge ---@type number?, number?, number
+	for n = 1, count do
+		local wayX, wayZ = baseX - XS[n], baseZ - ZS[n]
+		local part = math.min(range / math.max(math.sqrt(wayX * wayX + wayZ * wayZ), 1), 1)
+		local pointX, pointZ = XS[n] + wayX * part, ZS[n] + wayZ * part
+		local distance = (pointX - x) ^ 2 + (pointZ - z) ^ 2
+		if distance < least and self:airOpen(builder, defID, pointX, pointZ) then
+			bestX, bestZ, least = pointX, pointZ, distance
+		end
 	end
-	local behind = buildingstm:Passed(placeX, placeZ) ~= false and buildingstm:InLane(placeX, placeZ)
-	if not behind or not self.ai.builderstm:safeTower(builder, placeX, placeZ) then
-		buildingstm:Release(key, builder.id)
-		return nil
+	return bestX and defID, bestX, bestZ
+end
+
+function StaticTM:airHolds(builder, defID) --the light one of level 1 always, the others if the income holds them
+	local UNIT = self.ai.armygm.DEFS[defID]
+	return (UNIT.techLevel or 1) < 2 and defID == self:byCost(builder.UNIT, "A")[1]
+		or self.ai.economytm:Now("metal", "income") >= UNIT.metalCost * StaticTM.TOWER_INCOME
+end
+
+--the point x, z wants the tower of the air defID and the builder may make it there (mayDefend): a place was not missing
+--in the last FAILED_FRAMES, and no tower of the air of ours as dear reaches it, there, under way or that a builder goes
+--to make
+function StaticTM:airOpen(builder, defID, x, z)
+	local DEFS, builderstm = self.ai.armygm.DEFS, self.ai.builderstm
+	local cost = DEFS[defID].metalCost
+	local failed = self.AA_FAILED[self.ai.gridgm:RawPosToIndex(x, z) or 0]
+	if failed and spGetGameFrame() - failed < FAILED_FRAMES then
+		return false
 	end
-	return key, placeX, placeZ
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
+		if CARD.x and self.airReaches(CARD.UNIT, cost, CARD.x - x, CARD.z - z) then
+			return false
+		end
+	end
+	for _, other in ipairs(builderstm.LIST) do
+		local going = other.job == "defence" and not other.buildingID and other.x
+		if going and self.airReaches(DEFS[other.defID], cost, other.x - x, other.z - z) then
+			return false
+		end
+	end
+	return builderstm:mayDefend(builder, defID, x, z)
+end
+
+--a tower of the air only (not of the ground), of that metal cost at least, reaches a point so far from it
+function StaticTM.airReaches(UNIT, cost, awayX, awayZ)
+	local range = (UNIT.RANGE.G or 0) == 0 and UNIT.metalCost >= cost and UNIT.RANGE.A or 0
+	return range > 0 and awayX * awayX + awayZ * awayZ <= range * range
 end
 
 --a line aatower start: a tower of the air of the base or of the line (where) ordered

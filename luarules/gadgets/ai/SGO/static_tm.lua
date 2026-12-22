@@ -42,6 +42,7 @@ function StaticTM:Init()
 	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes by metal cost (byCost)
 	self.BY_COST = {}
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
+	self.AA_FAILED = {} ---@type table<integer, integer?> cell -> when a tower of the air had no place near its point
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (static_big.lua): id, need, defID
 	self:initVote() --static_vote.lua
 	self:EchoDebug("StaticTM STOP")
@@ -231,15 +232,9 @@ function StaticTM:towersOf(BUILDER, layer)
 	return LIST
 end
 
---the tower that a builder of type BUILDER makes on the layer (byCost): cheapest or dearest; nil if none
-function StaticTM:TowerOf(BUILDER, layer, kind)
-	local LIST = self:byCost(BUILDER, layer)
-	return LIST[kind == "cheapest" and 1 or #LIST]
-end
-
 --the towers of towersOf by their metal cost, the cheapest first (of two, the lowest def ID); once a builder and a layer,
 --with a line [SGO tactic] towers. Of an advanced builder (order 48) the tower of level 2 of its side too
---(FactionLists.t2tower), if it builds it and hits the layer
+--(FactionLists.t2tower), if it builds it and hits the layer; on the layer of the air its flak (flakOf)
 function StaticTM:byCost(BUILDER, layer)
 	local BY_LAYER = self.BY_COST[BUILDER.defId] or {}
 	self.BY_COST[BUILDER.defId] = BY_LAYER
@@ -258,6 +253,10 @@ function StaticTM:byCost(BUILDER, layer)
 	end
 	if builds and T2.DPS[layer] > 0 and T2.RANGE[layer] > 0 then
 		ALL[#ALL + 1] = T2.defId
+	end
+	local flak = layer == "A" and self:flakOf(BUILDER)
+	if flak then
+		ALL[#ALL + 1] = flak.defId
 	end
 	table.sort(ALL, function(a, b)
 		local costA, costB = DEFS[a].metalCost, DEFS[b].metalCost

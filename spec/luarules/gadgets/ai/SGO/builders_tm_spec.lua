@@ -2216,74 +2216,130 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(builderstm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
 		end)
 
-		-- order 63: the antiair towers only with a threat of the air; the base the big one or the flak, the line aa1 or flak
+		-- order 91 (pandaro): the antiair in the base and at the front, from the first plane seen, by every builder
 		describe("AntiairJob", function()
-			local threat, t2, CALLS ---@type number, boolean, table
+			local inBase, AIR ---@type boolean, table
 			before_each(function()
-				threat, t2, CALLS = 0, false, {}
-				world.ai.enemyam.GunshipMetal = function()
-					return threat, 500, 500
+				inBase = true
+				AIR = world.DEFS[ids.armrl]
+				AIR.RANGE.A = 300
+				statictm.byCost = function(_, _, layer)
+					return layer == "A" and { ids.armrl } or {}
 				end
-				world.ai.tactictm.T2Finished = function()
-					return t2
+				builderstm.InBase = function()
+					return inBase
 				end
-				statictm.antiairBase = function(_, _, defID)
-					CALLS[#CALLS + 1] = "base " .. tostring(defID)
-					return false
+				world.ai.buildingstm.Line = function() -- 300 behind it toward the base (384, 384): 600, 384
+					return { 900 }, { 384 }, 1
 				end
-				statictm.antiairLine = function(_, _, defID)
-					CALLS[#CALLS + 1] = "line " .. tostring(defID)
-					return false
+				world.ai.buildingstm.Passed = function()
+					return true
 				end
 			end)
 
-			local function defs(aa1, aa2, flak)
-				statictm.antiairDefs = function()
-					return aa1, aa2, flak
-				end
+			local function within(x, z)
+				return (builder.x - x) ^ 2 + (builder.z - z) ^ 2 <= AIR.RANGE.A ^ 2
 			end
 
-			it("no tower without a threat of the air", function()
-				defs(11, 12, nil)
+			it("no plane ever seen: no tower", function()
 				assert.is_false(builderstm:AntiairJob(builder))
-				assert.same({}, CALLS)
+				inBase = false
+				assert.is_false(builderstm:AntiairJob(builder))
+				builderstm:assign(builder)
+				assert.are_not.equal(ids.armrl, builder.defID)
 			end)
 
-			it("the big one of level 1 in the base without a T2, the flak with it; on the line aa1 or flak", function()
-				threat = 100
-				defs(11, 12, nil) -- a builder of level 1
-				builderstm:AntiairJob(builder)
-				t2 = true
-				builderstm:AntiairJob(builder) -- with a T2 it makes no tower of the base
-				defs(nil, nil, 13) -- a builder of level 2
-				builderstm:AntiairJob(builder)
-				assert.same({ "base 12", "line 11", "base nil", "line 11", "base 13", "line 13" }, CALLS)
+			it("a plane seen and then gone: the tower of the base anyway, before the other jobs", function()
+				world.airThreat, world.airThreatWhy, world.enemies = 50, "plane", {}
+				world.frame = 9000
+				assert.equal(0, (world.ai.enemyam:GunshipMetal()))
+				builderstm:assign(builder)
+				assert.same({ "defence", ids.armrl, "antiair:base" }, { builder.job, builder.defID, builder.need })
+				assert.is_true(within(384, 384))
+				assert.is_nil(statictm:airBase(ecoBuilder)) -- its builder goes there
 			end)
 
-			it("one in the base, not again while one is there", function()
-				local DEFS = world.ai.armygm.DEFS
-				statictm.antiairBase = nil -- the real one
-				builderstm.InBase = function()
-					return true
+			it("a plane seen and then gone: the tower of the front anyway, its range behind the line", function()
+				world.airThreat, world.airThreatWhy, world.enemies = 50, "plane", {}
+				world.frame, inBase = 9000, false
+				builderstm:assign(builder)
+				assert.same({ "defence", ids.armrl, "antiair:line" }, { builder.job, builder.defID, builder.need })
+				assert.is_true(within(600, 384))
+			end)
+
+			it("a builder of the base with nothing to do there goes to the front; not the eco", function()
+				world.airThreat = 50
+				SgoTeam.place(world, 80, "armrl", cell(2, 2)) -- 384, 384: 216 from the point of the front
+				AIR.RANGE.A = 200 -- 700, 384
+				assert.equal("line", (statictm:Antiair(builder)))
+				builder.post = "eco"
+				assert.is_nil(statictm:Antiair(builder))
+			end)
+
+			it("in the base the next dearer one, if the income holds it; the light one always", function()
+				local BIG = 9999
+				world.DEFS[BIG] =
+					{ defId = BIG, name = "big", metalCost = 400, techLevel = 1, RANGE = { A = 500, G = 0 } }
+				world.ai.armygm.DEFS[BIG] = world.DEFS[BIG]
+				statictm.byCost = function()
+					return { ids.armrl, BIG }
 				end
 				builderstm.mayDefend = function()
 					return true
 				end
-				world.ai.placementtm.PlaceNear = function()
-					return 7, 400, 400
+				local income = 0
+				world.ai.economytm.Now = function()
+					return income
 				end
-				threat = 100
-				defs(nil, ids.armrl, nil)
+				assert.equal(ids.armrl, (statictm:airBase(builder)))
+				SgoTeam.place(world, 80, "armrl", cell(2, 2))
+				assert.is_nil(statictm:airBase(builder))
+				income = 20 -- a twentieth of its cost
+				assert.equal(BIG, (statictm:airBase(builder)))
+				ecoBuilder.job, ecoBuilder.defID, ecoBuilder.x, ecoBuilder.z = "defence", BIG, 400, 400
+				assert.is_nil(statictm:airBase(builder))
+			end)
+
+			it(
+				"at the front the point closest to the builder without one, a point with no place left a minute",
+				function()
+					world.airThreat, inBase = 50, false
+					world.ai.buildingstm.Line = function()
+						return { 900, 384 }, { 384, 900 }, 2 -- the points 600, 384 and 384, 600
+					end
+					local x, z = select(2, statictm:airFront(builder, 384, 700))
+					assert.same({ 384, 600 }, { x, z })
+					world.ai.placementtm.PlaceWithin = function() end
+					assert.is_nil(statictm:Antiair(builder)) -- from 640, 640: as close, the first, no place
+					x, z = select(2, statictm:airFront(builder, 600, 384))
+					assert.same({ 384, 600 }, { x, z }) -- the other
+					world.frame = world.frame + 1800
+					x, z = select(2, statictm:airFront(builder, 600, 384))
+					assert.same({ 600, 384 }, { x, z })
+				end
+			)
+
+			it("ahead of the line none", function()
+				world.airThreat, inBase = 50, false
+				world.ai.buildingstm.Passed = function()
+					return false
+				end
+				assert.is_nil(statictm:Antiair(builder))
+			end)
+
+			it("an eco keeps it (order 14bis: it leaves the other towers)", function()
+				world.airThreat = 50
+				eco20()
 				assert.is_true(builderstm:AntiairJob(builder))
-				assert.same({ "defence", "base", ids.armrl }, { builder.job, builder.aa, builder.defID })
-				assert.is_true(DEFS[ids.armrl].RANGE.A > 0)
-				assert.is_nil(statictm:antiairBase(builder, ids.armrl)) -- its builder goes there
+				assert.is_false(builderstm:ecoDrop(builder))
+				builder:Build("defence", -9, ids.armllt, 1000, 700)
+				assert.is_false(builder.antiair)
 			end)
 		end)
 
-		-- order 54: with the breach open almost always, a static does the round between two urgent towers
-		it("staticJob: after an urgent tower the round first, the urgent again when the round gives nothing", function()
-			local CALLS, round = {}, true
+		-- order 54: with the breach open almost always, a static looks at the radar between two urgent towers
+		it("staticJob: after an urgent tower the radar first, the urgent again without a radar to make", function()
+			local CALLS, radar = {}, true
 			builderstm.frontNano = function()
 				return false
 			end
@@ -2291,19 +2347,19 @@ describe("SGO BuildersTM and BuildersB", function()
 				CALLS[#CALLS + 1] = urgent and "hole" or "tower"
 				return urgent
 			end
-			builderstm.staticEconomy = function()
+			builderstm.radarEconomy = function()
 				return true
 			end
-			builderstm.staticTry = function(_, _, job)
-				CALLS[#CALLS + 1] = job
-				return round
+			builderstm.staticRadar = function()
+				CALLS[#CALLS + 1] = "radar"
+				return radar
 			end
 			for _ = 1, 3 do
 				assert.is_true(builderstm:staticJob(builder))
 			end
-			round = false
+			radar = false
 			assert.is_true(builderstm:staticJob(builder))
-			assert.same({ "hole", "radar", "hole", "aa", "radar", "hole" }, CALLS)
+			assert.same({ "hole", "radar", "hole", "radar", "hole" }, CALLS)
 		end)
 
 		-- order 39: the towers of the ground of a static on the cells of our section of the front
