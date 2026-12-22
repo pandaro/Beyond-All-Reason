@@ -142,8 +142,7 @@ describe("SGO tactic_push, the targets", function()
 		it("the open breach, an open choke (its neck the point), the wrecks", function()
 			statictm.BREACH_X[1], statictm.BREACH_Z[1], statictm.breachCount = centre(2, 3)
 			statictm.breachCount = 1
-			statictm.CHOKE_X[1], statictm.CHOKE_Z[1], statictm.CHOKE_W[1], statictm.chokeCount =
-				800, 700, 300, 1
+			statictm.CHOKE_X[1], statictm.CHOKE_Z[1], statictm.CHOKE_W[1], statictm.chokeCount = 800, 700, 300, 1
 			world.wrecks = { [cell(1, 3)] = { 0, 120 } }
 			local OUT = candidates()
 			assert.same({ [cell(2, 3)] = "breach", [cell(4, 3)] = "choke", [cell(1, 3)] = "wreck" }, OUT)
