@@ -142,7 +142,7 @@ function ControlAM:Points()
 	return self.POINTS
 end
 
--- the territory: who owns each cell by the armed turrets, in each class of target, from COVER (CoverAM) and
+-- the territory: who owns each cell by the armed turrets, in each class of target, from COVER (AlliesAM) and
 -- THREAT_STATIC (EnemyAM)
 
 -- the places of the teams of SGO
@@ -200,12 +200,12 @@ function ControlAM:territory()
 end
 
 function ControlAM:stateOf(class, i) --the code, from the turrets of both sides
-	local ours = self.ai.coveram.COVER[class]:Get(i) > 0
+	local ours = self.ai.alliesam.COVER[class]:Get(i) > 0
 	local enemy = self.ai.enemyam.THREAT_STATIC[class]:Get(i) > 0
 	return 1 + (ours and 1 or 0) + (enemy and 2 or 0)
 end
 
---the event: CoverAM and EnemyAM tell the cells that came to or left 0, by class; the lists are empty after
+--the event: AlliesAM and EnemyAM tell the cells that came to or left 0, by class; the lists are empty after
 function ControlAM:Changed(CHANGED)
 	for _, class in ipairs(LAYERS) do
 		local list = CHANGED[class]

@@ -73,8 +73,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 0 | `PlacesGM` | global | where a building of a role may stand in a cell |
 | 0 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army, engineer) |
 | 1 | `EnemyAM` | ally | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen); where they shoot, in metal, by layer; the enemies in lumps (the blobs) and the speed of a lump; the intruders of each team, only for the black box |
-| 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); at the end of the order, the purpose of a unit and the flight of a builder too |
-| 1 | `CoverAM` → `AlliesAM` | ally | what our turrets cover |
+| 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); what our turrets cover, in metal, by layer; at the end of the order, the purpose of a unit and the flight of a builder too |
 | 1 | `DamageAM` | ally | where our units are hit |
 | 1 | `ScoutedAM` | ally | when every cell was last seen, and the part of the map not seen for a while |
 | 1 | `EconomyTM` | team | how the economy of the team goes: now, history, trends; at the end of the order, if it lets a radar or a lab of level 3 be made |
@@ -99,6 +98,7 @@ The files of a module, methods of its class:
 
 - `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team and a list of events).
 - `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`; the hunters of the alliance on each).
+- `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
 - `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order; `buildings_line.lua` (the front line of the alliance, the section and the lane of each team) is of `BuildingsTM` today, of `TacticTM` at the end.
@@ -123,7 +123,6 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- `CoverAM` is a module of its own, and is told its turrets by another perceiver: point 2.
 - `EconomyTM` reads `BuildersTM` (the builders waiting, their needs) and `ManagementTM` (`EnergyKind`), for the lines of its log: point 2.
 - `ScoutedAM:SafeSeenShare` runs a function of `MilitaryTM`, with a threshold of the scouts: point 2.
 - `EnemyAM:Outweighs` crosses the enemies with the units of `AlliesAM`, in level 1: point 3.
@@ -302,7 +301,7 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 | `ENEMY_STATIC`, `ENEMY_MOBILE` | `EnemyAM` | ally | enemy buildings and mobile enemies, in metal |
 | ally cells | `AlliesAM` | ally | metal of the ally units, armed and unarmed, mobile and immobile |
 | `THREAT_STATIC`, `THREAT_MOBILE` | `EnemyAM` | ally | metal that can hit each cell, by layer `G`, `A`, `S`, `W` |
-| `COVER` | `CoverAM` | ally | the same, from our turrets |
+| `COVER` | `AlliesAM` | ally | the same, from our turrets |
 | `DAMAGE`, `DEALT` | `DamageAM` | ally | damage taken by our units, and dealt by them, in metal; both fade |
 | `SCOUTED` | `ScoutedAM` | ally | last frame the cell was in line of sight |
 | `AT` | `AlliesAM` | ally | the cards of the buildings of the alliance, by cell |
@@ -335,8 +334,8 @@ The widget "Shard Help: Draw and timer" (`luaui/Widgets/shard_help_draw.lua`, di
 | 2 | `controlam` (layers `territory`, off at first, and `points`), `zonesgm` (layers `cells`, `chokes`) |
 | 3 | `enemyam` (layers `enemies`, `blobs`, and `threat`, off at first) |
 | 4 | `damageam`, `staticam` (layers `traffic`, `entries`, `breach`, `weak`) |
-| 5 | `scoutedam`, `coveram` |
-| 6 | `alliesam`, `ecoam` |
+| 5 | `scoutedam` |
+| 6 | `alliesam` (layers `units`, and `cover`, off at first), `ecoam` |
 | 7 | `buildingstm` |
 | 8 | `tactictm` |
 | 9 | `militarytm` |

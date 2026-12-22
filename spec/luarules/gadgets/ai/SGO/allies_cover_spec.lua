@@ -5,14 +5,12 @@ local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
 local LAND, DEEP = SgoAlly.LAND, SgoAlly.DEEP
 local gasw = SgoAlly.gasw
 
-describe("SGO CoverAM", function()
-	local coveram ---@type table
+describe("SGO AlliesAM, the cover", function()
 	local alliesam ---@type table
 	local world ---@type table
 
 	before_each(function()
 		alliesam, world = SgoAlly.new("allies_am", "AlliesAM")
-		coveram = SgoAlly.add(world, "cover_am", "CoverAM")
 	end)
 
 	local function round() -- a turn for each of teams 1 and 2
@@ -21,7 +19,7 @@ describe("SGO CoverAM", function()
 	end
 
 	local function cover(i)
-		local COVER = coveram.COVER
+		local COVER = alliesam.COVER
 		return gasw({ G = COVER.G:Get(i), A = COVER.A:Get(i), S = COVER.S:Get(i), W = COVER.W:Get(i) })
 	end
 
@@ -35,11 +33,6 @@ describe("SGO CoverAM", function()
 		end
 		return empty
 	end
-
-	it("is an ally module named coveram, without Update", function()
-		assert.same({ "CoverAM", "coveram", "ally" }, { coveram:Name(), coveram:internalName(), coveram:Scope() })
-		assert.equal(world.grid.Update, coveram.Update) -- the one of AIBase
-	end)
 
 	it("has the metal of the turrets of the alliance everywhere in their range, in the layers they hit", function()
 		world:place(10, "turret", 1, LAND)
@@ -74,8 +67,8 @@ describe("SGO CoverAM", function()
 	it("takes back to 0 what the floats leave", function()
 		world:place(10, "turret", 1, LAND)
 		round()
-		coveram.COVER.G:Add(2, 0.4)
-		coveram.COVER.G:Add(4, -0.4)
+		alliesam.COVER.G:Add(2, 0.4)
+		alliesam.COVER.G:Add(4, -0.4)
 		world.units[10] = nil
 		round()
 
@@ -95,7 +88,7 @@ describe("SGO CoverAM", function()
 			{ sorted(world.changed[1].G), world.changed[1].A, world.changed[1].S, sorted(world.changed[1].W) }
 		)
 		assert.equal(1, #world.changed)
-		assert.same({}, coveram.COVER_CHANGED.G)
+		assert.same({}, alliesam.COVER_CHANGED.G)
 
 		world:place(11, "turret", 1, LAND)
 		round()
@@ -113,18 +106,19 @@ describe("SGO CoverAM", function()
 		)
 	end)
 
-	it("draws only when asked, when a turret comes or goes", function()
+	it("draws only when asked, at the end of every round", function()
 		world:place(10, "torpedoes", 1, LAND)
 		round()
 		assert.same({}, world.drawings)
 
-		coveram.drawDebug = true
+		alliesam.drawDebug = true
+		alliesam.DRAW_LAYERS.units, alliesam.DRAW_LAYERS.cover = false, true
 		world:place(11, "torpedoes", 1, LAND)
 		round()
-		assert.same({ "EraseAll", 5 }, world.drawings[1])
+		assert.same({ "EraseAll", 6 }, world.drawings[1])
 		assert.equal(1 + 3, #world.drawings)
 		round()
-		assert.equal(1 + 3, #world.drawings)
+		assert.equal(2 * (1 + 3), #world.drawings)
 
 		world.units[10], world.drawings = nil, {}
 		round()

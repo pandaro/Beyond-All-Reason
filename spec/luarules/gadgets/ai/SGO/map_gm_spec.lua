@@ -530,7 +530,7 @@ describe("SGO under shard_null", function()
 	it("the ally object holds the dynamic grids, and runs them in the calendar of SGO", function()
 		local _, _, ai, recorded = boot({})
 
-		local names = { "EnemyAM", "AlliesAM", "CoverAM" }
+		local names = { "EnemyAM", "AlliesAM" }
 		for _, name in ipairs({ "EcoAM", "ControlAM", "StaticAM", "DamageAM", "ScoutedAM" }) do
 			names[#names + 1] = name
 		end

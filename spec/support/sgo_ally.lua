@@ -293,17 +293,6 @@ local function newSpring(world)
 	}
 end
 
--- a module of the ally object that only writes its calls in world.calls: name of the call, name of the unit, cell
-local function newRecorder(world, methods)
-	local recorder = {}
-	for _, method in ipairs(methods) do
-		recorder[method] = function(_, DATA)
-			world.calls[#world.calls + 1] = { method, DATA.UNIT.name, DATA.INDEX }
-		end
-	end
-	return recorder
-end
-
 -- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), the real one,
 -- on CONTROL, a made-up ControlAM of ally
 local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder" }
@@ -352,7 +341,6 @@ local function newAlly(world)
 				return world.territories[class .. " " .. i] or "ours"
 			end,
 		},
-		coveram = newRecorder(world, { "AddTurret", "RemoveTurret" }),
 	}
 	for _, UNIT in ipairs(world.DEFS) do
 		ally.armygm.UNITS[UNIT.name] = UNIT
@@ -386,7 +374,7 @@ local function newModule(env, world, className)
 end
 
 -- The module of SGO/<file>.lua and its world: world.frame, world.ground (height) or world.groundAt(x, z), world.units, world.inLos, what it
--- wrote and drew, what it called of CoverAM.
+-- wrote and drew, what a spec notes of its calls (world.calls).
 -- sideX: the cells of the map in X, 4 if nil; the index of a cell does not change with it. sideZ: the cells in Z, 3 if nil.
 ---@return table module
 ---@return table world

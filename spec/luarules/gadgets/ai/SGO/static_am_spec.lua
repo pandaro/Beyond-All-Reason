@@ -74,8 +74,9 @@ describe("SGO StaticAM", function()
 				return GROUND.NETWORKS:Get(i) > 0 and i or nil
 			end,
 		}
-		ally.coveram = { COVER = { G = world.grid:NewDense() }, coverVersion = 0 }
 		ally.alliesam = {
+			COVER = { G = world.grid:NewDense() },
+			coverVersion = 0,
 			TEAMS = { OURS, 2 },
 			STARTS = {},
 			DEAD = {},
@@ -144,8 +145,8 @@ describe("SGO StaticAM", function()
 	end
 
 	local function cover(X, Z, metal)
-		world.ally.coveram.COVER.G:Set(cell(X, Z), metal)
-		world.ally.coveram.coverVersion = world.ally.coveram.coverVersion + 1
+		world.ally.alliesam.COVER.G:Set(cell(X, Z), metal)
+		world.ally.alliesam.coverVersion = world.ally.alliesam.coverVersion + 1
 	end
 
 	local function turn() -- the territory changed: the entries are chosen again
@@ -516,7 +517,7 @@ describe("SGO StaticAM", function()
 			CELLS = static:FreePath(cell(16, 2))
 			assert.is_true(has(CELLS, cell(8, 3)))
 			assert.is_false(has(CELLS, cell(6, 1)) or has(CELLS, cell(5, 1)) or has(CELLS, cell(7, 1)))
-			local _, CHEAPEST = static:Breach(cell(16, 2)) -- the cover of CoverAM alone: the north one
+			local _, CHEAPEST = static:Breach(cell(16, 2)) -- the cover of AlliesAM alone: the north one
 			assert.is_true(has(CHEAPEST, cell(8, 1)))
 			tower(2, 6, 3, true) -- of an ally
 			static:Update()
@@ -556,7 +557,7 @@ describe("SGO StaticAM", function()
 			static:Update()
 			static:Update()
 			assert.equal(2, static.freeSearches)
-			cover(9, 1, 300) -- CoverAM alone: the paths, not the free ones
+			cover(9, 1, 300) -- AlliesAM alone: the paths, not the free ones
 			static:Update()
 			assert.same({ 2, 2 }, { static.freeSearches, static.dijkstras })
 			seen(16, 3)

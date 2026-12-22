@@ -687,12 +687,12 @@ local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground at
 	return range > 0 and (x - POS.x) ^ 2 + (z - POS.z) ^ 2 <= range * range and UNIT.metalCost or 0
 end
 
---the defence of the ground of the cell i (order 39): the cover of the towers of the alliance (CoverAM), and the metal of
+--the defence of the ground of the cell i (order 39): the cover of the towers of the alliance (AlliesAM), and the metal of
 --our towers of the ground under way, or that a builder of ours goes to make, that reach its centre (so that two statics
 --do not pick the same hole)
 function StaticTM:CellDefence(i)
 	local POS = self.ai.gridgm.CELLS[i].POS
-	local defence = self.ai.coveram.COVER.G:Get(i)
+	local defence = self.ai.alliesam.COVER.G:Get(i)
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
 		defence = defence + reaching(CARD.UNIT, CARD.x, CARD.z, POS)
 	end

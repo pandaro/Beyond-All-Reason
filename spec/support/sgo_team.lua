@@ -745,17 +745,6 @@ local function newAI(world)
 			return WRECK[1], WRECK[2]
 		end,
 	}
-	-- the cover of the land of the turrets of the alliance: world.cover (cell -> metal)
-	ai.coveram = {
-		coverVersion = 0,
-		COVER = {
-			G = {
-				Get = function(_, i)
-					return world.cover[i] or 0
-				end,
-			},
-		},
-	}
 	-- StaticAM: world.breaches (base target cell -> the cells of its path, free too);
 	-- world.inBases (x, z -> in a base of the alliance, none without it)
 	ai.staticam = {
@@ -826,6 +815,15 @@ local function newAI(world)
 	}
 	-- the turrets of the alliance (TURRET: id, UNIT) and whether an ally makes planes
 	ai.alliesam = {
+		-- the cover of the land of the turrets of the alliance: world.cover (cell -> metal)
+		coverVersion = 0,
+		COVER = {
+			G = {
+				Get = function(_, i)
+					return world.cover[i] or 0
+				end,
+			},
+		},
 		TEAMS = {}, -- the teams of the alliance, their starts and the dead ones (Players)
 		STARTS = {},
 		DEAD = {},

@@ -20,8 +20,8 @@ shard_include("schedule")
 --The cards are read by unit (Unit), and by team and key (List); the lists are the register's own, read
 --only. TeamCovers tells whether a place is in range of a tower of a team. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
---of the alliance that are finished and in the map, for CoverAM (told at the end of a round, as when it came from the
---counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
+--of the alliance that are finished and in the map, for the cover (AddTurret, told at the end of a round, as when
+--it came from the counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
 --who asks PathGM for a road gives it
 AlliesAM = class(Players)
 
@@ -61,6 +61,8 @@ end
 
 function AlliesAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
+	self.DRAW_LAYER_ORDER = { "units", "cover" } ---@type string[]
+	self.DRAW_LAYERS = { units = true, cover = false } ---@type table<string, boolean>
 	local grid = self.ai.gridgm
 	self.TEAMS = Spring.GetTeamList(self.ai.allyId) or {} ---@type integer[]
 	self.turn = 1 --the place in TEAMS of the next team to count
@@ -78,6 +80,7 @@ function AlliesAM:Init()
 	self.commanderVersion = 0 ---@type integer one more at every change of a commander or of a push
 	self:register()
 	self:initPlayers(self.TEAMS)
+	self:initCover()
 end
 
 --order 49: the commander of the team at x, z (the centre of its cell), a point of the front line of the alliance
@@ -204,7 +207,7 @@ function AlliesAM:register()
 	self.AT = {} ---@type table<integer, table[]?> cell -> the cards of the buildings in it
 	self.TURRET_LIST = {} ---@type table[] the armed buildings of the alliance, finished and in the map
 	self.LAB_LIST = {} ---@type table[] the labs of the alliance, built or under way
-	self.GONE = {} ---@type table[] the turrets that CoverAM knows and that are gone: told at the end of the round
+	self.GONE = {} ---@type table[] the turrets that are in the cover and that are gone: told at the end of the round
 	self.DEAD_CARDS = {} ---@type table[] the cards of the units dead since the last turn (DEAD is of Players: the teams)
 	self.KEYS_OF = {} ---@type table<integer, string[]> unit def ID -> the keys of its lists
 	self.PROMISES = {} ---@type table<integer, table[]?> cell -> the places promised to builders there (Promise)
@@ -321,7 +324,7 @@ function AlliesAM:finish(CARD) --once
 	end
 end
 
---out of every list; readable until the next turn. A turret that CoverAM knows is told at the end of the round
+--out of every list; readable until the next turn. A turret that is in the cover is told at the end of the round
 function AlliesAM:remove(CARD)
 	if CARD.dead then
 		return
@@ -386,19 +389,19 @@ function AlliesAM:reconcile() --at the end of a round: the cards that no count o
 	self.round = self.round + 1
 end
 
---tell CoverAM the turrets that are new since the last round, then the ones that are gone
+--tell the cover (allies_cover.lua) the turrets that are new since the last round, then the ones that are gone
 function AlliesAM:compareTurrets()
 	local LIST = self.TURRET_LIST
 	for n = #LIST, 1, -1 do
 		local CARD = LIST[n]
 		if not CARD.covers then
 			CARD.covers = true
-			self.ai.coveram:AddTurret(CARD)
+			self:AddTurret(CARD)
 		end
 	end
 	local GONE = self.GONE
 	for n = 1, #GONE do
-		self.ai.coveram:RemoveTurret(GONE[n])
+		self:RemoveTurret(GONE[n])
 		GONE[n] = nil
 	end
 end
@@ -594,10 +597,19 @@ end
 
 local COLOURS = Toolbox.COLOURS
 
-function AlliesAM:DrawDebug()
+function AlliesAM:DrawDebug() --the layers that are on, each switched apart (/luarules sgodebug alliesam <layer> on|off)
 	if not DebugGM.Clear(self) then
 		return
 	end
+	if self.DRAW_LAYERS.units then
+		self:drawUnits()
+	end
+	if self.DRAW_LAYERS.cover then
+		self:drawCover()
+	end
+end
+
+function AlliesAM:drawUnits() --the metal of the units, by cell
 	for _, i in ipairs(self.ALLY.LIST) do
 		local CELL, label = self.ALLY:Get(i), ""
 		for _, kind in ipairs(KINDS) do
@@ -607,3 +619,5 @@ function AlliesAM:DrawDebug()
 		self.ai.gridgm:DrawCell(self.map, i, COLOURS.greenGlass, label, CHANNEL)
 	end
 end
+
+shard_include("allies_cover")

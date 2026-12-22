@@ -75,7 +75,7 @@ function StaticAM:Init()
 	--the chokes of the land (kind choke, POINT of ControlAM) and the cells of our territory (kind cell) on the paths: INDEX,
 	--paths through it, at least 1, and cover. The most paths first, then the least cover. For the drawings and the stats
 	self.WEAK = {} ---@type table[]
-	self.coverVersion = -1 ---@type integer the one of CoverAM at the last paths
+	self.coverVersion = -1 ---@type integer the one of AlliesAM at the last paths
 	self.stale = false ---@type boolean the paths are to make again
 	self.dijkstras = 0 ---@type integer
 	self.nextStats = 1 ---@type integer the place in STATS_FRAMES
@@ -99,7 +99,7 @@ function StaticAM:Update()
 		if self:entriesDue() then
 			self:lookEntries(GROUND)
 		end
-		if self.stale or self.ai.coveram.coverVersion ~= self.coverVersion then
+		if self.stale or self.ai.alliesam.coverVersion ~= self.coverVersion then
 			self:penetrate(GROUND)
 		end
 		self:shutCells()
@@ -484,7 +484,7 @@ end
 -- the paths: one Dijkstra from all the entries, the cover of the turrets on the steps
 
 function StaticAM:penetrate(GROUND)
-	self.stale, self.coverVersion = false, self.ai.coveram.coverVersion
+	self.stale, self.coverVersion = false, self.ai.alliesam.coverVersion
 	self.dijkstras = self.dijkstras + 1
 	self:costs()
 	local pathgm = self.ai.pathgm
@@ -554,7 +554,7 @@ function StaticAM:freePaths(GROUND)
 end
 
 function StaticAM:costs() --COVER_WEIGHT for the cell with most cover of the land, the others by their part of it
-	local COVER, COSTS = self.ai.coveram.COVER.G, self.COSTS
+	local COVER, COSTS = self.ai.alliesam.COVER.G, self.COSTS
 	local most = COVER:Max()
 	if most <= 0 then
 		COSTS:Clear()
@@ -602,7 +602,7 @@ local function weaker(A, B)
 end
 
 function StaticAM:weak()
-	local COVER, PATHS, control = self.ai.coveram.COVER.G, self.PATHS, self.ai.controlam
+	local COVER, PATHS, control = self.ai.alliesam.COVER.G, self.PATHS, self.ai.controlam
 	local WEAK = {} ---@type table[]
 	for _, POINT in ipairs(control:Points()) do
 		local i = POINT.INDEX

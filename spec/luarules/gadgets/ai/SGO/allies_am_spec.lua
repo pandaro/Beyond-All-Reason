@@ -134,13 +134,21 @@ describe("SGO AlliesAM", function()
 	end)
 
 	describe("the turrets", function()
-		local function roundCalls() -- what CoverAM was told in a round
+		before_each(function() -- what the cover is told, in world.calls
+			for _, method in ipairs({ "AddTurret", "RemoveTurret" }) do
+				alliesam[method] = function(_, CARD)
+					world.calls[#world.calls + 1] = { method, CARD.UNIT.name, CARD.INDEX }
+				end
+			end
+		end)
+
+		local function roundCalls() -- what the cover was told in a round
 			world.calls = {}
 			round()
 			return world.calls
 		end
 
-		it("tells CoverAM a turret of any team of the alliance once, when the round ends", function()
+		it("tells the cover a turret of any team of the alliance once, when the round ends", function()
 			world:place(10, "turret", 1, LAND)
 			world:place(11, "flak", 2, 5)
 			world:turn(alliesam)
