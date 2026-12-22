@@ -52,8 +52,8 @@
 --arc around their target, on our side (arcPlaces); an order is given again only to a unit whose place moved more
 --than LINE_MOVE. Order 84 (pandaro: in a hunt no FIGHT, never past our line): the ones of a hunt MOVE, and a place of
 --their arc past our line (BuildingsTM:Passed false) is not given: the unit is called no more, and takes its place. QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once.
---Order 43: only a blob in the lane of the team (BuildingsTM:InLane); a blob of the fight out of the lane ends it at
---once (out). Once the squad takes a mission (a defense) its units leave the lines and go whole, as before. The black
+--Order 43: only a blob in the lane of the team (BuildingsTM:InLane) or, order 88, across in its section of the line
+--(InPart); a blob of the fight out of both ends it at once (out). Once the squad takes a mission (a defense) its units leave the lines and go whole, as before. The black
 --box has a line push at every step of a push: gather, cancel, start, arrive, hold (once a minute), done, recall,
 --t2, t3, leave, exit, dead, nobuilder (order 67: with the cell and the kinds of the target, and end= at its end); a line
 --pushvote at every choice of the target, a line boldness once a minute; a line linefight at the end of every fight of a
@@ -426,6 +426,13 @@ function MilitaryTM:lineCentre(LINE)
 	return true
 end
 
+--the blob is one of ours for a line: in the lane of the team (order 43), or across in its section of the line (order 88,
+--the reviewer: BuildingsTM:InPart)
+function MilitaryTM:lineOurs(BLOB)
+	local buildingstm, POS = self.ai.buildingstm, BLOB.POS
+	return buildingstm:InLane(POS.x, POS.z) or buildingstm:InPart(POS.x, POS.z)
+end
+
 --a blob of the ground in contact with the line or that comes toward it, the closest to its middle, nil if none (order
 --42); all of them in LINE_TARGETS, the closest first, lineTargetCount of them (order 56): in contact with one of its units (within the reach of the line, its radius too), or it comes toward (arriving) a
 --cell of the section (the army on the line) or the post (the others, the army pushing). The army back: only from
@@ -441,10 +448,9 @@ function MilitaryTM:lineEnemy(LINE)
 	end
 	local units = back and 0 or LINE.count
 	local TARGETS, count = self.LINE_TARGETS, 0
-	local buildingstm = self.ai.buildingstm
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		local found = false
-		local lane = buildingstm:InLane(BLOB.POS.x, BLOB.POS.z) --out of the lane: not ours (order 43)
+		local lane = self:lineOurs(BLOB) --out of the lane: not ours (order 43)
 		for n = 1, lane and units or 0 do
 			local unitX = MEMBERS[n].lineAtX
 			if unitX and self:inFight(BLOB, unitX, MEMBERS[n].lineAtZ, reach) then
@@ -503,7 +509,7 @@ function MilitaryTM:turnLine(LINE, frame)
 			return
 		end
 		local FOUGHT = self.ai.blobsam:BlobByID(LINE.blob)
-		if FOUGHT and not self.ai.buildingstm:InLane(FOUGHT.POS.x, FOUGHT.POS.z) then --out of the lane (order 43)
+		if FOUGHT and not self:lineOurs(FOUGHT) then --out of the lane (order 43)
 			self:endLineFight(LINE, "out", frame)
 		elseif frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES then
 			self:endLineFight(LINE, FOUGHT and "over" or "gone", frame)

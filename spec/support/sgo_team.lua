@@ -824,15 +824,12 @@ local function newAI(world)
 			return world.territory[i] or "neutral"
 		end,
 		-- order 83: the territory of ControlAM (control_quota.lua): world.lanes (cell -> LaneCode, 1 if none),
-		-- world.held (cell -> false if not held), world.territoryVersion, world.territoryCells (cells, border)
+		-- world.held (cell -> false if not held), world.territoryCells (cells, border)
 		LaneCode = function(_, _, i)
 			return world.lanes and world.lanes[i] or 1
 		end,
 		Held = function(_, i)
 			return not (world.held and world.held[i] == false)
-		end,
-		TerritoryVersion = function()
-			return world.territoryVersion or 0
 		end,
 		TerritoryCells = function()
 			local CELLS = world.territoryCells or { 0, 0 }
@@ -1754,15 +1751,12 @@ function SgoTeam.military()
 			return world.territory and world.territory[i] or "neutral"
 		end,
 		-- order 83: the territory of ControlAM (control_quota.lua): world.lanes (cell -> LaneCode, 1 if none),
-		-- world.held (cell -> false if not held), world.territoryVersion, world.territoryCells (cells, border)
+		-- world.held (cell -> false if not held), world.territoryCells (cells, border)
 		LaneCode = function(_, _, i)
 			return world.lanes and world.lanes[i] or 1
 		end,
 		Held = function(_, i)
 			return not (world.held and world.held[i] == false)
-		end,
-		TerritoryVersion = function()
-			return world.territoryVersion or 0
 		end,
 		TerritoryCells = function()
 			local CELLS = world.territoryCells or { 0, 0 }

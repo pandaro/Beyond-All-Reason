@@ -1144,13 +1144,59 @@ describe("SGO BuildingsTM", function()
 			assert.is_false(buildingstm:MayWork(1000, 700)) -- not held, past the line
 		end)
 
-		it("has the section of the line in the lane of the team, made again when the lanes change", function()
-			buildingstm:Update()
-			assert.same({ cell(4, 1), cell(4, 2), cell(4, 3), cell(3, 3) }, cellsOf())
-			world.lanes[cell(4, 3)], world.lanes[cell(3, 3)] = 0, 0 -- of an ally
-			world.territoryVersion = 1
-			buildingstm:Update()
-			assert.same({ cell(4, 1), cell(4, 2) }, cellsOf())
+		-- order 88 (pandaro): the section goes from an extractor to an extractor. The teams at z 128, 384 and 640 on the
+		-- west, the enemy on the east: across is z. The extractors at x 600, so all of them on the line
+		describe("the sections", function()
+			local STARTS = { [TEAM] = { x = 128, z = 128 }, [TEAM + 1] = { x = 128, z = 640 } }
+
+			local function cuts(teams) -- the section of every team: its cuts, that every team makes from the same data
+				world.ai.enemyam.STARTS = { [ENEMY] = { x = 896, z = 384 } }
+				world.ai.alliesam.TEAMS = teams
+				world.ai.alliesam.STARTS = STARTS
+				world.ai.alliesam.commanderVersion = 0
+				local OUT = {}
+				for n, team in ipairs(teams) do
+					buildingstm.teamId, buildingstm.lineDirty = team, true
+					buildingstm:Update()
+					OUT[n] = { buildingstm.cutLow, buildingstm.cutHigh }
+				end
+				return OUT
+			end
+
+			local function mexes(LIST) -- z and team of every extractor
+				for n, MEX in ipairs(LIST) do
+					SgoTeam.place(world, 200 + n, "armmex", 1, 600, MEX[1], MEX[2])
+				end
+			end
+
+			before_each(function()
+				world.units[104] = nil
+			end)
+
+			it("overlap from the last extractor of the first to the first of the second", function()
+				mexes({ { 200, TEAM }, { 300, TEAM }, { 450, TEAM + 1 }, { 550, TEAM + 1 } })
+				local EDGE = math.huge
+				assert.same({ { -EDGE, 450 }, { 300, EDGE } }, cuts({ TEAM, TEAM + 1 }))
+				buildingstm.teamId, buildingstm.lineDirty = TEAM, true
+				assert.is_true(buildingstm:Passed(100, 100))
+				assert.same({ true, false }, { buildingstm:InPart(900, 400), buildingstm:InPart(900, 500) })
+				assert.same({ cell(3, 1), cell(3, 2) }, cellsOf())
+			end)
+
+			it("the team in the middle with no extractor on the line has one", function()
+				STARTS[TEAM + 2] = { x = 128, z = 384 }
+				mexes({ { 200, TEAM }, { 300, TEAM }, { 550, TEAM + 1 } })
+				local OUT = cuts({ TEAM, TEAM + 2, TEAM + 1 })
+				STARTS[TEAM + 2] = nil
+				assert.same({ { -math.huge, 384 }, { 300, 550 }, { 384, math.huge } }, OUT)
+			end)
+
+			it("extractors crossed: no stretch of nobody", function()
+				mexes({ { 200, TEAM + 1 }, { 300, TEAM }, { 400, TEAM + 1 }, { 500, TEAM } })
+				local OUT = cuts({ TEAM, TEAM + 1 })
+				assert.same({ { -math.huge, 640 }, { 128, math.huge } }, OUT)
+				assert.is_true(OUT[1][2] >= OUT[2][1])
+			end)
 		end)
 
 		it("writes the cells of the territory and of its border in the line area a minute", function()

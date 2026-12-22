@@ -115,11 +115,9 @@ function ControlAM:initQuota()
 	self.FILL = {} ---@type integer[] the queue of the fill
 	self.HELD = {} ---@type boolean[] cell -> it is held
 	self.LANE_CODE = {} ---@type table<integer, integer[]> team -> cell -> 0 out, 1 its, 2 of another on its border, 3 its on the border
-	self.LAST_CODE = {} ---@type table<integer, integer[]> the same as it was, to tell a change
 	self.TEAM_CELLS, self.TEAM_BORDER = {}, {} ---@type table<integer, integer>, table<integer, integer> held, of a bot
 	self.HOLD_MEX, self.HOLD_AREA = {}, {} ---@type table<integer, number>, table<integer, number> of the last minute
 	self.territoryFrame = nil ---@type integer? the frame it was made
-	self.territoryVersion = 0 ---@type integer another number when a lane changes
 	self.alliances = nil ---@type integer? at the start, once asked
 	self.footCells = nil ---@type integer? the cells a bot reaches, once asked
 	self.quotaFrame = -HUGE ---@type number of the last lookQuota
@@ -228,14 +226,6 @@ function ControlAM:lanes()
 			end
 		end
 	end
-	local changed = false
-	for team, CODE in pairs(CODES) do
-		local LAST = self.LAST_CODE[team]
-		for i = 1, grid.gridArea do
-			changed = changed or LAST[i] ~= CODE[i]
-			LAST[i] = CODE[i]
-		end
-	end
 	for i = 1, grid.gridArea do
 		local foot = not NETWORKS or NETWORKS:Get(i) > 0
 		if HELD[i] and foot then
@@ -250,7 +240,6 @@ function ControlAM:lanes()
 			end
 		end
 	end
-	return changed
 end
 
 --the territory made again (see the top)
@@ -264,26 +253,21 @@ function ControlAM:lookTerritory()
 	self:seedEnemies()
 	self:fill(OD, self.OUR_X, self.OUR_Z, LABEL)
 	self:fill(ED, self.ENEMY_X, self.ENEMY_Z, nil)
-	local changed = false
 	for i = 1, grid.gridArea do
-		local held = OD[i] < ED[i]
-		changed = changed or HELD[i] ~= held
-		HELD[i] = held
+		HELD[i] = OD[i] < ED[i]
 	end
-	if self:lanes() or changed then
-		self.territoryVersion = self.territoryVersion % Toolbox.MAX_VERSION + 1
-	end
+	self:lanes()
 end
 
 function ControlAM:teamArrays() --the arrays of every team of the alliance, made once
 	local grid = self.ai.gridgm
 	for _, team in ipairs(self.ai.alliesam.TEAMS) do
 		if not self.LANE_CODE[team] then
-			local CODE, LAST = {}, {}
+			local CODE = {}
 			for i = 1, grid.gridArea do
-				CODE[i], LAST[i] = 0, 0
+				CODE[i] = 0
 			end
-			self.LANE_CODE[team], self.LAST_CODE[team] = CODE, LAST
+			self.LANE_CODE[team] = CODE
 			self.TEAM_CELLS[team], self.TEAM_BORDER[team] = 0, 0
 			self.HOLD_MEX[team], self.HOLD_AREA[team] = 0, 0
 		end
@@ -320,11 +304,6 @@ function ControlAM:CellTeam(i) --the team of the closest building of the allianc
 	self:territoryCheck()
 	local team = self.LABEL[i]
 	return team ~= NONE and team or nil
-end
-
-function ControlAM:TerritoryVersion()
-	self:territoryCheck()
-	return self.territoryVersion
 end
 
 --the held cells of the lane of the team that a bot reaches: its own (with its border), and of its border (both sides)

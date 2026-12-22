@@ -8,7 +8,8 @@
 --the spot of a push of a team of SGO from its arrive to its end (AlliesAM:PushAt), ahead of the line too. A point is on
 --the line if no other point is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a
 --ahead of it is at least a across. The line joins them in order across, and its two ends go on across to the edge of
---the map. It is cut across by the cuts of the areas (order 43): a team on a side has the line up to the edge.
+--the map. It is cut across, a section a team (order 43; order 88, makeCuts): a team on a side has the line up to the
+--edge.
 --The section of the team is the cells of GridGM that its part of the line goes through, in order; Line gives their
 --centres. Made again when an extractor or an armed building of the alliance is finished or dies, and at every round of
 --AlliesAM (a team dead, a unit of an ally), and when a commander changes cell. Drawn: the section on the channel of
@@ -29,10 +30,16 @@
 --building of the alliance to every cell, held if closer than the enemy): the lane of the team (InLane) is its cells and
 --the cells of its border with another team of the alliance (of both: the overlaps are wanted); its area (InArea) the
 --cells of its lane that are held. MayWork as before: in the lane, and in the area or behind the line; a cell of nobody
---(the enemy closer) goes by the rules of the boldness of today (Passed, BoldReach, MexMayWork). The section of the line
---of the team is the cells of the line of the alliance in its lane, from end to end, its border too: at the sides it
---stops where the lane of the ally begins. The lengths on foot from the starts (footFrom, for Middle) are made as when
---the areas were. The line area a minute has the cells of the territory, of its border, and the spots in it
+--(the enemy closer) goes by the rules of the boldness of today (Passed, BoldReach, MexMayWork). The lengths on foot from
+--the starts (footFrom, for Middle) are made as when the areas were. The line area a minute has the cells of the
+--territory, of its border, and the spots in it.
+--The section of the team with the areas off (order 88, pandaro: from an extractor to an extractor), by two cuts made
+--with the line (makeCuts, in place of the cells of its lane). The teams alive in order across, by their start; between
+--two next to each other only the extractors on the line (ON) of the two, between the two starts: the section of the
+--first ends at the first extractor of the second after its last one (after its start without one; at the start of the
+--second if there is none), the section of the second begins, the same way, at the last extractor of the first before
+--its first one. So the two overlap, and no stretch is of nobody. The first team begins at the edge of the map, the last
+--one ends there
 
 local AREAS_ON = false
 BuildingsTM.AREAS_ON = AREAS_ON
@@ -49,8 +56,8 @@ function BuildingsTM:initLine()
 	self.lineDirty = true ---@type boolean an extractor or an armed building of the alliance came or went
 	self.lineRound = nil ---@type integer? the round of AlliesAM the line was made at
 	self.lineCommanders = nil ---@type integer? the commanderVersion of AlliesAM the line was made at
-	self.lineTerritory = nil ---@type integer? the TerritoryVersion of ControlAM the line was made at (order 83)
 	self.POINT_X, self.POINT_Z = {}, {} ---@type number[], number[] the points, then the ones on the line
+	self.POINT_TEAM = {} ---@type (integer|false)[] the team of the point, if it is an extractor (makeCuts)
 	self.ON = {} ---@type integer[] the points on the line, by place in POINT_X, in order across
 	self.ACROSS = {} ---@type number[] point -> how far across
 	self.LINE_X, self.LINE_Z = {}, {} ---@type number[], number[] the line with its ends on the edge, in order across
@@ -102,6 +109,12 @@ function BuildingsTM:InLane(x, z)
 		return true
 	end
 	return i ~= nil and self.LANE[i] == true
+end
+
+--order 88: x, z falls across in the section of the team, between its cuts; false without a line
+function BuildingsTM:InPart(x, z)
+	local across = z * self.cutWayX - x * self.cutWayZ
+	return self.frontCount > 0 and across >= self.cutLow and across <= self.cutHigh
 end
 
 --the team may work at x, z: in its lane, and in its area or behind the front line (Passed); behind the line it builds
@@ -426,14 +439,8 @@ end
 function BuildingsTM:lineCheck()
 	local alliesam = self.ai.alliesam
 	local round, commanders = alliesam.round, alliesam.commanderVersion
-	local territory = not AREAS_ON and self.ai.controlam:TerritoryVersion() or nil --order 83: the lanes changed
-	if
-		self.lineDirty
-		or round ~= self.lineRound
-		or commanders ~= self.lineCommanders
-		or territory ~= self.lineTerritory
-	then
-		self.lineRound, self.lineCommanders, self.lineTerritory = round, commanders, territory
+	if self.lineDirty or round ~= self.lineRound or commanders ~= self.lineCommanders then
+		self.lineRound, self.lineCommanders = round, commanders
 		self:makeLine()
 	end
 end
@@ -493,19 +500,19 @@ end
 --the points: the extractors finished and the armed buildings of the ground finished of the teams of the alliance alive
 function BuildingsTM:linePoints()
 	local alliesam = self.ai.alliesam
-	local XS, ZS, count = self.POINT_X, self.POINT_Z, 0
+	local XS, ZS, TEAMS, count = self.POINT_X, self.POINT_Z, self.POINT_TEAM, 0
 	for _, team in ipairs(alliesam.TEAMS) do
 		if not alliesam.DEAD[team] then
 			for _, CARD in ipairs(alliesam:List(team, "mex")) do
 				if CARD.finished and CARD.x then
 					count = count + 1
-					XS[count], ZS[count] = CARD.x, CARD.z
+					XS[count], ZS[count], TEAMS[count] = CARD.x, CARD.z, team
 				end
 			end
 			for _, CARD in ipairs(alliesam:List(team, "turret")) do
 				if CARD.finished and CARD.x and CARD.UNIT.RANGE.G > 0 then
 					count = count + 1
-					XS[count], ZS[count] = CARD.x, CARD.z
+					XS[count], ZS[count], TEAMS[count] = CARD.x, CARD.z, false
 				end
 			end
 		end
@@ -522,6 +529,7 @@ end
 function BuildingsTM:commanderPoints()
 	local alliesam, gridgm, XS, ZS, count =
 		self.ai.alliesam, self.ai.gridgm, self.POINT_X, self.POINT_Z, self.pointCount
+	local TEAMS = self.POINT_TEAM
 	if self.lineCount == 0 then
 		return count
 	end
@@ -531,12 +539,12 @@ function BuildingsTM:commanderPoints()
 		local p = i and self:FootPart(i)
 		if x and not alliesam.DEAD[team] and not self:behindLine(x, z) and not (p and p >= 0.5) then
 			count = count + 1
-			XS[count], ZS[count] = x, z
+			XS[count], ZS[count], TEAMS[count] = x, z, false
 		end
 		x, z = alliesam.PUSH_X[team], alliesam.PUSH_Z[team]
 		if x and not alliesam.DEAD[team] and not self:behindLine(x, z) then
 			count = count + 1
-			XS[count], ZS[count] = x, z
+			XS[count], ZS[count], TEAMS[count] = x, z, false
 		end
 	end
 	return count
@@ -613,13 +621,58 @@ function BuildingsTM:joinLine(on)
 	return count
 end
 
---the cells of the section of team: along the part of the line between the cuts, a step a quarter of a cell, in CELLS
---and their centres in FX, FZ; how many, and whether they changed. Order 83 (AREAS_ON false): along the whole line, the
---cells of the lane of team (ControlAM:LaneCode)
-function BuildingsTM:walkLine(team, CELLS, FX, FZ)
-	local grid, controlam = self.ai.gridgm, self.ai.controlam
+--the edge between our section and the one of other (order 88, see the top): from the start across from to the one
+--across to, side 1 with other after us (where our section ends), -1 before us (where it begins)
+function BuildingsTM:partEdge(other, from, to, side)
+	local ON, ACROSS, TEAMS, count = self.ON, self.ACROSS, self.POINT_TEAM, self.lineCount - 2
+	local mine, edge = nil, nil ---@type number?, number? across times side, so that other is always after us
+	for n = 1, count do
+		local across = ACROSS[ON[n]]
+		if TEAMS[ON[n]] == self.teamId and across >= from and across <= to then
+			mine = math.max(mine or -math.huge, across * side)
+		end
+	end
+	mine = mine or (side > 0 and from or -to)
+	for n = 1, count do
+		local across = ACROSS[ON[n]]
+		if TEAMS[ON[n]] == other and across >= from and across <= to and across * side > mine then
+			edge = math.min(edge or math.huge, across * side)
+		end
+	end
+	return edge and edge * side or (side > 0 and to or from)
+end
+
+--the cuts of our section with the areas off (order 88, see the top)
+function BuildingsTM:makeCuts()
+	local alliesam, wayX, wayZ = self.ai.alliesam, self.wayX, self.wayZ
+	self.cutWayX, self.cutWayZ, self.cutLow, self.cutHigh = wayX, wayZ, -math.huge, math.huge
+	local OURS = alliesam.STARTS[self.teamId]
+	if not OURS or self.lineCount == 0 then
+		return
+	end
+	local here = OURS.z * wayX - OURS.x * wayZ
+	local before, after, low, high = nil, nil, -math.huge, math.huge ---@type integer?, integer?, number, number
+	for _, team in ipairs(alliesam.TEAMS) do
+		local START = team ~= self.teamId and not alliesam.DEAD[team] and alliesam.STARTS[team]
+		local across = START and START.z * wayX - START.x * wayZ
+		if across and (across < here or across == here and team < self.teamId) then
+			if across > low or across == low and team > before then
+				before, low = team, across
+			end
+		elseif across and (across < high or across == high and team < after) then
+			after, high = team, across
+		end
+	end
+	self.cutLow = before and self:partEdge(before, low, here, -1) or -math.huge
+	self.cutHigh = after and self:partEdge(after, here, high, 1) or math.huge
+end
+
+--the cells of the section of the team: along the part of the line between the cuts, a step a quarter of a cell, in
+--FRONT_CELLS and their centres in FRONT_X, FRONT_Z; how many, and whether they changed
+function BuildingsTM:lineCells()
+	local grid, CELLS, FX, FZ = self.ai.gridgm, self.FRONT_CELLS, self.FRONT_X, self.FRONT_Z
 	local LX, LZ = self.LINE_X, self.LINE_Z
-	local wayX, wayZ = self.cutWayX, self.cutWayZ --the cuts are across on the way of the areas
+	local wayX, wayZ = self.cutWayX, self.cutWayZ --the cuts are across on their way
 	local low, high = self.cutLow, self.cutHigh
 	local STAMP = self.STAMP
 	self.stamp = self.stamp + 1
@@ -636,9 +689,6 @@ function BuildingsTM:walkLine(team, CELLS, FX, FZ)
 			for k = 0, steps do
 				local s = s0 + (s1 - s0) * k / steps
 				local i = grid:RawPosToIndex(ax + s * (bx - ax), az + s * (bz - az))
-				if i and not AREAS_ON and controlam:LaneCode(team, i) == 0 then
-					i = nil
-				end
 				if i and STAMP[i] ~= stamp then
 					STAMP[i] = stamp
 					count = count + 1
@@ -656,10 +706,6 @@ function BuildingsTM:walkLine(team, CELLS, FX, FZ)
 	return count, changed
 end
 
-function BuildingsTM:lineCells() --the cells of the section of the team (walkLine)
-	return self:walkLine(self.teamId, self.FRONT_CELLS, self.FRONT_X, self.FRONT_Z)
-end
-
 --the line made again; a line line in the black box and the drawings if the section changed
 function BuildingsTM:makeLine()
 	self.lineDirty = false
@@ -674,6 +720,9 @@ function BuildingsTM:makeLine()
 			self.lineCount = self:joinLine(self:onLine(points))
 		end
 		self:areaCheck()
+		if not AREAS_ON then
+			self:makeCuts()
+		end
 		count, changed = self:lineCells()
 	end
 	self.frontCount = count
