@@ -681,7 +681,8 @@ function TacticTM:pushVote(LINE)
 		end
 		T.score = T.vote
 		local tower = T.defended and T.success < MilitaryTM.ENTER --ENTER at least under a tower, as before
-		T.why = (not (T.success > startAt) or tower) and "defended" or (T.i == self.pushSkip and "skip") or nil
+		local enough = T.success > startAt and not tower
+		T.why = not enough and "defended" or (T.i == self.pushSkip and "skip") or nil
 		T.why = not T.call and T.why or nil
 		T.try = T.why == nil
 		if T.try and not T.call and TacticTM.TargetBuilds(T) then
