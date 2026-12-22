@@ -1440,14 +1440,18 @@ end
 --"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=1.00 boldness=0.56
 --mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00" once a minute (order 67, at lookBoldness): the signals of the
 --boldness, the target one of the target of the push or of the gather (none: -, and the boldness without it); the
---quotas of the team and of the alliance of mex and area (order 83)
+--quotas of the team and of the alliance of mex and area (order 83). The signals are made again here for the game too
+--(boldNow): with the black box off only the line is not written
 function TacticTM:boldnessLine(frame)
-	if not DebugGM.BLACKBOX or frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
+	if frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
 		return
 	end
 	self.boldLineFrame = frame --its own minute: the vote looks at the boldness too (lookBoldness)
 	self:lookBoldness(frame)
 	local B = self:boldSignals()
+	if not DebugGM.BLACKBOX then
+		return
+	end
 	local T = self.PUSH or self.gatherX and self.GATHER
 	local target = T and T.target or 0
 	local bold = TacticTM.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech)

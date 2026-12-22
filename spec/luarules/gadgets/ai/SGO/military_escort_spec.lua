@@ -1772,11 +1772,25 @@ describe("SGO military_escort", function()
 		end)
 
 		it("writes the boldness once a minute, the vote looking at it between or not (order 67)", function()
+			tactictm.boldLineFrame = nil -- the turns before the spec made the signals too
 			tactictm:boldnessLine(100)
 			tactictm:lookBoldness(1900) -- the vote, in the same turn
 			tactictm:boldnessLine(1900)
 			tactictm:boldnessLine(2000)
 			assert.equal(2, #M.lines("boldness mex="))
+		end)
+
+		it("makes the signals of the boldness again once a minute with the black box off too, and no line", function()
+			world.env.DebugGM.BLACKBOX = false
+			local BOLD = tactictm.BOLD
+			tactictm.boldLineFrame, BOLD.frame = 100, 100
+			BOLD.advantage, BOLD.cover = -1, -1
+			tactictm:armyTurn(1899)
+			assert.same({ -1, -1 }, { BOLD.advantage, BOLD.cover })
+			tactictm:armyTurn(1900) -- no vote: no army
+			assert.equal(1900, BOLD.frame)
+			assert.is_true(BOLD.advantage >= 0 and BOLD.cover >= 0)
+			assert.equal(0, #M.lines("boldness mex="))
 		end)
 
 		-- order 72 (pandaro): the lab of level 3 being built stops the pushes again (t3 of order 62, gone in order 68)
