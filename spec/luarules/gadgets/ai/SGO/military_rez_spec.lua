@@ -212,6 +212,39 @@ describe("SGO military_rez", function()
 			assert.equal(A, militarytm:RezCell(rez))
 		end)
 
+		-- order 88 (pandaro: the builders behind the units); our line at x 600, the way +x
+		it("no wreck beyond the line; one found there comes back", function()
+			local buildingstm, squadstm = world.ai.buildingstm, militarytm.squadstm
+			militarytm.hadArmy = true
+			buildingstm.wayX, buildingstm.wayZ = 1, 0
+			buildingstm.Ahead = function(_, x)
+				return x - 600
+			end
+			buildingstm.Line = function()
+				return { 600 }, { 400 }, 1
+			end
+			world.territory = setmetatable({}, {
+				__index = function()
+					return "ours"
+				end,
+			})
+			world.ai.ecoam.Wrecks = function()
+				return 100, 0
+			end
+			local rez = M.unit("armrectr", 500, 400)
+			local grid = world.grid
+			assert.is_true(militarytm:rezCellGood(rez, grid:RawPosToIndex(600, 400), 500, 400))
+			assert.is_false(militarytm:rezCellGood(rez, grid:RawPosToIndex(900, 400), 500, 400))
+			assert.is_false(squadstm:rezRecall(rez))
+			M.moveTo({ rez }, 900, 400)
+			world.orders = {}
+			assert.is_true(squadstm:rezRecall(rez) and squadstm:rezRecall(rez))
+			assert.equal(1, #world.orders)
+			assert.same({ CMD.MOVE, 600 }, { world.orders[1].commands[1], world.orders[1].params[1][1] })
+			rez.pushX, militarytm.returning = 850, true -- with the army that comes back from the push
+			assert.is_false(squadstm:rezRecall(rez))
+		end)
+
 		it("does not follow a squad of another network, and goes to the rally point when its squad retreats", function()
 			local list = M.army(4)
 			local SQUAD = M.squadOf(list[1])

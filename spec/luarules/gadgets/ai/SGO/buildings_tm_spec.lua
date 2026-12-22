@@ -993,22 +993,24 @@ describe("SGO BuildingsTM", function()
 			assert.are.equal(5, points()) -- p unknown: a point, as before
 		end)
 
-		-- order 53 (pandaro: past the line an extractor is not safe, it goes with the push)
-		it("gives a builder only the spots and the geo spots behind it, any without it", function()
+		-- order 53 (pandaro: past the line an extractor is not safe, it goes with the push); order 88: from the first
+		-- unit that fights of the team, not beyond the line (LINE_MOVE): 4 is 160 ahead of it, 6 only 89
+		it("gives a builder only the spots and the geo spots not beyond it, any without it", function()
+			world.ai.militarytm.hadArmy = true
 			for id = 101, 104 do
 				finish(id)
 			end
 			buildingstm.GEOS, buildingstm.GEO_STATE = { { x = 900, y = 10, z = 600 } }, { 0 }
 			assert.same(
-				{ 5, nil },
+				{ 6, nil },
 				{ buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) }
 			)
 			local SAFE = { 4, 5 }
-			assert.same({ 1, 5 }, { world.ai.placementtm:behindLine(SAFE, 2), SAFE[1] })
+			assert.same({ 1, 5 }, { world.ai.placementtm:keepArea(SAFE, 2), SAFE[1] })
 			local OUT = {} -- the commander expander (CommanderB:expand, Spots): the spot ahead too
 			buildingstm:Spots(COMMANDER, 850, 560, OUT)
 			assert.equal(4, OUT[1])
-			buildingstm.Passed = function() end -- no line (and the whole map our area: MayWork asks the line out of it)
+			buildingstm.Ahead = function() end -- no line (and the whole map our area: MayWork asks the line out of it)
 			buildingstm.InArea = function()
 				return true
 			end
@@ -1017,10 +1019,11 @@ describe("SGO BuildingsTM", function()
 				{ buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) }
 			)
 			SAFE = { 4, 5 }
-			assert.equal(2, world.ai.placementtm:behindLine(SAFE, 2))
+			assert.equal(2, world.ai.placementtm:keepArea(SAFE, 2))
 		end)
 
 		it("takes the spot of a push arrived as a point only ahead of it, until the push ends", function()
+			world.ai.militarytm.hadArmy = true
 			for id = 101, 104 do
 				finish(id)
 			end
@@ -1030,11 +1033,11 @@ describe("SGO BuildingsTM", function()
 				local k = buildingstm:ClosestSpot(COMMANDER, 850, 560)
 				return { k, buildingstm.pointCount }
 			end
-			assert.same({ 5, 4 }, state())
+			assert.same({ 6, 4 }, state())
 			alliesam:PushAt(TEAM, 1000, 700) -- ahead: the line goes past the spot 4
 			assert.same({ 4, 5 }, state())
 			alliesam:PushAt(TEAM, nil, nil) -- the push ends: the line goes back
-			assert.same({ 5, 4 }, state())
+			assert.same({ 6, 4 }, state())
 			alliesam:PushAt(TEAM, 384, 384) -- behind: not a point
 			buildingstm:Update()
 			assert.equal(4, buildingstm.pointCount)
@@ -1281,27 +1284,23 @@ describe("SGO BuildingsTM", function()
 			assert.is_false(buildingstm:MayWork(100, 700)) -- the lane of the ally
 		end)
 
-		it("takes an extractor past the line by the boldness (order 74)", function()
-			buildingstm:Update()
-			local grid, bold = world.ai.gridgm, 0
-			buildingstm.FootPart = function(_, i) -- p grows across
-				return grid.CELLS[i].POS.x / 1000
+		-- order 88 (pandaro: the builders behind the units)
+		it("with an army, in its lane not beyond the line; the army back, not beyond the line back", function()
+			local militarytm = world.ai.militarytm
+			militarytm.hadArmy = true
+			buildingstm:Update() -- the line at x 700
+			assert.same({ true, false }, { buildingstm:MayWork(840, 100), buildingstm:MayWork(860, 100) })
+			assert.is_false(buildingstm:MayWork(100, 700)) -- the lane of the ally
+			militarytm.army, militarytm.depth = "back", 300 -- the line back at 400
+			militarytm.backPoints = function()
+				return {}, {}, 0
 			end
-			world.ai.builderstm.boldNow = function()
-				return bold
+			buildingstm.BaseCentre = function()
+				return 100, 100
 			end
-			local lineX, lineZ = buildingstm:ClosestFront(800, 100)
-			local pLine = buildingstm:FootPart(grid:RawPosToIndex(lineX, lineZ))
-			local need = (buildingstm:FootPart(grid:RawPosToIndex(800, 100)) - pLine) / (1 - pLine)
-			assert.is_true(need > 0)
-			assert.is_false(buildingstm:MexMayWork(800, 100)) -- boldness 0: as before
-			bold = need - 0.01
-			assert.is_false(buildingstm:MexMayWork(800, 100))
-			bold = need
-			assert.is_true(buildingstm:MexMayWork(800, 100))
-			assert.is_true(buildingstm:MayWork(300, 100) and buildingstm:MexMayWork(300, 100))
-			bold = 1
-			assert.is_false(buildingstm:MexMayWork(100, 700)) -- the lane of the ally, never
+			assert.same({ true, false }, { buildingstm:MayWork(540, 100), buildingstm:MayWork(560, 100) })
+			militarytm.depth = 900 -- at the height of the middle of the base at most
+			assert.same({ true, false }, { buildingstm:MayWork(240, 100), buildingstm:MayWork(260, 100) })
 		end)
 
 		it(

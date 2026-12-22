@@ -290,6 +290,7 @@ function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 		self.squadstm:addSupport(behaviour)
 		return
 	end
+	self.hadArmy = self.hadArmy or mtype ~= "air" --order 88: from now on the builders stay behind the line (BeyondWork)
 	self:toSquad(behaviour, true)
 end
 

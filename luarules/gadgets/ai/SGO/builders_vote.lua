@@ -15,7 +15,8 @@ shard_include("utility")
 --cells where the team may work
 --(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. Order 59 (pandaro): a cell only behind the
 --line (BuildingsTM:Passed), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
---the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
+--the range; order 88: a cell not beyond the line (BuildingsTM:BeyondWork), the rule before till it is one: dropped
+--before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
 --(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
 --level 1 the builder makes (CompositionTM:byCost), but a big one while another is under way (bigBlocked).
 --vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1 times its weight, none a veto:
@@ -205,8 +206,15 @@ function BuildersTM:addCell(i, d)
 	if areaR and (POS.x - self.voteAreaX) ^ 2 + (POS.z - self.voteAreaZ) ^ 2 > areaR * areaR then
 		return
 	end
-	if d > 1 and not self.voteFree and self.ai.buildingstm:Passed(POS.x, POS.z) == false then
-		return
+	if not self.voteFree then
+		local buildingstm = self.ai.buildingstm
+		local beyond = buildingstm:BeyondWork(POS.x, POS.z)
+		if beyond == nil then
+			beyond = d > 1 and buildingstm:Passed(POS.x, POS.z) == false
+		end
+		if beyond then
+			return
+		end
 	end
 	local D = self.VOTE_D
 	if not D[i] then

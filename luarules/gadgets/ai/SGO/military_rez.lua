@@ -159,7 +159,8 @@ end
 --the cell of wrecks of the rez (support): its own while it is good, else the good one closest to the base centre that no
 --other rez of ours has and that is not the one it left idle (rezLeft); nil if none, or without a base. Good: metal in the
 --wrecks (EcoAM:Wrecks), no threat for it (ThreatAM), reached from where it is (MapGM), in our territory or contested
---(ControlAM, G; order 34, pandaro: the rez work from the back line toward the front)
+--(ControlAM, G; order 34, pandaro: the rez work from the back line toward the front), not beyond the line (order 88:
+--BuildingsTM:BeyondWork)
 function MilitaryTM:RezCell(support)
 	local x, z = support:Position()
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
@@ -192,6 +193,9 @@ function MilitaryTM:rezCellGood(support, i, x, z)
 		return false
 	end
 	local POS = self.ai.gridgm.CELLS[i].POS
+	if self.ai.buildingstm:BeyondWork(POS.x, POS.z) then
+		return false
+	end
 	return self.ai.mapgm:Reachable(support.UNIT.mtype, x, z, POS.x, POS.z)
 end
 

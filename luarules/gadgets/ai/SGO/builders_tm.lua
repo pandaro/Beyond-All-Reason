@@ -474,8 +474,16 @@ end
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help.
 --Order 64: the commander after the opening, out of home, only its own jobs (CommanderB:Job). Order 72 (pandaro): a
 --builder of level 2 only the jobs of its post (roleJob: t2Job), no help, no job of the opening. With nothing, it waits: written once, and the turns look for
---a job again
+--a job again. Order 88: none to one that comes back over the line (recall), nor one beyond it (giveUp)
 function BuildersTM:assign(builder)
+	if builder.recalled and not builder.home then
+		return
+	end
+	self:giveJob(builder)
+	self:giveUp(builder)
+end
+
+function BuildersTM:giveJob(builder) --the job of assign
 	if builder.engineer then --order 60: it only reclaims; order 72: it does not help
 		if not self:engineerJob(builder) then
 			builder:Wait()
@@ -512,6 +520,56 @@ function BuildersTM:assign(builder)
 				self:buildIntents()
 			)
 		)
+	end
+end
+
+--order 88: a builder with the push: behind it (pushRepair), its expander, the commander that follows it; or that comes back
+--from it with the army (MilitaryTM.returning)
+function BuildersTM:withPush(builder)
+	local militarytm = self.ai.militarytm
+	return (militarytm.PUSH ~= nil or militarytm.returning)
+		and (builder.pushX ~= nil or builder.id == self.pushExpanderID or builder.withPush == true)
+end
+
+--order 88: a job beyond the line of the builders (BuildingsTM:BeyondWork), but with the push, is given up at once
+function BuildersTM:giveUp(builder)
+	if builder.x and self.ai.buildingstm:BeyondWork(builder.x, builder.z) and not self:withPush(builder) then
+		self:release(builder)
+		builder:Wait()
+	end
+end
+
+--order 88 (pandaro: the builders behind the units, not only behind the line), at every turn: a builder not fled beyond the
+--line of the builders (the line went back, or its job stayed there) leaves its job, begun or not, and goes by MOVE to the
+--point of the line closest to it (BuildingsTM:WorkPoint), given again once that moved more than LINE_MOVE; no job till it
+--is back (assign). Not one with the push; that over, it leaves its job there and comes back behind the army (pushRepair)
+function BuildersTM:recall()
+	local buildingstm, militarytm = self.ai.buildingstm, self.ai.militarytm
+	for _, builder in ipairs(self.LIST) do
+		local x, _, z = spGetUnitPosition(builder.id)
+		local beyond = builder.ready and not builder.home and x and buildingstm:BeyondWork(x, z)
+		if beyond and self:withPush(builder) then
+			beyond = false
+			if not militarytm.PUSH and builder.job then
+				self:release(builder)
+				builder:Wait()
+			end
+		end
+		if beyond then
+			local toX, toZ = buildingstm:WorkPoint(x, z)
+			if not builder.recalled then
+				self:release(builder)
+				builder:Wait()
+				builder.recalled, builder.recallX, builder.pushX = true, nil, nil
+			end
+			local far, lastX = MilitaryTM.LINE_MOVE ^ 2, builder.recallX
+			if toX and (not lastX or Toolbox.DistanceSquared(toX, toZ, lastX, builder.recallZ) > far) then
+				builder.recallX, builder.recallZ = toX, toZ
+				builder:Move(toX, toZ)
+			end
+		else
+			builder.recalled = false
+		end
 	end
 end
 
@@ -1562,9 +1620,12 @@ end
 --the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only where it may work
 --(BuildingsTM:MayWork); an eco
 --builder only what is of ECO_HELP, wherever (order 14), one of the expansion or a static only out of the base
---(limitOf); they help only a builder of their role (sameRole, order 39)
+--(limitOf); they help only a builder of their role (sameRole, order 39). Order 88: nothing beyond the line
+--(BuildingsTM:BeyondWork)
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
-	if builder.isCommander and not self.ai.buildingstm:MayWork(targetX, targetZ) then
+	if self.ai.buildingstm:BeyondWork(targetX, targetZ) then
+		return false
+	elseif builder.isCommander and not self.ai.buildingstm:MayWork(targetX, targetZ) then
 		return false
 	end
 	local limit = self:limitOf(builder)
@@ -1600,6 +1661,7 @@ end
 function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	self:flee(frame)
+	self:recall()
 	self:postsTurn(frame)
 	self:pushRepair()
 	local commander = self:Commander()
@@ -1624,9 +1686,11 @@ function BuildersTM:Update()
 			if builder.helping and due then
 				retries = retries + 1
 				self:recheck(builder, frame)
+				self:giveUp(builder)
 			elseif due and builder.job == "follow" and self:limitOf(builder) == "eco" then
 				retries = retries + 1
 				self:ecoRecheck(builder, frame)
+				self:giveUp(builder)
 			end
 			if builder.job and frame - builder.orderFrame > ORDER_GRACE then
 				self:check(builder)
@@ -2072,16 +2136,19 @@ shard_include("builders_posts")
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
 --the commander, CommanderB:repair; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
 --once the place moved, or when it stands still with work in its reach (MilitaryTM:WorkNear); with a job they leave it. After the push one still without a job goes back to the cell of its
---section of the line closest to it (BuildingsTM:ClosestFront). Order 53: the expander of the push too, wherever it is
---(pushExpander)
+--section of the line closest to it (BuildingsTM:WorkPoint). Order 53: the expander of the push too, wherever it is
+--(pushExpander). Order 88: while the army comes back (MilitaryTM.returning) only who was with the push goes on behind it
 function BuildersTM:pushRepair()
 	local militarytm = self.ai.militarytm
 	local x, z, _, move = nil, nil, 0, 0 ---@type number?, number?, number, number
 	if militarytm and militarytm.PushRepair then
 		x, z, _, move = militarytm:PushRepair()
 	end
+	local returning = x ~= nil and militarytm.returning and not militarytm.PUSH
 	local builds = x ~= nil and militarytm:PushBuilds() --order 67: the expander only where the push builds
-	self:pushExpander(builds and x or nil, z)
+	if not returning then
+		self:pushExpander(builds and x or nil, z)
+	end
 	local buildingstm = self.ai.buildingstm
 	for _, builder in ipairs(self.LIST) do
 		local unitX, _, unitZ = spGetUnitPosition(builder.id)
@@ -2089,11 +2156,16 @@ function BuildersTM:pushRepair()
 		local free = builder.ready
 			and builder.waiting
 			and not builder.home
+			and not builder.recalled
 			and not TacticTM.IsAdvanced(builder.UNIT) --order 72: a builder of level 2 waits where it is
 			and (builder.post ~= "expansion" or expander)
 		local front = free
 			and unitX
-			and (builder.pushX or expander or buildingstm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
+			and (
+				builder.pushX
+				or expander
+				or not returning and buildingstm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ)
+			)
 		if x and front and not builder.isCommander then
 			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
 			if moved or militarytm:WorkNear(builder, unitX, unitZ) then
@@ -2104,7 +2176,7 @@ function BuildersTM:pushRepair()
 			builder.pushX = nil
 			local frontX, frontZ = nil, nil ---@type number?, number?
 			if free and unitX then
-				frontX, frontZ = buildingstm:ClosestFront(unitX, unitZ)
+				frontX, frontZ = buildingstm:WorkPoint(unitX, unitZ)
 			end
 			if frontX then
 				builder:Move(frontX, frontZ)

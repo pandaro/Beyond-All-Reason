@@ -727,8 +727,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				buildingstm:TakeSpot(1, ids.armmex, 103)
 				buildingstm:TakeSpot(2, ids.armmex, 104)
 				buildingstm:TakeSpot(3, ids.armmex, 105)
-				buildingstm.ClosestFront = function()
-					return 896, 384, 512 * 512
+				buildingstm.WorkPoint = function()
+					return 896, 384
 				end
 				commander:OwnerBuilt()
 				assert.are.same({ CMD.MOVE, 896, 384 }, { orderOf(10) })

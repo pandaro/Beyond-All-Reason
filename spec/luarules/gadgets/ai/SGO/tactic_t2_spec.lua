@@ -470,8 +470,8 @@ describe("SGO the level 2", function()
 			it("not an empty spot past the line, threatened or promised to another", function()
 				local first = advancedAt(300, 380)
 				assert.is_true(builderstm:tryMex2(first)) -- spot 1
-				buildingstm.Passed = function(_, x)
-					return x ~= 520 -- 2 past the line
+				buildingstm.BeyondWork = function(_, x)
+					return x == 520 -- 2 beyond the line
 				end
 				world.ai.threatam.ThreatParts = function(_, _, i)
 					return i == world.grid:RawPosToIndex(300, 600) and 1 or 0, 0 -- 4 threatened

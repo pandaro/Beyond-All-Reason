@@ -122,6 +122,7 @@ function MilitaryTM:initEscort()
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
 	self.gatherX, self.gatherZ = nil, nil ---@type number?, number? a push gathers (order 42)
+	self.hadArmy = false ---@type boolean the team has had a unit of the ground that fights (Add, order 88)
 	self.returning = false ---@type boolean the army comes back from a push, its middle beyond the line (order 88)
 	self.ONE_X, self.ONE_Z = {}, {} ---@type number[], number[] the one point of the places of a line (linePoints)
 	self.spreadFrame, self.holdFrame = -SPREAD_FRAMES, -SPREAD_FRAMES ---@type integer, integer the last lines spread, hold
@@ -2015,9 +2016,9 @@ end
 
 --the repair of the push (order 52, pandaro): from the gather to the end of the push the commander (CommanderB) and the
 --builders at the front with no job (BuildersTM:pushRepair) go with the army, behind it (Behind), by FIGHT (order 59);
---nil out of a push
+--nil out of a push. Order 88: while it comes back too (returning)
 function MilitaryTM:PushRepair()
-	if not (self.PUSH or self.gatherX) then
+	if not (self.PUSH or self.gatherX or self.returning) then
 		return nil
 	end
 	return self:Behind()
