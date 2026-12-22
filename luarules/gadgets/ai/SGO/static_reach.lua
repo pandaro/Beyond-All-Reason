@@ -78,11 +78,9 @@ function StaticAM:shutCells()
 		end
 	end
 	local DEFS = self.ai.armygm.DEFS
-	for _, AI in ipairs(self.ai.AIs or {}) do
-		for _, other in ipairs(AI.builderstm and AI.builderstm.LIST or {}) do
-			if Toolbox.TowerPromised(other) then
-				self:shut(other.x, other.z, DEFS[other.defID].RANGE.G or 0)
-			end
+	for _, PROMISE in pairs(alliesam.PROMISE_OF) do
+		if PROMISE.tower then
+			self:shut(PROMISE.x, PROMISE.z, DEFS[PROMISE.tower].RANGE.G or 0)
 		end
 	end
 	table.sort(LIST)

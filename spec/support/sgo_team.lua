@@ -891,9 +891,10 @@ local function newAI(world)
 			return world.env.AlliesAM.PushAt(self, ...)
 		end,
 		-- the places promised to the builders of the alliance: world.promises, builder unit ID -> PROMISE
-		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive)
+		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive, tower)
 			world.promises[builderID] =
 				{ team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, arrive = arrive }
+			world.promises[builderID].tower = tower
 		end,
 		Unpromise = function(_, builderID)
 			world.promises[builderID] = nil

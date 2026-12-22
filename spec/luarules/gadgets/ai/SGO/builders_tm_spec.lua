@@ -888,6 +888,21 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(world.promises[10])
 		end)
 
+		it("tell the alliance the tower they go to make: of the defence and of the base, until it is there", function()
+			for _, job in ipairs({ "defence", "llt" }) do
+				commander:Build(job, 2, ids.armllt, 500, 300)
+				assert.equal(ids.armllt, world.promises[10].tower)
+			end
+			commander:Build("mex", 2, ids.armmex, 500, 300)
+			assert.is_nil(world.promises[10].tower)
+			commander:Build("radar", 2, ids.armrad, 500, 300)
+			assert.is_not_nil(world.promises[10])
+			assert.is_nil(world.promises[10].tower)
+			commander:Build("llt", 2, ids.armllt, 500, 300)
+			commander:Bind(500)
+			assert.is_nil(world.promises[10])
+		end)
+
 		it("write a line bdead of a builder that dies: job, need, role, base, step", function()
 			world.env.DebugGM.BLACKBOX = true
 			world.frame = 77

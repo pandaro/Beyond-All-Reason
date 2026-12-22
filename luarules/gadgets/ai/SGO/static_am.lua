@@ -528,11 +528,9 @@ function StaticAM:closedChanged()
 		end
 	end
 	local DEFS = self.ai.armygm.DEFS
-	for _, AI in ipairs(self.ai.AIs or {}) do
-		for _, other in ipairs(AI.builderstm and AI.builderstm.LIST or {}) do
-			if Toolbox.TowerPromised(other) then
-				self:close(other.x, other.z, DEFS[other.defID].RANGE.G)
-			end
+	for _, PROMISE in pairs(alliesam.PROMISE_OF) do
+		if PROMISE.tower then
+			self:close(PROMISE.x, PROMISE.z, DEFS[PROMISE.tower].RANGE.G)
 		end
 	end
 	local OLD, changed = self.CLOSED, #LIST ~= #self.CLOSED_LIST

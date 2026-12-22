@@ -207,7 +207,7 @@ function AlliesAM:register()
 	self.DEAD_CARDS = {} ---@type table[] the cards of the units dead since the last turn (DEAD is of Players: the teams)
 	self.KEYS_OF = {} ---@type table<integer, string[]> unit def ID -> the keys of its lists
 	self.PROMISES = {} ---@type table<integer, table[]?> cell -> the places promised to builders there (Promise)
-	self.PROMISE_OF = {} ---@type table<integer, table?> builder unit ID -> its promise
+	self.PROMISE_OF = {} ---@type table<integer, table?> builder unit ID -> its promise (StaticAM reads the towers)
 	self.round = 1 ---@type integer the rounds of the counts, from 1
 	self.ai.pathgm:AllyLabs(self.ai.allyId, self.LAB_LIST)
 end
@@ -469,21 +469,22 @@ end
 
 --the promise of a place to a builder of the alliance (Promise) of a team other than skipTeam whose footprint overlaps
 --the one of half sides halfX, halfZ at x, z, and, with by, that arrives there by that frame: its PROMISE (team,
---builder, x, z, halfX, halfZ, arrive), nil if none
+--builder, x, z, halfX, halfZ, arrive, tower), nil if none
 function AlliesAM:PromiseOn(x, z, halfX, halfZ, skipTeam, by)
 	return self:overlapping(self.PROMISES, x, z, halfX, halfZ, skipTeam, by)
 end
 
 --a builder of the team goes to build at x, z, on a footprint of half sides halfX, halfZ, where it arrives at the frame
---arrive: the place is promised to it until Unpromise (its job is over, or its building is there). One for a builder
-function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ, arrive)
+--arrive: the place is promised to it until Unpromise (its job is over, or its building is there). One for a builder.
+--tower: the def ID of the tower that shoots it goes to make (Toolbox.TowerPromised), nil if it is not one
+function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ, arrive, tower)
 	self:Unpromise(builderID)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
 		return
 	end
 	local PROMISE = { team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, INDEX = i }
-	PROMISE.arrive = arrive
+	PROMISE.arrive, PROMISE.tower = arrive, tower
 	local LIST = self.PROMISES[i] or {}
 	self.PROMISES[i] = LIST
 	link(LIST, PROMISE, "cellSlot")

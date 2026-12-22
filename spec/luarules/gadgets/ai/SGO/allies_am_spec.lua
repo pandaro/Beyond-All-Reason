@@ -390,6 +390,21 @@ describe("SGO AlliesAM", function()
 			assert.is_nil(alliesam:PromiseOn(POS.x, POS.z, 16, 16, 1, 299))
 		end)
 
+		it("keeps in the promise the tower that the builder goes to make, until it ends", function()
+			local POS, OF = world.grid.CELLS[LAND].POS, alliesam.PROMISE_OF
+			alliesam:Promise(2, 50, POS.x, POS.z, 16, 16, 300, 7)
+			assert.same({ 7, POS.x, POS.z }, { OF[50].tower, OF[50].x, OF[50].z })
+			alliesam:Promise(2, 50, POS.x, POS.z, 16, 16, 300) -- not a tower
+			assert.is_nil(OF[50].tower)
+			alliesam:Unpromise(50)
+			assert.is_nil(OF[50])
+			world:place(51, "con", 2, LAND)
+			alliesam:UnitCreated(world:engineUnit(51), world.ids.con, 2)
+			alliesam:Promise(2, 51, POS.x, POS.z, 16, 16, 300, 7)
+			alliesam:UnitDead(world:engineUnit(51))
+			assert.is_nil(OF[51])
+		end)
+
 		it("ends the promise of a builder that dies or changes team, if its team does not", function()
 			local POS = world.grid.CELLS[LAND].POS
 			world:place(50, "con", 2, LAND)

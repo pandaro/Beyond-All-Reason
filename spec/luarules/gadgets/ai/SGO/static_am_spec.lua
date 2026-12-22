@@ -79,6 +79,7 @@ describe("SGO StaticAM", function()
 			TEAMS = { OURS, 2 },
 			STARTS = {},
 			DEAD = {},
+			PROMISE_OF = {}, -- builder unit ID -> its promise
 			List = function(_, team)
 				return towers[team] or {}
 			end,
@@ -525,17 +526,18 @@ describe("SGO StaticAM", function()
 		it("leave the towers under way and promised closed, and the cells of the bases open", function()
 			roads()
 			tower(OURS, 6, 1, false)
-			world.ally.AIs[1].builderstm = { LIST = { { job = "defence", defID = armed(), x = 1408, z = 640 } } } -- 6, 3
+			local PROMISES = world.ally.alliesam.PROMISE_OF
+			PROMISES[50] = { tower = armed(), x = 1408, z = 640 } -- 6, 3
 			static:Update()
 			assert.is_nil(static:FreePath(cell(16, 2)))
-			local promised = world.ally.AIs[1].builderstm.LIST[1]
-			promised.buildingID = 900 -- started: its card comes with AlliesAM
+			local promised = PROMISES[50]
+			PROMISES[50] = nil -- started: its card comes with AlliesAM
 			static:Update()
 			assert.is_true(has(static:FreePath(cell(16, 2)), cell(8, 3)))
-			promised.job, promised.buildingID = "llt", nil -- the one of the base
+			PROMISES[50] = promised
 			static:Update()
 			assert.is_nil(static:FreePath(cell(16, 2)))
-			promised.buildingID = 900
+			PROMISES[50] = { x = 1408, z = 640 } -- not a tower
 			towers[OURS] = {}
 			tower(OURS, 14, 1, true) -- in the base: within BASE_REACH of the start
 			tower(OURS, 14, 3, true)
@@ -571,7 +573,6 @@ describe("SGO StaticAM", function()
 		local function field()
 			map(FIELD)
 			world.ally.enemyam.STARTS, world.ally.enemyam.DEAD = { [ENEMY] = position(1, 3) }, {}
-			world.ally.AIs[1].builderstm = { teamId = OURS, LIST = {} }
 		end
 
 		local function tower(X, Z, range)
@@ -606,19 +607,18 @@ describe("SGO StaticAM", function()
 			assert.is_false(static:Reached(cell(12, 1)))
 		end)
 
-		it("stop at a tower promised, of the defence or of the base, not once it is started", function()
+		it("stop at a tower promised, not once it is started, nor at another place promised", function()
 			field()
 			local POS, defID = position(8, 3), nil ---@type table, integer?
 			for id, UNIT in ipairs(world.DEFS) do
 				defID = UNIT.RANGE.G >= 600 and id or defID
 			end
-			local promised = { defID = defID, x = POS.x, z = POS.z }
-			world.ally.AIs[1].builderstm.LIST[1] = promised
-			for _, job in ipairs({ "defence", "llt" }) do
-				promised.job, promised.buildingID = job, nil
+			local PROMISES = world.ally.alliesam.PROMISE_OF
+			for _, other in ipairs({ false, { x = POS.x, z = POS.z } }) do
+				PROMISES[50] = { tower = defID, x = POS.x, z = POS.z }
 				static:Update()
 				assert.is_false(static:Reached(cell(12, 1)))
-				promised.buildingID = 900
+				PROMISES[50] = other or nil
 				static:Update()
 				assert.is_true(static:Reached(cell(12, 1)))
 			end
