@@ -68,8 +68,9 @@ end
 
 --the spot for the advanced extractor defID of the builder at x, z (order 58, pandaro: the closest, no precedence): on an
 --extractor of ours (BuildingsTM:Upgrades), or empty by the rules of the expander of level 1 (nextMex: free and safe,
---BuildingsTM:Spots; where the team may work, keepArea; behind the line, behindLine), in one list by their distance; the
---closest by road of the closest ones in a straight line. Promised to it: its key and x, z, and true if empty; nil if none
+--BuildingsTM:Spots; where the team may work, keepArea; behind the line or as far ahead as the boldness lets,
+--behindLine), in one list by their distance; the closest by road of the closest ones in a straight line. Promised to
+--it: its key and x, z, and true if empty; nil if none
 function PlacementTM:Mex2(builder, defID, x, z)
 	local buildingstm, SPOTS, EMPTY, DISTANCE = self.ai.buildingstm, self.SPOT_LIST, self.EMPTY_LIST, self.SPOT_DISTANCE
 	local empty = self:behindLine(EMPTY, self:keepArea(EMPTY, buildingstm:Spots(builder.UNIT, x, z, EMPTY)))
@@ -114,8 +115,8 @@ function PlacementTM:takeSpot(builder, defID, x, z, count, take)
 end
 
 --order 36: the free and safe spots: free, reached and with no threat there for the builder of level 1 of the faction
---(BuildingsTM:Spots from the middle of the base), kept by keepArea, behind the line (BuildingsTM:Passed, order 53; any
---without a line); in SAFE_LIST, how many. Once a frame
+--(BuildingsTM:Spots from the middle of the base), kept by keepArea and by behindLine (behind the line, or ahead of it
+--as far as the boldness lets); in SAFE_LIST, how many. Once a frame
 function PlacementTM:SafeSpots()
 	local frame = Spring.GetGameFrame()
 	if frame == self.safeFrame then
@@ -134,12 +135,13 @@ function PlacementTM:SafeSpots()
 	return count
 end
 
---the spots of SPOTS behind the line (BuildingsTM:Passed; all without a line), kept in order; how many (order 53)
+--the spots of SPOTS behind the line (BuildingsTM:BehindLine; all without a line), or ahead of it as far as the boldness
+--lets (BoldReach), kept in order; how many (order 53)
 function PlacementTM:behindLine(SPOTS, count)
 	local buildingstm, kept = self.ai.buildingstm, 0
 	for n = 1, count do
 		local x, z = buildingstm:SpotAt(SPOTS[n])
-		if buildingstm:Passed(x, z) ~= false or buildingstm:BoldReach(x, z) then
+		if buildingstm:BehindLine(x, z) ~= false or buildingstm:BoldReach(x, z) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end

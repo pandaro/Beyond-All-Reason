@@ -84,7 +84,7 @@ function MilitaryTM:huntAim(BLOB)
 		end
 	end
 	local buildingstm = self.ai.buildingstm
-	if buildingstm:Passed(aimX, aimZ) then
+	if buildingstm:BehindLine(aimX, aimZ) then
 		return aimX, aimZ
 	end
 	local length = math.sqrt(Toolbox.DistanceSquared(x, z, aimX, aimZ))
@@ -92,7 +92,7 @@ function MilitaryTM:huntAim(BLOB)
 	local lastX, lastZ = x, z
 	for k = 1, steps do
 		local stepX, stepZ = x + (aimX - x) * k / steps, z + (aimZ - z) * k / steps
-		if not buildingstm:Passed(stepX, stepZ) then
+		if not buildingstm:BehindLine(stepX, stepZ) then
 			break
 		end
 		lastX, lastZ = stepX, stepZ
@@ -139,7 +139,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 					if
 						placeX
 						and Toolbox.DistanceSquared(unitX, unitZ, placeX, behaviour.lineZ) > away
-						and buildingstm:Passed(unitX, unitZ)
+						and buildingstm:BehindLine(unitX, unitZ)
 					then
 						behinds = behinds + 1
 						BEHIND[behinds] = behaviour

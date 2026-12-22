@@ -22,7 +22,7 @@ shard_include("builders_b")
 --the first it can do (armyJob): with the army arrived at the goal of the push the extractor of the spot, if no builder
 --of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
 --(armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlace. Never past the
---line (BuildingsTM:Passed) but when it follows a push: it follows one only by itself (pushTurn), with the army in
+--line (BuildingsTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
 --advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,
 --and safe at its place (BuildersTM:fleesAt); then its place and its jobs never farther from our base than the middle
 --of the army (notPast). Out of a push it does not follow: it waits at the cell of its section of the line closest to it
@@ -415,12 +415,12 @@ function CommanderB:towards(LINE, x, z)
 end
 
 --order 64: it may work at x, z: following the push, not farther from our base than the middle of the army along the
---way to it (of the last armyPlace); else not past the line (BuildingsTM:Passed, anywhere without a line)
+--way to it (of the last armyPlace); else not past the line (BuildingsTM:BehindLine, anywhere without a line)
 function CommanderB:mayWork(x, z)
 	if self.pushing then
 		return (x - self.baseX) * self.wayX + (z - self.baseZ) * self.wayZ <= self.depth
 	end
-	return self.ai.buildingstm:Passed(x, z) ~= false
+	return self.ai.buildingstm:BehindLine(x, z) ~= false
 end
 
 --its job at the front (see the top): true if it has one, FIGHT at its place too; false without the army, or with the

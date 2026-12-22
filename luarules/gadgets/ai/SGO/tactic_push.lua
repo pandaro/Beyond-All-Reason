@@ -55,7 +55,7 @@ shard_include("utility")
 --  wreck: the wrecks of the cell (EcoAM:Wrecks), done once reclaimed (the rez goes alone, as before).
 --A cell never seen (ScoutedAM:Seen) is no candidate, but one with an enemy building or builder known (seen in the los):
 --the dots of the radar with no type count for nothing. The cells of the other things are in our lane (InLane), past
---the line (Passed false) and reached from the middle of the base by the builder of the faction (MapGM:Reachable), all
+--the line (BehindLine false) and reached from the middle of the base by the builder of the faction (MapGM:Reachable), all
 --of them by the centre of the cell. The builder of the push (pushBuilder) is needed only where we build: mex, geo,
 --breach, choke (build). The point of a candidate: its first spot, else its geo, else the neck of its choke, else the
 --centre of the cell.
@@ -238,7 +238,7 @@ end
 function TacticTM:pushCell(i, UNIT, baseX, baseZ)
 	local buildingstm, POS = self.ai.buildingstm, self.ai.gridgm.CELLS[i].POS
 	return buildingstm:InLane(POS.x, POS.z)
-		and buildingstm:Passed(POS.x, POS.z) == false
+		and buildingstm:BehindLine(POS.x, POS.z) == false
 		and self.ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, POS.x, POS.z)
 end
 

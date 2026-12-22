@@ -832,7 +832,7 @@ describe("SGO CommanderB (order 49)", function()
 		local militarytm, tactictm ---@type table, table
 		local LINE ---@type table the army: units at UNITS_AT (x, z)
 		local UNITS_AT ---@type number[][]
-		local PASSED ---@type boolean? BuildingsTM:Passed of every place: nil without a line
+		local PASSED ---@type boolean? BuildingsTM:BehindLine of every place: nil without a line
 
 		local function fightAt() -- x, z of its last FIGHT, nil if none
 			for n = #world.orders, 1, -1 do
@@ -878,7 +878,7 @@ describe("SGO CommanderB (order 49)", function()
 				return 0, 384
 			end
 			PASSED = nil
-			buildingstm.Passed = function()
+			buildingstm.BehindLine = function()
 				return PASSED
 			end
 			militarytm, tactictm = world.ai.militarytm, world.ai.tactictm

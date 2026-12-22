@@ -462,9 +462,10 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, towers)
 end
 
 --order 42 (PlacementTM:nextMex): the spot closest to a builder of type UNIT at x, z that it reaches, where the team may
---work (MayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
+--work (MexMayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
 --TakenBy, and Promised as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
---(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (Passed; any without a line).
+--(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (BehindLine; any without a
+--line), or ahead of it as far as the boldness lets (BoldReach, order 74).
 --Order 87: with most, only the spots whose FootPart is under it (with p nil any)
 function BuildingsTM:ClosestSpot(UNIT, x, z, most)
 	local ecoam, mapgm, frame = self.ai.ecoam, self.ai.mapgm, spGetGameFrame() ---@type table, table, integer
@@ -478,7 +479,7 @@ function BuildingsTM:ClosestSpot(UNIT, x, z, most)
 			local p = self:FootPart(self.ai.gridgm:RawPosToIndex(spot.x, spot.z))
 			open = not (p and p >= most)
 		end
-		open = open and (self:Passed(spot.x, spot.z) ~= false or self:BoldReach(spot.x, spot.z))
+		open = open and (self:BehindLine(spot.x, spot.z) ~= false or self:BoldReach(spot.x, spot.z))
 		open = open and not self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
 		local _, whose = nil, nil ---@type string?, string?
 		if open then
@@ -492,7 +493,7 @@ function BuildingsTM:ClosestSpot(UNIT, x, z, most)
 end
 
 --order 53: the spots of a push for a builder of type UNIT from x, z (the middle of the base), the posts of the army
---(military_escort.lua): in the lane of the team (InLane) and past the line (Passed false), with no extractor of ours
+--(military_escort.lua): in the lane of the team (InLane) and past the line (BehindLine false), with no extractor of ours
 --nor of an ally on them, nor promised to us (SPOT_STATE, EcoAM, TakenBy; one of the enemy may be: the group destroys
 --it) and reached from x, z. No enemy needed there; an enemy tower known that covers them neither (order 56: the push
 --weighs it, TacticTM:pushVote).
@@ -503,7 +504,7 @@ function BuildingsTM:PushSpots(UNIT, x, z, fromX, fromZ, OUT)
 	for k, spot in ipairs(self.SPOTS) do
 		local state = self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
 		local past = (state == "free" or state == "enemy") and self:InLane(spot.x, spot.z)
-		local keep = past and self:Passed(spot.x, spot.z) == false
+		local keep = past and self:BehindLine(spot.x, spot.z) == false
 		if keep then
 			local _, whose = self:TakenBy(spot.x, spot.z)
 			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
@@ -524,7 +525,7 @@ function BuildingsTM:PushGeos(UNIT, x, z, OUT)
 	for g, spot in ipairs(self.GEOS) do
 		local state = self.GEO_STATE[g] == 0 and ecoam:SpotState(spot)
 		local keep = (state == "free" or state == "enemy") and self:InLane(spot.x, spot.z)
-		keep = keep and self:Passed(spot.x, spot.z) == false
+		keep = keep and self:BehindLine(spot.x, spot.z) == false
 		if keep then
 			local _, whose = self:TakenBy(spot.x, spot.z)
 			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
@@ -539,7 +540,7 @@ function BuildingsTM:PushGeos(UNIT, x, z, OUT)
 end
 
 --the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork)
---and behind the line (Passed, order 53; any without a line): the closest, its place and x, z; nil if none
+--and behind the line (BehindLine, order 53; any without a line): the closest, its place and x, z; nil if none
 function BuildingsTM:FreeGeo(UNIT, x, z)
 	local ecoam, mapgm, threatam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.threatam, self.ai.gridgm ---@type table, table, table, table
 	local frame = spGetGameFrame()
@@ -548,7 +549,7 @@ function BuildingsTM:FreeGeo(UNIT, x, z)
 		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		local free = distance < least and self.GEO_STATE[g] == 0 and ecoam:SpotState(spot) == "free"
 		local i = free and not self:failedLately(-GEO_KEY - g) and grid:RawPosToIndex(spot.x, spot.z)
-		local behind = i and self:MayWork(spot.x, spot.z) and self:Passed(spot.x, spot.z) ~= false
+		local behind = i and self:MayWork(spot.x, spot.z) and self:BehindLine(spot.x, spot.z) ~= false
 		if behind and threatam:ThreatFor(UNIT, i) <= 0 then
 			if not self:spotTaken(UNIT, x, z, spot, frame) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				best, least = g, distance

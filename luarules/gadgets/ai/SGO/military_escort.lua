@@ -963,7 +963,7 @@ end
 
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the army that pushes (order 53,
 --pandaro: who fires from afar stops at its range, who has a short one goes on) only. Order 84 (pandaro): in a hunt by
---MOVE, never FIGHT; and a unit of a hunt past our line (BuildingsTM:Passed false) has its MOVE again at every turn,
+--MOVE, never FIGHT; and a unit of a hunt past our line (BuildingsTM:BehindLine false) has its MOVE again at every turn,
 --its place the same or not; the place. Order 88: where the unit may not go beyond the line (TacticTM:MayGo) it is
 --brought back onto it; one of the army may wait on its way (waitPlace). A
 --unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
@@ -983,7 +983,7 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local moved = not behaviour.lineX or Toolbox.DistanceSquared(goX, goZ, behaviour.lineX, behaviour.lineZ) > far
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
-	local out = unitX and post and post < JOIN_KEY and buildingstm:Passed(unitX, unitZ) == false
+	local out = unitX and post and post < JOIN_KEY and buildingstm:BehindLine(unitX, unitZ) == false
 	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
 		local timeout = behaviour:TimeoutTo(unitX, unitZ, goX, goZ)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout

@@ -2283,7 +2283,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.buildingstm.Line = function() -- 300 behind it toward the base (384, 384): 600, 384
 					return { 900 }, { 384 }, 1
 				end
-				world.ai.buildingstm.Passed = function()
+				world.ai.buildingstm.BehindLine = function()
 					return true
 				end
 			end)
@@ -2372,7 +2372,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("ahead of the line none", function()
 				world.airThreat, inBase = 50, false
-				world.ai.buildingstm.Passed = function()
+				world.ai.buildingstm.BehindLine = function()
 					return false
 				end
 				assert.is_nil(statictm:Antiair(builder))
@@ -2535,7 +2535,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.buildingstm.LineCells = function() -- the section on 2, 2; behind the column 1
 					return { cell(2, 2) }, 1
 				end
-				world.ai.buildingstm.Passed = function(_, x)
+				world.ai.buildingstm.BehindLine = function(_, x)
 					return x < 256
 				end
 				statictm.byCost = function()

@@ -68,7 +68,7 @@ describe("SGO tactic_push, the targets", function()
 		buildingstm.BaseCentre = function()
 			return 300, 300
 		end
-		buildingstm.Passed = function(_, _, z)
+		buildingstm.BehindLine = function(_, _, z)
 			return z < 512
 		end
 		buildingstm.InLane = function()

@@ -4,8 +4,8 @@
 --of its turn (huntLook). A hunt (HUNT) is written here only: MilitaryTM gives the units that went (HuntGrew), the post
 --(huntPost), what its line killed and lost (huntOver, HuntLineGone).
 --Hunted (order 71, pandaro): every blob of the ground of BlobsAM (seen or on the radar, one scout too) that passed our
---line (BuildingsTM:Passed), not one that comes: the line of the army does for it. One hunt a blob for a team. Order 84
---(pandaro: one leak, and all the teams step in): a blob past the line of the alliance (Passed is on the line of the
+--line (BuildingsTM:BehindLine), not one that comes: the line of the army does for it. One hunt a blob for a team. Order 84
+--(pandaro: one leak, and all the teams step in): a blob past the line of the alliance (BehindLine is on the line of the
 --alliance), of every lane; the metal and the number of the hunters of all the teams on a blob add up
 --(BlobsAM:SetHunters, Hunters), so that two teams do not send twice each. With how much force (huntEnough): the metal of
 --the hunters HUNT_TIMES the metal of the blob (seen and guessed) or more and their number HUNT_TIMES its units or more
@@ -68,9 +68,9 @@ function TacticTM:huntCalled(blobId) --a commander that flees calls the army on 
 	return false
 end
 
---the blob is one to hunt: past our line, or called (order 87); as BuildingsTM:Passed, nil or false if not
+--the blob is one to hunt: past our line, or called (order 87); as BuildingsTM:BehindLine, nil or false if not
 function TacticTM:huntWanted(BLOB)
-	return self.ai.buildingstm:Passed(BLOB.POS.x, BLOB.POS.z) or self:huntCalled(BLOB.id)
+	return self.ai.buildingstm:BehindLine(BLOB.POS.x, BLOB.POS.z) or self:huntCalled(BLOB.id)
 end
 
 --the hunt goes to BLOB (its own, or the one with a new name, huntNext): the call follows it (order 87); its place, and
@@ -84,7 +84,7 @@ function TacticTM:huntBlob(HUNT, BLOB)
 	local x, z = BLOB.POS.x, BLOB.POS.z
 	HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.x, HUNT.z = BLOB.id, x, z, x, z
 	HUNT.passed = self:huntWanted(BLOB)
-	HUNT.called = HUNT.passed and not self.ai.buildingstm:Passed(x, z)
+	HUNT.called = HUNT.passed and not self.ai.buildingstm:BehindLine(x, z)
 	HUNT.aimX, HUNT.aimZ = self:MayGo(nil, self.ai.militarytm:huntAim(BLOB)) --never beyond the line (order 90)
 end
 
@@ -169,7 +169,7 @@ function TacticTM:HuntGap()
 		local x, z = BLOB.POS.x, BLOB.POS.z
 		local metal, _, ordered = blobsam:Hunters(BLOB.id)
 		local gap = 2 * HUNT_TIMES * BLOB.metal - metal - ordered
-		if gap > most and buildingstm:Passed(x, z) and buildingstm:InLane(x, z) then
+		if gap > most and buildingstm:BehindLine(x, z) and buildingstm:InLane(x, z) then
 			best, most = BLOB.id, gap
 		end
 	end

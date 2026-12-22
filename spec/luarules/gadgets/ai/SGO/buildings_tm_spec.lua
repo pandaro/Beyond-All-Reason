@@ -971,7 +971,7 @@ describe("SGO BuildingsTM", function()
 			end
 			local alliesam = world.ai.alliesam
 			local function state() -- the points, and 630, 630 behind the line
-				local passed = buildingstm:Passed(630, 630)
+				local passed = buildingstm:BehindLine(630, 630)
 				return { buildingstm.pointCount, passed }
 			end
 			alliesam.CommanderAt = world.env.AlliesAM.CommanderAt
@@ -1024,7 +1024,7 @@ describe("SGO BuildingsTM", function()
 			local OUT = {} -- the commander expander (CommanderB:expand, Spots): the spot ahead too
 			buildingstm:Spots(COMMANDER, 850, 560, OUT)
 			assert.equal(4, OUT[1])
-			buildingstm.Passed = function() end -- no line (and the whole map our area: MayWork asks the line out of it)
+			buildingstm.BehindLine = function() end -- no line (and the whole map our area: MayWork asks the line out of it)
 			buildingstm.InArea = function()
 				return true
 			end
@@ -1059,7 +1059,7 @@ describe("SGO BuildingsTM", function()
 				return { key, x, z }
 			end
 			assert.is_nil(world.ai.tactictm.PUSH)
-			assert.is_false(buildingstm:Passed(900, 600))
+			assert.is_false(buildingstm:BehindLine(900, 600))
 			assert.same({ -5, 300, 500 }, nextMex()) -- the boldness 0: behind the line only
 			bold = 1
 			assert.same({ -4, 900, 600 }, nextMex())
@@ -1112,16 +1112,16 @@ describe("SGO BuildingsTM", function()
 			end
 			local alliesam = world.ai.alliesam
 			alliesam.PushAt = world.env.AlliesAM.PushAt
-			assert.is_false(buildingstm:Passed(850, 560))
+			assert.is_false(buildingstm:BehindLine(850, 560))
 			alliesam:PushAt(TEAM, 900, 600) -- arrived at the spot 4
-			assert.is_true(buildingstm:Passed(850, 560))
+			assert.is_true(buildingstm:BehindLine(850, 560))
 			build(105, "armmex", 900, 600, true)
 			finish(105)
 			alliesam:PushAt(TEAM, nil, nil) -- the push done
-			assert.same({ true, 5 }, { buildingstm:Passed(850, 560), buildingstm.pointCount })
+			assert.same({ true, 5 }, { buildingstm:BehindLine(850, 560), buildingstm.pointCount })
 			buildingstm:UnitDead(SgoTeam.engineUnit(world, 105)) -- the extractor dies: the line goes back
 			world.units[105] = nil
-			assert.is_false(buildingstm:Passed(850, 560))
+			assert.is_false(buildingstm:BehindLine(850, 560))
 		end)
 
 		it(
@@ -1202,11 +1202,11 @@ describe("SGO BuildingsTM", function()
 			assert.is_false(buildingstm:InArea(900, 100))
 			assert.is_true(buildingstm:MayWork(100, 100) and buildingstm:MayWork(600, 100))
 			assert.is_false(buildingstm:MayWork(300, 100)) -- the ally's: not ours, nor the area
-			-- not held: by the line, as before (Passed); the tower alone is the line, 900, 100 is behind it
-			assert.is_true(buildingstm:Passed(900, 100))
+			-- not held: by the line, as before (BehindLine); the tower alone is the line, 900, 100 is behind it
+			assert.is_true(buildingstm:BehindLine(900, 100))
 			assert.is_true(buildingstm:MayWork(900, 100))
 			world.held[cell(4, 3)] = false
-			assert.is_false(buildingstm:Passed(1000, 700))
+			assert.is_false(buildingstm:BehindLine(1000, 700))
 			assert.is_false(buildingstm:MayWork(1000, 700)) -- not held, past the line
 		end)
 
@@ -1244,7 +1244,7 @@ describe("SGO BuildingsTM", function()
 				local EDGE = math.huge
 				assert.same({ { -EDGE, 450 }, { 300, EDGE } }, cuts({ TEAM, TEAM + 1 }))
 				buildingstm.teamId, buildingstm.lineDirty = TEAM, true
-				assert.is_true(buildingstm:Passed(100, 100))
+				assert.is_true(buildingstm:BehindLine(100, 100))
 				assert.same({ true, false }, { buildingstm:InPart(900, 400), buildingstm:InPart(900, 500) })
 				assert.same({ cell(3, 1), cell(3, 2) }, cellsOf())
 			end)

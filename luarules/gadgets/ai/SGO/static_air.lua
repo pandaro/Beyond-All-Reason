@@ -48,7 +48,7 @@ function StaticTM:Antiair(builder)
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
 	local key, placeX, placeZ = self.ai.placementtm:PlaceWithin("outpost", defID, builder, toX, toZ, range, "A")
-	if key and self.ai.buildingstm:Passed(placeX, placeZ) == false then --ahead of the line
+	if key and self.ai.buildingstm:BehindLine(placeX, placeZ) == false then --ahead of the line
 		self.ai.buildingstm:Release(key, builder.id)
 		key = nil
 	end

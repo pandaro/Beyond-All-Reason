@@ -30,7 +30,7 @@
 --building of the alliance to every cell, held if closer than the enemy): the lane of the team (InLane) is its cells and
 --the cells of its border with another team of the alliance (of both: the overlaps are wanted); its area (InArea) the
 --cells of its lane that are held. MayWork as before: in the lane, and in the area or behind the line; a cell of nobody
---(the enemy closer) goes by the rules of the boldness of today (Passed, BoldReach, MexMayWork). The lengths on foot from
+--(the enemy closer) goes by the rules of the boldness of today (BehindLine, BoldReach, MexMayWork). The lengths on foot from
 --the starts (ControlAM:FootFrom, for Middle) are taken as when the areas were made. The line area a minute
 --has the cells of the territory, of its border, and the spots in it.
 --The section of the team with the areas off (order 88, pandaro: from an extractor to an extractor), by two cuts made
@@ -116,18 +116,18 @@ function BuildingsTM:InPart(x, z)
 	return self.frontCount > 0 and across >= self.cutLow and across <= self.cutHigh
 end
 
---the team may work at x, z: in its lane, and in its area or behind the front line (Passed); behind the line it builds
+--the team may work at x, z: in its lane, and in its area or behind the front line (BehindLine); behind the line it builds
 --always, past the middle of the map too
 function BuildingsTM:MayWork(x, z)
-	return self:InLane(x, z) and (self:InArea(x, z) or self:Passed(x, z) == true)
+	return self:InLane(x, z) and (self:InArea(x, z) or self:BehindLine(x, z) == true)
 end
 
---order 74 (pandaro: the extractors past the line go with the boldness): x, z is a spot of our lane past the line (Passed
---false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line) <= the boldness of
---the team (TacticTM:boldNow), p as FootPart, the one of the line that of the cell of its closest point (ClosestFront).
---With the boldness 0, and without a line, never: as before
+--order 74 (pandaro: the extractors past the line go with the boldness): x, z is a spot of our lane on the line or ahead
+--of it (BehindLine false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line)
+--<= the boldness of the team (TacticTM:boldNow), p as FootPart, the one of the line that of the cell of its closest
+--point (ClosestFront). With the boldness 0, and without a line, never: as before
 function BuildingsTM:BoldReach(x, z)
-	if not self:InLane(x, z) or self:Passed(x, z) ~= false then
+	if not self:InLane(x, z) or self:BehindLine(x, z) ~= false then
 		return false
 	end
 	local lineX, lineZ = self:ClosestFront(x, z)
@@ -413,9 +413,9 @@ function BuildingsTM:aheadOfLine(x, z) --of the line as it is now (Ahead); it ha
 	return 0
 end
 
---x, z is past the line (order 41): on our side of it (toward our starts, along the way to the enemy) at the same
---across; nil without a line
-function BuildingsTM:Passed(x, z)
+--x, z is behind the line of the alliance (order 41), at the same across: true on our side of it (toward our starts),
+--false on it or ahead of it (toward the enemy), nil without a line
+function BuildingsTM:BehindLine(x, z)
 	local ahead = self:Ahead(x, z)
 	if not ahead then
 		return nil

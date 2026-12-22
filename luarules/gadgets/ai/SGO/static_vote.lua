@@ -12,7 +12,7 @@
 --the towers of the builder from our section of the line (BuildingsTM:LineCells), behind or ahead (order 50); and the
 --cells where the team may work
 --(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. Order 59 (pandaro): a cell only behind the
---line (BuildingsTM:Passed), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
+--line (BuildingsTM:BehindLine), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
 --the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
 --(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
 --level 1 the builder makes (byCost), but a big one while another is under way (bigBlocked).
@@ -196,7 +196,7 @@ function StaticTM:addCell(i, d)
 	if areaR and (POS.x - self.voteAreaX) ^ 2 + (POS.z - self.voteAreaZ) ^ 2 > areaR * areaR then
 		return
 	end
-	if d > 1 and not self.voteFree and self.ai.buildingstm:Passed(POS.x, POS.z) == false then
+	if d > 1 and not self.voteFree and self.ai.buildingstm:BehindLine(POS.x, POS.z) == false then
 		return
 	end
 	local D = self.VOTE_D
