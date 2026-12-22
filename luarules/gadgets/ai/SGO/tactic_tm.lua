@@ -5,12 +5,12 @@ shard_include("debug_gm")
 
 --what the team does but its economy (ManagementTM, order 89), as a utility AI (Chooser): the army, the labs, the
 --defence. The executors do the intents and do not decide: a builder takes the first intent to build that it can do, of
---the ones here and of ManagementTM together (BuildersTM:toBuild), a lab (LabsTM) and a squad of the army (MilitaryTM)
---pick theirs here; a lab keeps it while it is not beaten by more than COMMIT, a squad until its mission is over
+--the ones here and of ManagementTM together (BuildersTM:toBuild), a lab (LabsTM) picks its own here, and keeps it while
+--it is not beaten by more than COMMIT
 TacticTM = class(Chooser)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured
-local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab or of a group is left for another whose score is this part over it
+local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab is left for another whose score is this part over it
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
@@ -23,8 +23,7 @@ local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building o
 --army
 local ADVANTAGE_EVEN = 300 --@tune 150 600
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
---given), batch (type: the purpose of LotsGM; which unit is for CompositionTM). The family military
---(mode: the mission of MilitaryTM) is added by the files of the missions (AddOption), with their inputs (AddInput)
+--given), batch (type: the purpose of LotsGM; which unit is for CompositionTM)
 local OPTIONS = {
 	{
 		name = "defence",
@@ -110,18 +109,15 @@ local WEIGHTS = {
 	["batch:army"] = 1,
 	["batch:scout"] = 1,
 	["batch:rez"] = 1, --order 30: the rez and the layers of mines (military_rez.lua)
-	["military:attack"] = 1,
-	["military:raid"] = 1.5, --T78: the raiders raid while there is a target or a builder to escort
 }
 local SHARES = {
 	opening = { eco = 0.4, defence = 0.2, army = 0.4 },
 	after = { eco = 0.4, defence = 0.2, army = 0.4 },
 }
 
---the inputs that depend on the group of the army that asks: the others are the same for the whole team
---(or of the lab that asks: labBuilders)
+--the inputs that depend on the lab that asks: the others are the same for the whole team
 ---@type table<string, boolean>
-local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of MilitaryTM (AddInput)
+local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of AddInput
 --the inputs in the order they are worked out (Chooser): baseDanger reads baseThreat, the quotas the shares. The ones of
 --the economy that the options here read (spots, metalIncome, energyIncome) are of ManagementTM
 local INPUT_ORDER = {
@@ -146,6 +142,7 @@ local INPUT_ORDER = {
 	"t2Due",
 	"t2Building",
 	"newLab",
+	"armyForce",
 } ---@type string[] then the inputs of AddInput, in the order they come
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
@@ -179,7 +176,7 @@ function TacticTM:Init()
 		self.FAMILIES[OPTION.family] = LIST
 		LIST[#LIST + 1] = self:newRecord(OPTION, rank)
 	end
-	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab, a group) -> the record of its intent
+	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab) -> the record of its intent
 	self.REFUSED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
 	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
@@ -200,7 +197,7 @@ end
 
 -- what the executors ask
 
---the intent of the family for who picks (a lab, a group; CONTEXT the lab or the group, for their own inputs), done by
+--the intent of the family for who picks (a lab; CONTEXT the lab, for its own inputs), done by
 --executor:Accept(record, who), that is true if it does it. The one it has, while it is not vetoed or beaten by more
 --than COMMIT; else the best one that it does. nil if none
 function TacticTM:Pick(who, family, executor, CONTEXT)
@@ -531,12 +528,17 @@ function INPUTS.defenceNeed(self)
 	return self.ai.placementtm:Need()
 end
 
+--the metal of the network of movement of the army with the most: for the summary (writeSummary)
+function INPUTS.armyForce(self)
+	return self.ai.militarytm:Force()
+end
+
 TacticTM.OPTIONS, TacticTM.WEIGHTS = OPTIONS, WEIGHTS
 TacticTM.INPUTS, TacticTM.INPUT_ORDER, TacticTM.GROUP_INPUTS = INPUTS, INPUT_ORDER, GROUP_INPUTS
 TacticTM.OTHER = "managementtm" --the decider asked for the inputs that are not here: the economy
 TacticTM.lineFamily = "tactic"
 
---an option of another module (the missions of MilitaryTM), before the Init of TacticTM: after the ones here, in the
+--an option of another module (the rez of MilitaryTM), before the Init of TacticTM: after the ones here, in the
 --order they come; one of the same name takes its place
 function TacticTM.AddOption(OPTION)
 	for n, OTHER in ipairs(OPTIONS) do

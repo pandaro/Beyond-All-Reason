@@ -35,7 +35,6 @@ describe("SGO military_repair", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
-		world.ai.placementtm.leastGround = 100
 		list = M.army(2)
 		M.atBase(list)
 		M.turn()
@@ -65,11 +64,9 @@ describe("SGO military_repair", function()
 			assert.is_true(militarytm:hasNano())
 		end)
 
-		it("nanoWithin a unit, nanoNear a place: within REPAIR_REACH", function()
-			assert.is_false(militarytm:nanoWithin(list[1], REPAIR_REACH))
+		it("nanoNear a place: within REPAIR_REACH", function()
+			assert.is_false(militarytm:nanoNear(BASE_X, BASE_Z))
 			nano(BASE_X + REPAIR_REACH, BASE_Z)
-			assert.is_true(militarytm:nanoWithin(list[1], REPAIR_REACH))
-			assert.is_false(militarytm:nanoWithin(list[1], REPAIR_REACH - 1))
 			assert.is_true(militarytm:nanoNear(BASE_X, BASE_Z))
 			assert.is_false(militarytm:nanoNear(BASE_X - 1, BASE_Z))
 		end)
@@ -81,7 +78,7 @@ describe("SGO military_repair", function()
 			function()
 				list[1].unrepaired = true
 				health(list[1], 10)
-				militarytm:Damaged(list[1], nil, nil)
+				militarytm:Damaged(list[1], nil)
 				assert.same({ world.frame, false, 2 }, { SQUAD.contactFrame, list[1].unrepaired, #SQUAD.MEMBERS })
 			end
 		)
@@ -101,16 +98,13 @@ describe("SGO military_repair", function()
 	end)
 
 	describe("the wound", function()
-		it("leaves its squad, keeps the trip on, goes to NANO_NEAR of the closest nano turret", function()
+		it("leaves its squad, goes to NANO_NEAR of the closest nano turret", function()
 			nano(BASE_X + 600, BASE_Z)
-			SQUAD.LOG.TRIP.on, SQUAD.LOG.TRIP.frame = true, 77
 			health(list[1], 40)
 			militarytm:wound(list[1])
-			assert.same({ true, 40, SQUAD, 77, false, 1 }, {
+			assert.same({ true, 40, false, 1 }, {
 				list[1].wounded,
 				list[1].health,
-				list[1].tripSquad,
-				list[1].tripFrame,
 				list[1].idleThere,
 				#SQUAD.MEMBERS,
 			})
@@ -132,31 +126,12 @@ describe("SGO military_repair", function()
 			militarytm:toRepair(list[2])
 			assert.equal(mark, #world.orders)
 		end)
-
-		it("a support stops following, and stays out of the squads", function()
-			local support = M.unit("armmark")
-			support.attached, support.guarded = SQUAD, true
-			health(support, 10)
-			militarytm:wound(support)
-			assert.same({ false, false, true }, { support.attached, support.guarded, support.wounded })
-		end)
 	end)
 
 	describe("with the squad", function()
-		it("WoundedRetreat: the units under RETREAT_HEALTH with a nano turret within REPAIR_REACH", function()
-			health(list[1], 40)
-			militarytm:WoundedRetreat(SQUAD)
-			assert.same({}, militarytm.WOUNDED)
-			nano(BASE_X + 600, BASE_Z)
-			militarytm:WoundedRetreat(SQUAD)
-			assert.same({ list[1] }, militarytm.WOUNDED)
-		end)
-
-		it("standsAt: the rally point of a squad that forms there; nil for an active one", function()
+		it("standsAt: the rally point of a squad that forms there; nil away from it", function()
 			assert.same({ BASE_X, BASE_Z }, { militarytm:standsAt(SQUAD) })
-			SQUAD.state = "active"
-			assert.same({ nil, nil }, { militarytm:standsAt(SQUAD) })
-			SQUAD.state, SQUAD.rallyX, SQUAD.rallyZ = "forming", 700, 600
+			SQUAD.rallyX, SQUAD.rallyZ = 700, 600
 			assert.same({ nil, nil }, { militarytm:standsAt(SQUAD) })
 			SQUAD.centreX, SQUAD.centreZ = 700, 600 - militarytm.REACHED
 			assert.same({ 700, 600 }, { militarytm:standsAt(SQUAD) })
@@ -177,20 +152,6 @@ describe("SGO military_repair", function()
 				assert.is_true(militarytm:WoundedAtRally(SQUAD))
 			end
 		)
-
-		it("woundSupports: the supports that follow it, hurt, near a nano turret", function()
-			nano(BASE_X + 600, BASE_Z)
-			local support = M.unit("armmark", BASE_X, BASE_Z)
-			support.attached = SQUAD
-			militarytm.SUPPORTS[#militarytm.SUPPORTS + 1] = support
-			militarytm:woundSupports(SQUAD, BASE_X, BASE_Z)
-			assert.is_falsy(support.wounded)
-			health(support, 40)
-			militarytm:woundSupports(SQUAD, BASE_X + 5000, BASE_Z) -- no nano near there
-			assert.is_falsy(support.wounded)
-			militarytm:woundSupports(SQUAD, nil, nil) -- near the support
-			assert.is_true(support.wounded)
-		end)
 	end)
 
 	describe("the turn of the wounded", function()
@@ -210,7 +171,7 @@ describe("SGO military_repair", function()
 			militarytm:turnWounded(world.frame)
 			assert.same({ false, false, 1 }, { list[1].wounded, list[1].unrepaired, militarytm.counts.repaired })
 			assert.same({}, militarytm.WOUNDED)
-			assert.equal("forming", list[1].squad.state)
+			assert.equal(militarytm.FORMING.bot, list[1].squad)
 		end)
 
 		it("back unrepaired when idle there with no health won for REPAIR_STALL", function()
@@ -235,17 +196,11 @@ describe("SGO military_repair", function()
 			assert.same({ "nano", false }, { list[1].repairAt, list[1].idleThere })
 		end)
 
-		it("woundedDead: counted, lost on the trip it left if the trip goes on, its line", function()
+		it("woundedDead: counted, its line", function()
 			world.env.DebugGM.BLACKBOX = true
-			local TRIP = SQUAD.LOG.TRIP
-			list[1].tripSquad, list[1].tripFrame = SQUAD, TRIP.frame
-			TRIP.on, TRIP.lost = true, 0
 			militarytm:woundedDead(list[1])
-			assert.same({ 1, 1 }, { militarytm.counts.woundedDead, TRIP.lost })
-			list[1].tripFrame = TRIP.frame - 1 -- another trip
-			militarytm:woundedDead(list[1])
-			assert.same({ 2, 1 }, { militarytm.counts.woundedDead, TRIP.lost })
-			assert.equal(2, #M.lines(" wounded_dead def=armpw at=nano frames=0 far=400 x=384 z=384$"))
+			assert.equal(1, militarytm.counts.woundedDead)
+			assert.equal(1, #M.lines(" wounded_dead def=armpw at=nano frames=0 far=400 x=384 z=384$"))
 		end)
 	end)
 
@@ -280,7 +235,7 @@ describe("SGO military_repair", function()
 		end)
 
 		it("hit by a tower of a longer range: on the way from it, at its range + LINE_SPACING", function()
-			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z), 10) -- 620
+			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z)) -- 620
 			assert.same({ unit.id, CMD.MOVE, BASE_X + 400 - 680, BASE_Z }, lastOrder())
 			assert.equal(
 				1,
@@ -294,27 +249,27 @@ describe("SGO military_repair", function()
 			unit = M.unit("armrock") -- 475
 			M.moveTo({ unit }, BASE_X, BASE_Z)
 			LINE.MEMBERS[1], unit.post, world.orders = unit, 0, {}
-			militarytm:Damaged(unit, enemy("armllt", BASE_X + 400, BASE_Z), 10) -- 430
+			militarytm:Damaged(unit, enemy("armllt", BASE_X + 400, BASE_Z)) -- 430
 			assert.equal(0, moves())
 		end)
 
 		it("hit by a mobile of a longer range: out while not called, nothing while called in the fight", function()
 			LINE.fighting, LINE.fightId, unit.called = true, 7, 7
 			local ROCK = enemy("armrock", BASE_X, BASE_Z + 300) -- 475
-			militarytm:Damaged(unit, ROCK, 10)
+			militarytm:Damaged(unit, ROCK)
 			assert.equal(0, moves())
 			unit.called = 6
-			militarytm:Damaged(unit, ROCK, 10)
+			militarytm:Damaged(unit, ROCK)
 			assert.same({ unit.id, CMD.MOVE, BASE_X, BASE_Z + 300 - 535 }, lastOrder())
 		end)
 
 		it("an attacker unknown: under known towers to the place of clearOfTowers, else nothing", function()
 			M.moveTo({ unit }, 900, 600)
-			militarytm:Damaged(unit, nil, 10)
+			militarytm:Damaged(unit, nil)
 			assert.equal(0, moves())
 			world.threat[world.grid:RawPosToIndex(900, 600)] = 100
 			local x, z = militarytm:clearOfTowers(900, 600)
-			militarytm:Damaged(unit, nil, 10)
+			militarytm:Damaged(unit, nil)
 			assert.same({ unit.id, CMD.MOVE, x, z }, lastOrder())
 			assert.is_true(world.grid:RawPosToIndex(x, z) ~= world.grid:RawPosToIndex(900, 600))
 			assert.equal(
@@ -325,18 +280,18 @@ describe("SGO military_repair", function()
 
 		it("a second hit while it steps back: no new order; after its timeout, a new step", function()
 			local TOWER = enemy("armhlt", BASE_X + 400, BASE_Z)
-			militarytm:Damaged(unit, TOWER, 10)
+			militarytm:Damaged(unit, TOWER)
 			M.moveTo({ unit }, BASE_X - 100, BASE_Z)
-			militarytm:Damaged(unit, TOWER, 10)
+			militarytm:Damaged(unit, TOWER)
 			assert.equal(1, moves())
 			M.moveTo({ unit }, BASE_X, BASE_Z)
 			world.frame = unit.stepUntil
-			militarytm:Damaged(unit, TOWER, 10)
+			militarytm:Damaged(unit, TOWER)
 			assert.equal(2, moves())
 		end)
 
 		it("linePlaces gives it no order while it steps back, then its place again", function()
-			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z), 10)
+			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z))
 			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, world.frame)
 			assert.equal(1, moves())
 			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, unit.stepUntil)
@@ -346,9 +301,9 @@ describe("SGO military_repair", function()
 		it("not in a line, or wounded: nothing", function()
 			local TOWER = enemy("armhlt", BASE_X + 400, BASE_Z)
 			unit.post = nil
-			militarytm:Damaged(unit, TOWER, 10)
+			militarytm:Damaged(unit, TOWER)
 			unit.post, unit.wounded = 0, true
-			militarytm:Damaged(unit, TOWER, 10)
+			militarytm:Damaged(unit, TOWER)
 			assert.equal(0, moves())
 		end)
 	end)

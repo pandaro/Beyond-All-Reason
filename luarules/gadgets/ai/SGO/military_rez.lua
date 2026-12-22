@@ -2,11 +2,10 @@
 --purpose rez; a squad of vehicles takes the layers, one of bots the rez) are counted with the army (RezWant). By areas
 --(order 32, the user: from the line behind toward the front): a rez goes to the cell of wrecks closest to the base
 --(RezCell: metal in the wrecks of EcoAM, no threat for it, reached, no other rez of ours there) with one FIGHT to its
---middle (SquadsTM:rezArea); the cell where it went idle it leaves for another. Without such a cell it is a support of
---a squad (squads_supports.lua): it follows the closest active squad of its network, with one order, FIGHT, behind it
---(SquadsTM:rezFight). The engine repairs, then resurrects (only with ALT), then reclaims (with ALT only what cannot be
---resurrected). It is not in the force of the squad; with the squad not active
---(it retreats) it goes to the rally point first. The layers lay no mine for now: they repair and reclaim the same way.
+--middle (SquadsTM:rezArea); the cell where it went idle it leaves for another. Without such a cell it goes behind the
+--army (rezBehind), or to the rally point. The engine repairs, then resurrects (only with ALT), then reclaims (with ALT
+--only what cannot be resurrected). It is not in the force of the squad. The layers lay no mine for now: they repair and
+--reclaim the same way.
 --How many (RezWant, for the option batch:rez of TacticTM): of every network, one for every squad with units at least,
 --and one every REZ_EVERY units of its squads, REZ_EVERY from REZ_EVERY_FEW (few wrecks, tight economy) to REZ_EVERY_MANY
 --(many wrecks, rich economy); REZ_MOST at most for the team. The situation s, from 0 to 1, is the simplest curve of the
@@ -14,8 +13,7 @@
 --and min(1, our income of metal / INCOME_FULL) (EconomyTM); REZ_EVERY = REZ_EVERY_FEW - (REZ_EVERY_FEW - REZ_EVERY_MANY) * s.
 --ALT (RezAlt; never for a layer of mines, that does not resurrect): on with the metal in overflow; else off where the threat for the rez is not 0 (ThreatAM), with the
 --energy short (EconomyTM:EnergyShort); else on.
---The FIGHT is given again when its point moves REZ_MOVE cells (order 31, pandaro: 10 orders a minute at most for all the
---rez of a team; at REACHED they were 10 to 30). The black box has a line rez every minute (RezText): the rez alive,
+--The black box has a line rez every minute (RezText): the rez alive,
 --wanted, ALT on or off and why, the metal in the wrecks, the FIGHTs given and the metal of the units resurrected (the
 --UnitCreated of a unit whose builder is a rez of ours: a rez builds nothing else). What a rez reclaims the engine does
 --not tell: only the rate of a unit now (GetUnitResources), no total
@@ -27,9 +25,6 @@ local REZ_MOST = 10 --@tune 5 15 rez of the team at most
 --the scales of the situation (the executor, order 30): a first guess, to be measured
 local WRECKS_FULL = 3000 --@tune 1500 6000 metal in the wrecks of the map over which the wrecks are many
 local INCOME_FULL = 40 --@tune 20 80 metal a second of income over which the economy is rich
---order 31: cells (of GridGM) that the point of the FIGHT of a rez moves before it is given again (SquadsTM:rezFight)
-local REZ_MOVE = 4 --@tune 2 6
-MilitaryTM.REZ_MOVE = REZ_MOVE
 
 local CMD_OPT_ALT = CMD.OPT_ALT
 

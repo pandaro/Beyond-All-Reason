@@ -69,13 +69,12 @@ describe("SGO military_scout", function()
 	end)
 
 	describe("the mission", function()
-		it("Accepts the scouts only; Need none; Choose is pickCell", function()
+		it("Accepts the scouts only; Choose is pickCell", function()
 			assert.same(
 				{ true, false, false },
 				{ MISSION.Accepts(scout), MISSION.Accepts(M.unit("armpw")), MISSION.Accepts(nil) }
 			)
 			assert.same({ scout }, militarytm.SCOUTS)
-			assert.equal(0, MISSION.Need())
 			world.ages[cell(3, 2)] = 5000
 			assert.is_true(MISSION.Choose(militarytm, scout, 100, 100))
 			assert.equal(cell(3, 2), scout.targetCell)
@@ -266,6 +265,19 @@ describe("SGO military_scout", function()
 			assert.equal(ROUTE_COST, militarytm:ScoutCosts(frame + SCOUT_LOOK_FRAMES - 1):Get(cell(3, 2)))
 			assert.equal(0, militarytm:ScoutCosts(frame + SCOUT_LOOK_FRAMES):Get(cell(3, 2)))
 		end)
+
+		it(
+			"ScoutCosts: the cells near a blob that shoots on the ground (BlobCosts), after SCOUT_LOOK_FRAMES",
+			function()
+				local i = cell(3, 2)
+				assert.equal(0, militarytm:ScoutCosts(world.frame):Get(i))
+				world.blobs.G[1] = M.newBlob(1, 640, 384, 10)
+				assert.equal(0, militarytm:ScoutCosts(world.frame):Get(i))
+				assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame + SCOUT_LOOK_FRAMES):Get(i))
+				world.blobs.G[1].KNOWN.THREAT.G = 0
+				assert.equal(0, militarytm:ScoutCosts(world.frame + 2 * SCOUT_LOOK_FRAMES):Get(i))
+			end
+		)
 	end)
 
 	describe("the danger", function()
@@ -489,55 +501,6 @@ describe("SGO military_scout", function()
 				assert.equal(1, militarytm:Known())
 			end
 		)
-	end)
-
-	describe("the scout with the attack", function()
-		local SQUAD = {} ---@type table a squad of attack of 3 armpw at 100, 100
-		local FAR ---@type table another armflea, at 2000, 1000
-
-		before_each(function()
-			FAR = M.unit("armflea", 2000, 1000)
-			local list = M.army(3)
-			SQUAD = M.squadOf(list[1])
-			SQUAD.state, SQUAD.MISSION = "active", militarytm.MISSIONS.attack
-			SQUAD.centreX, SQUAD.centreZ = 100, 100
-		end)
-
-		it("is the closest scout of the ground, one for the squad that goes, that guards a unit of it", function()
-			militarytm:scoutsWithAttacks(world.frame)
-			assert.same({ scout, SQUAD, false }, { SQUAD.scout, scout.withSquad, FAR.withSquad })
-			assert.equal(SQUAD, scout.guarding.squad)
-			assert.equal(1, #M.ordersOf(CMD.GUARD))
-			militarytm:scoutsWithAttacks(world.frame + 30)
-			assert.same({ scout, false }, { SQUAD.scout, FAR.withSquad })
-			assert.equal(1, #M.ordersOf(CMD.GUARD))
-		end)
-
-		it("is none without a scout: the squad goes the same", function()
-			militarytm.SCOUTS = {}
-			militarytm:scoutsWithAttacks(world.frame)
-			assert.same({ false, "attack" }, { SQUAD.scout, SQUAD.MISSION.name })
-		end)
-
-		it("is another when it died, and scouts again when the attack is over", function()
-			militarytm:scoutsWithAttacks(world.frame)
-			militarytm:removeScout(scout)
-			assert.is_false(SQUAD.scout)
-			militarytm:scoutsWithAttacks(world.frame)
-			assert.same({ FAR, SQUAD }, { SQUAD.scout, FAR.withSquad })
-			SQUAD.MISSION = false
-			militarytm:scoutsWithAttacks(world.frame)
-			assert.same({ false, false }, { SQUAD.scout, FAR.withSquad })
-		end)
-
-		it("picks no cell and gives no order of its own while it goes with the squad", function()
-			world.ages[cell(3, 2)] = 5000
-			militarytm:turnScouts(world.frame)
-			assert.equal(scout, SQUAD.scout)
-			assert.is_nil(scout.targetCell)
-			militarytm:scoutDanger(scout, world.frame, "hit")
-			assert.same({ SQUAD, nil }, { scout.withSquad, scout.targetCell })
-		end)
 	end)
 
 	describe("the record", function()

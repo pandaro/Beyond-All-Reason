@@ -4,15 +4,15 @@ shard_include("debug_gm")
 --what the two deciders of the team that choose by a utility have in common (order 89): ManagementTM (the economy) and
 --TacticTM (the army, the labs, the defence) are made from it. Not a module of its own. A class made from it has:
 --OPTIONS: every option (a building, a lot of the labs, what the army does) has a name, a family (build with its job, what
---BuildersTM builds, and pending, how many may be under way at once, none if not given; batch with its type; military with
---its mode) and a few CONSIDERATIONS, each a datum passed through a curve from 0 to 1 (Utility); its score is their
+--BuildersTM builds, and pending, how many may be under way at once, none if not given; batch with its type) and a few
+--CONSIDERATIONS, each a datum passed through a curve from 0 to 1 (Utility); its score is their
 --product by the weight of the option (WEIGHTS), and a consideration at 0 is a veto. The intents are the options by score
 --INPUTS: the data, a small function each, and INPUT_ORDER, their names in the order they are worked out: an input that
 --reads another one reads it with Input, so that they may be read in any order; GROUP_INPUTS: the ones that depend on who
 --picks. An option may read an input of the other decider, asked to it (OTHER, its internal name), not worked out here
 --curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
 --ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto;
---ceiling (optional, 1 if not given) the most, for an option inside another (the hold in military:defense).
+--ceiling (optional, 1 if not given) the most.
 --A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
 Chooser = class(Module)
 
@@ -46,7 +46,6 @@ function Chooser:newRecord(OPTION, rank)
 		family = OPTION.family,
 		job = OPTION.job,
 		type = OPTION.type,
-		mode = OPTION.mode,
 		pending = OPTION.pending,
 		score = 0,
 		VALUES = {}, --consideration -> the datum (of an any or all, of the one that decides)

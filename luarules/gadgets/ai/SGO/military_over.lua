@@ -3,9 +3,9 @@
 --ours (the army, the builders, the rez, the commander; no scouts) is found beyond the line (BuildingsTM:Beyond), one
 --when it is back or dead. why: who gave its last order, written where the order is given (the field why of MilitaryB and
 --BuildersB): place, fight, hunt, gather, push, return, mex, geo, tower, help, rez, flee, and what these do not cover: step
---(the step back out of a range, order 61), repair (a wounded unit), rally, the name of the mission of its squad (attack,
---raid, defense), lab (no order yet but the one of its lab), the job of a builder that makes something else. line: the
---place where it was at the look before is beyond the line now, so the line went back over it
+--(the step back out of a range, order 61), repair (a wounded unit), rally, lab (no order yet but the one of its lab), the
+--job of a builder that makes something else. line: the place where it was at the look before is beyond the line now, so
+--the line went back over it
 ---@type table<string, string> the why of the jobs of a builder that are under another name
 local JOBS = { mex2 = "mex", defence = "tower", llt = "tower", wrecks = "rez" }
 
@@ -49,7 +49,6 @@ end
 --"[SGO bb] <frame> <team> oltre event=out unit=12 def=armpw kind=army why=hunt state=line post=-3 job=- depth=310 near=2
 --frames=0": of out how far beyond the line it is, of in and dead the farthest it was, and for how many frames
 function MilitaryTM:overLine(behaviour, event, x, z, frame)
-	local SQUAD = behaviour.squad
 	local text = string.format(
 		"event=%s unit=%d def=%s kind=%s why=%s state=%s post=%s job=%s depth=%d near=%d frames=%d",
 		event,
@@ -59,7 +58,7 @@ function MilitaryTM:overLine(behaviour, event, x, z, frame)
 		behaviour.overWhy,
 		self.gatherX and "gather" or self.army,
 		tostring(behaviour.post or "-"),
-		behaviour.job or SQUAD and SQUAD.MISSION and SQUAD.MISSION.name or "-",
+		behaviour.job or "-",
 		behaviour.overDepth,
 		self:overNear(behaviour, x, z),
 		frame - behaviour.overFrame

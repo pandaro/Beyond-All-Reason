@@ -309,17 +309,12 @@ describe("SGO the level 2", function()
 			return make("armalab", x, z, 10, true)
 		end
 
-		it("vetoes the attack, the attacks out go on", function()
-			world.ai.militarytm.FormingRatio = function()
-				return 0.5
-			end
+		it("counts in t2Building, that stops a push (MilitaryTM:pushBlock)", function()
 			economy(0.5, 1, 34, 800)
 			assert.are.equal(0, tactictm.VALUES.t2Building)
-			assert.is_true(intent("military:attack").score > 0)
 			underWay()
 			economy(0.5, 1, 34, 800)
 			assert.are.equal(1, tactictm.VALUES.t2Building)
-			assert.are.equal(0, intent("military:attack").score)
 		end)
 
 		it("makes the T1 labs wait while the metal stored is under 75%, then they go on", function()

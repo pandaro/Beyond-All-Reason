@@ -151,34 +151,6 @@ describe("SGO CompositionTM", function()
 		end)
 
 		it(
-			"are any with the raids off; with them on, the raiders while the army lacks their share, else the others",
-			function()
-				for _, name in ipairs({ "armham", "armjeth", "armpw", "armrock", "armwar" }) do
-					world.DEFS[ids[name]].raider = name == "armpw"
-				end
-				world.ai.militarytm.RaidWant = function()
-					return 0.3
-				end
-				choose()
-				-- the raids are off (decision 83): 1 for all; the rest with them on
-				assert.same({ 1, 1 }, { result("armpw", "raid"), result("armwar", "raid") })
-				world.env.MilitaryTM.RAIDS = true
-				choose()
-				assert.same({ 1, 0.5 }, { result("armpw", "raid"), result("armwar", "raid") }) -- no raider: lack 1
-				local labstm = world.ai.labstm
-				labstm.ARMY_METAL[ids.armpw], labstm.ARMY_METAL[ids.armwar], labstm.armyMetal = 150, 850, 1000
-				assert.same({ 150, 1000 }, { labstm:RaiderMetal() })
-				choose()
-				assert.near(0.5 + 0.5 * 0.5, result("armpw", "raid"), 1e-9) -- 0.15 of 0.3: lack 0.5
-				world.ai.militarytm.RaidWant = function()
-					return 0
-				end
-				choose()
-				assert.same({ 0.5, 1 }, { result("armpw", "raid"), result("armwar", "raid") }) -- no demand: lack 0
-			end
-		)
-
-		it(
 			"are the mobile antiair while the army lacks the metal of it that MilitaryTM wants, else the others",
 			function()
 				world.DEFS[ids.armjeth].category = "antiair"
@@ -550,7 +522,7 @@ describe("SGO CompositionTM", function()
 			assert.matches(
 				"^%[SGO composition%] team=1 frame=0 who=600:armlab chose=armpw score=0%.%d%d"
 					.. " top=armpw:0%.%d%d,armwar:0%.%d%d,armham:0%.%d%d why=dps:1%.00>1%.00,hp:0%.89>0%.92,outrange:2%.00>1%.00,"
-					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00,returns:0%.00>1%.00,raid:1%.00>1%.00,aa:1%.00>1%.00,heavy:1%.00>1%.00"
+					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00,returns:0%.00>1%.00,aa:1%.00>1%.00,heavy:1%.00>1%.00"
 					.. " purpose=army count=5 metal=54 enemy=G:1%.00,A:0%.00,S:0%.00 towers=0 ms=0%.250$",
 				world.echoes[#world.echoes]
 			)

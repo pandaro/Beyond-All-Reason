@@ -1,5 +1,5 @@
 --the mission scout of MilitaryTM (T79): every scout alone goes to the cell of the best score, along a path that the
---blobs that shoot make dearer (as a raid, ScoutCosts), its waypoints in its queue, with one timeout. The value of a
+--blobs that shoot make dearer (ScoutCosts), its waypoints in its queue, with one timeout. The value of a
 --cell is its age (the frames since it was seen, SCOUT_AGE_MOST at most) times its importance:
 --  importance = base * enemy * entry * start * never
 --  base: IMP_EMPTY on the border of the map and on water, else 1; enemy: IMP_ENEMY in a zone of ZonesGM with a
@@ -17,10 +17,6 @@
 --there hurts it), the builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
 --option of TacticTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
 --and of every attack, and a line know every KNOW_FRAMES.
---The scout with the attack: every squad of attack takes one scout of the ground of the team, the closest that reaches it (not a plane),
---as a support: it guards a unit of the squad, with no orders of its own, until the attack is over
---or the squad is gone; then it scouts again. A squad whose scout died takes another when there is one; none is made
---for it. The black box has a line withscout when a squad takes one
 --How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
 --December 2026: "they decrease with the part of the area scouted and with the sighting of commanders and labs"):
 --  area = the part of the cells that our scouts reach from the base without danger ever seen (ScoutedAM:SafeSeenShare:
@@ -54,6 +50,9 @@ local DANGER_AHEAD = 1500 --@tune 750 3000 elmos of its road ahead of a scout wh
 local AGGRESS_FRAMES = 450 --@tune 225 900 the timeout of an attack
 local AGGRESS_LEFT = 1800 --@tune 900 3600 frames a prey given up is not attacked again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
+local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where its cells are dearer
+local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (BlobsAM knows the range of buildings)
+local KINDS = { "STATIC", "G", "S" } --the blobs that make a road dearer
 local LINE_STEP = 256 --elmos between two points of the straight line of a plane looked at for threat
 --the radar planes (T81, LabsTM.ScoutKind): a radar that flies over the front, out of the antiair of the enemy
 local RADAR_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks of a radar plane at its point
@@ -90,12 +89,7 @@ local mathFloor = math.floor
 
 local MISSION = {
 	name = "scout",
-	mode = "move", --of squads_move.lua, to one unit
-	endsOnArrival = true,
-	ENGAGE = false, --a scout does not engage
-	joins = false,
 	alone = true, --each goes alone, as a squad of one: AddUnit, RemoveUnit
-	OPTION = nil,
 }
 MilitaryTM.MISSIONS.scout = MISSION
 
@@ -121,10 +115,6 @@ end
 
 function MISSION.Accepts(behaviour) --the scouts, and the units of the army that LabsTM made for a lot of scouts
 	return behaviour ~= nil and behaviour.isScout == true
-end
-
-function MISSION.Need()
-	return 0
 end
 
 function MISSION.Choose(tm, scout, x, z)
@@ -183,7 +173,6 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	scout.armed = (scout.UNIT.THREAT.G or 0) > 0 ---@type boolean it hits the ground
 	scout.radarPlane = LabsTM.ScoutKind(scout.UNIT) == "radar" ---@type boolean
 	scout.radarLook, scout.radarX, scout.radarZ = 0, nil, nil ---@type integer, number?, number?
-	scout.withSquad, scout.guarding = false, false ---@type table|false, table|false the squad of attack, the unit it guards
 	scout.hunt = false ---@type table|false the hunt it is in (order 71: it hunts, it does not scout)
 end
 
@@ -202,9 +191,6 @@ function MilitaryTM:removeScout(scout) --it is dead
 	end
 	self:endScoutTrip(scout, "dead", frame)
 	self:PushScoutOver(scout, "dead")
-	if scout.withSquad then
-		self:leaveSquad(scout)
-	end
 	self:release(scout)
 	local SCOUTS = self.SCOUTS
 	for n = 1, #SCOUTS do
@@ -236,11 +222,10 @@ function MilitaryTM:turnScouts(frame)
 	if look then
 		self:forgetFailed("aggress", frame) --the prey given up that died or went out of sight too
 	end
-	self:scoutsWithAttacks(frame)
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
-		if scout.withSquad or scout.hunt then --it guards its squad, or hunts
+		if scout.hunt then --it hunts
 			x = nil
 		end
 		if x and scout.radarPlane then
@@ -503,7 +488,26 @@ function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	return length
 end
 
---the costs of a road of a scout: ROUTE_COST in the cells within the reach of a blob that shoots (RaidCosts) and of a
+--cost in COSTS in the cells within the range of a blob that shoots on the ground (ROUTE_REACH at least) and
+--ROUTE_MARGIN
+function MilitaryTM:BlobCosts(COSTS, cost)
+	local gridgm, blobsam = self.ai.gridgm, self.ai.blobsam
+	local CELLS = self.AVOID_CELLS
+	for _, kind in ipairs(KINDS) do
+		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+			local KNOWN = BLOB.KNOWN
+			if KNOWN.THREAT.G > 0 or BLOB.GUESS.metal > 0 then
+				local reach = mathMax(KNOWN.RANGE.G, ROUTE_REACH) + ROUTE_MARGIN + BLOB.radius
+				local X, Z = gridgm:RawPosToGrid(BLOB.POS.x, 0, BLOB.POS.z)
+				for k = 1, gridgm:AreaCells(X, Z, gridgm:RangeInCells(reach), CELLS) do
+					COSTS:Set(CELLS[k], cost)
+				end
+			end
+		end
+	end
+end
+
+--the costs of a road of a scout: ROUTE_COST in the cells within the reach of a blob that shoots (BlobCosts) and of a
 --danger; a layer of GridGM, used again, made again every SCOUT_LOOK_FRAMES or with a new danger
 function MilitaryTM:ScoutCosts(frame)
 	local gridgm = self.ai.gridgm
@@ -651,7 +655,7 @@ function MilitaryTM:scoutDanger(scout, frame, how)
 	if scout.radarPlane then --it looks at its point again
 		scout.radarLook = 0
 		return
-	elseif scout.withSquad or scout.hunt or scout.pushTrip then --it goes on: with its squad, in a hunt, for the push
+	elseif scout.hunt or scout.pushTrip then --it goes on: in a hunt, for the push
 		return
 	elseif frame - scout.dangerFrame < DANGER_GAP then
 		return
@@ -665,73 +669,6 @@ function MilitaryTM:scoutDanger(scout, frame, how)
 	if x then
 		self:pickCell(scout, x, z)
 	end
-end
-
--- the scout with the attack
-
---the scouts with a squad keep it while its attack goes on (a new unit to guard if that one left it), or let it go;
---every squad of attack without a scout takes one (scoutFor)
-function MilitaryTM:scoutsWithAttacks(frame)
-	local ATTACK = MilitaryTM.MISSIONS.attack
-	for _, scout in ipairs(self.SCOUTS) do
-		local SQUAD = scout.withSquad
-		if SQUAD and (SQUAD.gone or #SQUAD.MEMBERS == 0 or SQUAD.MISSION ~= ATTACK) then
-			self:leaveSquad(scout)
-		elseif SQUAD and scout.guarding.squad ~= SQUAD then
-			self:scoutGuards(scout, SQUAD)
-		end
-	end
-	for _, SQUAD in ipairs(self.SQUADS) do
-		if not SQUAD.scout and not SQUAD.gone and SQUAD.state == "active" and SQUAD.MISSION == ATTACK then
-			self:scoutFor(SQUAD, frame)
-		end
-	end
-end
-
---the closest scout of the ground that reaches the squad, not with another squad, not a radar plane: it
---leaves its trip or its attack and guards a unit of the squad. Nothing without one
-function MilitaryTM:scoutFor(SQUAD, frame)
-	local mapgm, cx, cz = self.ai.mapgm, SQUAD.centreX, SQUAD.centreZ
-	local best, closest = nil, math.huge ---@type table?, number
-	for _, scout in ipairs(self.SCOUTS) do
-		local x, z = scout:Position()
-		local free = x and not scout.withSquad and not scout.hunt and not scout.radarPlane and scout.UNIT.mtype ~= "air"
-		if free then
-			local distance = Toolbox.DistanceSquared(x, z, cx, cz)
-			if distance < closest and mapgm:Reachable(scout.UNIT.mtype, x, z, cx, cz) then
-				best, closest = scout, distance
-			end
-		end
-	end
-	if not best then
-		return
-	end
-	if best.aggress then
-		self:endAggress(best, "withsquad", frame)
-	end
-	self:endScoutTrip(best, "withsquad", frame)
-	self:release(best)
-	best.withSquad, SQUAD.scout = SQUAD, best
-	self:scoutGuards(best, SQUAD)
-	if DebugGM.BLACKBOX then
-		local text =
-			string.format("squad=%d scout=%d def=%s units=%d", SQUAD.id, best.id, best.UNIT.name, #SQUAD.MEMBERS)
-		DebugGM.BB(frame, self.teamId, "withscout", text)
-	end
-end
-
-function MilitaryTM:scoutGuards(scout, SQUAD) --it guards the leader of the squad, or its first unit
-	local guarded = SQUAD.leader or SQUAD.MEMBERS[1]
-	scout.guarding = guarded
-	scout:Guard(guarded.id)
-end
-
-function MilitaryTM:leaveSquad(scout) --it leaves its squad, and scouts again
-	local SQUAD = scout.withSquad
-	if SQUAD and SQUAD.scout == scout then
-		SQUAD.scout = false
-	end
-	scout.withSquad, scout.guarding = false, false
 end
 
 -- the aggression

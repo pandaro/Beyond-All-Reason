@@ -59,7 +59,7 @@
 --their arc beyond our line is not given: the unit is called no more, and takes its place; order 88: of every line but
 --the army that pushes. QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once.
 --Order 43: only a blob in the lane of the team (BuildingsTM:InLane) or, order 88, across in its section of the line
---(InPart); a blob of the fight out of both ends it at once (out). Once the squad takes a mission (a defense) its units leave the lines and go whole, as before. The black
+--(InPart); a blob of the fight out of both ends it at once (out). The black
 --box has a line push at every step of a push: gather, cancel, start, arrive, hold (once a minute), done, recall,
 --t2, t3, leave, exit, dead, nobuilder (order 67: with the cell and the kinds of the target, and end= at its end); a line
 --pushvote at every choice of the target, a line boldness once a minute; a line linefight at the end of every fight of a
@@ -68,6 +68,7 @@
 --TEMPORARY: the numbers of the lines
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
 local HUNT_SPACING = 80 --@tune 60 120 elmos between two units of the line of a hunt (order 71, the reviewer)
+local ARC_RANGE = 0.8 --@tune 0.6 1 of the shortest range of the called: the radius of their arc (arcPlaces)
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
 MilitaryTM.LINE_MOVE = LINE_MOVE --the repair of the push too (PushRepair)
 MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
@@ -180,7 +181,7 @@ function MilitaryTM:makePosts()
 end
 
 --at the start of the turn: the hunts (order 54: their units take their post), the posts, and the units that keep theirs
---(it is still a post). A unit of a squad that no longer forms, or with a mission, has no post
+--(it is still a post)
 function MilitaryTM:lookPosts(frame)
 	local ORDER, POSTS = self.POST_ORDER, self.POSTS
 	for key in pairs(ORDER) do
@@ -192,15 +193,11 @@ function MilitaryTM:lookPosts(frame)
 		ORDER[POSTS[n]] = n
 	end
 	for _, SQUAD in ipairs(self.SQUADS) do
-		local free = SQUAD.state ~= "forming" or SQUAD.MISSION or SQUAD.gone
 		for _, behaviour in ipairs(SQUAD.MEMBERS) do
-			if free then --out of the lines: in line again only at its place
-				behaviour.post, behaviour.lineX, behaviour.inLine = nil, nil, false
-			elseif not (behaviour.post and ORDER[behaviour.post]) then
+			if not (behaviour.post and ORDER[behaviour.post]) then
 				behaviour.post, behaviour.lineX = nil, nil
 			end
 		end
-		SQUAD.escorting = SQUAD.escorting and not free
 	end
 end
 
@@ -278,7 +275,7 @@ function MilitaryTM:lineUnit(behaviour)
 	return behaviour.post ~= nil
 end
 
---a squad that forms, with no mission: every unit to a post (lineUnit); their places and fights are at the end of the
+--a squad that forms: every unit to a post (lineUnit); their places and fights are at the end of the
 --turn (turnLines). True if a unit of the squad is in a line: the squad does not go to its rally point
 function MilitaryTM:postSquad(SQUAD)
 	if self.postCount == 0 or SQUAD.mtype == "air" then
@@ -351,12 +348,12 @@ function MilitaryTM:lineAdd(behaviour, UNIT, turn)
 	end
 end
 
---the lines of the units of the squads that form with no mission: their units, their places, their fights; a line with
+--the lines of the units of the squads that form: their units, their places, their fights; a line with
 --no unit left, or whose post is no longer one, ends its fight, lets its spot go and goes
 function MilitaryTM:turnLines(frame)
 	local LINES, turn = self.LINES, self.squadstm.turn
 	for _, SQUAD in ipairs(self.SQUADS) do
-		if SQUAD.state == "forming" and not SQUAD.MISSION and not SQUAD.gone and SQUAD.escorting then
+		if SQUAD.escorting then
 			for _, behaviour in ipairs(SQUAD.MEMBERS) do
 				self:lineAdd(behaviour, SQUAD.UNIT, turn)
 			end
@@ -619,7 +616,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 		local x, z = behaviour.lineAtX, behaviour.lineAtZ
 		local angle = x and math.atan2(z - targetZ, x - targetX) - centre or 0
 		angle = angle > PI and angle - 2 * PI or angle < -PI and angle + 2 * PI or angle
-		behaviour.fightRadius = mathMax(LINE_SPACING, MilitaryTM.ARC_RANGE * (behaviour.UNIT.maxRange or 0))
+		behaviour.fightRadius = mathMax(LINE_SPACING, ARC_RANGE * (behaviour.UNIT.maxRange or 0))
 		behaviour.fightKey = behaviour.fightRadius * 16 + angle
 	end
 	for n = take + 1, #FREE do
@@ -1488,7 +1485,7 @@ function MilitaryTM:pushPoint(x, z)
 end
 
 --the scout of the push (order 56, pandaro: a push is weighed with scouts, lost ones too, never blind): when a gather
---starts, the scout of the team closest to the spot (not a radar plane, nor one with an attack) leaves
+--starts, the scout of the team closest to the spot (not a radar plane, nor one in a hunt) leaves
 --what it does and goes there by its road (scoutRoad), whatever the danger; arrived, dead or out of time, its trip is
 --over (pushScoutState: arrived, going, dead, timeout, none). One a push: the scout of the push before, if still going,
 --scouts again as the others
@@ -1500,7 +1497,7 @@ function MilitaryTM:sendPushScout(x, z, frame)
 	local best, closest = nil, HUGE ---@type table?, number
 	for _, scout in ipairs(self.SCOUTS) do
 		local scoutX, scoutZ = scout:Position()
-		if scoutX and not scout.radarPlane and not scout.withSquad and not scout.hunt then
+		if scoutX and not scout.radarPlane and not scout.hunt then
 			local distance = Toolbox.DistanceSquared(x, z, scoutX, scoutZ)
 			if distance < closest then
 				best, closest = scout, distance
@@ -1793,20 +1790,14 @@ end
 
 --"[SGO bb] <frame> <team> pushwait why=spots units=23 fighting=yes spots=3 estimate=1.40 defense=6 attack=0": the
 --reason, the units of the front line, the line in a fight, the candidates of a push (order 67), the success of the
---first of the vote (0 with none), the units of the squads in a defense and in an attack
+--first of the vote (0 with none); defense and attack, the units of the squads that went out, no more (order 90)
 function MilitaryTM:pushWait(reason, frame, LINE, spots, estimate)
 	self.waitReason, self.waitFrame = reason, frame
-	local defense, attack = 0, 0
-	for _, SQUAD in ipairs(self.SQUADS) do
-		local name = SQUAD.MISSION and SQUAD.MISSION.name
-		defense = defense + (name == "defense" and #SQUAD.MEMBERS or 0)
-		attack = attack + (name == "attack" and #SQUAD.MEMBERS or 0)
-	end
 	local fighting = LINE and LINE.fighting and "yes" or "no"
-	local text = "why=%s units=%d fighting=%s spots=%d estimate=%.2f defense=%d attack=%d"
+	local text = "why=%s units=%d fighting=%s spots=%d estimate=%.2f defense=0 attack=0"
 	local count = LINE and LINE.count or 0
 	estimate = math.min(estimate, 99) --huge with no enemy at the spot: string.format refuses inf
-	local line = string.format(text, reason, count, fighting, spots, estimate, defense, attack)
+	local line = string.format(text, reason, count, fighting, spots, estimate)
 	DebugGM.BB(frame, self.teamId, "pushwait", line)
 end
 

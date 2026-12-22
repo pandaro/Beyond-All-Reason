@@ -95,8 +95,6 @@ describe("SGO TacticTM and ManagementTM", function()
 			"lab",
 			"lab:t2",
 			"batch:builder",
-			"military:attack",
-			-- no "military:raid": the raids are off (decision 83); no "military:airpatrol" (order 77)
 			"batch:rez", -- no rez lacks (order 30)
 		}, NAMES)
 		local FAMILY = {}
@@ -680,26 +678,17 @@ describe("SGO TacticTM and ManagementTM", function()
 	end)
 
 	describe("a pick", function()
-		local GROUP = { who = "military:bot:1" }
+		local GROUP = { who = "made:1" }
 		local executor ---@type table
-		local force, ratio ---@type number, number
+		local ready ---@type number of the first option
 
 		before_each(function()
-			force, ratio = 1000, 0
+			ready = 1
 			world.ai.militarytm = {
 				Force = function()
-					return force
+					return 1000
 				end,
 				RezLack = function()
-					return 0
-				end,
-				BestRatio = function()
-					return ratio
-				end,
-				FormingRatio = function()
-					return ratio
-				end,
-				RaidReady = function()
 					return 0
 				end,
 				ScoutWant = function()
@@ -709,20 +698,26 @@ describe("SGO TacticTM and ManagementTM", function()
 					return 0
 				end,
 			}
-			-- the other intent of the family (order 77: the patrol of the air left it): of the spec, its input at 1;
-			-- it weighs 0.5, under the attack
+			-- a family of the spec with two options: the first weighs 1, its input ready; the other 0.5, its input at 1
+			world.env.TacticTM.AddInput("firstReady", function()
+				return ready
+			end, true)
 			world.env.TacticTM.AddInput("otherReady", function()
 				return 1
 			end, true)
-			local OTHER = {
-				name = "military:other",
-				family = "military",
-				mode = "other",
-				CONSIDERATIONS = { { input = "otherReady", curve = "linear", from = 0, to = 1 } },
-			}
-			local LIST = tactictm.FAMILIES.military
-			LIST[#LIST + 1] = tactictm:newRecord(OTHER, 1000)
-			tactictm.WEIGHTS = setmetatable({ ["military:other"] = 0.5 }, { __index = tactictm.WEIGHTS })
+			local LIST = {}
+			for n, name in ipairs({ "first", "other" }) do
+				LIST[n] = tactictm:newRecord({
+					name = "made:" .. name,
+					family = "made",
+					CONSIDERATIONS = { { input = name .. "Ready", curve = "linear", from = 0, to = 1 } },
+				}, 1000 + n)
+			end
+			tactictm.FAMILIES.made = LIST
+			tactictm.WEIGHTS = setmetatable(
+				{ ["made:first"] = 1, ["made:other"] = 0.5 },
+				{ __index = tactictm.WEIGHTS }
+			)
 			executor = { refused = {}, asked = {} }
 			function executor.Accept(this, RECORD, who)
 				assert.are.equal(GROUP, who)
@@ -732,66 +727,66 @@ describe("SGO TacticTM and ManagementTM", function()
 		end)
 
 		local function pick()
-			local RECORD = tactictm:Pick(GROUP, "military", executor, GROUP)
+			local RECORD = tactictm:Pick(GROUP, "made", executor, GROUP)
 			return RECORD and RECORD.name
 		end
 
 		-- the score of the intent of the family, as the last pick scored it
 		local function score(name)
-			for _, RECORD in ipairs(tactictm.FAMILIES.military) do
+			for _, RECORD in ipairs(tactictm.FAMILIES.made) do
 				if RECORD.name == name then
 					return RECORD.score
 				end
 			end
 		end
 
-		-- the weight of the attack, the others of the profile as they are
-		local function weighAttack(weight)
-			tactictm.WEIGHTS = setmetatable({ ["military:attack"] = weight }, { __index = tactictm.WEIGHTS })
+		-- the weight of the first, the others as they are
+		local function weighFirst(weight)
+			tactictm.WEIGHTS = setmetatable({ ["made:first"] = weight }, { __index = tactictm.WEIGHTS })
 		end
 
 		it("is the best intent of the family that the executor does", function()
-			assert.are.equal("military:attack", pick())
-			executor.refused["military:attack"] = true
-			assert.are.equal("military:other", pick())
-			assert.are.same({ "military:attack", "military:attack", "military:other" }, executor.asked)
+			assert.are.equal("made:first", pick())
+			executor.refused["made:first"] = true
+			assert.are.equal("made:other", pick())
+			assert.are.same({ "made:first", "made:first", "made:other" }, executor.asked)
 		end)
 
 		it("is none when the executor does none, or all are vetoed", function()
-			executor.refused["military:attack"], executor.refused["military:other"] = true, true
+			executor.refused["made:first"], executor.refused["made:other"] = true, true
 			assert.is_nil(pick())
 			assert.is_nil(tactictm.CHOSEN[GROUP])
 		end)
 
 		it("keeps its intent while another beats it by no more than COMMIT", function()
-			assert.are.equal("military:attack", pick())
-			local patrol = score("military:other")
-			weighAttack(patrol / 1.2) -- the other 20% more
-			assert.are.equal("military:attack", pick())
-			weighAttack(patrol / 1.5) -- 50% more
-			assert.are.equal("military:other", pick())
+			assert.are.equal("made:first", pick())
+			local other = score("made:other")
+			weighFirst(other / 1.2) -- the other 20% more
+			assert.are.equal("made:first", pick())
+			weighFirst(other / 1.5) -- 50% more
+			assert.are.equal("made:other", pick())
 		end)
 
 		it("is new after the intent is let go: the best one", function()
-			assert.are.equal("military:attack", pick())
-			weighAttack(score("military:other") / 1.2)
+			assert.are.equal("made:first", pick())
+			weighFirst(score("made:other") / 1.2)
 			tactictm:Release(GROUP)
-			assert.are.equal("military:other", pick())
+			assert.are.equal("made:other", pick())
 		end)
 
 		it("leaves an intent that is vetoed", function()
-			assert.are.equal("military:attack", pick())
-			ratio = 1.1 -- no blob it has what it needs for
-			assert.are.equal("military:other", pick())
+			assert.are.equal("made:first", pick())
+			ready = 0
+			assert.are.equal("made:other", pick())
 		end)
 
 		it("is kept against an intent that the executor failed at its pick", function()
-			weighAttack(0.2)
-			executor.refused["military:other"] = true
+			weighFirst(0.2)
+			executor.refused["made:other"] = true
 			world.frame = 1
-			assert.are.equal("military:attack", pick())
-			executor.refused["military:other"] = nil
-			assert.are.equal("military:other", pick())
+			assert.are.equal("made:first", pick())
+			executor.refused["made:other"] = nil
+			assert.are.equal("made:other", pick())
 		end)
 	end)
 

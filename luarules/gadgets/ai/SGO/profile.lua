@@ -1,6 +1,6 @@
 --the cost of every function of SGO, for a game of measure: a tool out of the three roles, as DebugGM. On, it wraps
 --every function of the tables of SGO (the classes of the modules and of the behaviours, and the tables of helpers, two
---levels down too: MilitaryTM.MISSIONS.attack) and counts for each the calls, the time of its own (without the wrapped
+--levels down too: MilitaryTM.MISSIONS.scout) and counts for each the calls, the time of its own (without the wrapped
 --functions it calls), the time in all and the longest call. The local functions of a file are not wrapped: their time
 --is the own time of the wrapped function that calls them.
 --

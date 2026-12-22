@@ -408,8 +408,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 	local mapgm, buildingstm, push = self.ai.mapgm, self.ai.buildingstm, self.PUSH ~= nil
 	local away = MilitaryTM.LINE_MOVE * MilitaryTM.LINE_MOVE
 	for _, SQUAD in ipairs(self.SQUADS) do
-		local free = SQUAD.state == "forming" and not SQUAD.MISSION and not SQUAD.gone and SQUAD.mtype ~= "air"
-		for _, behaviour in ipairs(free and SQUAD.MEMBERS or NONE) do
+		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or NONE) do
 			local post = behaviour.post
 			local unitX, unitZ = behaviour:Position()
 			if post == key then
@@ -778,15 +777,10 @@ function MilitaryTM:HuntDead(behaviour)
 	DebugGM.BB(self.game:Frame(), self.teamId, "huntdead", line)
 end
 
---a scout of the ground that may hunt (order 71, pandaro): armed, not a plane, a radar plane, one with a
---squad of attack, one on the trip of a push, nor one already in a hunt
+--a scout of the ground that may hunt (order 71, pandaro): armed, not a plane, a radar plane, one on the trip of a push,
+--nor one already in a hunt
 function MilitaryTM:huntScoutFree(scout)
-	return scout.armed
-		and not scout.hunt
-		and not scout.withSquad
-		and not scout.radarPlane
-		and not scout.pushTrip
-		and scout.UNIT.mtype ~= "air"
+	return scout.armed and not scout.hunt and not scout.radarPlane and not scout.pushTrip and scout.UNIT.mtype ~= "air"
 end
 
 --a scout enters the hunt (order 71): it leaves its attack and its trip, and takes the post of the hunt as the others;

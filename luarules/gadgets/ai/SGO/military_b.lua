@@ -22,25 +22,22 @@ function MilitaryB:Init()
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
 	--a unit of the army made for a lot of scouts is a scout: LabsTM knows it once the unit is in the lab
 	self.isScout = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "scout" ---@type boolean
-	--a rez (or a layer of mines, LotsGM): a support that FIGHTs behind a squad (military_rez.lua)
+	--a rez (or a layer of mines, LotsGM): a support that FIGHTs among the wrecks (military_rez.lua)
 	self.rez = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "rez" ---@type boolean
 	self.rezX, self.rezZ, self.rezAlt = nil, 0, false ---@type number?, number, boolean its last FIGHT, nil if none
 	self.rezWhy = nil ---@type string? why its last ALT (MilitaryTM:RezAlt)
 	self.ready = false ---@type boolean built
 	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout, a support or a wounded unit
-	self.support = false ---@type boolean it follows a squad, makes none (MilitaryTM.IsSupport)
-	self.attached, self.guarded = false, false ---@type table|false, table|false of a support: the squad, the unit
-	self.waiting = false ---@type boolean of a support with no squad: on its way to the rally point, or there
+	self.support = false ---@type boolean it makes no squad (MilitaryTM.IsSupport)
+	self.waiting = false ---@type boolean of a support: on its way to the rally point, or there
 	self.wounded = false ---@type boolean being repaired (military_repair.lua)
 	self.health, self.repairFrame = 0, 0 ---@type number, integer of a wounded unit: the most health seen, and when
 	self.idleThere = false ---@type boolean of a wounded unit: idle where it is repaired
 	self.repairAt = "" ---@type string of a wounded unit: "nano" or "rally"
 	self.repairX, self.repairZ, self.woundFrame = 0, 0, 0 ---@type number, number, integer where it goes, and when
-	self.tripSquad, self.tripFrame = false, 0 ---@type table|false, integer of a wounded unit: the trip it left
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
-	self.idleSerial = -1 ---@type integer the order of its squad after which it was idle last
 	self.post = nil ---@type integer? the post of its line: a spot, or 0 the front, -1 a building (military_escort.lua),
 	--under that a hunt (military_hunt.lua)
 	self.inLine = false ---@type boolean it was at its place in the line since it took its post (order 54)
@@ -80,11 +77,6 @@ function MilitaryB:Gate(x, z, why)
 	return toX, toZ, may
 end
 
-function MilitaryB:Guard(unitID, why) --this unit alone guards another
-	self.why = why
-	self.ai.squadstm:UnitOnUnit(self, CMD.GUARD, unitID)
-end
-
 function MilitaryB:Position() --x, z; nil if it is gone
 	local x, _, z = spGetUnitPosition(self.id)
 	return x, z
@@ -114,12 +106,11 @@ function MilitaryB:OwnerIdle() --the rest of a long queue first (OrderQueue)
 	end
 end
 
-function MilitaryB:OwnerDamaged(attacker, damage) --damage: of the framework (ShardSpringDamage), nil if unknown
+function MilitaryB:OwnerDamaged(attacker)
 	if self.ready and self.isScout and self.SOLO then --a scout picks again (military_scout.lua)
 		self.ai.militarytm:ScoutHit(self, attacker)
 	elseif self.ready and not self.isScout then
-		local amount = damage and not damage.paralyzer and damage:Damage() or 0
-		self.ai.militarytm:Damaged(self, attacker, amount)
+		self.ai.militarytm:Damaged(self, attacker)
 	end
 end
 

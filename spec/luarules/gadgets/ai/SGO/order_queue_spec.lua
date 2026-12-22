@@ -9,16 +9,17 @@ local RECORDS = 20 -- the records of a message of the outbox
 
 describe("SGO OrderQueue", function()
 	local M ---@type table the military world of SgoTeam
-	local world, militarytm, Move ---@type table, table, table
-	local SQUAD, list, MISSION ---@type table, table, table
+	local world, militarytm ---@type table, table
+	local SQUAD, unit ---@type table, table
+	local TIMEOUT = 5000
 
-	-- the turns of a road to 900, 100 with count turns, from 110, 100 to the east and back west, one every 10 elmos
+	-- a queue of count MOVE to the unit, from 110, 300 to the east, one every 10 elmos: whether it was taken
 	local function road(count)
-		local PATH = {}
+		local CMDS, PARAMS, OPTS = {}, {}, {}
 		for k = 1, count do
-			PATH[2 * k - 1], PATH[2 * k] = 100 + 10 * k, 300
+			CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, { 100 + 10 * k, 0, 300 }, k > 1 and CMD.OPT_SHIFT or 0
 		end
-		return PATH
+		return militarytm.squadstm:UnitQueue(unit, CMDS, PARAMS, OPTS, TIMEOUT)
 	end
 
 	-- the 2-1 orders to the unit, from the n-th on
@@ -45,38 +46,28 @@ describe("SGO OrderQueue", function()
 		return xs
 	end
 
-	-- the squad of 3 armpw and an armwar (the slowest, the leader) takes an escort to 900, 100 along PATH
-	local function escort(PATH)
-		world.paths["900 100"] = PATH
-		MISSION.mode = "escort"
-		militarytm:assign(SQUAD, MISSION)
-	end
-
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
-		Move = world.env.MilitaryMove
-		world.ai.placementtm.leastGround = 1000
-		list = M.army(3)
-		list[4] = M.unit("armwar")
-		SQUAD = M.squadOf(list[1])
-		MISSION = M.mission(100, 900, 100)
+		unit = M.unit("armpw")
+		SQUAD = M.squadOf(unit)
 	end)
 
 	describe("a long queue", function()
 		it("a road of 45 turns goes in three parts, in order, with no turn lost", function()
-			escort(road(45))
-			local leader = SQUAD.leader ---@type table
-			assert.equal(list[4], leader)
-			local ORDERS = queuesOf(leader.id)
+			assert.is_true(road(45))
+			local ORDERS = queuesOf(unit.id)
 			assert.same({ 1, RECORDS, 0 }, { #ORDERS, #ORDERS[1].commands, ORDERS[1].options[1] })
-			assert.equal(SQUAD.timeout, ORDERS[1].timeout)
-			local serial, phase = SQUAD.serial, SQUAD.phase
-			M.moveTo({ leader }, 100 + 10 * 20, 300) -- at the end of the first part
-			leader:OwnerIdle()
-			M.moveTo({ leader }, 100 + 10 * 40, 300)
-			leader:OwnerIdle()
-			ORDERS = queuesOf(leader.id)
+			assert.equal(TIMEOUT, ORDERS[1].timeout)
+			local idles = 0
+			militarytm.Idle = function()
+				idles = idles + 1
+			end
+			M.moveTo({ unit }, 100 + 10 * 20, 300) -- at the end of the first part
+			unit:OwnerIdle()
+			M.moveTo({ unit }, 100 + 10 * 40, 300)
+			unit:OwnerIdle()
+			ORDERS = queuesOf(unit.id)
 			assert.same(
 				{ 3, RECORDS, RECORDS, 5 },
 				{ #ORDERS, #ORDERS[1].commands, #ORDERS[2].commands, #ORDERS[3].commands }
@@ -86,46 +77,42 @@ describe("SGO OrderQueue", function()
 				want[k] = 100 + 10 * k
 			end
 			assert.same(want, xsOf(ORDERS))
-			assert.same({ SQUAD.timeout, SQUAD.timeout }, { ORDERS[2].timeout, ORDERS[3].timeout })
-			assert.same({ serial, phase }, { SQUAD.serial, SQUAD.phase }) -- the squad heard of no idle
-			M.moveTo({ leader }, 100 + 10 * 45, 300)
-			leader:OwnerIdle() -- nothing waits: the idle is for MilitaryTM
-			assert.equal(3, #queuesOf(leader.id))
-			assert.equal(0, world.env.OrderQueue.Waiting(leader))
+			assert.same({ TIMEOUT, TIMEOUT }, { ORDERS[2].timeout, ORDERS[3].timeout })
+			assert.equal(0, idles) -- MilitaryTM heard of no idle
+			M.moveTo({ unit }, 100 + 10 * 45, 300)
+			unit:OwnerIdle() -- nothing waits: the idle is for MilitaryTM
+			assert.same({ 3, 1 }, { #queuesOf(unit.id), idles })
+			assert.equal(0, world.env.OrderQueue.Waiting(unit))
 		end)
 
 		it("a queue that fits goes whole, and nothing waits", function()
-			escort(road(RECORDS))
-			local ORDERS = queuesOf(list[4].id)
-			assert.same({ 1, RECORDS, 0 }, { #ORDERS, #ORDERS[1].commands, world.env.OrderQueue.Waiting(list[4]) })
+			road(RECORDS)
+			local ORDERS = queuesOf(unit.id)
+			assert.same({ 1, RECORDS, 0 }, { #ORDERS, #ORDERS[1].commands, world.env.OrderQueue.Waiting(unit) })
 		end)
 
 		it("idle away from the end of the part: the rest is dropped", function()
-			escort(road(45))
-			local leader = SQUAD.leader ---@type table
-			M.moveTo({ leader }, 100 + 10 * 20, 300 + 300) -- more than a cell away
-			leader:OwnerIdle()
-			assert.same({ 1, 0 }, { #queuesOf(leader.id), world.env.OrderQueue.Waiting(leader) })
+			road(45)
+			M.moveTo({ unit }, 100 + 10 * 20, 300 + 300) -- more than a cell away
+			unit:OwnerIdle()
+			assert.same({ 1, 0 }, { #queuesOf(unit.id), world.env.OrderQueue.Waiting(unit) })
 		end)
 
 		it("past the timeout of the queue the rest is dropped", function()
-			escort(road(45))
-			local leader = SQUAD.leader ---@type table
-			M.moveTo({ leader }, 100 + 10 * 20, 300)
-			world.frame = SQUAD.timeout
-			leader:OwnerIdle()
-			assert.same({ 1, 0 }, { #queuesOf(leader.id), world.env.OrderQueue.Waiting(leader) })
+			road(45)
+			M.moveTo({ unit }, 100 + 10 * 20, 300)
+			world.frame = TIMEOUT
+			unit:OwnerIdle()
+			assert.same({ 1, 0 }, { #queuesOf(unit.id), world.env.OrderQueue.Waiting(unit) })
 		end)
 
 		it("a new queue drops the rest of the old one", function()
-			escort(road(45))
-			local leader = SQUAD.leader ---@type table
-			M.nextTurn()
-			Move.escort(militarytm.squadstm, SQUAD, 44) -- two turns
-			assert.equal(0, world.env.OrderQueue.Waiting(leader))
-			M.moveTo({ leader }, 100 + 10 * 20, 300)
-			leader:OwnerIdle()
-			assert.equal(2, #queuesOf(leader.id))
+			road(45)
+			road(2)
+			assert.equal(0, world.env.OrderQueue.Waiting(unit))
+			M.moveTo({ unit }, 100 + 10 * 20, 300)
+			unit:OwnerIdle()
+			assert.equal(2, #queuesOf(unit.id))
 		end)
 
 		it("a lot of a lab beyond a message: the rest when the lab is idle", function()
@@ -141,48 +128,30 @@ describe("SGO OrderQueue", function()
 	end)
 
 	describe("an order refused", function()
-		it("an escort refused leaves the squad with no order: no count, serial, timeout or phase", function()
-			local orders, serial, timeout, phase = militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout, SQUAD.phase
+		it("a queue refused: false, a line for the unit, nothing waits", function()
 			world.refuseOrders = true
-			escort(road(3))
-			assert.same(
-				{ orders, serial, timeout, phase },
-				{ militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout, SQUAD.phase }
-			)
-			assert.equal(0, #M.ordersOf(CMD.GUARD))
-			assert.equal(1, #M.lines("%[SGO order%] refused team=1 .* who=MilitaryB id=" .. list[4].id))
+			assert.is_false(road(45))
+			assert.equal(0, world.env.OrderQueue.Waiting(unit))
+			assert.equal(1, #M.lines("%[SGO order%] refused team=1 .* who=MilitaryB id=" .. unit.id))
 		end)
 
-		it("MilitaryTM:Order refused: false, nothing counted, a line for the squad", function()
-			militarytm:assign(SQUAD, MISSION)
-			local orders, serial, timeout = militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout
+		it("an order to a squad refused: false, nothing counted, a line for the squad", function()
+			local squadstm = militarytm.squadstm
+			local orders, timeout = squadstm.orders, SQUAD.timeout
 			world.refuseOrders = true
 			M.nextTurn()
-			assert.is_false(militarytm.squadstm:Order(SQUAD, CMD.FIGHT, 500, 500, 400))
-			assert.same({ orders, serial, timeout }, { militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout })
+			assert.is_false(squadstm:Order(SQUAD, CMD.FIGHT, 500, 500))
+			assert.same({ orders, timeout }, { squadstm.orders, SQUAD.timeout })
 			assert.equal(1, #M.lines("%[SGO order%] refused .* who=squad id=" .. SQUAD.id .. " cmd=" .. CMD.FIGHT))
 			world.refuseOrders = false
-			assert.is_true(militarytm.squadstm:Order(SQUAD, CMD.FIGHT, 500, 500, 400))
-			assert.same({ orders + 1, serial + 1 }, { militarytm.squadstm.orders, SQUAD.serial })
-		end)
-
-		it("steps refused keep the step: the next turn tries the same one", function()
-			world.paths["900 100"] = { 300, 100, 600, 100 }
-			MISSION.mode = "steps"
-			militarytm:assign(SQUAD, MISSION)
-			assert.same({ "steps", 1 }, { SQUAD.phase, SQUAD.step })
-			M.moveTo(list, 300, 100)
-			world.refuseOrders = true
-			M.nextTurn()
-			M.idle(list)
-			assert.equal(1, SQUAD.step)
-			assert.equal(1, #M.lines("%[SGO order%] refused .* who=squad"))
+			assert.is_true(squadstm:Order(SQUAD, CMD.FIGHT, 500, 500))
+			assert.equal(orders + 1, squadstm.orders)
 		end)
 
 		it("the line is off with its switch", function()
 			world.env.DebugGM.LINES.order = false
 			world.refuseOrders = true
-			escort(road(3))
+			road(3)
 			assert.equal(0, #M.lines("%[SGO order%]"))
 			world.env.DebugGM.LINES.order = true
 		end)

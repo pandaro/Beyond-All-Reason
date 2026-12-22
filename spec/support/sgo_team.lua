@@ -30,11 +30,10 @@ local SgoTeam = {
 	-- the constants the specs are written with, whatever the files have (the --@tune ones are tuned): file -> name ->
 	-- value, for the line local NAME = value of the file. ENTER and EXIT of the specs of the orders 3-21 (decision 89
 	-- moved them to 3 and 0.3 in the game). A spec can add its own before SgoTeam.military() (and take it out after).
-	-- The attacks are off in the game (ATTACKS_ON false, order 42), the lab of planes (AIR_LAB false, order 79) and the
-	-- areas (AREAS_ON false, order 83): the specs keep the code suspended, switched on
+	-- The lab of planes (AIR_LAB false, order 79) and the areas (AREAS_ON false, order 83) are off in the game: the specs
+	-- keep the code suspended, switched on
 	PINNED = {
 		["military_engage.lua"] = { ENTER = 1.5, EXIT = 0.9 },
-		["military_attack.lua"] = { ATTACKS_ON = true },
 		["tactic_labs.lua"] = { AIR_LAB = true },
 		["buildings_line.lua"] = { AREAS_ON = true }, -- order 83: the areas of order 43 are off in the game
 	},
@@ -1390,7 +1389,7 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/placement_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/management_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/tactic_tm.lua")
-	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the missions add their options to TacticTM before its Init
+	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the rez adds its option to TacticTM before its Init
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/commander_b.lua")
@@ -1719,9 +1718,6 @@ function SgoTeam.military()
 				end
 			end
 		end,
-		BuiltFrame = function()
-			return 0
-		end,
 		-- order 84: the hunters of the alliance on a blob, as BlobsAM keeps them
 		HUNTED = {},
 		SetHunters = function(self, ...)
@@ -1903,25 +1899,6 @@ function SgoTeam.military()
 	function M.seen(unitID, name, x, z, allyTeam)
 		SgoTeam.place(world, unitID, name, 1, x, z, SgoTeam.ENEMY_TEAM)
 		militarytm:UnitEnteredLos(unitID, SgoTeam.ENEMY_TEAM, allyTeam or SgoTeam.ALLY, world.ids[name])
-	end
-
-	-- a mission made up: its goal at x, z, its need; Over says what MISSION.over says
-	function M.mission(need, x, z, joins)
-		local MISSION = { name = "made", mode = "fight", joins = joins, over = false }
-		function MISSION.Accepts()
-			return true
-		end
-		function MISSION.Choose(_, _, _, _, NEXT)
-			NEXT.x, NEXT.z, NEXT.road, NEXT.POINT, NEXT.blobId = x, z, 0, false, 0
-			return true
-		end
-		function MISSION.Need()
-			return need
-		end
-		function MISSION.Over()
-			return MISSION.over
-		end
-		return MISSION
 	end
 
 	function M.nextTurn() -- the squads may have an order again

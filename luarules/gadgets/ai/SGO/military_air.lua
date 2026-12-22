@@ -148,7 +148,6 @@ end
 local AIR = {
 	name = "air",
 	alone = true, --each plane alone: AddUnit, RemoveUnit; the group is MilitaryTM.PLANES
-	OPTION = nil,
 }
 MilitaryTM.MISSIONS.air = AIR
 

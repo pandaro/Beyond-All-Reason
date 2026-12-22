@@ -70,10 +70,10 @@ Every module has a scope (its suffix) and one role:
 | `TacticTM` | team | decider | the labs (which, when) and what they make, the defence, what the army does (`Pick`, `Intents`); the gifts to the allies |
 | `CompositionTM` | team | decider | which unit a lab makes and how many, which builder; which tower |
 | `PlacementTM` | team | decider | where: the point of a tower, the metal spot, the place near what, the exact place in a cell (from the free places of `BuildingsTM`) |
-| `MilitaryTM` | team | decider | the missions of the army: which mission for a squad, its target, the force it needs, whether to engage or retreat and where; it hears how each mission came out and keeps a trace of the failures. It gives no order and reads nothing of the engine but the frame |
+| `MilitaryTM` | team | decider | the army: the lines and the places on them, the push, the hunts, the wounded, the scouts, the air. It gives no order |
 | `BuildersTM` | team | executor | gives each builder its job: the first intent of `ManagementTM` and `TacticTM` (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders; which builder does it and how |
 | `LabsTM` | team | executor | orders the batches of the labs: the lot of `TacticTM`, the units of `CompositionTM` |
-| `SquadsTM` | team | executor | the squads of the army as objects: members, forming, merge and split, supports, the way to the goal, the orders and their timeouts, the outcome of a trip told back to `MilitaryTM`. The one module that gives orders to the army; it reads the engine for our units and the ground. `squads_tm.lua`, `squads_split.lua`, `squads_supports.lua`, `squads_move.lua`; it has no turn of its own and works in the turn of `MilitaryTM` |
+| `SquadsTM` | team | executor | the squads of the army as objects: members, forming, supports, the orders and their timeouts. The one module that gives orders to the army; it reads the engine for our units and the ground. `squads_tm.lua`, `squads_supports.lua`; it has no turn of its own and works in the turn of `MilitaryTM` |
 | `BuildersB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | executor | a commander or builder, a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it |
 
 Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `chooser.lua` (`Chooser`) is the base class of `ManagementTM` and `TacticTM`: the options, their inputs, their scores, the intents; an input of the other one is asked to it (`Input`), not worked out again. `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `tactic_roles.lua`, `tactic_labs.lua`, `tactic_t2.lua` and `tactic_push.lua` (order 90: which unit of the army may pass the line) are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `builders_static.lua` of `BuildersTM` (the jobs of a static builder); `control_quota.lua` of `ControlAM` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance); `openings.lua` holds the openings, as data.
@@ -82,13 +82,13 @@ Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`U
 
 ### Who calls whom
 
-- A decider answers the executor that asks for its choice, or tells it: `BuildersTM` takes the intents of `ManagementTM` and `TacticTM` and asks `PlacementTM` where; `LabsTM` picks its lot with `TacticTM:Pick` and its units from `CompositionTM`; `MilitaryTM` tells `SquadsTM` the goal of a squad.
-- An executor reports the outcome to the decider of the job. `SquadsTM:Outcome` says how a trip ended (`success`, `retreat`, `destroyed`, `expired`, `refused`, `interrupted`) and `MilitaryTM` tells the mission (`MISSION.Ended`). `BuildersTM` reports the jobs that could not be done: a point with no place for a tower (`PlacementTM:Failed`), a build order that the engine dropped (`BuildingsTM:Failed`, the place). These go to one kind of trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost.
+- A decider answers the executor that asks for its choice, or tells it: `BuildersTM` takes the intents of `ManagementTM` and `TacticTM` and asks `PlacementTM` where; `LabsTM` picks its lot with `TacticTM:Pick` and its units from `CompositionTM`.
+- An executor reports the outcome to the decider of the job. `BuildersTM` reports the jobs that could not be done: a point with no place for a tower (`PlacementTM:Failed`), a build order that the engine dropped (`BuildingsTM:Failed`, the place). These go to one kind of trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost.
 
 ### Where the code does not follow the table yet
 
 - **How much defence.** `PlacementTM` also says how much defence a point needs (`Need`, `groundLeast`, `airLeast`, `airFact`, `SetAir`): a decision of "how much", in the decider of "where".
-- `MilitaryTM` asks `TacticTM:Pick` for the mission of a squad: a decider that asks another. So do `TacticTM` and `ManagementTM`: the economy for a lab, the T1 lab wanted before it is reclaimed.
+- `TacticTM` and `ManagementTM` ask each other: the economy for a lab, the T1 lab wanted before it is reclaimed.
 - `EconomyTM` reads `BuildersTM` (the builders waiting, their needs) and `ManagementTM` (`EnergyKind`), for its line.
 - `BuildingsTM` keeps the trace of the places where an order failed and leaves them out of the free places it gives.
 - `BuildersTM` still chooses some things itself: whether to help or build (`tryHelp`, `mayHelp`), whether to defend (`mayDefend`, `areaDefence`, `groupTower`, `tryFirstTower`), the reclaim of a lab (`tryReclaimLab`), the energy and the nano turrets (`tryEnergy`, `ecoNano`). `LabsTM` decides that an air lab makes no builder.
@@ -96,23 +96,23 @@ Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`U
 
 ### The files of the army
 
-The army has three roles. `EnemyAM` perceives (for the alliance), `MilitaryTM` decides, `SquadsTM` executes. `MilitaryTM` says what (mission, goal, road to keep or avoid, engage or retreat toward where); `SquadsTM` does it and says how it went. The state of a mission is the mission's (`SQUAD.STATE[name]`); the core of `MilitaryTM` names no mission, it asks their fields and hooks (`MISSION.*`).
+The army has three roles. `EnemyAM` perceives (for the alliance), `MilitaryTM` decides, `SquadsTM` executes. The missions left are of units that go alone (the scouts, the air): the core of `MilitaryTM` does not name them, it asks their fields and hooks (`MISSION.*`).
 
-The 13 files of `MilitaryTM` beyond `military_tm.lua`:
+The files of `MilitaryTM` beyond `military_tm.lua`:
 
 | File | What it holds |
 | --- | --- |
-| `military_attack.lua` | the mission attack: the enemy blob the squad beats most easily, the limit of targets at once |
-| `military_defense.lua` | the mission defense of the squad that forms: the point of ours with the most threat |
-| `military_raid.lua` | the mission raid: raiders of one kind against what the enemy leaves undefended |
+| `military_targets.lua` | the target of a push: the vote, the boldness, the trust in what is known |
+| `military_hunt.lua` | the hunts: which enemy groups, with how much force, the control of one too strong |
 | `military_air.lua` | the air of the team (order 77): the planes alone, hidden or line mode, the rally point, what the lab of planes makes, the patrol of the line of the fighters; the antiair of the enemy, the stop of the air |
 | `military_bomb.lua` | the strike of the hidden mode (order 77): the whole group from the rally point against the building worth the most, explosions included |
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
-| `military_engage.lua` | the contact of a squad and the estimate of a fight; retreat, banzai |
-| `military_route.lua` | the road of a squad and the fights along it: the need on the road, avoiding a bad contact |
-| `military_squads.lua` | the squads of one attack that become one, which units are support |
-| `military_escort.lua` | the lines: the units of the squad that forms stand in small lines in front of the builders in expansion, and fight what comes |
-| `military_repair.lua` | the wounded: to a nano turret with their squad, and back |
+| `military_engage.lua` | the contact of a squad, the estimate of a fight, a squad that forms and is attacked |
+| `military_squads.lua` | the rally point of a squad that forms, which units are support |
+| `military_escort.lua` | the lines: the army stands on the line, fights what comes, pushes out of it and goes back |
+| `military_repair.lua` | the wounded: to a nano turret, and back; the step back out of a range |
+| `military_rez.lua` | the rez: how many, in which cell of wrecks, behind the army |
+| `military_over.lua` | the lines `oltre` of the black box: who is beyond the line, why |
 
 Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side), `order_queue.lua` (`OrderQueue`, every queue of commands to a unit, below). `UnitHandler` comes from the framework.
 
@@ -136,7 +136,7 @@ One pace for all: 57 frames, the turn of the 8v8 when the turns went one module 
 
 Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `ThreatAM`, `AlliesAM` and of the air and the sea of `BlobsAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
 
-The army has two turns. `MilitaryTM:Plan` does the army (the lines on the builders, wounded, supports, the hooks of the missions) and the turn of every squad not in contact (missions, targets, formation, roads). `MilitaryTM:React` turns only the squads in contact (`inContact`: engaged, or forming with an enemy met in the last `QUIET_FRAMES`): the engagement, the retreat, the gathering, the kiting. Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
+The army has two turns. `MilitaryTM:Plan` does the army (the lines, wounded, supports, the hooks of the missions) and the turn of every squad not in contact. `MilitaryTM:React` turns only the squads in contact (`inContact`: an enemy met in the last `QUIET_FRAMES`). Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
 
 ## The register of the units
 
@@ -174,13 +174,13 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 
 1. **Engine events** reach the modules, the ones of the ally team first. `EnemyAM` and `AlliesAM`, through `players.lua`, keep a card for each team and add an event for each new thing: `tier`, `class`, `lab`, `eco`, `bigProject`, `energyTier`, `unknownHit`, `ecoCluster`; `DamageAM` adds `bigDamage`.
 2. **`ManagementTM`** (the economy) and **`TacticTM`** (the rest), team, are a utility AI each, of one engine (`Chooser`). Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
-   - Options of `ManagementTM`: `mex`, `energy`, `storage`, `mstorage`, `converter`, `buildpower`. Of `TacticTM`: buildings (`defence`, `lab`, `lab:t2`), batches (`batch:builder`, `batch:army`, `batch:scout`) and missions of the army, that the mission files add: `military:attack`, `military:defense`, `military:raid` (the planes have none since order 77: `military_air.lua`).
+   - Options of `ManagementTM`: `mex`, `energy`, `storage`, `mstorage`, `converter`, `buildpower`. Of `TacticTM`: buildings (`defence`, `lab`, `lab:t2`) and batches (`batch:builder`, `batch:army`, `batch:scout`, `batch:rez`).
    - The weights of the options and the shares of eco, defence and army (`WEIGHTS` in `management_tm.lua` and `tactic_tm.lua`, `SHARES` in `tactic_tm.lua`).
    - The opening (`openings.lua`) is played on events by `ManagementTM`, then the utility decides alone.
    - Level 2: one advanced lab, an advanced builder (`tactic_t2.lua`), then the advanced extractors, fusions and converters in cells of their own (`management_tm.lua`).
    - One big yard at a time (order 89): a building of `YARD_METAL` metal or more that is not a tower (a fusion, the lab of level 3), under way or with a builder that goes to it, keeps the others waiting (`ManagementTM:YardFree`); a second one with the metal and the energy stored over `SECOND_METAL` and `SECOND_ENERGY`, never a third. One that nobody works on is finished by the first builder of level 2 free (`BuildersTM:resumeYard`). With an advanced fusion alive no more normal ones.
 3. **`PlacementTM`** chooses the place of a building from the free places that `BuildingsTM` gives; `EconomyTM` and `BuildingsTM` give the facts.
-4. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission, whole, when its force is enough, and keeps its goal until the mission is over, it retreats or its orders time out. Its force is enough when it reaches the need of the mission: the metal with which the estimate of the fight is `ENTER` (1.5); for an attack, at least the size of a group too, `ATTACK_SECONDS` (100) seconds of our income of metal (`AttackSize`). An attack is not called back to defend the base: the units of the lines hunt every enemy group past the line or on a free path to a base (`military_hunt.lua`, order 54).
+4. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. The units of the army take a post in the lines as they come out of their lab (`military_escort.lua`).
 
 Every choice of a decider goes through one engine, `Utility` (`utility.lua`): the options of `ManagementTM` and `TacticTM`, the units and towers of `CompositionTM`, the points and places of `PlacementTM`, the labs. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`, `Product`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). Every choice writes one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result).
 
@@ -190,44 +190,28 @@ All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured
 
 Three roles, three places. `EnemyAM` (ally) perceives: where an enemy is, whether it is alive, the ones in sight this frame, the antiair seen (a memory of the alliance), the intruders of each team in a ring that `MilitaryTM` reads at its turn; `BlobsAM` (ally) puts the enemies in lumps (the ground at every turn, the air and the submerged in turns). `MilitaryTM` (team) decides: it reads nothing of the engine but the frame. `SquadsTM` (team) executes: it is the one module that gives orders to the army, and it reads the engine for our units and the ground.
 
-### The defense
+### The line, the push, the hunt
 
-The force gathers where it has cover (decision 19). There are no garrisons: the squads form under a turret of ours near the door of the lab (`coveredRally`), and the squad that forms defends the base. It goes to the point of ours with the most threat over the threshold of the defense (`military_defense.lua`), and forms again when that is over. While it forms, its units stand in lines in front of the builders in expansion (`military_escort.lua`), not in the base. An attack is never called back home.
+A unit of the army takes a post on the line of the team as soon as it is out of its lab (`military_escort.lua`): with no line, at our building closest to the enemy. The army has three states (`army`): `line`, `push` (out of the line to a target voted among the spots, `military_targets.lua`) and `back`. The units of the line hunt every enemy group past the line or on a free path to a base (`military_hunt.lua`, order 54). Out of the line only in a push (order 90, `TacticTM:MayGo`, asked last by `MilitaryB:Gate`).
 
-A squad with its back to the wall (the zone of the base, under our turrets) never leaves the base. Under `EXIT` it gathers at once: it joins the closest squad of the defense of its network if together they estimate `EXIT` or more; else it goes back to the closest place covered by a turret of ours that is farther from the enemy; else it stays and fights. A squad that forms, hit or with an enemy blob in reach, does the same.
+A unit with no post (the opening, before there is a front) stays at the rally point, under a turret of ours near the door of the lab (`coveredRally`), and FIGHTs an enemy in contact; attacked under `EXIT` its squad gathers at the closest place covered by a turret of ours that is farther from the enemy.
 
-### Kiting
+The attack, the raid and the defense, with the squads that went out for them, were off since the orders 42 and 54 and the decision 83; order 90 took them away (the tag `tolto/missioni`).
 
-An engaged squad tries to fight at a distance first, whatever the estimate and in its first `MIN_ENGAGE` frames too, while it took no damage in the last `HURT_FRAMES` and has no attacker not seen; when it does not kite, under `EXIT` it gathers at the wall or retreats. It fights at a distance (`MilitaryTM:kite`) when its range (the shortest of its armed units on its layer) is longer than the one of the enemies in contact (seen by `EnemyAM`, armed, mobile, not planes) and none of them is faster than its slowest unit; never with its back to the wall. It keeps the closest of them at `KITE` (0.5) of the way from their range to its own. Closer, `SquadsTM:KeepAway` takes it back along its road home to that distance; a road home that goes toward the enemy means no kiting. Farther, it gives no order: it does not chase. `KeepAway` keeps the road home of the time before while it goes to the same place from within a cell of where the squad is.
+### The trace
 
-### The outcome and the trace
-
-When a trip ends, `SquadsTM:Outcome` says how the mission came out and `MilitaryTM` tells the mission (`MISSION.Ended(tm, SQUAD, how, frame, outcome)`):
-
-| Outcome | From how the trip ended |
-| --- | --- |
-| `success` | over (`gone` if its target went away unharmed: `MISSION.Gone`) |
-| `retreat` | a retreat, a raid that left its target, a gathering at the wall |
-| `destroyed` | the squad died |
-| `expired` | its order timed out |
-| `refused` | it timed out after an order that the outbox refused in the trip |
-| `interrupted` | a repair, a join |
-
-`retreat`, `destroyed`, `expired` and `refused` are failures. A failure goes to the trace of its mission (`MilitaryTM:Fail`, kinds `raid`, `aggress`, `bomb`): the same target is not tried again for as long as the failed try lasted, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`). The attack has no trace: its target is a blob, whose id changes.
+A target that a scout gave up (`aggress`) or that the bombers did not kill (`bomb`) goes to the trace of `MilitaryTM` (`Fail`): it is not tried again for a while, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`).
 
 ### The deadlines
 
 | Wait | Deadline | From |
 | --- | --- | --- |
-| a squad that forms, for the force its best mission lacks | no | it is the force at home: it defends the base while it forms |
-| `waiting` on the road | yes | `WAIT_FRAMES` (1800 frames) |
-| `joining` a squad | yes | ends if the squad it joins is gone or changes; else the timeout of the trip (distance over speed) |
-| a support at the rally point | no | it stays with the squad it follows |
+| a support at the rally point | no | |
 | a wounded unit at a nano turret | in part | `REPAIR_STALL` (450 frames) idle there with no health won; the road to the nano has none of its own |
 
 ### The estimate
 
-`MilitaryTM:Estimate` says how many times our metal is worth the enemy's in a fight at a point, in the layer of the squad there: the metal of the squad and of our turrets within its circle that hit that layer, over the metal of the enemy blobs within the circle (their radius too) that hits it: the units seen (`KNOWN.THREAT`) and the dots of the radar that may hit it (`GUESS.THREAT`, `Toolbox.DotHits`). A mobile blob in the fight counts whole. The target of an attack counts wherever it is. An engaged squad with nothing of the enemy in its fight, hit within `QUIET_FRAMES`, counts the metal of the dearest unit that hit it (an attacker not seen). `ENTER` (1.5) starts an attack and makes a place safe, `EXIT` (0.9) ends an engagement after `MIN_ENGAGE`; the need of a fight is `ratio × their metal − our turrets` (`NeedOfFight`).
+`MilitaryTM:Estimate` says how many times our metal is worth the enemy's in a fight at a point, in the layer of the squad there: the metal of the squad and of our turrets within its circle that hit that layer, over the metal of the enemy blobs within the circle (their radius too) that hits it: the units seen (`KNOWN.THREAT`) and the dots of the radar that may hit it (`GUESS.THREAT`, `Toolbox.DotHits`). A mobile blob in the fight counts whole. The target counts wherever it is. `ENTER` is the estimate that a fight wants, `EXIT` the one under which a squad gathers or the army goes back, after `MIN_ENGAGE`; the need of a fight is `ratio × their metal − our turrets` (`NeedOfFight`).
 
 It is not calibrated: the thresholds are to be tuned with the suite.
 

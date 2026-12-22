@@ -1,8 +1,5 @@
---what MilitaryTM decides of the squads beyond their missions (military_tm.lua): where a squad forms (under a turret of
---ours near the door of the lab: coveredRally), the squads of one attack that become one, and which units are support
---(they follow the squads: SquadsTM, squads_supports.lua). A squad that takes an attack that others go to already joins
---them (it goes to the target, and becomes one with the squad it joins once within the circle of the larger of the two,
---or at the goal)
+--where a squad of MilitaryTM forms (under a turret of ours near the door of the lab: coveredRally), and which units are
+--support (they make no squad: squads_supports.lua)
 
 --the categories of ArmyGM of the support that moves; a unit with a shield is support too
 ---@type table<string, boolean>
@@ -57,25 +54,4 @@ function MilitaryTM:coveredRally(SQUAD, doorX, doorZ)
 		end
 	end
 	return bestX, bestZ
-end
-
--- one attack, one squad
-
---the squad that it joins is still on the same attack: they become one if they are within the circle of the larger of
---the two (Circle) of each other, or the squad is at the goal (true); else it goes on alone
-function MilitaryTM:JoinNow(SQUAD)
-	local LEAD, GOAL = SQUAD.joining, SQUAD.GOAL
-	local same = LEAD.MISSION == SQUAD.MISSION and (LEAD.GOAL.blobId == GOAL.blobId or LEAD.GOAL.cell == GOAL.cell)
-	if LEAD.gone or LEAD.state ~= "active" or not same then
-		SQUAD.joining = false
-		return false
-	end
-	local reach = math.max(self:Circle(SQUAD), self:Circle(LEAD))
-	local near = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, LEAD.centreX, LEAD.centreZ) <= reach * reach
-	if not near and not SQUAD.arrived then
-		return false
-	end
-	self.counts.joined = self.counts.joined + 1
-	self.squadstm:merge(SQUAD, LEAD, "joined")
-	return true
 end

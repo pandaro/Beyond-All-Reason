@@ -35,15 +35,13 @@ local CONSIDERATIONS = {
 		{ input = "cost", curve = "inverse", from = 5, to = 11, floor = 0.2 },
 		{ input = "reach", curve = "linear", from = 0, to = 0.5 },
 		{ input = "returns", curve = "inverse", from = 0.1, to = 0.4, floor = 0.1 },
-		--the raiders while the team lacks them (T78): lack, for a raider, and 1 - lack for the others; lack is the part of
-		--the share of raiders that MilitaryTM wants (RaidWant) that the army has not: 1 with none, 0 with enough or with
-		--no demand of raids. Twice the score of the others with no raider and the demand, half with enough of them
-		{ input = "raid", curve = "linear", from = 0, to = 1, floor = 0.5 },
-		--the mobile antiair while the team lacks it (T81), as raid: lack is the part of the share of antiair that
-		--MilitaryTM wants (AAWant: a part of the gunships of the enemy seen, in metal) that the army has not
+		--the mobile antiair while the team lacks it (T81): lack, for an antiair, and 1 - lack for the others; lack is the
+		--part of the metal of antiair that MilitaryTM wants (AAWant: a part of the gunships of the enemy seen) that the
+		--army has not: 1 with none, 0 with enough or with no demand. Twice the score of the others with none and the
+		--demand, half with enough of it
 		{ input = "aa", curve = "linear", from = 0, to = 1, floor = 0.5 },
 		--bigger units once we know who is there and where (T79): 1 - HEAVY * known * (1 - metal over the dearest
-		--candidate), known of MilitaryTM (0 to 1); 1 for a raider (their share is the raid's) and with known 0
+		--candidate), known of MilitaryTM (0 to 1); 1 for a raider and with known 0
 		{ input = "heavy", curve = "linear", from = 0, to = 1 },
 	},
 	scout = {
@@ -117,8 +115,7 @@ function CompositionTM:Init()
 	self.UNREACHED = {}
 	self.FIGHTERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
 	self.BOMBERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its bombers
-	self.raidLackPart = 0 ---@type number the part of the raiders wanted that the army has not, at the last choice
-	self.aaLackPart = 0 ---@type number the same of the mobile antiair
+	self.aaLackPart = 0 ---@type number the part of the mobile antiair wanted that the army has not, at the last choice
 	self.heavyWeight, self.mostMetal = 0, 1 ---@type number, number of heavy: HEAVY * known, the dearest candidate
 	self.RAIDERS = {} ---@type integer[] the raiders of the candidates, for a lot of a hunt (order 84)
 	self:EchoDebug("CompositionTM STOP")
@@ -545,20 +542,10 @@ function CompositionTM:look(labX, labZ, air)
 	for mtype in pairs(self.REACH) do
 		self.REACH[mtype] = nil
 	end
-	self:raidLack()
 	self:aaLack()
 end
 
---the part of the raiders wanted (MilitaryTM:RaidWant, a share of the metal of the army) that the army has not: 1 with
---no raider, 0 with enough of them or with no demand of raids
-function CompositionTM:raidLack()
-	local want = self.ai.militarytm:RaidWant()
-	local metal, total = self.ai.labstm:RaiderMetal()
-	local share = total > 0 and metal / total or 0
-	self.raidLackPart = want > 0 and math.max(0, want - share) / want or 0
-end
-
---the same of the mobile antiair: the part of the metal wanted (MilitaryTM:AAWant, order 63) that the army has not
+--the part of the metal of mobile antiair wanted (MilitaryTM:AAWant, order 63) that the army has not
 function CompositionTM:aaLack()
 	local militarytm = self.ai.militarytm ---@type table
 	local want = militarytm.AAWant and militarytm:AAWant() or 0
@@ -637,14 +624,6 @@ end
 function INPUTS.returns(self, UNIT) --the part of the metal of the army that is of the unit; 0 without an army
 	local metal, total = self.ai.labstm:ArmyMetal(UNIT.defId)
 	return total > 0 and metal / total or 0
-end
-
---the lack of raiders, for a raider; what is not lacking, for the others; 1 for all with the raids off (MilitaryTM.RAIDS)
-function INPUTS.raid(self, UNIT)
-	if not MilitaryTM.RAIDS then
-		return 1
-	end
-	return UNIT.raider and self.raidLackPart or 1 - self.raidLackPart
 end
 
 function INPUTS.aa(self, UNIT) --the lack of mobile antiair, for one; what is not lacking, for the others

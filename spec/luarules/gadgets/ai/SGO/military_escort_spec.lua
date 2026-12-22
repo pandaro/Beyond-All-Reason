@@ -45,7 +45,7 @@ describe("SGO military_escort", function()
 		end
 	end
 
-	-- a squad of 4 armpw that forms at the base, with no mission; spots 5 and 6, a line of two cells
+	-- a squad of 4 armpw that forms at the base; spots 5 and 6, a line of two cells
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
@@ -117,14 +117,6 @@ describe("SGO military_escort", function()
 		postTurn()
 		assert.same({ -1 }, militarytm.POSTS)
 		assert.same({ -1, -1, -1, -1 }, posts())
-	end)
-
-	it("ends with a mission: the units have no post", function()
-		postTurn()
-		SQUAD.MISSION = { name = "attack" }
-		militarytm:lookPosts(0)
-		assert.same({ false, false, false, false }, posts())
-		assert.is_false(SQUAD.escorting)
 	end)
 
 	-- the front line of the units of the squad, all at their places
@@ -455,7 +447,6 @@ describe("SGO military_escort", function()
 				assert.same({ 300, 300 }, { list[n].lineX, list[n].lineZ })
 			end
 		end)
-
 	end)
 
 	-- order 56: the line turns toward who attacks it. armpw: 54 metal, range 180 (its arc at 144), engage 429; ENTER
@@ -1706,7 +1697,9 @@ describe("SGO military_escort", function()
 		it("is dead when its group went all to the hunt", function()
 			postTurn()
 			setPush(5)
-			SQUAD.MISSION = { name = "hunt" }
+			for _, behaviour in ipairs(list) do
+				behaviour.post = -3
+			end
 			militarytm:turnLines(3000)
 			assert.is_nil(pushed())
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=dead"))
