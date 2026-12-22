@@ -17,7 +17,7 @@ shard_include("schedule")
 --A dead unit leaves its lists at once, and its card can still be read (Unit) until the next turn of the module: the
 --modules of a team hear of the death after this one.
 --
---The cards are read by unit (Unit), by team and key (List), and by cell (At); the lists are the register's own, read
+--The cards are read by unit (Unit), and by team and key (List); the lists are the register's own, read
 --only. TeamCovers tells whether a place is in range of a tower of a team. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for CoverAM (told at the end of a round, as when it came from the
@@ -449,11 +449,6 @@ function AlliesAM:TurretNear(mtype, x, z, reach)
 		end
 	end
 	return best
-end
-
---the cards of the buildings of the alliance in the cell i; read only, not kept
-function AlliesAM:At(i)
-	return self.AT[i] or EMPTY
 end
 
 --the first thing of the list that overlaps, of a team other than skipTeam and, with by, that arrives by then (the

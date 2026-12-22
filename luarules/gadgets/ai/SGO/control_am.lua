@@ -135,10 +135,6 @@ function ControlAM:IsHostile(class, i) --enemy or contested
 	return self.ai.threatam.THREAT_STATIC[class]:Get(i) > 0
 end
 
-function ControlAM:Count(class, state) --the cells in the state (its name) for the class
-	return self.COUNT[class][CODES[state]]
-end
-
 --the groups of spots, the geos and the chokes of the land: kind (group, geo or choke), INDEX, the cell closest to POS,
 --POS, CELLS, SPOTS. A group has its GROUP of MapGM; a choke, of ZonesGM, has width (elmos) and CELLS from end to end
 --through its neck. ENTRY: mtype -> its cell for the mtypes that get there, when their ground is ready. The state:
@@ -198,12 +194,10 @@ end
 
 function ControlAM:territory()
 	self.STATE = {} ---@type table<string, table> class -> dense, the code of the state of every cell
-	self.COUNT = {} ---@type table<string, integer[]> class -> the cells in each state, by the code
 	self.VERSION = {} ---@type table<string, integer> class -> another number when a cell changes state
 	for _, layer in ipairs(LAYERS) do
 		self.VERSION[layer] = 0
 		self.STATE[layer] = self.ai.gridgm:NewDense(NEUTRAL)
-		self.COUNT[layer] = { self.ai.gridgm.gridArea, 0, 0, 0 }
 	end
 end
 
@@ -226,11 +220,9 @@ function ControlAM:Changed(CHANGED)
 end
 
 function ControlAM:refresh(class, i)
-	local STATE, COUNT = self.STATE[class], self.COUNT[class]
+	local STATE = self.STATE[class]
 	local old, new = STATE:Get(i), self:stateOf(class, i)
 	if new ~= old then
-		COUNT[old] = COUNT[old] - 1
-		COUNT[new] = COUNT[new] + 1
 		STATE:Set(i, new)
 		self.VERSION[class] = self.VERSION[class] % MAX_VERSION + 1
 	end

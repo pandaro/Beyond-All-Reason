@@ -160,7 +160,6 @@ The modules hear an event after `AlliesAM`, so the card is already right. A dead
 | --- | --- |
 | `Unit(id)` | the card of the unit, nil if none |
 | `List(team, key)` | the cards of the team with the key: a `category` of `ArmyGM`, or `BUILDING`, `ARMED`, `RADAR`, `UNFINISHED` |
-| `At(i)` | the cards of the buildings in the cell `i` |
 | `BuildingOn(x, z, halfX, halfZ, skipTeam)` | a building of another team whose footprint overlaps |
 | `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends |
 | `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (given to `PathGM` at `Init`) |

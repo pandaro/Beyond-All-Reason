@@ -307,12 +307,6 @@ function ControlAM:Held(i) --the closest building of the cell is of the alliance
 	return self.HELD[i] == true
 end
 
-function ControlAM:CellTeam(i) --the team of the closest building of the alliance to the cell i; nil if none
-	self:territoryCheck()
-	local team = self.LABEL[i]
-	return team ~= NONE and team or nil
-end
-
 --the held cells of the lane of the team that a bot reaches: its own (with its border), and of its border (both sides)
 function ControlAM:TerritoryCells(team)
 	self:territoryCheck()

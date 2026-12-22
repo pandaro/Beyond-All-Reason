@@ -62,13 +62,19 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		world.frame = world.frame + world.env.Schedule.STEP
 	end
 
+	-- the team of the closest building of the alliance to the cell, once the territory is made
+	local function teamOf(i)
+		control:Held(i)
+		return control.LABEL[i]
+	end
+
 	it("gives every cell to the team of the closest start or building, held if closer than the enemy", function()
 		starts()
 		assert.equal(1, control:LaneCode(OURS, cell(1, 1)))
 		assert.equal(0, control:LaneCode(ALLIED, cell(1, 1)))
 		assert.is_true(control:Held(cell(1, 1)))
 		assert.is_false(control:Held(cell(8, 3)))
-		assert.equal(OURS, control:CellTeam(cell(8, 1))) -- of our lane, but not held
+		assert.equal(OURS, teamOf(cell(8, 1))) -- of our lane, but not held
 		assert.is_false(control:Held(cell(8, 1)))
 	end)
 
@@ -84,10 +90,10 @@ describe("SGO ControlAM, the territory and the quotas", function()
 
 	it("stops at a building of an ally, under way too", function()
 		starts()
-		assert.equal(OURS, control:CellTeam(cell(3, 2)))
+		assert.equal(OURS, teamOf(cell(3, 2)))
 		world:place(50, "mex", ALLIED, cell(3, 2)).nanoframe = true
 		later()
-		assert.equal(ALLIED, control:CellTeam(cell(3, 2)))
+		assert.equal(ALLIED, teamOf(cell(3, 2)))
 		assert.equal(0, control:LaneCode(OURS, cell(4, 2)))
 	end)
 
@@ -147,7 +153,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		alliesam.STARTS[0], alliesam.STARTS[OURS] = world.starts[0], world.starts[OURS]
 		enemyam.STARTS = { [3] = world.grid.CELLS[cell(8, 3)].POS }
 		assert.equal(1, control:LaneCode(0, cell(1, 1)))
-		assert.equal(0, control:CellTeam(cell(1, 1)))
+		assert.equal(0, teamOf(cell(1, 1)))
 		assert.is_true(control:TerritoryCells(0) > 0)
 	end)
 

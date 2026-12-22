@@ -472,29 +472,25 @@ describe("SGO ControlAM", function()
 			return list
 		end
 
-		local function counts(class)
-			return {
-				controlam:Count(class, "neutral"),
-				controlam:Count(class, "ours"),
-				controlam:Count(class, "enemy"),
-				controlam:Count(class, "contested"),
-			}
+		local function counts(class) -- the cells in each state: neutral, ours, enemy, contested
+			local count = { 0, 0, 0, 0 }
+			for i = 1, here.grid.gridArea do
+				local code = controlam.STATE[class]:Get(i)
+				count[code] = count[code] + 1
+			end
+			return count
 		end
 
 		local function hostile(i)
 			return { controlam:IsHostile("G", i), controlam:IsHostile("A", i) }
 		end
 
-		-- every cell again, from COVER and THREAT_STATIC: the dense state and the counts must say the same
+		-- every cell again, from COVER and THREAT_STATIC: the dense state must say the same
 		local function assertFromScratch()
 			for _, class in ipairs(LAYERS) do
-				local count = { 0, 0, 0, 0 }
 				for i = 1, here.grid.gridArea do
-					local code = controlam:stateOf(class, i)
-					count[code] = count[code] + 1
-					assert.equal(code, controlam.STATE[class]:Get(i), class .. " " .. i)
+					assert.equal(controlam:stateOf(class, i), controlam.STATE[class]:Get(i), class .. " " .. i)
 				end
-				assert.same(count, counts(class), class)
 			end
 		end
 

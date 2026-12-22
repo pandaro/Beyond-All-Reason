@@ -230,7 +230,7 @@ describe("SGO AlliesAM", function()
 				ids(alliesam:List(1, "UNFINISHED")),
 				ids(alliesam.TURRET_LIST),
 			})
-			assert.same({ { 10 }, {} }, { ids(alliesam:At(LAND)), ids(alliesam:List(2, "BUILDING")) })
+			assert.same({ { 10 }, {} }, { ids(alliesam.AT[LAND] or {}), ids(alliesam:List(2, "BUILDING")) })
 			world.units[10].nanoframe = nil
 			alliesam:UnitBuilt(world:engineUnit(10), world.ids.turret, 1)
 			assert.same(
@@ -242,7 +242,7 @@ describe("SGO AlliesAM", function()
 			assert.same({ true, {}, {}, {} }, {
 				alliesam:Unit(10).dead,
 				ids(alliesam:List(1, "BUILDING")),
-				ids(alliesam:At(LAND)),
+				ids(alliesam.AT[LAND] or {}),
 				ids(alliesam.TURRET_LIST),
 			})
 			world:turn(alliesam) -- the modules of the team heard of it: the card is gone
@@ -262,7 +262,7 @@ describe("SGO AlliesAM", function()
 				ids(alliesam:List(1, "mex")),
 				ids(alliesam:List(2, "mex")),
 				ids(alliesam:List(1, "attack")),
-				ids(alliesam:At(LAND)),
+				ids(alliesam.AT[LAND] or {}),
 			})
 			assert.same({ nil, nil }, { alliesam:Unit(13), alliesam:Unit(12).x })
 		end)

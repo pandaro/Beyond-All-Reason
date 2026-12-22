@@ -95,10 +95,6 @@ function EconomyTM:Now(resource, field)
 	return self.NOW[resource][field]
 end
 
-function EconomyTM:History() --the entries, the oldest first: do not change them
-	return self.HISTORY
-end
-
 --the slope of a field of the history (income, expense, excess, level) over the last minutes (one of TREND_MINUTES, 0
 --the whole game): how much it grows in a minute; 0 with fewer than two entries
 function EconomyTM:Trend(resource, field, minutes)

@@ -99,7 +99,7 @@ describe("SGO EconomyTM", function()
 			turn(200)
 			sample(PERIOD, { metalProduced = 300, metalUsed = 150, energyProduced = 900, energyExcess = 45 })
 			turn(460)
-			local HISTORY = economytm:History()
+			local HISTORY = economytm.HISTORY
 			assert.are.equal(1, #HISTORY)
 			local ENTRY = HISTORY[1]
 			assert.are.same({ PERIOD, 15 }, { ENTRY.frame, ENTRY.seconds })
@@ -114,7 +114,7 @@ describe("SGO EconomyTM", function()
 			turn(0)
 			world.history[#world.history].metalProduced = 50
 			turn(PERIOD + 10)
-			assert.are.equal(0, #economytm:History())
+			assert.are.equal(0, #economytm.HISTORY)
 		end)
 
 		it("takes all the samples it did not read, the level only for the oldest one", function()
@@ -124,7 +124,7 @@ describe("SGO EconomyTM", function()
 			sample(2 * PERIOD, { metalProduced = 450 })
 			sample(3 * PERIOD, { metalProduced = 900 })
 			turn(3 * PERIOD + 10)
-			local HISTORY = economytm:History()
+			local HISTORY = economytm.HISTORY
 			assert.are.equal(3, #HISTORY)
 			assert.are.same(
 				{ 10, 20, 30 },
@@ -145,7 +145,7 @@ describe("SGO EconomyTM", function()
 				sample(k * PERIOD)
 			end
 			turn(6 * PERIOD + 10)
-			assert.are.equal(6, #economytm:History())
+			assert.are.equal(6, #economytm.HISTORY)
 			assert.are.near(0.45, economytm:LevelPart("metal", 1), 1e-9) -- the entries after 900: 300 to 600
 			assert.are.near(0.35, economytm:LevelPart("metal", 10), 1e-9)
 			world.metalStorage = 0
@@ -161,8 +161,8 @@ describe("SGO EconomyTM", function()
 				sample(k * PERIOD, { metalProduced = produced })
 				turn(k * PERIOD + 1)
 			end
-			assert.are.equal(240, #economytm:History())
-			assert.are.equal(1, economytm:History()[240].metal.income)
+			assert.are.equal(240, #economytm.HISTORY)
+			assert.are.equal(1, economytm.HISTORY[240].metal.income)
 		end)
 	end)
 
