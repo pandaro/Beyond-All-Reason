@@ -1208,7 +1208,7 @@ function TacticTM:pushStart(frame)
 		return
 	end
 	local T = copyTarget(self.GATHER, self.PUSH_TARGET)
-	local estimate = T.success
+	local estimate = (self.PUSH_TARGET_AT[T.i] or T).success --of the vote of now, not of the start of the gather
 	self.ai.buildingstm:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, T.x, T.z) --DA CANCELLARE
 	self.PUSH, self.gatherX, self.pushSkip = T, nil, nil
 	self:pushNeeds(T)

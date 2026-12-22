@@ -945,6 +945,21 @@ describe("SGO military_escort", function()
 			end
 		)
 
+		it("writes at the start the estimate of now, not the one of the start of the gather", function()
+			postTurn()
+			frontLine(4)
+			M.moveTo(list, 2000, 2000)
+			estimate = 1.5
+			tactictm:pushStart(100)
+			assert.equal(1, #M.lines("push spot=5 .* event=gather .* estimate=1.50"))
+			estimate = 2.5
+			M.moveTo(list, 700, 500)
+			tactictm:pushStart(200)
+			assert.equal(5, pushed())
+			assert.equal(1, #M.lines("push spot=5 .* event=start .* estimate=2.50"))
+			assert.equal(1, #M.lines("frontline .*estimate=2.50"))
+		end)
+
 		-- order 88 (pandaro): they go and come back all together; the way +x, our line at x 700
 		describe("all together", function()
 			local LINE ---@type table
