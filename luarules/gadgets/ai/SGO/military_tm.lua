@@ -19,9 +19,6 @@ MilitaryTM = class(Module)
 
 --TEMPORARY: the numbers of the squads. Force and threat are in metal, as ThreatAM counts
 local REACHED = 350 --@tune 175 700 elmos from the rally point where a squad, or a unit, is there
---frames between two summaries [SGO military] (DebugGM.LINES.militaryStats) and of the line military of the black box
---(DebugGM.BLACKBOX), the same
-local STATS_FRAMES = 1800
 local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 MilitaryTM.REACHED = REACHED
 --the counts of the squads, for the summary and the black box: units lost, cells scouted, units wounded, back repaired
@@ -135,13 +132,13 @@ function MilitaryTM:Init()
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
 	---@type integer[], table[], integer[] a queue of commands that a mission makes: commands, params, options
 	self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS = {}, {}, {}
-	self.nextStats = STATS_FRAMES ---@type integer
+	self.nextStats = Toolbox.MINUTE ---@type integer the next summary [SGO military] and line military of the black box
 	---@type table<string, table<integer, table?>> the trace of the failures: kind -> target -> till, force, known, lost, WHO
 	self.FAILED = {}
 	for _, kind in ipairs(TRACE_KINDS) do
 		self.FAILED[kind] = {}
 	end
-	self.nextForget = STATS_FRAMES ---@type integer the next sweep of the trace
+	self.nextForget = Toolbox.MINUTE ---@type integer the next sweep of the trace
 	self.gathers = 0 ---@type integer the places that a squad that forms went to under a turret (military_engage.lua)
 	self.FIGHT = nil ---@type table? the last estimate (military_engage.lua)
 	self.counts = {} ---@type table<string, number> of COUNTS
@@ -444,13 +441,13 @@ function MilitaryTM:planEnd(frame) --after the squads: the lines, the wounded, t
 		self:DrawDebug()
 	end
 	if frame >= self.nextForget then --the failures past their frame, of every kind
-		self.nextForget = frame + STATS_FRAMES
+		self.nextForget = frame + Toolbox.MINUTE
 		for _, kind in ipairs(TRACE_KINDS) do
 			self:forgetFailed(kind, frame)
 		end
 	end
 	if (DebugGM.LINES.militaryStats or DebugGM.BLACKBOX) and frame >= self.nextStats then
-		self.nextStats = self.nextStats + STATS_FRAMES
+		self.nextStats = self.nextStats + Toolbox.MINUTE
 		if DebugGM.LINES.militaryStats then
 			self:writeSummary(frame)
 		end

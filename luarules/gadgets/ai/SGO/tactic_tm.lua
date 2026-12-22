@@ -120,9 +120,6 @@ local INPUT_ORDER = {
 } ---@type string[] then the inputs of AddInput, in the order they come
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
---frames between two summaries [SGO tactic]; with DebugGM.LINES.tacticStats, a line [SGO tactic] when the choice of an
---executor changes (the first three options, their scores, the considerations of the first)
-local STATS_FRAMES = 1800
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
 
@@ -155,7 +152,7 @@ function TacticTM:Init()
 	self.spentAll, self.spentArmy = 0, 0 ---@type number, number
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
-	self.nextStats = STATS_FRAMES ---@type integer
+	self.nextStats = Toolbox.MINUTE ---@type integer the next summary [SGO tactic]
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
 	self:initLabs()
@@ -221,7 +218,7 @@ function TacticTM:Update()
 	self:watchGift()
 	self:DrawDebug()
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextStats then
-		self.nextStats = self.nextStats + STATS_FRAMES
+		self.nextStats = self.nextStats + Toolbox.MINUTE
 		self:writeSummary()
 	end
 end

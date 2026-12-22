@@ -28,7 +28,6 @@ local SQUARE = 8 --elmos of a square of the footprint
 --140 in the games of the suite). A dot that moved goes towards the average of level 2 of its stratum as its team shows
 --units of level 2 (DotMetal); one that never moved stays at it, a building of any kind
 local DOT_METAL = 120 --@tune 90 140
-local BB_ENEMY_FRAMES = 1800 --a line enemy of the black box for every team of SGO every minute
 --a mobile enemy that hit us out of the los and the radar stays where it hit from, with its type, for so long after its
 --last hit (a building that hit us stays until it dies)
 local HIT_FRAMES = 300 --@tune 150 600
@@ -784,7 +783,7 @@ function EnemyAM:dots()
 	end
 	self.COUNTED = {} ---@type table<integer, boolean?> unit ID -> in ARMED_SEEN; forgotten at its death, the ID comes back
 	self.dotCount, self.dotMetal = 0, 0 ---@type integer, number the dots that moved at the last turn, and their metal
-	self.nextEnemyLine = BB_ENEMY_FRAMES ---@type number the frame of the next lines enemy
+	self.nextEnemyLine = Toolbox.MINUTE ---@type number the frame of the next lines enemy, one for every team of SGO
 	if DebugGM.BLACKBOX then
 		local T2, COUNT = self.T2_METAL, self.T2_COUNT
 		local text = "[SGO enemy] level 2 average metal and units: G=%.0f/%d A=%.0f/%d W=%.0f/%d"
@@ -834,7 +833,7 @@ function EnemyAM:enemyLine()
 	if frame < self.nextEnemyLine then
 		return
 	end
-	self.nextEnemyLine = frame - frame % BB_ENEMY_FRAMES + BB_ENEMY_FRAMES
+	self.nextEnemyLine = frame - frame % Toolbox.MINUTE + Toolbox.MINUTE
 	local share = 0
 	for _, team in ipairs(self.ENEMY_LIST) do
 		share = math.max(share, self:T2Share(team))

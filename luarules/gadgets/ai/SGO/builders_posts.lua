@@ -28,7 +28,6 @@
 
 local FIRST_EXPANDERS = 3 --the expanders before the first static (order 57, pandaro: posts 2 to 4)
 local SECOND_ECO = 5 --a second eco with more builders than these in all (order 57, pandaro)
-local MINUTE = 1800 --frames between two lines posts
 local NO_BUILDERS = {} ---@type table[]
 local NEEDS = { "static", "mex", "eco" } ---@type string[] the kinds a helper follows, in the order of two as high
 
@@ -517,7 +516,7 @@ end
 --hstatic=1/0 hexp=0/0 heco=2/0 ht2mex=1/1 ht2eco=0/0 ht2static=0/0 hcommander=0/0 commander=expansion" a minute: the
 --posts (0 if none), the helpers of level 1/2 of each (hexp: of all the expanders of level 1), what the commander does
 function BuildersTM:postsMinute(frame)
-	if not DebugGM.BLACKBOX or frame < self.postsFrame + MINUTE then
+	if not DebugGM.BLACKBOX or frame < self.postsFrame + Toolbox.MINUTE then
 		return
 	end
 	self.postsFrame = frame

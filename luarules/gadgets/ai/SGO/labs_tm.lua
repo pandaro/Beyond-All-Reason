@@ -16,7 +16,6 @@ local FIGHTING = { scout = true, army = true }
 local COMPOSED = { scout = true, army = true }
 local RETRY_FRAMES = 150 --@tune 150 600 frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle lab sooner than this is the one before the order
-local STATS_FRAMES = 1800 --frames between two lines [SGO labs] (DebugGM.LINES.labsStats)
 --a scout that flies with this radar or more is a radar plane (T81: armawac, corawac, legwhisper; the seaplanes armsehak
 --and corhunt): ScoutKind
 local RADAR_PLANE = 2000 --@tune 1500 2400 elmos
@@ -60,7 +59,7 @@ function LabsTM:Init()
 	--for the lines [SGO labs] (DebugGM.LINES.labsStats): what the labs did
 	self.ORDERED = {} ---@type table<string, number> batches asked
 	self.OUT = {} ---@type table<string, number> units that came out
-	self.nextStats = STATS_FRAMES ---@type integer
+	self.nextStats = Toolbox.MINUTE ---@type integer
 	self.nextRetry = RETRY_FRAMES ---@type integer
 	self.HELD = { false, false } ---@type boolean[] by level (1, 2): its labs wait (hold)
 	self.HELD_FRAME = { 0, 0 } ---@type integer[] since when
@@ -722,7 +721,7 @@ function LabsTM:tick() --the lines [SGO labs] come with the events: none while n
 	if DebugGM.LINES.labsStats then
 		local frame = spGetGameFrame()
 		if frame >= self.nextStats then
-			self.nextStats = self.nextStats + STATS_FRAMES
+			self.nextStats = self.nextStats + Toolbox.MINUTE
 			self:writeStats(frame)
 		end
 	end

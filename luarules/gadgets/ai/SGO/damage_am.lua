@@ -15,7 +15,6 @@ local BIG_DAMAGE_WINDOW = 900 --@tune 450 1800
 --its (category turret, a range on the ground), the damage dealt in metal (dealt) and the metal of its towers finished
 --(UnitBuilt), both halved every WORTH_HALF_LIFE frames, so the sums follow the game; a line towerworth a minute for each
 local WORTH_HALF_LIFE = 5400 --@tune 2700 10800
-local MINUTE = 1800 --frames between two rounds of lines towerworth
 --order 49, to look at only (pandaro), no choice reads it: DEALT, the twin of DAMAGE, the damage dealt by the alliance to
 --the enemies in metal, in the cell of the unit hit by its layer, fading the same; tower, of it, the part by the towers of
 --the ground of the alliance. With the black box, the damage dealt by every tower of the ground of a team of SGO since it
@@ -201,7 +200,7 @@ end
 --with something counted (ratio - with nothing spent)
 function DamageAM:worthLines()
 	local frame = self.game:Frame()
-	if not DebugGM.BLACKBOX or frame < self.worthFrame + MINUTE then
+	if not DebugGM.BLACKBOX or frame < self.worthFrame + Toolbox.MINUTE then
 		return
 	end
 	self.worthFrame = frame
@@ -393,7 +392,7 @@ function DamageAM:towerLine(unitID, event)
 		self.ai.armygm.DEFS[TOWER.defID].name,
 		TOWER.i,
 		TOWER.dealt,
-		(frame - TOWER.frame) / MINUTE,
+		(frame - TOWER.frame) / Toolbox.MINUTE,
 		event
 	)
 	DebugGM.BB(frame, TOWER.team, "towerdealt", text)

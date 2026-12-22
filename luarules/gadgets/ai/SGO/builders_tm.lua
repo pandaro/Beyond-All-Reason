@@ -68,7 +68,6 @@ local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: lat
 BuildersTM.ORDER_GRACE = ORDER_GRACE --read by the dgun (CommanderB:dgun)
 local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a step (every Schedule.STEP frames)
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
-local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
 local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (roleJob): no cap
 --the advanced solar of STAI (buildersbst.lua, specialFilter of _solar_; pandaro, order 15): an eco builder makes it
 --instead of the solar or the wind generator, in a cell of the role mix near the base (advancedSolar). Pandaro (order 19):
@@ -140,7 +139,7 @@ function BuildersTM:Init()
 	self:initPosts() --builders_posts.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
-	self.nextStats = STATS_FRAMES ---@type integer
+	self.nextStats = Toolbox.MINUTE ---@type integer the next lines [SGO builders]
 	---@type table<string, number>
 	self.counts = {
 		idle = 0,
@@ -1572,7 +1571,7 @@ function BuildersTM:Update()
 		end
 	end
 	if DebugGM.LINES.buildersStats and frame >= self.nextStats then
-		self.nextStats = self.nextStats + STATS_FRAMES
+		self.nextStats = self.nextStats + Toolbox.MINUTE
 		self:writeStats(frame)
 	end
 end

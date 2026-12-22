@@ -46,7 +46,6 @@ BuildingsTM.AREAS_ON = AREAS_ON
 local AREA_MARGIN = 128 --@tune 64 256 elmos across a cut keeps from the starts on its two sides
 local AREA_STEP = 64 --@tune 32 128 elmos across between two places of a cut that are tried
 local AREA_FOOT = "bot" --the mtype of the ground of ControlAM the halves are measured on
-local MINUTE = 1800 --frames between two lines area
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
@@ -444,7 +443,7 @@ end
 function BuildingsTM:Update()
 	self:lineCheck()
 	local frame = spGetGameFrame()
-	if (self.areaMade or not AREAS_ON) and frame >= self.areaFrame + MINUTE then
+	if (self.areaMade or not AREAS_ON) and frame >= self.areaFrame + Toolbox.MINUTE then
 		self.areaFrame = frame
 		self:areaLine("minute")
 	end

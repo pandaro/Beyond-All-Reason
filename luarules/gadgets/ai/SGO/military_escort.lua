@@ -55,7 +55,6 @@ MilitaryTM.GATHER_REACH = GATHER_REACH --who is near a unit beyond the line (mil
 --the posts: the army 0, our building closest to the enemy (no line) -1, the units that wait on the line while the army
 --gathers or pushes -2 (order 88), the hunts from -3 (military_hunt.lua)
 local FRONT_KEY, BUILDING_KEY, JOIN_KEY = 0, -1, -2
-local HOLD_FRAMES = 1800 --a line push hold of a group at its spot, once a minute
 local STEP_OUT = 100 --elmos past the range of the enemies where the line back stands (order 68, order 88)
 local SPREAD_FRAMES = 900 --a line spread and a line hold every 30 seconds (orders 42, 88)
 
@@ -1218,7 +1217,7 @@ end
 
 --the army that pushes at its target: arrives (its middle within LINE_MOVE of the middle of its places, or GATHER_SHARE
 --of its units within GATHER_REACH of the point: order 57-bis; it leaves past twice that, and not so many there), and
---holds it: a line push hold every HOLD_FRAMES while there. With no new places yet (armyOut) only its units say it
+--holds it: a line push hold once a minute while there. With no new places yet (armyOut) only its units say it
 function MilitaryTM:linePush(LINE, frame)
 	local tactictm = self.ai.tactictm
 	local T = tactictm.PUSH
@@ -1234,7 +1233,7 @@ function MilitaryTM:linePush(LINE, frame)
 		LINE.arriveFrame, LINE.holdFrame = frame, frame
 		tactictm:pushArrives(T)
 		tactictm:pushLine(LINE, T, "arrive", frame, 0)
-	elseif LINE.arriveFrame and frame - LINE.holdFrame >= HOLD_FRAMES then
+	elseif LINE.arriveFrame and frame - LINE.holdFrame >= Toolbox.MINUTE then
 		LINE.holdFrame = frame
 		tactictm:pushLine(LINE, T, "hold", frame, 0)
 	end

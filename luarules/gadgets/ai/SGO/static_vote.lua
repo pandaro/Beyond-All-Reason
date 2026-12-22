@@ -63,7 +63,6 @@ local W_LAST = 1 --@tune 0 8
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
-local MINUTE = 1800 --frames between two lines towerlook
 local UNFINISHED_KEY = "UNFINISHED" --the key of AlliesAM of the units being built
 StaticTM.TOWER_INCOME = TOWER_INCOME --for the nano turret of the towers (BuildersTM:frontNano)
 
@@ -646,7 +645,7 @@ end
 --"[SGO bb] <frame> <team> towertry calls=12 made=3 strong=2 reach=4 unsafe=2 room=5 noplace=1": the sums of LineTower
 --in the minute, then zero (order 45; strong by cell, order 46)
 function StaticTM:lookLine(frame)
-	if not DebugGM.BLACKBOX or frame < self.lookFrame + MINUTE then
+	if not DebugGM.BLACKBOX or frame < self.lookFrame + Toolbox.MINUTE then
 		return
 	end
 	self.lookFrame = frame
