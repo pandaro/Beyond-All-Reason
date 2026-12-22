@@ -1065,6 +1065,27 @@ describe("SGO BuildingsTM", function()
 			assert.same({ -4, 900, 600 }, nextMex())
 		end)
 
+		it("writes a line mexbold for a spot taken past the line, only with the black box on", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			buildingstm.BoldReach = function()
+				return true
+			end
+			local function lines() -- the lines mexbold written when the spot 4 is taken
+				local count = 0
+				local before = #world.echoes
+				buildingstm:Release(buildingstm:TakeSpot(4, ids.armmex, 301), 301)
+				for n = before + 1, #world.echoes do
+					count = count + (string.find(world.echoes[n], " mexbold spot=4 ", 1, true) and 1 or 0)
+				end
+				return count
+			end
+			assert.equal(1, lines())
+			world.env.DebugGM.BLACKBOX = false
+			assert.equal(0, lines())
+		end)
+
 		it("takes the spot of a push arrived as a point only ahead of it, until the push ends", function()
 			for id = 101, 104 do
 				finish(id)

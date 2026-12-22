@@ -618,7 +618,7 @@ end
 --order 74, the black box: a spot taken past the line by the boldness: "[SGO bb] <frame> <team> mexbold spot=12 p=0.62
 --line=0.55 bold=0.40": p of the spot and of the line there (FootPart), the boldness of the team (BoldReach)
 function BuildingsTM:boldLine(spot, k)
-	if not self:BoldReach(spot.x, spot.z) then
+	if not DebugGM.BLACKBOX or not self:BoldReach(spot.x, spot.z) then
 		return
 	end
 	local grid = self.ai.gridgm
