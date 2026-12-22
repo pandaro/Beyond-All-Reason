@@ -139,10 +139,10 @@ describe("SGO ScoutedAM", function()
 		end
 		world.visible = { [grid:GridToIndex(1, 2)] = true, [grid:GridToIndex(3, 1)] = true }
 		turnAt(40)
-		local x, _, z = grid:GridToRawPos(1, 1)
-		assert.equal(1 / 3, scoutedam:SafeSeenShare("bot", x, z, Cross)) -- the column X 1 only, one seen of three
+		local POS = grid.CELLS[grid:GridToIndex(1, 1)].POS
+		assert.equal(1 / 3, scoutedam:SafeSeenShare("bot", POS.x, POS.z, Cross)) -- the column X 1 only, one seen of three
 		WALL = {}
-		assert.equal(2 / 12, scoutedam:SafeSeenShare("bot", x, z, Cross))
+		assert.equal(2 / 12, scoutedam:SafeSeenShare("bot", POS.x, POS.z, Cross))
 	end)
 
 	it("looks at the cells in order, each once at the first turn", function()

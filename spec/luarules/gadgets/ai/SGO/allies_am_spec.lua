@@ -19,11 +19,11 @@ describe("SGO AlliesAM", function()
 	end
 
 	local function own(teamId, i)
-		return world.grid:GetCell(i, alliesam.OWN[teamId])
+		return alliesam.OWN[teamId]:GetMarked(i)
 	end
 
 	local function ally(i)
-		return world.grid:GetCell(i, alliesam.ALLY)
+		return alliesam.ALLY:GetMarked(i)
 	end
 
 	it("is an ally module named alliesam", function()

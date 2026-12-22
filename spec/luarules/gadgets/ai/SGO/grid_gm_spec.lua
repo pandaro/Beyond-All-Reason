@@ -20,15 +20,6 @@ local function newGridGM(elmoX, elmoZ)
 			return "SGO"
 		end,
 	}
-	grid.lines = {} -- what the module wrote to the console
-	grid.game = {
-		GetTeamID = function()
-			return 0
-		end,
-		SendToConsole = function(_, ...)
-			grid.lines[#grid.lines + 1] = table.concat({ ... }, " ", 4) --after the owner, AI and module names
-		end,
-	}
 	grid.map = {
 		MapDimensions = function()
 			return { x = elmoX / 8, y = 0, z = elmoZ / 8 }
@@ -85,8 +76,6 @@ describe("SGO GridGM", function()
 		it("puts the first and the last cell at the corners, with the ground under their centres", function()
 			assert.same({ x = 128, y = 128 + 128 / 1000, z = 128 }, grid.CELLS[1].POS)
 			assert.same({ x = 1408, y = 1408 + 896 / 1000, z = 896 }, grid.CELLS[24].POS)
-			assert.same({ x = 1408, y = 1408 + 128 / 1000, z = 128 }, grid:GridToPos(6, 1))
-			assert.same({ 128, 128 + 896 / 1000, 896 }, { grid:GridToRawPos(1, 4) })
 		end)
 
 		it("keeps a position on the edge of a cell in that cell, and the next elmo in the next one", function()
@@ -107,10 +96,6 @@ describe("SGO GridGM", function()
 			assert.is_nil(grid:IsCellInGrid(6, 5))
 			assert.is_nil(grid:PosToIndex({ x = 0, y = 0, z = 100 }))
 			assert.is_nil(grid:RawPosToIndex(1537, 100))
-			grid.lines = {}
-			assert.is_nil(grid:GridToPos(7, 1))
-			assert.is_nil(grid:GridToRawPos(1, 0))
-			assert.same({ "Warning: 7 1 is not in the grid", "Warning: 1 0 is not in the grid" }, grid.lines)
 		end)
 	end)
 
@@ -506,11 +491,10 @@ describe("SGO GridGM", function()
 			local layer = grid:NewLayer(resetCell)
 			local i = grid:GridToIndex(2, 1)
 			local CELL = layer:Get(i)
-			assert.is_nil(grid:GetCell(i, layer))
+			assert.is_nil(layer:GetMarked(i))
 			layer:Mark(i)
-			assert.is_true(rawequal(CELL, grid:GetCell(i, layer)))
-			assert.is_nil(grid:GetCell(grid:GridToIndex(2, 2), layer))
-			assert.is_nil(grid:GetCell(grid:PosToIndex({ x = -1, y = 0, z = 100 }), layer))
+			assert.is_true(rawequal(CELL, layer:GetMarked(i)))
+			assert.is_nil(layer:GetMarked(grid:GridToIndex(2, 2)))
 		end)
 	end)
 end)

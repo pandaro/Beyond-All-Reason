@@ -1302,14 +1302,14 @@ describe("SGO MapGM", function()
 
 		it("puts the spots and their metal in their cells, and skips only the spot out of the map", function()
 			local mapgm, gridgm = boot(spots())
-			local CELL = gridgm:GetCell(1, mapgm.RESOURCES)
+			local CELL = mapgm.RESOURCES:GetMarked(1)
 
 			assert.same({ 1, gridgm:GridToIndex(2, 2), gridgm:GridToIndex(6, 4) }, mapgm.RESOURCES.LIST)
 			assert.same({ mapgm.METALS[1], mapgm.METALS[3] }, CELL.METALS)
 			assert.equal(100 + 300, CELL.metal)
-			assert.equal(400, gridgm:GetCell(gridgm:GridToIndex(2, 2), mapgm.RESOURCES).metal)
-			assert.equal(1, #gridgm:GetCell(gridgm:GridToIndex(6, 4), mapgm.RESOURCES).GEOS)
-			assert.is_nil(gridgm:GetCell(gridgm:GridToIndex(4, 4), mapgm.RESOURCES))
+			assert.equal(400, mapgm.RESOURCES:GetMarked(gridgm:GridToIndex(2, 2)).metal)
+			assert.equal(1, #mapgm.RESOURCES:GetMarked(gridgm:GridToIndex(6, 4)).GEOS)
+			assert.is_nil(mapgm.RESOURCES:GetMarked(gridgm:GridToIndex(4, 4)))
 		end)
 
 		it("leaves the spots of the map as they are", function()

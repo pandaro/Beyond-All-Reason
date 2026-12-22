@@ -106,28 +106,8 @@ function GridGM:RawPosToIndex(x, z) --the index of the cell holding x, z, nil ou
 	return self:GridToIndex(X, Z)
 end
 
-function GridGM:GridToPos(X, Z) --a new position at the centre of the cell X, Z, nil out of the grid
-	if not self:IsCellInGrid(X, Z) then
-		self:Warn(X, Z, "is not in the grid")
-		return
-	end
-	return self:cellCentre(X, Z)
-end
-
-function GridGM:GridToRawPos(X, Z) --x, y, z of the centre of the cell X, Z, nil out of the grid
-	local POS = self:GridToPos(X, Z)
-	if not POS then
-		return
-	end
-	return POS.x, POS.y, POS.z
-end
-
 function GridGM:RangeInCells(range) --the range of Spread for a range in elmos, rounded up
 	return math.ceil(range / self.gridSize)
-end
-
-function GridGM:GetCell(i, layer) --the data of the cell i in layer if marked, nil if not or if i is nil
-	return layer:GetMarked(i)
 end
 
 -- neighbours
