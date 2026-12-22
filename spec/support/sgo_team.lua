@@ -198,8 +198,8 @@ local ADVANCED = {
 		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab", "armpb", "armageo" },
 	},
 	{ name = "armmoho", category = "mex", isImmobile = true, metalCost = 620, xsize = 8, zsize = 8 },
-	{ name = "armfus", category = "energy", isImmobile = true, metalCost = 3350, xsize = 12, zsize = 10 },
-	{ name = "armafus", category = "energy", isImmobile = true, metalCost = 9700, xsize = 14, zsize = 14 },
+	{ name = "armfus", category = "fusion", isImmobile = true, metalCost = 3350, xsize = 12, zsize = 10 },
+	{ name = "armafus", category = "fusion", isImmobile = true, metalCost = 9700, xsize = 14, zsize = 14 },
 	{
 		name = "armmmkr",
 		category = "metal",

@@ -29,6 +29,7 @@
 local FIRST_EXPANDERS = 3 --the expanders before the first static (order 57, pandaro: posts 2 to 4)
 local SECOND_ECO = 5 --a second eco with more builders than these in all (order 57, pandaro)
 local MINUTE = 1800 --frames between two lines posts
+local NO_BUILDERS = {} ---@type table[]
 local NEEDS = { "static", "mex", "eco" } ---@type string[] the kinds a helper follows, in the order of two as high
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -603,12 +604,46 @@ function BuildersTM:FirstT2Over()
 	return self.firstMex >= Openings.T2_FIRST_MEX or first ~= nil and self.BUILDERS[first] == nil
 end
 
+--order 89 (pandaro): a big yard open (ManagementTM:Yards) that no builder works on, the first opened first: the first
+--builder of level 2 free that reaches it finishes it, before any other job, or it would keep the other yards closed
+--forever; not one fled, and an eco of level 2 that waits before the others. True if taken
+function BuildersTM:resumeYard(builder)
+	local x, _, z = spGetUnitPosition(builder.id)
+	if builder.home or not x then
+		return false
+	end
+	local managementtm = self.ai.managementtm
+	for _, YARD in ipairs(managementtm:Yards()) do
+		local CARD = YARD.id and not self:builderOf(YARD.id) and self.ai.alliesam:Unit(YARD.id) ---@type table?
+		if CARD and self:mayHelp(builder, x, z, CARD.x, CARD.z, CARD.UNIT) and not self:ecoWaits(builder, CARD) then
+			builder:Assist(YARD.id, false)
+			builder.need = "yard"
+			managementtm:YardResumed(YARD, builder)
+			return true
+		end
+	end
+	return false
+end
+
+--the builder is not an eco, and an eco of level 2 waits for a job and reaches the building CARD
+function BuildersTM:ecoWaits(builder, CARD)
+	for _, other in ipairs(builder.post ~= "eco" and self.LIST or NO_BUILDERS) do
+		if other.post == "eco" and other.waiting and not other.home and levelOf(other) == 2 then
+			local x, _, z = spGetUnitPosition(other.id)
+			if x and self:mayHelp(other, x, z, CARD.x, CARD.z, CARD.UNIT) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 --order 62 (pandaro): the lab of level 3 when it is due (TacticTM:T3Due), by a builder of level 2 that builds it, the eco
 --of level 2 first (another only without one), in the cell of PlacementTM:T3Place: true if taken
 function BuildersTM:tryT3(builder)
 	local tactictm = self.ai.tactictm
 	local defID = tactictm:T3Lab(builder)
-	if not defID or builder.post ~= "eco" and self:holder(2, "eco") or not tactictm:T3Due() then
+	if not defID or builder.post ~= "eco" and self:holder(2, "eco") or not tactictm:T3Due(builder) then
 		return false
 	end
 	local key, x, z, cell, touches = self.ai.placementtm:T3Place(defID, builder)
@@ -646,7 +681,7 @@ function BuildersTM:t2Job(builder)
 	return self:t2Idle(builder, "notower", "")
 end
 
-local ONE_UNDER_WAY = { pending = 1 } --one of each kind under way at a time
+local ONE_UNDER_WAY = { pending = 1 } --of the advanced converter; the fusions by the big yard (order 89)
 
 --how the builder tries a job of ManagementTM:T2EcoJobs, and its need
 ---@type table<string, {need: string, try: string}>

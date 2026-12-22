@@ -8,7 +8,7 @@ shard_include("chooser")
 --as a utility AI (Chooser). Three roles: EconomyTM measures, ManagementTM chooses what, BuildersTM decides who and how
 --(and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
 --turrets; the opening (Openings), all of it; which energy, and when a builder of level 1 makes it (RoleEnergy); the
---order of the economy of level 2 (T2EcoJobs), the advanced fusion; the T1 lab and the old energy to reclaim; and the
+--order of the economy of level 2 (T2EcoJobs), the advanced fusion, the big yards (YardFree); the T1 lab and the old energy to reclaim; and the
 --economic part of the labs, that TacticTM decides (T2Economy, MetalSpare, T3Economy)
 ManagementTM = class(Chooser)
 
@@ -70,6 +70,13 @@ local T3_ENERGY = 3000 --@tune 2000 4000
 local T3_INCOME = 80 --@tune 60 100 (order 64, pandaro: 80, to put off the T3)
 local T3_STORED = 10 --@tune 0 15
 local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one (the user: 2 to 4)
+--order 89 (pandaro): one big yard at a time a team. A big yard is a building of YARD_METAL of metal or more, by its cost,
+--but the towers (category turret of ArmyGM): today the fusions and the lab of level 3. Open: started and not finished,
+--or a builder of ours goes to make it. A second one (never a third) with the metal stored over SECOND_METAL of the
+--storage and the energy over SECOND_ENERGY
+local YARD_METAL = 3000 --@tune 2500 5000
+local SECOND_METAL = 0.9 --@tune 0.8 0.95
+local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
 local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
 local RECLAIM_MINUTES = 1 --@tune 1 2
 local OPTIONS = {
@@ -223,6 +230,8 @@ function ManagementTM:Init()
 	self:initChoices()
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	self.T2_JOBS = {} ---@type string[] what T2EcoJobs gives
+	self.YARDS = {} ---@type SgoYard[] the big yards open (lookYards), the first opened first
+	self.YARD_BLOCKED = {} ---@type table<string, boolean?> unit name -> its line blocked is written, since the last change
 	self.reclaimId = nil ---@type integer? the T1 lab that a builder reclaims
 	self.reclaimWhy = "making" ---@type string why LabToReclaim gave its last lab: making, finish
 	self.NANOS = {} ---@type table<integer, table> unit ID -> NanosB of our nano turrets finished (order 62)
@@ -235,6 +244,7 @@ end
 
 function ManagementTM:Update() --the turn, right before the one of TacticTM
 	self:look()
+	self:lookYards()
 	self:watchOpening()
 	self:watchNanos()
 end
@@ -764,12 +774,24 @@ function ManagementTM:EnergyNeeded() --the rule of the fusion (fusionWanted, ord
 	return self.VALUES.fusionWanted == 1
 end
 
+--an advanced fusion of ours finished and alive, wherever it stands (given to us too)
+function ManagementTM:AdvancedAlive()
+	local defID = self.ai.builderstm.DEFS.afusion
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "fusion")) do
+		if CARD.finished and CARD.defId == defID then
+			return true
+		end
+	end
+	return false
+end
+
 --the advanced fusion rather than the fusion fusionDefID (nil: none): the energy is needed (EnergyNeeded) and
---FUSIONS_BEFORE_AFUS fusions are finished
+--FUSIONS_BEFORE_AFUS fusions are finished; or an advanced one is alive: order 89 (pandaro), no more normal ones then,
+--with the storage full too (BuildersTM:tryFusion)
 function ManagementTM:AdvancedFusion(fusionDefID)
 	if not self:EnergyNeeded() then
 		return false
-	elseif not fusionDefID then
+	elseif not fusionDefID or self:AdvancedAlive() then
 		return true
 	end
 	local fusions, pending = self.ai.buildingstm:CountOf(fusionDefID)
@@ -778,8 +800,8 @@ end
 
 --what the eco of level 2 makes (order 72, pandaro), in this order: the advanced converter if the energy is not needed
 --because the storage is enough (fusionWanted 0, energyOver 1); energy, if the converters eat (Converters) and it does not
---overflow (EconomyTM: excess 0): the fusion (or the advanced one, AdvancedFusion), else the advanced geothermal; the
---advanced extractors. BuildersTM:t2EcoJob tries them. The list, how many, and why: stored, converting, overflow
+--overflow (EconomyTM: excess 0): the fusion (or the advanced one, AdvancedFusion; with the yard free, YardFree), else the
+--advanced geothermal; the advanced extractors. BuildersTM:t2EcoJob tries them. The list, how many, and why: stored, converting, overflow
 function ManagementTM:T2EcoJobs()
 	local JOBS, count = self.T2_JOBS, 0
 	local stored = self:Input("fusionWanted") == 0 and self:Input("energyOver") == 1
@@ -796,6 +818,140 @@ function ManagementTM:T2EcoJobs()
 	count = count + 1
 	JOBS[count] = "mex2"
 	return JOBS, count, stored, use > 0, overflow
+end
+
+-- the big yards (see YARD_METAL)
+
+---@class SgoYard
+---@field UNIT table what is made
+---@field builder table? the BuildersB that went to make it
+---@field id integer? the unit ID of the building, nil until it is started
+---@field second boolean opened with another one open
+---@field frame integer when it was opened
+
+function ManagementTM.IsYard(UNIT)
+	return UNIT.isImmobile and (UNIT.metalCost or 0) >= YARD_METAL and UNIT.category ~= "turret"
+end
+
+--the builder goes to make a big yard, not started: its UNIT; nil if not
+local function goesTo(self, builder)
+	local UNIT = builder.defID and not builder.buildingID and self.ai.armygm.DEFS[builder.defID] ---@type table?
+	return UNIT and ManagementTM.IsYard(UNIT) and UNIT or nil
+end
+
+--YARDS again, as the units and the builders are now: in the turn, and when somebody asks. A building of ours under way
+--is the yard of the builder that went to make it, else a new one (given to us). One whose builder no longer goes to it is
+--closed (dead, unit=0)
+function ManagementTM:lookYards()
+	local YARDS, alliesam = self.YARDS, self.ai.alliesam
+	for _, CARD in ipairs(alliesam:List(self.teamId, "UNFINISHED")) do
+		if ManagementTM.IsYard(CARD.UNIT) then
+			self:yardStarted(CARD)
+		end
+	end
+	for n = #YARDS, 1, -1 do
+		local YARD = YARDS[n]
+		local CARD = YARD.id and alliesam:Unit(YARD.id) ---@type table?
+		local ours = CARD and not CARD.dead and CARD.team == self.teamId
+		local over = not YARD.id and goesTo(self, YARD.builder) ~= YARD.UNIT or YARD.id and not ours
+		if over or CARD and CARD.finished then
+			table.remove(YARDS, n)
+			self:yardChanged(over and "dead" or "done", YARD, nil)
+		end
+	end
+	for _, builder in ipairs(self.ai.builderstm.LIST) do
+		local UNIT, known = goesTo(self, builder), false
+		for _, YARD in ipairs(YARDS) do
+			known = known or not YARD.id and YARD.builder == builder
+		end
+		if UNIT and not known then
+			self:openYard(UNIT, builder, nil)
+		end
+	end
+end
+
+--the building CARD is under way: the yard of its builder, else the one of its kind that nobody goes to any more, else new
+function ManagementTM:yardStarted(CARD)
+	local found = nil ---@type SgoYard?
+	for _, YARD in ipairs(self.YARDS) do
+		if YARD.id == CARD.id then
+			return
+		elseif not YARD.id and YARD.UNIT == CARD.UNIT and goesTo(self, YARD.builder) ~= YARD.UNIT then
+			found = (not found or YARD.builder.buildingID == CARD.id) and YARD or found
+		end
+	end
+	if found then
+		found.id = CARD.id
+	else
+		self:openYard(CARD.UNIT, nil, CARD.id)
+	end
+end
+
+function ManagementTM:openYard(UNIT, builder, unitID)
+	local YARDS = self.YARDS
+	local YARD = { UNIT = UNIT, builder = builder, id = unitID, second = #YARDS > 0, frame = spGetGameFrame() }
+	YARDS[#YARDS + 1] = YARD
+	self:yardChanged("open", YARD, builder)
+end
+
+--builder may start a big yard: defID is not one, or none is open (the one that it goes to make itself does not count: it
+--leaves it), or one is and the storages are full enough (see YARD_METAL). The line blocked, once for every kind until
+--the yards change
+function ManagementTM:YardFree(defID, builder)
+	local UNIT = self.ai.armygm.DEFS[defID] ---@type table
+	if not ManagementTM.IsYard(UNIT) then
+		return true
+	end
+	self:lookYards()
+	local open = 0
+	for _, YARD in ipairs(self.YARDS) do
+		open = open + ((YARD.id or YARD.builder ~= builder) and 1 or 0)
+	end
+	local rich = self:Input("metalLevel") > SECOND_METAL and self:Input("energyLevel") > SECOND_ENERGY
+	if open == 0 or open == 1 and rich then
+		return true
+	end
+	if not self.YARD_BLOCKED[UNIT.name] then
+		self.YARD_BLOCKED[UNIT.name] = true
+		self:yardLine("blocked", UNIT, 0, open > 1, builder, "")
+	end
+	return false
+end
+
+function ManagementTM:Yards() --the big yards open, the first opened first (SgoYard). Do not change them
+	self:lookYards()
+	return self.YARDS
+end
+
+function ManagementTM:YardResumed(YARD, builder) --a builder goes to finish a yard that nobody worked on
+	self:yardLine("resume", YARD.UNIT, YARD.id, YARD.second, builder, "")
+end
+
+function ManagementTM:yardChanged(event, YARD, builder) --opened, done or dead: its line; what is blocked is written again
+	for name in pairs(self.YARD_BLOCKED) do
+		self.YARD_BLOCKED[name] = nil
+	end
+	local seconds = string.format(" seconds=%d", (spGetGameFrame() - YARD.frame) / Toolbox.SECOND)
+	self:yardLine(event, YARD.UNIT, YARD.id or 0, YARD.second, builder, event == "open" and "" or seconds)
+end
+
+--"[SGO bb] 18000 1 yard event=open def=armfus unit=0 by=12 second=no metal=0.45 energy=0.80": of the black box; unit the
+--building, 0 while it is not started; by the builder, 0 none; metal and energy the parts of the storages full
+function ManagementTM:yardLine(event, UNIT, unitID, second, builder, more)
+	if DebugGM.BLACKBOX then
+		local text = string.format(
+			"event=%s def=%s unit=%d by=%d second=%s metal=%.2f energy=%.2f%s",
+			event,
+			UNIT.name,
+			unitID,
+			builder and builder.id or 0,
+			second and "yes" or "no",
+			self:Input("metalLevel"),
+			self:Input("energyLevel"),
+			more
+		)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "yard", text)
+	end
 end
 
 -- the economic part of the labs (TacticTM decides them)

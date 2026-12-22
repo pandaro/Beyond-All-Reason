@@ -1,0 +1,288 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
+
+local CMD = SgoTeam.CMD
+local SECOND = 30
+
+-- order 89 (pandaro): no normal fusion with an advanced one alive; one big yard at a time. What ManagementTM took from
+-- TacticTM is in the specs of tactic_tm, tactic_t2 and builders_tm
+describe("SGO ManagementTM", function()
+	local world ---@type table
+	local ids ---@type table<string, integer>
+	local managementtm, tactictm, builderstm ---@type table, table, table
+	local eco ---@type table the eco of level 2
+	local nextID ---@type integer
+	local T3 ---@type integer the def ID of armshltx
+
+	-- two spots far from the builders
+	local SPOTS = { { x = 300, y = 10, z = 700 }, { x = 1000, y = 10, z = 700 } }
+
+	-- the parts of the storages full, after the short average of EconomyTM. The energy is wanted (order 52): asked 1.2
+	-- times the income
+	local function stored(metal, energy)
+		world.metal, world.energy = metal * world.metalStorage, energy * 1000
+		world.flows.metal.income, world.flows.energy.income, world.flows.energy.pull = 90, 3000, 3600
+		world.frame = world.frame + 16 * SECOND
+		world.ai.economytm:Update()
+		managementtm:refresh(true)
+	end
+
+	local function builder(name, x, z, post) -- of the team at x, z, with no job
+		nextID = nextID + 1
+		SgoTeam.place(world, nextID, name, 1, x, z)
+		local behaviour = SgoTeam.behaviour(world, nextID)
+		behaviour.ready, behaviour.post, behaviour.exit = true, post, nextID
+		return behaviour
+	end
+
+	-- a building of the team at x, z, started by the builder (nil: nobody), finished if given
+	local function make(name, x, z, builderID, finished)
+		nextID = nextID + 1
+		SgoTeam.place(world, nextID, name, 1, x, z).beingBuilt = true
+		SgoTeam.created(world, nextID, builderID)
+		if finished then
+			SgoTeam.finished(world, nextID)
+		end
+		return nextID
+	end
+
+	local function start(unit) -- the building that the builder goes to make, started: its unit ID
+		return make(world.DEFS[unit.defID].name, unit.x, unit.z, unit.id, false)
+	end
+
+	local function lines(text) -- the lines of the black box with text
+		local count = 0
+		for _, line in ipairs(world.echoes) do
+			count = count + (line:find(text, 1, true) and 1 or 0)
+		end
+		return count
+	end
+
+	before_each(function()
+		world = SgoTeam.new(SPOTS)
+		ids, nextID = world.ids, 1000
+		SgoTeam.load(world)
+		SgoTeam.loadLabs(world)
+		managementtm, tactictm, builderstm = world.ai.managementtm, world.ai.tactictm, world.ai.builderstm
+		world.env.DebugGM.BLACKBOX = true
+		SgoTeam.place(world, 10, "armcom", world.grid:GridToIndex(2, 2))
+		SgoTeam.behaviour(world, 10)
+		-- the lab of level 3, that armack builds
+		local DEFS = world.DEFS
+		T3 = #DEFS + 1
+		DEFS[T3] = { defId = T3, name = "armshltx", isImmobile = true, isFactory = true, techLevel = 3, side = "arm" }
+		DEFS[T3].BUILDS, DEFS[T3].metalCost, DEFS[T3].category = { "armvang" }, 7900, "factory"
+		DEFS[T3].xsize, DEFS[T3].zsize = 18, 18
+		DEFS[T3 + 1] = { defId = T3 + 1, name = "armvang", mtype = "bot", BUILDS = {}, techLevel = 3, side = "arm" }
+		-- a tower that costs as a big yard
+		DEFS[T3 + 2] = { defId = T3 + 2, name = "armanni", isImmobile = true, techLevel = 2, side = "arm", BUILDS = {} }
+		DEFS[T3 + 2].metalCost, DEFS[T3 + 2].category, DEFS[T3 + 2].xsize, DEFS[T3 + 2].zsize = 3500, "turret", 4, 4
+		for defId = T3, T3 + 2 do
+			world.ai.armygm.UNITS[DEFS[defId].name] = DEFS[defId]
+			ids[DEFS[defId].name] = defId
+		end
+		table.insert(DEFS[ids.armack].BUILDS, "armshltx")
+		tactictm.T2Finished = function() -- an advanced lab of ours finished: the T3 is due by the economy
+			return true
+		end
+		eco = builder("armack", 400, 400, "eco")
+		stored(0.5, 0.4)
+	end)
+
+	describe("the fusions with an advanced one of ours", function()
+		local advanced ---@type integer
+
+		before_each(function()
+			advanced = make("armafus", 900, 200, nil, false)
+		end)
+
+		it("under way: the normal ones as before", function()
+			stored(0.95, 0.6) -- a second yard may be opened
+			assert.is_true(builderstm:tryFusion(eco))
+			assert.equal(ids.armfus, eco.defID)
+		end)
+
+		it(
+			"finished: never a normal one, with the storage full too; the advanced one if the energy is wanted",
+			function()
+				SgoTeam.finished(world, advanced)
+				stored(0.5, 1) -- full: no fusion is wanted (EnergyNeeded), and before the normal one was made all the same
+				assert.is_false(managementtm:EnergyNeeded())
+				assert.is_false(builderstm:tryFusion(eco))
+				assert.is_nil(eco.job)
+				stored(0.5, 0.4)
+				assert.is_true(builderstm:tryFusion(eco))
+				assert.equal(ids.armafus, eco.defID)
+			end
+		)
+
+		it("lost: the normal ones again", function()
+			SgoTeam.finished(world, advanced)
+			SgoTeam.dead(world, advanced)
+			stored(0.5, 1)
+			assert.is_true(builderstm:tryFusion(eco))
+			assert.equal(ids.armfus, eco.defID)
+		end)
+	end)
+
+	describe("the big yard", function()
+		it("a fusion under way, or a builder that goes to it: no advanced one, no T3", function()
+			local other = builder("armack", 420, 400, "mex")
+			assert.is_true(builderstm:tryFusion(other)) -- it goes to it
+			for _ = 1, 2 do
+				assert.is_false(managementtm:YardFree(ids.armafus, eco))
+				assert.is_false(builderstm:tryFusion(eco))
+				assert.is_true(tactictm:T3Due()) -- due, but the yard is not free
+				assert.is_false(tactictm:T3Due(eco))
+				assert.is_false(builderstm:tryT3(eco))
+				if not other.buildingID then
+					start(other)
+				end
+			end
+			SgoTeam.finished(world, other.buildingID)
+			assert.is_true(tactictm:T3Due(eco))
+		end)
+
+		it("the T3 under way: no fusion; finished, a fusion", function()
+			local lab = make("armshltx", 900, 200, nil, false)
+			assert.is_false(builderstm:tryFusion(eco))
+			assert.is_nil(eco.job)
+			SgoTeam.finished(world, lab)
+			assert.is_true(builderstm:tryFusion(eco))
+		end)
+
+		it("a second one with the metal over 90% and the energy over 50%, never a third", function()
+			make("armfus", 900, 200, nil, false)
+			for _, CASE in ipairs({ { 0.91, 0.49, false }, { 0.89, 0.51, false }, { 0.91, 0.51, true } }) do
+				stored(CASE[1], CASE[2])
+				assert.equal(CASE[3], managementtm:YardFree(ids.armfus, eco))
+			end
+			assert.is_true(builderstm:tryFusion(eco))
+			start(eco)
+			local other = builder("armack", 420, 400, "mex")
+			assert.is_false(managementtm:YardFree(ids.armfus, other))
+			assert.is_false(builderstm:tryFusion(other))
+		end)
+
+		it("is by the cost: a tower of 3,500 is none, nor is an advanced converter", function()
+			make("armanni", 900, 200, nil, false)
+			make("armmmkr", 1000, 200, nil, false)
+			assert.same({}, managementtm:Yards())
+			assert.is_true(managementtm:YardFree(ids.armfus, eco))
+			make("armfus", 700, 200, nil, false)
+			assert.is_true(managementtm:YardFree(ids.armmmkr, eco)) -- not a big one: always
+			assert.is_true(managementtm:YardFree(ids.armanni, eco))
+		end)
+
+		it("not free: the eco of level 2 goes on with the next job of its list", function()
+			make("armfus", 900, 200, builder("armack", 850, 200, "mex").id, false)
+			managementtm.Converters = function()
+				return 600, 600 -- they eat: energy, then the advanced extractors
+			end
+			local AGEO = 0
+			builderstm.tryAgeo = function()
+				AGEO = AGEO + 1
+				return false
+			end
+			assert.is_true(builderstm:t2EcoJob(eco))
+			assert.same({ 1, "mex2", "t2mex" }, { AGEO, eco.job, eco.need })
+		end)
+	end)
+
+	describe("a yard that nobody works on", function()
+		local maker, yard ---@type table, integer
+
+		before_each(function()
+			eco.waiting = false
+			maker = builder("armack", 880, 200, "mex")
+			assert.is_true(builderstm:tryFusion(maker))
+			yard = start(maker)
+			managementtm:Update()
+		end)
+
+		local function loseMaker()
+			SgoTeam.dead(world, maker.id)
+			maker:OwnerDead()
+		end
+
+		it("is finished by the first builder of level 2 free, before any other job", function()
+			builderstm:assign(eco) -- its builder works on it: the eco has jobs of its own
+			assert.are_not.equal("yard", eco.need)
+			builderstm:release(eco)
+			loseMaker()
+			local con = builder("armck", 400, 420, nil) -- of level 1: not it
+			builderstm:assign(con)
+			assert.are_not.equal("yard", con.need)
+			builderstm:release(con)
+			builderstm:assign(eco)
+			assert.same({ "assist", yard, "yard" }, { eco.job, eco.buildingID, eco.need })
+			assert.equal(CMD.GUARD, world.orders[#world.orders].commands[1])
+			assert.equal(1, lines("yard event=resume def=armfus unit=" .. yard .. " by=" .. eco.id .. " second=no"))
+			local other = builder("armack", 420, 400, "static")
+			builderstm:assign(other) -- one is on it
+			assert.are_not.equal("yard", other.need)
+			SgoTeam.finished(world, yard)
+			for _, YARD in ipairs(managementtm:Yards()) do -- the free ones may go to another
+				assert.are_not.equal(yard, YARD.id)
+			end
+		end)
+
+		it("by the eco of level 2 first, if it waits", function()
+			loseMaker()
+			local other = builder("armack", 420, 400, "static")
+			eco.waiting = true
+			assert.is_false(builderstm:resumeYard(other))
+			eco.waiting = false -- it has a job: not free
+			assert.is_true(builderstm:resumeYard(other))
+			assert.equal(yard, other.buildingID)
+		end)
+
+		it("not by one that fled", function()
+			loseMaker()
+			eco.home = true
+			assert.is_false(builderstm:resumeYard(eco))
+		end)
+	end)
+
+	describe("the lines yard of the black box", function()
+		it("open, done with its seconds, dead; blocked once until the yards change", function()
+			assert.is_true(builderstm:tryFusion(eco))
+			managementtm:Update()
+			assert.equal(
+				1,
+				lines("yard event=open def=armfus unit=0 by=" .. eco.id .. " second=no metal=0.50 energy=0.40")
+			)
+			local yard = start(eco)
+			local other = builder("armack", 420, 400, "mex")
+			for _ = 1, 3 do
+				assert.is_false(builderstm:tryFusion(other))
+			end
+			assert.equal(1, lines("yard event=blocked def=armfus unit=0 by=" .. other.id))
+			assert.is_false(tactictm:T3Due(other))
+			assert.equal(1, lines("yard event=blocked def=armshltx"))
+			stored(0.95, 0.6)
+			assert.is_true(builderstm:tryFusion(other))
+			managementtm:Update()
+			assert.equal(
+				1,
+				lines("yard event=open def=armfus unit=0 by=" .. other.id .. " second=yes metal=0.95 energy=0.60")
+			)
+			SgoTeam.finished(world, yard)
+			managementtm:Update()
+			assert.equal(
+				1,
+				lines("yard event=done def=armfus unit=" .. yard .. " by=0 second=no metal=0.95 energy=0.60 seconds=16")
+			)
+			builderstm:release(other) -- it no longer goes to it
+			managementtm:Update()
+			assert.equal(1, lines("yard event=dead def=armfus unit=0 by=0 second=yes"))
+			local lost = make("armfus", 900, 200, nil, false)
+			managementtm:Update()
+			assert.equal(1, lines("yard event=open def=armfus unit=" .. lost .. " by=0"))
+			SgoTeam.dead(world, lost)
+			managementtm:Update()
+			assert.equal(1, lines("yard event=dead def=armfus unit=" .. lost))
+		end)
+	end)
+end)

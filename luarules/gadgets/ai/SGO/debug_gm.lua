@@ -33,7 +33,8 @@ local HELP = "SGO drawings: sgodebug all on|off, sgodebug <1-9> on|off, sgodebug
 --the black box (the user: "not visual debug, but written debug"): lines "[SGO bb] <frame> <team> <kind> key=value ..."
 --of what happens in a game, to read it in writing; they are the measures of the tuning too (.ai-notes/taratura.md),
 --and .ai-notes/tools/blackbox.py makes a page of them. The kinds: hit, lost and kill (DamageAM), intruder and response
---(EnemyAM), tower (TacticTM), mission, military and oltre (MilitaryTM), team (DebugGM, of every team). false in the commit
+--(EnemyAM), tower (TacticTM), yard (ManagementTM), mission, military and oltre (MilitaryTM), team (DebugGM, of every
+--team). false in the commit
 DebugGM.BLACKBOX = false ---@type boolean
 DebugGM.BB_HIT_FRAMES = 90 --frames at least between two lines hit of the same unit
 local BB_TEAM_FRAMES = 1800 --a line team of every team every minute

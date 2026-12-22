@@ -533,8 +533,9 @@ function TacticTM:T2LabsHeld()
 	return self:T3Building()
 end
 
---the lab of level 3 is due (see above); the first time a line t3 due
-function TacticTM:T3Due()
+--the lab of level 3 is due (see above); the first time a line t3 due. With builder, who would make it, also the big yard
+--must be free (order 89, ManagementTM:YardFree)
+function TacticTM:T3Due(builder)
 	local ok, energy, metal, stored = self.ai.managementtm:T3Economy()
 	if not ok or not self:T2Finished() then
 		return false
@@ -546,7 +547,8 @@ function TacticTM:T3Due()
 		DebugGM.BB(spGetGameFrame(), self.teamId, "t3", text)
 	end
 	self.T3.due = true
-	return true
+	local defId = builder and self:T3Lab(builder)
+	return not defId or self.ai.managementtm:YardFree(defId, builder)
 end
 
 function TacticTM:T3Taken(cell, touches) --a builder took the lab of level 3, in the cell

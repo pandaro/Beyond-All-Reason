@@ -873,10 +873,8 @@ describe("SGO the level 2", function()
 			local x, z
 			command, x, z = orderOf(con.id)
 			assert.are.equal(-ids.armafus, command)
-			make("armafus", x, z, con.id, true) -- under way: the next is the fusion
-			assert.is_true(builderstm:tryFusion(con, ONE))
-			command = orderOf(con.id)
-			assert.are.equal(-ids.armfus, command)
+			make("armafus", x, z, con.id, true) -- under way: no other one, of any kind (order 89, the big yard)
+			assert.is_false(builderstm:tryFusion(con, ONE))
 		end)
 	end)
 

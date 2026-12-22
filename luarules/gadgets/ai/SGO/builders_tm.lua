@@ -481,6 +481,8 @@ function BuildersTM:assign(builder)
 			builder:Wait()
 		end
 		return
+	elseif TacticTM.IsAdvanced(builder.UNIT) and not builder.isCommander and self:resumeYard(builder) then
+		return --order 89: the big yard that nobody works on, before any other job
 	elseif self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
 		return
 	elseif self.FACTION and self:pairJob(builder) then
@@ -1089,19 +1091,17 @@ function BuildersTM:tryMex2(builder)
 	return true
 end
 
---the fusion of the level 2, or the advanced one if the builder builds it, ManagementTM wants it (AdvancedFusion) and fewer
---than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in a cell of its own (tryPlace)
-function BuildersTM:tryFusion(builder, INTENT)
+--the fusion of the level 2, or the advanced one if the builder builds it and ManagementTM wants it (AdvancedFusion); with
+--an advanced one of ours alive never the normal one (order 89). In a cell of its own, with the big yard free (tryPlace)
+function BuildersTM:tryFusion(builder)
 	local managementtm = self.ai.managementtm
 	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
-	local wanted = advanced and self:builds(builder, advanced) and managementtm:AdvancedFusion(defID)
-	if wanted and not self:underWay(advanced, INTENT) then
+	if advanced and self:builds(builder, advanced) and managementtm:AdvancedFusion(defID) then
 		defID = advanced
-	end
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+	elseif managementtm:AdvancedAlive() then
 		return false
 	end
-	return self:tryPlace(builder, "fusion", defID)
+	return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, "fusion", defID)
 end
 
 --the advanced converter, while fewer than pending are under way, in a cell of its own (tryPlace)
@@ -1135,8 +1135,12 @@ function BuildersTM:tryAgeo(builder)
 end
 
 --the building defID for the job kind: in a cell of a role of its own (PlacementTM:Place: next to the base, decision 78);
---with role, on the free place of a cell of the role closest to the middle of the base (PlacementTM:NearBase)
+--with role, on the free place of a cell of the role closest to the middle of the base (PlacementTM:NearBase). A big one
+--only with the big yard free (order 89, ManagementTM:YardFree)
 function BuildersTM:tryPlace(builder, kind, defID, role)
+	if not self.ai.managementtm:YardFree(defID, builder) then
+		return false
+	end
 	local placementtm = self.ai.placementtm
 	local key, x, z ---@type integer?, number?, number?
 	local eco = ECO_PLACED[kind]
