@@ -124,7 +124,7 @@ Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
 - `EnemyAM:Outweighs` crosses the enemies with the units of `AlliesAM`, in level 1: point 3. The same account is in `ControlAM` too, and a probe holds the two against each other (`DebugGM.LINES.probe`); the old one counts.
-- The estimate of a fight (`MilitaryTM:Estimate`) and the boldness (`TacticTM:boldNow`) cross more than one perceiver, are read by more than one decider and are not in `ControlAM`: point 3.
+- The estimate of a fight (`MilitaryTM:Estimate`) and the boldness (`TacticTM:boldNow`) cross more than one perceiver, are read by more than one decider and are not in `ControlAM`: point 3. The estimate is in `ControlAM` too (`Estimate`), under the same probe; the old one counts.
 - `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, `LabCells`), an intention: point 4.
 - `AlliesAM` holds the point of the push and the commander that expands (`PushAt`, `CommanderAt`), intentions: point 4.
 - `EnemyAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.

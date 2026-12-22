@@ -141,6 +141,7 @@ function MilitaryTM:Init()
 	self.nextForget = Toolbox.MINUTE ---@type integer the next sweep of the trace
 	self.gathers = 0 ---@type integer the places that a squad that forms went to under a turret (military_engage.lua)
 	self.FIGHT = nil ---@type table? the last estimate (military_engage.lua)
+	self.PROBE_FIGHT = nil ---@type table? TEMPORARY (order 94, 3A): the same, of ControlAM
 	self.counts = {} ---@type table<string, number> of COUNTS
 	for _, name in ipairs(COUNTS) do
 		self.counts[name] = 0

@@ -108,6 +108,25 @@ describe("SGO military_engage", function()
 			assert.equal(2, militarytm:Estimate(SQUAD, 200, 100, TARGET))
 		end)
 
+		it("is held against the one of ControlAM, and counts if they differ (order 94, 3A)", function()
+			enemy(400, 100, 324)
+			militarytm:Estimate(SQUAD, 200, 100, nil)
+			assert.same({}, M.lines("SGO probe"))
+			world.ai.controlam.Estimate = function(_, FIGHT, force) -- one that sees no enemy
+				FIGHT.squad, FIGHT.ours, FIGHT.radius, FIGHT.estimate = force, force, CIRCLE, math.huge
+				FIGHT.enemy, FIGHT.blobs, FIGHT.known = 0, 0, 0
+				return math.huge
+			end
+			assert.equal(2, militarytm:Estimate(SQUAD, 200, 100, nil))
+			assert.equal(324, militarytm.FIGHT.enemy)
+			local LINES = M.lines("SGO probe")
+			assert.equal(1, #LINES)
+			local text =
+				" value=2.000/99.000 estimate=2.000/99.000 enemy=324.000/0.000 blobs=1.000/0.000 known=1.000/0.000"
+			assert.is_truthy(LINES[1]:find("DIFF name=estimate team=", 1, true))
+			assert.is_truthy(LINES[1]:find(text, 1, true))
+		end)
+
 		it("does not change with the enemies alive in the field", function()
 			enemy(400, 100, 324)
 			assert.equal(2, militarytm:Estimate(SQUAD, 200, 100, nil))

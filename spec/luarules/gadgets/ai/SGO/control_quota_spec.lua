@@ -238,6 +238,107 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		end)
 	end)
 
+	describe("the estimate of a fight", function() -- of a force of 648 at 200, 100, on the ground
+		local CIRCLE, FORCE = 800, 648
+		local FIGHT ---@type table
+		local BLOBS ---@type table<string, table[]>
+
+		before_each(function()
+			FIGHT = world.env.ControlAM.NewFight()
+			BLOBS = { STATIC = {}, G = {}, A = {}, S = {} }
+			enemyam.Blobs = function(_, kind)
+				return BLOBS[kind]
+			end
+			world.ally.alliesam.TURRET_LIST = {}
+		end)
+
+		local function enemy(x, z, threat, kind) -- a blob of the enemy of this threat on the ground
+			local BLOB = {
+				radius = 0,
+				POS = { x = x, z = z },
+				KNOWN = {
+					count = 1,
+					THREAT = { G = threat, A = 0, S = 0, W = 0 },
+					RANGE = { G = 0, A = 0, S = 0, W = 0 },
+				},
+				GUESS = { THREAT = { G = 0, A = 0, S = 0, W = 0 } },
+			}
+			table.insert(BLOBS[kind or "G"], BLOB)
+			return BLOB
+		end
+
+		local function turret(x, z, ground, air)
+			local UNIT = { THREAT = { G = ground, A = air, S = 0, W = 0 } }
+			table.insert(world.ally.alliesam.TURRET_LIST, { x = x, z = z, UNIT = UNIT })
+		end
+
+		local function estimate(force, TARGET)
+			return control:Estimate(FIGHT, force, CIRCLE, "G", 200, 100, TARGET)
+		end
+
+		it("is our metal over theirs, against the blobs within the circle and their radius", function()
+			local InFight = world.env.ControlAM.InFight
+			assert.equal(1, FIGHT.estimate)
+			local BLOB = enemy(200 + CIRCLE + 50, 100, 100)
+			assert.is_false(InFight(BLOB, 200, 100, CIRCLE))
+			assert.equal(math.huge, estimate(300))
+			BLOB.radius = 50
+			assert.is_true(InFight(BLOB, 200, 100, CIRCLE))
+			assert.equal(3, estimate(300))
+			assert.same({
+				ours = 300,
+				squad = 300,
+				turrets = 0,
+				enemy = 100,
+				radius = CIRCLE,
+				blobs = 1,
+				known = 1,
+				estimate = 3,
+			}, FIGHT)
+		end)
+
+		it("reaches a blob with buildings by their range on the layer, on the ground with no layer", function()
+			local InFight = world.env.ControlAM.InFight
+			local BLOB = enemy(200 + CIRCLE + 50, 100, 100, "STATIC")
+			BLOB.KNOWN.RANGE.G = 50
+			assert.is_true(InFight(BLOB, 200, 100, CIRCLE))
+			assert.is_true(InFight(BLOB, 200, 100, CIRCLE, "G"))
+			assert.is_false(InFight(BLOB, 200, 100, CIRCLE, "A"))
+			assert.equal(3, estimate(300))
+		end)
+
+		it("counts the dots of the radar of a blob that hit the layer: two on the ground, 240", function()
+			local BLOB = enemy(400, 100, 0)
+			BLOB.KNOWN.count, BLOB.GUESS.THREAT.G = 0, 240
+			assert.equal(FORCE / 240, estimate(FORCE))
+			assert.same({ 240, 1, 0 }, { FIGHT.enemy, FIGHT.blobs, FIGHT.known })
+			BLOB.GUESS.THREAT.G, BLOB.GUESS.THREAT.A = 0, 240 -- dots in the air: they do not hit the ground
+			assert.equal(math.huge, estimate(FORCE))
+		end)
+
+		it("does not count a blob that hits only the air, nor buildings that do not shoot", function()
+			enemy(400, 100, 0).KNOWN.THREAT.A = 300
+			enemy(500, 100, 0, "STATIC")
+			assert.equal(math.huge, estimate(FORCE))
+			assert.equal(2, FIGHT.blobs)
+		end)
+
+		it("adds the metal of our turrets in the circle that hit the layer: not an antiair", function()
+			enemy(400, 100, 324)
+			turret(300, 300, 85, 0)
+			turret(300, 300, 0, 80)
+			turret(200 + CIRCLE + 100, 100, 440, 0) -- out of the circle
+			assert.equal((FORCE + 85) / 324, estimate(FORCE))
+			assert.same({ 85, FORCE }, { FIGHT.turrets, FIGHT.squad })
+		end)
+
+		it("counts the target wherever it is", function()
+			local TARGET = enemy(200 + 3 * CIRCLE, 100, 324)
+			assert.equal(math.huge, estimate(FORCE))
+			assert.equal(2, estimate(FORCE, TARGET))
+		end)
+	end)
+
 	it("counts the alliances at the start: ours and the one of the enemy", function()
 		assert.equal(2, control:Alliances())
 	end)

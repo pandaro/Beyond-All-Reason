@@ -22,12 +22,14 @@ shard_include("debug_gm")
 --enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
 --line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness of
---TacticTM (tactic_push.lua). Outweighs: our army that arrives first against the enemies at a place
+--TacticTM (tactic_push.lua). Outweighs: our army that arrives first against the enemies at a place.
+--Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer; who asks keeps the result
 
 local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
 --order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
 local DOT_REACH = 600 --@tune 300 1200
+local KINDS = { "STATIC", "G", "A", "S" } --the blobs of EnemyAM
 local HUGE = math.huge
 local NONE = -1 --the label of a cell with no team: team 0 is a team
 
@@ -190,6 +192,70 @@ function ControlAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
 		end
 	end
 	return ours > enemy
+end
+
+--a fight, in metal: who asks for the estimates (Estimate) keeps it and uses it again
+function ControlAM.NewFight()
+	return {
+		ours = 0, --the squad and our turrets
+		squad = 0, --the squad
+		turrets = 0, --our turrets in it that hit the layer of the squad
+		enemy = 0, --what of the enemy blobs in it hits that layer
+		radius = 0, --its circle
+		blobs = 0, --how many blobs of the enemy
+		known = 0, --how many of them with units seen
+		estimate = 1, --ours over enemy, huge with no enemy
+	}
+end
+
+--the metal of the turrets of our alliance (AlliesAM, their places in its register) within the circle of the fight of
+--x, z that hit layer
+local function addTurrets(alliesam, FIGHT, x, z, layer)
+	local radius, metal = FIGHT.radius * FIGHT.radius, 0
+	for _, TURRET in ipairs(alliesam.TURRET_LIST) do
+		if Toolbox.DistanceSquared(x, z, TURRET.x, TURRET.z) <= radius then
+			metal = metal + TURRET.UNIT.THREAT[layer]
+		end
+	end
+	FIGHT.turrets = metal
+end
+
+--the blob is in the fight at x, z: within circle of it, the radius of the blob too, and, of a blob with buildings,
+--their longest range on layer (EnemyAM, KNOWN.RANGE: decision 85, a turret that reaches us is in the fight; nil: G);
+--the range of the mobile blobs does not count
+function ControlAM.InFight(BLOB, x, z, circle, layer)
+	local reach = circle + BLOB.radius + BLOB.KNOWN.RANGE[layer or "G"]
+	return Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
+end
+
+--the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer, the
+--units seen (EnemyAM, KNOWN.THREAT) and the dots of the radar (GUESS.THREAT)
+local function addEnemies(enemyam, FIGHT, x, z, TARGET, layer)
+	local circle, blobs, known, metal = FIGHT.radius, 0, 0, 0
+	for k = 1, #KINDS do
+		local BLOBS = enemyam:Blobs(KINDS[k])
+		for n = 1, #BLOBS do
+			local BLOB = BLOBS[n]
+			if BLOB == TARGET or ControlAM.InFight(BLOB, x, z, circle, layer) then
+				blobs = blobs + 1
+				known = known + (BLOB.KNOWN.count > 0 and 1 or 0)
+				metal = metal + BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
+			end
+		end
+	end
+	FIGHT.blobs, FIGHT.known, FIGHT.enemy = blobs, known, metal
+end
+
+--the fight at x, z of a force of ours (metal) in layer, whose circle is radius, with TARGET, a blob of EnemyAM or nil,
+--counted wherever it is: the force and our turrets within the circle that hit the layer, over the metal of the enemy
+--blobs within it that hits it; huge if none. In FIGHT too (NewFight), of who asks
+function ControlAM:Estimate(FIGHT, force, radius, layer, x, z, TARGET)
+	FIGHT.radius, FIGHT.squad = radius, force
+	addTurrets(self.ai.alliesam, FIGHT, x, z, layer)
+	addEnemies(self.ai.enemyam, FIGHT, x, z, TARGET, layer)
+	FIGHT.ours = FIGHT.squad + FIGHT.turrets
+	FIGHT.estimate = FIGHT.enemy > 0 and FIGHT.ours / FIGHT.enemy or HUGE
+	return FIGHT.estimate
 end
 
 -- the territory

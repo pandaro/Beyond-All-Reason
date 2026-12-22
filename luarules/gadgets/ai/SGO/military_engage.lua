@@ -133,6 +133,39 @@ function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, layer)
 	FIGHT.blobs, FIGHT.known, FIGHT.enemy = blobs, known, metal
 end
 
+--TEMPORARY (order 94, 3A): the estimate is going to ControlAM; until then its value, and its fight, are held against
+--the ones here, that count
+local FIELDS = { "estimate", "ours", "squad", "turrets", "enemy", "radius", "blobs", "known" }
+
+local function shown(value) --in the text of a difference: huge as 99
+	return math.min(value, 99)
+end
+
+local function probeText(old, new, FIGHT, PROBE) --"value=2.000/3.000 enemy=324.000/216.000": what differs, old/new
+	local PARTS = { string.format("value=%.3f/%.3f", shown(old), shown(new)) }
+	for _, field in ipairs(FIELDS) do
+		local a, b = FIGHT[field], PROBE[field]
+		if a ~= b then
+			if field == "estimate" then
+				a, b = shown(a), shown(b)
+			end
+			PARTS[#PARTS + 1] = string.format("%s=%.3f/%.3f", field, a, b)
+		end
+	end
+	return table.concat(PARTS, " ")
+end
+
+function MilitaryTM:probeEstimate(SQUAD, x, z, TARGET, layer, old) --self.FIGHT is the fight just estimated, not touched
+	local FIGHT, PROBE = self.FIGHT, self.PROBE_FIGHT or ControlAM.NewFight()
+	self.PROBE_FIGHT = PROBE
+	local new = self.ai.controlam:Estimate(PROBE, SQUAD.force, FIGHT.radius, layer, x, z, TARGET)
+	local same = old == new
+	for n = 1, #FIELDS do
+		same = same and FIGHT[FIELDS[n]] == PROBE[FIELDS[n]]
+	end
+	DebugGM.Probe("estimate", self.teamId, same, not same and probeText(old, new, FIGHT, PROBE) or nil)
+end
+
 --the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is), in the layer of the squad there:
 --the metal of the squad and of our turrets within the circle of the squad (Circle) that hit that layer, over the metal of
 --the enemy blobs within it that hits it; huge if none. In self.FIGHT, used again: read it before the next one
@@ -143,7 +176,11 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
 	self:addTurrets(FIGHT, x, z, layer)
 	self:addEnemies(FIGHT, x, z, TARGET, layer)
 	FIGHT.ours = FIGHT.squad + FIGHT.turrets
-	return ratioOf(FIGHT)
+	local estimate = ratioOf(FIGHT)
+	if DebugGM.LINES.probe then
+		self:probeEstimate(SQUAD, x, z, TARGET, layer, estimate)
+	end
+	return estimate
 end
 
 --the metal that a squad needs to estimate ratio (ENTER if nil) in the fight just estimated (self.FIGHT): ratio times
