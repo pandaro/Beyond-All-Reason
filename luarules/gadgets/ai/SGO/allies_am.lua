@@ -18,7 +18,7 @@ shard_include("schedule")
 --modules of a team hear of the death after this one.
 --
 --The cards are read by unit (Unit), by team and key (List), and by cell (At); the lists are the register's own, read
---only. TeamCovers and Covers tell whether a place is in range of a tower of a team or of a turret of the alliance. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
+--only. TeamCovers tells whether a place is in range of a tower of a team. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for CoverAM (told at the end of a round, as when it came from the
 --counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that PathGM holds

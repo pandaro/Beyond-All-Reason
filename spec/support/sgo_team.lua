@@ -852,9 +852,6 @@ local function newAI(world)
 		TeamCovers = function(self, ...)
 			return world.env.AlliesAM.TeamCovers(self, ...)
 		end,
-		Covers = function(self, ...)
-			return world.env.AlliesAM.Covers(self, ...)
-		end,
 		TurretNear = function(self, ...)
 			return world.env.AlliesAM.TurretNear(self, ...)
 		end,
@@ -1053,9 +1050,6 @@ local function newAI(world)
 		ArmyMetal = function()
 			return 0, 0
 		end,
-		RaiderMetal = function()
-			return 0, 0
-		end,
 		AntiairMetal = function()
 			return 0, 0
 		end,
@@ -1085,21 +1079,6 @@ local function newAI(world)
 		Force = function()
 			return 0
 		end,
-		towerOn = function() -- no enemy tower on the spot of the push
-			return false
-		end,
-		BestRatio = function()
-			return math.huge
-		end,
-		FormingRatio = function()
-			return math.huge
-		end,
-		RaidReady = function()
-			return 0
-		end,
-		RaidWant = function()
-			return 0
-		end,
 		AAWant = function()
 			return 0
 		end,
@@ -1114,8 +1093,6 @@ local function newAI(world)
 		Known = function()
 			return 0
 		end,
-		AddNano = function() end,
-		RemoveNano = function() end,
 	}
 	ai.pathgm = {
 		-- straight, or by the waypoints of world.paths["x z"]; with costs, of world.costPaths["x z"] if there
