@@ -366,7 +366,6 @@ function TacticTM:BuilderBatch(rec, executor)
 	if not due or not executor:Accept(BUILDER_BATCH, rec) then
 		return nil
 	end
-	rec.sinceBuilder = 0
 	if DebugGM.BLACKBOX then
 		local text = string.format("lab=%d alive=%d since=%d", rec.id, alive, since)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "builder", text)

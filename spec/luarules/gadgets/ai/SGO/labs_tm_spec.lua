@@ -711,6 +711,23 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.same({ -ids.armck }, batches()[before + 2])
 		end)
 
+		it("the count since the last builder is 0 again with a builder, not with the soldier before it", function()
+			finishLab()
+			local rec, tactictm = labstm.LABS[LAB_ID], world.ai.tactictm
+			rec.sinceBuilder = 1
+			assert.are.same({ "builder", 1 }, { labstm:nextBatch(rec) })
+			assert.are.equal(0, rec.sinceBuilder)
+			assert.are.same({ "army", 1 }, { labstm:nextBatch(rec) })
+			local BuilderBatch = tactictm.BuilderBatch
+			tactictm.BuilderBatch = function(self, LAB, executor)
+				local BATCH = BuilderBatch(self, LAB, executor)
+				LAB.sinceBuilder = 7 -- seen after the choice of the soldier
+				return BATCH
+			end
+			assert.are.same({ "army", 1 }, { labstm:nextBatch(rec) })
+			assert.are.equal(7, rec.sinceBuilder)
+		end)
+
 		it("are a builder at once for a lab that can make no soldier: its army reaches nothing", function()
 			world.unreachable["896 640"] = true -- the start of the enemy, the only target
 			finishLab()

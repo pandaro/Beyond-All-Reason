@@ -405,7 +405,7 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		chosenDefId = nil,
 		chosenCount = nil,
 		chosenHunt = nil, --and the blob of the hunt it is for (order 84)
-		sinceBuilder = 0, --the units it started since its last builder ordered (order 63, TacticTM:BuilderBatch)
+		sinceBuilder = 0, --the units it started since its last builder ordered (order 63, nextBatch)
 		who = "lab:" .. behaviour.id, --for the lines of TacticTM
 	}
 end
@@ -502,6 +502,9 @@ function LabsTM:nextBatch(rec)
 	end
 	local BUILDER = tactictm:BuilderBatch(rec, self)
 	if BUILDER then
+		if BUILDER.type == "builder" then --not the soldier before it
+			rec.sinceBuilder = 0
+		end
 		return BUILDER.type, BUILDER.size
 	end
 	local INTENT = tactictm:Pick(rec, "batch", self, rec)
