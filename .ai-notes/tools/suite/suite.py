@@ -659,7 +659,8 @@ def summarize(name, card, out):
     """The summaries of a card in dati/<card>/: partite.tsv (every attempt) and, for every series, the tools asked
     (termometro and scaletta: the first commit against each other; perso and tempi: one per commit), on the
     infologs of the games that played to their end with data. A comparison takes only the complete pairs, the same
-    repetition with both labels, in the same order; the repetitions without a pair are named in its first line."""
+    repetition with both labels, in the same order; the repetitions without a pair are named in its first line. If
+    a label has no such games its file says so, and there is no comparison."""
     os.makedirs(out, exist_ok=True)
     games = [g for g in journal() if g.get("scheda") == name]
     columns = ("indice", "serie", "ripetizione", "etichetta_commit", "commit", "startscript", "mappa", "tentativo",
@@ -680,26 +681,30 @@ def summarize(name, card, out):
         with gzip.open(g["infolog"], "rb") as packed, open(path, "wb") as plain:
             shutil.copyfileobj(packed, plain)
         files[(g["serie"], g["etichetta_commit"])][g["ripetizione"]] = path
-    for serie in dict.fromkeys(g["serie"] for g in usable.values()):
-        labels = [label for label in card.get("commit", {}) if files.get((serie, label))]
+    for number, planned in enumerate(card.get("serie", []), 1):
+        serie = planned.get("nome", str(number))
+        commits = planned.get("commit", list(card["commit"]))
+        commits = [commits] if isinstance(commits, str) else commits
+        labels = [label for label in commits if files.get((serie, label))]
         for kind in card.get("riassunti", []):
             if kind in ("termometro", "scaletta"):
                 tool = os.path.join(TOOLS, kind + ".py")
-                first = files[(serie, labels[0])]
                 if len(labels) == 1:
-                    run_tool([tool, *first.values()], os.path.join(out, f"{serie}-{kind}-{labels[0]}.txt"))
-                for label in labels[1:]:
-                    second = files[(serie, label)]
+                    run_tool([tool, *files[(serie, labels[0])].values()],
+                             os.path.join(out, f"{serie}-{kind}-{labels[0]}.txt"))
+                for label in commits[1:]:
+                    first, second = files[(serie, commits[0])], files[(serie, label)]
                     pairs = [n for n in first if n in second]
-                    alone = sorted({g["ripetizione"] for g in games if g["serie"] == serie
-                                    and g["etichetta_commit"] in (labels[0], label)} - set(pairs))
-                    head = f"Ripetizioni senza coppia: {', '.join(map(str, alone))}\n\n" if alone else ""
-                    target = os.path.join(out, f"{serie}-{kind}-{labels[0]}-{label}.txt")
+                    alone = [str(n) for n in range(1, int(planned.get("ripetizioni", 1)) + 1) if n not in pairs]
+                    head = f"Ripetizioni senza coppia: {', '.join(alone)}\n\n" if alone else ""
+                    target = os.path.join(out, f"{serie}-{kind}-{commits[0]}-{label}.txt")
                     if pairs:
                         run_tool([tool, *(first[n] for n in pairs), "--", *(second[n] for n in pairs)], target, head)
-                    else:
-                        with open(target, "w") as file:
-                            file.write(head + "Nessuna coppia completa: niente confronto\n")
+                        continue
+                    empty = [one for one in (commits[0], label) if one not in labels]
+                    reason = f"nessuna partita buona di {' e '.join(empty)}" if empty else "nessuna coppia completa"
+                    with open(target, "w") as file:
+                        file.write(f"Niente confronto: {reason}\n")
             else:
                 tool = [os.path.join(TOOLS, "blackbox.py"), "--perso"] if kind == "perso" else [
                     os.path.join(TOOLS, "tempi.py")]
