@@ -139,8 +139,6 @@ function TacticTM:Scope()
 end
 
 function TacticTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("TacticTM START")
 	self:initChoices()
 	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
 	self.FAMILIES = {} ---@type table<string, table[]> family -> its options, scored for who picks
@@ -166,7 +164,6 @@ function TacticTM:Init()
 	self:initTargets()
 	self:initHunt()
 	self:initCalls()
-	self:EchoDebug("TacticTM STOP")
 end
 
 -- what the executors ask

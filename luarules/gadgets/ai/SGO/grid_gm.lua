@@ -13,8 +13,6 @@ function GridGM:Scope()
 end
 
 function GridGM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("GridGM START")
 	self:basicGridInfo()
 	self:createCells()
 	self:buildNeighbours()
@@ -22,7 +20,6 @@ function GridGM:Init()
 	self.KERNELS = {} ---@type table<number, table?> range -> edge -> the weights of Spread, made the first time
 	self.trimCells = {} ---@type integer[] the cells of Trim
 	self.distanceCells = {} ---@type integer[] the queue of Distances
-	self:EchoDebug("GridGM STOP")
 end
 
 local MAX_STAMP = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
@@ -39,9 +36,6 @@ function GridGM:basicGridInfo() --capture the map size and set the grid geometry
 	self.gridSideZ = self.elmoMapSizeZ / self.gridSize
 	self.gridSideMax = math.max(self.gridSideX, self.gridSideZ)
 	self.gridArea = self.gridSideX * self.gridSideZ
-	if self.DebugEnabled then
-		self:EchoDebug("grid size", self.gridSize, "grid area", self.gridArea, self.gridSideX, self.gridSideZ)
-	end
 end
 
 function GridGM:createCells() --the cells of the grid, one for every index
@@ -88,9 +82,6 @@ end
 function GridGM:RawPosToGrid(x, y, z)
 	local X = math.ceil(x / self.gridSize)
 	local Z = math.ceil(z / self.gridSize)
-	if self.DebugEnabled and not self:IsCellInGrid(X, Z) then
-		self:EchoDebug(X, Z, "is out of GRID", x, z)
-	end
 	return X, Z
 end
 

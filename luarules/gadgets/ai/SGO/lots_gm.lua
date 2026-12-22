@@ -39,13 +39,10 @@ function LotsGM:Scope()
 end
 
 function LotsGM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("LotsGM START")
 	self.PURPOSE_OF = {} ---@type table<integer, string?> unit def ID -> its purpose; nil if it has none
 	self.CANDIDATES = {} ---@type table<integer, table<string, integer[]>> lab def ID -> purpose -> unit def IDs by cost
 	self:classify()
 	self:candidates()
-	self:EchoDebug("LotsGM STOP")
 end
 
 --builder, rez, scout, army or nil: builders and rez from the category, scouts from speed, sight and dps, the army is

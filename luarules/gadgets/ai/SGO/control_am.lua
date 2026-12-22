@@ -40,14 +40,12 @@ function ControlAM:Scope()
 end
 
 function ControlAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	--the layers of the drawings, each switched apart (/luarules sgodebug controlam <layer> on|off): the territory of
 	--the class drawLayer, and the points. Only the points at first
 	self.DRAW_LAYER_ORDER = { "territory", "points" } ---@type string[]
 	self.DRAW_LAYERS = { territory = false, points = true } ---@type table<string, boolean>
 	self.drawLayer = "G" ---@type string the class of target whose territory is drawn
-	self:EchoDebug("ControlAM START")
 	self:territory()
 	self:grounds()
 	self:points()
@@ -56,7 +54,6 @@ function ControlAM:Init()
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self:initQuota() --order 83: the territory and the quotas (control_quota.lua)
-	self:EchoDebug("ControlAM STOP")
 end
 
 function ControlAM:Update() --the steps owed since the last turn; the quotas once a minute (order 83)
@@ -276,9 +273,6 @@ function ControlAM:nextLinks()
 	end
 	self.job, self.done = self.job + 1, 0
 	self.ready = self.job > #MTYPES
-	if self.ready then
-		self:EchoDebug("ready", #self.POINTS, "points")
-	end
 end
 
 --a step goes to a cell of the networks where MapGM links the two cells: a component crosses their border, or for a
@@ -429,7 +423,6 @@ function ControlAM:lookBases() --the anchors of the teams of the alliance, if th
 		moved = moved or CELLS[n] ~= LOOKED[n]
 	end
 	if moved then
-		self:EchoDebug("base", #LOOKED, LOOKED[1])
 		self.BASES.OURS, self.LOOKED = LOOKED, CELLS
 	end
 end

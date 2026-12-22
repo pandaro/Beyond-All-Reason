@@ -38,8 +38,6 @@ function LabsTM:Scope()
 end
 
 function LabsTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("LabsTM START")
 	self.teamId = self.ai.id ---@type integer
 	self.LABS = {} ---@type table<integer, table?> lab unit ID -> its record
 	self.OF = {} ---@type table<integer, string?> unit ID -> its purpose, of the units of the team that have one
@@ -84,7 +82,6 @@ function LabsTM:Init()
 		self.ORDERED[purpose], self.OUT[purpose] = 0, 0
 	end
 	self:seed()
-	self:EchoDebug("LabsTM STOP")
 end
 
 function LabsTM:seed() --the units of the team that are there when the AI starts

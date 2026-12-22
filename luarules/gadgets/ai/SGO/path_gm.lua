@@ -27,7 +27,6 @@ end
 
 --the tables of a search are made here and used again by every search: DISTANCE, FROM and ORDER are what the others read
 function PathGM:Init()
-	self.DebugEnabled = false ---@type boolean
 	local grid = self.ai.gridgm
 	self.sideZ = grid.gridSideZ ---@type integer a step of this many indexes is a straight one on X
 	self.DISTANCE = {} ---@type table<integer, number> index -> the length of the path from the sources, FAR if there is none

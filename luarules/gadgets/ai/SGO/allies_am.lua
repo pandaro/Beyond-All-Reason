@@ -60,9 +60,7 @@ local function resetCell(CELL) --CELL[kind][layer], in metal
 end
 
 function AlliesAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self:EchoDebug("AlliesAM START")
 	local grid = self.ai.gridgm
 	self.TEAMS = Spring.GetTeamList(self.ai.allyId) or {} ---@type integer[]
 	self.turn = 1 --the place in TEAMS of the next team to count
@@ -80,7 +78,6 @@ function AlliesAM:Init()
 	self.commanderVersion = 0 ---@type integer one more at every change of a commander or of a push
 	self:register()
 	self:initPlayers(self.TEAMS)
-	self:EchoDebug("AlliesAM STOP")
 end
 
 --order 49: the commander of the team at x, z (the centre of its cell), a point of the front line of the alliance
@@ -127,7 +124,6 @@ end
 function AlliesAM:swapAlly()
 	self.ALLY, self.NEXT_ALLY = self.NEXT_ALLY, self.ALLY
 	self.NEXT_ALLY:Clear()
-	self:EchoDebug("ally cells", #self.ALLY.LIST)
 end
 
 --OWN of the team again, and its part of NEXT_ALLY; every unit counted has its card, seen in this round

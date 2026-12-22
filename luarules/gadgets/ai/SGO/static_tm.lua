@@ -34,8 +34,6 @@ function StaticTM:Scope()
 end
 
 function StaticTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("StaticTM START")
 	self.teamId = self.ai.id ---@type integer
 	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes that hit it
 	self.TOWERS = {}
@@ -45,7 +43,6 @@ function StaticTM:Init()
 	self.AA_FAILED = {} ---@type table<integer, integer?> cell -> when a tower of the air had no place near its point
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (static_big.lua): id, need, defID
 	self:initVote() --static_vote.lua
-	self:EchoDebug("StaticTM STOP")
 end
 
 -- the answers to who builds

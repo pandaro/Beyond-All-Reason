@@ -53,16 +53,12 @@ function ArmyGM:Scope()
 end
 
 function ArmyGM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("ArmyGM START")
 	self:units()
 	self:builds()
 	self:classify()
 	self:threats()
 	self:raiders()
 	self:features()
-	self:EchoUnits()
-	self:EchoDebug("ArmyGM STOP")
 end
 
 -- UNITS
@@ -630,17 +626,5 @@ function ArmyGM:features() --the metal and the energy of every feature
 		FEATURE.reclaimable = featureDef.reclaimable
 		FEATURE.blocking = featureDef.blocking
 		self.FEATURES[featureDef.name] = FEATURE
-	end
-end
-
--- debug
-
-function ArmyGM:EchoUnits() --one line for every unit: set DebugEnabled to true in Init to read how they are classified
-	if not self.DebugEnabled then
-		return
-	end
-	for _, UNIT in ipairs(self.DEFS) do
-		local category = UNIT.category .. (UNIT.raider and " raider" or "")
-		self:EchoDebug(UNIT.name, UNIT.side, UNIT.mtype, UNIT.LAYER, "T" .. UNIT.techLevel, category)
 	end
 end

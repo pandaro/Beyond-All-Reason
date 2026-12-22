@@ -43,12 +43,10 @@ function StaticAM:Scope()
 end
 
 function StaticAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	--the layers of the drawings, each switched apart (/luarules sgodebug staticam <layer> on|off)
 	self.DRAW_LAYER_ORDER = { "traffic", "entries", "breach", "weak" } ---@type string[]
 	self.DRAW_LAYERS = { traffic = true, entries = true, breach = true, weak = true } ---@type table<string, boolean>
-	self:EchoDebug("StaticAM START")
 	local grid = self.ai.gridgm
 	self.TRAFFIC = grid:NewDense() --metal times how close to our territory, at each passage
 	self.METAL = grid:NewDense() --metal, at each passage
@@ -90,7 +88,6 @@ function StaticAM:Init()
 	self.freeStale = true ---@type boolean the free paths are to make again
 	self.freeSearches = 0 ---@type integer
 	self:initReach()
-	self:EchoDebug("StaticAM STOP")
 end
 
 function StaticAM:Update()
@@ -500,7 +497,6 @@ function StaticAM:penetrate(GROUND)
 		end
 	end
 	self:weak()
-	self:EchoDebug("paths", #self.ENTRY_CELLS, "entries", #self.TARGET_CELLS, "targets")
 end
 
 -- the free paths (order 54, see the top)
@@ -584,7 +580,6 @@ function StaticAM:freePaths(GROUND)
 			self.FREE[i] = self:pathTo(i, true)
 		end
 	end
-	self:EchoDebug("free paths", #self.CLOSED_LIST, "closed cells")
 end
 
 function StaticAM:costs() --COVER_WEIGHT for the cell with most cover of the land, the others by their part of it

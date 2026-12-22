@@ -40,16 +40,13 @@ function EcoAM:Scope()
 end
 
 function EcoAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self:EchoDebug("EcoAM START")
 	self:unitTypes()
 	self:resetTeams()
 	self:spots()
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self:wreckInit()
-	self:EchoDebug("EcoAM STOP")
 end
 
 function EcoAM:Update() --the steps owed since the last turn
@@ -238,7 +235,6 @@ end
 
 function EcoAM:dropTeam(n) --dead, or no longer here: the cells it took are free
 	local TEAM = table.remove(self.TEAM_LIST, n) ---@type any
-	self:EchoDebug("drop team", TEAM.id)
 	for k = #self.CLAIMED, 1, -1 do
 		local i = self.CLAIMED[k]
 		if self.CLAIM[i] == TEAM.id then
@@ -258,7 +254,6 @@ function EcoAM:findAnchor(TEAM)
 	end
 	i = i or self:startCell(TEAM)
 	if i ~= TEAM.ANCHOR then
-		self:EchoDebug("anchor", TEAM.id, i)
 		TEAM.ANCHOR = i
 	end
 	TEAM.hadLab = TEAM.hadLab or isBuilt == true

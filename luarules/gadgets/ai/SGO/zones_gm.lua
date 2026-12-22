@@ -79,13 +79,11 @@ function ZonesGM:Scope()
 end
 
 function ZonesGM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	--the layers of the drawings, each switched apart (/luarules sgodebug zonesgm <layer> on|off): the cells in the
 	--colours of their zones, and the chokes with the centres of the zones
 	self.DRAW_LAYER_ORDER = { "cells", "chokes" } ---@type string[]
 	self.DRAW_LAYERS = { cells = true, chokes = true } ---@type table<string, boolean>
-	self:EchoDebug("ZonesGM START")
 	--ZONE: id; kind, "land" or "sea"; x, z, its widest point; width there, elmos; squares, of FINE; cells, its area in
 	--cells; METALS, the places in MapGM.METALS of its metal spots
 	self.ZONES = {} ---@type table[]
@@ -128,7 +126,6 @@ function ZonesGM:Init()
 	if #self.ZONES == 0 then
 		self:Warn("no square where", MTYPE, "passes: no zones")
 	end
-	self:EchoDebug("ZonesGM STOP", #self.ZONES, "zones", #self.CHOKES, "chokes")
 	self:DrawDebug()
 end
 

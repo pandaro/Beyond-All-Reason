@@ -97,8 +97,6 @@ function MilitaryTM:Scope()
 end
 
 function MilitaryTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("MilitaryTM START")
 	self.teamId = self.ai.id ---@type integer
 	self.SQUADS = {} ---@type table[] all the squads, in a row
 	self.FORMING = {} ---@type table<string, table?> mtype -> the squad that forms at its rally point
@@ -153,7 +151,6 @@ function MilitaryTM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.nextDraw = 0 ---@type integer
 	self.DRAW_FROM, self.DRAW_TO = { x = 0, z = 0 }, { x = 0, z = 0 } ---@type table, table
-	self:EchoDebug("MilitaryTM STOP")
 end
 
 -- the squads

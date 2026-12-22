@@ -23,7 +23,6 @@ function NanosB:internalName()
 end
 
 function NanosB:Init()
-	self.DebugEnabled = false ---@type boolean
 	local engineUnit = self.unit:Internal()
 	self.id = engineUnit:ID() ---@type integer
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table

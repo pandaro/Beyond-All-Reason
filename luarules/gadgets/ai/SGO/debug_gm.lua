@@ -89,8 +89,6 @@ function DebugGM:Scope()
 end
 
 function DebugGM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("DebugGM START")
 	if REGISTER_COMMAND and gadgetHandler then
 		gadgetHandler:AddChatAction(COMMAND, function(_, _, WORDS)
 			self:Command(WORDS)
@@ -99,7 +97,6 @@ function DebugGM:Init()
 	self.nextTeams = BB_TEAM_FRAMES ---@type integer the frame of the next lines team
 	self.TEAM_AI = {} ---@type table<integer, string> team -> what plays it, for the lines team
 	self.MARKED = {} ---@type table<integer, boolean> the teams of SGO whose commander has its marker (mark)
-	self:EchoDebug("DebugGM STOP")
 end
 
 -- the black box

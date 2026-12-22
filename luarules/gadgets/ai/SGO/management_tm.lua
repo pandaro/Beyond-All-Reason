@@ -225,8 +225,6 @@ function ManagementTM:Scope()
 end
 
 function ManagementTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("ManagementTM START")
 	self:initChoices()
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	self.T2_JOBS = {} ---@type string[] what T2EcoJobs gives
@@ -239,7 +237,6 @@ function ManagementTM:Init()
 	self.NANO_DISTANCE = {} ---@type table<integer, number> unit ID -> its distance squared to NanoCentre
 	self.NANO_TAKEN = {} ---@type table<integer, integer> building -> the nano turret that reclaims it
 	self:initOpening()
-	self:EchoDebug("ManagementTM STOP")
 end
 
 function ManagementTM:Update() --the turn, right before the one of TacticTM

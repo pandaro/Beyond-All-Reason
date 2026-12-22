@@ -81,8 +81,6 @@ function CompositionTM:Scope()
 end
 
 function CompositionTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("CompositionTM START")
 	self.teamId = self.ai.id ---@type integer
 	self.RECORDS = {} ---@type table[] the candidates of the last choice, scored, the highest first
 	self.recordCount = 0 ---@type integer
@@ -99,7 +97,6 @@ function CompositionTM:Init()
 	self.aaLackPart = 0 ---@type number the part of the mobile antiair wanted that the army has not, at the last choice
 	self.heavyWeight, self.mostMetal = 0, 1 ---@type number, number of heavy: HEAVY * known, the dearest candidate
 	self.RAIDERS = {} ---@type integer[] the raiders of the candidates, for a lot of a hunt (order 84)
-	self:EchoDebug("CompositionTM STOP")
 end
 
 -- what LabsTM asks

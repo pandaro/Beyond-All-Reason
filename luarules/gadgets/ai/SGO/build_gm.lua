@@ -33,8 +33,6 @@ function BuildGM:Scope()
 end
 
 function BuildGM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("BuildGM START")
 	local grid = self.ai.gridgm
 	self.sideX, self.sideZ = grid.elmoMapSizeX / SQUARE, grid.elmoMapSizeZ / SQUARE ---@type number, number squares
 	self.blocksX, self.blocksZ = self.sideX / 2, self.sideZ / 2 ---@type number, number
@@ -45,8 +43,6 @@ function BuildGM:Init()
 	if #self.WINDOWS > 0 then
 		self:scan()
 	end
-	self:EchoDebug("classes", #self.CLASSES, "windows", #self.WINDOWS)
-	self:EchoDebug("BuildGM STOP")
 end
 
 -- CLASSES: the buildings that the terrain treats the same

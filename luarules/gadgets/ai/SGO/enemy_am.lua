@@ -56,9 +56,7 @@ function EnemyAM:Scope()
 end
 
 function EnemyAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self:EchoDebug("EnemyAM START")
 	self:teams()
 	self:sets()
 	self:static()
@@ -81,7 +79,6 @@ function EnemyAM:Init()
 	--enemy team -> the frame its commander, and a lab of it, were first seen (T79: what the scouts look for first)
 	self.COMMANDER_SEEN, self.LAB_SEEN = {}, {} ---@type table<integer, integer?>, table<integer, integer?>
 	self:military()
-	self:EchoDebug("EnemyAM STOP")
 end
 
 function EnemyAM:Update()
@@ -168,7 +165,6 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 		return
 	end
 	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table
-	self:EchoDebug("enter los", unitID, UNIT.name)
 	self:seePlayer(unitID, unitTeam, unitDefID, UNIT)
 	if UNIT.category == "commander" then
 		self.COMMANDER_SEEN[unitTeam] = self.COMMANDER_SEEN[unitTeam] or self.game:Frame()
@@ -497,7 +493,6 @@ function EnemyAM:UnitLeftLos(unitID)
 	if not ENEMY then --a building, or not an enemy
 		return
 	end
-	self:EchoDebug("left los", unitID)
 	if self.ONRADAR[unitID] then
 		self:put(unitID, "ghost", ENEMY.UNIT)
 	else
@@ -509,7 +504,6 @@ function EnemyAM:UnitEnteredRadar(unitID, unitTeam)
 	if not self:isEnemy(unitID, unitTeam) then
 		return
 	end
-	self:EchoDebug("enter radar", unitID)
 	self.ONRADAR[unitID] = true
 	local ENEMY = self.ENEMIES[unitID]
 	local GONE = self.MEMORY[unitID] --seen before: a ghost, of its type
@@ -527,7 +521,6 @@ function EnemyAM:UnitLeftRadar(unitID)
 	self.ONRADAR[unitID] = nil
 	local ENEMY = self.ENEMIES[unitID]
 	if ENEMY and ENEMY.set ~= "los" then
-		self:EchoDebug("left radar", unitID)
 		self:drop(unitID, true)
 	end
 end
@@ -890,7 +883,6 @@ function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 		LIST[n].army = 0
 		self:countMobile(LIST[n])
 	end
-	self:EchoDebug("enemies", #LIST, "cells", #self.MOBILE_CELLS.LIST)
 end
 
 function EnemyAM:clearMobiles() --only the cells of the last turn

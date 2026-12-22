@@ -2,7 +2,6 @@ shard_include("behaviour")
 BehaviourFactory = class(AIBase)
 
 function BehaviourFactory:Init()
-	self.DebugEnabled = false
 	self.behaviours = shard_include("behaviours") --unit name -> list of behaviour classes
 end
 

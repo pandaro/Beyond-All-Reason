@@ -29,15 +29,12 @@ function ThreatAM:Scope()
 end
 
 function ThreatAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self:EchoDebug("ThreatAM START")
 	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events of EnemyAM
 	self.CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
 	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
 	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
 	self:mobile()
-	self:EchoDebug("ThreatAM STOP")
 end
 
 function ThreatAM:Update() --the steps owed since the last turn
@@ -95,13 +92,11 @@ end
 -- THREAT_STATIC: only the events of EnemyAM change it
 
 function ThreatAM:AddStatic(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
-	self:EchoDebug("add", BUILDING.UNIT.name, BUILDING.INDEX)
 	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.CHANGED)
 	self.ai.controlam:Changed(self.CHANGED)
 end
 
 function ThreatAM:RemoveStatic(BUILDING)
-	self:EchoDebug("remove", BUILDING.UNIT.name, BUILDING.INDEX)
 	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.CHANGED)
 	self.ai.controlam:Changed(self.CHANGED)
 end
@@ -192,7 +187,6 @@ function ThreatAM:spreadMobiles(layer)
 	for _, GROUP in ipairs(self.GROUPS[layer]) do
 		self:spreadGroup(GROUP, self.THREAT_MOBILE[layer], self.TOUCHED[layer])
 	end
-	self:EchoDebug("mobile", layer, "cells", #self.TOUCHED[layer])
 end
 
 function ThreatAM:spreadGroup(GROUP, DENSE, TOUCHED) --it is empty after

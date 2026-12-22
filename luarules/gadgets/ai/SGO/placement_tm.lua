@@ -26,12 +26,9 @@ function PlacementTM:Scope()
 end
 
 function PlacementTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("PlacementTM START")
 	self.teamId = self.ai.id ---@type integer
 	self:initPlaces()
 	self:initSpots()
-	self:EchoDebug("PlacementTM STOP")
 end
 
 function PlacementTM:groundCovered(x, z) --a tower of ours covers x, z on the ground, or a builder of ours goes to make one

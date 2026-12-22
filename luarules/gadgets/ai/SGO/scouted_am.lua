@@ -27,9 +27,7 @@ function ScoutedAM:Scope()
 end
 
 function ScoutedAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self:EchoDebug("ScoutedAM START")
 	self.SCOUTED = self.ai.gridgm:NewDense() --the last frame the centre of the cell was in los, 0 if never
 	self.cursor = 0 ---@type integer the last cell looked at
 	self.lastFrame = nil ---@type integer? of the last turn
@@ -51,7 +49,6 @@ function ScoutedAM:Init()
 	self.acceptSafe = function(i)
 		return i == self.safeStart or self.safeIn[i] == true and self.safeCross(i) == true
 	end
-	self:EchoDebug("ScoutedAM STOP")
 end
 
 --the cells of the frames since the last turn, in order of index, then again from the first; at the end of a sweep the

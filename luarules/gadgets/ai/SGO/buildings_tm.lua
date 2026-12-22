@@ -128,9 +128,7 @@ local function isOwnKind(CELL, n)
 end
 
 function BuildingsTM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self:EchoDebug("BuildingsTM START")
 	local grid = self.ai.gridgm
 	self.teamId = self.ai.id ---@type integer
 	self.side = self.ai.placesgm.side ---@type number squares on a side of a cell
@@ -151,7 +149,6 @@ function BuildingsTM:Init()
 	self:initLine()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
 	self.LAB_EXITS = {} ---@type table<table, table<integer, boolean[]>> places of PlacesGM -> lab -> its exits (labExits)
-	self:EchoDebug("BuildingsTM STOP")
 end
 
 function BuildingsTM:scratch() --tables used again by every call
@@ -1051,7 +1048,6 @@ function BuildingsTM:relayout(i, CELL)
 		CELL.nanoLaid = true
 		self:keepPlace(CELL, nanoX, nanoZ, nanoID)
 	end
-	self:EchoDebug("relayout", i, CELL.mask, #CELL.STATE)
 end
 
 --a place of defID at x, z in the cell, free: the one there if it was dropped, else a new extra place if it is on no

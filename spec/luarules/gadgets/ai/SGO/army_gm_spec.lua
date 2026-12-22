@@ -144,7 +144,7 @@ local function engineDefs(units)
 	return UnitDefs, WeaponDefs
 end
 
--- an ArmyGM after its Init on these units, and its lines; changes: features, exceptions (instead of ArmyExceptions)
+-- an ArmyGM after its Init on these units, and its environment; changes: features, exceptions (instead of ArmyExceptions)
 local function newArmy(units, changes)
 	changes = changes or {}
 	local UnitDefs, WeaponDefs = engineDefs(units)
@@ -164,7 +164,6 @@ local function newArmy(units, changes)
 		env.VFS.Include(ROOT .. "shard_runtime/" .. file .. ".lua")
 	end
 	env.VFS.Include(ROOT .. "SGO/army_gm.lua")
-	local lines = {}
 	local army = env.ArmyGM()
 	army.ai = {
 		Name = function()
@@ -174,17 +173,8 @@ local function newArmy(units, changes)
 			return "global"
 		end,
 	}
-	army.game = {
-		SendToConsole = function(_, ...)
-			local line = {}
-			for k = 1, select("#", ...) do
-				line[k] = tostring((select(k, ...)))
-			end
-			lines[#lines + 1] = table.concat(line, " ")
-		end,
-	}
 	army:Init()
-	return army, lines, env
+	return army, env
 end
 
 local function known(def) --the UNIT of one unit alone
@@ -509,7 +499,7 @@ describe("SGO ArmyGM", function()
 		end)
 
 		it("read one layer of threat: A, S, W or G", function()
-			local _, _, env = newArmy({})
+			local _, env = newArmy({})
 			local cases = { -- unit, what it reads on land, in water 20 deep and in deeper water
 				{ unit("armfig", { canFly = true }), "AAA" },
 				{ unit("armsub", { class = "uboat4", categories = "underwater" }), "SSS" },
@@ -693,7 +683,7 @@ describe("SGO ArmyGM", function()
 		end)
 
 		it("name units of the game and fields of UNIT", function()
-			local army, _, env = newArmy({ unit("armx") })
+			local army, env = newArmy({ unit("armx") })
 			local files = {}
 			---@diagnostic disable-next-line: redundant-parameter
 			for _, path in ipairs(VFS.DirList("units/", "*.lua", nil, true)) do
@@ -784,17 +774,5 @@ describe("SGO ArmyGM", function()
 		end
 		assert.same({ false, false, true, false, false, false, false }, raiders)
 		assert.is_true(UNITS.armquick_scav.raider)
-	end)
-
-	it("writes one line for every unit, only with the debug on", function()
-		local army, lines = newArmy({ unit("armpw", { class = "bot2", weapons = { gun() } }), unit("armx") })
-		assert.same({}, lines)
-
-		army.DebugEnabled = true
-		army:EchoUnits()
-
-		assert.equal(2, #lines)
-		assert.is_truthy(string.find(lines[1], "armpw arm bot G T1 attack", 1, true))
-		assert.is_truthy(string.find(lines[2], "armx arm veh G T1 other", 1, true))
 	end)
 end)

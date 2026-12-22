@@ -39,8 +39,6 @@ function EconomyTM:Scope()
 end
 
 function EconomyTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("EconomyTM START")
 	self.teamId = self.ai.id ---@type integer
 	self.second = -1 ---@type integer the second of game of the last reading
 	self.slots = SHORT_SECONDS + 1 --the readings kept: one more than the window, which may hold its two ends
@@ -66,7 +64,6 @@ function EconomyTM:Init()
 	self.readings = 0 ---@type integer
 	self.wind = VFS.Include("common/wind_functions.lua").getAverageWind() ---@type number
 	self.tidal = Game.tidal or 0 ---@type number
-	self:EchoDebug("EconomyTM STOP")
 end
 
 function EconomyTM:initResource(resource)

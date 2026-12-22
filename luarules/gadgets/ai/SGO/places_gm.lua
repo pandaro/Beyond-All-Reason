@@ -46,8 +46,6 @@ function PlacesGM:Scope()
 end
 
 function PlacesGM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("PlacesGM START")
 	local grid = self.ai.gridgm
 	self.side = grid.gridSize / SQUARE ---@type number squares on a side of a cell
 	self.edge = CORRIDOR / SQUARE ---@type integer squares of the corridor
@@ -64,7 +62,6 @@ function PlacesGM:Init()
 	end
 	self:clearOfSpots()
 	self:allCells()
-	self:EchoDebug("PlacesGM STOP")
 end
 
 function PlacesGM:clearOfSpots()

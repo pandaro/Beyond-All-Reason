@@ -63,12 +63,10 @@ function MapGM:Scope()
 end
 
 function MapGM:Init()
-	self.DebugEnabled = false ---@type boolean
 	--to see the grids: switch on the widget "Shard Help: Draw and timer" (shard_help_draw.lua, off by default), then
 	--/luarules sgodebug mapgm on (DebugGM), or set drawDebug to true here
 	self.drawDebug = false ---@type boolean
 	self:drawLayers()
-	self:EchoDebug("MapGM START")
 	self.EXAMPLES = MTYPE_EXAMPLES
 	self:terrain()
 	self:passable()
@@ -77,7 +75,6 @@ function MapGM:Init()
 	self:spotGroups()
 	self:networks()
 	self:DrawDebug()
-	self:EchoDebug("MapGM STOP")
 end
 
 MapGM.SLOPE_BANDS = SLOPE_BANDS
@@ -1337,13 +1334,11 @@ end
 function MapGM:scanSpots(SPOTS, field) --put the spots in the field list of their cells
 	for _, spot in ipairs(SPOTS) do
 		local i = self.ai.gridgm:PosToIndex(spot)
-		if i then
+		if i then --with no cell for it, skip only this spot
 			local CELL = self.RESOURCES:Get(i)
 			table.insert(CELL[field], spot)
 			CELL.metal = CELL.metal + (spot.metal or 0)
 			self.RESOURCES:Mark(i)
-		else
-			self:EchoDebug("no cell for this spot", field, spot.x, spot.z) --skip only this spot
 		end
 	end
 end
@@ -1356,7 +1351,6 @@ function MapGM:spotGroups()
 	for n, SPOTS in ipairs(GROUPS) do
 		self.SPOT_GROUPS[n] = self:newSpotGroup(n, SPOTS)
 	end
-	self:EchoDebug("metals", #self.METALS, "geos", #self.GEOS, "spot groups", #self.SPOT_GROUPS)
 end
 
 function MapGM:cellGroups() --a new list: the metal spots of every cell, in their order, then the chains of geo spots
@@ -1465,18 +1459,7 @@ end
 function MapGM:networks()
 	for _, mtype in ipairs(MTYPES) do
 		self:networkSpots(mtype)
-		local CLASS = self.CLASSES[mtype]
-		local components = #self.NETWORK_DATA[mtype].AREA
-		self:EchoDebug(mtype, "components", components, "cells with more than one", self:countMixed(CLASS))
 	end
-end
-
-function MapGM:countMixed(CLASS)
-	local count = 0
-	for _ in pairs(CLASS and CLASS.CELL_COMPONENTS or {}) do
-		count = count + 1
-	end
-	return count
 end
 
 function MapGM:networkSpots(mtype) --give the components of a mtype the spots on their squares, in the order of the cells

@@ -54,9 +54,7 @@ local function isTower(UNIT) --a tower of the ground: category turret, a range o
 end
 
 function DamageAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self:EchoDebug("DamageAM START")
 	self.DAMAGE = self.ai.gridgm:NewLayer(resetCell)
 	self.DEALT = self.ai.gridgm:NewLayer(resetCell)
 	--the black box: the towers of the ground of the teams of SGO finished, unitID -> team, defID, i, frame, dealt
@@ -72,7 +70,6 @@ function DamageAM:Init()
 	self.HIT_KNOWN = {} ---@type table<integer, integer?>
 	self.WORTH = {} ---@type table<integer, table<integer, table>> team -> unit def ID -> dealt, spent, frame (worthOf)
 	self.worthFrame = 0 ---@type integer the frame of the last lines towerworth
-	self:EchoDebug("DamageAM STOP")
 end
 
 function DamageAM:Update()
@@ -358,7 +355,6 @@ function DamageAM:addTo(LAYER, i, layer, metal) --of DAMAGE or DEALT: the cell, 
 		LAYER:Mark(i)
 	end
 	CELL[layer] = CELL[layer] + metal
-	self:EchoDebug("damage", i, layer, metal)
 	return CELL
 end
 

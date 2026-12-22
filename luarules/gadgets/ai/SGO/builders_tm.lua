@@ -123,8 +123,6 @@ function BuildersTM:Scope()
 end
 
 function BuildersTM:Init()
-	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("BuildersTM START")
 	self.teamId = self.ai.id ---@type integer
 	self.BUILDERS = {} ---@type table<integer, table?> unit ID -> its BuildersB
 	self.LIST = {} ---@type table[] the same in a row, in the order they came
@@ -159,7 +157,6 @@ function BuildersTM:Init()
 		ecoDrop = 0, --a builder that became eco left a job of the expansion (ecoDrop)
 	}
 	self:checkLists()
-	self:EchoDebug("BuildersTM STOP")
 end
 
 --FactionLists against ArmyGM: every name a unit, every unit built by the one before. A side without its commander
@@ -1775,7 +1772,6 @@ function BuildersTM:check(builder)
 		return
 	elseif cmdID ~= -builder.defID and cmdID ~= CMD.MOVE then
 		counts.failed = counts.failed + 1
-		self:EchoDebug("failed", builder.id, builder.job, builder.x, builder.z, cmdID)
 		self.ai.buildingstm:Failed(builder.key)
 		self:Ready(builder)
 	elseif builder.defID and self:stuck(builder) then

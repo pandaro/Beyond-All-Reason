@@ -29,15 +29,12 @@ function BlobsAM:Scope()
 end
 
 function BlobsAM:Init()
-	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self:EchoDebug("BlobsAM START")
 	self:kinds()
 	self:resetBlobs()
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self.staticVersion = 0 ---@type integer the one of EnemyAM that the immobile blobs were made from
-	self:EchoDebug("BlobsAM STOP")
 end
 
 function BlobsAM:Update() --what changes at every turn, then the steps owed since the last one
@@ -371,7 +368,6 @@ function BlobsAM:finish(KIND) --the numbers that need the sums, the IDs, and the
 	end
 	self:dropOld(KIND)
 	KIND.frame = frame
-	self:EchoDebug(KIND.name, "blobs", #KIND.BLOBS, "cells", #KIND.CELLS.LIST)
 end
 
 function BlobsAM:measure(BLOB) --centre, reliability and radius
