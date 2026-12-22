@@ -1003,6 +1003,16 @@ describe("SGO military_escort", function()
 				assert.is_nil(militarytm.gatherX)
 				assert.equal(1, #M.lines("pushwait why=sparsi units=2"))
 			end)
+
+			it("the wounded are of the army too", function()
+				LINE = frontLine(4)
+				LINE.force = 216
+				assert.is_false(militarytm:armySparse())
+				militarytm.WOUNDED = { { UNIT = { mtype = "bot", metalCost = 5000 } } }
+				assert.is_true(militarytm:armySparse())
+				militarytm.WOUNDED[1].support = true
+				assert.is_false(militarytm:armySparse())
+			end)
 		end)
 
 		-- order 67: the vote again at every turn of the gather; order 59: T2

@@ -1705,11 +1705,16 @@ function MilitaryTM:pushBlock(start)
 end
 
 --under GATHER_SHARE of the metal of the army of the ground of the team alive (the units of the squads, with a mission,
---in a hunt or on their way too; no scouts) is of the army of the line (order 88)
+--in a hunt or on their way too, and the wounded; no scouts, no supports) is of the army of the line (order 88)
 function MilitaryTM:armySparse()
 	local LINE, metal = self.LINES[FRONT_KEY], 0
 	for _, SQUAD in ipairs(self.SQUADS) do
 		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or NO_BUILDERS) do
+			metal = metal + behaviour.UNIT.metalCost
+		end
+	end
+	for _, behaviour in ipairs(self.WOUNDED) do --out of their squad
+		if behaviour.UNIT.mtype ~= "air" and not behaviour.support then
 			metal = metal + behaviour.UNIT.metalCost
 		end
 	end
