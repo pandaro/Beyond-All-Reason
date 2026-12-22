@@ -529,6 +529,30 @@ describe("SGO military_escort", function()
 			militarytm:turnLine(LINE, 100)
 		end)
 
+		-- order 88 (pandaro: who is beyond the line, and where it comes from); the way +z
+		it("a unit beyond the line by its FIGHT, back; one still, the line back over it: the lines oltre", function()
+			local lineZ = 500
+			buildingstm.Ahead = function(_, _, z)
+				return z - lineZ
+			end
+			militarytm:overLook(100)
+			M.moveTo(list, 700, 660, 4, 4)
+			militarytm:overLook(110)
+			M.moveTo(list, 700, 700, 4, 4)
+			militarytm:overLook(120)
+			M.moveTo(list, 700, 600, 4, 4)
+			militarytm:overLook(140)
+			local all = "unit=" .. list[4].id .. " def=armpw kind=army why=fight state=line post=0 job=%- "
+			assert.equal(2, #M.lines(" oltre "))
+			assert.equal(1, #M.lines("oltre event=out " .. all .. "depth=160 near=3 frames=0"))
+			assert.equal(1, #M.lines("oltre event=in " .. all .. "depth=200 near=3 frames=30"))
+			lineZ = 340 -- the line goes back
+			militarytm:overLook(200)
+			assert.equal(4, #M.lines("oltre event=out .* why=line .* frames=0"))
+			militarytm:OverDead(list[1])
+			assert.equal(1, #M.lines("oltre event=dead unit=" .. list[1].id .. " .* why=line .* depth=160 "))
+		end)
+
 		describe("the target is who is in contact now", function()
 			it("a new blob closer in the fight: orders toward it", function()
 				assert.equal(1, fights()) -- the scout: one unit, the closest

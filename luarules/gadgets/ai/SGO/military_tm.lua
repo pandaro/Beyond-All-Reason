@@ -309,7 +309,8 @@ function MilitaryTM:toSquad(behaviour, pick)
 			CMD.MOVE,
 			SQUAD.rallyX,
 			SQUAD.rallyZ,
-			self.squadstm:unitTimeout(behaviour, x, z, SQUAD.rallyX, SQUAD.rallyZ)
+			self.squadstm:unitTimeout(behaviour, x, z, SQUAD.rallyX, SQUAD.rallyZ),
+			"rally"
 		)
 	end
 	if pick and self.squadstm:mayOrder(SQUAD) then
@@ -323,6 +324,7 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 		self:fallen(behaviour)
 		self:memberLost(behaviour)
 		self:HuntDead(behaviour)
+		self:OverDead(behaviour)
 	end
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.alone and MISSION.Accepts(behaviour) then
@@ -1068,3 +1070,4 @@ shard_include("military_air")
 shard_include("military_bomb")
 shard_include("military_scout")
 shard_include("military_rez")
+shard_include("military_over")

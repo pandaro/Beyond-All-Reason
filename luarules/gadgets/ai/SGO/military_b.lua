@@ -47,16 +47,21 @@ function MilitaryB:Init()
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
 	self.stepUntil = 0 ---@type integer the timeout of its step back out of the range of who hits it (order 61)
+	self.why = "lab" ---@type string who gave its last order (order 88, military_over.lua)
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of its orders at a place (SquadsTM:UnitOrder)
 	self.GUARD = { 0 } ---@type number[] of its orders on a unit (SquadsTM:UnitOnUnit)
 	self:SetPriority(PRIORITY)
 end
 
-function MilitaryB:Order(cmdID, x, z, timeout) --one order to this unit alone, dropped after the frame timeout
+--one order to this unit alone, dropped after the frame timeout; why: who gives it (military_over.lua), nil in the air
+--and for a scout
+function MilitaryB:Order(cmdID, x, z, timeout, why)
+	self.why = why
 	self.ai.squadstm:UnitOrder(self, cmdID, x, z, timeout)
 end
 
-function MilitaryB:Guard(unitID) --this unit alone guards another
+function MilitaryB:Guard(unitID, why) --this unit alone guards another
+	self.why = why
 	self.ai.squadstm:UnitOnUnit(self, CMD.GUARD, unitID)
 end
 

@@ -1105,6 +1105,10 @@ local function newAI(world)
 		end,
 		LINES = {},
 		LINE_MOVE = 150,
+		armyWhy = function() -- order 88: who sends a unit where the army goes, for the black box
+			return "place"
+		end,
+		OverDead = function() end,
 		HuntCall = function(_, unitID, x, z) -- order 87: the call of the commander that flees, in world.calls
 			world.calls[unitID] = x and { x, z } or nil
 			return x ~= nil

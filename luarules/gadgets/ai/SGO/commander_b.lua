@@ -282,7 +282,7 @@ function CommanderB:Job()
 	self:Wait()
 	local grid = self.ai.gridgm
 	if frontX and grid:RawPosToIndex(frontX, frontZ) ~= grid:RawPosToIndex(x, z) then
-		self:walkTo(frontX, frontZ)
+		self:walkTo(frontX, frontZ, "place")
 	end
 	self.need = "commander:wait"
 	return true
@@ -301,7 +301,7 @@ function CommanderB:homeJob()
 	local x, _, z = spGetUnitPosition(self.id)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if x and baseX and not builderstm:InBase(x, z) then
-		self:walkTo(baseX, baseZ)
+		self:walkTo(baseX, baseZ, "place")
 	end
 	return true
 end
@@ -332,10 +332,10 @@ function CommanderB:stepTower()
 end
 
 --order 64: a MOVE to x, z, not given again while it walks there (its job looked at again at every turn)
-function CommanderB:walkTo(x, z)
+function CommanderB:walkTo(x, z, why)
 	if spGetUnitCurrentCommand(self.id) ~= CMD.MOVE or self.walkX ~= x or self.walkZ ~= z then
 		self.walkX, self.walkZ = x, z
-		self:Move(x, z)
+		self:Move(x, z, why)
 	end
 end
 
@@ -459,7 +459,7 @@ function CommanderB:armyJob()
 	local moved = not self.armyX or Toolbox.DistanceSquared(x, z, self.armyX, self.armyZ) > move * move
 	if moved or unitX and self.ai.militarytm:WorkNear(self, unitX, unitZ) then
 		self.armyX, self.armyZ = x, z
-		self:Fight(x, z)
+		self:Fight(x, z, self.withPush and self.ai.militarytm:armyWhy() or "place")
 	end
 	return true
 end
@@ -704,7 +704,7 @@ function CommanderB:Flee()
 	if x and baseX and armyX then
 		if self:armyBehind(x, z, armyX, armyZ) then
 			self.fleeStop = "army"
-			self:walkTo(armyX, armyZ)
+			self:walkTo(armyX, armyZ, "flee")
 			return "army"
 		elseif self.fleeRatio >= 0 and self.ai.militarytm:HuntCall(self.id, x, z) then --an enemy that may fire at it
 			to = "call"
@@ -730,7 +730,7 @@ function CommanderB:fleeHome()
 	if baseX and self:mayHide() then
 		builderstm:release(self)
 		self.fleeStop = "home"
-		self:walkTo(baseX, baseZ)
+		self:walkTo(baseX, baseZ, "flee")
 	else
 		self.fleeStop = nil
 		builderstm:goHome(self)
@@ -797,7 +797,7 @@ function CommanderB:fleeArmy(frame)
 	local move = self.ai.militarytm.LINE_MOVE
 	local moved = Toolbox.DistanceSquared(armyX, armyZ, self.walkX, self.walkZ) > move * move
 	if moved and not self.hidden and self:armyBehind(x, z, armyX, armyZ) then
-		self:walkTo(armyX, armyZ)
+		self:walkTo(armyX, armyZ, "flee")
 	end
 end
 

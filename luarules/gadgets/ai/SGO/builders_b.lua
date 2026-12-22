@@ -33,6 +33,7 @@ function BuildersB:Init()
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
 	self.home = false ---@type boolean fled with its health low, to a turret or home (BuildersTM:flee)
 	self.fleeFrame = 0 ---@type integer when it fled
+	self.why = "lab" ---@type string? who gave its last order (order 88, military_over.lua)
 	self.recalled = false ---@type boolean found beyond the line, it comes back with no job (BuildersTM:recall, order 88)
 	self.fleeTo = nil ---@type string? where: turret, home; the commander army, call, home (CommanderB:Flee)
 	self.fleeJob = nil ---@type string? the job it left
@@ -80,14 +81,16 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.waiting = false
 end
 
-function BuildersB:Move(x, z) --it walks to x, z: no job
+function BuildersB:Move(x, z, why) --it walks to x, z: no job; why: who sends it (military_over.lua)
+	self.why = why
 	local MOVE = self.MOVE_PARAMS
 	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(self.id, CMD.MOVE, MOVE, 0, "1-1")
 	self.orderFrame = spGetGameFrame()
 end
 
-function BuildersB:Fight(x, z) --it goes to x, z by FIGHT (order 59: it repairs and reclaims on its way): no job
+function BuildersB:Fight(x, z, why) --it goes to x, z by FIGHT (order 59: it repairs and reclaims on its way): no job
+	self.why = why
 	local MOVE = self.MOVE_PARAMS
 	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(self.id, CMD.FIGHT, MOVE, 0, "1-1")
@@ -102,7 +105,7 @@ end
 --order 60: an engineer reclaims the area x, z, radius (its cell of wrecks i): job wrecks
 function BuildersB:ReclaimArea(i, x, z, radius)
 	self:Clear()
-	self.job, self.rezCell = "wrecks", i
+	self.job, self.rezCell, self.why = "wrecks", i, "rez"
 	local AREA = self.AREA_PARAMS
 	AREA[1], AREA[2], AREA[3], AREA[4] = x, spGetGroundHeight(x, z), z, radius
 	self.game:GiveOrder(self.id, CMD.RECLAIM, AREA, 0, "1-1")
@@ -118,6 +121,7 @@ end
 function BuildersB:Build(job, key, defID, x, z)
 	self:Clear()
 	self.job, self.key, self.defID, self.x, self.z = job, key, defID, x, z
+	self.why = MilitaryTM.JobWhy(job)
 	local PARAMS = self.BUILD_PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	PARAMS[4] = self.ai.buildingstm:FacingOf(key)
@@ -133,6 +137,7 @@ function BuildersB:Assist(unitID, isLab)
 	local key = self.buildingID == unitID and self.key or nil --a building of its own that stopped: still its place
 	self:Clear()
 	self.job, self.key, self.buildingID, self.assistLab = "assist", key, unitID, isLab
+	self.why = "help"
 	self.GUARD_PARAMS[1] = unitID
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
@@ -143,7 +148,7 @@ end
 --order does not end while the turret is there
 function BuildersB:Guard(unitID)
 	self:Clear()
-	self.turretID = unitID
+	self.turretID, self.why = unitID, "flee"
 	self.GUARD_PARAMS[1] = unitID
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
@@ -154,7 +159,7 @@ end
 --order does not end while that one is there. Its job follow
 function BuildersB:Follow(unitID)
 	self:Clear()
-	self.job, self.leaderID = "follow", unitID
+	self.job, self.leaderID, self.why = "follow", unitID, "help"
 	self.GUARD_PARAMS[1] = unitID
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
@@ -165,6 +170,7 @@ end
 function BuildersB:Reclaim(panelID, key, nanoID, x, z)
 	self:Clear()
 	self.job, self.key, self.buildingID, self.nanoID, self.x, self.z = "reclaim", key, panelID, nanoID, x, z
+	self.why = "reclaim"
 	self.GUARD_PARAMS[1] = panelID
 	self:order(CMD.RECLAIM, self.GUARD_PARAMS, x, z)
 	self.lastOrder = "reclaim " .. panelID
@@ -256,6 +262,9 @@ end
 function BuildersB:OwnerDead()
 	if DebugGM.BLACKBOX then
 		self.ai.builderstm:BBDead(self)
+		if self.ready and self.ai.militarytm then
+			self.ai.militarytm:OverDead(self)
+		end
 	end
 	self.ai.builderstm:Remove(self)
 end

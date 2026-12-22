@@ -472,6 +472,9 @@ function SquadsTM:CountOrder(SQUAD, same)
 	SQUAD.turnOrders = SQUAD.turnOrders + 1
 	self.turnOrdersMost = math.max(self.turnOrdersMost, SQUAD.turnOrders)
 	self.orders = self.orders + 1
+	for _, behaviour in ipairs(SQUAD.MEMBERS) do --who gave it (military_over.lua)
+		behaviour.why = SQUAD.MISSION and SQUAD.MISSION.name or "rally"
+	end
 	if SQUAD.LOG.TRIP.on then
 		SQUAD.LOG.TRIP.orders = SQUAD.LOG.TRIP.orders + 1
 	end

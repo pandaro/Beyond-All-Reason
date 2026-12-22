@@ -123,7 +123,7 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	end
 	toX, toZ = math.min(Game.mapSizeX - 8, math.max(8, toX)), math.min(Game.mapSizeZ - 8, math.max(8, toZ))
 	local timeout = self.squadstm:unitTimeout(behaviour, x, z, toX, toZ)
-	behaviour:Order(CMD.MOVE, toX, toZ, timeout)
+	behaviour:Order(CMD.MOVE, toX, toZ, timeout, "step")
 	behaviour.stepUntil, behaviour.lineX, behaviour.fightX = timeout, nil, nil
 	if DebugGM.BLACKBOX then
 		local after = attackerX and mathSqrt(Toolbox.DistanceSquared(attackerX, attackerZ, toX, toZ)) or -1
@@ -282,7 +282,7 @@ function MilitaryTM:toRepair(behaviour)
 	end
 	behaviour.repairAt, behaviour.idleThere = nano and "nano" or "rally", false
 	behaviour.repairX, behaviour.repairZ = toX, toZ
-	behaviour:Order(CMD.MOVE, toX, toZ, self.squadstm:unitTimeout(behaviour, x, z, toX, toZ))
+	behaviour:Order(CMD.MOVE, toX, toZ, self.squadstm:unitTimeout(behaviour, x, z, toX, toZ), "repair")
 end
 
 function MilitaryTM:repairIdle(behaviour) --a wounded unit is where it is repaired (or its order was dropped)

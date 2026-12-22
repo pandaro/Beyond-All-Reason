@@ -72,6 +72,7 @@ MilitaryTM.LINE_MOVE = LINE_MOVE --the repair of the push too (PushRepair)
 MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42); of the metal of the army on the line for a gather (order 88)
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
+MilitaryTM.GATHER_REACH = GATHER_REACH --who is near a unit beyond the line (military_over.lua)
 
 --the posts: the army 0, our building closest to the enemy (no line) -1, the units that wait on the line while the army
 --gathers or pushes -2 (order 88), the hunts from -3 (military_hunt.lua)
@@ -395,6 +396,7 @@ function MilitaryTM:turnLines(frame)
 	self:pushStart(frame)
 	self:boldnessLine(frame)
 	self:holdLine(frame)
+	self:overLook(frame)
 end
 
 --the middle of the units of the line and the reach of their contact; false if none is there
@@ -649,7 +651,8 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 				behaviour.called, behaviour.fightX = nil, nil
 			elseif unitX and not stepping and moved then
 				local command = hunt and CMD.MOVE or CMD.FIGHT
-				behaviour:Order(command, x, z, self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z))
+				local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
+				behaviour:Order(command, x, z, timeout, hunt and "hunt" or "fight")
 				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
 				behaviour.lineX = nil --back to its place after the fight
 				ordered = ordered + 1
@@ -1044,7 +1047,8 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
 		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, goX, goZ)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout
-		behaviour:Order(pushing and CMD.FIGHT or CMD.MOVE, goX, goZ, timeout)
+		local why = post == FRONT_KEY and self:armyWhy() or (post and post < JOIN_KEY) and "hunt" or "place"
+		behaviour:Order(pushing and CMD.FIGHT or CMD.MOVE, goX, goZ, timeout, why)
 	end
 	return x, z
 end

@@ -565,7 +565,7 @@ function BuildersTM:recall()
 			local far, lastX = MilitaryTM.LINE_MOVE ^ 2, builder.recallX
 			if toX and (not lastX or Toolbox.DistanceSquared(toX, toZ, lastX, builder.recallZ) > far) then
 				builder.recallX, builder.recallZ = toX, toZ
-				builder:Move(toX, toZ)
+				builder:Move(toX, toZ, "return")
 			end
 		else
 			builder.recalled = false
@@ -1822,7 +1822,7 @@ function BuildersTM:goHome(builder) --a job of the base, else to the middle of t
 	self:assign(builder)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if builder.waiting and baseX then
-		builder:Move(baseX, baseZ)
+		builder:Move(baseX, baseZ, "flee")
 	end
 end
 
@@ -2170,7 +2170,7 @@ function BuildersTM:pushRepair()
 			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
 			if moved or militarytm:WorkNear(builder, unitX, unitZ) then
 				builder.pushX, builder.pushZ = x, z
-				builder:Fight(x, z)
+				builder:Fight(x, z, militarytm:armyWhy())
 			end
 		elseif builder.pushX then
 			builder.pushX = nil
@@ -2179,7 +2179,7 @@ function BuildersTM:pushRepair()
 				frontX, frontZ = buildingstm:WorkPoint(unitX, unitZ)
 			end
 			if frontX then
-				builder:Move(frontX, frontZ)
+				builder:Move(frontX, frontZ, "return")
 			end
 		end
 	end

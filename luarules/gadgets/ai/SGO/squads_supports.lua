@@ -98,7 +98,7 @@ function SquadsTM:attach(support)
 	if support.rez then
 		self:rezFight(support, best)
 	else
-		support:Guard(guarded.id)
+		support:Guard(guarded.id, "help")
 	end
 	self.counts.attached = self.counts.attached + 1
 end
@@ -110,7 +110,7 @@ function SquadsTM:supportWaits(support, x, z) --to the rally point of its networ
 	end
 	support.waiting, support.rezX = true, nil
 	if Toolbox.DistanceSquared(x, z, RALLY.x, RALLY.z) > MilitaryTM.REACHED * MilitaryTM.REACHED then
-		support:Order(CMD.MOVE, RALLY.x, RALLY.z, self:unitTimeout(support, x, z, RALLY.x, RALLY.z))
+		support:Order(CMD.MOVE, RALLY.x, RALLY.z, self:unitTimeout(support, x, z, RALLY.x, RALLY.z), "rally")
 	end
 end
 
@@ -130,7 +130,7 @@ function SquadsTM:rezRecall(support)
 	local far, lastX = MilitaryTM.LINE_MOVE ^ 2, support.recallX
 	if toX and (not lastX or Toolbox.DistanceSquared(toX, toZ, lastX, support.recallZ) > far) then
 		support.recallX, support.recallZ = toX, toZ
-		support:Order(CMD.MOVE, toX, toZ, self:unitTimeout(support, x, z, toX, toZ))
+		support:Order(CMD.MOVE, toX, toZ, self:unitTimeout(support, x, z, toX, toZ), "return")
 	end
 	return true
 end
@@ -163,7 +163,7 @@ function SquadsTM:rezFight(support, SQUAD)
 	if lastX and alt == support.rezAlt and Toolbox.DistanceSquared(x, z, lastX, support.rezZ) <= near * near then
 		return
 	end
-	support.rezX, support.rezZ, support.rezAlt = x, z, alt
+	support.rezX, support.rezZ, support.rezAlt, support.why = x, z, alt, "rez"
 	self:UnitOrder(support, CMD.FIGHT, x, z, nil, MilitaryTM.RezOptions(alt))
 	self.counts.rezFights = self.counts.rezFights + 1
 end
@@ -183,7 +183,7 @@ function SquadsTM:rezArea(support)
 	if support.rezX == POS.x and support.rezZ == POS.z and alt == support.rezAlt then
 		return true
 	end
-	support.rezX, support.rezZ, support.rezAlt = POS.x, POS.z, alt
+	support.rezX, support.rezZ, support.rezAlt, support.why = POS.x, POS.z, alt, "rez"
 	self:UnitOrder(support, CMD.FIGHT, POS.x, POS.z, nil, MilitaryTM.RezOptions(alt))
 	self.counts.rezFights = self.counts.rezFights + 1
 	return true
@@ -219,6 +219,7 @@ function SquadsTM:rezBehind(support, push)
 	local moved = not lastX or alt ~= support.rezAlt or Toolbox.DistanceSquared(x, z, lastX, support.rezZ) > move * move
 	if moved or unitX and militarytm:WorkNear(support, unitX, unitZ) then
 		support.rezX, support.rezZ, support.rezAlt = x, z, alt
+		support.why = push and militarytm:armyWhy() or "rez"
 		self:UnitOrder(support, CMD.FIGHT, x, z, nil, MilitaryTM.RezOptions(alt))
 		self.counts.rezFights = self.counts.rezFights + 1
 	end
@@ -246,7 +247,7 @@ function SquadsTM:rezReclaim(support)
 	end
 	support.rezCell, support.rezWhy = i, "reclaim"
 	if support.reclaimCell ~= i then
-		support.reclaimCell, support.rezX = i, nil
+		support.reclaimCell, support.rezX, support.why = i, nil, "rez"
 		local grid = self.ai.gridgm
 		local POS = grid.CELLS[i].POS
 		self:UnitArea(support, CMD.RECLAIM, POS.x, POS.z, grid.gridSize * 0.71)

@@ -171,24 +171,25 @@ function MilitaryMove.Join(squads, SQUAD, behaviour)
 	if SQUAD.MISSION and SQUAD.MISSION.Join and SQUAD.MISSION.Join(squads.ai.militarytm, SQUAD, behaviour) then --its own way
 		return
 	end
-	local GOAL = SQUAD.GOAL
+	local GOAL, why = SQUAD.GOAL, SQUAD.MISSION and SQUAD.MISSION.name or "rally"
 	if SQUAD.phase == "steps" then
 		local stepX, stepZ = SQUAD.STEPS[2 * SQUAD.step - 1], SQUAD.STEPS[2 * SQUAD.step]
-		behaviour:Order(CMD.MOVE, stepX, stepZ, squads:unitTimeout(behaviour, x, z, stepX, stepZ))
+		behaviour:Order(CMD.MOVE, stepX, stepZ, squads:unitTimeout(behaviour, x, z, stepX, stepZ), why)
 	elseif SQUAD.phase == "escort" and SQUAD.leader then
-		behaviour:Guard(SQUAD.leader.id)
+		behaviour:Guard(SQUAD.leader.id, why)
 	elseif SQUAD.phase == "guard" then
-		behaviour:Guard(GOAL.builder)
+		behaviour:Guard(GOAL.builder, why)
 	elseif SQUAD.phase == "wait" or SQUAD.phase == "gather" or SQUAD.phase == "rally" then --a raid gathers there (military_raid.lua), an attack rallies (military_arc.lua)
 		behaviour:Order(
 			CMD.MOVE,
 			SQUAD.waitX,
 			SQUAD.waitZ,
-			squads:unitTimeout(behaviour, x, z, SQUAD.waitX, SQUAD.waitZ)
+			squads:unitTimeout(behaviour, x, z, SQUAD.waitX, SQUAD.waitZ),
+			why
 		)
 	else
 		local cmdID = SQUAD.MISSION.mode == "move" and CMD.MOVE or CMD.FIGHT
-		behaviour:Order(cmdID, GOAL.x, GOAL.z, squads:unitTimeout(behaviour, x, z, GOAL.x, GOAL.z))
+		behaviour:Order(cmdID, GOAL.x, GOAL.z, squads:unitTimeout(behaviour, x, z, GOAL.x, GOAL.z), why)
 	end
 end
 
