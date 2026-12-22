@@ -1924,6 +1924,18 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are_not.equal("pairTower", builder.need)
 			end)
 
+			it("its extractor dead by its card, the unit still in the engine: no tower; alive, the tower", function()
+				take(0.05)
+				create(502, "armmex", 500, 300, 20) -- begun
+				world.units[502].dead = true -- its card says it, GetUnitDefID still gives it
+				builderstm:Ready(builder)
+				assert.are_not.equal("pairTower", builder.need)
+				world.units[502].dead = nil
+				builder.pairNext, builder.pairID = "tower", 502
+				builderstm:assign(builder)
+				assert.equal("pairTower", builder.need)
+			end)
+
 			it("the commander as an expander too", function()
 				commander.ready, commander.job, commander.need = true, "mex", "expansion"
 				commander.key, commander.defID, commander.x, commander.z = -2, ids.armmex, 500, 300

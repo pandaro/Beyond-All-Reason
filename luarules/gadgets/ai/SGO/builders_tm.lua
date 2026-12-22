@@ -765,9 +765,11 @@ function BuildersTM:pairJob(builder)
 	end
 	builder.pairNext = nil
 	if next == "tower" then
-		return builder.pairID
-			and spGetUnitDefID(builder.pairID) ~= nil
-			and self:mexTower(builder, builder.pairX, builder.pairZ)
+		local CARD = builder.pairID and self.ai.alliesam:Unit(builder.pairID) ---@type table?
+		if not CARD or CARD.dead then
+			return false
+		end
+		return self:mexTower(builder, builder.pairX, builder.pairZ)
 	end
 	local key, x, z = self.ai.buildingstm:Retake(builder.pairKey, builder.pairDef, builder.id)
 	if not key then
