@@ -252,7 +252,6 @@ end
 function ManagementTM:UnitDead(unit)
 	local unitID = unit:ID()
 	self.OPENING.SLOT_OF[unitID] = nil
-	self.OUT_OF_SHARE[unitID] = nil
 	if unitID == self.reclaimId then --the T1 lab that a builder reclaimed is gone
 		self.reclaimId = nil
 		self.ai.tactictm:t2Line("reclaimed", string.format("lab=%d", unitID))
@@ -286,7 +285,6 @@ function ManagementTM:initOpening()
 		pauseFrame = 0, --when pause changed
 	}
 	self.JOBS = {} ---@type string[] what OpeningJobs gives
-	self.OUT_OF_SHARE = {} ---@type table<integer, boolean?> unit ID of the tower or radar of the base of the opening
 	self:openingLine("start")
 end
 
@@ -443,14 +441,10 @@ function ManagementTM:NanoLost()
 	end
 end
 
---a building of the opening, unitID, was started for the job. The tower and the radar of the base are out of the share
---of the defence (the user)
-function ManagementTM:OpeningBuilt(job, unitID)
+--a building of the opening was started for the job
+function ManagementTM:OpeningBuilt(job)
 	local DONE = self.OPENING.DONE
 	DONE[job] = (DONE[job] or 0) + 1
-	if (job == "llt" or job == "baseRadar") and unitID then
-		self.OUT_OF_SHARE[unitID] = true
-	end
 end
 
 --an event of the opening (lab, energyUp, nano, radar, llt): the steps after it start, and the builders that help or wait look
@@ -490,11 +484,6 @@ function ManagementTM:LabGone(rec) --a lab is dead: with the one of the opening,
 	if rec == self.OPENING.LAB then
 		self:EndOpening("lab lost")
 	end
-end
-
---the tower or the radar of the base that the opening made: out of the share of the defence (TacticTM:countSpent)
-function ManagementTM:OutOfShare(unitID)
-	return self.OUT_OF_SHARE[unitID] == true
 end
 
 function ManagementTM:watchOpening() --in the turn: the energy that grows again after the lab; the stall (watchPause)

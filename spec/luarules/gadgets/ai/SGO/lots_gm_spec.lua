@@ -218,17 +218,4 @@ describe("SGO LotsGM", function()
 			assert.is_nil(lotsgm:Candidates(ids.armpw, "army"))
 		end)
 	end)
-
-	describe("the raider of a side", function()
-		it("is the cheapest unit of the army of its labs of level 1 that hits the ground", function()
-			assert.equal("armpw", lotsgm:Raider("arm").name) -- not armfig (air only), armzeus (level 2), armflea (scout)
-			assert.equal("corak", lotsgm:Raider("cor").name)
-			assert.equal("leggob", lotsgm:Raider("leg").name)
-		end)
-
-		it("is none for a side without labs", function()
-			assert.is_nil(lotsgm:Raider("scav"))
-			assert.is_nil(lotsgm:Raider("scav")) -- made once
-		end)
-	end)
 end)

@@ -461,11 +461,7 @@ function BuildersTM:release(builder)
 	elseif builder.key and not builder.buildingID then
 		self.ai.buildingstm:Release(builder.key, builder.id)
 	end
-	local dropped = builder.job == "defence" and not builder.buildingID
 	builder:Clear()
-	if dropped then
-		self.ai.placementtm:Dropped()
-	end
 end
 
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help.
@@ -846,10 +842,6 @@ function JOBS.energy(self, builder, INTENT)
 	return self:tryEnergy(builder, INTENT)
 end
 
-function JOBS.defence(self, builder, INTENT)
-	return self:tryDefence(builder, INTENT)
-end
-
 --another lab of the kind of TacticTM (an intent); in the opening, the lab of FactionLists in a cell of its own
 function JOBS.lab(self, builder, INTENT)
 	if not INTENT then
@@ -976,10 +968,9 @@ function BuildersTM:toBuild()
 end
 
 --the first intent to build (toBuild) that the builder can do, taken: true if so; but the extractors with noMex. Far
---from the base, the extractors and the towers only, if a builder is near the base (but an eco builder, that goes back).
---An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS, a static only the defence (limitOf). The
+--from the base, the extractors only, if a builder is near the base (but an eco builder, that goes back). An eco builder
+--only ECO_JOBS, one of the expansion none of BASE_JOBS, a static none (limitOf: its jobs are of staticJob). The
 --buildings of level 2 are not intents (order 89): the advanced builders have their own jobs (t2Job)
-local FAR_JOBS = { mex = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
 	local INTENTS, count = self:toBuild()
 	local limit = self:limitOf(builder)
@@ -989,12 +980,12 @@ function BuildersTM:intentJob(builder, noMex)
 	for n = 1, count do
 		local INTENT = INTENTS[n]
 		local job = INTENT.job
-		local allowed = (not far or FAR_JOBS[job])
+		local allowed = (not far or job == "mex")
 			and not (noMex and job == "mex")
 			and not (noEnergy and job == "energy")
 			and (limit ~= "eco" and limit ~= "home" or ECO_JOBS[job])
 			and not (limit == "expansion" and BASE_JOBS[job])
-			and not (limit == "static" and job ~= "defence")
+			and limit ~= "static"
 		if allowed and self:tryIntent(builder, INTENT) then
 			builder.need = INTENT.name
 			return true
@@ -1047,8 +1038,8 @@ end
 
 --an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
 --for it: true if so. energy: a tidal generator in the water, else the solar or the wind generator (ManagementTM:EnergyKind);
---storage, mstorage, converter: near the middle of the base; defence: a tower for the point of PlacementTM; radar: near the
---extractor or point out of radar closest to the builder
+--storage, mstorage, converter: near the middle of the base; radar: near the extractor or point out of radar closest to
+--the builder
 function BuildersTM:tryIntent(builder, INTENT)
 	return (JOBS[INTENT.job] or nearBase)(self, builder, INTENT)
 end
@@ -1343,70 +1334,6 @@ function BuildersTM:reclaimLine(builder, i, room, why, panel)
 			builder.id
 		)
 	)
-end
-
---a tower for the point of PlacementTM (Target), the one of CompositionTM against its layer (of the ground: in the cell of
---the best vote for the tower, StaticTM:voteCell, order 44, if any): by the free builder
---closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
---mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out (PlacementTM:Failed)
-function BuildersTM:tryDefence(builder, INTENT)
-	local placementtm, compositiontm = self.ai.placementtm, self.ai.compositiontm
-	local TARGET = placementtm:Target()
-	if not TARGET or not compositiontm or self:towersUnderWay() >= (INTENT.pending or math.huge) then
-		return false
-	end
-	local defID, RECORD = compositiontm:ChooseTower(builder.UNIT, TARGET.layer)
-	local distance = defID
-		and not self.ai.statictm:bigBlocked(builder, defID)
-		and self:closestFree(builder, defID, TARGET.x, TARGET.z)
-	if not distance then
-		return false
-	end
-	local role = TARGET.kind == "base" and "mix" or "outpost"
-	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
-	local atX, atZ = TARGET.x, TARGET.z
-	local front = TARGET.layer == "G" and self.ai.statictm:voteCell(builder, defID) --order 44: the cell of the best vote
-	if front then
-		atX, atZ, role = self.ai.gridgm.CELLS[front].POS.x, self.ai.gridgm.CELLS[front].POS.z, "outpost"
-	end
-	local key, x, z = placementtm:PlaceWithin(role, defID, builder, atX, atZ, range, TARGET.layer)
-	if not key then
-		placementtm:Failed(TARGET)
-		return false
-	end
-	placementtm:Line(builder, defID, RECORD, TARGET, distance)
-	builder:Build("defence", key, defID, x, z)
-	placementtm:Taken()
-	return true
-end
-
-function BuildersTM:towersUnderWay() --the towers of ours not finished, and the ones that builders go to make
-	local count = 0
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
-		count = count + (PlacementTM.IsTower(CARD.UNIT) and 1 or 0)
-	end
-	for _, builder in ipairs(self.LIST) do
-		count = count + ((builder.job == "defence" and not builder.buildingID) and 1 or 0)
-	end
-	return count
-end
-
---the distance of the builder to x, z if it is the free builder closest to it that makes defID and reaches it, nil if
---not: a free builder waits, helps, or is the one that looks for a job, not a static (its own jobs); the commander only in
---our area
-function BuildersTM:closestFree(builder, defID, x, z)
-	local least, best = math.huge, nil ---@type number, table?
-	for _, other in ipairs(self.LIST) do
-		local free = other == builder or other.ready and (other.waiting or other.helping)
-		if free and self:limitOf(other) ~= "static" and self:mayDefend(other, defID, x, z) then
-			local otherX, _, otherZ = spGetUnitPosition(other.id)
-			local distance = otherX and (otherX - x) ^ 2 + (otherZ - z) ^ 2 or math.huge
-			if distance < least or distance == least and best and other.id < best.id then
-				least, best = distance, other
-			end
-		end
-	end
-	return best == builder and math.sqrt(least) or nil
 end
 
 --the builder may make the tower defID at x, z: it builds it and reaches it; the commander in its lane (order 43: the
@@ -1912,7 +1839,7 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		builder:Bind(unitID)
 		self.ai.statictm:bigStarted(builder, unitID)
 		if builder.opening then
-			self.ai.managementtm:OpeningBuilt(builder.need, unitID)
+			self.ai.managementtm:OpeningBuilt(builder.need)
 		elseif builder.job == "mex2" then
 			self:T2MexStarted(builder)
 		end

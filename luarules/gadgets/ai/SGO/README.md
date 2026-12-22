@@ -61,13 +61,13 @@ Every module has a scope (its suffix) and one role:
 | `ScoutedAM` | ally | perceiver | when every cell was last seen, and the part of the map not seen for a while |
 | `CoverAM` | ally | perceiver | what our turrets cover |
 | `BlobsAM` | ally | perceiver | the enemies in lumps, and how much of a lump can reach a place in a time |
-| `ControlAM` | ally | perceiver | territory, the points that count, the front; where a point is for a team of SGO |
+| `ControlAM` | ally | perceiver | territory, the points that count; where a point is for a team of SGO |
 | `StaticAM` | ally | perceiver | where the defence has holes: traffic, entries, cheapest paths to what we have |
 | `EcoAM` | ally | perceiver | what the teams of the alliance share about the economy: the cells each team took (`Claim`, `Owner`, `LabCells`), the anchor of each team, the starts, who has a spot |
 | `EconomyTM` | team | perceiver | how the economy of the team goes: now, history, trends |
 | `BuildingsTM` | team | perceiver | the state of the places: the cells opened for a role, which places are free, promised or taken, the extractors on the spots; it answers questions ("the free places of this kind in this cell"), it does not choose |
 | `ManagementTM` | team | decider | what the team does with its economy (order 89): extractors, energy (which, when), storages, converters, nano turrets (`Intents`), the order of the economy of level 2 (`T2EcoJobs`), the opening, the T1 lab and the old energy to reclaim; the economic part of the labs of level 2 and 3 and of a spare lab, that `TacticTM` decides |
-| `TacticTM` | team | decider | whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted; the labs (which, when) and what they make, the defence (`Pick`, `Intents`); to whom a builder is given. It gives no order to anybody |
+| `TacticTM` | team | decider | whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted; the labs (which, when) and what they make (`Pick`, `Intents`); to whom a builder is given. It gives no order to anybody |
 | `CompositionTM` | team | decider | which unit a lab makes and how many, which builder |
 | `StaticTM` | team | decider | the armed towers (order 91): whether to make one, which one and in what cell, for who builds and asks (a static, an expander, the builder of a push, the commander): the vote of the towers of the ground, one big at a time, the antiair towers. It gives no order; the radars and the nano turrets of the front are not here |
 | `PlacementTM` | team | decider | where: the metal spot, the place near what, the exact place in a cell (from the free places of `BuildingsTM`) |
@@ -83,11 +83,10 @@ Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`U
 ### Who calls whom
 
 - A decider answers the executor that asks for its choice, or tells it: `BuildersTM` takes the intents of `ManagementTM` and `TacticTM` and asks `PlacementTM` where; for an armed tower it asks `StaticTM`, that gives the place promised and the tower (`LineTower`, `ExtractorTower`, `BaseTower`, `Antiair`; the commander `AreaTower`, `RetreatTower`); `LabsTM` picks its lot with `TacticTM:Pick` and its units from `CompositionTM`.
-- An executor reports the outcome to the decider of the job. `BuildersTM` reports the jobs that could not be done: a point with no place for a tower (`PlacementTM:Failed`), a build order that the engine dropped (`BuildingsTM:Failed`, the place). These go to one kind of trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost.
+- An executor reports the outcome to the decider of the job. `BuildersTM` reports a build order that the engine dropped (`BuildingsTM:Failed`, the place). It goes to a trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost.
 
 ### Where the code does not follow the table yet
 
-- **How much defence.** `PlacementTM` also says how much defence a point needs (`Need`, `groundLeast`, `airLeast`, `airFact`, `SetAir`): a decision of "how much", in the decider of "where".
 - `TacticTM` and `ManagementTM` ask each other: the economy for a lab, the T1 lab wanted before it is reclaimed.
 - `EconomyTM` reads `BuildersTM` (the builders waiting, their needs) and `ManagementTM` (`EnergyKind`), for its line.
 - `BuildingsTM` keeps the trace of the places where an order failed and leaves them out of the free places it gives.
@@ -182,15 +181,15 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 
 1. **Engine events** reach the modules, the ones of the ally team first. `EnemyAM` and `AlliesAM`, through `players.lua`, keep a card for each team and add an event for each new thing: `tier`, `class`, `lab`, `eco`, `bigProject`, `energyTier`, `unknownHit`, `ecoCluster`; `DamageAM` adds `bigDamage`.
 2. **`ManagementTM`** (the economy) and **`TacticTM`** (the rest), team, are a utility AI each, of one engine (`Chooser`). Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
-   - Options of `ManagementTM`: `mex`, `energy`, `storage`, `mstorage`, `converter`, `buildpower`. Of `TacticTM`: buildings (`defence`, `lab`, `lab:t2`) and batches (`batch:builder`, `batch:army`, `batch:scout`, `batch:rez`).
-   - The weights of the options and the shares of eco, defence and army (`WEIGHTS` in `management_tm.lua` and `tactic_tm.lua`, `SHARES` in `tactic_tm.lua`).
+   - Options of `ManagementTM`: `mex`, `energy`, `storage`, `mstorage`, `converter`, `buildpower`. Of `TacticTM`: buildings (`lab`, `lab:t2`) and batches (`batch:builder`, `batch:army`, `batch:scout`, `batch:rez`).
+   - The weights of the options and the shares of eco and army (`WEIGHTS` in `management_tm.lua` and `tactic_tm.lua`, `SHARES` in `tactic_tm.lua`).
    - The opening (`openings.lua`) is played on events by `ManagementTM`, then the utility decides alone.
    - Level 2: one advanced lab, an advanced builder (`tactic_t2.lua`), then the advanced extractors, fusions and converters in cells of their own (`management_tm.lua`).
    - One big yard at a time (order 89): a building of `YARD_METAL` metal or more that is not a tower (a fusion, the lab of level 3), under way or with a builder that goes to it, keeps the others waiting (`ManagementTM:YardFree`); a second one with the metal and the energy stored over `SECOND_METAL` and `SECOND_ENERGY`, never a third. One that nobody works on is finished by the first builder of level 2 free (`BuildersTM:resumeYard`). With an advanced fusion alive no more normal ones.
 3. **`PlacementTM`** chooses the place of a building from the free places that `BuildingsTM` gives; `EconomyTM` and `BuildingsTM` give the facts.
 4. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. The units of the army take a post in the lines as they come out of their lab (`military_escort.lua`).
 
-Every choice of a decider goes through one engine, `Utility` (`utility.lua`): the options of `ManagementTM` and `TacticTM`, the units and towers of `CompositionTM`, the points and places of `PlacementTM`, the labs. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`, `Product`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). Every choice writes one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result).
+Every choice of a decider goes through one engine, `Utility` (`utility.lua`): the options of `ManagementTM` and `TacticTM`, the units of `CompositionTM`, the places of `PlacementTM`, the labs. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). Every choice writes one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result).
 
 All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured.
 
@@ -283,7 +282,7 @@ The widget "Shard Help: Draw and timer" (`luaui/Widgets/shard_help_draw.lua`, di
 | 5 | `scoutedam`, `coveram` |
 | 6 | `alliesam`, `ecoam` |
 | 7 | `buildingstm` |
-| 8 | `placementtm`, `tactictm` |
+| 8 | `tactictm` |
 | 9 | `militarytm` |
 
 ### Log lines
@@ -305,7 +304,6 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `buildersStats` | `[SGO builders]` | what the builders did, every minute | no |
 | `buildersMeasure`, `buildingsMeasure` | `[SGO builders]` | milliseconds of the choice of spots and of the trap test | no |
 | `labsStats` | `[SGO labs]` | what the labs did, every minute | no |
-| `defenceStats` | `[SGO defence]` | every tower taken, the fact of the air | no |
 | `staticStats` | `[SGO static]` | entries, weakest choke, breaches at 5, 10 and 20 minutes | no |
 | `militaryStats` | `[SGO military]` | every trip of a squad, a summary every minute | no |
 | `zonesStats` | `[SGO zones]` | zones, necks, chokes and anchors when made | no |

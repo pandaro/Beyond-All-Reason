@@ -27,7 +27,6 @@ local COVER_WEIGHT = 120 --@tune 60 240 TEMPORARY: what a step into the cell wit
 local FAR = Toolbox.MAX_VERSION --a cell that no path reaches
 local FAR_CELLS = 65535 --of the distances to our territory: no territory at all
 local TURRET_KEY = "turret" --the key of AlliesAM of the towers
-local MAX_VERSION = Toolbox.MAX_VERSION
 --the frames of a line [SGO static] for every ally team (5, 10 and 20 minutes), with DebugGM.LINES.staticStats
 local STATS_FRAMES = { 9000, 18000, 36000 } ---@type integer[]
 local CHANNEL = DebugGM.CHANNELS.staticam ---@type integer of the drawings
@@ -73,11 +72,12 @@ function StaticAM:Init()
 	self.TARGET_ZONES, self.NEXT_ZONES = {}, {} ---@type table<integer, boolean?>, table<integer, boolean?> with a target
 	self.entryTotal = nil ---@type number? the traffic at the last choice of the entries, nil to choose again
 	self.entryTerritory = -1 ---@type integer the version of ControlAM at that choice
-	self.version = 0 ---@type integer another number when the entries, the paths or Weak() change, for PlacementTM
 	self.BREACH = {} ---@type table<integer, table?> target cell -> cost and CELLS, from the entry to it
 	self.COSTS = grid:NewDense() --of a step into a cell, by its cover
 	self.PATHS = grid:NewDense() --how many cheapest paths go through a cell
 	self.PATH_CELLS = {} ---@type integer[] the cells with PATHS
+	--the chokes of the land (kind choke, POINT of ControlAM) and the cells of our territory (kind cell) on the paths: INDEX,
+	--paths through it, at least 1, and cover. The most paths first, then the least cover. For the drawings and the stats
 	self.WEAK = {} ---@type table[]
 	self.coverVersion = -1 ---@type integer the one of CoverAM at the last paths
 	self.stale = false ---@type boolean the paths are to make again
@@ -179,12 +179,6 @@ function StaticAM:InBases(x, z)
 		end
 	end
 	return false
-end
-
---the chokes of the land (kind choke, POINT of ControlAM) and the cells of our territory (kind cell) on the paths: INDEX,
---paths through it, at least 1, and cover. The most paths first, then the least cover
-function StaticAM:Weak()
-	return self.WEAK
 end
 
 -- the traffic
@@ -306,10 +300,6 @@ local function sameList(A, B)
 	return true
 end
 
-function StaticAM:bump()
-	self.version = self.version % MAX_VERSION + 1
-end
-
 --the events of a new choice of the entries: the traffic in all, with the hits, the territory, and the zones of the
 --targets (an entry is never in one of them)
 function StaticAM:entriesDue()
@@ -347,7 +337,6 @@ function StaticAM:lookEntries(GROUND)
 	if not sameList(NEXT, self.ENTRY_CELLS) then
 		self.NEXT_ENTRIES, self.ENTRY_CELLS = self.ENTRY_CELLS, NEXT
 		self.stale, self.freeStale = true, true
-		self:bump()
 	end
 end
 
@@ -513,7 +502,6 @@ function StaticAM:penetrate(GROUND)
 	local pathgm = self.ai.pathgm
 	pathgm:Dijkstra(GROUND.LINKS, self.ENTRY_CELLS, self.COSTS)
 	self:clearPaths()
-	local BREACH, WEAK = self.BREACH, self.WEAK
 	self.BREACH = {}
 	for _, i in ipairs(self.TARGET_CELLS) do
 		if pathgm.DISTANCE[i] < FAR then
@@ -521,9 +509,6 @@ function StaticAM:penetrate(GROUND)
 		end
 	end
 	self:weak()
-	if not self:samePaths(BREACH, WEAK) then
-		self:bump()
-	end
 	self:EchoDebug("paths", #self.ENTRY_CELLS, "entries", #self.TARGET_CELLS, "targets")
 end
 
@@ -659,30 +644,6 @@ function StaticAM:pathTo(i, uncounted) --the cells from the entry to i, counted 
 		CELLS[n], CELLS[count + 1 - n] = CELLS[count + 1 - n], CELLS[n]
 	end
 	return CELLS
-end
-
-function StaticAM:samePaths(BREACH, WEAK) --the paths and the weak points are the ones of before
-	if #WEAK ~= #self.WEAK then
-		return false
-	end
-	for n, OLD in ipairs(WEAK) do
-		local NEW = self.WEAK[n] --[[@as table]]
-		if OLD.INDEX ~= NEW.INDEX or OLD.kind ~= NEW.kind or OLD.paths ~= NEW.paths or OLD.cover ~= NEW.cover then
-			return false
-		end
-	end
-	for i, OLD in pairs(BREACH) do
-		local NEW = self.BREACH[i]
-		if not NEW or NEW.cost ~= OLD.cost or not sameList(OLD.CELLS, NEW.CELLS) then
-			return false
-		end
-	end
-	for i in pairs(self.BREACH) do
-		if not BREACH[i] then
-			return false
-		end
-	end
-	return true
 end
 
 local function weaker(A, B)

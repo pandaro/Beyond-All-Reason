@@ -81,8 +81,6 @@ describe("SGO Utility", function()
 			local RECORD = { VALUES = { 1, 2 }, RESULTS = {} }
 			assert.are.equal(1.0 * 0.5 * 0.5, Utility.Score(RECORD, { HALF, QUARTER }, 1.0))
 			assert.are.same({ 0.5, 0.5 }, RECORD.RESULTS)
-			assert.are.equal(0.3 * 0.5, Utility.Product(RECORD, 1, 0.3))
-			assert.are.equal(0.3, Utility.Product(RECORD, 0, 0.3))
 		end)
 
 		it("over the best of the candidates: the share of the best, 0 if the best is 0", function()

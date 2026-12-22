@@ -40,13 +40,13 @@ function DamageAM:Scope()
 	return "ally"
 end
 
---the damage in metal, by the layer of the units hit; air: of it, the one by planes (DAMAGE); tower: by our towers (DEALT)
+--the damage in metal, by the layer of the units hit; tower: of it, the one by our towers (DEALT)
 local function resetCell(CELL)
 	CELL.frame = 0 --of the first hit, then of the last fading
 	for _, layer in ipairs(LAYERS) do
 		CELL[layer] = 0
 	end
-	CELL.air, CELL.tower = 0, 0
+	CELL.tower = 0
 end
 
 local function isTower(UNIT) --a tower of the ground: category turret, a range on the ground
@@ -130,10 +130,6 @@ function DamageAM:received(unit, attacker, damage)
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self:addTo(self.DAMAGE, i, layer, metal)
 	local ATTACKER = attackerDef and self.ai.armygm.DEFS[attackerDef] ---@type table?
-	if ATTACKER and ATTACKER.mtype == "air" then
-		local CELL = self.DAMAGE:Get(i)
-		CELL.air = CELL.air + metal
-	end
 	self:bigDamage(self.ai.alliesam, unit:Team(), UNIT, metal, x, z, "received", ATTACKER and ATTACKER.name)
 	if DebugGM.BLACKBOX then
 		self.HIT_KNOWN[unitID] = ATTACKER and ATTACKER.isImmobile and self:towerKnown(attacker:ID()) or nil
@@ -387,8 +383,8 @@ function DamageAM:fadeCell(CELL) --return what is left
 		CELL[layer] = math.floor(CELL[layer] * DECAY)
 		left = left + CELL[layer]
 	end
-	CELL.air, CELL.tower = math.floor(CELL.air * DECAY), math.floor(CELL.tower * DECAY)
-	return left + CELL.air --tower is a part of the layers
+	CELL.tower = math.floor(CELL.tower * DECAY) --a part of the layers
+	return left
 end
 
 --"[SGO bb] <frame> <team> towerdealt unit=812 def=armllt cell=212 dealt=1450 minutes=12.5 event=dead": the damage in
@@ -420,27 +416,6 @@ function DamageAM:towersEnd() --the lines towerdealt of the towers alive, once
 	for _, unitID in ipairs(IDS) do
 		self:towerLine(unitID, "end")
 	end
-end
-
---the damage by planes (metal destroyed, fading) in the cells within radius of x, z; without x, in all the cells
-function DamageAM:AirDamage(x, z, radius)
-	local DAMAGE, gridgm, total = self.DAMAGE, self.ai.gridgm, 0
-	local LIST, reach = DAMAGE.LIST, radius and radius * radius or 0
-	for n = 1, #LIST do
-		local i = LIST[n]
-		local CELL = DAMAGE:GetMarked(i)
-		if CELL and CELL.air > 0 then
-			if not x then
-				total = total + CELL.air
-			else
-				local POS = gridgm.CELLS[i].POS
-				if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= reach then
-					total = total + CELL.air
-				end
-			end
-		end
-	end
-	return total
 end
 
 -- debug drawing

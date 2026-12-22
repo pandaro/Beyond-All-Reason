@@ -7,7 +7,7 @@
 --twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:Reached), so
 --one closed farther on does not count. The tower of an extractor (ExtractorTower, in place of the group tower of order 53)
 --is voted too, only the LLT and only the cells from which it covers the extractor. Methods of StaticTM (static_tm.lua),
---for its answers (LineTower, ExtractorTower, AreaTower) and the defence of the ground (BuildersTM:tryDefence: voteCell).
+--for its answers (LineTower, ExtractorTower, AreaTower).
 --The candidates, made again when a builder asks: the cells of our lane (BuildingsTM:InLane) within the longest range of
 --the towers of the builder from our section of the line (BuildingsTM:LineCells), behind or ahead (order 50); and the
 --cells where the team may work
@@ -459,7 +459,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	if not here then
 		return 0
 	end
-	local ALL, DEFS = self:byCost(builder.UNIT, "G").ALL, self.ai.armygm.DEFS
+	local ALL, DEFS = self:byCost(builder.UNIT, "G"), self.ai.armygm.DEFS
 	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
 	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
 	for _, defID in ipairs(ALL) do
@@ -602,11 +602,6 @@ function StaticTM:towerVeto(builder, cell, p)
 		bold
 	)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "towerveto", line)
-end
-
---the cell with the best vote for defID (BuildersTM:tryDefence, order 44); nil if none
-function StaticTM:voteCell(builder, defID)
-	return self:Vote(builder, defID) > 0 and self.VOTES[1].i or nil
 end
 
 --"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 fort=0.00

@@ -815,35 +815,31 @@ describe("SGO EnemyAM", function()
 		)
 	end)
 
-	describe("the air", function()
+	describe("the threat of the air (order 77)", function()
 		it("is seen with the first enemy that flies in the los, once", function()
-			assert.is_nil(enemyam:AirSeen())
+			assert.is_nil(enemyam:AirThreat())
 			seen(10, "tank", LAND)
-			assert.is_nil(enemyam:AirSeen())
+			assert.is_nil(enemyam:AirThreat())
 			world.frame = 300
 			seen(11, "fighter", LAND)
 			world.frame = 600
 			seen(12, "airlab", LAND)
-			assert.same({ 300, "plane:fighter" }, { enemyam:AirSeen() })
+			assert.same({ 300, "plane" }, { enemyam:AirThreat() })
 		end)
 
 		it("is seen with a lab that makes planes, not with another lab", function()
 			seen(20, "lab", LAND)
-			assert.is_nil(enemyam:AirSeen())
+			assert.is_nil(enemyam:AirThreat())
 			world.frame = 900
 			seen(21, "airlab", LAND)
-			assert.same({ 900, "lab:airlab" }, { enemyam:AirSeen() })
+			assert.same({ 900, "lab" }, { enemyam:AirThreat() })
 		end)
 
-		it("is seen with a dot of the radar that flies, not with one on the ground", function()
-			onRadar(10, "tank", LAND)
-			enemyam:Update()
-			assert.is_nil(enemyam:AirSeen())
+		it("is not seen with a dot of the radar that flies", function()
 			world.frame = 120
 			onRadar(11, "tank", 5, world.ground + 100)
 			enemyam:Update()
-			assert.same({ 120, "dot:radar" }, { enemyam:AirSeen() })
-			assert.is_nil(enemyam:AirThreat()) -- order 77: a dot is no threat of the air
+			assert.is_nil(enemyam:AirThreat())
 			world.frame = 300
 			seen(12, "airlab", LAND)
 			assert.same({ 300, "lab" }, { enemyam:AirThreat() })
@@ -852,27 +848,10 @@ describe("SGO EnemyAM", function()
 			assert.same({ 300, "lab" }, { enemyam:AirThreat() })
 		end)
 
-		it("is a threat of the air with the first plane seen (order 77)", function()
-			world.frame = 300
-			seen(11, "fighter", LAND)
-			assert.same({ 300, "plane" }, { enemyam:AirThreat() })
-		end)
-
 		it("is not seen with a unit of ours", function()
 			seen(10, "fighter", LAND, ALLY)
-			assert.is_nil(enemyam:AirSeen())
+			assert.is_nil(enemyam:AirThreat())
 		end)
-	end)
-
-	it("counts the enemy extractors seen while they live", function()
-		seen(20, "mex", LAND)
-		seen(21, "mex", 5)
-		seen(22, "turret", 5)
-		seen(20, "mex", LAND)
-		assert.equal(2, enemyam:Extractors())
-		enemyam:UnitDead(world:engineUnit(21))
-		enemyam:UnitDead(world:engineUnit(22))
-		assert.equal(1, enemyam:Extractors())
 	end)
 
 	it("draws only when asked, a cell for every marked cell", function()

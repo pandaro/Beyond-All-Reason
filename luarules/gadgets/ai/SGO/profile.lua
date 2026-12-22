@@ -39,7 +39,6 @@ local WATCHED = {
 	"TacticTM.refresh",
 	"BuildingsTM.Spots",
 	"BuildingsTM.BaseCentre",
-	"PlacementTM.Covered",
 }
 local DEPTH = 3 --levels of tables from the environment: MilitaryTM, its MISSIONS, a mission
 local OUTSIDE = "-" --the name of the calls to the engine out of a wrapped function

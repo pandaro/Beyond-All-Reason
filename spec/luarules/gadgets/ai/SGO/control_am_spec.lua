@@ -231,185 +231,67 @@ describe("SGO ControlAM", function()
 		assert.is_nil(where(300, 400, true))
 	end)
 
-	it("links the grounds a mtype after the other, 2400 cells a turn, and only a ground ready has the paths", function()
-		open(60, 50) -- 3000 cells: two turns a ground
-		start(ENEMY, 60, 25)
-		group({ { 30, 25 } })
-		world.ally.ecoam.TEAM_LIST = { { ANCHOR = cell(1, 25) } }
-		load()
-		local POINT = control:Points()[1]
-		local count = 0
-		local method = control.link
-		control.link = function(...)
-			count = count + 1
-			return method(...)
-		end
-		control:step()
-		assert.same({ 2400, false }, { count, control.GROUNDS.veh.ready })
-		assert.is_nil(POINT.ENTRY.veh)
-		control:step()
-		assert.same({ 3000, true, false }, { count, control.GROUNDS.veh.ready, control.GROUNDS.bot.ready })
-		assert.same({ cell(30, 25), { position = 0 } }, { POINT.ENTRY.veh, POINT.SCORES.veh })
-		assert.is_nil(POINT.ENTRY.bot)
-		local turns = 2
-		while not control.ready do
+	it(
+		"links the grounds a mtype after the other, 2400 cells a turn, and only a ground ready has the entry of a point",
+		function()
+			open(60, 50) -- 3000 cells: two turns a ground
+			start(ENEMY, 60, 25)
+			group({ { 30, 25 } })
+			world.ally.ecoam.TEAM_LIST = { { ANCHOR = cell(1, 25) } }
+			load()
+			local POINT = control:Points()[1]
+			local count = 0
+			local method = control.link
+			control.link = function(...)
+				count = count + 1
+				return method(...)
+			end
 			control:step()
-			turns = turns + 1
-		end
-		assert.same({ 12, 3000 * 6 }, { turns, count })
-		assert.is_nil(control:Ratio(cell(30, 25), "veh")) -- no paths from the bases yet
-		round()
-		local ratio = (29 * 12 + 1) / (30 * 12 + 1)
-		for _, mtype in ipairs(MTYPES) do
-			assert.near(ratio, control:Ratio(cell(30, 25), mtype), 1e-9)
-			assert.near(ratio, POINT.SCORES[mtype].position, 1e-9)
-		end
-	end)
-
-	it("has no paths for a mtype that is not of the ground", function()
-		open(6, 4)
-		start(ENEMY, 6, 2)
-		world.ally.ecoam.TEAM_LIST = { { ANCHOR = cell(1, 2) } }
-		make()
-		round()
-		assert.is_true(control:Ratio(cell(3, 2), "bot") > 0)
-		for _, mtype in ipairs({ "air", "spider", "other" }) do
-			assert.is_nil(control:Ratio(cell(3, 2), mtype))
-			assert.equal(0, control:Position(cell(3, 2), mtype))
-		end
-	end)
-
-	describe("the resources", function()
-		it("are the metal of the cell, 1 for the richest, and a geo is as the average spot", function()
-			open(6, 4)
-			group({ { 1, 1 }, { 1, 1 } }, 2)
-			group({ { 3, 1 } }, 5)
-			spotAt(5, 1)
-			spotAt(3, 1)
-			make()
-			assert.near(1, control:Resources(cell(3, 1)), 1e-9) -- 5 + 3
-			assert.near(4 / 8, control:Resources(cell(1, 1)), 1e-9)
-			assert.near(3 / 8, control:Resources(cell(5, 1)), 1e-9)
-			assert.equal(0, control:Resources(cell(2, 2)))
-		end)
-
-		it("are the geos only, where there is no metal, or spots without metal", function()
-			open(6, 4)
-			spotAt(5, 1)
-			spotAt(3, 1)
-			spotAt(3, 1)
-			make()
-			assert.same({ 0.5, 1 }, { control:Resources(cell(5, 1)), control:Resources(cell(3, 1)) })
-			open(6, 4)
-			spotAt(5, 1, 0)
-			make()
-			assert.equal(0, control:Resources(cell(5, 1)))
-		end)
-	end)
-
-	describe("the position", function()
-		local function corridor() -- 9 cells in a row
-			map({ "#########", ".........", "#########" })
-			start(OURS, 1, 2)
-			start(ENEMY, 9, 2)
-			world.ally.ecoam.TEAM_LIST = { { ANCHOR = cell(1, 2) } }
-			make()
-			round()
-		end
-
-		local function at(X)
-			return control:Position(cell(X, 2), "bot")
-		end
-
-		it("is 1 where the paths from the two bases are as long, and goes to 0 in both", function()
-			corridor()
-			assert.equal(1, at(5))
-			assert.equal(1, control:Ratio(cell(5, 2), "bot"))
-			assert.near((3 * 12 + 1) / (5 * 12 + 1), at(4), 1e-9)
-			assert.near((3 * 12 + 1) / (5 * 12 + 1), control:Ratio(cell(4, 2), "bot"), 1e-9)
-			assert.near((3 * 12 + 1) / (5 * 12 + 1), at(6), 1e-9)
-			assert.near((5 * 12 + 1) / (3 * 12 + 1), control:Ratio(cell(6, 2), "bot"), 1e-9)
-			assert.near(1 / 97, at(1), 1e-9)
-			assert.near(1 / 97, at(9), 1e-9)
-			assert.equal(0, control:Position(cell(5, 1), "bot"))
-			assert.is_nil(control:Ratio(cell(5, 1), "bot"))
-		end)
-
-		it("is by the closest of our anchors, where they are now", function()
-			corridor()
-			world.ally.ecoam.TEAM_LIST = { { ANCHOR = cell(1, 2) }, { ANCHOR = nil }, { ANCHOR = cell(5, 2) } }
-			round()
-			assert.equal(1, at(7))
-			world.ally.ecoam.TEAM_LIST[3].ANCHOR = cell(3, 2)
-			round()
-			assert.equal(1, at(6))
-			world.ally.ecoam.TEAM_LIST = {}
-			round()
-			assert.equal(0, at(6))
-		end)
-
-		it(
-			"is by the base of the enemies when a building of them is known, and by their starts when none is",
-			function()
-				corridor()
-				world:place(20, "mex", ENEMY, cell(5, 2))
-				enemyam:UnitEnteredLos(20, ENEMY, ALLY, world.ids.mex)
-				round()
-				assert.equal(1, at(5)) -- their base is not known yet
-
-				local POS = position(5, 2)
-				world.ally.blobsam.ENEMY_BASE = { x = POS.x, z = POS.z, metal = 50 }
-				round()
-				assert.equal(1, at(3))
-				world.ally.blobsam.ENEMY_BASE = { x = -10, z = POS.z, metal = 50 }
-				round()
-				assert.equal(1, at(3))
-
-				enemyam:UnitDead(world:engineUnit(20))
-				round()
-				assert.equal(1, at(5))
+			assert.same({ 2400, false }, { count, control.GROUNDS.veh.ready })
+			assert.is_nil(POINT.ENTRY.veh)
+			control:step()
+			assert.same({ 3000, true, false }, { count, control.GROUNDS.veh.ready, control.GROUNDS.bot.ready })
+			assert.equal(cell(30, 25), POINT.ENTRY.veh)
+			assert.is_nil(POINT.ENTRY.bot)
+			local turns = 2
+			while not control.ready do
+				control:step()
+				turns = turns + 1
 			end
-		)
+			assert.same({ 12, 3000 * 6 }, { turns, count })
+			for _, mtype in ipairs(MTYPES) do
+				assert.equal(cell(30, 25), POINT.ENTRY[mtype])
+			end
+		end
+	)
 
-		it("does not care of the base while no building of the enemies is seen", function()
-			corridor()
-			local POS = position(5, 2)
-			world.ally.blobsam.ENEMY_BASE = { x = POS.x, z = POS.z, metal = 50 }
-			round()
-			assert.equal(1, at(5))
-		end)
-
-		it("goes by the paths, not through the walls", function()
-			map({
-				".....",
-				"####.",
-				".....",
-			})
-			start(ENEMY, 1, 3)
-			world.ally.ecoam.TEAM_LIST = { { ANCHOR = cell(1, 1) } }
+	describe("the bases", function()
+		it("are the anchors of the teams of the alliance, another table when they move", function()
+			open(9, 1)
+			world.ally.ecoam.TEAM_LIST = { { ANCHOR = cell(1, 1) }, { ANCHOR = nil }, { ANCHOR = cell(5, 1) } }
 			make()
 			round()
-			assert.equal(1, control:Position(cell(5, 2), "bot"))
-			assert.near(37 / (12 * 7 + 34 + 1 - 24), control:Ratio(cell(4, 1), "bot"), 0.2)
-			assert.is_true(control:Ratio(cell(4, 1), "bot") < 1)
+			local OURS_NOW = control.BASES.OURS
+			assert.same({ cell(1, 1), cell(5, 1) }, OURS_NOW)
+			round()
+			assert.equal(OURS_NOW, control.BASES.OURS)
+			world.ally.ecoam.TEAM_LIST[3].ANCHOR = cell(3, 1)
+			round()
+			assert.same({ cell(1, 1), cell(3, 1) }, control.BASES.OURS)
+			assert.are_not.equal(OURS_NOW, control.BASES.OURS)
 		end)
 
-		it("takes a base out of the networks to the closest cell of them, not farther than 6", function()
-			local function base(X)
-				map({ "........##########" })
-				start(ENEMY, 1, 1)
-				world.ally.ecoam.TEAM_LIST = { { ANCHOR = cell(X, 1) } }
-				make()
-				round()
-				return control:Ratio(cell(8, 1), "bot")
+		it("have for the networks the closest cell of them, not farther than 6", function()
+			map({ "........##########" })
+			make()
+			local GROUND = control.GROUNDS.bot
+			for _, X in ipairs({ 8, 9, 14 }) do
+				assert.equal(cell(8, 1), control:NearNetwork(GROUND, cell(X, 1)))
 			end
-			assert.near(1 / 85, base(8), 1e-9)
-			assert.near(1 / 85, base(9), 1e-9)
-			assert.near(1 / 85, base(14), 1e-9)
-			assert.is_nil(base(15))
+			assert.is_nil(control:NearNetwork(GROUND, cell(15, 1)))
 		end)
 
-		it("takes it to the closest cell, in a straight line", function()
+		it("have it in a straight line", function()
 			map({ ".#.", "#.#", ".##" })
 			make()
 			local GROUND = control.GROUNDS.bot
@@ -417,52 +299,6 @@ describe("SGO ControlAM", function()
 			assert.equal(cell(1, 1), control:NearNetwork(GROUND, cell(1, 1)))
 			assert.equal(cell(2, 2), control:NearNetwork(GROUND, cell(3, 3)))
 			assert.equal(cell(1, 1), control:NearNetwork(GROUND, cell(1, 2)))
-		end)
-
-		it("is made again only for a base that moves, a mtype and a side a turn", function()
-			corridor()
-			local made = {}
-			local method = control.makeDistances
-			control.makeDistances = function(self, GROUND, name)
-				made[#made + 1] = GROUND.mtype .. " " .. name
-				return method(self, GROUND, name)
-			end
-			round()
-			assert.same({}, made)
-			world.ally.ecoam.TEAM_LIST[1].ANCHOR = cell(2, 2)
-			control:step()
-			assert.same({}, made)
-			control:step()
-			assert.same({ "veh OURS" }, made)
-			control:step()
-			assert.same({ "veh OURS", "bot OURS" }, made)
-			for _ = 5, ROUND do
-				control:step()
-			end
-			local all = {}
-			for n, mtype in ipairs(MTYPES) do
-				all[n] = mtype .. " OURS"
-			end
-			assert.same(all, made)
-			start(ENEMY, 8, 2)
-			round()
-			for _, mtype in ipairs(MTYPES) do
-				all[#all + 1] = mtype .. " ENEMY"
-			end
-			assert.same(all, made)
-		end)
-
-		it("makes no table when it is made again", function()
-			corridor()
-			local first, second = control.BASES.OURS, control.BASES.ENEMY
-			world.ally.ecoam.TEAM_LIST[1].ANCHOR = cell(2, 2)
-			round()
-			local known = { [first] = true, [second] = true, [control.LOOKED] = true, [control.BASES.OURS] = true }
-			for n = 1, 4 do
-				world.ally.ecoam.TEAM_LIST[1].ANCHOR = cell(2 + n, 2)
-				round()
-				assert.is_true(known[control.BASES.OURS] and known[control.BASES.ENEMY])
-			end
 		end)
 	end)
 
@@ -490,13 +326,13 @@ describe("SGO ControlAM", function()
 			assert.same({ cell(3, 2), cell(9, 8) }, { POINTS[1].INDEX, POINTS[2].INDEX })
 			assert.same({ { geo }, { cell(9, 8) }, geo }, { POINTS[2].SPOTS, POINTS[2].CELLS, POINTS[2].POS })
 
-			-- from end to end through the neck, the cell of the neck its INDEX; value 1 for the narrowest
+			-- from end to end through the neck, the cell of the neck its INDEX
 			local WIDE, NARROW = POINTS[3], POINTS[4]
 			assert.same({ x = 1100, z = 700 }, WIDE.POS)
 			assert.same({ cell(5, 2), cell(5, 3), cell(5, 4), cell(5, 5), cell(5, 6) }, WIDE.CELLS)
-			assert.same({ cell(5, 3), 300, 0.5, {} }, { WIDE.INDEX, WIDE.width, WIDE.value, WIDE.SPOTS })
+			assert.same({ cell(5, 3), 300, {} }, { WIDE.INDEX, WIDE.width, WIDE.SPOTS })
 			assert.same({ cell(2, 2), cell(3, 3), cell(4, 4), cell(5, 5) }, NARROW.CELLS)
-			assert.same({ cell(3, 3), 150, 1 }, { NARROW.INDEX, NARROW.width, NARROW.value })
+			assert.same({ cell(3, 3), 150 }, { NARROW.INDEX, NARROW.width })
 			assert.is_nil(WIDE.mtype)
 		end)
 
@@ -572,7 +408,7 @@ describe("SGO ControlAM", function()
 			assert.same({ free = 5, ours = 0, ally = 0, enemy = 0 }, POINT.COUNT)
 		end)
 
-		it("have scores only for the mtypes that get there", function()
+		it("have an entry only for the mtypes that get there", function()
 			open(6, 4)
 			ground("shp", { "####..", "####..", "######", "######" })
 			group({ { 1, 1 }, { 2, 1 }, { 6, 1 } })
@@ -580,8 +416,7 @@ describe("SGO ControlAM", function()
 			make()
 			local POINT, GEO = control:Points()[1], control:Points()[2]
 			assert.same({ cell(2, 1), cell(6, 1) }, { POINT.ENTRY.bot, POINT.ENTRY.shp })
-			assert.is_truthy(GEO.SCORES.bot)
-			assert.is_nil(GEO.SCORES.shp)
+			assert.is_truthy(GEO.ENTRY.bot)
 			assert.is_nil(GEO.ENTRY.shp)
 			round()
 		end)

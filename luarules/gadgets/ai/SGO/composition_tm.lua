@@ -2,13 +2,11 @@
 --purpose that the lab builds (LotsGM, ArmyGM), against what is known of the enemy (EnemyAM, BlobsAM) and of the map
 --(MapGM, ControlAM). TacticTM decides why a lot is made, LabsTM orders it. Every consideration is a datum of the
 --candidate passed through a curve of TacticTM; the score is their product, a consideration at 0 is a veto. The unit is
---drawn among the best TOP, each with a chance that grows with its score: not always the best one. The same utility
---chooses the tower that a builder makes for the defence of a point (ChooseTower): the best one, not drawn. Order 53 (a
---test): the army of the ground of the labs of bots from the fixed list of ArmyList (fromList)
+--drawn among the best TOP, each with a chance that grows with its score: not always the best one. Order 53 (a test): the
+--army of the ground of the labs of bots from the fixed list of ArmyList (fromList)
 CompositionTM = class(Module)
 
 shard_include("toolbox")
-shard_include("faction_lists")
 shard_include("utility")
 shard_include("debug_gm")
 
@@ -16,7 +14,6 @@ shard_include("debug_gm")
 --candidates of the lab (1 for the best); cost is the seconds of metal income that a unit costs; outrange is the range on
 --the ground over the one of the towers seen; reach the part of the targets that the unit reaches from the lab; returns
 --the part of the metal of the army of the team, alive or in a lab, that is of the unit: the more, the less it is wanted.
---Of a tower, dps and range are on the layer of the threat, over the best of the towers that the builder makes.
 --The army of an advanced lab (army2, order 33): cost from T2_COST_FROM to T2_COST_TO seconds of income, the rest as army
 local T2_COST_FROM = 15 --@tune 10 20
 local T2_COST_TO = 40 --@tune 25 60
@@ -45,13 +42,6 @@ local CONSIDERATIONS = {
 		{ input = "sight", curve = "linear", from = 0, to = 1, floor = 0.5 },
 		{ input = "cost", curve = "inverse", from = 2, to = 6, floor = 0.3 },
 		{ input = "reach", curve = "linear", from = 0, to = 0.5 },
-	},
-	tower = {
-		{ input = "towerDps", curve = "linear", from = 0, to = 1, floor = 0.3 },
-		{ input = "towerRange", curve = "linear", from = 0, to = 1, floor = 0.5 },
-		{ input = "hp", curve = "linear", from = 0, to = 1, floor = 0.5 },
-		--armllt (85) in full up to 8 seconds of income, armhlt (440) from 15 of income on, armguard (1250) never early
-		{ input = "cost", curve = "inverse", from = 8, to = 30, floor = 0.05 },
 	},
 }
 CONSIDERATIONS.army2 = {}
@@ -102,7 +92,6 @@ function CompositionTM:Init()
 	self.targetCount = 0 ---@type integer
 	self.REACH = {} ---@type table<string, number?> mtype -> the part of the targets it reaches, for the last choice
 	self.towerRange = 0 ---@type number the range on the ground of the towers seen, by their metal; 0 if none
-	self.towerLayer = "G" ---@type string the layer of the threat of the tower that is chosen
 	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
 	self.UNREACHED = {}
 	self.FIGHTERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
@@ -387,26 +376,6 @@ function CompositionTM:cheapest(CANDIDATES) --the unit def ID of the one with th
 	return best
 end
 
---the tower of level 1 that a builder of type BUILDER makes against the threat on the layer (G or A): the best of the
---armed buildings it makes that hit the layer; nil if none. And its record: score, VALUES, RESULTS
-function CompositionTM:ChooseTower(BUILDER, layer)
-	return self:bestTower(self.ai.statictm:towersOf(BUILDER, layer), layer)
-end
-
---the best of the towers of CANDIDATES against the threat on the layer, and its record; nil if none (ChooseTower)
-function CompositionTM:bestTower(CANDIDATES, layer)
-	if #CANDIDATES == 0 then
-		return nil
-	end
-	self.towerLayer = layer
-	self:score(CANDIDATES, CONSIDERATIONS.tower)
-	local RECORD = self.RECORDS[1] --[[@as table]]
-	if RECORD.score <= 0 then
-		return nil
-	end
-	return RECORD.UNIT.defId, RECORD
-end
-
 function CompositionTM:CountOf(UNIT) --the units of a lot: LOT_METAL over the cost of one, between LOT_MIN and LOT_MAX
 	local count = math.floor(LOT_METAL / math.max(UNIT.metalCost, 1) + 0.5)
 	return math.min(math.max(count, LOT_MIN), LOT_MAX)
@@ -547,19 +516,11 @@ function INPUTS.heavy(self, UNIT) --1 - HEAVY * known * (1 - its metal over the 
 	return 1 - self.heavyWeight * (1 - UNIT.metalCost / self.mostMetal)
 end
 
-function INPUTS.towerDps(self, UNIT)
-	return UNIT.DPS_METAL[self.towerLayer]
-end
-
-function INPUTS.towerRange(self, UNIT)
-	return UNIT.RANGE[self.towerLayer]
-end
-
 CompositionTM.INPUTS = INPUTS
 
 --the inputs that are over the best of the candidates
 ---@type table<string, boolean>
-local RELATIVE = { dps = true, hp = true, speed = true, sight = true, towerDps = true, towerRange = true }
+local RELATIVE = { dps = true, hp = true, speed = true, sight = true }
 
 -- the choice
 

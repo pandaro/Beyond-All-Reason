@@ -39,7 +39,7 @@ function StaticTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes that hit it
 	self.TOWERS = {}
-	---@type table<integer, table<string, table>> builder def ID -> layer -> ALL, the towers by metal cost, and LIGHT
+	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes by metal cost (byCost)
 	self.BY_COST = {}
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (static_big.lua): id, need, defID
@@ -80,7 +80,6 @@ function StaticTM:LineTower(builder, urgent)
 				placementtm.roomRefused = 0
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 				if key then
-					placementtm:Taken()
 					self:voteLine(n, count, urgent, builder)
 					if bb then
 						TRY.made = TRY.made + 1
@@ -129,7 +128,6 @@ function StaticTM:ExtractorTower(builder, x, z)
 		then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, V.i, "G")
 			if key then
-				placementtm:Taken()
 				self:voteLine(n, count, false, builder)
 				return key, defID, placeX, placeZ
 			end
@@ -159,7 +157,6 @@ function StaticTM:AreaTower(builder, x, z, radius)
 		if may and builderstm:safeTower(builder, POS.x, POS.z) then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 			if key then
-				placementtm:Taken()
 				self:voteLine(n, count, false, builder)
 				return key, defID, placeX, placeZ
 			end
@@ -234,38 +231,22 @@ function StaticTM:towersOf(BUILDER, layer)
 	return LIST
 end
 
---order 25: the tower of level 1 of a kind that a builder of type BUILDER makes on the layer, for the jobs of the static
---(BuildersTM:staticJob, the role support of STAI); of its towers on the layer by their metal cost (byCost): cheapest the
---first, middle the second, heavy the one before the last, dearest the last; light the best of CompositionTM:bestTower among all but
---the two dearest (all with three or fewer). nil if none
+--the tower that a builder of type BUILDER makes on the layer (byCost): cheapest or dearest; nil if none
 function StaticTM:TowerOf(BUILDER, layer, kind)
-	local BY = self:byCost(BUILDER, layer)
-	local ALL, n = BY.ALL, #BY.ALL
-	if n == 0 then
-		return nil
-	elseif kind == "light" then
-		return (self.ai.compositiontm:bestTower(BY.LIGHT, layer))
-	elseif kind == "cheapest" then
-		return ALL[1]
-	elseif kind == "middle" then
-		return ALL[math.min(2, n)]
-	elseif kind == "heavy" then
-		return ALL[math.max(n - 1, 1)]
-	end
-	return ALL[n]
+	local LIST = self:byCost(BUILDER, layer)
+	return LIST[kind == "cheapest" and 1 or #LIST]
 end
 
---the towers of towersOf by their metal cost, the cheapest first (of two, the lowest def ID), and the light ones; once a
---builder and a layer, with a line [SGO tactic] towers. Of an advanced builder (order 48) the tower of level 2 of its
---side too (FactionLists.t2tower), if it builds it and hits the layer: only here, so that towersOf and ChooseTower, of the
---orders and of the defence of the points, stay of level 1
+--the towers of towersOf by their metal cost, the cheapest first (of two, the lowest def ID); once a builder and a layer,
+--with a line [SGO tactic] towers. Of an advanced builder (order 48) the tower of level 2 of its side too
+--(FactionLists.t2tower), if it builds it and hits the layer
 function StaticTM:byCost(BUILDER, layer)
 	local BY_LAYER = self.BY_COST[BUILDER.defId] or {}
 	self.BY_COST[BUILDER.defId] = BY_LAYER
 	if BY_LAYER[layer] then
 		return BY_LAYER[layer]
 	end
-	local DEFS, ALL, LIGHT, NAMES = self.ai.armygm.DEFS, {}, {}, {}
+	local DEFS, ALL, NAMES = self.ai.armygm.DEFS, {}, {}
 	for n, defId in ipairs(self:towersOf(BUILDER, layer)) do
 		ALL[n] = defId
 	end
@@ -283,13 +264,12 @@ function StaticTM:byCost(BUILDER, layer)
 		return costA < costB or costA == costB and a < b
 	end)
 	for n, defId in ipairs(ALL) do
-		LIGHT[n] = (#ALL <= 3 or n <= #ALL - 2) and defId or nil
 		NAMES[n] = DEFS[defId].name
 	end
-	BY_LAYER[layer] = { ALL = ALL, LIGHT = LIGHT }
+	BY_LAYER[layer] = ALL
 	if DebugGM.LINES.tactic then
-		local text = "[SGO tactic] team=%d towers builder=%s layer=%s by_cost=%s light=%d"
-		Spring.Echo(string.format(text, self.ai.id, BUILDER.name, layer, table.concat(NAMES, ","), #LIGHT))
+		local text = "[SGO tactic] team=%d towers builder=%s layer=%s by_cost=%s"
+		Spring.Echo(string.format(text, self.ai.id, BUILDER.name, layer, table.concat(NAMES, ",")))
 	end
 	return BY_LAYER[layer]
 end

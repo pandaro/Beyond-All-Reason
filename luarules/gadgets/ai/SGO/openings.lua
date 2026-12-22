@@ -12,8 +12,7 @@
 --  converter: an energy converter when the storage is over ManagementTM.ENERGY_FULL; mstorage: a metal storage when it
 --  is due (mstorageDue)
 --  nano: the nano turret; assistNano: help it; assistLab: help the lab; llt: the light laser tower of the base
---  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM);
---  assistRadar, assistLlt: help them (order 75: who comes first builds, the other helps)
+--  baseRadar: the radar of the base; assistRadar, assistLlt: help them (order 75: who comes first builds, the other helps)
 --  energyStall: energy while the energy stalls (order 75, ManagementTM:OpeningPause; the lab waits meanwhile; order
 --  83: not while the metal stalls)
 --  expand: extractors anywhere; eco: the intents to build (BuildersTM:toBuild) but the extractors

@@ -19,7 +19,7 @@ function StaticTM:towerNeed(builder, defID)
 	if not UNIT or not PlacementTM.IsTower(UNIT) or (UNIT.RANGE.G or 0) <= 0 then
 		return 0
 	end
-	local cheapest = self:byCost(builder.UNIT, "G").ALL[1]
+	local cheapest = self:byCost(builder.UNIT, "G")[1]
 	local cost = cheapest and self.ai.armygm.DEFS[cheapest].metalCost or 0
 	local need = cost > 0 and math.floor(UNIT.metalCost / cost + 0.5) or 0
 	return (UNIT.techLevel or 1) >= 2 and math.max(need, BIG_NEED) or need

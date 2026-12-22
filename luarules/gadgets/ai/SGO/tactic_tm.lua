@@ -3,10 +3,10 @@ shard_include("toolbox")
 shard_include("chooser")
 shard_include("debug_gm")
 
---what the team does but its economy (ManagementTM, order 89), as a utility AI (Chooser): the army, the labs, the
---defence. The executors do the intents and do not decide: a builder takes the first intent to build that it can do, of
---the ones here and of ManagementTM together (BuildersTM:toBuild), a lab (LabsTM) picks its own here, and keeps it while
---it is not beaten by more than COMMIT
+--what the team does but its economy (ManagementTM, order 89) and its armed towers (StaticTM, order 91), as a utility AI
+--(Chooser): the army, the labs. The executors do the intents and do not decide: a builder takes the first intent to
+--build that it can do, of the ones here and of ManagementTM together (BuildersTM:toBuild), a lab (LabsTM) picks its own
+--here, and keeps it while it is not beaten by more than COMMIT
 TacticTM = class(Chooser)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured
@@ -14,29 +14,14 @@ local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab is left for another whose
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
---order 35: without enemies in the air seen for so long, the antiair holds at its least (watchAir)
-local NO_AIR_MINUTES = 10 --@tune 5 20
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
 --guessed on the radar, and of the ones seen before that are in the pile of EnemyAM, without a place (PileMetal), both with
---ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind, towers, and the eco before the
---army
+--ADVANTAGE_EVEN more: about 1 while both are small. The user: behind, the eco before the army
 local ADVANTAGE_EVEN = 300 --@tune 150 600
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
 --given), batch (type: the purpose of LotsGM; which unit is for CompositionTM)
 local OPTIONS = {
-	{
-		name = "defence",
-		family = "build",
-		job = "defence",
-		pending = 2,
-		CONSIDERATIONS = {
-			--the share of the defence over its target: a veto from 1.4 on, and with no target
-			{ input = "defenceQuota", curve = "inverse", from = 0.6, to = 1.4 },
-			{ input = "defenceNeed", curve = "linear", from = 0, to = 0.3 }, --the score of the best point
-			--order 34 (pandaro): not the metal stored
-		},
-	},
 	{
 		name = "lab",
 		family = "build",
@@ -98,11 +83,9 @@ local OPTIONS = {
 }
 
 --the weight of every option (an option without one is not done); the shares of the metal spent that the team aims at,
---in the opening and after it (the user, 7, 9 and 10 December 2026: eco, defence, army). The one of the defence is a
---target to spend (the user: "if you have a budget of 20%, use it in the best place"): the option defence is wanted fully
---under 0.6 of it, half at it, never from 1.4 of it (defenceQuota), where the points of PlacementTM want towers. TEMPORARY
+--in the opening and after it (the user, 7, 9 and 10 December 2026: eco, army). The towers have none (order 91, pandaro:
+--"the quota is not decided any more"): what they cost is in the metal spent, as before. TEMPORARY
 local WEIGHTS = {
-	defence = 1,
 	lab = 1,
 	["lab:t2"] = 2.5,
 	["batch:builder"] = 1,
@@ -111,14 +94,14 @@ local WEIGHTS = {
 	["batch:rez"] = 1, --order 30: the rez and the layers of mines (military_rez.lua)
 }
 local SHARES = {
-	opening = { eco = 0.4, defence = 0.2, army = 0.4 },
-	after = { eco = 0.4, defence = 0.2, army = 0.4 },
+	opening = { eco = 0.4, army = 0.4 },
+	after = { eco = 0.4, army = 0.4 },
 }
 
 --the inputs that depend on the lab that asks: the others are the same for the whole team
 ---@type table<string, boolean>
 local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of AddInput
---the inputs in the order they are worked out (Chooser): baseDanger reads baseThreat, the quotas the shares. The ones of
+--the inputs in the order they are worked out (Chooser): baseDanger reads baseThreat, armyQuota armyShare. The ones of
 --the economy that the options here read (spots, metalIncome, energyIncome) are of ManagementTM
 local INPUT_ORDER = {
 	"defences",
@@ -128,12 +111,9 @@ local INPUT_ORDER = {
 	"fighters",
 	"advantage",
 	"armyShare",
-	"defenceShare",
 	"armyQuota",
-	"defenceQuota",
 	"unscouted",
 	"radarGaps",
-	"defenceNeed",
 	"labBuilders",
 	"labRoleQuota",
 	"baseThreat",
@@ -169,7 +149,6 @@ function TacticTM:Init()
 	self:EchoDebug("TacticTM START")
 	self:initChoices()
 	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
-	self.airState = nil ---@type string? of the antiair for PlacementTM: hold or nil (watchAir)
 	self.FAMILIES = {} ---@type table<string, table[]> family -> its options, scored for who picks
 	for rank, OPTION in ipairs(OPTIONS) do
 		local LIST = self.FAMILIES[OPTION.family] or {}
@@ -180,10 +159,8 @@ function TacticTM:Init()
 	self.REFUSED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
 	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
-	self.SPENT_DEFENCE = {} ---@type boolean[]
 	self.spentFirst, self.spentLast = 1, 0 ---@type integer, integer
 	self.spentAll, self.spentArmy = 0, 0 ---@type number, number
-	self.spentDefence = 0 ---@type number
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
 	self.nextStats = STATS_FRAMES ---@type integer
@@ -249,25 +226,12 @@ end
 -- the turn
 
 function TacticTM:Update()
-	self:watchAir()
 	self:look()
 	self:watchGift()
 	self:DrawDebug()
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
 		self:writeSummary()
-	end
-end
-
---without enemies in the air seen for NO_AIR_MINUTES, the antiair holds at its least (PlacementTM:SetAir)
-function TacticTM:watchAir()
-	local airState = nil ---@type string?
-	if spGetGameFrame() - self.ai.enemyam:LastAir() >= NO_AIR_MINUTES * Toolbox.MINUTE then
-		airState = "hold"
-	end
-	if airState ~= self.airState then
-		self.airState = airState
-		self.ai.placementtm:SetAir(airState)
 	end
 end
 
@@ -343,7 +307,7 @@ function INPUTS.fighters(self)
 end
 
 --the units finished before the last ARMY_MINUTES leave the window of the spending, and its sums: before any input is
---read (armyShare and defenceShare read the sums)
+--read (armyShare reads the sums)
 function TacticTM:dropOld(frame)
 	local from = frame - ARMY_MINUTES * Toolbox.MINUTE
 	local FRAMES = self.SPENT_FRAME
@@ -352,14 +316,11 @@ function TacticTM:dropOld(frame)
 		local metal = self.SPENT_METAL[n]
 		self.spentAll = self.spentAll - metal
 		self.spentArmy = self.spentArmy - (self.SPENT_ARMY[n] and metal or 0)
-		self.spentDefence = self.spentDefence - (self.SPENT_DEFENCE[n] and metal or 0)
 		FRAMES[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = nil, nil, nil
-		self.SPENT_DEFENCE[n] = nil
 		self.spentFirst = n + 1
 	end
 	if self.spentFirst > self.spentLast then
 		self.spentFirst, self.spentLast, self.spentAll, self.spentArmy = 1, 0, 0, 0
-		self.spentDefence = 0
 	end
 end
 
@@ -368,21 +329,12 @@ function INPUTS.armyShare(self)
 	return self.spentAll > 0 and self.spentArmy / self.spentAll or self:Shares().army
 end
 
---the metal of the towers over the metal of everything finished in the last ARMY_MINUTES; its target if none
-function INPUTS.defenceShare(self)
-	return self.spentAll > 0 and self.spentDefence / self.spentAll or self:Shares().defence
-end
-
 local function quota(share, target) --a share over its target; huge with no target
 	return target > 0 and share / target or math.huge
 end
 
 function INPUTS.armyQuota(self)
 	return quota(self:Input("armyShare"), self:Shares().army)
-end
-
-function INPUTS.defenceQuota(self)
-	return quota(self:Input("defenceShare"), self:Shares().defence)
 end
 
 function INPUTS.unscouted(self) --the part of the cells not seen for a while, at the last sweep of ScoutedAM
@@ -491,11 +443,6 @@ function INPUTS.advantage(self)
 	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
 end
 
---the score of the best point to defend (PlacementTM), 0 if none
-function INPUTS.defenceNeed(self)
-	return self.ai.placementtm:Need()
-end
-
 --the metal of the network of movement of the army with the most: for the summary (writeSummary)
 function INPUTS.armyForce(self)
 	return self.ai.militarytm:Force()
@@ -534,7 +481,7 @@ end
 -- the shares
 
 ---@return table
-function TacticTM:Shares() --the shares of the metal spent that the team aims at now: eco, defence, army
+function TacticTM:Shares() --the shares of the metal spent that the team aims at now: eco, army
 	return self.ai.managementtm:OpeningOver() and SHARES.after or SHARES.opening
 end
 
@@ -558,7 +505,7 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	self:unitArrived(unitID, unitDefId)
 	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
 	if not (CARD and CARD.given) then
-		self:countSpent(unitID, unitDefId)
+		self:countSpent(unitDefId)
 	end
 end
 
@@ -573,9 +520,8 @@ function TacticTM:unitArrived(unitID, unitDefId)
 	end
 end
 
---the metal and the energy of a unit of ours built, in the window of the shares; the tower and the radar of the base
---of the opening are eco, not defence (ManagementTM:OutOfShare)
-function TacticTM:countSpent(unitID, unitDefId)
+--the metal of a unit of ours built, in the window of the shares
+function TacticTM:countSpent(unitDefId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	local metal = UNIT and UNIT.metalCost or 0
 	if metal <= 0 then
@@ -584,13 +530,10 @@ function TacticTM:countSpent(unitID, unitDefId)
 	local n = self.spentLast + 1
 	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
 	local army = purpose ~= nil and FIGHTING[purpose] == true
-	local defence = UNIT ~= nil and PlacementTM.IsTower(UNIT) and not self.ai.managementtm:OutOfShare(unitID)
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
-	self.SPENT_DEFENCE[n] = defence
 	self.spentLast = n
 	self.spentAll = self.spentAll + metal
 	self.spentArmy = self.spentArmy + (army and metal or 0)
-	self.spentDefence = self.spentDefence + (defence and metal or 0)
 end
 
 function TacticTM:bbTower(unitID, UNIT) --the black box (DebugGM.BLACKBOX): a tower of ours finished, and where
@@ -619,7 +562,7 @@ function TacticTM:DrawDebug()
 	end
 end
 
---"opening at builder1 | build mex 0.80 | advantage 1.20 | air off"
+--"opening at builder1 | build mex 0.80 | advantage 1.20"
 function TacticTM:stateText()
 	local managementtm = self.ai.managementtm
 	local first, other = managementtm:firstBuild(), self:firstBuild()
@@ -627,12 +570,11 @@ function TacticTM:stateText()
 		first = other
 	end
 	return string.format(
-		"opening %s | build %s %.2f | advantage %.2f | air %s",
+		"opening %s | build %s %.2f | advantage %.2f",
 		managementtm:StateText(),
 		first and first.name or "-",
 		first and first.score or 0,
-		self.VALUES.advantage or 0,
-		self.ai.placementtm.air or "off"
+		self.VALUES.advantage or 0
 	)
 end
 
@@ -640,23 +582,18 @@ end
 
 function TacticTM:writeSummary() --the inputs that tell how the team goes
 	local VALUES = self.VALUES
-	local placementtm, managementtm = self.ai.placementtm, self.ai.managementtm ---@type table, table
+	local managementtm = self.ai.managementtm ---@type table
 	Spring.Echo(
 		string.format(
-			"[SGO tactic] team=%d frame=%d summary army_share=%.2f defence_share=%.2f defence_need=%.2f towers=%d"
-				.. " advantage=%.2f least=G:%d,A:%d air=%s builders=%d fighters=%d scouts=%d nanos=%d"
+			"[SGO tactic] team=%d frame=%d summary army_share=%.2f towers=%d"
+				.. " advantage=%.2f builders=%d fighters=%d scouts=%d nanos=%d"
 				.. " defences=%d force=%d base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
 				.. " energy_ask=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
 			self.teamId,
 			self.valuesFrame,
 			VALUES.armyShare,
-			VALUES.defenceShare,
-			VALUES.defenceNeed,
 			#self.ai.alliesam:List(self.teamId, "turret"),
 			VALUES.advantage,
-			placementtm.LEAST.G,
-			placementtm.LEAST.A,
-			placementtm.air or "off",
 			VALUES.builders,
 			VALUES.fighters,
 			VALUES.scouts,

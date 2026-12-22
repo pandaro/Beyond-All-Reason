@@ -764,13 +764,9 @@ local function newAI(world)
 			},
 		},
 	}
-	-- StaticAM: world.weak (INDEX, paths) and world.breaches (base target cell -> the cells of its path, free too);
+	-- StaticAM: world.breaches (base target cell -> the cells of its path, free too);
 	-- world.inBases (x, z -> in a base of the alliance, none without it)
 	ai.staticam = {
-		version = 0,
-		Weak = function()
-			return world.weak
-		end,
 		Targets = function()
 			local TARGETS = {}
 			for i in pairs(world.breaches) do
@@ -806,18 +802,11 @@ local function newAI(world)
 	}
 	ai.controlam = {
 		VERSION = { G = 0 },
-		pointsVersion = 0,
 		IsHostile = function()
 			return false
 		end,
 		Points = function()
 			return world.points
-		end,
-		Ratio = function(_, i)
-			return world.ratios[i] or 1
-		end,
-		Resources = function(_, i)
-			return world.resources[i] or 0
 		end,
 		-- world.territory: cell -> its state, neutral if none
 		TerritoryAt = function(_, _, i)
@@ -886,9 +875,6 @@ local function newAI(world)
 			end
 			return nil
 		end,
-		AirAlly = function()
-			return world.airAlly == true
-		end,
 		-- the commanders of the alliance, points of the line (order 49)
 		COMMANDER_X = {},
 		COMMANDER_Z = {},
@@ -956,9 +942,6 @@ local function newAI(world)
 		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },
 		STARTS = {}, -- the starts of the enemy teams and the dead ones (Players)
 		DEAD = {},
-		LastAir = function() -- no enemy plane seen
-			return 0
-		end,
 		-- order 77: the threat of the air seen (frame, why): world.airThreat, world.airThreatWhy; none if not set
 		AirThreat = function()
 			return world.airThreat, world.airThreatWhy
@@ -989,12 +972,6 @@ local function newAI(world)
 		end,
 		TowerRange = function(self)
 			return world.env.EnemyAM.TowerRange(self)
-		end,
-		AirSeen = function()
-			return nil
-		end,
-		Extractors = function()
-			return 0
 		end,
 		-- a BUILDING of world.statics with a place (POS) under the footprint, as the square of its longer side
 		BuildingOn = function(_, x, z, halfX, halfZ)
@@ -1054,9 +1031,6 @@ local function newAI(world)
 			return nil
 		end,
 		Candidates = function()
-			return nil
-		end,
-		Raider = function()
 			return nil
 		end,
 	}
@@ -1218,10 +1192,9 @@ function SgoTeam.new(spots)
 	world.unreachable, world.badSites, world.paths, world.costPaths = {}, {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.enemyUnits = {} ---@type table<integer, table?> unit ID -> ENEMY of EnemyAM (set, UNIT)
-	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
+	world.turrets, world.planes, world.sides = {}, {}, {}
 	world.labList = {}
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
-	world.weak = {} ---@type table[]
 	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)
 	world.cover, world.traffic, world.territory, world.treads, world.freeNext = {}, {}, {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>
@@ -1418,7 +1391,7 @@ function SgoTeam.load(world)
 	end
 	-- no armed tower to choose until loadLabs, or a byCost of the spec: the builders do their other jobs
 	world.ai.statictm.byCost = function()
-		return { ALL = {}, LIGHT = {} }
+		return {}
 	end
 	if not world.opening then
 		world.ai.managementtm.OPENING.over = true
@@ -1548,7 +1521,6 @@ function SgoTeam.point(world, x, z, fields)
 		threat = 0,
 		territory = "ours",
 		COUNT = { ours = 1 },
-		SCORES = { bot = { position = 0.5 } },
 	}
 	for field, value in pairs(fields or {}) do
 		if field ~= "spots" then
@@ -1556,7 +1528,6 @@ function SgoTeam.point(world, x, z, fields)
 		end
 	end
 	world.points[#world.points + 1] = POINT
-	world.resources[POINT.INDEX] = 1
 	return POINT
 end
 
@@ -1761,12 +1732,8 @@ function SgoTeam.military()
 	world.env.VFS.Include(ROOT .. "SGO/blobs_am.lua")
 	world.ai.controlam = withPlaces(world, world.ai, {
 		VERSION = { G = 0 },
-		pointsVersion = 0,
 		Points = function()
 			return world.points
-		end,
-		Resources = function()
-			return 0
 		end,
 		IsHostile = function()
 			return false
@@ -1832,7 +1799,6 @@ function SgoTeam.military()
 	for _, UNIT in ipairs(world.DEFS) do
 		UNIT.LAYER = "G"
 	end
-	world.ai.placementtm.leastGround = 40 -- a raider of the enemy: the least that a defense needs
 	M.nextID = 100
 
 	-- a unit that fights, out of its lab at x, z; with its MilitaryB

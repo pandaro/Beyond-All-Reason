@@ -65,11 +65,8 @@ function EnemyAM:Init()
 	self:unknownStatic()
 	self:mobile()
 	self:dots()
-	self.airFrame = nil ---@type integer? when an enemy that flies, or a lab that makes one, was first seen
-	self.airWhy = nil ---@type string? what it was: plane, lab or dot and its name
-	self.threatFrame, self.threatWhy = nil, nil ---@type integer?, string? the same of AirThreat: plane or lab, no dot
-	self.lastAir = 0 ---@type integer the frame an enemy plane was last in the los, or counted in the air (LastAir)
-	self.extractors = 0 ---@type integer the enemy extractors seen, alive
+	--when the first enemy plane, or lab that makes one, was seen (no dot of the radar), and why: plane or lab (AirThreat)
+	self.threatFrame, self.threatWhy = nil, nil ---@type integer?, string?
 	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
 	self.gunshipMetal = 0 ---@type number of the gunships seen at the last turn (GunshipMetal)
@@ -183,12 +180,11 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 		self:drop(unitID)
 		self:addStatic(unitID, UNIT)
 		if Toolbox.MakesAir(UNIT, self.ai.armygm.UNITS) then
-			self:airSeen("lab", UNIT.name)
+			self:airSeen("lab")
 		end
 	else
 		if UNIT.mtype == "air" and UNIT.category ~= "object" then
-			self:airSeen("plane", UNIT.name)
-			self.lastAir = self.game:Frame()
+			self:airSeen("plane")
 		elseif UNIT.category ~= "object" and (UNIT.maxRange or 0) > 0 and UNIT.metalCost > 0 then
 			self.leastArmed = math.min(self.leastArmed, UNIT.metalCost)
 		end
@@ -199,13 +195,10 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	self:intruder(unitID, UNIT)
 end
 
---the first enemy that flies, or lab that makes one, seen: for the defence against the air (PlacementTM). Order 77: the
---first plane or lab of planes (finished or under way) seen, not a dot of the radar, is the threat of the air (AirThreat)
-function EnemyAM:airSeen(kind, name)
-	if not self.airFrame then
-		self.airFrame, self.airWhy = self.game:Frame(), kind .. ":" .. name
-	end
-	if kind ~= "dot" and not self.threatFrame then
+--order 77: the first plane or lab of planes (finished or under way) of the enemy seen, not a dot of the radar, is the
+--threat of the air (AirThreat)
+function EnemyAM:airSeen(kind)
+	if not self.threatFrame then
 		self.threatFrame, self.threatWhy = self.game:Frame(), kind
 	end
 end
@@ -214,20 +207,8 @@ function EnemyAM:AirThreat() --order 77: when the threat of the air was seen and
 	return self.threatFrame, self.threatWhy
 end
 
-function EnemyAM:LastAir() --the frame an enemy plane was last seen (in the los, or in the air at a count); 0 never
-	return self.lastAir
-end
-
-function EnemyAM:AirSeen() --when and what, nil if never
-	return self.airFrame, self.airWhy
-end
-
 function EnemyAM:Sighted(team) --its commander was seen, a lab of it was seen (once, by the los of the alliance)
 	return self.COMMANDER_SEEN[team] ~= nil, self.LAB_SEEN[team] ~= nil
-end
-
-function EnemyAM:Extractors() --the enemy extractors seen, alive
-	return self.extractors
 end
 
 --a building of the enemy seen, alive, whose footprint overlaps the one of half sides halfX, halfZ at x, z: its BUILDING,
@@ -690,7 +671,6 @@ function EnemyAM:addStatic(unitID, UNIT) --once
 	local BUILDING = { id = unitID, UNIT = UNIT, INDEX = i, POS = { x = x, y = y, z = z } }
 	BUILDING.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.STATICS[unitID] = BUILDING
-	self.extractors = self.extractors + (UNIT.category == "mex" and 1 or 0)
 	local CELL = self.ENEMY_STATIC:Get(i)
 	self.ENEMY_STATIC:Mark(i)
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
@@ -706,7 +686,6 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 	end
 	self.antiairFrame = -1 --Antiair is read again
 	self.STATICS[unitID] = nil
-	self.extractors = self.extractors - (BUILDING.UNIT.category == "mex" and 1 or 0)
 	self:staticChanged()
 	self.ai.threatam:RemoveStatic(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
@@ -918,9 +897,6 @@ function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 		LIST[n].army = 0
 		self:countMobile(LIST[n])
 	end
-	if self.airMetal > 0 then
-		self.lastAir = self.game:Frame()
-	end
 	self:EchoDebug("enemies", #LIST, "cells", #self.MOBILE_CELLS.LIST)
 end
 
@@ -990,9 +966,6 @@ function EnemyAM:countUnknown(ENEMY, i, x, y, z) --a dot of the radar
 		return
 	end
 	self:dropUnknownStatic(ENEMY)
-	if ENEMY.layer == "A" then
-		self:airSeen("dot", "radar")
-	end
 	local metal = self:DotMetal(ENEMY)
 	self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, metal)
 	self.MOBILE_CELLS:Mark(i)

@@ -172,12 +172,6 @@ function EcoAM:StartOf(teamId) --the cell of the start position of a team, nil i
 	return x and self.ai.gridgm:RawPosToIndex(x, z)
 end
 
-function EcoAM:AddEnemyStarts(LIST) --the cells where the enemies started, at the end of LIST
-	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
-		LIST[#LIST + 1] = self:StartOf(teamId)
-	end
-end
-
 -- the unit types
 
 function EcoAM:unitTypes() --the unit def IDs to ask the engine for

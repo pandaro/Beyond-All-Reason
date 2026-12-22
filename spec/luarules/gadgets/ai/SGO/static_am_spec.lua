@@ -408,24 +408,6 @@ describe("SGO StaticAM", function()
 		end)
 	end)
 
-	describe("the version", function()
-		it("grows when the entries, the paths or the weak points change", function()
-			map({ "........." })
-			world.starts[OURS] = position(9, 1)
-			seen(1, 1)
-			static:Update()
-			local version = static.version
-			assert.is_true(version > 0)
-			static:Update()
-			cover(5, 1, 0) -- the paths again, the same
-			static:Update()
-			assert.equal(version, static.version)
-			cover(5, 1, 300)
-			static:Update()
-			assert.is_true(static.version > version)
-		end)
-	end)
-
 	describe("the paths", function()
 		-- two roads from the entry at 1, 3 to our base at 9, 3, as long
 		local ROADS = { ".........", ".#######.", ".#######.", ".#######.", "........." }
@@ -643,7 +625,7 @@ describe("SGO StaticAM", function()
 			territory[cell(8, 2)], territory[cell(9, 2)] = "ours", "ours"
 			seen(1, 2)
 			static:Update()
-			local WEAK = static:Weak()
+			local WEAK = static.WEAK
 			assert.same({ "choke", NECK, 2, 200 }, { WEAK[1].kind, WEAK[1].POINT, WEAK[1].paths, WEAK[1].cover })
 			assert.same({ "cell", cell(8, 2), 1 }, { WEAK[2].kind, WEAK[2].INDEX, WEAK[2].paths })
 			assert.same({ "cell", cell(9, 2), 1 }, { WEAK[3].kind, WEAK[3].INDEX, WEAK[3].paths })

@@ -255,7 +255,6 @@ describe("SGO DebugGM", function()
 				"buildersStats",
 				"buildingsMeasure",
 				"compositionStats",
-				"defenceStats",
 				"economyStats",
 				"event",
 				"labsStats",

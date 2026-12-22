@@ -144,18 +144,6 @@ describe("SGO the labs, the air and the gifts of the team", function()
 		)
 	end)
 
-	-- order 35: the reaction to the air, in TacticTM for the team (order 63: no towers of it)
-	describe("the reaction to the air", function()
-		it("holds the antiair at its least after NO_AIR_MINUTES without planes", function()
-			world.frame = 10 * 60 * 30 - 1
-			tactictm:watchAir()
-			assert.is_nil(tactictm.airState)
-			world.frame = 10 * 60 * 30
-			tactictm:watchAir()
-			assert.are.equal("hold", tactictm.airState)
-		end)
-	end)
-
 	describe("the gift of an advanced builder", function()
 		-- the allies before our advanced lab: its first batch makes the plan. 4 wants one; 5 has an advanced lab; we
 		-- reach no extractor of 6

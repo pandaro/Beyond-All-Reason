@@ -84,15 +84,6 @@ function Utility.Score(RECORD, CONSIDERATIONS, weight, read, owner, context)
 	return score
 end
 
---weight times the results of the first count considerations of the record, in their order: a part of its score
-function Utility.Product(RECORD, count, weight)
-	local score, RESULTS = weight, RECORD.RESULTS
-	for n = 1, count do
-		score = score * RESULTS[n]
-	end
-	return score
-end
-
 --a datum over the best of the candidates (an input relative to them): 0 if the best is 0
 function Utility.OverBest(value, best)
 	return best > 0 and value / best or 0

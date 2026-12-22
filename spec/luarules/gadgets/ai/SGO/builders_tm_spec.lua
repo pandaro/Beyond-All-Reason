@@ -348,79 +348,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("mix", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 		end)
 
-		describe("of defence", function()
-			local POINT_X, POINT_Z = 1000, 700
-
-			-- a group of extractors of ours at 1000, 700 with TOWER_SPOTS metal spots, with the threat of a raider at
-			-- least (armpw, 54): the defence the first intent; CompositionTM chooses the tower. Order 49: an expander with
-			-- no extractor helps; here it takes the intent of the defence, as before
-			before_each(function()
-				builderstm.helpJob = function(self, unit)
-					local INTENTS, count = self.ai.tactictm:Intents()
-					for n = 1, count do
-						if INTENTS[n].job == "defence" then
-							local took = self:tryIntent(unit, INTENTS[n])
-							unit.need = took and INTENTS[n].name or unit.need
-							return took
-						end
-					end
-					return false
-				end
-				SgoTeam.loadLabs(world)
-				world.ai.mapgm.METALS = {}
-				for n = 1, 3 do
-					world.ai.mapgm.METALS[n] = { x = POINT_X, y = 10, z = POINT_Z }
-				end
-				local i = world.grid:RawPosToIndex(POINT_X, POINT_Z)
-				world.points[1] = {
-					kind = "group",
-					POS = { x = POINT_X, z = POINT_Z },
-					INDEX = i,
-					threat = 0,
-					territory = "ours",
-					COUNT = { ours = 1 },
-					SCORES = { bot = { position = 0.5 } }, -- not on the frontier: no front point
-				}
-				world.resources[i] = 1
-				world.flows.metal.income = 5 -- under the one of the nano turrets
-				spotsTaken()
-				energyFine()
-			end)
-
-			it(
-				"make the tower of CompositionTM for the best point, in a cell of the role outpost, in range of it",
-				function()
-					builder:OwnerBuilt()
-					assert.are.equal(-ids.armllt, (orderOf(20)))
-					assert.are.equal("defence", builder.need)
-					assert.are.equal("outpost", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
-					assert.is_true((builder.x - POINT_X) ^ 2 + (builder.z - POINT_Z) ^ 2 <= 430 * 430)
-				end
-			)
-
-			it("make no second tower while one is under way, or for a point that a tower covers", function()
-				builder:OwnerBuilt()
-				SgoTeam.place(world, 21, "armck", cell(4, 3))
-				local other = SgoTeam.behaviour(world, 21)
-				other:OwnerBuilt()
-				-- order 39: its trial of the jobs of the static looks at the points again; the next is the base
-				local near = other.need == "defence" and (other.x - POINT_X) ^ 2 + (other.z - POINT_Z) ^ 2 <= 430 * 430
-				assert.is_false(near)
-				assert.is_true(world.ai.placementtm:Covered("G", POINT_X, POINT_Z))
-				assert.is_false(world.ai.placementtm:Covered("A", POINT_X, POINT_Z))
-			end)
-
-			it("are made by the free builder closest to the point: the others take another intent", function()
-				SgoTeam.place(world, 21, "armck", cell(4, 3), 1000, 650)
-				local close = SgoTeam.behaviour(world, 21)
-				close.ready, close.waiting = true, true
-				builder:OwnerBuilt()
-				assert.are_not.equal("defence", builder.need)
-				world.ai.builderstm:Update()
-				assert.are.equal("defence", close.need)
-			end)
-		end)
-
 		describe("of buildpower", function()
 			local LAB = 600
 
@@ -1431,16 +1358,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(commander.opening)
 		end)
 
-		it("leaves the tower and the radar of the base out of the share of the defence", function()
-			start()
-			throughStart()
-			out(21)
-			local tower = throughBase()
-			assert.are.equal("armllt", world.units[tower].name)
-			assert.are.equal(0, world.ai.tactictm.spentDefence)
-			assert.is_true(world.ai.tactictm.spentAll > 0)
-		end)
-
 		it("is followed by the commander taking the closest spot where the team may work (order 43)", function()
 			start()
 			buildingstm.MayWork = function(_, x)
@@ -1838,13 +1755,8 @@ describe("SGO BuildersTM and BuildersB", function()
 
 	describe("the tower of a group of extractors", function()
 		before_each(function()
-			world.ai.compositiontm = {
-				ChooseTower = function()
-					return ids.armllt
-				end,
-			}
 			statictm.byCost = function()
-				return { ALL = { ids.armllt } }
+				return { ids.armllt }
 			end
 			builder.ready = true
 			world.metal, world.metalStorage = 50, 1000 -- under GROUP_TOWER_METAL (0.1): the extractor first
@@ -1898,7 +1810,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are_not.equal("pairTower", builder.need)
 			builder:Clear()
 			builder.pairNext = nil
-			world.weak = {}
 			world.breaches[cell(4, 4)] = { cell(1, 1), cell(2, 1) } -- a free path to a base, in our lane
 			madeMex(2)
 			assert.are.equal("pairTower", builder.need)
@@ -2087,14 +1998,6 @@ describe("SGO BuildersTM and BuildersB", function()
 	end)
 
 	describe("the buildings of ours under way, from the register", function()
-		it("are the towers under way, with the builders that go to make one", function()
-			create(500, "armllt", 900, 600)
-			create(501, "armllt", 1000, 600)
-			SgoTeam.finished(world, 501)
-			SgoTeam.place(world, 502, "armllt", 1, 1100, 600, SgoTeam.TEAM + 1).beingBuilt = true -- of an ally
-			create(503, "armsolar", 1200, 600)
-			assert.equal(1, builderstm:towersUnderWay())
-		end)
 
 		it(
 			"tell the opening of a nano turret lost before it was finished, not of one finished nor of an ally",
@@ -2237,7 +2140,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				"mex",
 				"buildpower",
 				"energy",
-				"defence",
 				"lab",
 				"t2lab",
 				"storage",
@@ -2262,8 +2164,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			}
 			local unitID = 40
 			for _, job in ipairs(INTENT_JOBS) do
-				-- the three of level 2 before the storage are gone (order 89): it keeps its number, so its place
-				unitID = unitID + (job == "storage" and 4 or 1)
+				-- the ones gone keep their numbers, so the others their places: the defence before the lab (order 91), the
+				-- three of level 2 before the storage (order 89)
+				unitID = unitID + (job == "storage" and 4 or job == "lab" and 2 or 1)
 				local n = unitID - 40
 				try(unitID, 1 + n % 3, 1 + math.floor(n / 3) % 3, job, false)
 			end
@@ -2275,7 +2178,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil)" },
 				{ "buildpower", false, "none", nil, nil, nil, "NanoCentre()" }, -- order 58: no lab, no cell of the energy
 				{ "energy", true, 1281, -4, 360, 312, "Place(solar,4,43,table)" }, -- a helper (order 49): a cell of its own (order 58: no nano cell before it)
-				{ "defence", false, "none", nil, nil, nil, "" },
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
 				{ "t2lab", true, 257, -26, 168, 88, "T2Lab() Place(lab,26,46,table) T2LabTaken(table,26,table)" },
 				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,50,table,384,384)" },
@@ -2413,7 +2315,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					return resource == "metal" and what == "income" and income or 0
 				end
 				statictm.byCost = function()
-					return { ALL = { ids.armllt, ids.armbeamer, ids.armhlt } }
+					return { ids.armllt, ids.armbeamer, ids.armhlt }
 				end
 				world.ai.compositiontm = {}
 				world.env.DebugGM.BLACKBOX = true
@@ -2508,7 +2410,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				})
 				HLT.G = 256 -- the candidates within the longest range: a cell from the section
 				statictm.byCost = function()
-					return { ALL = { ids.armhlt } }
+					return { ids.armhlt }
 				end
 				statictm:Vote(builder)
 				local voted2, voted1 = voted(ids.armhlt, cell(2, 3)) ~= nil, voted(ids.armhlt, cell(1, 3)) ~= nil
@@ -2530,7 +2432,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					return x < 256
 				end
 				statictm.byCost = function()
-					return { ALL = { ids.armhlt } }
+					return { ids.armhlt }
 				end
 				local HLT = world.DEFS[ids.armhlt].RANGE
 				local hlt = HLT.G
@@ -2558,7 +2460,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					return { cell(2, 2) }, 1
 				end
 				statictm.byCost = function()
-					return { ALL = { ids.armhlt } }
+					return { ids.armhlt }
 				end
 				local HLT = world.DEFS[ids.armhlt].RANGE
 				local hlt = HLT.G
@@ -2926,7 +2828,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("the balance: from 0.5 to 1 the special one and the light ones; under 0.5 every one", function()
 				income = 22 -- it holds every one
 				statictm.byCost = function()
-					return { ALL = { ids.armllt, ids.armbeamer, ids.armclaw, ids.armhlt } }
+					return { ids.armllt, ids.armbeamer, ids.armclaw, ids.armhlt }
 				end
 				local builds = builderstm.builds
 				builderstm.builds = function(self, unit, defID) -- armck builds armclaw in the game
@@ -3146,9 +3048,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("a big tower: the lines start and done (order 40; nobody is called to it, order 46)", function()
 				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt
 				create(700, "armhlt", 600, 600, 20)
-				world.ai.compositiontm.ChooseTower = function() -- its next job
-					return ids.armllt
-				end
 				assert.equal(5, statictm.BIG[1].need)
 				local text = "bigtower event=start tower=700 def=armhlt need=5"
 				assert.truthy(string.find(world.echoes[#world.echoes], text, 1, true))
@@ -3164,7 +3063,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local t2 = SgoTeam.behaviour(world, 40)
 				t2.ready = true
 				statictm.byCost = function(_, UNIT)
-					return { ALL = UNIT.techLevel >= 2 and { ids.armpb } or { ids.armllt, ids.armbeamer, ids.armhlt } }
+					return UNIT.techLevel >= 2 and { ids.armpb } or { ids.armllt, ids.armbeamer, ids.armhlt }
 				end
 				return t2
 			end
@@ -3199,9 +3098,6 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("a big one of level 1 and one of level 2 under way together; two of level 2 not", function()
 				local t2 = advanced()
-				world.ai.compositiontm.ChooseTower = function() -- their next jobs
-					return ids.armllt
-				end
 				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt -- it goes to make a big one
 				assert.is_false(statictm:bigBlocked(t2, ids.armpb))
 				assert.is_true(statictm:bigBlocked(builder, ids.armhlt))

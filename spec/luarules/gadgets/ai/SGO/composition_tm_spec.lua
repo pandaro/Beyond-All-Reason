@@ -98,8 +98,6 @@ describe("SGO CompositionTM", function()
 			DRAWN[n] = (choose())
 		end
 		assert.same({ "armpw", "armpw", "armrock", "armrock" }, DRAWN)
-		local defId, RECORD = compositiontm:ChooseTower(world.DEFS[ids.armck], "G")
-		assert.same({ "armbeamer", 0.82043268998881003 }, { world.DEFS[defId].name, RECORD.score })
 	end)
 
 	-- order 84 (pandaro): with the gap of a hunt, raiders only, as many as the gap in metal
@@ -448,48 +446,6 @@ describe("SGO CompositionTM", function()
 			assert.is_true(compositiontm:listAdmits(ids.armwar, "energy"))
 			NOW.energy.level = 700
 			assert.is_false(compositiontm:listAdmits(ids.armwar, "energy"))
-		end)
-	end)
-
-	describe("the tower", function()
-		-- the name of the tower that armck makes against the layer, and its score
-		local function tower(layer)
-			local defId, RECORD = compositiontm:ChooseTower(world.DEFS[ids.armck], layer)
-			return defId and world.DEFS[defId].name, RECORD and RECORD.score
-		end
-
-		it("is the light laser tower on the ground with a low income, a stronger one with a higher income", function()
-			income(10)
-			assert.are.equal("armllt", (tower("G")))
-			income(30)
-			assert.are.equal("armbeamer", (tower("G")))
-		end)
-
-		it("is the antiair one against the air", function()
-			income(10)
-			assert.are.equal("armrl", (tower("A")))
-		end)
-
-		it("is none for a builder that makes no tower that hits the layer", function()
-			assert.is_nil(tower("S"))
-			assert.is_nil(compositiontm:ChooseTower(world.DEFS[ids.armlab], "G"))
-		end)
-
-		it("of level 2 is only the pop-up laser, by cost and of an advanced builder (order 48)", function()
-			local ACK, CK, statictm = world.DEFS[ids.armack], world.DEFS[ids.armck], world.ai.statictm
-			assert.same({ ids.armpb }, statictm:byCost(ACK, "G").ALL)
-			assert.same({}, statictm:byCost(ACK, "A").ALL)
-			assert.same({}, statictm:towersOf(ACK, "G")) -- the orders and the points: of level 1
-			assert.is_nil(compositiontm:ChooseTower(ACK, "G"))
-			for _, defId in ipairs(statictm:byCost(CK, "G").ALL) do
-				assert.is_true(world.DEFS[defId].techLevel < 2)
-			end
-		end)
-
-		it("leaves the choice of the lab as it is: the lab chooses again", function()
-			choose()
-			tower("G")
-			assert.same({ "armpw", 5 }, { choose() })
 		end)
 	end)
 

@@ -68,10 +68,8 @@ function AlliesAM:Init()
 	self.turn = 1 --the place in TEAMS of the next team to count
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self.OWN = {} ---@type table<integer, table> team -> sparse layer
-	self.AIR = {} ---@type table<integer, boolean> team -> it has a lab that makes planes, or armed planes, at its last count
 	for _, teamId in ipairs(self.TEAMS) do
 		self.OWN[teamId] = grid:NewLayer(resetCell)
-		self.AIR[teamId] = false
 	end
 	self.ALLY = grid:NewLayer(resetCell) --CAUTION: another table every round, do not keep it
 	self.NEXT_ALLY = grid:NewLayer(resetCell) --the ALLY of this round, not finished
@@ -136,37 +134,18 @@ end
 function AlliesAM:countTeam(teamId)
 	local OWN = self.OWN[teamId]
 	OWN:Clear()
-	local air = false
 	local units = spGetTeamUnits(teamId) or {}
 	for _, unitID in ipairs(units) do
 		local CARD = self:counted(unitID, spGetUnitDefID(unitID), teamId)
 		if CARD and CARD.finished then
 			self:countUnit(CARD, OWN)
-			air = air or self:isAir(CARD.UNIT)
 		end
 	end
-	self.AIR[teamId] = air
 	local CARD = self.PLAYERS[teamId]
 	local _, _, _, income = spGetTeamResources(teamId, "energy")
 	CARD.income = income or 0
 	local metal, storage = spGetTeamResources(teamId, "metal")
 	CARD.metalHeld = metal and storage and storage > 0 and metal / storage or 0
-end
-
-function AlliesAM:isAir(UNIT) --an armed plane, or a lab that makes planes
-	if UNIT.isImmobile then
-		return Toolbox.MakesAir(UNIT, self.ai.armygm.UNITS)
-	end
-	return UNIT.mtype == "air" and UNIT.maxRange > 0
-end
-
-function AlliesAM:AirAlly(teamId) --another team of the alliance has planes or makes them, at its last count
-	for _, otherId in ipairs(self.TEAMS) do
-		if otherId ~= teamId and self.AIR[otherId] then
-			return true
-		end
-	end
-	return false
 end
 
 function AlliesAM:countUnit(CARD, OWN) --a building where its card says, a mobile unit where it is now
@@ -451,16 +430,6 @@ end
 function AlliesAM:TeamCovers(teamId, layer, x, z, finished)
 	for _, CARD in ipairs(self:List(teamId, "turret")) do
 		if CARD.x and (CARD.finished or not finished) and inRange(CARD, layer, x, z) then
-			return true
-		end
-	end
-	return false
-end
-
---an armed building of the alliance, finished and in the map (TURRET_LIST), has x, z in range on the layer
-function AlliesAM:Covers(layer, x, z)
-	for _, TURRET in ipairs(self.TURRET_LIST) do
-		if inRange(TURRET, layer, x, z) then
 			return true
 		end
 	end

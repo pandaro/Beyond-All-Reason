@@ -55,27 +55,6 @@ describe("SGO AlliesAM", function()
 		assert.same({ 0, 0, 200 }, gas(own(1, DEEP).ARMED))
 	end)
 
-	it("knows an ally of the air: another team of the alliance with armed planes or a lab of planes", function()
-		world:place(10, "plane", 1, LAND)
-		world:place(11, "tank", 2, LAND)
-		round()
-		assert.is_false(alliesam:AirAlly(1)) -- a plane of the veh mtype
-		assert.is_false(alliesam:AirAlly(2))
-		world:place(12, "fighter", 1, LAND)
-		round()
-		assert.is_false(alliesam:AirAlly(1)) -- its own planes
-		assert.is_true(alliesam:AirAlly(2))
-		world.units[12] = nil
-		world:place(13, "airlab", 2, LAND)
-		round()
-		assert.is_true(alliesam:AirAlly(1))
-		assert.is_false(alliesam:AirAlly(2))
-		world.units[13] = nil
-		world:place(14, "airlab", 2, LAND).nanoframe = true -- being built: not yet
-		round()
-		assert.is_false(alliesam:AirAlly(1))
-	end)
-
 	it("counts layer X by the water of the cell", function()
 		world:place(10, "amphibious", 1, LAND)
 		world:place(11, "amphibious", 1, DEEP)
@@ -288,30 +267,18 @@ describe("SGO AlliesAM", function()
 			assert.same({ nil, nil }, { alliesam:Unit(13), alliesam:Unit(12).x })
 		end)
 
-		it(
-			"has a place in range on a layer: of a tower of the team, built or under way, or of a turret built",
-			function()
-				world.DEFS[world.ids.turret].category = "turret"
-				world:place(10, "turret", 1, LAND).nanoframe = true
-				world:place(11, "flak", 2, LAND)
-				for unitID = 10, 11 do
-					local unit = world.units[unitID]
-					alliesam:UnitCreated(world:engineUnit(unitID), world.ids[unit.name], unit.team)
-				end
-				local x, z = world.units[10].x, world.units[10].z
-				assert.same({ true, false, false, false }, {
-					alliesam:TeamCovers(1, "G", x + 500, z),
-					alliesam:TeamCovers(1, "G", x + 501, z),
-					alliesam:TeamCovers(1, "A", x, z),
-					alliesam:TeamCovers(2, "G", x, z),
-				})
-				assert.same({ false, true, false }, {
-					alliesam:Covers("G", x, z), -- the turret is under way
-					alliesam:Covers("A", x, z + 900),
-					alliesam:Covers("A", x, z + 901),
-				})
-			end
-		)
+		it("has a place in range on a layer: of a tower of the team, built or under way", function()
+			world.DEFS[world.ids.turret].category = "turret"
+			world:place(10, "turret", 1, LAND).nanoframe = true
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
+			local x, z = world.units[10].x, world.units[10].z
+			assert.same({ true, false, false, false }, {
+				alliesam:TeamCovers(1, "G", x + 500, z),
+				alliesam:TeamCovers(1, "G", x + 501, z),
+				alliesam:TeamCovers(1, "A", x, z),
+				alliesam:TeamCovers(2, "G", x, z),
+			})
+		end)
 
 		it("a unit given, finished or not: it came from another team", function()
 			world:place(10, "lab", 1, LAND)
