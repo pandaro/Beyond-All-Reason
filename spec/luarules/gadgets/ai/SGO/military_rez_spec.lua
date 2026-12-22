@@ -142,7 +142,7 @@ describe("SGO military_rez", function()
 		)
 
 		it(
-			"WorkNear: standing still with wrecks in its cell or a wounded unit of ours within its build distance",
+			"WorkNear: standing still with wrecks in its cell or another unit of ours wounded within its build distance",
 			function()
 				local rez = M.unit("armrectr")
 				local x, z = rez:Position()
@@ -153,6 +153,8 @@ describe("SGO military_rez", function()
 				assert.is_false(militarytm:WorkNear(rez, x, z))
 				world.units[rez.id].cmd, world.wrecks = nil, {}
 				world.DEFS[world.ids.armrectr].buildDistance = 100
+				world.units[rez.id].health = 40 -- it cannot repair itself
+				assert.is_false(militarytm:WorkNear(rez, x, z))
 				local wounded = M.unit("armpw", x + 50, z)
 				world.units[wounded.id].health = 40
 				assert.is_true(militarytm:WorkNear(rez, x, z))

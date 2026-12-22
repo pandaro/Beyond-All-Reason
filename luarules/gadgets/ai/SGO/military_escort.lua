@@ -1343,7 +1343,7 @@ function MilitaryTM:Behind()
 end
 
 --the unit (a builder, a rez) at x, z stands still (no command) with work in its reach (order 59): wrecks in its cell
---(EcoAM:Wrecks), or a wounded unit of the team within its build distance. Its FIGHT is given again then
+--(EcoAM:Wrecks), or another unit of the team wounded within its build distance. Its FIGHT is given again then
 function MilitaryTM:WorkNear(behaviour, x, z)
 	if spGetUnitCurrentCommand(behaviour.id) then
 		return false
@@ -1358,7 +1358,7 @@ function MilitaryTM:WorkNear(behaviour, x, z)
 	end
 	for _, id in ipairs(spGetUnitsInCylinder(x, z, behaviour.UNIT.buildDistance or 0, self.teamId)) do
 		local health, most = spGetUnitHealth(id)
-		if health and health < most then
+		if id ~= behaviour.id and health and health < most then
 			return true
 		end
 	end
