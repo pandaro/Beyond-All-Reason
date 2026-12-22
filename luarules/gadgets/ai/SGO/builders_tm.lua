@@ -57,7 +57,7 @@ local BASE_JOBS = {
 }
 
 --order 50 (pandaro): a builder flees if r * FLEE_SAFETY + its health < 1, r ours over the enemy that may fire where it is
---(BuildersTM:balanceParts), its health a part of the most; and under FLEE_LEAST of its health anyway (flee)
+--(StaticTM:balanceParts), its health a part of the most; and under FLEE_LEAST of its health anyway (flee)
 local FLEE_SAFETY = 0.9 --@tune 0.5 1
 local FLEE_LEAST = 0.2 --@tune 0.1 0.4
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
@@ -139,11 +139,8 @@ function BuildersTM:Init()
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
-	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
 	self.TO_BUILD = {} ---@type table[] what toBuild gives
-	self:initVote() --builders_vote.lua
 	self:initPosts() --builders_posts.lua
-	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (builders_big.lua): id, need, defID
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
 	self.nextStats = STATS_FRAMES ---@type integer
@@ -737,7 +734,7 @@ end
 --three, there. Order 53 (pandaro: «you are there for that, you do not leave without the mex and the tower»): a builder
 --that takes an extractor or a geothermal (not of the start, not an eco builder) makes there both before another job;
 --with the metal stored over GROUP_TOWER_METAL of the storage the tower first, else the extractor first. The tower by the
---vote (mexTower, order 57); one try for the tower, if it has none the builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
+--vote (StaticTM:ExtractorTower, order 57); one try for the tower, if it has none the builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
 --let go while the tower is made), the tower if the extractor is alive. A line of the pair: none
 function BuildersTM:pairStart(builder)
 	local kind = builder.job
@@ -1349,7 +1346,7 @@ function BuildersTM:reclaimLine(builder, i, room, why, panel)
 end
 
 --a tower for the point of PlacementTM (Target), the one of CompositionTM against its layer (of the ground: in the cell of
---the best vote for the tower, BuildersTM:voteCell, order 44, if any): by the free builder
+--the best vote for the tower, StaticTM:voteCell, order 44, if any): by the free builder
 --closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
 --mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out (PlacementTM:Failed)
 function BuildersTM:tryDefence(builder, INTENT)
@@ -1360,7 +1357,7 @@ function BuildersTM:tryDefence(builder, INTENT)
 	end
 	local defID, RECORD = compositiontm:ChooseTower(builder.UNIT, TARGET.layer)
 	local distance = defID
-		and not self:bigBlocked(builder, defID)
+		and not self.ai.statictm:bigBlocked(builder, defID)
 		and self:closestFree(builder, defID, TARGET.x, TARGET.z)
 	if not distance then
 		return false
@@ -1368,7 +1365,7 @@ function BuildersTM:tryDefence(builder, INTENT)
 	local role = TARGET.kind == "base" and "mix" or "outpost"
 	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
 	local atX, atZ = TARGET.x, TARGET.z
-	local front = TARGET.layer == "G" and self:voteCell(builder, defID) --order 44: the cell of the best vote
+	local front = TARGET.layer == "G" and self.ai.statictm:voteCell(builder, defID) --order 44: the cell of the best vote
 	if front then
 		atX, atZ, role = self.ai.gridgm.CELLS[front].POS.x, self.ai.gridgm.CELLS[front].POS.z, "outpost"
 	end
@@ -1424,9 +1421,9 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
 end
 
---the light laser tower of the base (PlacementTM:BaseTower)
+--the light laser tower of the base (StaticTM:BaseTower)
 function BuildersTM:tryTower(builder)
-	local key, defID, placeX, placeZ = self.ai.placementtm:BaseTower(builder)
+	local key, defID, placeX, placeZ = self.ai.statictm:BaseTower(builder)
 	if not key then
 		return false
 	end
@@ -1617,7 +1614,7 @@ function BuildersTM:Update()
 	if commander then
 		commander:Turn(frame) --CommanderB
 	end
-	self:lookLine(frame)
+	self.ai.statictm:lookLine(frame)
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
 	for _, builder in ipairs(self.LIST) do
@@ -1667,10 +1664,10 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---ours over the enemy that may fire at x, z (balanceParts of the units of balanceUnits: the army and the towers, the
+--ours over the enemy that may fire at x, z (StaticTM:balanceParts of the units of balanceUnits: the army and the towers, the
 --commander not counted, order 51); nil with no enemy
 function BuildersTM:fleeRatio(x, z)
-	local foes, ours = self:balanceParts(x, z)
+	local foes, ours = self.ai.statictm:balanceParts(x, z)
 	if foes <= 0 then
 		return nil
 	end
@@ -1692,7 +1689,7 @@ end
 --more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again.
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy)
 function BuildersTM:flee(frame)
-	self:balanceUnits()
+	self.ai.statictm:balanceUnits()
 	for _, builder in ipairs(self.LIST) do
 		local health, most = spGetUnitHealth(builder.id)
 		if builder.ready and health and most > 0 then
@@ -1913,7 +1910,7 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	local builder = builderId and self.BUILDERS[builderId]
 	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
 		builder:Bind(unitID)
-		self:bigStarted(builder, unitID)
+		self.ai.statictm:bigStarted(builder, unitID)
 		if builder.opening then
 			self.ai.managementtm:OpeningBuilt(builder.need, unitID)
 		elseif builder.job == "mex2" then
@@ -1934,7 +1931,7 @@ function BuildersTM:UnitBuilt(unit)
 		self:labFinished(CARD.defId)
 		self:openingEvent(CARD.defId)
 	end
-	self:bigOver(unitID, "done")
+	self.ai.statictm:bigOver(unitID, "done")
 	self:freeBound(unitID)
 end
 
@@ -1958,7 +1955,7 @@ function BuildersTM:UnitDead(unit)
 	if CARD and CARD.team == self.teamId and not CARD.finished and CARD.defId == self.DEFS.nano then
 		self.ai.managementtm:NanoLost()
 	end
-	self:bigOver(unitID, "dead")
+	self.ai.statictm:bigOver(unitID, "dead")
 	self:freeBound(unitID)
 end
 
@@ -2076,8 +2073,6 @@ function BuildersTM:writeStats(frame)
 end
 
 shard_include("builders_static")
-shard_include("builders_vote")
-shard_include("builders_big")
 shard_include("builders_posts")
 
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not

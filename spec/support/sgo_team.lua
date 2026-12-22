@@ -1,4 +1,4 @@
--- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
+-- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, StaticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
 -- modules they ask (BuildGM, MapGM, EcoAM, ThreatAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
 -- LotsGM, LabsTM and MilitaryTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
@@ -1381,7 +1381,7 @@ local function armyFakes(world)
 	}
 end
 
--- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM and BuildersTM, with their Init done on the world as it is. The opening is
+-- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, StaticTM and BuildersTM, with their Init done on the world as it is. The opening is
 -- over at once unless world.opening is true
 function SgoTeam.load(world)
 	local env = world.env
@@ -1395,17 +1395,30 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/management_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/tactic_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the rez adds its option to TacticTM before its Init
+	env.VFS.Include(ROOT .. "SGO/static_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/commander_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
-	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "PlacementTM", "ManagementTM", "TacticTM", "BuildersTM" }) do
+	for _, className in ipairs({
+		"BuildingsTM",
+		"EconomyTM",
+		"PlacementTM",
+		"ManagementTM",
+		"TacticTM",
+		"StaticTM",
+		"BuildersTM",
+	}) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
 	end
 	for name, fake in pairs(armyFakes(world)) do
 		world.ai.tactictm[name] = fake
+	end
+	-- no armed tower to choose until loadLabs, or a byCost of the spec: the builders do their other jobs
+	world.ai.statictm.byCost = function()
+		return { ALL = {}, LIGHT = {} }
 	end
 	if not world.opening then
 		world.ai.managementtm.OPENING.over = true
@@ -1425,6 +1438,7 @@ function SgoTeam.loadLabs(world)
 		world.ai[module:internalName()] = module
 		module:Init()
 	end
+	world.ai.statictm.byCost = nil -- the one of StaticTM
 	return world.ai.labstm
 end
 

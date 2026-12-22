@@ -11,6 +11,7 @@ describe("SGO BuildersTM and BuildersB", function()
 	local world ---@type table
 	local buildingstm ---@type table
 	local builderstm ---@type table
+	local statictm ---@type table
 	local ids ---@type table<string, integer>
 	local commander ---@type table its BuildersB
 	local builder ---@type table the BuildersB of a T1 builder
@@ -46,6 +47,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		world.energy = 500 -- order 52: the storage at half, no converter (over 0.75) and no energy (not asked)
 		ids = world.ids
 		buildingstm, builderstm = SgoTeam.load(world)
+		statictm = world.ai.statictm
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
 		SgoTeam.place(world, 20, "armck", cell(3, 3))
 		commander = SgoTeam.behaviour(world, 10)
@@ -277,6 +279,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.env.Game.windMin, world.env.Game.windMax = 3, 10
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
+			statictm = world.ai.statictm
 			SgoTeam.place(world, 20, "armck", cell(3, 3))
 			builder = SgoTeam.behaviour(world, 20)
 			energyAsked(1.2, 0.5) -- the energy wanted
@@ -871,7 +874,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			builder:OwnerBuilt()
 			local GOT = {}
 			for _, ratio in ipairs({ 0, 0.5, 1, 2 }) do
-				builderstm.balanceParts = function()
+				statictm.balanceParts = function()
 					return 100, 100 * ratio
 				end
 				for _, health in ipairs({ 1, 0.6, 0.4, 0.1 }) do
@@ -879,17 +882,17 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			end
 			assert.same({ 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1 }, GOT)
-			builderstm.balanceParts = function()
+			statictm.balanceParts = function()
 				return 0, 500
 			end
 			local flees, ratio = builderstm:fleesAt(builder, 384, 384, 0.3)
 			assert.same({ false, nil }, { flees, ratio })
 			assert.is_true((builderstm:fleesAt(builder, 384, 384, 0.1)))
-			builderstm.balanceParts = function()
+			statictm.balanceParts = function()
 				return 100, 200 -- r 2, under 20%
 			end
 			assert.is_true((builderstm:fleesAt(builder, 384, 384, 0.19)))
-			builderstm.balanceParts = nil
+			statictm.balanceParts = nil
 		end)
 
 		it("go to build by the road with no threat when the shortest one crosses a threat (order 31)", function()
@@ -1188,6 +1191,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.opening = true
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
+			statictm = world.ai.statictm
 			managementtm = world.ai.managementtm
 			world.ai.controlam.Points = function()
 				return POINTS
@@ -1838,10 +1842,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				ChooseTower = function()
 					return ids.armllt
 				end,
-				byCost = function()
-					return { ALL = { ids.armllt } }
-				end,
 			}
+			statictm.byCost = function()
+				return { ALL = { ids.armllt } }
+			end
 			builder.ready = true
 			world.metal, world.metalStorage = 50, 1000 -- under GROUP_TOWER_METAL (0.1): the extractor first
 			needsAt(0)
@@ -2175,7 +2179,7 @@ describe("SGO BuildersTM and BuildersB", function()
 	describe("the jobs of the intents and of the opening, one builder after the other", function()
 		local GOT, CALLS ---@type table[], string[]
 
-		-- the questions to PlacementTM and TacticTM are written in CALLS: the name, the numbers and the strings
+		-- the questions to PlacementTM, StaticTM and TacticTM are written in CALLS: the name, the numbers and the strings
 		local function spy(module, NAMES)
 			for _, name in ipairs(NAMES) do
 				local original = module[name]
@@ -2224,10 +2228,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				"Mex",
 				"Mex2",
 				"NearBase",
-				"BaseTower",
 				"NanoCentre",
 				"PlaceWithin",
 			})
+			spy(statictm, { "BaseTower" })
 			spy(world.ai.tactictm, { "NewLab", "T2Lab", "T2LabTaken" })
 			local INTENT_JOBS = {
 				"mex",
@@ -2321,18 +2325,18 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.tactictm.T2Finished = function()
 					return t2
 				end
-				builderstm.antiairBase = function(_, _, defID)
+				statictm.antiairBase = function(_, _, defID)
 					CALLS[#CALLS + 1] = "base " .. tostring(defID)
 					return false
 				end
-				builderstm.antiairLine = function(_, _, defID)
+				statictm.antiairLine = function(_, _, defID)
 					CALLS[#CALLS + 1] = "line " .. tostring(defID)
 					return false
 				end
 			end)
 
 			local function defs(aa1, aa2, flak)
-				builderstm.antiairDefs = function()
+				statictm.antiairDefs = function()
 					return aa1, aa2, flak
 				end
 			end
@@ -2356,7 +2360,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("one in the base, not again while one is there", function()
 				local DEFS = world.ai.armygm.DEFS
-				builderstm.antiairBase = nil -- the real one
+				statictm.antiairBase = nil -- the real one
 				builderstm.InBase = function()
 					return true
 				end
@@ -2371,7 +2375,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true(builderstm:AntiairJob(builder))
 				assert.same({ "defence", "base", ids.armrl }, { builder.job, builder.aa, builder.defID })
 				assert.is_true(DEFS[ids.armrl].RANGE.A > 0)
-				assert.is_nil(builderstm:antiairBase(builder, ids.armrl)) -- its builder goes there
+				assert.is_nil(statictm:antiairBase(builder, ids.armrl)) -- its builder goes there
 			end)
 		end)
 
@@ -2408,11 +2412,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.economytm.Now = function(_, resource, what)
 					return resource == "metal" and what == "income" and income or 0
 				end
-				world.ai.compositiontm = {
-					byCost = function()
-						return { ALL = { ids.armllt, ids.armbeamer, ids.armhlt } }
-					end,
-				}
+				statictm.byCost = function()
+					return { ALL = { ids.armllt, ids.armbeamer, ids.armhlt } }
+				end
+				world.ai.compositiontm = {}
 				world.env.DebugGM.BLACKBOX = true
 				world.ai.buildingstm.LineCells = function()
 					return { cell(3, 2), cell(3, 3) }, 2
@@ -2431,7 +2434,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.is_true(builderstm:frontTower(builder, true))
 					assert.same({ ids.armllt, cell(3, 3), "static:hole" }, placed())
 					-- the tower that the builder goes to make covers its cell: the next hole
-					assert.equal(85, builderstm:CellDefence(cell(3, 3)))
+					assert.equal(85, statictm:CellDefence(cell(3, 3)))
 					builder.job = nil
 					world.cover[cell(3, 3)] = 100
 					builder.defID, builder.x = nil, nil
@@ -2443,8 +2446,8 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			-- order 44: the vote
 			local function voted(defID, i) -- the pair voted, nil if none
-				for n = 1, builderstm.voteCount do
-					local V = builderstm.VOTES[n]
+				for n = 1, statictm.voteCount do
+					local V = statictm.VOTES[n]
 					if V.defID == defID and V.i == i then
 						return V
 					end
@@ -2466,16 +2469,16 @@ describe("SGO BuildersTM and BuildersB", function()
 					-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 					income = 11 -- it holds the armbeamer, not the armhlt
 					builder.job, builder.defID, builder.x = nil, nil, nil -- no big one under way (bigBlocked)
-					builderstm:Vote(builder)
+					statictm:Vote(builder)
 					assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).line, 1e-9)
 					assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).near, 1e-9)
 					assert.near(2 - 512 / 430, voted(ids.armllt, cell(2, 3)).score, 1e-9)
 					local ORDER = {} -- of the same vote: the dearer it holds, then the cheaper of the others
 					for n = 1, 3 do
-						ORDER[n] = builderstm.VOTES[n].defID
+						ORDER[n] = statictm.VOTES[n].defID
 					end
 					assert.same({ ids.armbeamer, ids.armllt, ids.armhlt }, ORDER)
-					assert.equal(cell(3, 3), builderstm.VOTES[3].i)
+					assert.equal(cell(3, 3), statictm.VOTES[3].i)
 				end
 			)
 
@@ -2484,7 +2487,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local LLT, HLT = world.DEFS[ids.armllt].RANGE, world.DEFS[ids.armhlt].RANGE -- shared: given back at the end
 				local llt, hlt = LLT.G, HLT.G
 				LLT.G, HLT.G = 512, 1024
-				builderstm:Vote(builder) -- the builder in 3, 3, on the section
+				statictm:Vote(builder) -- the builder in 3, 3, on the section
 				assert.same({ 1, 1, 1, 1 }, {
 					voted(ids.armllt, cell(3, 3)).line,
 					voted(ids.armllt, cell(3, 3)).near,
@@ -2504,10 +2507,10 @@ describe("SGO BuildersTM and BuildersB", function()
 					voted(ids.armhlt, cell(1, 3)).near,
 				})
 				HLT.G = 256 -- the candidates within the longest range: a cell from the section
-				world.ai.compositiontm.byCost = function()
+				statictm.byCost = function()
 					return { ALL = { ids.armhlt } }
 				end
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				local voted2, voted1 = voted(ids.armhlt, cell(2, 3)) ~= nil, voted(ids.armhlt, cell(1, 3)) ~= nil
 				if not voted2 or voted1 then
 					LLT.G, HLT.G = llt, hlt
@@ -2526,16 +2529,16 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.buildingstm.Passed = function(_, x)
 					return x < 256
 				end
-				world.ai.compositiontm.byCost = function()
+				statictm.byCost = function()
 					return { ALL = { ids.armhlt } }
 				end
 				local HLT = world.DEFS[ids.armhlt].RANGE
 				local hlt = HLT.G
 				HLT.G = 1024
 				local function candidates()
-					builderstm:Vote(builder)
+					statictm:Vote(builder)
 					local IN = {}
-					for _, i in ipairs(builderstm.VOTE_CELLS) do
+					for _, i in ipairs(statictm.VOTE_CELLS) do
 						IN[i] = true
 					end
 					return { IN[cell(2, 2)], IN[cell(3, 2)], IN[cell(4, 2)], IN[cell(3, 3)], IN[cell(1, 3)] }
@@ -2554,7 +2557,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.buildingstm.LineCells = function()
 					return { cell(2, 2) }, 1
 				end
-				world.ai.compositiontm.byCost = function()
+				statictm.byCost = function()
 					return { ALL = { ids.armhlt } }
 				end
 				local HLT = world.DEFS[ids.armhlt].RANGE
@@ -2562,15 +2565,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				HLT.G = 1024
 				builder.pairPush = true -- no limit of the line
 				local POS = world.grid.CELLS[cell(2, 2)].POS
-				builderstm.voteAreaX, builderstm.voteAreaZ, builderstm.voteAreaR = POS.x, POS.z, 300
-				builderstm:Vote(builder)
-				builderstm.voteAreaR, builder.pairPush, HLT.G = nil, false, hlt
+				statictm.voteAreaX, statictm.voteAreaZ, statictm.voteAreaR = POS.x, POS.z, 300
+				statictm:Vote(builder)
+				statictm.voteAreaR, builder.pairPush, HLT.G = nil, false, hlt
 				local IN, VOTED = {}, {}
-				for _, i in ipairs(builderstm.VOTE_CELLS) do
+				for _, i in ipairs(statictm.VOTE_CELLS) do
 					IN[i] = true
 				end
-				for n = 1, builderstm.voteCount do
-					VOTED[builderstm.VOTES[n].i] = true
+				for n = 1, statictm.voteCount do
+					VOTED[statictm.VOTES[n].i] = true
 				end
 				-- on it, a side (256), two sides (512), across a corner (362)
 				assert.same({ true, true }, { IN[cell(2, 2)], IN[cell(3, 2)] })
@@ -2582,10 +2585,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			it(
 				"fort: the metal of our towers that may fire at the cell over the most of the candidates; 0 without",
 				function()
-					builderstm:Vote(builder)
+					statictm:Vote(builder)
 					assert.same({ 0, 0 }, { voted(ids.armllt, cell(3, 3)).fort, voted(ids.armhlt, cell(4, 3)).fort })
 					SgoTeam.place(world, 901, "armllt", 1, 640, 640) -- 85, range 430, on the centre of 3, 3
-					builderstm:Vote(builder)
+					statictm:Vote(builder)
 					assert.same({ 1, 1, 1 }, {
 						voted(ids.armllt, cell(3, 3)).fort,
 						voted(ids.armhlt, cell(3, 3)).fort,
@@ -2593,7 +2596,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					})
 					assert.near((516 - 512) / 86, voted(ids.armllt, cell(1, 3)).fort, 1e-9) -- 512 away, 1.2 times the range 430 is 516
 					SgoTeam.place(world, 902, "armhlt", 1, 128, 640) -- 440, range 620, on the centre of 1, 3
-					builderstm:Vote(builder)
+					statictm:Vote(builder)
 					local most = 85 + 440 -- in 2, 3 and 3, 3, within both ranges
 					assert.near(1, voted(ids.armllt, cell(3, 3)).fort, 1e-9)
 					assert.near(85 / most, voted(ids.armllt, cell(4, 3)).fort, 1e-9) -- 768 from the armhlt: past 744
@@ -2604,7 +2607,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			-- order 51: a nano turret of ours finished within its build distance (400) of the centre of the cell
 			it("nano: 1 with a nano turret in reach, 0 out of it or under way; two count 1", function()
 				local nanos = function() -- the item nano of the armllt in the cells 3, 3, 2, 3 and 1, 3
-					builderstm:Vote(builder)
+					statictm:Vote(builder)
 					return {
 						voted(ids.armllt, cell(3, 3)).nano,
 						voted(ids.armllt, cell(2, 3)).nano,
@@ -2626,7 +2629,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it(
 				"who may fire: within the range, at 1.1, at 1.2 times and past it; an enemy tower; a dot of the radar",
 				function()
-					local part = builderstm.ReachPart
+					local part = statictm.ReachPart
 					assert.same(
 						{ 1, 0.5, 0, 0 },
 						{ part(400, 300 ^ 2), part(400, 440 ^ 2), part(400, 480 ^ 2), part(400, 600 ^ 2) }
@@ -2636,8 +2639,8 @@ describe("SGO BuildersTM and BuildersB", function()
 					LIST[1] = { UNIT = world.DEFS[ids.armllt], x = 640, z = 640 } -- an enemy tower, 85, range 430
 					LIST[2] = { x = 640, z = 1540, layer = "G" } -- a dot: 50, range 600
 					LIST[3] = { UNIT = world.DEFS[ids.armllt], x = 3000, z = 3000 } -- too far
-					builderstm:balanceUnits()
-					local foes, ours = builderstm:balanceParts(640, 640)
+					statictm:balanceUnits()
+					local foes, ours = statictm:balanceParts(640, 640)
 					assert.same({ 85, 0 }, { foes, ours }) -- the dot 900 away: past 1.2 times 600
 					SgoTeam.place(world, 901, "armhlt", 1, 640 + 682, 640) -- of ours, 440, range 620: 1.1 times
 					world.ai.alliesam.ALL[#world.ai.alliesam.ALL + 1] = {
@@ -2648,8 +2651,8 @@ describe("SGO BuildersTM and BuildersB", function()
 						z = 640,
 						finished = true,
 					}
-					builderstm:balanceUnits()
-					foes, ours = builderstm:balanceParts(640, 640)
+					statictm:balanceUnits()
+					foes, ours = statictm:balanceParts(640, 640)
 					assert.near(220, ours, 1e-9)
 				end
 			)
@@ -2659,8 +2662,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				local LIST = world.ai.enemyam.LIST
 				LIST[1] = { UNIT = world.DEFS[ids.armthund], x = 640, z = 640 } -- 145, range 180 on the ground
 				LIST[2] = { UNIT = world.DEFS[ids.armfig], x = 640, z = 640 }
-				builderstm:balanceUnits()
-				assert.equal(145, (builderstm:balanceParts(640, 640)))
+				statictm:balanceUnits()
+				assert.equal(145, (statictm:balanceParts(640, 640)))
 			end)
 
 			it("fort: an advanced zone fortified wins over an empty wing, the rest the same", function()
@@ -2672,7 +2675,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 				world.units[20].x, world.units[20].z = 384, 128 -- the builder as far from both: 2, 1
 				SgoTeam.place(world, 901, "armllt", 1, 1000, 300) -- 936 from the centre of 1, 3
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				local fortified, wing = voted(ids.armllt, cell(4, 2)), voted(ids.armllt, cell(1, 3))
 				assert.same({ 1, 0, wing.line }, { fortified.fort, wing.fort, fortified.line })
 				assert.near(wing.near, fortified.near, 1e-9)
@@ -2696,8 +2699,8 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.is_true(builderstm:frontTower(builder, true))
 					assert.equal("static:hole", builder.need)
 					assert.truthy(string.find(world.echoes[#world.echoes], "breach=1 choke", 1, true))
-					assert.equal(3, builderstm.breachCount)
-					builderstm:lookLine(1800) -- the tower promised covers it now
+					assert.equal(3, statictm.breachCount)
+					statictm:lookLine(1800) -- the tower promised covers it now
 					assert.truthy(
 						string.find(
 							world.echoes[#world.echoes - 1],
@@ -2709,9 +2712,9 @@ describe("SGO BuildersTM and BuildersB", function()
 					builder.job, builder.defID, builder.x = nil, nil, nil
 					SgoTeam.place(world, 904, "armllt", 1, 896, 128) -- covers the first cell: closed
 					assert.is_false(builderstm:frontTower(builder, true))
-					assert.equal(0, builderstm.breachCount)
+					assert.equal(0, statictm.breachCount)
 					world.breaches[cell(2, 2)] = nil
-					builderstm:lookLine(3600)
+					statictm:lookLine(3600)
 					assert.truthy(string.find(world.echoes[#world.echoes - 1], "towerlook path=0 breach=0", 1, true))
 				end
 			)
@@ -2728,13 +2731,13 @@ describe("SGO BuildersTM and BuildersB", function()
 					end
 					world.breaches[cell(4, 3)] = { cell(1, 1), cell(2, 2), cell(3, 3), cell(4, 3) } -- to the ally
 					world.breaches[cell(4, 1)] = { cell(1, 1), cell(2, 1), cell(3, 1), cell(4, 1) } -- to us
-					assert.equal(5, builderstm:openBreach()) -- 1, 1 once, 2, 2, 2, 1, 3, 1, 4, 1; not 3, 3
+					assert.equal(5, statictm:openBreach()) -- 1, 1 once, 2, 2, 2, 1, 3, 1, 4, 1; not 3, 3
 					SgoTeam.place(world, 904, "armllt", 1, 1152, 128) -- covers 4, 1 only: the path to us is closed
-					assert.equal(2, builderstm:openBreach())
-					assert.same({ 128, 384 }, { builderstm.BREACH_X[1], builderstm.BREACH_X[2] })
-					assert.is_true(builderstm.breachPath)
+					assert.equal(2, statictm:openBreach())
+					assert.same({ 128, 384 }, { statictm.BREACH_X[1], statictm.BREACH_X[2] })
+					assert.is_true(statictm.breachPath)
 					world.breaches = {}
-					assert.same({ 0, false }, { builderstm:openBreach(), builderstm.breachPath })
+					assert.same({ 0, false }, { statictm:openBreach(), statictm.breachPath })
 				end
 			)
 
@@ -2744,7 +2747,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					return { cell(1, 2), cell(4, 2) }, 2
 				end
 				world.treads[cell(1, 2)], world.treads[cell(4, 2)] = 100, 50
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.same({ 1, 0.5, 1 }, {
 					voted(ids.armllt, cell(2, 2)).tread, -- 1, 2 only
 					voted(ids.armllt, cell(3, 2)).tread, -- 4, 2 only
@@ -2753,10 +2756,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				local V = voted(ids.armllt, cell(2, 2))
 				assert.near(V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + 1, V.score, 1e-9)
 				SgoTeam.place(world, 905, "armllt", 1, 128, 640) -- covers 1, 2: it counts no more
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.same({ 0, 1 }, { voted(ids.armllt, cell(2, 2)).tread, voted(ids.armllt, cell(3, 2)).tread })
 				world.treads = {}
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.equal(0, voted(ids.armhlt, cell(3, 2)).tread)
 			end)
 
@@ -2766,11 +2769,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				}, function(x)
 					return x < 768 and 1 or 2
 				end)
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.equal(0.5, voted(ids.armllt, cell(3, 2)).choke) -- 2 * 430 / 1720
 				assert.equal(0, voted(ids.armllt, cell(1, 1)).choke) -- out of range
 				SgoTeam.place(world, 905, "armllt", 1, 700, 400)
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.equal(0, voted(ids.armbeamer, cell(3, 2)).choke) -- covered
 			end)
 
@@ -2782,7 +2785,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					return x < 768 and 1 or 2
 				end)
 				world.reached[world.grid:RawPosToIndex(768, 400)] = false
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.equal(0, voted(ids.armllt, cell(3, 2)).choke)
 			end)
 
@@ -2794,7 +2797,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				}, function(x)
 					return x < 768 and 1 or 2
 				end)
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				local narrow, wide = voted(ids.armllt, cell(3, 2)), voted(ids.armllt, cell(1, 1))
 				assert.equal(1, narrow.choke) -- 400 / 400 * min(2 * 430 / 400, 1)
 				assert.equal(0.5, wide.choke) -- 400 / 800 * min(2 * 430 / 800, 1)
@@ -2808,7 +2811,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				}, function(x)
 					return x < 768 and 1 or 2
 				end)
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				local near, far = voted(ids.armllt, cell(3, 2)), voted(ids.armllt, cell(1, 1))
 				assert.same({ 1, 1 }, { near.choke, far.choke })
 				assert.is_true(near.line > far.line and near.vote > far.vote)
@@ -2820,20 +2823,20 @@ describe("SGO BuildersTM and BuildersB", function()
 					create(unitID, "armmex", x, 300, 99)
 					SgoTeam.finished(world, unitID)
 				end
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.same({ 1, 0.5 }, { voted(ids.armllt, cell(2, 3)).mex, voted(ids.armllt, cell(3, 3)).mex })
 				world.reached[world.grid:RawPosToIndex(300, 300)] = false -- both green: their cell is not reached
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.same({ 0, 0 }, { voted(ids.armllt, cell(2, 3)).mex, voted(ids.armllt, cell(3, 3)).mex })
 			end)
 
 			-- order 57: the item last, the open ways it closes over the open ways of the lane
 			it("the last: the free paths it closes over the open ones", function()
 				world.breaches[1001], world.breaches[1002] = { cell(1, 1) }, { cell(4, 3) }
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.equal(0.5, voted(ids.armllt, cell(2, 2)).last)
 				world.breaches[1002] = nil
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.equal(1, voted(ids.armllt, cell(2, 2)).last)
 			end)
 
@@ -2859,7 +2862,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(builder.job)
 				assert.equal(world.grid.gridArea, count) -- every cell of the map is a candidate here
 				builderstm.safeTower = nil
-				builderstm:lookLine(1800)
+				statictm:lookLine(1800)
 				local text = "towertry calls=1 made=0 strong=0 reach=0 unsafe=%d room=0 noplace=0"
 				assert.truthy(string.find(world.echoes[#world.echoes], string.format(text, count), 1, true))
 			end)
@@ -2870,10 +2873,10 @@ describe("SGO BuildersTM and BuildersB", function()
 					return false
 				end
 				assert.is_false(builderstm:frontTower(builder, false))
-				local tried = builderstm.voteCount
+				local tried = statictm.voteCount
 				placementtm.TowerRoom = nil
 				assert.is_true(builderstm:frontTower(builder, false))
-				builderstm:lookLine(1800)
+				statictm:lookLine(1800)
 				local LINE = world.echoes[#world.echoes]
 				assert.truthy(string.find(LINE, "towertry calls=2 made=1 strong=0 reach=0 unsafe=0 room=", 1, true))
 				local room, noplace = string.match(LINE, "room=(%d+) noplace=(%d+)")
@@ -2883,7 +2886,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.env.DebugGM.BLACKBOX = false -- switched off: nothing counted
 				builderstm:frontTower(builder, false)
 				world.env.DebugGM.BLACKBOX = true
-				builderstm:lookLine(3600)
+				statictm:lookLine(3600)
 				local text = "towertry calls=0 made=0 strong=0 reach=0 unsafe=0 room=0 noplace=0"
 				assert.truthy(string.find(world.echoes[#world.echoes], text, 1, true))
 			end)
@@ -2903,7 +2906,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			-- order 73: beyond the middle the voice follows the boldness
 			it("middle: 2 p up to 0.5, beyond it 1 - (2 p - 1) * (1 - boldness); the boldness now, target 0", function()
-				local middle = builderstm.MiddleBold
+				local middle = statictm.MiddleBold
 				assert.same({ 0, 0.5, 1, 0 }, { middle(nil, 0.5), middle(0.25, 0.9), middle(0.5, 0), middle(1, 0) })
 				assert.near(0.5, middle(0.75, 0), 1e-9) -- as BuildingsTM:Middle
 				assert.same({ 1, 0.5, 0.75 }, { middle(1, 1), middle(1, 0.5), middle(0.75, 0.5) })
@@ -2913,16 +2916,16 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.equal(0, target)
 					return (mex + advantage + area + cover + tech) / 4
 				end
-				assert.near(0.45, builderstm:boldNow(), 1e-9)
-				builderstm:Vote(builder)
-				assert.near(0.45, builderstm.voteBold, 1e-9)
+				assert.near(0.45, tactictm:boldNow(), 1e-9)
+				statictm:Vote(builder)
+				assert.near(0.45, statictm.voteBold, 1e-9)
 				tactictm.BOLD = nil
-				assert.equal(0, builderstm:boldNow())
+				assert.equal(0, tactictm:boldNow())
 			end)
 
 			it("the balance: from 0.5 to 1 the special one and the light ones; under 0.5 every one", function()
 				income = 22 -- it holds every one
-				world.ai.compositiontm.byCost = function()
+				statictm.byCost = function()
 					return { ALL = { ids.armllt, ids.armbeamer, ids.armclaw, ids.armhlt } }
 				end
 				local builds = builderstm.builds
@@ -2947,42 +2950,42 @@ describe("SGO BuildersTM and BuildersB", function()
 				builder.job, builder.defID, builder.x = nil, nil, nil
 				ours(802, "armhlt", 400, 384) -- a tower finished: 710, 0.38
 				ours(803, "armck", 640, 640) -- a builder: not counted
-				builderstm:Vote(builder)
-				assert.same({ ids.armhlt, cell(3, 3) }, { builderstm.VOTES[1].defID, builderstm.VOTES[1].i })
-				assert.near(270 / 710, builderstm.VOTES[1].balance, 1e-9)
-				assert.equal(0, builderstm.voteStrong)
+				statictm:Vote(builder)
+				assert.same({ ids.armhlt, cell(3, 3) }, { statictm.VOTES[1].defID, statictm.VOTES[1].i })
+				assert.near(270 / 710, statictm.VOTES[1].balance, 1e-9)
+				assert.equal(0, statictm.voteStrong)
 			end)
 
 			it(
 				"the balance over 1 (order 46, rapporto-solo-cella): no tower there; the cells farther toward the enemy are voted",
 				function()
 					foe("armwar", 640, 900) -- range 325: may fire within 390, at the the cells near it only; none of ours
-					builderstm:Vote(builder)
-					local count, kept, ahead = #builderstm.VOTE_CELLS, {}, false
-					for n = 1, builderstm.voteCount do
-						local POS = world.grid.CELLS[builderstm.VOTES[n].i].POS
+					statictm:Vote(builder)
+					local count, kept, ahead = #statictm.VOTE_CELLS, {}, false
+					for n = 1, statictm.voteCount do
+						local POS = world.grid.CELLS[statictm.VOTES[n].i].POS
 						assert.is_true((POS.x - 640) ^ 2 + (POS.z - 900) ^ 2 > 390 * 390) -- only the cells over 1 left
 						ahead = ahead or POS.x > 384 -- toward the enemy: x, from the way 1, 0; the cell 2, 3 is left
-						kept[builderstm.VOTES[n].i] = true
+						kept[statictm.VOTES[n].i] = true
 					end
 					local cells, within = 0, 0
 					for _ in pairs(kept) do
 						cells = cells + 1
 					end
-					for _, i in ipairs(builderstm.VOTE_CELLS) do
+					for _, i in ipairs(statictm.VOTE_CELLS) do
 						local POS = world.grid.CELLS[i].POS
 						within = within + ((POS.x - 640) ^ 2 + (POS.z - 900) ^ 2 < 390 * 390 and 1 or 0)
 					end
 					assert.is_true(cells > 0 and within > 0)
 					assert.is_true(ahead)
-					assert.equal(within, builderstm.voteStrong)
-					assert.equal(count, cells + builderstm.voteStrong) -- every candidate kept or left
+					assert.equal(within, statictm.voteStrong)
+					assert.equal(count, cells + statictm.voteStrong) -- every candidate kept or left
 					assert.is_true(builderstm:frontTower(builder, false)) -- 3, 2: on the section, the cell 3, 3 left
 					assert.same(
 						{ ids.armhlt, cell(3, 2) }, -- order 50: the nearest by its range
 						{ builder.defID, world.grid:RawPosToIndex(builder.x, builder.z) }
 					)
-					builderstm:lookLine(1800)
+					statictm:lookLine(1800)
 					local text = "towertry calls=1 made=1 strong=%d reach=0"
 					assert.truthy(string.find(world.echoes[#world.echoes], string.format(text, count - cells), 1, true))
 				end
@@ -3007,13 +3010,13 @@ describe("SGO BuildersTM and BuildersB", function()
 					end
 					return LINES
 				end
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				assert.equal(0, #vetoes())
 				foe("armwar", 640, 900) -- 270, none of ours: the cells within 390 left
-				builderstm:Vote(builder)
+				statictm:Vote(builder)
 				local LINES = vetoes()
 				assert.equal(1, #LINES)
-				local strong, voted = builderstm.voteStrong, #builderstm.VOTE_CELLS - builderstm.voteStrong
+				local strong, voted = statictm.voteStrong, #statictm.VOTE_CELLS - statictm.voteStrong
 				local text = "towerveto unit=%d post=expansion cells=%d voted=%d cell="
 				assert.truthy(LINES[1]:find(string.format(text, builder.id, strong, voted), 1, true))
 				local i, p = LINES[1]:match("cell=(%d+) p=(%d+%.%d+)")
@@ -3021,7 +3024,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local POS = world.grid.CELLS[i].POS
 				assert.is_true((POS.x - 640) ^ 2 + (POS.z - 900) ^ 2 < 390 * 390) -- a cell left
 				local most = -1
-				for _, cellI in ipairs(builderstm.VOTE_CELLS) do
+				for _, cellI in ipairs(statictm.VOTE_CELLS) do
 					local CELL = world.grid.CELLS[cellI].POS
 					if (CELL.x - 640) ^ 2 + (CELL.z - 900) ^ 2 < 390 * 390 then
 						most = math.max(most, world.ai.buildingstm:FootPart(cellI) or 0)
@@ -3041,9 +3044,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 				assert.is_false(builderstm:frontTower(builder, false))
 				assert.is_nil(builder.job)
-				assert.equal(0, builderstm.voteCount)
-				assert.equal(world.grid.gridArea, builderstm.voteStrong) -- every cell of the map is a candidate here
-				builderstm:lookLine(1800)
+				assert.equal(0, statictm.voteCount)
+				assert.equal(world.grid.gridArea, statictm.voteStrong) -- every cell of the map is a candidate here
+				statictm:lookLine(1800)
 				local text = "towertry calls=1 made=0 strong=%d reach=0 unsafe=0 room=0 noplace=0"
 				assert.truthy(
 					string.find(world.echoes[#world.echoes], string.format(text, world.grid.gridArea), 1, true)
@@ -3146,11 +3149,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.compositiontm.ChooseTower = function() -- its next job
 					return ids.armllt
 				end
-				assert.equal(5, builderstm.BIG[1].need)
+				assert.equal(5, statictm.BIG[1].need)
 				local text = "bigtower event=start tower=700 def=armhlt need=5"
 				assert.truthy(string.find(world.echoes[#world.echoes], text, 1, true))
 				SgoTeam.finished(world, 700)
-				assert.is_nil(builderstm.BIG[1])
+				assert.is_nil(statictm.BIG[1])
 				text = "bigtower event=done tower=700 progress=1.00 workers=1"
 				assert.truthy(string.find(table.concat(world.echoes, "\n"), text, 1, true))
 			end)
@@ -3160,7 +3163,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				SgoTeam.place(world, 40, "armack", cell(3, 3))
 				local t2 = SgoTeam.behaviour(world, 40)
 				t2.ready = true
-				world.ai.compositiontm.byCost = function(_, UNIT)
+				statictm.byCost = function(_, UNIT)
 					return { ALL = UNIT.techLevel >= 2 and { ids.armpb } or { ids.armllt, ids.armbeamer, ids.armhlt } }
 				end
 				return t2
@@ -3169,29 +3172,29 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("the tower of level 2: always big; with the balance 0.4 voted, with 0.7 and 1.2 none", function()
 				local t2 = advanced()
 				income = 34 -- 680 / 20: it holds it
-				assert.same({ 2, 8 }, { builderstm:towerNeed(t2, ids.armpb), builderstm:towerNeed(builder, ids.armpb) })
+				assert.same({ 2, 8 }, { statictm:towerNeed(t2, ids.armpb), statictm:towerNeed(builder, ids.armpb) })
 				foe("armwar", 640, 640) -- 270, within 900 of every cell
 				ours(801, "armwar", 640, 640)
 				ours(802, "armhlt", 400, 384) -- 270 / 710: 0.38
 				assert.is_true(builderstm:frontTower(t2, false))
 				assert.same({ ids.armpb, cell(3, 3) }, { t2.defID, world.grid:RawPosToIndex(t2.x, t2.z) })
-				assert.near(270 / 710, builderstm.VOTES[1].balance, 1e-9)
-				assert.is_true(builderstm.VOTE_BIG[ids.armpb])
-				assert.equal(1, builderstm.VOTES[1].fort) -- the armhlt within 900, of every candidate
+				assert.near(270 / 710, statictm.VOTES[1].balance, 1e-9)
+				assert.is_true(statictm.VOTE_BIG[ids.armpb])
+				assert.equal(1, statictm.VOTES[1].fort) -- the armhlt within 900, of every candidate
 				t2:Clear()
 				world.ai.alliesam.ALL = {}
 				ours(803, "armwar", 640, 640)
 				ours(804, "armrock", 640, 640) -- 270 / 390: 0.69 in 3, 3; voted only where the enemy is weaker (order 50)
-				builderstm:Vote(t2)
-				assert.same({ true, 0 }, { voted(ids.armpb, cell(3, 3)) == nil, builderstm.voteStrong })
-				for n = 1, builderstm.voteCount do
-					assert.is_true(builderstm.VOTES[n].balance < 0.5)
+				statictm:Vote(t2)
+				assert.same({ true, 0 }, { voted(ids.armpb, cell(3, 3)) == nil, statictm.voteStrong })
+				for n = 1, statictm.voteCount do
+					assert.is_true(statictm.VOTES[n].balance < 0.5)
 				end
 				world.ai.alliesam.ALL = {}
 				ours(805, "armwar", 640, 640)
 				foe("armpw", 640, 640) -- 324 / 270: 1.2 in 3, 3, left
-				builderstm:Vote(t2)
-				assert.same({ true, true }, { voted(ids.armpb, cell(3, 3)) == nil, builderstm.voteStrong > 0 })
+				statictm:Vote(t2)
+				assert.same({ true, true }, { voted(ids.armpb, cell(3, 3)) == nil, statictm.voteStrong > 0 })
 			end)
 
 			it("a big one of level 1 and one of level 2 under way together; two of level 2 not", function()
@@ -3200,32 +3203,32 @@ describe("SGO BuildersTM and BuildersB", function()
 					return ids.armllt
 				end
 				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt -- it goes to make a big one
-				assert.is_false(builderstm:bigBlocked(t2, ids.armpb))
-				assert.is_true(builderstm:bigBlocked(builder, ids.armhlt))
+				assert.is_false(statictm:bigBlocked(t2, ids.armpb))
+				assert.is_true(statictm:bigBlocked(builder, ids.armhlt))
 				create(700, "armhlt", 600, 600, 20)
 				t2.job, t2.key, t2.defID = "defence", 2, ids.armpb
-				assert.is_true(builderstm:bigBlocked(t2, ids.armpb)) -- it goes to make one
+				assert.is_true(statictm:bigBlocked(t2, ids.armpb)) -- it goes to make one
 				create(701, "armpb", 640, 640, 40)
-				assert.same({ 700, 701 }, { builderstm.BIG[1].id, builderstm.BIG[2].id })
+				assert.same({ 700, 701 }, { statictm.BIG[1].id, statictm.BIG[2].id })
 				t2.buildingID = nil
 				t2:Clear()
-				assert.is_true(builderstm:bigBlocked(t2, ids.armpb)) -- started
+				assert.is_true(statictm:bigBlocked(t2, ids.armpb)) -- started
 				SgoTeam.finished(world, 700)
 				assert.same({ false, true }, {
-					builderstm:bigBlocked(builder, ids.armhlt),
-					builderstm:bigBlocked(t2, ids.armpb),
+					statictm:bigBlocked(builder, ids.armhlt),
+					statictm:bigBlocked(t2, ids.armpb),
 				})
 				SgoTeam.finished(world, 701)
-				assert.is_false(builderstm:bigBlocked(t2, ids.armpb))
+				assert.is_false(statictm:bigBlocked(t2, ids.armpb))
 			end)
 
 			it(
 				"a big tower: its builders by its cost over the cheapest; one at a time for the team (order 40)",
 				function()
 					assert.same({ 1, 2, 5 }, {
-						builderstm:towerNeed(builder, ids.armllt),
-						builderstm:towerNeed(builder, ids.armbeamer),
-						builderstm:towerNeed(builder, ids.armhlt),
+						statictm:towerNeed(builder, ids.armllt),
+						statictm:towerNeed(builder, ids.armbeamer),
+						statictm:towerNeed(builder, ids.armhlt),
 					})
 					income = 22
 					SgoTeam.place(world, 901, "armllt", 1, 400, 384) -- a tower of ours: fort

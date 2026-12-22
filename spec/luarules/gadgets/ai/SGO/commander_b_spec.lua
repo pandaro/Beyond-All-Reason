@@ -7,6 +7,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 describe("SGO CommanderB (order 49)", function()
 	local world ---@type table
 	local builderstm ---@type table
+	local statictm ---@type table
 	local buildingstm ---@type table
 	local commander ---@type table
 	local B ---@type table<integer, table>
@@ -28,6 +29,7 @@ describe("SGO CommanderB (order 49)", function()
 		world = SgoTeam.new(SPOTS)
 		world.env.GameCMD = { WANT_CLOAK = 37382 }
 		buildingstm, builderstm = SgoTeam.load(world)
+		statictm = world.ai.statictm
 		world.env.DebugGM.BLACKBOX = true
 		local UNITS = world.ai.armygm.UNITS
 		UNITS.armck.buildSpeed, UNITS.armack.buildSpeed, UNITS.armcom.buildSpeed = 90, 180, 300
@@ -371,7 +373,7 @@ describe("SGO CommanderB (order 49)", function()
 				local t2 = out(41, "armack")
 				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
 				builderstm.t2Mex = t2
-				builderstm.openBreach = function()
+				statictm.openBreach = function()
 					return 0
 				end
 				assert.same({ 3, 41 }, { turn() })
@@ -884,7 +886,7 @@ describe("SGO CommanderB (order 49)", function()
 			militarytm.LINES = { [0] = LINE }
 			army({ 900, 384 })
 			tactictm.army, tactictm.pushSpot, tactictm.pushArrived = "line", nil, false
-			builderstm.Vote = function()
+			statictm.Vote = function()
 				return 0
 			end
 			builderstm.RadarPlace = function()
@@ -896,7 +898,7 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.frontNano = function()
 				return false
 			end
-			builderstm.openBreach = function()
+			statictm.openBreach = function()
 				return 0
 			end
 			commander.step = 2
@@ -945,7 +947,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("an LLT by the vote, the nano of the line and the radar, only in its area", function()
 			local far, near = world.grid.gridArea, world.grid:RawPosToIndex(750, 384) -- far: the last cell
-			builderstm.Vote = function(self) -- as addCell: only the cells of the area
+			statictm.Vote = function(self) -- as addCell: only the cells of the area
 				local count = 0
 				for _, i in ipairs({ far, near }) do
 					local POS = world.grid.CELLS[i].POS
@@ -962,7 +964,7 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.safeTower = function()
 				return true
 			end
-			builderstm.voteLine = function() end
+			statictm.voteLine = function() end
 			local placementtm = world.ai.placementtm
 			placementtm.Taken = function() end
 			local CELL ---@type integer?
@@ -973,7 +975,7 @@ describe("SGO CommanderB (order 49)", function()
 			end
 			commander:Job()
 			assert.same({ "defence", "commander:llt", near }, { commander.job, commander.need, CELL })
-			builderstm.Vote = function()
+			statictm.Vote = function()
 				return 0
 			end
 			local AREA ---@type number[]?
@@ -1003,7 +1005,7 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("on the line no job past it: neither a tower nor the radar", function()
-			builderstm.Vote = function(self)
+			statictm.Vote = function(self)
 				self.VOTES[1] = { i = world.grid:RawPosToIndex(750, 384) }
 				return 1
 			end
@@ -1031,13 +1033,13 @@ describe("SGO CommanderB (order 49)", function()
 		-- order 60: the glitch
 		it("free with the army still, one vote; the army moved or HELP_RECHECK later, a new one", function()
 			local votes, AREA = 0, {}
-			builderstm.Vote = function(self)
+			statictm.Vote = function(self)
 				votes, AREA = votes + 1, { self.voteAreaX, self.voteAreaZ, self.voteAreaR }
 				return 0
 			end
 			commander:Job()
 			commander:Job()
-			assert.same({ 1, { 750, 384, 150 }, nil }, { votes, AREA, builderstm.voteAreaR })
+			assert.same({ 1, { 750, 384, 150 }, nil }, { votes, AREA, statictm.voteAreaR })
 			army({ 1000, 384 }) -- moved 100: no vote
 			commander:Job()
 			assert.equal(1, votes)
@@ -1142,7 +1144,7 @@ describe("SGO CommanderB (order 49)", function()
 			t2.ready, t2.waiting, t2.job, t2.post = true, false, "mex2", "mex"
 			builderstm.t2Mex = t2
 			local open = 1
-			builderstm.openBreach = function()
+			statictm.openBreach = function()
 				return open
 			end
 			assert.equal(2, turn())
@@ -1229,7 +1231,7 @@ describe("SGO CommanderB (order 49)", function()
 			tactictm.army = "push" -- the army pushes, the commander does not follow
 			assert.is_false(commander.pushing)
 			local free ---@type boolean?
-			builderstm.Vote = function(self, builder)
+			statictm.Vote = function(self, builder)
 				free = builder.pairPush or builder.isCommander and builder.pushing
 				return 0
 			end

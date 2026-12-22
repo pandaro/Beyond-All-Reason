@@ -46,8 +46,8 @@ shard_include("utility")
 --  mex, geo: a free spot (BuildingsTM:PushSpots, PushGeos), done once our extractor and a tower are finished there;
 --  emex: an extractor or geothermal of the enemy known (EnemyAM.STATICS), destroyed first, then its spot as a free one
 --  if it is a spot of a push;
---  breach: a cell of the open breach (BuildersTM:openBreach), done once a tower of ours finished covers it;
---  choke: an open choke of our lane (BuildersTM:laneChokes) with its neck in the cell, done once towers of ours finished
+--  breach: a cell of the open breach (StaticTM:openBreach), done once a tower of ours finished covers it;
+--  choke: an open choke of our lane (StaticTM:laneChokes) with its neck in the cell, done once towers of ours finished
 --  cover it for its whole width (their ranges, 2 * range each, at least its width);
 --  eco, lab, nano, radar, jammer, tower: the enemy buildings known there (EnemyAM.STATICS), done once all destroyed;
 --  builder: the enemy builders known there (EnemyAM.LIST: commanders, cons, engineers; not the planes), done once dead
@@ -315,26 +315,23 @@ function TacticTM:pushCandidates()
 	return self.pushTargetCount
 end
 
---the cells of the open breach and the open chokes of our lane as candidates (BuildersTM, see the top)
+--the cells of the open breach and the open chokes of our lane as candidates (StaticTM, see the top)
 function TacticTM:breachCandidates(UNIT, baseX, baseZ)
-	local builderstm, grid = self.ai.builderstm, self.ai.gridgm
-	if not builderstm.openBreach then
-		return
-	end
-	for n = 1, builderstm:openBreach() do
-		local i = grid:RawPosToIndex(builderstm.BREACH_X[n], builderstm.BREACH_Z[n])
+	local statictm, grid = self.ai.statictm, self.ai.gridgm
+	for n = 1, statictm:openBreach() do
+		local i = grid:RawPosToIndex(statictm.BREACH_X[n], statictm.BREACH_Z[n])
 		if i and self:pushCell(i, UNIT, baseX, baseZ) then
 			local T = self:pushTargetAt(i)
 			T.breach = 1
 		end
 	end
-	builderstm:laneChokes()
-	for n = 1, builderstm.chokeCount do
-		local x, z = builderstm.CHOKE_X[n], builderstm.CHOKE_Z[n]
+	statictm:laneChokes()
+	for n = 1, statictm.chokeCount do
+		local x, z = statictm.CHOKE_X[n], statictm.CHOKE_Z[n]
 		local i = grid:RawPosToIndex(x, z)
 		if i and self:pushCell(i, UNIT, baseX, baseZ) then
 			local T = self:pushTargetAt(i)
-			T.choke, T.chokeX, T.chokeZ, T.chokeWidth = 1, x, z, builderstm.CHOKE_W[n]
+			T.choke, T.chokeX, T.chokeZ, T.chokeWidth = 1, x, z, statictm.CHOKE_W[n]
 			setPoint(T, x, z, 1)
 		end
 	end
@@ -647,11 +644,18 @@ function TacticTM:lookBoldness(frame)
 	return true
 end
 
+--the boldness of the team now (order 73): the last signals (lookBoldness, boldSignals) with the target one at 0: there is
+--no target in a vote of the towers; 0 without them
+function TacticTM:boldNow()
+	local B = self.BOLD ---@type table?
+	return B and self.Boldness(B.mex, B.advantage, B.area, B.cover, 0, B.tech) or 0
+end
+
 --the estimate over which a candidate is tried and a push starts (order 75, pandaro: "proviamo"): 2 (1 - boldness),
---the boldness of the team with the target signal at 0 (BuildersTM:boldNow, as order 73: the target signal comes from
+--the boldness of the team with the target signal at 0 (boldNow, as order 73: the target signal comes from
 --the estimate itself); 1 at 0.5 as the old START_ESTIMATE, 2 at 0, 0 at 1: twice the exit on the march (1 - boldness)
 function TacticTM:StartAt()
-	return 2 * (1 - self.ai.builderstm:boldNow())
+	return 2 * (1 - self:boldNow())
 end
 
 --the boldness of a candidate T (target: see the top) with the signals of BOLD

@@ -85,7 +85,7 @@ describe("SGO tactic_call", function()
 			return 0.5
 		end
 		builderstm.FACTION = { builder = "armck", mex = "armmex" }
-		builderstm.boldNow = function()
+		tactictm.boldNow = function()
 			return bold
 		end
 		builder = newBuilder()

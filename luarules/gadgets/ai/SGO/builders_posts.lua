@@ -19,7 +19,7 @@
 --the extractors of level 2, the eco (of level 2, else of level 1): the one with the highest need / (1 + buildpower of
 --its helpers / its own buildpower); of two as high the one with less help, then static, extractors, eco. An expander of
 --level 1 only when every other with a need over 0 has helpers with its own buildpower at least (half of its time is
---the road). The needs, 0 to 1: static, the enemy over the enemy and ours that may fire at it (balanceParts, order 50);
+--the road). The needs, 0 to 1: static, the enemy over the enemy and ours that may fire at it (StaticTM:balanceParts, order 50);
 --extractors, the ones to upgrade over the spots of the area, up to 1; eco, the energy missing from the storage or the
 --metal stored, the higher (energy short, or nobody spends the metal).
 --A helper changes only when the one it follows dies, flees or has no job (leads), when it takes a post, or when the
@@ -405,8 +405,9 @@ function BuildersTM:needOf(kind, leader)
 		if not x then
 			return 0
 		end
-		self:balanceUnits()
-		local foes, ours = self:balanceParts(x, z)
+		local statictm = self.ai.statictm
+		statictm:balanceUnits()
+		local foes, ours = statictm:balanceParts(x, z)
 		return foes > 0 and foes / (foes + ours) or 0
 	elseif kind == "mex" then
 		local defID = self.DEFS.mex2

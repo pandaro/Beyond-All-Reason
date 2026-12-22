@@ -125,7 +125,7 @@ end
 
 --order 74 (pandaro: the extractors past the line go with the boldness): x, z is a spot of our lane past the line (Passed
 --false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line) <= the boldness of
---the team (BuildersTM:boldNow), p as FootPart, the one of the line that of the cell of its closest point (ClosestFront).
+--the team (TacticTM:boldNow), p as FootPart, the one of the line that of the cell of its closest point (ClosestFront).
 --With the boldness 0, and without a line, never: as before
 function BuildingsTM:BoldReach(x, z)
 	if not self:InLane(x, z) or self:Passed(x, z) ~= false then
@@ -139,7 +139,7 @@ function BuildingsTM:BoldReach(x, z)
 	if not (pLine and pHere) or pLine >= 1 then
 		return false
 	end
-	local bold = self.ai.builderstm:boldNow()
+	local bold = self.ai.tactictm:boldNow()
 	return bold > 0 and (pHere - pLine) / (1 - pLine) <= bold
 end
 
@@ -751,11 +751,11 @@ function BuildingsTM:makeLine()
 	end
 end
 
---the cells of the section with no defence of the ground (BuildersTM:CellDefence)
+--the cells of the section with no defence of the ground (StaticTM:CellDefence)
 function BuildingsTM:uncoveredCells()
-	local builderstm, uncovered = self.ai.builderstm, 0
+	local statictm, uncovered = self.ai.statictm, 0
 	for n = 1, self.frontCount do
-		uncovered = uncovered + (builderstm:CellDefence(self.FRONT_CELLS[n]) > 0 and 0 or 1)
+		uncovered = uncovered + (statictm:CellDefence(self.FRONT_CELLS[n]) > 0 and 0 or 1)
 	end
 	return uncovered
 end

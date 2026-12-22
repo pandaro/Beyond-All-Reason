@@ -9,7 +9,7 @@ shard_include("debug_gm")
 --is 0. It halves in HALF_LIFE frames of the game: the enemies of now are the blobs of BlobsAM.
 --The free paths (order 54, pandaro: the bases must never be reached at cost 0): a cell is closed when its centre is in
 --the range on the ground of a tower of the alliance, finished, under way or that a builder of an AI of ours goes to make
---(as BuildersTM:coveredAt), and it is out of the bases (InBases); a free path enters no closed cell. Of every base, the
+--(as StaticTM:coveredAt), and it is out of the bases (InBases); a free path enters no closed cell. Of every base, the
 --shortest free path from the entries (FreePath); of every cell, whether a free path goes from it to a base and the next
 --cell of the shortest (FreeNext). Made again only when the closed cells, the entries or the targets change
 StaticAM = class(Module)

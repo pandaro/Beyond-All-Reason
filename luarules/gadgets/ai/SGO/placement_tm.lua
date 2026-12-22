@@ -31,7 +31,7 @@ local COMMANDER_METAL = 2 --@tune 1 4 and of its commander
 local CHOKE_SIDE = 1.1 --@tune 1 2.2 a choke is ours to defend while its path from our base is at most this over the enemy's
 --the mtypes of the builders that defend the chokes of ControlAM, of the land
 local LAND_BUILDERS = { veh = true, bot = true, amp = true, spider = true, hov = true } ---@type table<string, boolean>
---the tower of an extractor of ours is voted by BuildersTM:mexTower (order 57). Order 34 (pandaro): no count of the metal spots in range; two towers of ours of a layer stand at least the range of
+--the tower of an extractor of ours is voted by StaticTM:ExtractorTower (order 57). Order 34 (pandaro): no count of the metal spots in range; two towers of ours of a layer stand at least the range of
 --the new one apart (TowerRoom: where it is placed, and the points of a layer without room are left)
 --the considerations of a point and a layer (see lookPoint): threat, the most of the threat seen and the least,
 --over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base

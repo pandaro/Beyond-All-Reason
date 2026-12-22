@@ -629,7 +629,7 @@ function BuildingsTM:boldLine(spot, k)
 		spGetGameFrame(),
 		self.teamId,
 		"mexbold",
-		string.format("spot=%d p=%.2f line=%.2f bold=%.2f", k, pHere or -1, pLine or -1, self.ai.builderstm:boldNow())
+		string.format("spot=%d p=%.2f line=%.2f bold=%.2f", k, pHere or -1, pLine or -1, self.ai.tactictm:boldNow())
 	)
 end
 

@@ -7,6 +7,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 describe("SGO tactic_push, the targets", function()
 	local M ---@type table the military world of SgoTeam
 	local world, tactictm, buildingstm, builderstm ---@type table, table, table, table
+	local statictm ---@type table
 	local SPOTS ---@type table<integer, number[]> spot key -> x, z
 	local PUSHABLE ---@type integer[] the spots of a push (BuildingsTM:PushSpots)
 	local nextID = 500
@@ -59,7 +60,7 @@ describe("SGO tactic_push, the targets", function()
 		}) -- seen now, trust 1 (order 71)
 		buildingstm, builderstm = world.ai.buildingstm, world.ai.builderstm
 		builderstm.FACTION = { builder = "armck" }
-		builderstm.boldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
+		tactictm.boldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
 			return 0.5
 		end
 		SPOTS = {}
@@ -89,12 +90,13 @@ describe("SGO tactic_push, the targets", function()
 		buildingstm.PushGeos = function()
 			return 0
 		end
-		builderstm.BREACH_X, builderstm.BREACH_Z, builderstm.breachCount = {}, {}, 0
-		builderstm.CHOKE_X, builderstm.CHOKE_Z, builderstm.CHOKE_W, builderstm.chokeCount = {}, {}, {}, 0
-		builderstm.openBreach = function(self)
+		statictm = world.ai.statictm
+		statictm.BREACH_X, statictm.BREACH_Z, statictm.breachCount = {}, {}, 0
+		statictm.CHOKE_X, statictm.CHOKE_Z, statictm.CHOKE_W, statictm.chokeCount = {}, {}, {}, 0
+		statictm.openBreach = function(self)
 			return self.breachCount
 		end
-		builderstm.laneChokes = function() end
+		statictm.laneChokes = function() end
 		world.unseen = {}
 	end)
 
@@ -138,9 +140,9 @@ describe("SGO tactic_push, the targets", function()
 		end)
 
 		it("the open breach, an open choke (its neck the point), the wrecks", function()
-			builderstm.BREACH_X[1], builderstm.BREACH_Z[1], builderstm.breachCount = centre(2, 3)
-			builderstm.breachCount = 1
-			builderstm.CHOKE_X[1], builderstm.CHOKE_Z[1], builderstm.CHOKE_W[1], builderstm.chokeCount =
+			statictm.BREACH_X[1], statictm.BREACH_Z[1], statictm.breachCount = centre(2, 3)
+			statictm.breachCount = 1
+			statictm.CHOKE_X[1], statictm.CHOKE_Z[1], statictm.CHOKE_W[1], statictm.chokeCount =
 				800, 700, 300, 1
 			world.wrecks = { [cell(1, 3)] = { 0, 120 } }
 			local OUT = candidates()

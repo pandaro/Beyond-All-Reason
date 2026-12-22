@@ -92,7 +92,7 @@ describe("SGO military_escort", function()
 			return 700, 500, 0
 		end
 		world.ai.builderstm.FACTION = { builder = "armck", mex = "armmex" }
-		world.ai.builderstm.boldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
+		world.ai.tactictm.boldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
 			return bold
 		end
 		bold = 0.5

@@ -3,7 +3,6 @@
 --and makes it build there; PlacementTM chooses and promises the place (BuildingsTM)
 
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
-local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
 local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of ArmyGM
 --the user (order 32): no spot in the neutral territory where we do not know: not in radar nor in sight now and not seen
 --in the last KNOWN_AGE frames (ScoutedAM:Known): the contested spots and the radar of the push (order 43: no more in
@@ -317,22 +316,6 @@ function PlacementTM:NearBase(role, defID, builder)
 		return nil
 	end
 	return self:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
-end
-
---the light laser tower of the base: in the cell of the lab if there is room, else in a cell of the role mix; on the
---free place closest to the middle of the buildings of the base, promised to the builder: its key, the tower and x, z; nil
---if none
-function PlacementTM:BaseTower(builder)
-	local defID = self.ai.builderstm.DEFS.llt
-	local x, z = self.ai.buildingstm:BaseCentre()
-	if not x then
-		return nil
-	end
-	local key, placeX, placeZ = self:PlaceInLab(defID, builder.id, x, z, LAB_TOWERS)
-	if not key then
-		key, placeX, placeZ = self:NearBase("mix", defID, builder)
-	end
-	return key, defID, placeX, placeZ
 end
 
 --pandaro (orders 34, 35, 44, 45): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or

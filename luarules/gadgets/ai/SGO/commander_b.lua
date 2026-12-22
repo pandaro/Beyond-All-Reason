@@ -3,7 +3,7 @@ shard_include("builders_b")
 --the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening.
 --Order 64 (pandaro): the commander is managed only here; the other modules give it no job, they answer its questions
 --(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
---open breach of the vote of the towers: BuildersTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
+--open breach of the vote of the towers: StaticTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
 --step, or of following the push, waits while a building of its own is under way, or the other one of its pair of
 --extractor and tower (BuildersTM:pairStart) is still to make (busy); only its flight leaves it. Its steps (nextStep),
 --with a line commander at every change:
@@ -150,7 +150,7 @@ function CommanderB:t2MexLeader(frame)
 		return nil, "none"
 	end
 	if frame >= self.breachNext then
-		self.breachNext, self.breachOpen = frame + BuildersTM.HELP_RECHECK, builderstm:openBreach() > 0
+		self.breachNext, self.breachOpen = frame + BuildersTM.HELP_RECHECK, self.ai.statictm:openBreach() > 0
 	end
 	if self.breachOpen then
 		return nil, "breach"
@@ -306,14 +306,14 @@ function CommanderB:homeJob()
 end
 
 --order 68 (pandaro): at the front, the army back, an LLT once a retreat (order 88, the reviewer), the one of
---BuildersTM:RetreatTower; true if taken
+--StaticTM:RetreatTower; true if taken
 function CommanderB:stepTower()
 	local tactictm = self.ai.tactictm
 	if tactictm.army ~= "back" or not spGetUnitPosition(self.id) or self.stepRetreat == tactictm.retreats then
 		return false
 	end
 	self.stepRetreat = tactictm.retreats
-	local key, defID, x, z = self.ai.builderstm:RetreatTower(self)
+	local key, defID, x, z = self.ai.statictm:RetreatTower(self)
 	if not key then
 		return false
 	end
@@ -484,7 +484,7 @@ function CommanderB:armyMex(x, z, radius)
 	return true
 end
 
---an LLT by the vote in the area within radius of x, z (BuildersTM:AreaTower, order 59); true if taken. Order 60: a vote
+--an LLT by the vote in the area within radius of x, z (StaticTM:AreaTower, order 59); true if taken. Order 60: a vote
 --with no tower is not made again before the place moved more than move or HELP_RECHECK passed
 function CommanderB:armyTower(x, z, radius, move)
 	local frame = spGetGameFrame()
@@ -494,7 +494,7 @@ function CommanderB:armyTower(x, z, radius, move)
 		return false
 	end
 	self.voteNoX, self.voteNoZ, self.voteNoFrame = x, z, frame
-	local key, defID, placeX, placeZ = self.ai.builderstm:AreaTower(self, x, z, radius)
+	local key, defID, placeX, placeZ = self.ai.statictm:AreaTower(self, x, z, radius)
 	if not key then
 		return false
 	end

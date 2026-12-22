@@ -476,12 +476,12 @@ describe("SGO CompositionTM", function()
 		end)
 
 		it("of level 2 is only the pop-up laser, by cost and of an advanced builder (order 48)", function()
-			local ACK, CK = world.DEFS[ids.armack], world.DEFS[ids.armck]
-			assert.same({ ids.armpb }, compositiontm:byCost(ACK, "G").ALL)
-			assert.same({}, compositiontm:byCost(ACK, "A").ALL)
-			assert.same({}, compositiontm:towersOf(ACK, "G")) -- the orders and the points: of level 1
+			local ACK, CK, statictm = world.DEFS[ids.armack], world.DEFS[ids.armck], world.ai.statictm
+			assert.same({ ids.armpb }, statictm:byCost(ACK, "G").ALL)
+			assert.same({}, statictm:byCost(ACK, "A").ALL)
+			assert.same({}, statictm:towersOf(ACK, "G")) -- the orders and the points: of level 1
 			assert.is_nil(compositiontm:ChooseTower(ACK, "G"))
-			for _, defId in ipairs(compositiontm:byCost(CK, "G").ALL) do
+			for _, defId in ipairs(statictm:byCost(CK, "G").ALL) do
 				assert.is_true(world.DEFS[defId].techLevel < 2)
 			end
 		end)
