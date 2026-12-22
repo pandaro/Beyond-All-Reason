@@ -10,8 +10,9 @@
 --the highest vote (tried over StartAt, order 75), only with the army on the line (order 59: never from back), no
 --fight of the army under START_ESTIMATE, our advanced lab not being built (t2Building); where it builds, a builder
 --that may take it (an expander of level 1 or the commander, alive and not fled: pushBuilder). First it gathers at the cell of the section closest to
---the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of it, or after
---GATHER_SECONDS; while it gathers the vote is made again at every turn and another target that wins takes its place,
+--the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of it, never before (order
+--88); it gathers only while GATHER_SHARE of the metal of the army of the ground of the team is of the army of the line
+--(armySparse, why sparsi); while it gathers the vote is made again at every turn and another target that wins takes its place,
 --none and the gather falls (why=estimate, nobuilder, spots); when the gather starts the scout closest to the point
 --goes there (order 56, sendPushScout). The gather falls (a line push cancel, gatherFalls) and an open push ends (back
 --on the line by MOVE) when the army is not on the line, fights under EXIT (order 60: a fight between EXIT and
@@ -26,6 +27,11 @@
 --Order 88 (pandaro: once the line is drawn the units stay on it): out of the army that pushes no unit has an order
 --beyond the line (BuildingsTM:Beyond): a place there is brought back onto it (linePlace), one of an arc there is not
 --given (arcPlaces, as order 84 for the hunts).
+--Order 88 (pandaro: they go and come back all together; waitPlace): on the way to the target a unit closer to it than the
+--middle of the army by more than GATHER_REACH stops where it is till the middle is there too; not one in contact. After
+--the push every unit has its place on the line at once, no gather point; while the middle of the army is beyond the line
+--(returning) one farther back than it by more than LINE_MOVE, along the way of the line, goes only across till the middle
+--is there too; not one a known enemy may fire at (the reviewer). No gather while it comes back (why rientro).
 --Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): EXIT or
 --over (order 60, pandaro; START_ESTIMATE before) it fights (lineFight); under it, pushing, the push ends (leave), and on
 --the line or after a push (leave, exit) the army goes back.
@@ -64,9 +70,8 @@ local HUNT_SPACING = 80 --@tune 60 120 elmos between two units of the line of a 
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
 MilitaryTM.LINE_MOVE = LINE_MOVE --the repair of the push too (PushRepair)
 MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
-local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42)
+local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42); of the metal of the army on the line for a gather (order 88)
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
-local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push goes anyway (order 42)
 
 --the posts: the army 0, our building closest to the enemy (no line) -1, the units that wait on the line while the army
 --gathers or pushes -2 (order 88), the hunts from -3 (military_hunt.lua)
@@ -116,7 +121,8 @@ function MilitaryTM:initEscort()
 	self.LINES = {} ---@type table<integer, table?> post -> its line
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
-	self.gatherX, self.gatherZ, self.gatherFrame = nil, nil, 0 ---@type number?, number?, integer a push gathers (order 42)
+	self.gatherX, self.gatherZ = nil, nil ---@type number?, number? a push gathers (order 42)
+	self.returning = false ---@type boolean the army comes back from a push, its middle beyond the line (order 88)
 	self.ONE_X, self.ONE_Z = {}, {} ---@type number[], number[] the one point of the places of a line (linePoints)
 	self.spreadFrame, self.holdFrame = -SPREAD_FRAMES, -SPREAD_FRAMES ---@type integer, integer the last lines spread, hold
 	self.HOLD_WIDE, self.HOLD_DEEP = {}, {} ---@type number[], number[] where its units are, across and along (holdLine)
@@ -377,6 +383,7 @@ function MilitaryTM:turnLines(frame)
 			self:turnLine(LINE, frame)
 		end
 	end
+	self.returning = self.returning and LINES[FRONT_KEY] ~= nil
 	if self.PUSH and not LINES[FRONT_KEY] then --order 57-bis: nobody goes there
 		self:pushEnd(nil, "dead", frame, 0)
 	end
@@ -468,6 +475,9 @@ end
 function MilitaryTM:turnLine(LINE, frame)
 	if not self:lineCentre(LINE) then
 		return
+	end
+	if LINE.anchor == FRONT_KEY and self.returning then
+		self.returning = self.ai.buildingstm:Beyond(LINE.x, LINE.z)
 	end
 	self:linePush(LINE, frame)
 	self:lineSpread(LINE, frame)
@@ -804,9 +814,36 @@ function MilitaryTM:clearOfTowers(x, z)
 	return baseX, baseZ
 end
 
+--the range on the ground of a known mobile enemy of the ground (a dot not of the air: ThreatAM.UNKNOWN_RANGE); 0 if it
+--is not one, or has none
+local function groundRange(ai, ENEMY)
+	local UNIT = ENEMY.UNIT
+	if not ENEMY.x then
+		return 0
+	elseif not UNIT then
+		return ENEMY.layer ~= "A" and ai.threatam.UNKNOWN_RANGE or 0
+	end
+	return not UNIT.isImmobile and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
+end
+
+--a known enemy may fire at a unit of the ground at x, z: a mobile one (groundRange) or a tower (THREAT_STATIC)
+function MilitaryTM:underFire(x, z)
+	local ai = self.ai
+	local i = ai.gridgm:RawPosToIndex(x, z)
+	if i and ai.threatam.THREAT_STATIC.G:Get(i) > 0 then
+		return true
+	end
+	for _, ENEMY in ipairs(ai.enemyam.LIST) do
+		local range = groundRange(ai, ENEMY)
+		if range > 0 and Toolbox.DistanceSquared(ENEMY.x, ENEMY.z, x, z) <= range * range then
+			return true
+		end
+	end
+	return false
+end
+
 --how much the line goes back (order 88): the least with which no known mobile enemy of the ground may fire at any of the
---cells points XS, ZS moved back by it along the way of the line (its range on the ground; a dot not of the air:
---ThreatAM.UNKNOWN_RANGE), and STEP_OUT more; 0 if none may. An enemy reaches a point moved back from its first to its
+--cells points XS, ZS moved back by it along the way of the line (groundRange), and STEP_OUT more; 0 if none may. An enemy reaches a point moved back from its first to its
 --last depth: under the last one the line goes on to it, and all are looked at again
 function MilitaryTM:backDepth(XS, ZS, cells)
 	local wayX, wayZ = self.ai.buildingstm.wayX, self.ai.buildingstm.wayZ
@@ -814,13 +851,8 @@ function MilitaryTM:backDepth(XS, ZS, cells)
 	while again do
 		again = false
 		for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
-			local UNIT, range = ENEMY.UNIT, 0
-			if not UNIT then
-				range = ENEMY.layer ~= "A" and self.ai.threatam.UNKNOWN_RANGE or 0
-			elseif not UNIT.isImmobile and UNIT.mtype ~= "air" then
-				range = UNIT.RANGE.G or 0
-			end
-			for k = 1, ENEMY.x and range > 0 and cells or 0 do
+			local range = groundRange(self.ai, ENEMY)
+			for k = 1, range > 0 and cells or 0 do
 				local dx, dz = ENEMY.x - XS[k], ENEMY.z - ZS[k]
 				local ahead, aside = dx * wayX + dz * wayZ, dz * wayX - dx * wayZ
 				local half = mathSqrt(mathMax(0, range * range - aside * aside))
@@ -952,11 +984,42 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 end
 
+--where a unit of the army, at unitX, unitZ, goes now for its place x, z (order 88, see the top): there, or, while it
+--waits for the middle of the army (waitX, waitZ: where it stopped), where it stopped on the way to the target, at the
+--height where it stopped on the way back
+function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
+	local LINE, T = self.LINES[FRONT_KEY], self.PUSH
+	local out = self.army == "push" and T and not self.pushArrived
+	local wait, wayX, wayZ = false, self.ai.buildingstm.wayX, self.ai.buildingstm.wayZ
+	if LINE and out then
+		local ahead = Toolbox.Distance(LINE.x, LINE.z, T.x, T.z) - Toolbox.Distance(unitX, unitZ, T.x, T.z)
+		wait = ahead > (behaviour.waitX and 0 or GATHER_REACH)
+		for _, BLOB in ipairs(wait and self.ai.blobsam:Blobs("G") or NO_BUILDERS) do
+			wait = wait and not self:inFight(BLOB, unitX, unitZ, LINE.reach)
+		end
+	elseif LINE and self.returning then
+		local ahead = (LINE.x - unitX) * wayX + (LINE.z - unitZ) * wayZ
+		wait = ahead > (behaviour.waitX and 0 or LINE_MOVE) and not self:underFire(unitX, unitZ)
+	end
+	if not wait then
+		behaviour.waitX = nil
+		return x, z
+	elseif not behaviour.waitX then
+		behaviour.waitX, behaviour.waitZ = unitX, unitZ
+	end
+	if out then
+		return behaviour.waitX, behaviour.waitZ
+	end
+	local up = mathMax(0, (behaviour.waitX - x) * wayX + (behaviour.waitZ - z) * wayZ) --its height over the place
+	return x + up * wayX, z + up * wayZ
+end
+
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the army that pushes (order 53,
 --pandaro: who fires from afar stops at its range, who has a short one goes on) only. Order 84 (pandaro): in a hunt by
 --MOVE, never FIGHT; and a unit of a hunt past our line (BuildingsTM:Passed false) has its MOVE again at every turn,
 --its place the same or not; the place. Order 88: but for the army that pushes, a place beyond the line
---(BuildingsTM:Beyond) is brought back onto it, along the way of the line. A
+--(BuildingsTM:Beyond) is brought back onto it, along the way of the line; one of the army may wait on its way
+--(waitPlace). A
 --unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
 --its squad takes a mission
 function MilitaryTM:linePlace(behaviour, x, z, frame)
@@ -968,15 +1031,19 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	end
 	x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
 	local unitX, unitZ = behaviour:Position()
-	local distance = unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) or HUGE
-	local moved = not behaviour.lineX or Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) > far
+	local goX, goZ = x, z
+	if unitX and post == FRONT_KEY then
+		goX, goZ = self:waitPlace(behaviour, unitX, unitZ, x, z)
+	end
+	local distance = unitX and Toolbox.DistanceSquared(unitX, unitZ, goX, goZ) or HUGE
+	local moved = not behaviour.lineX or Toolbox.DistanceSquared(goX, goZ, behaviour.lineX, behaviour.lineZ) > far
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
 	local out = unitX and post and post < JOIN_KEY and buildingstm:Passed(unitX, unitZ) == false
 	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
-		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
-		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
-		behaviour:Order(pushing and CMD.FIGHT or CMD.MOVE, x, z, timeout)
+		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, goX, goZ)
+		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout
+		behaviour:Order(pushing and CMD.FIGHT or CMD.MOVE, goX, goZ, timeout)
 	end
 	return x, z
 end
@@ -1463,7 +1530,7 @@ end
 
 --the push ends: the target falls, and its point is no longer a point of the line (order 53); the army back on the line
 --(order 59): its fight ends, all go by MOVE to their places, the called too; a line push (of the army, if any). Order
---88: lost (leave, exit) with the estimate under EXIT it is back
+--88: lost (leave, exit) with the estimate under EXIT it is back; its units come back together (returning)
 function MilitaryTM:pushEnd(LINE, event, frame, estimate, quiet)
 	local T = self.PUSH
 	if not T then
@@ -1485,6 +1552,7 @@ function MilitaryTM:pushEnd(LINE, event, frame, estimate, quiet)
 	local leave = event == "leave" or event == "exit"
 	local why = (leave and "svantaggio") or (event == "t2" and "t2") or (event == "t3" and "t3") or "meta"
 	local back = leave and ARMY and estimate < MilitaryTM.EXIT
+	self.returning = ARMY ~= nil and self.ai.buildingstm:Beyond(ARMY.x, ARMY.z)
 	self:armyTo(ARMY, back and "back" or "line", why, frame, estimate)
 	self.ai.buildingstm:DrawPush(nil) --DA CANCELLARE
 	if quiet then --its line already written
@@ -1509,8 +1577,8 @@ end
 --the army starts a push (order 53): no push going, units in the army (one is enough), nothing that blocks it
 --(pushBlock), a target by the vote (pushVote, order 67). First it gathers (order 42) at the cell of the section closest
 --to the point of the target (gatherX, gatherZ; a line push gather), and goes once GATHER_SHARE of its units are within
---GATHER_REACH of it, or after GATHER_SECONDS. While it gathers the vote is made again at every turn: another target
---that wins takes its place, with its gather point (the time of the gather goes on); none, or what gatherFalls says, and
+--GATHER_REACH of it. While it gathers the vote is made again at every turn: another target
+--that wins takes its place, with its gather point; none, or what gatherFalls says, and
 --the gather falls (a line push cancel). After the start the target stays (order 67, pandaro). The army goes there whole
 --(push); the units out after it wait on the line (JOIN_KEY, order 88). While none goes nor gathers, a line pushwait with the
 --first reason that stops it (pushWait); a line pushvote at every choice of the target (pushVoteLine)
@@ -1541,10 +1609,7 @@ function MilitaryTM:pushStart(frame)
 	if not self.gatherX and not self:gatherStart(LINE, count, frame) then
 		return
 	end
-	if
-		not gathered(LINE, self.gatherX, self.gatherZ)
-		and frame - self.gatherFrame < GATHER_SECONDS * Toolbox.SECOND
-	then
+	if not gathered(LINE, self.gatherX, self.gatherZ) then
 		return
 	end
 	local T = copyTarget(self.GATHER, self.PUSH_TARGET)
@@ -1626,13 +1691,28 @@ end
 
 --what keeps the army from a push (order 59), nil if nothing: not on the line (back), in a fight under START_ESTIMATE
 --with start, under EXIT for the gather (fight, order 60), our advanced lab being built (t2), our lab of level 3 being
---built (t3: order 72, pandaro, back after order 68). No builder for a target where it builds: the vote (order 67)
+--built (t3: order 72, pandaro, back after order 68), the army on its way back from a push (rientro) or not together
+--(sparsi: order 88). No builder for a target where it builds: the vote (order 67)
 function MilitaryTM:pushBlock(start)
 	return (self.army ~= "line" and "back")
 		or (self:armyLosing(start and START_ESTIMATE or MilitaryTM.EXIT) and "fight")
 		or (self.ai.tactictm:Input("t2Building") > 0 and "t2")
 		or (self.ai.tactictm:T3Building() and "t3")
+		or (self.returning and "rientro")
+		or (self:armySparse() and "sparsi")
 		or nil
+end
+
+--under GATHER_SHARE of the metal of the army of the ground of the team alive (the units of the squads, with a mission,
+--in a hunt or on their way too; no scouts) is of the army of the line (order 88)
+function MilitaryTM:armySparse()
+	local LINE, metal = self.LINES[FRONT_KEY], 0
+	for _, SQUAD in ipairs(self.SQUADS) do
+		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or NO_BUILDERS) do
+			metal = metal + behaviour.UNIT.metalCost
+		end
+	end
+	return (LINE and LINE.force or 0) < GATHER_SHARE * metal
 end
 
 --a builder may take the spot of a push (order 62, pandaro: one check, at the start and at the arrival): the expander of
@@ -1669,7 +1749,7 @@ function MilitaryTM:gatherAt(T)
 end
 
 --a gather starts, if nothing stops it: true if so; else a line pushwait with the first reason (nofront, back, fight,
---t2, t3, spots: no candidate, estimate: none tried, nobuilder: only where it builds and no builder)
+--t2, t3, rientro, sparsi, spots: no candidate, estimate: none tried, nobuilder: only where it builds and no builder)
 function MilitaryTM:gatherStart(LINE, count, frame)
 	local reason = (count == 0 and "nofront") or self:pushBlock(true)
 	local candidates, best, why = 0, nil, nil ---@type integer, table?, string?
@@ -1686,7 +1766,7 @@ function MilitaryTM:gatherStart(LINE, count, frame)
 	end
 	---@cast best table
 	local G = self:gatherAt(best)
-	self.gatherFrame, self.waitReason = frame, nil
+	self.waitReason = nil
 	self:sendPushScout(G.x, G.z, frame)
 	self:pushText(G, "gather", frame, count, LINE.force, 0, 0, G.success)
 	self:pushVoteLine("gather", frame)
