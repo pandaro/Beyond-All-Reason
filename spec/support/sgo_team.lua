@@ -682,6 +682,15 @@ local function withPlaces(world, ai, CONTROL)
 	return CONTROL
 end
 
+-- ScoutedAM:Covered, the real one, on SCOUTED, a made-up ScoutedAM of ai: it asks IsPosInLos (world.covered)
+local function withCovered(world, ai, SCOUTED)
+	if not world.env.ScoutedAM then -- here, not at the first call: it reads debug_gm again
+		world.env.VFS.Include(ROOT .. "SGO/scouted_am.lua")
+	end
+	SCOUTED.ai, SCOUTED.Covered = ai, world.env.ScoutedAM.Covered
+	return SCOUTED
+end
+
 local function newAI(world)
 	local ai = {
 		id = SgoTeam.TEAM,
@@ -901,7 +910,7 @@ local function newAI(world)
 			return nil
 		end,
 	}
-	ai.scoutedam = {
+	ai.scoutedam = withCovered(world, ai, {
 		Age = function()
 			return 0
 		end,
@@ -919,7 +928,7 @@ local function newAI(world)
 		Unscouted = function()
 			return 0
 		end,
-	}
+	})
 	ai.blobsam = {
 		Blobs = function(_, kind)
 			return world.blobs[kind] or {}
@@ -1729,7 +1738,7 @@ function SgoTeam.military()
 			return world.alliances or 2
 		end,
 	})
-	world.ai.scoutedam = {
+	world.ai.scoutedam = withCovered(world, world.ai, {
 		Age = function(_, i)
 			return world.ages[i] or 100
 		end,
@@ -1751,7 +1760,7 @@ function SgoTeam.military()
 			world.Cross = Cross
 			return world.seen or 0
 		end,
-	}
+	})
 	world.ai.mapgm.TERRAIN = {
 		DEPTH = {
 			Get = function()

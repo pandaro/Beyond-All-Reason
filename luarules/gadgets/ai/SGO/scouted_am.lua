@@ -108,6 +108,18 @@ function ScoutedAM:Known(i, age)
 		or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
 end
 
+--the part of the cells whose centre is in our sight or in our radar now, 0 to 1 (the boldness of TacticTM). Not kept:
+--every call looks at all of them
+function ScoutedAM:Covered()
+	local grid, allyId, covered = self.ai.gridgm, self.ai.allyId, 0
+	for i = 1, grid.gridArea do
+		local POS = grid.CELLS[i].POS
+		local seen = spIsPosInLos(POS.x, POS.y, POS.z, allyId) or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
+		covered = covered + (seen and 1 or 0)
+	end
+	return covered / grid.gridArea
+end
+
 --the part of the cells that mtype reaches from x, z (its component of MapGM is there; all of them for a plane) that were
 --ever seen, 0 to 1; kept SHARE_FRAMES. The cells of a component are found once a game
 function ScoutedAM:SeenShare(mtype, x, z)

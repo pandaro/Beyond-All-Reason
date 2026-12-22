@@ -86,7 +86,8 @@ shard_include("utility")
 --  alliances at the start, area the same of the cells (order 83, pandaro: the quotas of the team balanced with the
 --  ones of the alliance; ControlAM:Quotas, control_quota.lua; at par, our half, 0.5); advantage the
 --  metal of the armed mobile units of the alliance finished over it and the army of the enemy known (EnemyAM:ArmyMetal and
---  the pile); cover the cells in our radar or sight over all (once a minute: lookBoldness); target 1 with no enemy
+--  the pile); cover the cells in our radar or sight over all (ScoutedAM:Covered, asked once a minute: lookBoldness);
+--  target 1 with no enemy
 --  there, else 1 - 1 / success, 0 at least; tech the level
 --  of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1 with
 --  none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
@@ -634,13 +635,7 @@ function TacticTM:lookBoldness(frame)
 		return false
 	end
 	BOLD.frame = frame
-	local grid, allyId, covered = self.ai.gridgm, self.ai.allyId, 0
-	for i = 1, grid.gridArea do
-		local POS = grid.CELLS[i].POS
-		local seen = Spring.IsPosInLos(POS.x, POS.y, POS.z, allyId) or Spring.IsPosInRadar(POS.x, POS.y, POS.z, allyId)
-		covered = covered + (seen and 1 or 0)
-	end
-	BOLD.cover = covered / grid.gridArea
+	BOLD.cover = self.ai.scoutedam:Covered()
 	return true
 end
 

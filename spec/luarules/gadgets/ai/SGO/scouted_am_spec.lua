@@ -52,6 +52,21 @@ describe("SGO ScoutedAM", function()
 		assert.is_true(scoutedam:Known(3, 0))
 	end)
 
+	it("knows the part of the cells in sight or in radar now, not kept", function()
+		assert.equal(0, scoutedam:Covered())
+		world.visible = { [2] = true, [5] = true }
+		assert.equal(2 / 12, scoutedam:Covered())
+		world.inRadar = function(x, z)
+			local i = world.grid:RawPosToIndex(x, z)
+			return i == 5 or i == 7 -- 5 is in sight too: once
+		end
+		assert.equal(3 / 12, scoutedam:Covered())
+		world.visible = {}
+		assert.equal(2 / 12, scoutedam:Covered()) -- in radar only
+		world.inRadar = nil
+		assert.equal(0, scoutedam:Covered())
+	end)
+
 	it("keeps the last frame every cell was in los, 0 if never", function()
 		world.visible = { [2] = true, [5] = true }
 		turnAt(40)

@@ -174,7 +174,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 
 ### The cells not seen
 
-`ScoutedAM` looks at every cell once in `SWEEP_FRAMES` frames, whatever the cadence of its turns, and keeps the frame it was last seen (`Age`). At the end of a sweep, `Unscouted()` is the part of the cells not seen for `UNSCOUTED_AGE` frames. It is the input `unscouted` of `TacticTM`.
+`ScoutedAM` looks at every cell once in `SWEEP_FRAMES` frames, whatever the cadence of its turns, and keeps the frame it was last seen (`Age`). At the end of a sweep, `Unscouted()` is the part of the cells not seen for `UNSCOUTED_AGE` frames. It is the input `unscouted` of `TacticTM`. `Covered()` is the part of the cells in our sight or radar now, counted at every call: `TacticTM` asks it once a minute for the boldness.
 
 ## The path of a decision
 
