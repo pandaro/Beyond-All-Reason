@@ -23,7 +23,7 @@ DebugGM.CHANNELS = {
 }
 local FIRST, LAST = 1, 9 --the channels that the keys of the widget reach
 
---false: Init does not register the command, and nothing of DebugGM is left in the game
+--false: Init does not register the command. The lines, the markers and the black box have their own switches
 local REGISTER_COMMAND = true ---@type boolean
 local COMMAND = "sgodebug"
 local HELP = "SGO drawings: sgodebug all on|off, sgodebug <1-9> on|off, sgodebug <module> [<layer>] on|off,"
@@ -59,7 +59,7 @@ DebugGM.LINES = {
 	buildingsMeasure = false, --the milliseconds of the trap test, in [SGO builders] (BuildingsTM)
 	labsStats = false, --[SGO labs] what the labs did, every minute, with their events (LabsTM)
 	staticStats = false, --[SGO static] entries, weakest choke and breaches at 5, 10 and 20 minutes (StaticAM)
-	militaryStats = false, --[SGO military] every trip of a squad and a summary every minute (MilitaryTM)
+	militaryStats = false, --[SGO military] a summary every minute (MilitaryTM)
 	zonesStats = false, --[SGO zones] the zones, necks, chokes and anchors when they are made (ZonesGM)
 	event = false, --[SGO event] every event of the players (Players)
 	schedule = true, --[SGO schedule] the most turns and ms of the modules in a frame, every minute (Schedule)
