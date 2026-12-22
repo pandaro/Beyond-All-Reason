@@ -21,8 +21,10 @@ shard_include("debug_gm")
 --of the metal that may fire at its centre (BalanceParts, the count of the balance of StaticTM, order 50), 1 with no
 --enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
 --line quota of the black box a minute for every team of SGO here
---The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness of
---TacticTM (tactic_push.lua). Outweighs: our army that arrives first against the enemies at a place.
+--The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
+--The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
+--made again only when it is asked (MakeBold), the formula and its signals at the top of tactic_push.lua.
+--Outweighs: our army that arrives first against the enemies at a place.
 --Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer; who asks keeps the result
 
 local QUOTA_FOOT = "bot"
@@ -127,7 +129,7 @@ local function isArmy(UNIT) --a mobile unit that shoots, not a commander; an obj
 	return not UNIT.isImmobile and (UNIT.maxRange or 0) > 0 and UNIT.category ~= "commander"
 end
 
---the armies of the two sides now (the boldness of TacticTM), counted again at every call: the advantage, the metal of
+--the armies of the two sides now (for the boldness, MakeBold), counted again at every call: the advantage, the metal of
 --ours (the armed mobile units of the alliance finished) over it and the army of the enemy known (ArmyMetal and PileMetal
 --of EnemyAM), 0 with none; the tech, our level by metal less the one of the enemy known (LIST and MEMORY), 1 with none
 function ControlAM:Armies()
@@ -154,6 +156,54 @@ function ControlAM:Armies()
 	local oursTech = ours > 0 and oursLevel / ours or 1
 	return ours + army > 0 and ours / (ours + army) or 0, oursTech - (theirs > 0 and theirsLevel / theirs or 1)
 end
+
+-- the boldness
+
+--from its signals, 0 at least; no cap (order 83, pandaro)
+function ControlAM.Boldness(mex, advantage, area, cover, target, tech)
+	return math.max(0, (mex + advantage + area + cover + target + tech) / 5)
+end
+
+--the signals of the team as last made (MakeBold), all at 0 before: mex, advantage, area, cover, tech; the quotas mex and
+--area come from (order 83); frame, of the cover
+function ControlAM:BoldOf(teamId)
+	local B = self.BOLD[teamId]
+	if not B then
+		B = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -HUGE }
+		B.mexQ, B.areaQ, B.allyMexQ, B.allyAreaQ = 0, 0, 0, 0
+		self.BOLD[teamId] = B
+	end
+	return B
+end
+
+--the signals of the team made again: the cover once a minute (it looks at the whole map), the others at every call. Who
+--decides says when, never a turn of ours: a vote reads the same ones from its start to its end
+function ControlAM:MakeBold(teamId, frame)
+	local B = self:BoldOf(teamId)
+	if frame >= B.frame + Toolbox.MINUTE then
+		B.frame = frame
+		B.cover = self.ai.scoutedam:Covered()
+	end
+	B.advantage, B.tech = self:Armies()
+	local mexQ, areaQ, allyMexQ, allyAreaQ = self:Quotas(teamId)
+	local alliances = self:Alliances()
+	B.mexQ, B.areaQ, B.allyMexQ, B.allyAreaQ = mexQ, areaQ, allyMexQ, allyAreaQ
+	B.mex = mexQ * allyMexQ / alliances
+	B.area = areaQ * allyAreaQ / alliances
+	return B
+end
+
+--the boldness of the team by its last signals, with the one of a target: 1 with no enemy there, 0 at least
+function ControlAM:BoldFor(teamId, target)
+	local B = self:BoldOf(teamId)
+	return ControlAM.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech)
+end
+
+function ControlAM:BoldNow(teamId) --with no target (order 73); 0 before the first MakeBold
+	return self:BoldFor(teamId, 0)
+end
+
+-- a place and a fight
 
 local function toSegment(px, pz, ax, az, bx, bz) --the distance squared from p to the segment a - b
 	local dx, dz = bx - ax, bz - az
@@ -278,6 +328,7 @@ function ControlAM:initQuota()
 	self.allyMex, self.allyArea = 0, 0 ---@type number, number held by the alliance at the last minute
 	self.contested, self.contestedValue = 0, 0 ---@type integer, number
 	self.BALANCE = ControlAM.NewBalance({})
+	self.BOLD = {} ---@type table<integer, table> team -> the signals of its boldness (BoldOf)
 end
 
 local function seed(D, SX, SZ, LABEL, i, x, z, label, POS) --x, z the source of the cell i if it is the closest

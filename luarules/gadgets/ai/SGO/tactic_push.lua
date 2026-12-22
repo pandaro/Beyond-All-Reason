@@ -575,12 +575,51 @@ function TacticTM:pushNow(LINE, T)
 	return T.estimate
 end
 
+--TEMPORARY (order 94, 3A): the boldness is going to ControlAM; until then its signals, and its values, are held against
+--the ones here, that count
+local BOLD_FIELDS = { "mex", "advantage", "area", "cover", "tech", "mexQ", "areaQ", "allyMexQ", "allyAreaQ", "frame" }
+
+local function probeText(OLD, NEW) --"mex=0.500/0.400 frame=100.000/0.000": the signals that differ, old/new
+	local PARTS = {}
+	for _, field in ipairs(BOLD_FIELDS) do
+		if OLD[field] ~= NEW[field] then
+			PARTS[#PARTS + 1] = string.format("%s=%.3f/%.3f", field, OLD[field], NEW[field])
+		end
+	end
+	return table.concat(PARTS, " ")
+end
+
+--right after lookBoldness and boldSignals, wherever they are called: the one of ControlAM is made again in the same
+--frames, so that its minute of the cover is the same
+function TacticTM:probeBold(frame)
+	if not DebugGM.LINES.probe then
+		return
+	end
+	local OLD, NEW, same = self.BOLD, self.ai.controlam:MakeBold(self.teamId, frame), true
+	for n = 1, #BOLD_FIELDS do
+		same = same and OLD[BOLD_FIELDS[n]] == NEW[BOLD_FIELDS[n]]
+	end
+	DebugGM.Probe("bold", self.teamId, same, not same and probeText(OLD, NEW) or nil)
+end
+
+function TacticTM:probeBoldness(old, target) --the boldness old, with this signal of the target
+	if DebugGM.LINES.probe then
+		local new = self.ai.controlam:BoldFor(self.teamId, target)
+		local same = old == new
+		local detail = not same and string.format("value=%.3f/%.3f target=%.3f", old, new, target) or nil
+		DebugGM.Probe("bold", self.teamId, same, detail)
+	end
+	return old
+end
+
 --the estimate under which the push on its way ends (order 71, pandaro), at every turn (order 72): 1 - the boldness of
 --its target T now, with the signals of now (lookBoldness, boldSignals) and the target one from the estimate of now (after
 --pushNow, as in the vote); in T.exitAt (the black box: pushWhy)
 function TacticTM:pushExitAt(T)
-	self:lookBoldness(Spring.GetGameFrame())
+	local frame = Spring.GetGameFrame()
+	self:lookBoldness(frame)
 	self:boldSignals()
+	self:probeBold(frame)
 	T.exitAt = 1 - self:boldnessOf(T)
 	return T.exitAt
 end
@@ -613,7 +652,8 @@ end
 --no target in a vote of the towers; 0 without them
 function TacticTM:boldNow()
 	local B = self.BOLD ---@type table?
-	return B and self.Boldness(B.mex, B.advantage, B.area, B.cover, 0, B.tech) or 0
+	local bold = B and self.Boldness(B.mex, B.advantage, B.area, B.cover, 0, B.tech) or 0
+	return self:probeBoldness(bold, 0)
 end
 
 --the estimate over which a candidate is tried and a push starts (order 75, pandaro: "proviamo"): 2 (1 - boldness),
@@ -628,7 +668,8 @@ function TacticTM:boldnessOf(T)
 	local BOLD = self.BOLD
 	local target = T.enemy <= 0 and 1 or (T.success > 0 and mathMax(0, 1 - 1 / T.success) or 0)
 	T.target = target
-	return TacticTM.Boldness(BOLD.mex, BOLD.advantage, BOLD.area, BOLD.cover, target, BOLD.tech)
+	local bold = TacticTM.Boldness(BOLD.mex, BOLD.advantage, BOLD.area, BOLD.cover, target, BOLD.tech)
+	return self:probeBoldness(bold, target)
 end
 
 local function byVote(a, b) --of two with the same vote, the one with more material (Utility.Sort)
@@ -656,6 +697,7 @@ function TacticTM:pushVote(LINE)
 	local frame = Spring.GetGameFrame()
 	self:lookBoldness(frame)
 	self:boldSignals()
+	self:probeBold(frame)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local TARGETS, most, armyMost, baseMost = self.PUSH_TARGETS, 0, 0, 0
 	for n = 1, count do
@@ -1415,6 +1457,7 @@ function TacticTM:boldnessLine(frame)
 	self.boldLineFrame = frame --its own minute: the vote looks at the boldness too (lookBoldness)
 	self:lookBoldness(frame)
 	local B = self:boldSignals()
+	self:probeBold(frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end

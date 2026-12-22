@@ -303,6 +303,32 @@ describe("SGO tactic_push, the targets", function()
 			assert.equal(3 / 12, BOLD.cover)
 		end)
 
+		it("the boldness is held against the one of ControlAM, and counts if they differ (order 94, 3A)", function()
+			local controlam, TEAM = world.ai.controlam, SgoTeam.TEAM
+			world.quotas = { [TEAM] = { 1, 1, 1, 1 } }
+			local T = { enemy = 0, success = 1 } -- no enemy there: the target signal 1
+			local function exitAt()
+				local BOLD, frame = tactictm.BOLD, world.frame
+				local at = tactictm:pushExitAt(T)
+				assert.equal(frame, BOLD.frame)
+				return at
+			end
+			tactictm.BOLD.frame, controlam.BOLD = -math.huge, {}
+			assert.near(0.6, exitAt(), 1e-9) -- 1 - (0.5 + 0.5 + 1) / 5
+			assert.same({}, M.lines("SGO probe"))
+			assert.near(0.2, controlam:BoldNow(TEAM), 1e-9)
+			controlam.Armies = function(self) -- the second call, the one of the probe, sees another army
+				self.asked = not self.asked
+				return self.asked and 0 or 1, 0
+			end
+			assert.near(0.6, exitAt(), 1e-9)
+			local LINES = M.lines("SGO probe")
+			assert.equal(2, #LINES)
+			assert.is_truthy(LINES[1]:find("DIFF name=bold team=", 1, true))
+			assert.is_truthy(LINES[1]:find(" advantage=0.000/1.000", 1, true))
+			assert.is_truthy(LINES[2]:find(" value=0.400/0.600 target=1.000", 1, true))
+		end)
+
 		describe("at the line", function()
 			local LINE, estimate
 			before_each(function()

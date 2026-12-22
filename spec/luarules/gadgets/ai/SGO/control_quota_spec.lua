@@ -177,6 +177,81 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.near(1 - 9 / 5, tech, 1e-9) -- 400 of level 2 and 100 of level 1
 	end)
 
+	describe("the boldness", function() -- order 94: the cases of tactic_targets_spec.lua, the same values
+		local QUOTAS ---@type table<integer, number[]> team -> mex, area, of the team and of the alliance
+		local covered ---@type number the part of the map in sight
+		local looks ---@type integer how many times the cover was asked
+
+		before_each(function()
+			QUOTAS, covered, looks = {}, 0, 0
+			control.Quotas = function(_, team)
+				return unpack(QUOTAS[team] or { 0, 0, 0, 0 })
+			end
+			world.ally.scoutedam = {
+				Covered = function()
+					looks = looks + 1
+					return covered
+				end,
+			}
+		end)
+
+		it("all at 0.5 and tech 0, 0.5; tech -2, 0.1; 0 at least, no cap (order 69; order 83)", function()
+			local Boldness = world.env.ControlAM.Boldness
+			assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
+			assert.near(0.1, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
+			assert.equal(0, Boldness(0, 0, 0, 0, 0, -2))
+			assert.near(1.4, Boldness(1, 1, 1, 1, 1, 2), 1e-9) -- over 1: no cap
+			assert.near(1.2, Boldness(2, 1, 2, 0, 1, 0), 1e-9) -- the alliance with the whole map
+		end)
+
+		it("the signals: mex, area of the quotas, advantage, tech now; cover once a minute", function()
+			local TANK, TANK2 = world.DEFS[world.ids.tank], world.DEFS[world.ids.tank2] -- 100 metal, 400 of level 2
+			world.ally.alliesam.ALL = { { finished = true, UNIT = TANK }, { finished = true, UNIT = TANK } }
+			enemyam.LIST[1] = { id = 90, UNIT = TANK2 }
+			enemyam.armyMetal = 200
+			QUOTAS[OURS] = { 1.2, 1, 0.7, 1 }
+			covered = 3 / 12
+			local BOLD = control:MakeBold(OURS, 100)
+			assert.near(1.2 * 0.7 / 2, BOLD.mex, 1e-9) -- 0.84 over the 2 alliances
+			assert.same({ 0.5, 0.5 }, { BOLD.area, BOLD.advantage }) -- our half, at par: 0.5
+			assert.same({ 1.2, 1, 0.7, 1 }, { BOLD.mexQ, BOLD.areaQ, BOLD.allyMexQ, BOLD.allyAreaQ })
+			assert.equal(-1, BOLD.tech) -- 1 against 2
+			assert.same({ 3 / 12, 100 }, { BOLD.cover, BOLD.frame })
+			QUOTAS[OURS] = { 2, 2, 2, 2 } -- the whole map: 2, no cap
+			covered = 0
+			assert.equal(BOLD, control:MakeBold(OURS, 100 + 1799))
+			assert.same({ 2, 2, 3 / 12, 100 }, { BOLD.mex, BOLD.area, BOLD.cover, BOLD.frame })
+			control:MakeBold(OURS, 100 + 1800)
+			assert.same({ 0, 1900, 2 }, { BOLD.cover, BOLD.frame, looks })
+		end)
+
+		it("is of each team, 0 before it is made; with a target it is more", function()
+			assert.equal(0, control:BoldNow(OURS))
+			QUOTAS[OURS], QUOTAS[ALLIED] = { 1, 1, 1, 1 }, { 2, 2, 1, 1 }
+			control:MakeBold(OURS, 100)
+			assert.near(0.2, control:BoldNow(OURS), 1e-9) -- 0.5 + 0.5 over 5
+			assert.near(0.4, control:BoldFor(OURS, 1), 1e-9)
+			assert.equal(0, control:BoldNow(ALLIED))
+			control:MakeBold(ALLIED, 500)
+			assert.near(0.4, control:BoldNow(ALLIED), 1e-9)
+			assert.near(0.2, control:BoldNow(OURS), 1e-9)
+			assert.same({ 100, 500 }, { control:BoldOf(OURS).frame, control:BoldOf(ALLIED).frame })
+		end)
+
+		it("is not made again by a turn of ControlAM", function()
+			QUOTAS[OURS] = { 1, 1, 1, 1 }
+			control:MakeBold(OURS, 100)
+			QUOTAS[OURS] = { 2, 2, 2, 2 }
+			world.frame = 100 + 3600
+			control.ready, control.turn = true, 1 -- a step in the middle of the round
+			control.stepFrame = world.frame - world.env.Schedule.STEP
+			control:Update()
+			assert.is_true(control.turn > 1)
+			assert.near(0.2, control:BoldNow(OURS), 1e-9)
+			assert.same({ 100, 1 }, { control:BoldOf(OURS).frame, looks })
+		end)
+	end)
+
 	describe("Outweighs", function() -- a builder of the team 1 goes 1000 elmos to the east
 		local ours ---@type table[]
 
