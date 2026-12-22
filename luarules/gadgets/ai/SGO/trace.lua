@@ -1,10 +1,8 @@
 Trace = {} --the trace of the jobs that failed: who decides a job reads it before it gives the job there again. Out of the three roles, as Utility
 
---a trace is a table kind -> key -> the frame until which the failure holds. Each decider
---has one: BuildingsTM the places where an order of a builder failed (place), PlacementTM the points where no tower
---could be placed (point), TacticTM the orders with no place (order). The outcome of a job: success, blocked (no place: the kind says where),
---dead (the builder), refused (the engine dropped the order), expired. Only blocked and refused are written: they keep
---the same job from being given in the same place again
+--a trace is a table kind -> key -> the frame until which the failure holds. BuildingsTM has one (kind place): the
+--places where an order of a builder failed (dropped by the engine, refused, or the builder stuck). Only failures are
+--written: they keep the same place from being given again until that frame
 
 function Trace.New(...) --a trace with these kinds
 	local TRACE = {}

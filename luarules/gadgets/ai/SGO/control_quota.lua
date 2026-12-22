@@ -18,7 +18,7 @@ shard_include("debug_gm")
 --AREA_FOOT of BuildingsTM) over the alliances at the start; of the extractors, the metal spots (EcoAM) over the
 --alliances; of a team, the one of the alliance over our teams alive. What we hold, once a minute (lookQuota): the
 --extractors finished and alive, by team and in all; the held cells a bot reaches, each worth ours over ours plus theirs
---of the metal that may fire at its centre (BalanceParts, the count of the balance of BuildersTM, order 50), 1 with no
+--of the metal that may fire at its centre (BalanceParts, the count of the balance of StaticTM, order 50), 1 with no
 --enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
 --line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness of

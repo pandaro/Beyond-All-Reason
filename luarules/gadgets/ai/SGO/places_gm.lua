@@ -49,7 +49,7 @@ function PlacesGM:Init()
 	local grid = self.ai.gridgm
 	self.side = grid.gridSize / SQUARE ---@type number squares on a side of a cell
 	self.edge = CORRIDOR / SQUARE ---@type integer squares of the corridor
-	--role -> class of BuildGM -> key of the cell and its layout (keyOf) -> places
+	--role -> class of BuildGM -> key of the cell, its open sides and withNano (Places) -> places
 	self.PLACES = {} ---@type table<string, table<table, table<integer, number[]>>>
 	self.NANOS = {} ---@type table<string, table<table, table<integer, number[]|false>>> the same -> x, z of the nano
 	self.HALF = {} ---@type table<integer, number[]> unit def ID -> half of the footprint facing south, x and z, elmos

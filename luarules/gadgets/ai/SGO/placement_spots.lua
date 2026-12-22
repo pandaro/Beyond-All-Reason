@@ -161,10 +161,10 @@ end
 
 --the road of a builder of type UNIT from x, z to toX, toZ: the threat of ThreatAM for it on the cells it crosses, but
 --the cell where it stands (it leaves it anyway). With threat on the shortest road, the road where a step into a cell
---with threat costs more (ThreatAM:RoadCosts, the costs of the squads too), if that one crosses none. In SAFE_ROAD
---x and z of its turns (PathGM, turnsOnly), the last at toX, toZ: how many; 0 when the shortest road crosses no threat
---(or there is none: the order goes as before); nil when every road crosses a threat, and the threat of the last road
---(roadThreat: static, an enemy tower, or mobile; order 50)
+--with threat costs more (ThreatAM:RoadCosts), if that one crosses none. In SAFE_ROAD x and z of its turns (PathGM,
+--turnsOnly), the last at toX, toZ: how many; 0 when the shortest road crosses no threat (or there is none: the order
+--goes as before); nil when that second road crosses a threat too (it is the cheapest by those costs: a longer one with
+--no threat may be there), and the threat of the last road (roadThreat: static, an enemy tower, or mobile; order 50)
 function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
 	local pathgm, ROAD = self.ai.pathgm, self.SAFE_ROAD
 	local count = pathgm:Path(UNIT.mtype, self.ai.allyId, x, z, toX, toZ, ROAD, nil, true)

@@ -19,8 +19,8 @@ local FINE_MTYPES = { "com" } ---@type string[] the mtypes of FINE: bit 1, 2... 
 --amphibious, goes where almost every land unit goes; COMMANDERBOT is the moveDef of the commanders of every faction.
 --A mtype with the rules of a class already scanned is read from its rows
 local FINE_EXAMPLES = { com = "armcom" } ---@type table<string, string>
---SEA_DEPTH, elmos: water deeper than this is sea in FINE, the depth of the moveDef of this unit: where a bot walks the
---water is still land for the war on land
+--the unit whose moveDef says how deep the water of the land is: water deeper than that is sea in FINE. Where a bot
+--walks the water is still land for the war on land
 local SEA_EXAMPLE = "armck"
 --true degrees: the bands of the slopes, vehicles up to the first, bots up to the second, all-terrain over it (the user,
 --9 December 2026; movedefs.lua divides maxslope by 1.5 and the engine multiplies it again). PROFILE.steep: the part of

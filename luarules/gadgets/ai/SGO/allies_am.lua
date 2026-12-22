@@ -433,8 +433,7 @@ function AlliesAM:TeamCovers(teamId, layer, x, z, finished)
 end
 
 --the closest armed building of the alliance (TURRET_LIST) within reach elmos of x, z that a unit of the network mtype
---reaches from there: its card, nil if none. Read by the squads that run (MilitaryTM) and the builders that flee
---(BuildersTM:flee)
+--reaches from there: its card, nil if none. For a builder that flees (BuildersTM:leave)
 function AlliesAM:TurretNear(mtype, x, z, reach)
 	local mapgm, best, closest = self.ai.mapgm, nil, reach * reach ---@type table, table?, number
 	for _, TURRET in ipairs(self.TURRET_LIST) do
