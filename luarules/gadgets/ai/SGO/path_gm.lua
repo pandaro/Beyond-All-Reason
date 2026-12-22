@@ -57,9 +57,8 @@ function PathGM:Init()
 	self.ALLY_LABS = {} ---@type table<integer, table[]> ally team -> the cards of its labs (AllyLabs)
 	--the paths with no costs: the parts and their steps are made by MapGM in Init and do not change, so a search
 	--between the same parts gives the same parts again
-	self.MEMO = {} ---@type table<table, table<number, integer>> class -> from * memoKey + to -> its place in MEMO_PARTS
+	self.MEMO = {} ---@type table<table, table<integer, table<integer, integer>>> class -> from -> to -> its place in MEMO_PARTS
 	self.MEMO_PARTS = {} ---@type integer[] the paths kept: how many parts, then the parts from the start
-	self.memoKey = nodes + 1 ---@type integer
 	self.memoSize = MEMO_GRAPHS * nodes ---@type number the places of MEMO_PARTS
 	self.memoUsed = 0 ---@type integer
 	self.ROAD = {} ---@type number[] the path of RoadLength
@@ -274,15 +273,15 @@ function PathGM:chainOf(CLASS, from, to, COSTS)
 	if COSTS then
 		return self:AStar(CLASS.NEAR, from, to, COSTS, CLASS.CELL) and self:chain(from, to) or 0
 	end
-	local MEMO = self.MEMO[CLASS] or {} ---@type table<number, integer>
+	local MEMO = self.MEMO[CLASS] or {} ---@type table<integer, table<integer, integer>>
 	self.MEMO[CLASS] = MEMO
-	local key = from * self.memoKey + to
-	local place = MEMO[key] ---@type integer?
+	local ROW = MEMO[from]
+	local place = ROW and ROW[to] ---@type integer?
 	if place then
 		return self:recall(place)
 	end
 	local length = self:AStar(CLASS.NEAR, from, to, nil, CLASS.CELL) and self:chain(from, to) or 0
-	self:keep(MEMO, key, length)
+	self:keep(MEMO, from, to, length)
 	return length
 end
 
@@ -295,7 +294,8 @@ function PathGM:recall(place) --the path kept at place of MEMO_PARTS in CHAIN; h
 	return length
 end
 
-function PathGM:keep(MEMO, key, length) --the first length parts of CHAIN, at key of MEMO; with no room, all are forgotten
+--the first length parts of CHAIN, from from to to in MEMO; with no room, all are forgotten
+function PathGM:keep(MEMO, from, to, length)
 	if self.memoUsed + length + 1 > self.memoSize then
 		self:forget()
 		if length + 1 > self.memoSize then
@@ -307,13 +307,15 @@ function PathGM:keep(MEMO, key, length) --the first length parts of CHAIN, at ke
 	for k = 1, length do
 		PARTS[place + k] = CHAIN[k]
 	end
-	MEMO[key], self.memoUsed = place, place + length
+	local ROW = MEMO[from] or {} --after forget, which takes the rows away
+	MEMO[from] = ROW
+	ROW[to], self.memoUsed = place, place + length
 end
 
-function PathGM:forget() --the paths kept: the tables stay
+function PathGM:forget() --the paths kept: the tables of the classes stay
 	for _, MEMO in pairs(self.MEMO) do
-		for key in pairs(MEMO) do
-			MEMO[key] = nil
+		for from in pairs(MEMO) do
+			MEMO[from] = nil
 		end
 	end
 	self.memoUsed = 0

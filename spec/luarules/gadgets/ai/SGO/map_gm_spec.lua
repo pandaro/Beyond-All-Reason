@@ -1794,6 +1794,26 @@ describe("SGO PathGM on MapGM", function()
 			assert.equal(1, SEARCHES.n)
 		end)
 
+		it("have a place for every start and end, and the one that made room for itself is found again", function()
+			local _, _, ai = boot(cutCell())
+			local pathgm, CLASS = ai.pathgm, ai.mapgm.CLASSES.veh
+			local from = ai.mapgm:PartAt("veh", 128, 384)
+			local SEARCHES = searches(ai)
+			pathgm:chainOf(CLASS, from, from + 1)
+			pathgm:chainOf(CLASS, from, from + 2)
+			local ROW = pathgm.MEMO[CLASS][from]
+			assert.is_number(ROW[from + 1])
+			assert.is_number(ROW[from + 2])
+			assert.are_not.equal(ROW[from + 1], ROW[from + 2])
+			pathgm.memoSize = pathgm.memoUsed + 1 -- the next one does not fit
+			local length = pathgm:chainOf(CLASS, from, from + 3)
+			assert.equal(3, SEARCHES.n)
+			assert.is_nil(pathgm.MEMO[CLASS][from][from + 1])
+
+			assert.equal(length, pathgm:chainOf(CLASS, from, from + 3))
+			assert.equal(3, SEARCHES.n)
+		end)
+
 		it("measure a road: elmos along the path, huge without one", function()
 			local _, _, ai = boot(ring(34, 61))
 
