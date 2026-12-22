@@ -69,26 +69,10 @@ function Toolbox.Union(PARENT, root, other) --two roots: the higher goes under t
 	return other
 end
 
---the height of the corner v, w of the squares (vertices from 0, sideX + 1 by sideZ + 1), as the heightmap holds it
-function Toolbox.Corner(v, w, sideX, sideZ)
-	local getHeight = Spring.GetGroundHeight
-	local lastX, lastZ = v == sideX, w == sideZ
-	if lastX and lastZ then
-		local height = getHeight(v * SQUARE - 1, w * SQUARE - 1)
-		return (height - (1 - EDGE) * (Toolbox.Corner(v - 1, w, sideX, sideZ) + Toolbox.Corner(v, w - 1, sideX, sideZ)))
-			/ (1 - 2 * (1 - EDGE))
-	elseif lastX then
-		local before = getHeight((v - 1) * SQUARE, w * SQUARE)
-		return before + (getHeight(v * SQUARE - 1, w * SQUARE) - before) / EDGE
-	elseif lastZ then
-		local before = getHeight(v * SQUARE, (w - 1) * SQUARE)
-		return before + (getHeight(v * SQUARE, w * SQUARE - 1) - before) / EDGE
-	end
-	return getHeight(v * SQUARE, w * SQUARE)
-end
-
---the corners of the row of vertices w in CORNERS, vertex v at CORNERS[v + base]; BEFORE is the row w - 1 in the same
---way (read on the last row only). Like Corner, without reading the neighbours again
+--the heights of the corners of the squares in the row of vertices w (from 0, sideX + 1 by sideZ + 1 in the map), as
+--the heightmap holds them, in CORNERS: vertex v at CORNERS[v + base]; BEFORE is the row w - 1 in the same way (read on
+--the last row only). The engine reads the ground up to 1 elmo from the end of the map: the last row and column are
+--worked out from there and from the corner before
 function Toolbox.ReadCorners(CORNERS, BEFORE, w, sideX, sideZ, base)
 	local getHeight = Spring.GetGroundHeight
 	local last = w == sideZ

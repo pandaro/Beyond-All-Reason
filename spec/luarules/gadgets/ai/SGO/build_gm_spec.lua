@@ -334,36 +334,6 @@ describe("SGO BuildGM", function()
 		end)
 	end)
 
-	describe("Snap", function()
-		it(
-			"puts a footprint of 2, 6, 10... squares across on the middle of a block, and the others on its corners",
-			function()
-				local build = bootMap("flat", 1, 1)
-				assert.same({ 96, 96 }, { build:Snap(1, 100, 103.9, 0) }) -- 4 x 4
-				assert.same({ 112, 80 }, { build:Snap(1, 104, 87.9, 0) })
-				assert.same({ 104, 104 }, { build:Snap(2, 100, 111.9, 0) }) -- 10 x 10
-				assert.same({ 120, 88 }, { build:Snap(2, 112, 80, 0) })
-				assert.same({ 104, 112 }, { build:Snap(5, 100, 105, 0) }) -- 18 x 12 facing south
-				assert.same({ 96, 104 }, { build:Snap(5, 100, 105, 1) }) -- 12 x 18 facing east
-				assert.same({ 104, 112 }, { build:Snap(5, 100, 105, 2) })
-			end
-		)
-
-		it("is Pos2BuildPos for every size, facing and position", function()
-			local build = bootMap("flat", 1, 1)
-			for defID, def in ipairs(unitDefs()) do
-				for facing = 0, 3 do
-					local xsize, zsize = sizesOf(def, facing)
-					for position = -20, 300, 0.75 do
-						local x, z = build:Snap(defID, position, position + 5, facing)
-						assert.equal(engineSnap(position, xsize), x)
-						assert.equal(engineSnap(position + 5, zsize), z)
-					end
-				end
-			end
-		end)
-	end)
-
 	-- every class and facing on every centre of a map, and out of it: a step of 16 from 4 snaps to every centre once;
 	-- the centres in the map where a class fits and where it does not, by unit def ID
 	local function compare(build, world)
@@ -434,11 +404,13 @@ describe("SGO BuildGM", function()
 
 	it("takes a position anywhere in the footprint's block, and the facings 2 and 3 as 0 and 1", function()
 		local build, world = bootMap("slopes", 2, 2)
+		local DEFS = unitDefs()
 		for defID = 1, 13 do
 			for facing = 0, 3 do
+				local xsize, zsize = sizesOf(DEFS[defID], facing)
 				for x = 0, world.sideX * SQUARE, 7.5 do
 					local z = 300 + x / 5
-					local cx, cz = build:Snap(defID, x, z, facing)
+					local cx, cz = engineSnap(x, xsize), engineSnap(z, zsize)
 					assert.equal(build:Fits(defID, cx, cz, facing % 2), build:Fits(defID, x, z, facing))
 				end
 			end
@@ -468,37 +440,6 @@ describe("SGO BuildGM", function()
 			end
 		end
 		assert.is_true(changed > 0)
-	end)
-
-	it("gives the height of the engine on every centre in the map", function()
-		for _, name in ipairs({ "slopes", "terraces", "coast" }) do
-			local build, world = bootMap(name, 2, 2)
-			for defID, def in ipairs(unitDefs()) do
-				if build:ClassOf(defID) then
-					for x = 0, world.sideX * SQUARE, 8 do
-						for z = 0, world.sideZ * SQUARE, 24 do
-							local cx, cz = engineSnap(x, def.xsize), engineSnap(z, def.zsize)
-							local x1, z1 = cx / 8 - def.xsize / 2, cz / 8 - def.zsize / 2
-							local inside = x1 >= 0 and z1 >= 0 and x1 + def.xsize <= world.sideX
-							inside = inside and z1 + def.zsize <= world.sideZ
-							local height = build:Height(defID, x, z, 0)
-							if inside then
-								assert.near(engineHeight(world, def, cx, cz), height, 1e-9)
-							else
-								assert.is_nil(height)
-							end
-						end
-					end
-				end
-			end
-		end
-	end)
-
-	it("reads the last row and column of corners back from where GetGroundHeight reads them", function()
-		local build, world = bootMap("rough", 1, 1)
-		for _, corner in ipairs({ { 32, 5 }, { 7, 32 }, { 32, 32 }, { 0, 32 }, { 32, 0 } }) do
-			assert.equal(world.corner(corner[1], corner[2]), build:corner(corner[1], corner[2]))
-		end
 	end)
 
 	it("lists the centres that fit in a cell, in a table it clears", function()

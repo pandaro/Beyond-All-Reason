@@ -692,16 +692,6 @@ function BuildGM:ClassOf(defID) --the class of a building, nil if it has none: s
 	return self.CLASS_OF[defID]
 end
 
---x, z where the engine puts the centre of defID asked at x, z: on the grid of BLOCK elmos (Pos2BuildPos)
-function BuildGM:Snap(defID, x, z, facing)
-	local unitDef = UnitDefs[defID]
-	local xsize, zsize = unitDef.xsize, unitDef.zsize
-	if (facing or 0) % 2 == 1 then
-		xsize, zsize = zsize, xsize
-	end
-	return snap(x, xsize), snap(z, zsize)
-end
-
 --the entry of the class of defID for the facing, and its centre for x, z in the window: column and row from 0; nil
 --without a class or with the footprint out of the map
 function BuildGM:centreOf(defID, x, z, facing)
@@ -765,31 +755,4 @@ function BuildGM:SitesIn(defID, i, facing, OUT)
 	end
 	Toolbox.ClearTail(OUT, 2 * count)
 	return count
-end
-
-function BuildGM:corner(v, w) --the height of the corner v, w of the squares now
-	return Toolbox.Corner(v, w, self.sideX, self.sideZ)
-end
-
---the height h the engine gives defID with its centre snapped from x, z, which the squares are checked against
---(GetBuildHeight), on the ground of now; nil out of the map or without a class
-function BuildGM:Height(defID, x, z, facing)
-	local ENTRY, column, row = self:centreOf(defID, x, z, facing)
-	if not ENTRY then
-		return
-	end
-	local CLASS, WINDOW = ENTRY.CLASS, ENTRY.WINDOW
-	local v, w = 2 * column + WINDOW.wide, 2 * row + WINDOW.deep
-	local point = self:corner(v, w)
-	if not CLASS.level then
-		return CLASS.float and math.max(0, point) or point
-	end
-	local upLeft, upRight, downLeft = self:corner(v - 1, w - 1), self:corner(v, w - 1), self:corner(v - 1, w)
-	local low = math.min(upLeft, upRight, downLeft, point)
-	local high = math.max(upLeft, upRight, downLeft, point)
-	local height = levelHeight((upLeft + upRight + downLeft + point) * 0.25, low, high, CLASS.dif)
-	if CLASS.float and height < 0 then
-		height = -CLASS.waterline
-	end
-	return height
 end
