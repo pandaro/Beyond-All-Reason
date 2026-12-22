@@ -31,8 +31,8 @@
 --the cells of its border with another team of the alliance (of both: the overlaps are wanted); its area (InArea) the
 --cells of its lane that are held. MayWork as before: in the lane, and in the area or behind the line; a cell of nobody
 --(the enemy closer) goes by the rules of the boldness of today (Passed, BoldReach, MexMayWork). The lengths on foot from
---the starts (footFrom, for Middle) are made as when the areas were. The line area a minute has the cells of the
---territory, of its border, and the spots in it.
+--the starts (ControlAM:FootFrom, for Middle) are taken as when the areas were made. The line area a minute
+--has the cells of the territory, of its border, and the spots in it.
 --The section of the team with the areas off (order 88, pandaro: from an extractor to an extractor), by two cuts made
 --with the line (makeCuts, in place of the cells of its lane). The teams alive in order across, by their start; between
 --two next to each other only the extractors on the line (ON) of the two, between the two starts: the section of the
@@ -79,8 +79,8 @@ function BuildingsTM:initLine()
 	self.areaCells, self.areaSpots = 0, 0 ---@type integer, integer
 	self.areaFrame = 0 ---@type integer the frame of the last line area
 	self.LANE_MARKS, self.PUSH_MARKS = {}, {} ---@type number[], number[] x, y, z of the markers drawn (DA CANCELLARE)
-	--the lengths on foot of every cell from our starts and from the enemy ones when the areas were made (footFrom), for
-	--Middle (order 44); false where it does not arrive
+	--the lengths on foot of every cell from our starts and from the enemy ones when the areas were made, for Middle (order
+	--44); false where it does not arrive. The tables of ControlAM:FootFrom, of all the teams of the alliance: read only
 	self.FOOT_OURS, self.FOOT_ENEMY = {}, {} ---@type (number|false)[], (number|false)[]
 end
 
@@ -159,8 +159,8 @@ local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, 
 end
 
 --how close the cell i is to the middle (order 44): 1 - 2 |p - 0.5|, p its length on foot from our starts over the sum
---of that from ours and from the enemy ones (footFrom, kept from the areas); where one side does not arrive on foot, or
---before the areas, in a straight line; 0 without the starts
+--of that from ours and from the enemy ones (ControlAM:FootFrom, kept from the areas); where one side does
+--not arrive on foot, or before the areas, in a straight line; 0 without the starts
 function BuildingsTM:Middle(i)
 	local p = self:FootPart(i)
 	return p and 1 - 2 * math.abs(p - 0.5) or 0
@@ -189,28 +189,6 @@ local function deadIn(PLAYERS) --the teams of PLAYERS dead
 	return count
 end
 
---the length on foot from the starts alive of PLAYERS to every cell, in elmos, in OUT; false where it does not arrive
-function BuildingsTM:footFrom(PLAYERS, GROUND, OUT)
-	local grid, pathgm, controlam = self.ai.gridgm, self.ai.pathgm, self.ai.controlam
-	local SOURCES = {}
-	for team, START in pairs(PLAYERS.STARTS) do
-		local i = not PLAYERS.DEAD[team] and grid:RawPosToIndex(START.x, START.z)
-		i = i and (GROUND.NETWORKS:Get(i) > 0 and i or controlam:NearNetwork(GROUND, i))
-		if i then
-			SOURCES[#SOURCES + 1] = i
-		end
-	end
-	table.sort(SOURCES)
-	for i = 1, grid.gridArea do
-		OUT[i] = false
-	end
-	local scale = grid.gridSize / 12 --a straight step is 12 long (PathGM)
-	for k = 1, #SOURCES > 0 and pathgm:Dijkstra(GROUND.LINKS, SOURCES) or 0 do
-		local i = pathgm.ORDER[k]
-		OUT[i] = pathgm.DISTANCE[i] * scale
-	end
-end
-
 --the cut between the starts across low and high of the k-th of n: the place tried with the least error (the first of
 --two), half way if there is no room. HALF, ACROSS and SPOTS of the cells of our half; cells and spots their totals
 local function bestCut(low, high, k, n, HALF, ACROSS, SPOTS, cells, spots)
@@ -235,7 +213,7 @@ local function bestCut(low, high, k, n, HALF, ACROSS, SPOTS, cells, spots)
 end
 
 --the areas made again if they are not, or if a team of the alliance died since; false while the ground is not linked.
---Order 83 (AREAS_ON false): only the lengths on foot from the starts (footFrom, for Middle)
+--Order 83 (AREAS_ON false): only the lengths on foot from the starts (ControlAM:FootFrom, for Middle)
 function BuildingsTM:areaCheck()
 	local alliesam = self.ai.alliesam
 	local dead = deadIn(alliesam)
@@ -250,8 +228,8 @@ function BuildingsTM:areaCheck()
 			self:makeAreas(GROUND)
 		elseif GROUND then
 			self.areaMade = true --of the lengths on foot only: InArea and InLane do not read it
-			self:footFrom(alliesam, GROUND, self.FOOT_OURS)
-			self:footFrom(self.ai.enemyam, GROUND, self.FOOT_ENEMY)
+			self.FOOT_OURS = controlam:FootFrom(alliesam, GROUND)
+			self.FOOT_ENEMY = controlam:FootFrom(self.ai.enemyam, GROUND)
 		end
 	end
 end
@@ -259,11 +237,11 @@ end
 function BuildingsTM:makeAreas(GROUND)
 	local grid, alliesam, enemyam = self.ai.gridgm, self.ai.alliesam, self.ai.enemyam
 	local wayX, wayZ = self.wayX, self.wayZ
-	local OURS, ENEMY = self.FOOT_OURS, self.FOOT_ENEMY
 	if GROUND then
-		self:footFrom(alliesam, GROUND, OURS)
-		self:footFrom(enemyam, GROUND, ENEMY)
+		self.FOOT_OURS = self.ai.controlam:FootFrom(alliesam, GROUND)
+		self.FOOT_ENEMY = self.ai.controlam:FootFrom(enemyam, GROUND)
 	end
+	local OURS, ENEMY = self.FOOT_OURS, self.FOOT_ENEMY
 	local SPOT_CELLS = {} --cell -> its spots
 	for _, spot in ipairs(self.SPOTS) do
 		local i = grid:RawPosToIndex(spot.x, spot.z)

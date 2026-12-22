@@ -2698,7 +2698,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				function()
 					world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 300 -- no cell of the section without defence
 					world.ai.controlam.groundOf = function() -- the ground of a bot linked, every cell on its network
-						return {}
+						return { mtype = "bot" }
 					end
 					world.ai.controlam.NearNetwork = function(_, _, i)
 						return i

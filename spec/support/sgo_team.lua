@@ -668,8 +668,8 @@ local function newSpring(world)
 end
 
 -- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), and the count
--- of the armies (Armies), the real ones, on CONTROL, a made-up ControlAM of ai
-local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder", "Armies" }
+-- of the armies (Armies) and the lengths on foot (FootFrom), the real ones, on CONTROL, a made-up ControlAM of ai
+local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder", "Armies", "FootFrom" }
 local function withPlaces(world, ai, CONTROL)
 	if not world.env.ControlAM then
 		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")
@@ -678,6 +678,7 @@ local function withPlaces(world, ai, CONTROL)
 		CONTROL[name] = world.env.ControlAM[name]
 	end
 	CONTROL.TEAM_PLACES, CONTROL.ai, CONTROL.game = {}, ai, world.game
+	CONTROL.FOOT_KEPT = {}
 	CONTROL.LANE_CODE, CONTROL.HELD = {}, {} -- the territory, not made: a spec writes its cells
 	return CONTROL
 end

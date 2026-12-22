@@ -61,7 +61,7 @@ Every module has a scope (its suffix) and one role:
 | `ScoutedAM` | ally | perceiver | when every cell was last seen, and the part of the map not seen for a while |
 | `CoverAM` | ally | perceiver | what our turrets cover |
 | `BlobsAM` | ally | perceiver | the enemies in lumps, how much of a lump can reach a place in a time, and its speed |
-| `ControlAM` | ally | perceiver | territory, the points that count; where a point is for a team of SGO |
+| `ControlAM` | ally | perceiver | territory, the points that count; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance |
 | `StaticAM` | ally | perceiver | where the defence has holes: traffic, entries, cheapest paths to what we have |
 | `EcoAM` | ally | perceiver | what the teams of the alliance share about the economy: the cells each team took (`Claim`, `Owner`, `LabCells`), the anchor of each team, the starts, who has a spot |
 | `EconomyTM` | team | perceiver | how the economy of the team goes: now, history, trends |

@@ -53,6 +53,7 @@ function ControlAM:Init()
 	self.TEAM_PLACES = {} ---@type table<integer, table> team of SGO -> what it told of its places (teamPlaces)
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
+	self.FOOT_KEPT = {} ---@type table<string, (number|false)[]> ground and cells of the starts -> the lengths (FootFrom)
 	self:initQuota() --order 83: the territory and the quotas (control_quota.lua)
 end
 
@@ -441,6 +442,39 @@ function ControlAM:NearNetwork(GROUND, i) --the cell of the networks closest to 
 		end
 	end
 	return best
+end
+
+--the length on foot from the starts alive of PLAYERS (AlliesAM, EnemyAM) to every cell, in elmos; false where it does not
+--arrive. Worked out once for the same ground and the same cells of the starts (the links never change once the ground is
+--ready), and kept: read only, the teams of the alliance have the same table. With other starts another table: a team may
+--still read the one before
+function ControlAM:FootFrom(PLAYERS, GROUND)
+	local grid, pathgm = self.ai.gridgm, self.ai.pathgm
+	local SOURCES = {}
+	for team, START in pairs(PLAYERS.STARTS) do
+		local i = not PLAYERS.DEAD[team] and grid:RawPosToIndex(START.x, START.z)
+		i = i and (GROUND.NETWORKS:Get(i) > 0 and i or self:NearNetwork(GROUND, i))
+		if i then
+			SOURCES[#SOURCES + 1] = i
+		end
+	end
+	table.sort(SOURCES)
+	local key = GROUND.mtype .. " " .. table.concat(SOURCES, " ")
+	local OUT = self.FOOT_KEPT[key]
+	if OUT then
+		return OUT
+	end
+	OUT = {} ---@type (number|false)[]
+	for i = 1, grid.gridArea do
+		OUT[i] = false
+	end
+	local scale = grid.gridSize / 12 --a straight step is 12 long (PathGM)
+	for k = 1, #SOURCES > 0 and pathgm:Dijkstra(GROUND.LINKS, SOURCES) or 0 do
+		local i = pathgm.ORDER[k]
+		OUT[i] = pathgm.DISTANCE[i] * scale
+	end
+	self.FOOT_KEPT[key] = OUT
+	return OUT
 end
 
 -- debug drawing

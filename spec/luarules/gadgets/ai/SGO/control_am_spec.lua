@@ -302,6 +302,41 @@ describe("SGO ControlAM", function()
 		end)
 	end)
 
+	it("FootFrom: the lengths on foot from the starts alive, once for the same starts", function()
+		map({ "......#.", "####..#." }) -- nobody arrives at 8, 1
+		make()
+		local pathgm, searches = SgoAlly.add(world, "path_gm", "PathGM"), 0
+		local Dijkstra = pathgm.Dijkstra
+		pathgm.Dijkstra = function(...)
+			searches = searches + 1
+			return Dijkstra(...)
+		end
+		local GROUND = control:groundOf("bot")
+		local PLAYERS = { STARTS = { [1] = position(1, 1), [2] = position(5, 1), [3] = position(1, 2) }, DEAD = {} }
+		local size = world.grid.gridSize
+		local function across(OUT) -- the first row
+			local ROW = {}
+			for X = 1, 8 do
+				ROW[X] = OUT[cell(X, 1)]
+			end
+			return ROW
+		end
+		local BOTH = control:FootFrom(PLAYERS, GROUND)
+		assert.same({ 0, size, 2 * size, size, 0, size, false, false }, across(BOTH))
+		assert.equal(17 * (size / 12), BOTH[cell(6, 2)]) -- a step across
+		assert.is_false(BOTH[cell(1, 2)])
+		assert.equal(BOTH, control:FootFrom({ STARTS = PLAYERS.STARTS, DEAD = {} }, GROUND))
+		assert.equal(1, searches)
+		PLAYERS.DEAD[2] = true
+		local ONE = control:FootFrom(PLAYERS, GROUND)
+		assert.same({ 0, size, 2 * size, 3 * size, 4 * size, 5 * size, false, false }, across(ONE))
+		assert.same({ 0, size, 2 * size, size, 0, size, false, false }, across(BOTH)) -- as it was
+		assert.equal(2, searches)
+		-- no start
+		assert.is_false(control:FootFrom({ STARTS = {}, DEAD = {} }, GROUND)[cell(1, 1)])
+		assert.equal(2, searches)
+	end)
+
 	describe("Points", function()
 		local ONE = { x = 1100, z = 700, width = 300, a = 1, b = 2, x1 = 1100, z1 = 300, x2 = 1100, z2 = 1300 }
 
