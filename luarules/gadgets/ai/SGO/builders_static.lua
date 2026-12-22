@@ -1,8 +1,6 @@
 --the jobs of a static builder (BuildersTM:BuilderRole, order 25): what the role support of STAI did (STAI/taskshst.lua,
 --self.roles.support), not where it put it: the places are of SGO. Methods of BuildersTM (builders_tm.lua)
 
---the economy of the radar, of STAI: E full (level over storage)
-local RADAR_E_FULL = 0.5 --@tune 0.25 0.75 radar: E full over it
 --the nano turret where there are many towers (order 52, frontNano): the energy full over it
 local FRONT_NANO_E = 0.1 --@tune 0.05 0.3
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
@@ -15,10 +13,6 @@ local spGetGameFrame = Spring.GetGameFrame
 local function full(economytm, resource) --level over storage, 0 without storage
 	local storage = economytm:Now(resource, "storage")
 	return storage > 0 and economytm:Now(resource, "level") / storage or 0
-end
-
-function BuildersTM:radarEconomy() --the economy lets a radar be made now: by the number of STAI at the top
-	return full(self.ai.economytm, "energy") > RADAR_E_FULL
 end
 
 --the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
@@ -35,7 +29,7 @@ function BuildersTM:staticJob(builder)
 	HOLE[builder.id] = nil
 	if not afterHole and self:staticHole(builder) then
 		return true
-	elseif self:radarEconomy() and self:staticRadar(builder) then
+	elseif self.ai.managementtm:RadarEconomy() and self:staticRadar(builder) then
 		builder.need = builder.need or "static:radar"
 		self:staticLine(builder, "radar")
 		return true
@@ -225,7 +219,7 @@ function BuildersTM:staticRadar(builder)
 end
 
 --order 58 (pandaro): an expander that finished an extractor and its tower (pairStart) makes a radar there first, if
---that extractor is the place of RadarPlace, with the economy of the radar of the static (radarEconomy); once for the
+--that extractor is the place of RadarPlace, with the economy of a radar (ManagementTM:RadarEconomy); once for the
 --extractor. A line radar
 function BuildersTM:expanderRadar(builder)
 	local defID, pairX, pairZ = self.DEFS.radar, builder.pairX, builder.pairZ
@@ -233,7 +227,7 @@ function BuildersTM:expanderRadar(builder)
 		return false
 	end
 	builder.pairRadar = builder.pairKey
-	if not self:builds(builder, defID) or not self:radarEconomy() then
+	if not self:builds(builder, defID) or not self.ai.managementtm:RadarEconomy() then
 		return false
 	end
 	local kind, x, z, distance, value = self:RadarPlace(defID)

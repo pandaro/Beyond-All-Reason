@@ -77,6 +77,8 @@ local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the ad
 local YARD_METAL = 3000 --@tune 2500 5000
 local SECOND_METAL = 0.9 --@tune 0.8 0.95
 local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
+--the economy of the radar, of STAI: E full (level over storage)
+local RADAR_E_FULL = 0.5 --@tune 0.25 0.75 radar: E full over it
 local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
 local RECLAIM_MINUTES = 1 --@tune 1 2
 local OPTIONS = {
@@ -940,18 +942,24 @@ function ManagementTM:yardLine(event, UNIT, unitID, second, builder, more)
 	end
 end
 
--- the economic part of the labs (TacticTM decides them)
-
-local function metalStored(self) --the short average of the metal stored over the storage; 0 without
+local function storedPart(self, resource) --the short average of the level over the storage; 0 without storage
 	local economytm = self.ai.economytm
-	local storage = economytm:Now("metal", "storage")
-	return storage > 0 and economytm:Now("metal", "level") / storage or 0
+	local storage = economytm:Now(resource, "storage")
+	return storage > 0 and economytm:Now(resource, "level") / storage or 0
 end
+
+--the economy lets a radar be made now (RADAR_E_FULL): of a static, of an expander, of the commander
+function ManagementTM:RadarEconomy()
+	return storedPart(self, "energy") > RADAR_E_FULL
+end
+
+-- the economic part of the labs (TacticTM decides them)
 
 --the three economic values of the advanced lab, summed (see T2_INCOME_LOW), and "income=32.0:0.70 stored=0.00:0.00
 --nanos=3:1.00" (each value and its part) if text
 function ManagementTM:T2Economy(text)
-	local stored, income, nanos = metalStored(self), self.ai.economytm:Now("metal", "income"), self:Input("nanos")
+	local stored, income, nanos =
+		storedPart(self, "metal"), self.ai.economytm:Now("metal", "income"), self:Input("nanos")
 	local incomePart = Toolbox.Ramp(income, T2_INCOME_LOW, T2_INCOME_HIGH)
 	local nanosPart = Toolbox.Ramp(nanos, 0, T2_NANOS)
 	local sum = incomePart + stored + nanosPart
@@ -968,7 +976,7 @@ end
 
 --the economy is enough for the lab of level 3 (see T3_ENERGY); the incomes of energy and metal and the metal stored
 function ManagementTM:T3Economy()
-	local economytm, stored = self.ai.economytm, metalStored(self)
+	local economytm, stored = self.ai.economytm, storedPart(self, "metal")
 	local energy, metal = economytm:Now("energy", "income"), economytm:Now("metal", "income")
 	return energy >= T3_ENERGY and metal >= T3_INCOME - T3_STORED * stored, energy, metal, stored
 end

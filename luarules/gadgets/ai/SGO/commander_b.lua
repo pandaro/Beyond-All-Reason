@@ -504,12 +504,12 @@ function CommanderB:armyTower(x, z, radius, move)
 	return true
 end
 
---the radar of RadarPlace in the area (order 59), where it may work (mayWork), with the economy of the radar of the
---static; true if taken
+--the radar of RadarPlace in the area (order 59), where it may work (mayWork), with the economy of a radar
+--(ManagementTM:RadarEconomy); true if taken
 function CommanderB:armyRadar(x, z, radius)
 	local builderstm = self.ai.builderstm
 	local defID = builderstm.DEFS.radar
-	if not defID or not builderstm:builds(self, defID) or not builderstm:radarEconomy() then
+	if not defID or not builderstm:builds(self, defID) or not self.ai.managementtm:RadarEconomy() then
 		return false
 	end
 	local kind, placeX, placeZ, distance, value = builderstm:RadarPlace(defID)
