@@ -1,11 +1,9 @@
 Utility = {} --the engine of the scores of the choices: no state, no ai, no game, out of the three roles
 
 --a choice scores its candidates, each a record with VALUES (the data of its considerations) and RESULTS (their curves),
---and NAMES (the input of each) when its inputs are read by name. A consideration C has an input and a curve (from, to;
---or mid, slope), a floor and a ceiling; or a list any (the highest of its considerations) or all (their product), with
+--and NAMES (the input of each) when its inputs are read by name. A consideration C has an input and a curve (from, to),
+--a floor and a ceiling; or a list any (the highest of its considerations) or all (their product), with
 --a floor. The score of a candidate is a weight times the product of its considerations
-
-local mathExp = math.exp
 
 local function clamp(x)
 	return x < 0 and 0 or x > 1 and 1 or x
@@ -21,9 +19,6 @@ local CURVES = {
 	soft = function(C, x)
 		local t = clamp((x - C.from) / (C.to - C.from))
 		return t * t * (3 - 2 * t)
-	end,
-	logistic = function(C, x)
-		return 1 / (1 + mathExp(-C.slope * (x - C.mid)))
 	end,
 }
 

@@ -23,14 +23,10 @@ describe("SGO Utility", function()
 			assert.are.same({ 1, 0.5, 0 }, { Curve(C, 2), Curve(C, 4), Curve(C, 6) })
 		end)
 
-		it("are soft at both ends of a threshold, and logistic around their middle", function()
+		it("are soft at both ends of a threshold", function()
 			local SOFT = { curve = "soft", from = 0, to = 10 }
 			assert.are.same({ 0, 0.5, 1 }, { Curve(SOFT, 0), Curve(SOFT, 5), Curve(SOFT, 10) })
 			assert.are.equal(0.1 * 0.1 * (3 - 2 * 0.1), Curve(SOFT, 1)) -- 0.028: flatter than the line at the ends
-			local LOGISTIC = { curve = "logistic", mid = 600, slope = 0.012 }
-			assert.are.equal(0.5, Curve(LOGISTIC, 600))
-			assert.are.equal(1 / (1 + math.exp(3.6)), Curve(LOGISTIC, 300))
-			assert.are.equal(1 / (1 + math.exp(-3.6)), Curve(LOGISTIC, 900))
 		end)
 
 		it("give at least their floor, which takes the veto away, and at most their ceiling", function()

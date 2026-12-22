@@ -46,6 +46,12 @@ describe("SGO OrderQueue", function()
 		return xs
 	end
 
+	-- the commands of the queue of the unit not given yet
+	local function waiting()
+		local REST = unit.REST_QUEUE
+		return REST and REST.count > 0 and REST.count - REST.next + 1 or 0
+	end
+
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
@@ -82,20 +88,20 @@ describe("SGO OrderQueue", function()
 			M.moveTo({ unit }, 100 + 10 * 45, 300)
 			unit:OwnerIdle() -- nothing waits: the idle is for MilitaryTM
 			assert.same({ 3, 1 }, { #queuesOf(unit.id), idles })
-			assert.equal(0, world.env.OrderQueue.Waiting(unit))
+			assert.equal(0, waiting())
 		end)
 
 		it("a queue that fits goes whole, and nothing waits", function()
 			road(RECORDS)
 			local ORDERS = queuesOf(unit.id)
-			assert.same({ 1, RECORDS, 0 }, { #ORDERS, #ORDERS[1].commands, world.env.OrderQueue.Waiting(unit) })
+			assert.same({ 1, RECORDS, 0 }, { #ORDERS, #ORDERS[1].commands, waiting() })
 		end)
 
 		it("idle away from the end of the part: the rest is dropped", function()
 			road(45)
 			M.moveTo({ unit }, 100 + 10 * 20, 300 + 300) -- more than a cell away
 			unit:OwnerIdle()
-			assert.same({ 1, 0 }, { #queuesOf(unit.id), world.env.OrderQueue.Waiting(unit) })
+			assert.same({ 1, 0 }, { #queuesOf(unit.id), waiting() })
 		end)
 
 		it("past the timeout of the queue the rest is dropped", function()
@@ -103,13 +109,13 @@ describe("SGO OrderQueue", function()
 			M.moveTo({ unit }, 100 + 10 * 20, 300)
 			world.frame = TIMEOUT
 			unit:OwnerIdle()
-			assert.same({ 1, 0 }, { #queuesOf(unit.id), world.env.OrderQueue.Waiting(unit) })
+			assert.same({ 1, 0 }, { #queuesOf(unit.id), waiting() })
 		end)
 
 		it("a new queue drops the rest of the old one", function()
 			road(45)
 			road(2)
-			assert.equal(0, world.env.OrderQueue.Waiting(unit))
+			assert.equal(0, waiting())
 			M.moveTo({ unit }, 100 + 10 * 20, 300)
 			unit:OwnerIdle()
 			assert.equal(2, #queuesOf(unit.id))
@@ -131,7 +137,7 @@ describe("SGO OrderQueue", function()
 		it("a queue refused: false, a line for the unit, nothing waits", function()
 			world.refuseOrders = true
 			assert.is_false(road(45))
-			assert.equal(0, world.env.OrderQueue.Waiting(unit))
+			assert.equal(0, waiting())
 			assert.equal(1, #M.lines("%[SGO order%] refused team=1 .* who=MilitaryB id=" .. unit.id))
 		end)
 

@@ -1,6 +1,6 @@
 Trace = {} --the trace of the jobs that failed: who decides a job reads it before it gives the job there again. Out of the three roles, as Utility
 
---a trace is a table kind -> key -> the frame until which the failure holds (math.huge: until Clear). Each decider
+--a trace is a table kind -> key -> the frame until which the failure holds. Each decider
 --has one: BuildingsTM the places where an order of a builder failed (place), PlacementTM the points where no tower
 --could be placed (point), TacticTM the orders with no place (order). The outcome of a job: success, blocked (no place: the kind says where),
 --dead (the builder), refused (the engine dropped the order), expired. Only blocked and refused are written: they keep
@@ -29,12 +29,4 @@ function Trace.Failed(TRACE, kind, key, frame)
 	end
 	KIND[key] = nil
 	return false
-end
-
-function Trace.Clear(TRACE, kind) --every failure of kind is over: true if there was one
-	local KIND, any = TRACE[kind], false
-	for key in pairs(KIND) do
-		KIND[key], any = nil, true
-	end
-	return any
 end

@@ -11,7 +11,7 @@ shard_include("debug_gm")
 --reads another one reads it with Input, so that they may be read in any order; GROUP_INPUTS: the ones that depend on who
 --picks. An option may read an input of the other decider, asked to it (OTHER, its internal name), not worked out here
 --curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
---ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto;
+--ends. floor (optional) is the least a curve gives: over 0, it is no veto;
 --ceiling (optional, 1 if not given) the most.
 --A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
 Chooser = class(Module)

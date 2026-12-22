@@ -147,9 +147,3 @@ function OrderQueue.GiveRest(behaviour)
 	end
 	return giveNext(behaviour, REST)
 end
-
---the rest of the queue still waiting: commands not given yet (0 if none)
-function OrderQueue.Waiting(behaviour)
-	local REST = behaviour.REST_QUEUE
-	return REST and REST.count > 0 and REST.count - REST.next + 1 or 0
-end
