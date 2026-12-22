@@ -145,13 +145,15 @@ def series(paths):
 
 
 def by_minute(games):
-    """the games with the sums of the whole game (SUMS) by minute played"""
+    """the games for the comparison: the sums of the whole game (SUMS) by minute played"""
     out = []
     for values, _ in games:
         values = dict(values)
         for key, (_, scale) in SUMS.items():
             if values[key] is not None:
                 values[key] = values[key] * scale / values["minuto di fine"] if values["minuto di fine"] else None
+        if values["ucciso min 20"] is None:  # finished before the minute 20: neither this sum is there
+            values["perso in costruttori min 20"] = None
         out.append(values)
     return out
 
