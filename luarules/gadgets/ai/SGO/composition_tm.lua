@@ -350,12 +350,11 @@ end
 
 --the units of these names, alive or in a lab (LabsTM:ArmyMetal over the cost)
 function CompositionTM:unitCount(NAMES)
-	local DEFS, labstm, count = self.ai.armygm.DEFS, self.ai.labstm, 0
-	for defId, UNIT in pairs(DEFS) do
-		for _, name in ipairs(NAMES) do
-			if UNIT.name == name then
-				count = count + labstm:ArmyMetal(defId) / math.max(UNIT.metalCost, 1)
-			end
+	local UNITS, labstm, count = self.ai.armygm.UNITS, self.ai.labstm, 0
+	for _, name in ipairs(NAMES) do
+		local UNIT = UNITS[name]
+		if UNIT then
+			count = count + labstm:ArmyMetal(UNIT.defId) / math.max(UNIT.metalCost, 1)
 		end
 	end
 	return count

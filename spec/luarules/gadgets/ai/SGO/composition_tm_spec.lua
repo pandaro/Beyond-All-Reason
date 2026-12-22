@@ -411,8 +411,10 @@ describe("SGO CompositionTM", function()
 
 		it("admits a long range unit only with enough of short range (order 74)", function()
 			ids.armfido, ids.armfboy = 9001, 9002 -- not in the world
-			world.DEFS[9001] = { name = "armfido", metalCost = 650 }
-			world.DEFS[9002] = { name = "armfboy", metalCost = 700 }
+			world.DEFS[9001] = { name = "armfido", defId = 9001, metalCost = 650 }
+			world.DEFS[9002] = { name = "armfboy", defId = 9002, metalCost = 700 }
+			local UNITS = world.ai.armygm.UNITS
+			UNITS.armfido, UNITS.armfboy = world.DEFS[9001], world.DEFS[9002]
 			local function cost(name)
 				return world.DEFS[ids[name]].metalCost
 			end
