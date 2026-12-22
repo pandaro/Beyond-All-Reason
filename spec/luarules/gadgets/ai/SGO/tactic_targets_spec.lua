@@ -385,9 +385,9 @@ describe("SGO tactic_push, the targets", function()
 				world.ai.threatam.ThreatParts = function()
 					return 100, 0
 				end
-				assert.is_nil(select(2, tactictm:pushVote(LINE))) -- under ENTER (1.5 in the specs)
+				assert.is_nil(select(2, tactictm:pushVote(LINE))) -- under ENTER (3)
 				assert.equal("defended", tactictm.PUSH_TARGETS[1].why)
-				estimate = 1.6
+				estimate = 3.2
 				assert.is_not_nil(select(2, tactictm:pushVote(LINE)))
 				assert.is_nil(tactictm.PUSH_TARGETS[1].why)
 				world.ai.builderstm.LIST = {}

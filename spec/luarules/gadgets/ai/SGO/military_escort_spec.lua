@@ -489,7 +489,7 @@ describe("SGO military_escort", function()
 	end)
 
 	-- order 56: the line turns toward who attacks it. armpw: 54 metal, range 180 (its arc at 144), engage 429; ENTER
-	-- 1.5 in the specs
+	-- is 3
 	describe("in a fight (order 56)", function()
 		local LINE, BLOB ---@type table, table
 
@@ -590,7 +590,7 @@ describe("SGO military_escort", function()
 				world.blobs.G[2] = NEW
 				militarytm:turnLine(LINE, 110)
 				assert.is_true(near(list[1], NEW, 144))
-				assert.same({ 4, 4 }, { called(list), fights() }) -- all toward the new one: 301.5 needed, 216 there; the
+				assert.same({ 4, 4 }, { called(list), fights() }) -- all toward the new one: 603 needed, 216 there; the
 				-- unit 4 already called, its place less than LINE_MOVE away: no new order
 			end)
 
@@ -645,7 +645,7 @@ describe("SGO military_escort", function()
 			end)
 
 			it("an enemy that grows: more units by the same rule, none goes back", function()
-				BLOB.KNOWN.THREAT.G = 100 -- 150 needed: three
+				BLOB.KNOWN.THREAT.G = 50 -- 150 needed: three
 				militarytm:turnLine(LINE, 110)
 				assert.equal(3, called(list))
 				BLOB.KNOWN.THREAT.G = 1
@@ -659,7 +659,7 @@ describe("SGO military_escort", function()
 				world.orders = {}
 				M.moveTo(list, 500, 300, 1, 3)
 				M.moveTo(list, 3000, 300, 4, 4)
-				local A, B = M.newBlob(11, 500, 600, 60), M.newBlob(12, 3000, 600, 1) -- 90 needed at A: two
+				local A, B = M.newBlob(11, 500, 600, 30), M.newBlob(12, 3000, 600, 1) -- 90 needed at A: two
 				world.blobs.G[1], world.blobs.G[2] = A, B
 				militarytm:turnLine(LINE, 200)
 				assert.equal(2, militarytm.lineTargetCount)
@@ -681,7 +681,7 @@ describe("SGO military_escort", function()
 					behaviour.lineX = nil
 				end
 				local BIG = lineOf(units)
-				world.blobs.G[1] = M.newBlob(9, 2000, 650, 280) -- on the east tip: 420 needed, 8 units
+				world.blobs.G[1] = M.newBlob(9, 2000, 650, 140) -- on the east tip: 420 needed, 8 units
 				militarytm:turnLine(BIG, 200)
 				assert.equal(8, called(units))
 				for _, behaviour in ipairs(units) do
@@ -801,7 +801,7 @@ describe("SGO military_escort", function()
 		end)
 
 		it("writes the orders in the line linefight", function()
-			world.blobs.G[1] = M.newBlob(10, 500, 650, 60)
+			world.blobs.G[1] = M.newBlob(10, 500, 650, 30)
 			militarytm:turnLine(LINE, 130)
 			militarytm:endLineFight(LINE, "over", 160)
 			assert.equal(
@@ -1108,7 +1108,7 @@ describe("SGO military_escort", function()
 					elseif case == "t2" then
 						t2 = 1
 					else
-						static = 100 -- an enemy tower, ENTER there (1.5 in the specs): it goes on
+						static, estimate = 100, 3 -- an enemy tower, ENTER there: it goes on
 						tactictm:pushStart(450)
 						assert.is_not_nil(tactictm.gatherX)
 						estimate = 1.2 -- under ENTER, over START
@@ -1222,7 +1222,7 @@ describe("SGO military_escort", function()
 			world.spotStates[buildingstm.SPOTS[5]] = nil
 			frontLine(3)
 			tactictm:pushStart(200)
-			estimate = 0.95 -- under START, over EXIT (0.9 in the specs): it goes on
+			estimate = 0.95 -- under START, over EXIT (0.5): it goes on
 			postTurn()
 			assert.equal(5, pushed())
 			estimate = 0.4
@@ -1338,7 +1338,7 @@ describe("SGO military_escort", function()
 			militarytm.Estimate = function(_, _, x)
 				return x == 600 and estimate or 1.2
 			end
-			estimate = 1.5
+			estimate = 3
 			local count, best = tactictm:pushVote(LINE)
 			assert.same({ 2, 9 }, { count, best.i })
 			estimate = 1.4 -- under ENTER at the tower: 6, no tower, over START
@@ -1474,7 +1474,7 @@ describe("SGO military_escort", function()
 			assert.same({ false, nil }, { tactictm.pushArrived, alliesam.PUSH_X[team] })
 		end)
 
-		-- order 59 (pandaro): one army, forward or back; order 60: back under EXIT (0.5; 0.9 in the specs, sgo_team.lua)
+		-- order 59 (pandaro): one army, forward or back; order 60: back under EXIT (0.5)
 		it(
 			"pushing, under EXIT in a fight for MIN_ENGAGE: the push ends, the army back by MOVE, the called too",
 			function()

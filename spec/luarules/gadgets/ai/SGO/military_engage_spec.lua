@@ -134,7 +134,7 @@ describe("SGO military_engage", function()
 			world.DEFS[world.ids.armllt].THREAT.G = 100
 			militarytm:Estimate(SQUAD, 200, 100, nil)
 			assert.equal(500, militarytm:NeedOfFight(1.5))
-			assert.equal(400 * 1.5 - 100, militarytm:NeedOfFight())
+			assert.equal(400 * 3 - 100, militarytm:NeedOfFight())
 			world.DEFS[world.ids.armllt].THREAT.G = 85
 			world.blobs.G = {}
 			militarytm:Estimate(SQUAD, 200, 100, nil)
@@ -209,7 +209,7 @@ describe("SGO military_engage", function()
 			end)
 
 			it("is hit and outmatched: it gathers where it has cover (it does not stay still)", function()
-				enemy(300, 100, 250) -- with the turret 193 / 250 = 0.77
+				enemy(300, 100, 500) -- with the turret 193 / 500 = 0.39
 				turret(501, 100, 600)
 				F.contactFrame = 20 -- hit
 				world.frame = 20

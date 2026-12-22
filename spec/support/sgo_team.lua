@@ -28,12 +28,11 @@ local SgoTeam = {
 		OPT_ALT = 128,
 	},
 	-- the constants the specs are written with, whatever the files have (the --@tune ones are tuned): file -> name ->
-	-- value, for the line local NAME = value of the file. ENTER and EXIT of the specs of the orders 3-21 (decision 89
-	-- moved them to 3 and 0.3 in the game). A spec can add its own before SgoTeam.military() (and take it out after).
+	-- value, for the line local NAME = value of the file. A spec can add its own before SgoTeam.military() (and take it
+	-- out after).
 	-- The lab of planes (AIR_LAB false, order 79) and the areas (AREAS_ON false, order 83) are off in the game: the specs
 	-- keep the code suspended, switched on
 	PINNED = {
-		["military_engage.lua"] = { ENTER = 1.5, EXIT = 0.9 },
 		["tactic_labs.lua"] = { AIR_LAB = true },
 		["buildings_line.lua"] = { AREAS_ON = true }, -- order 83: the areas of order 43 are off in the game
 	},
