@@ -166,13 +166,13 @@ end
 --goes as before); nil when that second road crosses a threat too (it is the cheapest by those costs: a longer one with
 --no threat may be there), and the threat of the last road (roadThreat: static, an enemy tower, or mobile; order 50)
 function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
-	local pathgm, ROAD = self.ai.pathgm, self.SAFE_ROAD
-	local count = pathgm:Path(UNIT.mtype, self.ai.allyId, x, z, toX, toZ, ROAD, nil, true)
+	local pathgm, ROAD, LAB_LIST = self.ai.pathgm, self.SAFE_ROAD, self.ai.alliesam.LAB_LIST
+	local count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, nil, true)
 	local first = count > 0 and self:roadThreat(UNIT, x, z, count)
 	if not first then
 		return 0
 	end
-	count = pathgm:Path(UNIT.mtype, self.ai.allyId, x, z, toX, toZ, ROAD, self.ai.threatam:RoadCosts(UNIT), true)
+	count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, self.ai.threatam:RoadCosts(UNIT), true)
 	local threat = count > 0 and self:roadThreat(UNIT, x, z, count)
 	if count > 0 and not threat then
 		return count
@@ -238,7 +238,7 @@ function PlacementTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIS
 	for n = 1, count do
 		XS[n], ZS[n] = self.ai.buildingstm:SpotAt(self.SPOT_LIST[n])
 	end
-	local best = self.ai.pathgm:ClosestByRoad(builder.UNIT.mtype, self.ai.allyId, x, z, XS, ZS, count)
+	local best = self.ai.pathgm:ClosestByRoad(builder.UNIT.mtype, self.ai.alliesam.LAB_LIST, x, z, XS, ZS, count)
 	best = best > 0 and best or 1
 	local counts = self.ROAD_COUNTS
 	counts.paths = counts.paths + count

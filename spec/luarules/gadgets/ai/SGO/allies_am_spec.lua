@@ -420,9 +420,8 @@ describe("SGO AlliesAM", function()
 			assert.is_nil(alliesam:PromiseOn(POS.x, POS.z, 16, 16, 1))
 		end)
 
-		it("gives PathGM its list of the labs at Init: PathGM reads it as it is", function()
-			local LIST = world.allyLabs[SgoAlly.ALLY]
-			assert.equal(alliesam.LAB_LIST, LIST)
+		it("keeps one list of the labs, that who asks PathGM for a road gives it as it is", function()
+			local LIST = alliesam.LAB_LIST
 			world:place(10, "lab", 2, LAND).nanoframe = true
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.lab, 2)
 			assert.same({ 10 }, ids(LIST))

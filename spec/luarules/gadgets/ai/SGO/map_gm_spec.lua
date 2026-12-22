@@ -1130,7 +1130,7 @@ describe("SGO MapGM", function()
 						local x1, z1 = centre(nextSquare(SQUARES_X)), centre(nextSquare(SQUARES_Z))
 						local x2, z2 = centre(nextSquare(SQUARES_X)), centre(nextSquare(SQUARES_Z))
 						local label = mapgm:ComponentAt(mtype, x1, z1)
-						local count = path:Path(mtype, 0, x1, z1, x2, z2, OUT)
+						local count = path:Path(mtype, {}, x1, z1, x2, z2, OUT)
 						if label > 0 and label == mapgm:ComponentAt(mtype, x2, z2) then
 							assert.equal(2 * count, #OUT)
 							assert.same({ x2, z2 }, { OUT[2 * count - 1], OUT[2 * count] })
@@ -1155,7 +1155,7 @@ describe("SGO MapGM", function()
 							if pair <= 4 then
 								assert.equal(shortestParts(gridgm, CLASS, from)[to], length)
 							end
-							local turns = path:Path(mtype, 0, x1, z1, x2, z2, OUT, nil, true)
+							local turns = path:Path(mtype, {}, x1, z1, x2, z2, OUT, nil, true)
 							assert.is_true(turns >= 1 and turns <= count)
 							assert.same({ x2, z2 }, { OUT[2 * turns - 1], OUT[2 * turns] })
 							for k = 1, turns do
@@ -1674,6 +1674,7 @@ end)
 
 describe("SGO PathGM on MapGM", function()
 	local OUT ---@type number[]
+	local NO_LABS = {} -- no lab in the way
 
 	before_each(function()
 		OUT = { 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 }
@@ -1691,7 +1692,7 @@ describe("SGO PathGM on MapGM", function()
 		local i = gridgm:GridToIndex(2, 2)
 
 		assert.equal(2, mapgm:NetworkAt("veh", i))
-		assert.equal(2, ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT))
+		assert.equal(2, ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT))
 		assert.same({ centre(32), centre(48), 640, 384 }, OUT)
 		assert.equal(1, mapgm:ComponentAt("veh", OUT[1], OUT[2]))
 	end)
@@ -1699,10 +1700,10 @@ describe("SGO PathGM on MapGM", function()
 	it("gives no waypoint to another component, and one in the same cell", function()
 		local _, _, ai = boot(ring(34, 61))
 
-		assert.equal(0, ai.pathgm:Path("veh", 1, 128, 384, centre(40), centre(40), OUT))
+		assert.equal(0, ai.pathgm:Path("veh", NO_LABS, 128, 384, centre(40), centre(40), OUT))
 		assert.same({}, OUT)
-		assert.equal(0, ai.pathgm:Path("shp", 1, 128, 384, 640, 384, OUT))
-		assert.equal(1, ai.pathgm:Path("veh", 1, 128, 384, 200, 300, OUT))
+		assert.equal(0, ai.pathgm:Path("shp", NO_LABS, 128, 384, 640, 384, OUT))
+		assert.equal(1, ai.pathgm:Path("veh", NO_LABS, 128, 384, 200, 300, OUT))
 		assert.same({ 200, 300 }, OUT)
 	end)
 
@@ -1726,7 +1727,7 @@ describe("SGO PathGM on MapGM", function()
 
 		assert.equal(2, CLASS.PARTS[i])
 		assert.equal(1, mapgm:ComponentsIn("veh", i, OUT))
-		local count = ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT)
+		local count = ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT)
 		local through = false
 		for k = 1, count do
 			through = through or gridgm:RawPosToIndex(OUT[2 * k - 1], OUT[2 * k]) == gridgm:GridToIndex(2, 1)
@@ -1738,9 +1739,9 @@ describe("SGO PathGM on MapGM", function()
 	it("keeps only the last waypoint of a straight path of turns", function()
 		local _, _, ai = boot({})
 
-		local count = ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT)
+		local count = ai.pathgm:Path("veh", NO_LABS, 128, 384, 1400, 384, OUT)
 		assert.is_true(count > 3)
-		assert.equal(1, ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT, nil, true))
+		assert.equal(1, ai.pathgm:Path("veh", NO_LABS, 128, 384, 1400, 384, OUT, nil, true))
 		assert.same({ 1400, 384 }, OUT)
 	end)
 
@@ -1757,31 +1758,31 @@ describe("SGO PathGM on MapGM", function()
 
 		it("make no search for a path with no costs between the same parts, and the same waypoints", function()
 			local _, _, ai = boot(cutCell())
-			local count = ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT)
+			local count = ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT)
 			local FIRST = { unpack(OUT, 1, 2 * count) }
 			local SEARCHES = searches(ai)
 
-			assert.equal(count, ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT))
+			assert.equal(count, ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT))
 			assert.same(FIRST, OUT)
-			assert.equal(count, ai.pathgm:Path("veh", 1, 136, 392, 648, 392, OUT)) -- the same parts
+			assert.equal(count, ai.pathgm:Path("veh", NO_LABS, 136, 392, 648, 392, OUT)) -- the same parts
 			assert.same({ 648, 392 }, { OUT[2 * count - 1], OUT[2 * count] })
 			assert.equal(0, SEARCHES.n)
-			ai.pathgm:Path("veh", 1, 640, 384, 128, 384, OUT) -- the other way
-			ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT, ai.gridgm:NewDense(0)) -- with costs
-			ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT, ai.gridgm:NewDense(0))
+			ai.pathgm:Path("veh", NO_LABS, 640, 384, 128, 384, OUT) -- the other way
+			ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT, ai.gridgm:NewDense(0)) -- with costs
+			ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT, ai.gridgm:NewDense(0))
 			assert.equal(3, SEARCHES.n)
 		end)
 
 		it("are forgotten all together when they are too many, and found again as they were", function()
 			local _, _, ai = boot(cutCell())
-			local count = ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT)
+			local count = ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT)
 			local FIRST = { unpack(OUT, 1, 2 * count) }
 			ai.pathgm.memoSize = ai.pathgm.memoUsed + 1 -- the next one does not fit
-			ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT)
+			ai.pathgm:Path("veh", NO_LABS, 128, 384, 1400, 384, OUT)
 			assert.equal(0, next(ai.pathgm.MEMO[ai.mapgm.CLASSES.veh]) and 1 or 0)
 			local SEARCHES = searches(ai)
 
-			assert.equal(count, ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT))
+			assert.equal(count, ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT))
 			assert.same(FIRST, OUT)
 			assert.equal(1, SEARCHES.n)
 		end)
@@ -1809,43 +1810,43 @@ describe("SGO PathGM on MapGM", function()
 		it("measure a road: elmos along the path, huge without one", function()
 			local _, _, ai = boot(ring(34, 61))
 
-			assert.equal(math.huge, ai.pathgm:RoadLength("veh", 1, 128, 384, centre(40), centre(40)))
-			assert.equal(72, ai.pathgm:RoadLength("veh", 1, 128, 384, 200, 384))
-			local count = ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT)
+			assert.equal(math.huge, ai.pathgm:RoadLength("veh", NO_LABS, 128, 384, centre(40), centre(40)))
+			assert.equal(72, ai.pathgm:RoadLength("veh", NO_LABS, 128, 384, 200, 384))
+			local count = ai.pathgm:Path("veh", NO_LABS, 128, 384, 640, 384, OUT)
 			local length, x, z = 0, 128, 384
 			for k = 1, count do
 				length = length + math.sqrt((OUT[2 * k - 1] - x) ^ 2 + (OUT[2 * k] - z) ^ 2)
 				x, z = OUT[2 * k - 1], OUT[2 * k]
 			end
-			assert.equal(length, ai.pathgm:RoadLength("veh", 1, 128, 384, 640, 384))
+			assert.equal(length, ai.pathgm:RoadLength("veh", NO_LABS, 128, 384, 640, 384))
 		end)
 
 		it("choose of some points the closest by road, the first of two as close; 0 if none has a road", function()
 			local _, _, ai = boot(ring(34, 61))
 			local XS, ZS = { centre(40), 640, 200, 200 }, { centre(40), 384, 384, 384 }
 
-			assert.same({ 3, 72 }, { ai.pathgm:ClosestByRoad("veh", 1, 128, 384, XS, ZS, 4) })
-			assert.same({ 2 }, { (ai.pathgm:ClosestByRoad("veh", 1, 128, 384, XS, ZS, 2)) })
-			assert.same({ 0, math.huge }, { ai.pathgm:ClosestByRoad("veh", 1, 128, 384, XS, ZS, 1) })
+			assert.same({ 3, 72 }, { ai.pathgm:ClosestByRoad("veh", NO_LABS, 128, 384, XS, ZS, 4) })
+			assert.same({ 2 }, { (ai.pathgm:ClosestByRoad("veh", NO_LABS, 128, 384, XS, ZS, 2)) })
+			assert.same({ 0, math.huge }, { ai.pathgm:ClosestByRoad("veh", NO_LABS, 128, 384, XS, ZS, 1) })
 		end)
 	end)
 
 	it("goes straight in the air, a waypoint for every cell", function()
 		local _, _, ai = boot({})
 
-		assert.equal(5, ai.pathgm:Path("air", 1, 100, 100, 1400, 900, OUT))
+		assert.equal(5, ai.pathgm:Path("air", NO_LABS, 100, 100, 1400, 900, OUT))
 		assert.same({ 360, 260, 620, 420, 880, 580, 1140, 740, 1400, 900 }, OUT)
 	end)
 
 	describe("NearestFree", function()
-		-- the lab of world.lab (LAB, facing as world.lab.facing), of the alliance 1 as AlliesAM gives it to PathGM: a
-		-- card with its place and the half sides of its footprint as it faces; again after a change of world.lab
-		local function allyLab(ai, world)
+		-- the lab of world.lab (LAB, facing as world.lab.facing), as the list that AlliesAM keeps of the labs: a card with
+		-- its place and the half sides of its footprint as it faces; again after a change of world.lab
+		local function labList(world)
 			local halfX, halfZ = LAB.xsize * 4, LAB.zsize * 4
 			if world.lab.facing % 2 == 1 then
 				halfX, halfZ = halfZ, halfX
 			end
-			ai.pathgm:AllyLabs(1, { { x = world.lab.x, z = world.lab.z, halfX = halfX, halfZ = halfZ } })
+			return { { x = world.lab.x, z = world.lab.z, halfX = halfX, halfZ = halfZ } }
 		end
 
 		-- a lab of 96 x 96 elmos at 640, 384
@@ -1859,77 +1860,77 @@ describe("SGO PathGM on MapGM", function()
 		it("finds the closest free square around a building, as TestMoveOrder tells, within reach", function()
 			local _, _, ai, recorded = boot(lab({}))
 
-			assert.same({ centre(86), centre(48) }, { ai.pathgm:NearestFree("veh", 1, 640, 384, nil, 256) })
+			assert.same({ centre(86), centre(48) }, { ai.pathgm:NearestFree("veh", NO_LABS, 640, 384, nil, 256) })
 			assert.same({ 1, centre(86), 10, centre(48) }, { unpack(recorded.moveCalls[#recorded.moveCalls], 1, 4) })
 			assert.same({ true, true, true }, { unpack(recorded.moveCalls[#recorded.moveCalls], 8, 10) })
 			assert.is_nil(recorded.moveCalls[#recorded.moveCalls][5])
-			assert.same({}, { ai.pathgm:NearestFree("veh", 1, 640, 384, nil, 40) })
-			assert.same({ 600, 300 }, { ai.pathgm:NearestFree("veh", 1, 600, 300, 1, 40) })
+			assert.same({}, { ai.pathgm:NearestFree("veh", NO_LABS, 640, 384, nil, 40) })
+			assert.same({ 600, 300 }, { ai.pathgm:NearestFree("veh", NO_LABS, 600, 300, 1, 40) })
 		end)
 
 		it("takes no square under the footprint of a lab, of any team, as it faces", function()
 			local world = { lab = { x = 640, z = 384, facing = 0 } }
 			local _, _, ai = boot(world)
-			allyLab(ai, world)
+			local LABS = labList(world)
 
-			assert.same({ centre(80), centre(52) }, { ai.pathgm:NearestFree("veh", 1, 640, 384, nil, 256) })
-			local x, z = ai.pathgm:NearestFree("air", 1, 640, 384, nil, 256)
+			assert.same({ centre(80), centre(52) }, { ai.pathgm:NearestFree("veh", LABS, 640, 384, nil, 256) })
+			local x, z = ai.pathgm:NearestFree("air", LABS, 640, 384, nil, 256)
 			assert.is_true(math.abs(x - 640) >= 48 or math.abs(z - 384) >= 32)
 			world.lab.facing = 1 --east: 64 elmos on X, 96 on Z
-			allyLab(ai, world)
-			assert.same({ centre(75), centre(48) }, { ai.pathgm:NearestFree("veh", 1, 624, 384, nil, 256) })
+			LABS = labList(world)
+			assert.same({ centre(75), centre(48) }, { ai.pathgm:NearestFree("veh", LABS, 624, 384, nil, 256) })
 		end)
 
 		it("moves a waypoint on a lab to a free square of its cell", function()
 			local world = {}
 			local mapgm, gridgm, ai = boot(world)
-			local count = ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT)
+			local count = ai.pathgm:Path("veh", NO_LABS, 128, 384, 1400, 384, OUT)
 			local x, z = OUT[3], OUT[4]
 			world.lab = { x = x, z = z, facing = 0 }
-			allyLab(ai, world)
+			local LABS = labList(world)
 
-			assert.equal(count, ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT))
+			assert.equal(count, ai.pathgm:Path("veh", LABS, 128, 384, 1400, 384, OUT))
 			assert.is_true(math.abs(OUT[3] - x) >= 48 or math.abs(OUT[4] - z) >= 32)
 			assert.equal(gridgm:RawPosToIndex(x, z), gridgm:RawPosToIndex(OUT[3], OUT[4]))
 			assert.equal(1, mapgm:ComponentAt("veh", OUT[3], OUT[4]))
 		end)
 
-		it("treads on the labs of an enemy alliance and keeps off those of the allies", function()
-			local world = { lab = { x = 640, z = 384, facing = 0 } } --of the team 1, the alliance 1
+		it("treads on the labs it is not given, of an enemy alliance, and keeps off those it is given", function()
+			local world = { lab = { x = 640, z = 384, facing = 0 } }
 			local _, _, ai = boot(world)
-			allyLab(ai, world)
+			local LABS = labList(world)
 
-			assert.same({ 640, 384 }, { ai.pathgm:NearestFree("veh", 0, 640, 384, nil, 256) })
-			assert.same({ 640, 384 }, { ai.pathgm:NearestFree("air", 0, 640, 384, nil, 256) })
-			assert.same({ centre(80), centre(52) }, { ai.pathgm:NearestFree("veh", 1, 640, 384, nil, 256) })
+			assert.same({ 640, 384 }, { ai.pathgm:NearestFree("veh", NO_LABS, 640, 384, nil, 256) })
+			assert.same({ 640, 384 }, { ai.pathgm:NearestFree("air", NO_LABS, 640, 384, nil, 256) })
+			assert.same({ centre(80), centre(52) }, { ai.pathgm:NearestFree("veh", LABS, 640, 384, nil, 256) })
 		end)
 
 		it("keeps half a footprint off the lab on every side", function()
 			local world = { lab = { x = 640, z = 384, facing = 0 } } --592 to 688 on X, 352 to 416 on Z
 			local _, _, ai = boot(world)
-			allyLab(ai, world)
+			local LABS = labList(world)
 
 			for _, half in ipairs({ 0, 8, 16, 40 }) do
-				local x, z = ai.pathgm:NearestFree("veh", 1, 640, 384, nil, 256, half)
+				local x, z = ai.pathgm:NearestFree("veh", LABS, 640, 384, nil, 256, half)
 				assert.is_true(x < 592 - half or x >= 688 + half or z < 352 - half or z >= 416 + half, half)
 			end
-			assert.same({ 640, 384 }, { ai.pathgm:NearestFree("veh", 0, 640, 384, nil, 256, 40) })
-			assert.is_nil(ai.pathgm:NearestFree("veh", 1, 600, 384, nil, 8, 16)) --inside the widened footprint
+			assert.same({ 640, 384 }, { ai.pathgm:NearestFree("veh", NO_LABS, 640, 384, nil, 256, 40) })
+			assert.is_nil(ai.pathgm:NearestFree("veh", LABS, 600, 384, nil, 8, 16)) --inside the widened footprint
 		end)
 
 		it("keeps a waypoint half a footprint off an allied lab, and on a lab of an enemy", function()
 			local world = {}
 			local _, _, ai = boot(world)
-			ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT)
+			ai.pathgm:Path("veh", NO_LABS, 128, 384, 1400, 384, OUT)
 			local x, z = OUT[3], OUT[4]
 			world.lab = { x = x + 60, z = z, facing = 0 } --the waypoint is off the lab by 12 elmos
-			allyLab(ai, world)
+			local LABS = labList(world)
 
-			ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT, nil, nil, 0)
+			ai.pathgm:Path("veh", LABS, 128, 384, 1400, 384, OUT, nil, nil, 0)
 			assert.same({ x, z }, { OUT[3], OUT[4] })
-			ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT, nil, nil, 32)
+			ai.pathgm:Path("veh", LABS, 128, 384, 1400, 384, OUT, nil, nil, 32)
 			assert.is_true(OUT[3] < x + 60 - 48 - 32 or OUT[3] >= x + 60 + 48 + 32 or math.abs(OUT[4] - z) >= 32 + 32)
-			ai.pathgm:Path("veh", 0, 128, 384, 1400, 384, OUT, nil, nil, 32)
+			ai.pathgm:Path("veh", NO_LABS, 128, 384, 1400, 384, OUT, nil, nil, 32)
 			assert.same({ x, z }, { OUT[3], OUT[4] })
 		end)
 
@@ -1944,10 +1945,10 @@ describe("SGO PathGM on MapGM", function()
 			local _, _, ai = boot(ring(34, 61))
 			local x, z = centre(36), centre(47)
 
-			assert.same({ centre(32), centre(47) }, { ai.pathgm:NearestFree("veh", 1, x, z, 1, 256) })
-			assert.same({ x, z }, { ai.pathgm:NearestFree("veh", 1, x, z, nil, 256) })
-			assert.same({ x, z }, { ai.pathgm:NearestFree("veh", 1, x, z, 2, 256) })
-			assert.same({ centre(33), z }, { ai.pathgm:NearestFree("shp", 1, x, z, nil, 256) }) --the trench is water
+			assert.same({ centre(32), centre(47) }, { ai.pathgm:NearestFree("veh", NO_LABS, x, z, 1, 256) })
+			assert.same({ x, z }, { ai.pathgm:NearestFree("veh", NO_LABS, x, z, nil, 256) })
+			assert.same({ x, z }, { ai.pathgm:NearestFree("veh", NO_LABS, x, z, 2, 256) })
+			assert.same({ centre(33), z }, { ai.pathgm:NearestFree("shp", NO_LABS, x, z, nil, 256) }) --the trench is water
 		end)
 	end)
 end)

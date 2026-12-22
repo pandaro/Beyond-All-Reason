@@ -543,17 +543,17 @@ function CommanderB:expand()
 		return builderstm:expanderMex(self)
 	end
 	local SPOTS, COST, AHEAD, count = self.SPOTS, self.COST, self.AHEAD, 0
-	local pathgm, mtype, allyId = self.ai.pathgm, self.UNIT.mtype, self.ai.allyId
+	local pathgm, mtype, LAB_LIST = self.ai.pathgm, self.UNIT.mtype, self.ai.alliesam.LAB_LIST
 	local threatam, grid = self.ai.threatam, self.ai.gridgm
-	local mine = pathgm:RoadLength(mtype, allyId, x, z, centreX, centreZ)
+	local mine = pathgm:RoadLength(mtype, LAB_LIST, x, z, centreX, centreZ)
 	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS, nil, nil, nil, true) do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
 		local p = buildingstm:FootPart(grid:RawPosToIndex(spotX, spotZ))
 		if buildingstm:MexMayWork(spotX, spotZ) and not (p and p >= 0.5) then
 			count = count + 1
 			SPOTS[count] = SPOTS[n]
-			COST[count] = pathgm:RoadLength(mtype, allyId, x, z, spotX, spotZ)
-			AHEAD[count] = pathgm:RoadLength(mtype, allyId, spotX, spotZ, centreX, centreZ) < mine
+			COST[count] = pathgm:RoadLength(mtype, LAB_LIST, x, z, spotX, spotZ)
+			AHEAD[count] = pathgm:RoadLength(mtype, LAB_LIST, spotX, spotZ, centreX, centreZ) < mine
 		end
 	end
 	for _ = 1, count do --the ones ahead first, the shortest first; one tried is false

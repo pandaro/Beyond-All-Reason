@@ -215,7 +215,8 @@ function BuildersB:order(cmdID, params, toX, toZ)
 		local corridorX, corridorZ = buildingstm:Corridor(i, x, z)
 		local pathgm = self.ai.pathgm
 		local half, reach = pathgm:HalfFootprint(self.UNIT.defId), EXIT_REACH * Game.squareSize
-		freeX, freeZ = pathgm:NearestFree(self.UNIT.mtype, self.ai.allyId, corridorX, corridorZ, nil, reach, half)
+		freeX, freeZ =
+			pathgm:NearestFree(self.UNIT.mtype, self.ai.alliesam.LAB_LIST, corridorX, corridorZ, nil, reach, half)
 	end
 	local placementtm = self.ai.placementtm
 	local road = x and cmdID < 0 and placementtm:SafeRoad(self.UNIT, x, z, toX, toZ) or 0

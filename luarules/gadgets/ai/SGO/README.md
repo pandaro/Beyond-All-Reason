@@ -68,7 +68,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 0 | `ArmyGM` | global | what every unit is: movement, weapons, economy, category, threat |
 | 0 | `MapGM` | global | heights, mobility networks, metal and geo spots, room to build |
 | 0 | `ZonesGM` | global | zones (open spaces), chokes between them |
-| 0 | `PathGM` | global | shortest paths on the cells; a path with no costs is kept until the room for them is full, one with costs is searched every time |
+| 0 | `PathGM` | global | shortest paths on the cells; a path with no costs is kept until the room for them is full, one with costs is searched every time; who asks gives the labs that are in the way (`AlliesAM.LAB_LIST`) |
 | 0 | `BuildGM` | global | where the terrain lets every building stand, by the engine's rule |
 | 0 | `PlacesGM` | global | where a building of a role may stand in a cell |
 | 0 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army, engineer) |
@@ -123,7 +123,7 @@ One line for each thing, with the point of order 94 that takes it away.
 
 Perception:
 
-- `PathGM`, a primitive, holds the list of the labs of the alliance, that `AlliesAM` gives it at `Init` (`AllyLabs`): point 1.
+- `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
 - `ThreatAM`, `BlobsAM` and `CoverAM` are modules of their own, and read their source as another perceiver: point 2.
 - `EconomyTM` reads `BuildersTM` (the builders waiting, their needs) and `ManagementTM` (`EnergyKind`), for the lines of its log: point 2.
 - `ScoutedAM:SafeSeenShare` runs a function of `MilitaryTM`, with a threshold of the scouts: point 2.
@@ -224,7 +224,7 @@ The modules hear an event after `AlliesAM`, so the card is already right. A dead
 | `List(team, key)` | the cards of the team with the key: a `category` of `ArmyGM`, or `BUILDING`, `ARMED`, `RADAR`, `UNFINISHED` |
 | `BuildingOn(x, z, halfX, halfZ, skipTeam)` | a building of another team whose footprint overlaps |
 | `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends; with the tower that shoots it goes to make (`StaticAM`) |
-| `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (given to `PathGM` at `Init`) |
+| `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (who asks `PathGM` for a road gives it this list) |
 
 The lists belong to the register: read them, do not keep them or write to them. They have no order.
 

@@ -21,8 +21,8 @@ shard_include("schedule")
 --only. TeamCovers tells whether a place is in range of a tower of a team. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for CoverAM (told at the end of a round, as when it came from the
---counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that PathGM holds
---(given to it at Init: PathGM:AllyLabs) and reads at every search
+--counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
+--who asks PathGM for a road gives it
 AlliesAM = class(Players)
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
@@ -210,7 +210,6 @@ function AlliesAM:register()
 	self.PROMISES = {} ---@type table<integer, table[]?> cell -> the places promised to builders there (Promise)
 	self.PROMISE_OF = {} ---@type table<integer, table?> builder unit ID -> its promise (StaticAM reads the towers)
 	self.round = 1 ---@type integer the rounds of the counts, from 1
-	self.ai.pathgm:AllyLabs(self.ai.allyId, self.LAB_LIST)
 end
 
 local function link(LIST, CARD, slot) --CARD at the end of LIST, its place in CARD[slot]

@@ -9,7 +9,6 @@ local SQUARE = Game.squareSize --elmos: the squares where the engine tells wheth
 local MARGIN = 3 --@tune 2 6 squares a waypoint keeps from the ends of a stretch of a portal, if the stretch has room
 local PASSES = 4 --@tune 2 8 times the points on the portals are pulled, one way and the other
 local TURN = 32 --@tune 16 64 elmos a path of turns only may stay away from the waypoints it leaves out
-local EMPTY = {} --the labs of an alliance that gave none
 --the paths with no costs are kept (Path): the parts kept are as many as this many times the most nodes of a search; then
 --they are forgotten all together. A cost, not a choice
 local MEMO_GRAPHS = 4
@@ -54,7 +53,6 @@ function PathGM:Init()
 	self.ENTRY = {} ---@type integer[] place in CHAIN -> the portal that enters its cell
 	self.LABS = {} ---@type number[] the footprints of the labs: x1, z1, x2, z2 in a row
 	self.labs = 0 ---@type number
-	self.ALLY_LABS = {} ---@type table<integer, table[]> ally team -> the cards of its labs (AllyLabs)
 	--the paths with no costs: the parts and their steps are made by MapGM in Init and do not change, so a search
 	--between the same parts gives the same parts again
 	self.MEMO = {} ---@type table<table, table<integer, table<integer, integer>>> class -> from -> to -> its place in MEMO_PARTS
@@ -231,13 +229,13 @@ end
 
 -- the paths between two points
 
---the path of mtype for a unit of the ally team allyId, from x1, z1 to x2, z2, on the shortest path of parts of cells (see MapGM), with COSTS as Dijkstra:
+--the path of mtype from x1, z1 to x2, z2, on the shortest path of parts of cells (see MapGM), with COSTS as Dijkstra:
 --in OUT x and z of a waypoint for every cell after the first one, in a row, the last at x2, z2; the waypoint of a cell
 --is a square on the border where the path enters it, close to the straight line. With turnsOnly only the waypoints
---where the path turns, and the last. A waypoint on the footprint of a lab of the alliance, widened by half (see
+--where the path turns, and the last. A waypoint on the footprint of a lab of LAB_LIST, widened by half (see
 --NearestFree), goes to a free square of its cell. How many; 0 if the two points are not on the same component. Air
 --goes straight
-function PathGM:Path(mtype, allyId, x1, z1, x2, z2, OUT, COSTS, turnsOnly, half)
+function PathGM:Path(mtype, LAB_LIST, x1, z1, x2, z2, OUT, COSTS, turnsOnly, half)
 	local mapgm = self.ai.mapgm
 	local CLASS = mapgm.CLASSES[mtype]
 	local count = 0 ---@type number
@@ -260,7 +258,7 @@ function PathGM:Path(mtype, allyId, x1, z1, x2, z2, OUT, COSTS, turnsOnly, half)
 			count = self:keepTurns(x1, z1, count, OUT)
 		end
 		if not CLASS.everywhere then
-			self:leaveLabs(mtype, allyId, c, count, OUT, half)
+			self:leaveLabs(mtype, LAB_LIST, c, count, OUT, half)
 		end
 	end
 	Toolbox.ClearTail(OUT, 2 * count)
@@ -321,10 +319,10 @@ function PathGM:forget() --the paths kept: the tables of the classes stay
 	self.memoUsed = 0
 end
 
---elmos along the path of mtype for a unit of allyId from x, z to toX, toZ (Path, with COSTS); huge if there is none
-function PathGM:RoadLength(mtype, allyId, x, z, toX, toZ, COSTS)
+--elmos along the path of mtype from x, z to toX, toZ (Path, with COSTS); huge if there is none
+function PathGM:RoadLength(mtype, LAB_LIST, x, z, toX, toZ, COSTS)
 	local ROAD = self.ROAD
-	local count = self:Path(mtype, allyId, x, z, toX, toZ, ROAD, COSTS)
+	local count = self:Path(mtype, LAB_LIST, x, z, toX, toZ, ROAD, COSTS)
 	if count == 0 then
 		return math.huge
 	end
@@ -340,10 +338,10 @@ end
 
 --of the count points XS[n], ZS[n], in the order given, the closest by road from x, z (RoadLength): its place and the
 --length of its road; the first of two as close. 0 and huge if none has a road
-function PathGM:ClosestByRoad(mtype, allyId, x, z, XS, ZS, count)
+function PathGM:ClosestByRoad(mtype, LAB_LIST, x, z, XS, ZS, count)
 	local best, least = 0, math.huge
 	for n = 1, count do
-		local length = self:RoadLength(mtype, allyId, x, z, XS[n], ZS[n])
+		local length = self:RoadLength(mtype, LAB_LIST, x, z, XS[n], ZS[n])
 		if length < least then
 			best, least = n, length
 		end
@@ -545,18 +543,13 @@ end
 
 -- labs: a unit standing on the footprint of a lab is in the way of its production, even where TestMoveOrder says free
 
---the labs of the ally team allyId, built or under way: LIST is the list that AlliesAM keeps of them (LAB_LIST), read
---here as it is at every search: cards with x, z and the half sides of the footprint as the lab faces, halfX and halfZ
-function PathGM:AllyLabs(allyId, LIST)
-	self.ALLY_LABS[allyId] = LIST
-end
-
---the footprints of the labs of allyId in LABS, widened by half on every side; the labs of the other alliances are not
---in the way
-function PathGM:findLabs(allyId, half)
+--the footprints of the labs of LAB_LIST in LABS, widened by half on every side. Who asks for a path gives the labs that
+--are in its way, the ones of its alliance (AlliesAM.LAB_LIST): cards with x, z and the half sides of the footprint as the
+--lab faces, halfX and halfZ. No list is kept here: the labs change during the game
+function PathGM:findLabs(LAB_LIST, half)
 	local LABS = self.LABS
 	local n = 0 ---@type number
-	for _, CARD in ipairs(self.ALLY_LABS[allyId] or EMPTY) do
+	for _, CARD in ipairs(LAB_LIST) do
 		if CARD.x then
 			local halfX, halfZ, k = CARD.halfX + half, CARD.halfZ + half, 4 * n
 			LABS[k + 1], LABS[k + 2] = CARD.x - halfX, CARD.z - halfZ
@@ -578,8 +571,8 @@ function PathGM:onLab(x, z) --true if x, z is on one of the widened footprints o
 end
 
 --the waypoints of OUT on a lab go to the closest free square of c in their cell, if there is one
-function PathGM:leaveLabs(mtype, allyId, c, count, OUT, half)
-	self:findLabs(allyId, half or 0)
+function PathGM:leaveLabs(mtype, LAB_LIST, c, count, OUT, half)
+	self:findLabs(LAB_LIST, half or 0)
 	if self.labs == 0 then
 		return
 	end
@@ -599,15 +592,15 @@ end
 
 --x, z of the point closest to x, z on a square of the component c (of any if nil) where nothing stands in the way of
 --mtype, as Spring.TestMoveOrder tells with the terrain and the objects at the centre of the square, and off the
---footprint of every lab of the ally team allyId widened by half elmos (half a footprint of the unit that moves, 0 if
+--footprint of every lab of LAB_LIST widened by half elmos (half a footprint of the unit that moves, 0 if
 --nil; see HalfFootprint) on every side, those of the others are free to tread: x, z themselves if their square is so, or
 --the centre of the closest square, by the squares, no farther than reach elmos; nil if none
-function PathGM:NearestFree(mtype, allyId, x, z, c, reach, half)
+function PathGM:NearestFree(mtype, LAB_LIST, x, z, c, reach, half)
 	local CLASS = self.ai.mapgm.CLASSES[mtype]
 	if not CLASS then
 		return
 	end
-	self:findLabs(allyId, half or 0)
+	self:findLabs(LAB_LIST, half or 0)
 	return self:search(CLASS, x, z, c, reach, 0, 0, math.huge, math.huge)
 end
 

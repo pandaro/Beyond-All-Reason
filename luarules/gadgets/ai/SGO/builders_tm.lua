@@ -1489,7 +1489,7 @@ function BuildersTM:closestByRoadOf(builder, x, z, count) --of the count in HELP
 		return count == 1 and self.HELP_IDS[1] or nil
 	end
 	local XS, ZS = self.ROAD_XS, self.ROAD_ZS
-	local best = self.ai.pathgm:ClosestByRoad(builder.UNIT.mtype, self.ai.allyId, x, z, XS, ZS, count) ---@type integer
+	local best = self.ai.pathgm:ClosestByRoad(builder.UNIT.mtype, self.ai.alliesam.LAB_LIST, x, z, XS, ZS, count) ---@type integer
 	return self.HELP_IDS[math.max(best, 1)]
 end
 

@@ -1117,7 +1117,8 @@ local function newAI(world)
 	}
 	ai.pathgm = {
 		-- straight, or by the waypoints of world.paths["x z"]; with costs, of world.costPaths["x z"] if there
-		Path = function(_, _, _, _, _, x2, z2, OUT, COSTS)
+		Path = function(_, _, LAB_LIST, _, _, x2, z2, OUT, COSTS)
+			assert(LAB_LIST == ai.alliesam.LAB_LIST, "a road is asked with the labs of the alliance")
 			local key = x2 .. " " .. z2
 			local WAYPOINTS = COSTS and world.costPaths[key] or world.paths[key] or {}
 			for n, value in ipairs(WAYPOINTS) do
@@ -1134,7 +1135,8 @@ local function newAI(world)
 		ClosestByRoad = function(...)
 			return world.env.PathGM.ClosestByRoad(...)
 		end,
-		NearestFree = function(_, _, _, x, z)
+		NearestFree = function(_, _, LAB_LIST, x, z)
+			assert(LAB_LIST == ai.alliesam.LAB_LIST, "a free square is asked with the labs of the alliance")
 			return x, z
 		end,
 		-- the road of the air (MilitaryTM:AirRoad): the cells of world.airChain, else none (a straight line)

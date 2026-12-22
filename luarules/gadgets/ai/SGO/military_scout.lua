@@ -460,7 +460,7 @@ end
 function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	local UNIT, ROUTE = scout.UNIT, scout.ROUTE
 	local COSTS = UNIT.mtype ~= "air" and self:ScoutCosts(frame) or nil
-	local count = self.ai.pathgm:Path(UNIT.mtype, self.ai.allyId, x, z, toX, toZ, ROUTE, COSTS, true)
+	local count = self.ai.pathgm:Path(UNIT.mtype, self.ai.alliesam.LAB_LIST, x, z, toX, toZ, ROUTE, COSTS, true)
 	if count == 0 then
 		ROUTE[1], ROUTE[2], count = toX, toZ, 1
 	end
