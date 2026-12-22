@@ -1052,19 +1052,6 @@ describe("SGO MapGM", function()
 									or shared(crossing(i, other), crossing(other, j))
 							end
 							assert.equal(linked, mapgm:Linked(mtype, i, j), mtype .. " " .. i .. " " .. j)
-							for label in pairs(CELLS[i] or {}) do
-								local by
-								if X == nextX or Z == nextZ then
-									by = crossing(i, j)[label] == true
-								else
-									local one, other = gridgm:GridToIndex(nextX, Z), gridgm:GridToIndex(X, nextZ)
-									by = crossing(i, one)[label] and crossing(one, j)[label]
-										or crossing(i, other)[label] and crossing(other, j)[label]
-										or false
-								end
-								assert.equal(by, mapgm:LinkedBy(mtype, i, j, label), mtype .. " " .. label)
-							end
-							assert.is_false(mapgm:LinkedBy(mtype, i, j, labels + 1))
 						end
 					end
 					local CLASS = mapgm.CLASSES[mtype]
@@ -1151,7 +1138,7 @@ describe("SGO MapGM", function()
 								local node = mapgm:PartAt(mtype, x, z)
 								if count > 1 then
 									local i, j = CLASS.CELL[previous], CLASS.CELL[node]
-									assert.is_true(mapgm:LinkedBy(mtype, i, j, label))
+									assert.is_true(mapgm:Linked(mtype, i, j))
 									local near = false
 									for _, other in ipairs(CLASS.NEAR[previous]) do
 										near = near or other == node
@@ -1182,6 +1169,11 @@ describe("SGO MapGM", function()
 	end)
 
 	describe("FINE", function()
+		local function passes(FINE, mtype, fx, fz) -- its bit in PASS, on the square fx, fz (from 0)
+			local bit = FINE.BIT[mtype]
+			return FINE.PASS[fz * FINE.sideX + fx + 1] % (2 * bit) >= bit
+		end
+
 		it(
 			"passes for the commander on a square of 16 elmos where all its 4 squares pass, on maps made by chance",
 			function()
@@ -1202,7 +1194,7 @@ describe("SGO MapGM", function()
 									end
 								end
 								passing = passing + (all and 1 or 0)
-								assert.equal(all, mapgm:FinePasses(mtype, fx, fz))
+								assert.equal(all, passes(FINE, mtype, fx, fz))
 							end
 						end
 						assert.is_true(passing > 0 and passing < FINE.sideX * FINE.sideZ)
@@ -1237,7 +1229,7 @@ describe("SGO MapGM", function()
 							assert.equal(all, code % (2 * FINE.seaBit) >= FINE.seaBit)
 						end
 					end
-					assert.same({ 2, 20, sea }, { FINE.seaBit, FINE.seaDepth, FINE.seaSquares })
+					assert.same({ 2, sea }, { FINE.seaBit, FINE.seaSquares })
 					assert.is_true(sea > 0)
 				end
 			end
@@ -1262,10 +1254,11 @@ describe("SGO MapGM", function()
 					for fx = 0, FINE.sideX - 1 do
 						local k = fz * FINE.sideX + fx + 1
 						local band = math.floor(fx / 16) % 3
-						assert.equal(({ 0, 30, 90 })[band + 1], mapgm:FineSlope(k))
+						local slope = math.floor(FINE.PASS[k] / FINE.slopeUnit) / FINE.slopeSteps
+						assert.equal(({ 0, 30, 90 })[band + 1], slope)
 						assert.equal(fx >= 48, FINE.PASS[k] % (2 * FINE.seaBit) >= FINE.seaBit)
 						if fx < 48 and band ~= 1 then
-							assert.equal(band == 0, mapgm:FinePasses("com", fx, fz))
+							assert.equal(band == 0, passes(FINE, "com", fx, fz))
 						end
 					end
 				end
@@ -1275,14 +1268,10 @@ describe("SGO MapGM", function()
 			end
 		)
 
-		it("does not pass out of the map, nor for a mtype it does not have; the commander has no components", function()
+		it("has no components for the commander", function()
 			local mapgm = boot({})
 			assert.is_nil(mapgm.CLASSES.com)
 			assert.equal(0, mapgm:ComponentAt("com", 100, 100))
-			assert.is_true(mapgm:FinePasses("com", 0, 0))
-			assert.is_false(mapgm:FinePasses("com", -1, 0))
-			assert.is_false(mapgm:FinePasses("com", 0, SQUARES_Z / 2))
-			assert.is_false(mapgm:FinePasses("bot", 0, 0))
 		end)
 	end)
 

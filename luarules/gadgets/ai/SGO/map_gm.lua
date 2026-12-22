@@ -602,8 +602,8 @@ end
 
 --FINE: size, its elmos on a side; sideX, sideZ, its squares; PASS, by square fz * sideX + fx + 1 (from 0), the sum of
 --the bits of the mtypes that pass on all its squares of 8 elmos, and of seaBit if they are all sea, plus its slope in
---steps of a degree times slopeUnit (FineSlope): a reading % (2 * bit) >= bit is still right; BIT, mtype -> its bit;
---seaBit, after the bits of the mtypes; slopeUnit, the bit after seaBit; slopeSteps, SLOPE_STEPS; seaDepth, SEA_DEPTH;
+--steps of a degree times slopeUnit: a reading % (2 * bit) >= bit is still right; BIT, mtype -> its bit;
+--seaBit, after the bits of the mtypes; slopeUnit, the bit after seaBit; slopeSteps, SLOPE_STEPS;
 --seaSquares, the squares of the sea
 function MapGM:newFine(FINE_OF) --FINE, and the class of the sea for scanSquares
 	local sideX, sideZ = math.floor(self.squaresX / FINE_SQUARES), math.floor(self.squaresZ / FINE_SQUARES)
@@ -621,7 +621,7 @@ function MapGM:newFine(FINE_OF) --FINE, and the class of the sea for scanSquares
 	--SCAN as a class has it, for fineRow; with no example no square is sea
 	local SEA = { SCAN = { A = {}, B = {}, n = 0 }, depth = defID and UnitDefs[defID].moveDef.depth or math.huge }
 	self:fineCounts(SEA, 2 ^ #FINE_MTYPES)
-	self.FINE.seaBit, self.FINE.seaDepth = SEA.fineBit, SEA.depth
+	self.FINE.seaBit = SEA.fineBit
 	self.FINE.slopeUnit, self.FINE.slopeSteps = 2 ^ (#FINE_MTYPES + 1), SLOPE_STEPS
 	return SEA
 end
@@ -671,20 +671,6 @@ function MapGM:fineRow(CLASS, qz)
 	end
 	CHANGE[sideX] = 0
 	CLASS.fineSquares = squares
-end
-
-function MapGM:FinePasses(mtype, fx, fz) --mtype passes on the square fx, fz of FINE (from 0); false out of it, or not in FINE
-	local FINE = self.FINE
-	local bit = FINE.BIT[mtype]
-	if not bit or fx < 0 or fz < 0 or fx >= FINE.sideX or fz >= FINE.sideZ then
-		return false
-	end
-	return FINE.PASS[fz * FINE.sideX + fx + 1] % (2 * bit) >= bit
-end
-
-function MapGM:FineSlope(k) --degrees, in steps of 1 / SLOPE_STEPS: the slope of the square k of FINE, fz * sideX + fx + 1
-	local FINE = self.FINE
-	return math.floor(FINE.PASS[k] / FINE.slopeUnit) / SLOPE_STEPS
 end
 
 -- the parts: made at the end of every row of cells, from its runs
@@ -1198,32 +1184,6 @@ function MapGM:Linked(mtype, i, j)
 	end
 	return self:throughSide(CLASS, i, grid:GridToIndex(nextX, Z), j)
 		or self:throughSide(CLASS, i, grid:GridToIndex(X, nextZ), j)
-end
-
---the same for the component c: it crosses their border, or for a diagonal the borders with one of the cells on its sides
-function MapGM:LinkedBy(mtype, i, j, c)
-	local grid = self.ai.gridgm
-	local CLASS = self.CLASSES[mtype]
-	if not CLASS or not i or not j then
-		return false
-	end
-	local X, Z = grid:IndexToGrid(i)
-	local nextX, nextZ = grid:IndexToGrid(j)
-	if math.abs(nextX - X) > 1 or math.abs(nextZ - Z) > 1 or i == j then
-		return false
-	elseif CLASS.everywhere then
-		return c == 1
-	elseif X == nextX or Z == nextZ then
-		return self:crosses(CLASS, i, j, c)
-	end
-	local side, other = grid:GridToIndex(nextX, Z), grid:GridToIndex(X, nextZ)
-	return self:crosses(CLASS, i, side, c) and self:crosses(CLASS, side, j, c)
-		or self:crosses(CLASS, i, other, c) and self:crosses(CLASS, other, j, c)
-end
-
-function MapGM:crosses(CLASS, i, j, c) --the component c crosses the border of the cells i and j, next on X or Z
-	local first, MORE = self:border(CLASS, i, j)
-	return first == c or first ~= 0 and self:holds(MORE, c)
 end
 
 -- RESOURCES
