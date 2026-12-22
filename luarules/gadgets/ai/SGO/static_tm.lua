@@ -75,7 +75,6 @@ function StaticTM:LineTower(builder, urgent)
 			elseif not builderstm:safeTower(builder, POS.x, POS.z) then
 				LEFT[i], why = true, "unsafe"
 			else
-				placementtm.roomRefused = 0
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 				if key then
 					self:voteLine(n, count, urgent, builder)

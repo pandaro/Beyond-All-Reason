@@ -219,8 +219,10 @@ function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z, layer, range)
 end
 
 --the same, inside the cell i (order 39, the towers of the front): the free place closest to its centre, of the cell
---opened for the role or opened now if it may; nil if none. With layer, as PlaceNear
+--opened for the role or opened now if it may; nil if none. With layer, as PlaceNear. roomRefused starts again from 0:
+--after it, how many places it left for TowerRoom (read by StaticTM:LineTower for the line towertry)
 function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i, layer)
+	self.roomRefused = 0
 	local buildingstm, CELLS = self.ai.buildingstm, self.NEAR_CELLS
 	local CELL = buildingstm.OPEN:GetMarked(i)
 	if CELL and CELL.role ~= role or not CELL and not buildingstm:canOpen(i, role, defID, UNIT) then

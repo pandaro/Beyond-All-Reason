@@ -149,5 +149,27 @@ describe("SGO PlacementTM", function()
 			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 1230, 900))
 			assert.is_false(placementtm:TowerRoom(ids.armrl, "A", 3230, 900))
 		end)
+
+		it("counts the places left for it from 0 at every PlaceInCell, one that ends at once too", function()
+			local UNIT = world.ai.armygm.UNITS.armck
+			world.env.DebugGM.BLACKBOX = true
+			placementtm.TowerRoom = function()
+				return false
+			end
+			local cell ---@type integer?
+			for i = 1, #world.ai.gridgm.CELLS do
+				assert.is_nil(placementtm:PlaceInCell("outpost", ids.armllt, 20, UNIT, i, "G"))
+				if placementtm.roomRefused > 0 then
+					cell = i
+					break
+				end
+			end
+			assert.is_truthy(cell)
+			local refused = placementtm.roomRefused
+			placementtm:PlaceInCell("outpost", ids.armllt, 20, UNIT, cell, "G")
+			assert.equal(refused, placementtm.roomRefused) -- not summed to the ones before
+			assert.is_nil(placementtm:PlaceInCell("lab", ids.armllt, 20, UNIT, cell, "G")) -- open for another role
+			assert.equal(0, placementtm.roomRefused)
+		end)
 	end)
 end)
