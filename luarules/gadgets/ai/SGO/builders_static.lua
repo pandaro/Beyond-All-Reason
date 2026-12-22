@@ -9,11 +9,6 @@ local TURRET_KEY = "turret" --the same of a tower
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
 
-local function full(economytm, resource) --level over storage, 0 without storage
-	local storage = economytm:Now(resource, "storage")
-	return storage > 0 and economytm:Now(resource, "level") / storage or 0
-end
-
 --the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
 --the radar first (order 54: with the breach open almost always it would do nothing else); the radar, if the economy
 --lets it; an urgent tower, if not looked at already; the tower of the line with the best vote. The antiair is not here:
@@ -67,7 +62,7 @@ function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 	end
 	local NANO, economytm = self.ai.armygm.DEFS[defID], self.ai.economytm
 	local income = economytm:Now("metal", "income")
-	if income < NANO.metalCost * StaticTM.TOWER_INCOME or full(economytm, "energy") <= FRONT_NANO_E then
+	if income < NANO.metalCost * StaticTM.TOWER_INCOME or economytm:Part("energy", 0) <= FRONT_NANO_E then
 		return false
 	end
 	for _, other in ipairs(self.LIST) do

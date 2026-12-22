@@ -78,6 +78,15 @@ describe("SGO EconomyTM", function()
 			assert.are.equal(2, economytm.readings)
 		end)
 
+		it("gives the part of the storage that is full, or what is asked without a storage", function()
+			assert.are.same({ 0, 1 }, { economytm:Part("energy", 0), economytm:Part("energy", 1) }) -- before any reading
+			world.energy = 250
+			turn(0)
+			assert.are.same({ 0.25, 0.25 }, { economytm:Part("energy", 0), economytm:Part("energy", 1) })
+			economytm.NOW.energy.storage = 0
+			assert.are.same({ 0, 1 }, { economytm:Part("energy", 0), economytm:Part("energy", 1) })
+		end)
+
 		it("says that the energy is short when its average level is under a quarter of the storage", function()
 			assert.is_false(economytm:EnergyShort()) -- nothing read yet
 			world.energy = 200

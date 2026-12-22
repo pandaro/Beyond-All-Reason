@@ -414,9 +414,7 @@ function BuildersTM:needOf(kind, leader)
 		return math.min(upgrades / math.max(self.ai.buildingstm.areaSpots, 1), 1)
 	end
 	local economytm = self.ai.economytm
-	local energy, metal = economytm:Now("energy", "storage"), economytm:Now("metal", "storage")
-	local short = energy > 0 and 1 - economytm:Now("energy", "level") / energy or 0
-	local still = metal > 0 and economytm:Now("metal", "level") / metal or 0
+	local short, still = 1 - economytm:Part("energy", 1), economytm:Part("metal", 0)
 	return math.max(short, still, 0)
 end
 

@@ -333,9 +333,7 @@ function CompositionTM:listAdmits(defId, kind)
 		return self.ai.labstm:ArmyMetal(defId) <= 0
 	end
 	local resource = kind == "metal" and "metal" or "energy"
-	local economytm = self.ai.economytm
-	local storage = economytm:Now(resource, "storage")
-	if storage <= 0 or economytm:Now(resource, "level") / storage <= ManagementTM.ENERGY_FULL then
+	if self.ai.economytm:Part(resource, 0) <= ManagementTM.ENERGY_FULL then
 		return false
 	elseif kind == "metal" then
 		return true

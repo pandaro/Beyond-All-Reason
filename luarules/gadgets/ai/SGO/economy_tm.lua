@@ -92,6 +92,13 @@ function EconomyTM:Now(resource, field)
 	return self.NOW[resource][field]
 end
 
+--the part of its storage that is full: the short average of the level over the storage; none without a storage, or before
+--the first reading
+function EconomyTM:Part(resource, none)
+	local storage = self:Now(resource, "storage")
+	return storage > 0 and self:Now(resource, "level") / storage or none
+end
+
 --the slope of a field of the history (income, expense, excess, level) over the last minutes (one of TREND_MINUTES, 0
 --the whole game): how much it grows in a minute; 0 with fewer than two entries
 function EconomyTM:Trend(resource, field, minutes)

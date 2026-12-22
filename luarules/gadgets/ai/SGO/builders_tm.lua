@@ -741,10 +741,7 @@ function BuildersTM:pairStart(builder)
 	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = "tower", x, z, key
 	builder.pairDef, builder.pairJob, builder.pairID = defID, kind, false
 	builder.pairPush = builder.need == "push"
-	local economytm = self.ai.economytm
-	local storage = economytm:Now("metal", "storage")
-	local metal = storage > 0 and economytm:Now("metal", "level") / storage or 0
-	if metal <= GROUP_TOWER_METAL then
+	if self.ai.economytm:Part("metal", 0) <= GROUP_TOWER_METAL then
 		return
 	end
 	if self:mexTower(builder, x, z) then
