@@ -252,8 +252,9 @@ function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (bu
 	self:posts(nil)
 end
 
---built, or its job is over: the posts again (builders_posts.lua), then the next job. A builder of the labs out tells the
---opening; the helpers of an expander of level 1 that made an extractor choose again
+--built, or its job is over: the posts again (builders_posts.lua), then the next job; an advanced one just out may be a gift
+--for an ally (TacticTM:GiftOut): given, no job. A builder of the labs out tells the opening; the helpers of
+--an expander of level 1 that made an extractor choose again
 function BuildersTM:Ready(builder)
 	local built = not builder.ready
 	builder.ready = true
@@ -270,7 +271,9 @@ function BuildersTM:Ready(builder)
 	end
 	self:release(builder)
 	local advanced = TacticTM.IsAdvanced(builder.UNIT)
-	if built and advanced and self.ai.tactictm:GiftOut(builder) then
+	local team = built and advanced and self.ai.tactictm:GiftOut(builder)
+	if team then --0 is a team too
+		builder:GiveTo(team)
 		return
 	end
 	local event = built and not builder.isCommander and not advanced and self.ai.managementtm:BuilderOut(builder)

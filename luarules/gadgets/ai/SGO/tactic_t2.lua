@@ -320,7 +320,7 @@ end
 
 -- the gifts: as soon as our advanced lab is finished, before our own advanced extractors, it makes an advanced builder
 -- for every ally (of SGO, BARb or human) without level 2 that has an extractor the builder reaches from its start;
--- each is given to its ally as it comes out (GiftOut), once an ally
+-- each is given to its ally as it comes out (GiftOut says to whom, BuildersTM:Ready gives it), once an ally
 
 local GIFT_BATCH = { type = "builder", size = 1 }
 
@@ -390,8 +390,9 @@ function TacticTM:giftBatch(rec, executor)
 	end
 end
 
---an advanced builder is out (BuildersTM:Ready): true if it is given to the first ally of the plan that has had none and
---still has no level 2 (an ally that made its own, or had a builder of another team of ours, is left out); the line "[SGO tactic] gift armack 1234 -> team 4"
+--an advanced builder is out (BuildersTM:Ready, that gives it): the team it goes to, the first ally of the plan
+--that has had none and still has no level 2 (an ally that made its own, or had a builder of another team of ours, is
+--left out), nil if none; the line "[SGO tactic] gift armack 1234 -> team 4"
 function TacticTM:GiftOut(builder)
 	local GIFT = self.T2.GIFT
 	for _, team in ipairs(GIFT.TEAMS or NONE) do
@@ -399,15 +400,14 @@ function TacticTM:GiftOut(builder)
 			local _, _, dead = spGetTeamInfo(team, false)
 			GIFT.GIVEN[team] = builder.id
 			if not dead and not self:hasAdvanced(team) then
-				builder:GiveTo(team)
 				GIFT.unitID, GIFT.frame = builder.id, spGetGameFrame()
 				self:roleLine("gift", string.format("%s %d -> team %d", builder.UNIT.name, builder.id, team))
-				return true
+				return team
 			end
 			self:t2Line("gift", string.format("skip team=%d", team))
 		end
 	end
-	return false
+	return nil
 end
 
 --in the turn: a builder given that is still ours after GIFT_GRACE was not taken: it works for us

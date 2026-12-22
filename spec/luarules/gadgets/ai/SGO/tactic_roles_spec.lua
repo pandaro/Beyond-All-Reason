@@ -170,6 +170,25 @@ describe("SGO the labs, the air and the gifts of the team", function()
 			assert.are_not.equal(SHARE_UNIT, (orderOf(second.id)))
 		end)
 
+		it("is one order of its builder to the team chosen, the team 0 too, and no job; the next one stays", function()
+			world.ai.alliesam.TEAMS = { 0, 1 }
+			world.starts[0] = world.starts[4]
+			SgoTeam.place(world, 2000, "armmex", cell(3, 1), nil, nil, 0)
+			lab("armalab", cell(3, 2))
+			assert.are.same({ 0 }, tactictm.T2.GIFT.TEAMS)
+			local first, orders = builder("armack", 700, 600), 0
+			for _, order in ipairs(world.orders) do
+				orders = orders + (order.unit == first.id and 1 or 0)
+			end
+			local command, PARAMS = orderOf(first.id)
+			assert.are.same({ SHARE_UNIT, { 0 } }, { command, PARAMS })
+			assert.are.equal(1, orders)
+			assert.is_nil(first.job)
+			local second = builder("armack", 700, 600)
+			assert.is_nil(tactictm:GiftOut(second))
+			assert.are_not.equal(SHARE_UNIT, (orderOf(second.id)))
+		end)
+
 		it("is not given to an ally that has level 2 meanwhile: the builder of another team of ours", function()
 			lab("armalab", cell(3, 2))
 			CARDS[4] = { level = 2, LABS = {} }
