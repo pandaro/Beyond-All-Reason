@@ -1495,13 +1495,13 @@ end
 -- what TacticTM says of the army without the military world (load): SgoTeam.loadMilitary takes it away
 local function armyFakes(world)
 	return {
-		HuntGap = function() -- order 84: no gap of a hunt
+		LeakGap = function() -- order 84: no gap of a leak
 			return nil, 0, 0
 		end,
 		armyWhy = function() -- order 88: who sends a unit where the army goes, for the black box
 			return "place"
 		end,
-		HuntCall = function(_, unitID, x, z) -- order 87: the call of the commander that flees, in world.calls
+		ArmyCall = function(_, unitID, x, z) -- order 87: the call of the commander that flees, in world.calls
 			world.calls[unitID] = x and { x, z } or nil
 			return x ~= nil
 		end,
@@ -1869,7 +1869,7 @@ function SgoTeam.military()
 	-- the modules of the ally team that MilitaryTM asks
 	world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {}, S = {} }, {}, {}
 	world.env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
-	-- the blobs of the world, on the fake EnemyAM that is there; and its own method for the speed. The hunters on a blob
+	-- the blobs of the world, on the fake EnemyAM that is there; and its own method for the speed. The interceptors on a blob
 	-- are of the real SignalsAM, that asks BlobByID here
 	local enemyam = world.ai.enemyam
 	enemyam.ai, enemyam.Speed = world.ai, world.env.EnemyAM.Speed

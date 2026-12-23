@@ -34,9 +34,9 @@ function SignalsAM:Init()
 	--order 53: the spot of the push of every team of SGO, from its arrive to its end, a point of its front line (PushAt)
 	self.PUSH_X, self.PUSH_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	self.commanderVersion = 0 ---@type integer one more at every change of a commander or of a push
-	--the hunts of the alliance (order 84): blob id -> METAL, COUNT and ORDERED, team -> the metal and the number of its
-	--hunters, and the metal of the raiders its labs make for the blob (LabsTM)
-	self.HUNTED = {} ---@type table<integer, table?>
+	--the leaks of the alliance (order 84): blob id -> METAL, COUNT and ORDERED, team -> the metal and the number of its
+	--interceptors, and the metal of the raiders its labs make for the blob (LabsTM)
+	self.LEAKED = {} ---@type table<integer, table?>
 	self.TEAM_PLACES = {} ---@type table<integer, table?> team of SGO -> what it told of its places (teamPlaces)
 end
 
@@ -51,7 +51,7 @@ function SignalsAM:Owner(i) --the team that took the cell i, nil if none
 	return self.CLAIM[i]
 end
 
---dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its hunts over
+--dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its leaks over
 function SignalsAM:TeamGone(teamId)
 	local FREED = {} ---@type table
 	for k = #self.CLAIMED, 1, -1 do
@@ -64,7 +64,7 @@ function SignalsAM:TeamGone(teamId)
 		end
 	end
 	self.FREED[teamId] = FREED
-	for _, H in pairs(self.HUNTED) do
+	for _, H in pairs(self.LEAKED) do
 		H.METAL[teamId], H.COUNT[teamId], H.ORDERED[teamId] = nil, nil, nil
 	end
 end
@@ -108,12 +108,12 @@ function SignalsAM:PushAt(team, x, z)
 	end
 end
 
--- the hunters on the blobs of EnemyAM. The ones of a team that is gone leave the account of the blob (TeamGone)
+-- the interceptors on the blobs of EnemyAM. The ones of a team that is gone leave the account of the blob (TeamGone)
 
---order 84: the hunters of the team on the blob id, their metal and their number (MilitaryTM, military_hunt.lua); the
---hunts of the teams of the alliance on a blob add up. A blob that goes takes them with it (BlobGone)
-function SignalsAM:SetHunters(team, id, metal, count)
-	local H = self:hunted(id, metal + count)
+--order 84: the interceptors of the team on the blob id, their metal and their number (MilitaryTM, military_intercept.lua);
+--the ones of the teams of the alliance on a blob add up. A blob that goes takes them with it (BlobGone)
+function SignalsAM:SetInterceptors(team, id, metal, count)
+	local H = self:leaked(id, metal + count)
 	if H then
 		H.METAL[team], H.COUNT[team] = metal, count
 	end
@@ -121,25 +121,25 @@ end
 
 --order 84: the metal of the raiders that the labs of the team make for the blob id (LabsTM), while it is there
 function SignalsAM:SetOrdered(team, id, metal)
-	local H = self.ai.enemyam:BlobByID(id) and self:hunted(id, metal)
+	local H = self.ai.enemyam:BlobByID(id) and self:leaked(id, metal)
 	if H then
 		H.ORDERED[team] = metal
 	end
 end
 
-function SignalsAM:hunted(id, some) --the account of the blob id; made if some is over 0; nil if none
-	local H = self.HUNTED[id]
+function SignalsAM:leaked(id, some) --the account of the blob id; made if some is over 0; nil if none
+	local H = self.LEAKED[id]
 	if not H and some > 0 then
 		H = { METAL = {}, COUNT = {}, ORDERED = {} }
-		self.HUNTED[id] = H
+		self.LEAKED[id] = H
 	end
 	return H
 end
 
---the metal and the number of the hunters of the alliance on the blob id, but the ones of skipTeam (nil: of all), and the
---metal of the raiders made for it
-function SignalsAM:Hunters(id, skipTeam)
-	local H, metal, count, ordered = self.HUNTED[id], 0, 0, 0
+--the metal and the number of the interceptors of the alliance on the blob id, but the ones of skipTeam (nil: of all), and
+--the metal of the raiders made for it
+function SignalsAM:Interceptors(id, skipTeam)
+	local H, metal, count, ordered = self.LEAKED[id], 0, 0, 0
 	if not H then
 		return 0, 0, 0
 	end
@@ -155,7 +155,7 @@ function SignalsAM:Hunters(id, skipTeam)
 end
 
 function SignalsAM:BlobGone(id) --no blob has the id any more (EnemyAM:dropOld)
-	self.HUNTED[id] = nil
+	self.LEAKED[id] = nil
 end
 
 -- the base and the builders of the teams of SGO, for ControlAM:WhereFor, so only for the black box. The ones of a dead

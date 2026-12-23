@@ -2,7 +2,7 @@
 --tell me where this decision comes from"). The black box only: a line oltre when a unit of the ground of
 --ours (the army, the builders, the rez, the commander; no scouts) is found beyond the line (TacticTM:Beyond), one
 --when it is back or dead. why: who gave its last order, written where the order is given (the field why of MilitaryB and
---BuildersB): place, fight, hunt, gather, push, return, mex, geo, tower, help, rez, flee, and what these do not cover: step
+--BuildersB): place, fight, leak, gather, push, return, mex, geo, tower, help, rez, flee, and what these do not cover: step
 --(the step back out of a range, order 61), repair (a wounded unit), rally, lab (no order yet but the one of its lab), the
 --job of a builder that makes something else. line: the place where it was at the look before is beyond the line now, so
 --the line went back over it
@@ -41,7 +41,7 @@ function MilitaryTM:overNear(behaviour, x, z) --the other units of the army with
 	return near
 end
 
---"[SGO bb] <frame> <team> oltre event=out unit=12 def=armpw kind=army why=hunt state=line post=-3 job=- depth=310 near=2
+--"[SGO bb] <frame> <team> oltre event=out unit=12 def=armpw kind=army why=leak state=line post=-3 job=- depth=310 near=2
 --frames=0": of out how far beyond the line it is, of in and dead the farthest it was, and for how many frames
 function MilitaryTM:overLine(behaviour, event, x, z, frame)
 	local tactictm = self.ai.tactictm

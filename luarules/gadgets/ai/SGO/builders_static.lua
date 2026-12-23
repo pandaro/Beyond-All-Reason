@@ -266,16 +266,16 @@ function BuildersTM:expanderRadar(builder)
 end
 
 --order 68 (pandaro: «if they vanish, cover the area with a radar»): a radar of the faction near x, z (the control point
---of a hunt whose blob was lost, TacticTM:huntRadar), if no radar of the alliance reaches it
+--on a leak whose blob was lost, TacticTM:leakRadar), if no radar of the alliance reaches it
 --(AlliesAM:RadarDistance: built, under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
 --(waiting, helping or following, as pushExpander; not the commander, an engineer, an eco builder, one fled home, the
 --expander of the push nor one with the pair of its extractor), in a cell of the role outpost (tryOutpost, as
 --expanderRadar). The builder, nil if none (none free, no place, or not safe for it: ControlAM:SafeTo); and true if a radar reaches x, z. A line radar.
 --Order 84: x, z where the blob was last; the radar goes on the free place closest to nearX, nearZ (our building of the
---post of the hunt) from which its reach gets to x, z: the place of the outpost (PlacementTM:PlaceNear) closest to the
+--post of the leak) from which its reach gets to x, z: the place of the outpost (PlacementTM:PlaceNear) closest to the
 --point of the way from x, z to nearX, nearZ at the reach from x, z (nearX, nearZ itself if within it); if that place does
 --not reach x, z, the one closest to x, z
-function BuildersTM:HuntRadar(x, z, nearX, nearZ)
+function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 	local defID = self.DEFS.radar
 	if not defID then
 		return nil, false
@@ -329,7 +329,7 @@ function BuildersTM:HuntRadar(x, z, nearX, nearZ)
 	end
 	best:Build("radar", key, defID, placeX, placeZ)
 	best.need = "radar"
-	self:radarLine(best, "hunt", "hunt", distance, 0)
+	self:radarLine(best, "leak", "leak", distance, 0)
 	return best, false
 end
 

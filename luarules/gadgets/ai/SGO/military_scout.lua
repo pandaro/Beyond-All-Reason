@@ -76,7 +76,7 @@ local PREY = {
 	radar = true,
 }
 local EMPTY = {} ---@type table never written
-local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak", "push", "hunt" }
+local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak", "push", "leak" }
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
@@ -178,7 +178,7 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	scout.armed = (scout.UNIT.THREAT.G or 0) > 0 ---@type boolean it hits the ground
 	scout.radarPlane = LotsGM.ScoutKind(scout.UNIT) == "radar" ---@type boolean
 	scout.radarLook, scout.radarX, scout.radarZ = 0, nil, nil ---@type integer, number?, number?
-	scout.hunt = false ---@type table|false the hunt it is in (order 71: it hunts, it does not scout)
+	scout.leak = false ---@type table|false the leak it is on (order 71: it does not scout)
 end
 
 function MilitaryTM:release(scout) --the cell of the scout is free for the others
@@ -230,7 +230,7 @@ function MilitaryTM:turnScouts(frame)
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
-		if scout.hunt then --it hunts
+		if scout.leak then --it is on a leak
 			x, scout.homing = nil, false
 		end
 		if x and scout.radarPlane then
@@ -782,7 +782,7 @@ function MilitaryTM:scoutDanger(scout, frame, how)
 	if scout.radarPlane then --it looks at its point again
 		scout.radarLook = 0
 		return
-	elseif scout.hunt or scout.pushTrip then --it goes on: in a hunt, for the push
+	elseif scout.leak or scout.pushTrip then --it goes on: on a leak, for the push
 		return
 	elseif frame - scout.dangerFrame < DANGER_GAP then
 		return
@@ -1002,7 +1002,7 @@ end
 
 function MilitaryTM:ScoutEndsText() --"arrived:3,danger:1,...;killed:1,..." of the scouts so far
 	local parts = {}
-	for _, how in ipairs({ "arrived", "danger", "hit", "timeout", "aggress", "dead", "push", "hunt" }) do
+	for _, how in ipairs({ "arrived", "danger", "hit", "timeout", "aggress", "dead", "push", "leak" }) do
 		parts[#parts + 1] = how .. ":" .. (self.SCOUT_ENDS[how] or 0)
 	end
 	return table.concat(parts, ",") .. ";" .. self:keyedText(self.AGGRESS_ENDS, AGGRESS_ENDS)

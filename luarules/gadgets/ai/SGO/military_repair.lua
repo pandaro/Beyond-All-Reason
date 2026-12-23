@@ -21,7 +21,7 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local mathSqrt = math.sqrt
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
-local FRONT_KEY, JOIN_KEY = 0, -2 --the posts of the line (military_escort.lua): under JOIN_KEY the hunts
+local FRONT_KEY, JOIN_KEY = 0, -2 --the posts of the line (military_escort.lua): under JOIN_KEY the leaks
 
 -- the nano turrets of ours that repair: the cards of AlliesAM (x, z, UNIT), finished, of a nano turret of FactionLists,
 -- that NanosB makes patrol (behaviours.lua): one with no orders does not repair (nanos_b.lua)
@@ -70,7 +70,7 @@ function MilitaryTM:Damaged(behaviour, attacker)
 		SQUAD.contactFrame = frame
 		self:LineHit(behaviour, frame)
 	end
-	behaviour.hitBy = DebugGM.BLACKBOX and ATTACKER and ATTACKER.name or behaviour.hitBy --who hit it last (huntdead)
+	behaviour.hitBy = DebugGM.BLACKBOX and ATTACKER and ATTACKER.name or behaviour.hitBy --who hit it last (leakdead)
 	self:stepBack(behaviour, ATTACKER or nil, attackerID, frame)
 	behaviour.unrepaired = false --back unrepaired, it may go again once hit again
 end
@@ -296,7 +296,7 @@ end
 
 -- the wounded of the line, healed where they stand by a rez (order 95)
 
---the wounded of the line, in LINE_WOUNDED, once a turn (turnSupports): the units on its posts, not of a hunt, under
+--the wounded of the line, in LINE_WOUNDED, once a turn (turnSupports): the units on its posts, not on a leak, under
 --REPAIRED_HEALTH and not called to a fight
 function MilitaryTM:lookLineWounded()
 	local LIST, count = self.LINE_WOUNDED, 0

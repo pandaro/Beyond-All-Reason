@@ -5,8 +5,8 @@ shard_include("schedule")
 --what the units that fight do, simply and cheaply: no micro, no paths of its own. MilitaryTM knows who is of what and in
 --which place it stands; the orders are given by the units (MilitaryB). The units of a movement network (mtype) gather
 --in a squad, a list of units (military_squads.lua): the army of the ground takes a post in the lines at once (military_escort.lua), and in a
---push goes out of the line, or hunts (military_hunt.lua): when, and against whom, is for TacticTM (tactic_push.lua,
---tactic_hunt.lua: order 90), asked at its place in the turn; the units with no post (the opening, with
+--push goes out of the line, or to a leak (military_intercept.lua): when, and against whom, is for TacticTM (tactic_push.lua,
+--tactic_leak.lua: order 90), asked at its place in the turn; the units with no post (the opening, with
 --no front, and the gunships) stay at the rally point of the lab, and fight or gather there with an enemy in contact
 --(military_engage.lua). A squad gets at most one order a turn. The support (radar, jammer, shield, targeting, rez) makes no
 --squad (military_supports.lua). A wounded unit goes to be repaired from the squad that forms at its rally point, and forms
@@ -118,7 +118,7 @@ function MilitaryTM:Init()
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
 	self.LINE_WOUNDED = {} ---@type table[] the MilitaryB of the wounded of the line, for the rez (lookLineWounded)
 	self:initEscort()
-	self:initHunters()
+	self:initInterceptors()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.Init then
@@ -204,7 +204,7 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 	self.counts.lost = self.counts.lost + 1
 	if DebugGM.BLACKBOX then
 		self:fallen(behaviour)
-		self:HuntDead(behaviour)
+		self:InterceptorDead(behaviour)
 		self:OverDead(behaviour)
 	end
 	for _, MISSION in ipairs(self.MISSION_LIST) do
@@ -583,7 +583,7 @@ shard_include("military_squads")
 shard_include("military_supports")
 shard_include("military_repair")
 shard_include("military_escort")
-shard_include("military_hunt")
+shard_include("military_intercept")
 shard_include("military_air")
 shard_include("military_bomb")
 shard_include("military_scout")

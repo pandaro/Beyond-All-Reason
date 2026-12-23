@@ -2465,8 +2465,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.matches("radar who=base kind=base unit=20", world.echoes[#world.echoes])
 		end)
 
-		-- order 68 (pandaro: «if they vanish, cover the area with a radar»): the radar of a hunt in control, lost
-		describe("of a hunt", function()
+		-- order 68 (pandaro: «if they vanish, cover the area with a radar»): the radar of a leak that is lost
+		describe("of a leak", function()
 			before_each(function()
 				builder.ready, builder.waiting = true, true
 				ecoBuilder.ready, ecoBuilder.waiting = true, true
@@ -2474,24 +2474,24 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("the point not covered: the free builder of level 1 makes it, not the eco nor the commander", function()
-				local taken, covered = builderstm:HuntRadar(550, 300)
+				local taken, covered = builderstm:LeakRadar(550, 300)
 				assert.same({ builder, false }, { taken, covered })
 				assert.are.same({ "radar", -ids.armrad }, { builder.job, (orderOf(20)) })
-				assert.matches("radar who=hunt kind=hunt unit=20", world.echoes[#world.echoes])
+				assert.matches("radar who=leak kind=leak unit=20", world.echoes[#world.echoes])
 			end)
 
 			-- order 84: near our building of the post, its reach to the last sight
 			it("near our building: on the way to it, at most the reach from the point", function()
 				local reach = world.DEFS[ids.armrad].radarDistance
 				local nearX = 550 + 2 * reach
-				assert.same({ builder, false }, { builderstm:HuntRadar(550, 300, nearX, 300) })
+				assert.same({ builder, false }, { builderstm:LeakRadar(550, 300, nearX, 300) })
 				local x, z = builder.x, builder.z
 				assert.is_true((x - 550) ^ 2 + (z - 300) ^ 2 < reach * reach)
 				assert.is_true(x > 550 + reach / 2) -- toward the building
 			end)
 
 			it("the point covered by a radar: nothing", function()
-				assert.same({ nil, true }, { builderstm:HuntRadar(400, 300) })
+				assert.same({ nil, true }, { builderstm:LeakRadar(400, 300) })
 				assert.is_nil(builder.job)
 			end)
 
@@ -2501,7 +2501,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.same({ builder.UNIT, 20 }, { UNIT, unitID })
 					return false, "mobile"
 				end
-				assert.same({ nil, false }, { builderstm:HuntRadar(550, 300) })
+				assert.same({ nil, false }, { builderstm:LeakRadar(550, 300) })
 				assert.same({ true, nil, orders }, { builder.waiting, builder.job, #world.orders })
 				assert.is_nil(world.promises[20])
 			end)
@@ -2509,7 +2509,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("no builder free: nothing", function()
 				builder.waiting = false
 				builder.job = "mex"
-				assert.same({ nil, false }, { builderstm:HuntRadar(550, 300) })
+				assert.same({ nil, false }, { builderstm:LeakRadar(550, 300) })
 				assert.is_nil(orderOf(30))
 				assert.is_nil(orderOf(10))
 			end)

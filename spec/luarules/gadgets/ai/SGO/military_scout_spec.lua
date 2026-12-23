@@ -1150,7 +1150,7 @@ describe("SGO military_scout", function()
 			)
 			militarytm.AGGRESS_ENDS.weak = 2
 			assert.equal(
-				"arrived:0,danger:0,hit:0,timeout:1,aggress:0,dead:0,push:0,hunt:0;killed:0,gone:0,timeout:0,danger:0,hit:0,dead:0,weak:2,push:0,hunt:0",
+				"arrived:0,danger:0,hit:0,timeout:1,aggress:0,dead:0,push:0,leak:0;killed:0,gone:0,timeout:0,danger:0,hit:0,dead:0,weak:2,push:0,leak:0",
 				militarytm:ScoutEndsText()
 			)
 		end)

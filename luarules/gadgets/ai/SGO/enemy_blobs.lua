@@ -189,7 +189,7 @@ end
 -- the two makers
 
 --where countMobiles found them. Order 85 (pandaro): the ground has the units of the memory (MEMORY) too, in the cell of
---their last place, as guessed ones with their metal, everywhere (the reviewer: the hunt starts only past the line, as
+--their last place, as guessed ones with their metal, everywhere (the reviewer: the leak starts only past the line, as
 --before); not one whose last place was seen empty (out: in the whole force only, PileMetal), until found again
 function EnemyAM:makeMobiles(layer)
 	local KIND = self.KINDS[layer]
@@ -321,7 +321,7 @@ function EnemyAM:addGuess(BLOB, ENEMY, metal)
 	end
 end
 
---the metal of the blob but of the units and the buildings seen that do not shoot: the stake of a hunt. A dot of the radar
+--the metal of the blob but of the units and the buildings seen that do not shoot: the stake of a leak. A dot of the radar
 --counts; the memory has only armed units (isArmy)
 function EnemyAM.ArmedMetal(BLOB)
 	return BLOB.metal - BLOB.KNOWN.unarmed
@@ -539,7 +539,7 @@ function EnemyAM:dropOld(KIND)
 		end
 		if OLD.id then --nobody took it
 			self.BY_ID[OLD.id] = nil
-			self.ai.signalsam:BlobGone(OLD.id) --its hunters go with it
+			self.ai.signalsam:BlobGone(OLD.id) --its interceptors go with it
 		end
 		OLD.sharedWith = nil
 		OLD_BLOBS[n] = nil

@@ -84,7 +84,7 @@ function LabsTM:initComposition()
 	self.BOMBERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its bombers
 	self.aaLackPart = 0 ---@type number the part of the mobile antiair wanted that the army has not, at the last choice
 	self.heavyWeight, self.mostMetal = 0, 1 ---@type number, number of heavy: HEAVY * known, the dearest candidate
-	self.RAIDERS = {} ---@type integer[] the raiders of the candidates, for a lot of a hunt (order 84)
+	self.RAIDERS = {} ---@type integer[] the raiders of the candidates, for a lot of a leak (order 84)
 end
 
 -- what labs_tm.lua asks
@@ -109,7 +109,7 @@ end
 
 --the unit def ID and the number of units of a lot of the purpose (army or scout) for the lab (a record of LABS); nil if
 --the lab builds none of the purpose, or none that reaches a target or hits the enemies seen. Order 84: a lot of the army
---of the ground for the gap of a hunt (huntLot) has the id of its blob too
+--of the ground for the gap of a leak (leakLot) has the id of its blob too
 function LabsTM:Choose(rec, purpose)
 	local CANDIDATES, stand = self:Candidates(rec.UNIT.defId, purpose)
 	local advanced = purpose == "army" and (rec.UNIT.techLevel or 1) >= 2
@@ -134,14 +134,14 @@ function LabsTM:Choose(rec, purpose)
 		return nil
 	end
 	self:lookAround(labX, labZ, air and not bombers)
-	local huntId, gap, key = nil, 0, 0 ---@type integer?, number, integer
+	local leakId, gap, key = nil, 0, 0 ---@type integer?, number, integer
 	if purpose == "army" and not air then
-		huntId, gap, key = self.ai.tactictm:HuntGap()
+		leakId, gap, key = self.ai.tactictm:LeakGap()
 	end
-	if huntId then
-		local defId, count = self:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
+	if leakId then
+		local defId, count = self:leakLot(rec, CANDIDATES, CONSIDER, leakId, gap, key)
 		if defId then
-			return defId, count, huntId
+			return defId, count, leakId
 		end
 	end
 	local artillery = purpose == "army" and not air and self:artilleryUnit(CANDIDATES, advanced)
@@ -177,11 +177,11 @@ function LabsTM:Choose(rec, purpose)
 end
 
 --order 84 (pandaro: in a leak the lab makes only the units to intercept, up to 4 times the stake; here the metal does,
---if they are the fast ones, the raiders): with the gap of a hunt (TacticTM:HuntGap), the lot is of the raiders of the
+--if they are the fast ones, the raiders): with the gap of a leak (TacticTM:LeakGap), the lot is of the raiders of the
 --candidates only (UNIT.raider of ArmyGM: the others have a veto), scored and drawn as every lot, as many as the gap in
---metal over the cost of one (LOT_MIN at least, no LOT_MAX). A line "[SGO bb] <frame> <team> hunt event=lab key=-3
+--metal over the cost of one (LOT_MIN at least, no LOT_MAX). A line "[SGO bb] <frame> <team> leak event=lab key=-3
 --blob=12 gap=380 unit=armflash count=4"; with no raider scored, unit=none count=0 and nil: the lot as before
-function LabsTM:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
+function LabsTM:leakLot(rec, CANDIDATES, CONSIDER, leakId, gap, key)
 	local RAIDERS, DEFS, count = self.RAIDERS, self.ai.armygm.DEFS, 0
 	for _, defId in ipairs(CANDIDATES) do
 		if DEFS[defId].raider then
@@ -200,7 +200,7 @@ function LabsTM:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
 	if DebugGM.BLACKBOX then
 		local text = "event=lab key=%d blob=%d gap=%d unit=%s count=%d"
 		local unit = RECORD and RECORD.UNIT.name or "none"
-		DebugGM.BB(spGetGameFrame(), self.teamId, "hunt", string.format(text, key, huntId, gap, unit, size))
+		DebugGM.BB(spGetGameFrame(), self.teamId, "leak", string.format(text, key, leakId, gap, unit, size))
 	end
 	if RECORD then
 		self:unreached(rec, "army", false)
@@ -274,7 +274,7 @@ end
 --order 95: the mobile artillery (UNIT.artillery of ArmyGM) that the lab makes now, whether the lab votes or has the
 --list; nil if none. One that reaches a target, of a cost admitted (mostCost), with which the artillery is at most
 --ARTILLERY_SHARE of the metal of the army: so never before the army it stands with. Not while the mobile antiair
---lacks (aaLack), nor in a lot of a hunt. Of more, the one the army has the least metal of (leastHeld)
+--lacks (aaLack), nor in a lot of a leak. Of more, the one the army has the least metal of (leastHeld)
 function LabsTM:artilleryUnit(CANDIDATES, advanced)
 	local held, army = self.ai.alliesam:ArtilleryMetal(self.teamId)
 	local room = (ARTILLERY_SHARE * army - held) / (1 - ARTILLERY_SHARE) --the metal of one with which it is the share

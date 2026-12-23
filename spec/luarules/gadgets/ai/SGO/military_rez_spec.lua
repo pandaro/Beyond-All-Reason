@@ -251,7 +251,7 @@ describe("SGO military_rez", function()
 			assert.same({ second.id, 896, 640 }, lastFight()) -- to its wrecks
 		end)
 
-		it("is on the posts of the line, not called to a fight nor of a hunt", function()
+		it("is on the posts of the line, not called to a fight nor on a leak", function()
 			for post, healed in pairs({ [0] = true, [-1] = true, [-2] = true, [-3] = false }) do
 				militarytm.LINES = {}
 				line(post, { 900, 40 })

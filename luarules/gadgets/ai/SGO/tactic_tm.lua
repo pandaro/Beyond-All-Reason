@@ -2,7 +2,7 @@ shard_include("toolbox")
 shard_include("debug_gm")
 
 --the state that ties the builders and the army of the team: the front line (tactic_line.lua), the push (tactic_push.lua),
---the hunt (tactic_hunt.lua), the calls of the builders (tactic_call.lua). What is built and what the labs make is not
+--the leaks (tactic_leak.lua), the calls of the builders (tactic_call.lua). What is built and what the labs make is not
 --here: the economy is of ManagementTM (order 89), the armed towers of StaticTM (order 91), the labs and their lots of
 --LabsTM (order 94), that has its choices in this turn (ChoiceTurn)
 TacticTM = class(Module)
@@ -29,7 +29,7 @@ function TacticTM:Init()
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
 	self:initPush()
 	self:initTargets()
-	self:initHunt()
+	self:initLeaks()
 	self:initCalls()
 end
 
@@ -104,6 +104,6 @@ function TacticTM:stateText()
 end
 
 shard_include("tactic_push")
-shard_include("tactic_hunt")
+shard_include("tactic_leak")
 shard_include("tactic_call")
 shard_include("tactic_line")

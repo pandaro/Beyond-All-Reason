@@ -2,7 +2,7 @@ shard_include("utility")
 
 --what the army of the ground does, and against whom (order 90), methods of TacticTM. MilitaryTM knows who is in the
 --army and where each one stands: it asks here the state of the army and its target, and says what happens (its line
---gone, how many are there, arrived, called back to a hunt). Nothing here gives an order. Every decision is taken in the
+--gone, how many are there, arrived, called back to a leak). Nothing here gives an order. Every decision is taken in the
 --turn of the army, where MilitaryTM asks it: the end of a push before the posts (pushKeep, makePosts), fight or go back
 --in the turn of its line (armyFight), the rest once its lines are made (armyTurn).
 --The army has a state (army, order 59): line, on our line; push, all of it to a target beyond the line; back, on the
@@ -1272,7 +1272,7 @@ function TacticTM:PushAdvantage()
 	return T.i, self:pushNow(LINE, T) > START_ESTIMATE
 end
 
---back units of the push went to a hunt in the base, of its count units and metal, left stay (huntRecall): a line push
+--back units of the push went to a leak in the base, of its count units and metal, left stay (interceptRecall): a line push
 --recall; the push, or the gather, ends with none left
 function TacticTM:pushRecalled(back, left, count, metal, frame)
 	local T = self.PUSH or self.GATHER
@@ -1467,12 +1467,12 @@ end
 
 -- who may pass the line
 
---the unit may go beyond the line to x, z: a plane; a scout that scouts (not one in a hunt); the army that pushes, of one
+--the unit may go beyond the line to x, z: a plane; a scout that scouts (not one on a leak); the army that pushes, of one
 --unit too; a rez behind it (rezBehind); who comes back from a push, only to a point no farther ahead than where it is
 --(waitPlace: all together); a called unit, only to the place given beyond the line (arcPlaces). Never a wounded unit
 function TacticTM:mayPass(behaviour, x, z)
 	local push = self.army == "push"
-	if behaviour.UNIT.mtype == "air" or behaviour.isScout and not behaviour.hunt then
+	if behaviour.UNIT.mtype == "air" or behaviour.isScout and not behaviour.leak then
 		return true
 	elseif behaviour.wounded then
 		return false
@@ -1506,7 +1506,7 @@ function TacticTM:EvenThere(metal)
 end
 
 --where the unit may go that wants to go to x, z: there, and true; beyond the line (TacticTM:Beyond), if it may not
---pass (mayPass), the same point brought back onto the line along its way, and false. Nobody (nil: the post of a hunt)
+--pass (mayPass), the same point brought back onto the line along its way, and false. Nobody (nil: the post of a leak)
 --never passes. LINE: x, z is a place of its line on the arc of a fight: beyond the line only in the push (else see
 --MayCallOut), and there (1b, the reviewer: who runs away is not followed) no farther from the target of the push than the
 --middle of the army, or than the reach of the line, or its own range (an artillery, not in that reach). The last

@@ -682,11 +682,11 @@ describe("SGO LabsTM and LabsB", function()
 			assert.is_true(units > n - 5) -- the lots of the vote, not one at a time
 		end)
 
-		it("one soldier, though the hunt and the vote want five", function()
+		it("one soldier, though the leak and the vote want five", function()
 			local Choose = labstm.Choose
 			labstm.Choose = function(self, rec, purpose)
 				local defId = Choose(self, rec, purpose)
-				return defId, 5, 77 -- the hunt of the blob 77
+				return defId, 5, 77 -- the leak of the blob 77
 			end
 			world.ai.signalsam.SetOrdered = function() end
 			finishLab()

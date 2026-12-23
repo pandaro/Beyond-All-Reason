@@ -15,14 +15,14 @@ describe("SGO tactic_push", function()
 			"labs_choice", -- as well
 			"labs_t2", -- as well
 			"tactic_push",
-			"tactic_hunt",
+			"tactic_leak",
 			"tactic_call",
 			"military_tm",
 			"military_air",
 			"military_bomb",
 			"military_engage",
 			"military_escort",
-			"military_hunt",
+			"military_intercept",
 			"military_over",
 			"military_repair",
 			"military_rez",
@@ -77,8 +77,8 @@ describe("SGO tactic_push", function()
 				unit.post = 0
 				assert.same({ 640, 500 }, { orderTo(unit, 640, 900, why) })
 			end
-			unit.post = -3 -- in a hunt
-			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "hunt") })
+			unit.post = -3 -- on a leak
+			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "leak") })
 			tactictm.army, unit.post = "push", -2 -- it waits on the line while the army pushes
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "place") })
 			unit.post, unit.wounded = 0, true
@@ -106,11 +106,11 @@ describe("SGO tactic_push", function()
 			assert.same({ 640, 500 }, { orderTo(rez, 640, 900, "rez") })
 		end)
 
-		it("lets a scout pass, not one in a hunt, and a plane", function()
+		it("lets a scout pass, not one on a leak, and a plane", function()
 			unit.isScout = true
 			assert.same({ 640, 900 }, { orderTo(unit, 640, 900) })
-			unit.hunt, unit.post = {}, -3
-			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "hunt") })
+			unit.leak, unit.post = {}, -3
+			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "leak") })
 			assert.is_true(may({ UNIT = { mtype = "air" } }, 640, 900))
 		end)
 
@@ -217,15 +217,15 @@ describe("SGO tactic_push", function()
 		assert.equal(A, militarytm:RezCell(SgoTeam.behaviour(world, id)))
 	end)
 
-	it("the point and the post of a hunt are never beyond the line", function()
+	it("the point and the post of a leak are never beyond the line", function()
 		local BLOB = M.newBlob(9, 600, 900, 100)
 		world.blobs.G[1] = BLOB
-		tactictm.huntPoint = function()
+		tactictm.leakPoint = function()
 			return 600, 800
 		end
-		local HUNT = { key = -3 }
-		tactictm:huntBlob(HUNT, BLOB)
-		tactictm:huntControl(HUNT, 100, BLOB)
-		assert.same({ 600, 500, 600, 500 }, { HUNT.pointX, HUNT.pointZ, HUNT.controlX, HUNT.controlZ })
+		local LEAK = { key = -3 }
+		tactictm:leakBlob(LEAK, BLOB)
+		tactictm:leakPost(LEAK, 100, BLOB)
+		assert.same({ 600, 500, 600, 500 }, { LEAK.pointX, LEAK.pointZ, LEAK.controlX, LEAK.controlZ })
 	end)
 end)

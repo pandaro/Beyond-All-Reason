@@ -557,7 +557,7 @@ describe("SGO military_escort", function()
 	describe("in a fight (order 56)", function()
 		local LINE, BLOB ---@type table, table
 
-		-- x, z of the last FIGHT of the unit, nil if none; of a unit of a hunt its last MOVE (order 84: a hunt never FIGHTs)
+		-- x, z of the last FIGHT of the unit, nil if none; of a unit on a leak its last MOVE (order 84: there never FIGHT)
 		local function fightOf(behaviour)
 			local command = (behaviour.post or 0) < -2 and SgoTeam.CMD.MOVE or SgoTeam.CMD.FIGHT
 			for n = #world.orders, 1, -1 do
@@ -597,15 +597,15 @@ describe("SGO military_escort", function()
 			return LINE
 		end
 
-		local function hunt(units, TARGET) -- the units in a hunt (anchor -3, post at 600, 500) fighting TARGET
+		local function onLeak(units, TARGET) -- the units on a leak (anchor -3, post at 600, 500) fighting TARGET
 			militarytm.POST_X[-3], militarytm.POST_Z[-3] = 600, 500
-			local HUNT = lineOf(units, -3)
-			militarytm:lineCentre(HUNT)
-			HUNT.fighting, HUNT.fightId = true, 99
+			local LEAK = lineOf(units, -3)
+			militarytm:lineCentre(LEAK)
+			LEAK.fighting, LEAK.fightId = true, 99
 			world.blobs.G[2] = TARGET
 			militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = TARGET, 1
-			militarytm:lineFight(HUNT, 100)
-			return HUNT
+			militarytm:lineFight(LEAK, 100)
+			return LEAK
 		end
 
 		before_each(function()
@@ -767,7 +767,7 @@ describe("SGO military_escort", function()
 				local units = M.army(12)
 				M.moveTo(units, 600, 300)
 				local TARGET = M.newBlob(20, 600, 700, 1000)
-				hunt(units, TARGET)
+				onLeak(units, TARGET)
 				local first, second = 0, 0
 				for _, behaviour in ipairs(units) do
 					first = first + (near(behaviour, TARGET, 144) and 1 or 0)
@@ -781,7 +781,7 @@ describe("SGO military_escort", function()
 				units[3] = M.unit("armrock")
 				M.moveTo(units, 600, 300)
 				local TARGET = M.newBlob(20, 600, 700, 1000)
-				hunt(units, TARGET)
+				onLeak(units, TARGET)
 				assert.same(
 					{ true, true, true },
 					{ near(units[1], TARGET, 144), near(units[2], TARGET, 144), near(units[3], TARGET, 380) }
@@ -794,7 +794,7 @@ describe("SGO military_escort", function()
 				M.moveTo(units, 500, 300, 2, 2)
 				M.moveTo(units, 700, 300, 3, 3)
 				M.moveTo(units, 600, 300, 4, 4)
-				hunt(units, M.newBlob(20, 650, 700, 1000))
+				onLeak(units, M.newBlob(20, 650, 700, 1000))
 				local X = {}
 				for n = 1, 4 do
 					X[n] = fightOf(units[n])
@@ -802,7 +802,7 @@ describe("SGO military_escort", function()
 				assert.is_true(X[2] < X[4] and X[4] < X[3] and X[3] < X[1])
 			end)
 
-			it("no limit past the line (order 59): the front goes to its target; not the hunt (order 84)", function()
+			it("no limit past the line (order 59): the front goes to its target; not the leak (order 84)", function()
 				BLOB.KNOWN.THREAT.G, BLOB.POS.x, BLOB.POS.z = 1000, 700, 1000 -- 500 past the line
 				M.moveTo(list, 700, 900, 4, 4) -- in contact
 				militarytm:turnLine(LINE, 110)
@@ -818,7 +818,7 @@ describe("SGO military_escort", function()
 				tactictm.Ahead = function(_, _, z) -- our line at z 600
 					return z - 600
 				end
-				hunt(units, TARGET)
+				onLeak(units, TARGET)
 				assert.same({ false, false }, { near(units[1], TARGET, 144), near(units[2], TARGET, 144) })
 			end)
 		end)
@@ -866,7 +866,7 @@ describe("SGO military_escort", function()
 			list[1].lineX = nil
 			militarytm:linePlace(list[1], 600, 900, 300) -- of the push
 			assert.equal(900, list[1].lineZ)
-			tactictm.army, list[1].post, list[1].lineX = "line", -3, nil -- a hunt
+			tactictm.army, list[1].post, list[1].lineX = "line", -3, nil -- on a leak
 			militarytm:linePlace(list[1], 600, 900, 300)
 			assert.same({ 600, 500 }, { list[1].lineX, list[1].lineZ }) -- back onto the line
 		end)
@@ -1324,7 +1324,7 @@ describe("SGO military_escort", function()
 				end
 			)
 
-			it("half of the army in a hunt: no gather (sparsi)", function()
+			it("half of the army on a leak: no gather (sparsi)", function()
 				LINE = frontLine(2)
 				LINE.force = 108
 				tactictm:pushStart(100)
@@ -2203,7 +2203,7 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=dead units=0"))
 		end)
 
-		it("is dead when its group went all to the hunt", function()
+		it("is dead when its group went all to the leak", function()
 			postTurn()
 			setPush(5)
 			for _, behaviour in ipairs(list) do
@@ -2453,7 +2453,7 @@ describe("SGO military_escort", function()
 				place({}, "push"),
 				place({ inLine = false }, "back"),
 			})
-			assert.same({ "building", "join", "hunt" }, {
+			assert.same({ "building", "join", "leak" }, {
 				place({ post = -1 }, "push"),
 				place({ post = -2 }, "push"),
 				place({ post = -3 }),

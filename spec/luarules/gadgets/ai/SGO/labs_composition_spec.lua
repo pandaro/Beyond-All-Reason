@@ -99,10 +99,10 @@ describe("SGO LabsTM, the composition of a lot", function()
 		assert.same({ "armpw", "armpw", "armrock", "armrock" }, DRAWN)
 	end)
 
-	-- order 84 (pandaro): with the gap of a hunt, raiders only, as many as the gap in metal
-	it("with the gap of a hunt only raiders, the lot as the gap; without a gap, the lots of before", function()
+	-- order 84 (pandaro): with the gap of a leak, raiders only, as many as the gap in metal
+	it("with the gap of a leak only raiders, the lot as the gap; without a gap, the lots of before", function()
 		local gap = 0
-		world.ai.tactictm.HuntGap = function()
+		world.ai.tactictm.LeakGap = function()
 			return gap > 0 and 12 or nil, gap, -3
 		end
 		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
@@ -528,10 +528,10 @@ describe("SGO LabsTM, the composition of a lot", function()
 			assert.equal("armrock", (choose()))
 		end)
 
-		it("is not in a lot of a hunt, nor among the scouts", function()
+		it("is not in a lot of a leak, nor among the scouts", function()
 			army(2000, 0)
 			world.DEFS[ids.armham].raider = true
-			world.ai.tactictm.HuntGap = function()
+			world.ai.tactictm.LeakGap = function()
 				return 12, 130, -3
 			end
 			assert.equal("armham", (choose()))

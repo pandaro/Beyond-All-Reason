@@ -658,7 +658,7 @@ function CommanderTM:Flee(id)
 			CARD.fleeStop = "army"
 			B:walkTo(armyX, armyZ, "flee")
 			return "army"
-		elseif B.fleeRatio >= 0 and self.ai.tactictm:HuntCall(id, x, z) then --a group that may fire at it
+		elseif B.fleeRatio >= 0 and self.ai.tactictm:ArmyCall(id, x, z) then --a group that may fire at it
 			to = "call"
 		end
 	end
@@ -757,7 +757,7 @@ end
 function CommanderTM:FleeOver(id) --it is back (CommanderB:FleeOver): no call
 	local CARD = self.CARDS[id]
 	CARD.fleeStop, CARD.hideOver = nil, false
-	self.ai.tactictm:HuntCall(id)
+	self.ai.tactictm:ArmyCall(id)
 end
 
 -- the lines of the black box

@@ -29,7 +29,7 @@ local HELP = "SGO drawings: sgodebug all on|off, sgodebug <1-9> on|off, sgodebug
 --the black box (the user: "not visual debug, but written debug"): lines "[SGO bb] <frame> <team> <kind> key=value ..."
 --of what happens in a game, to read it in writing; they are the measures of the tuning too (.ai-notes/taratura.md),
 --and .ai-notes/tools/blackbox.py makes a page of them. Some of the kinds: hit, lost and kill (DamageAM), intruder
---and response (EnemyAM), tower, push and hunt (TacticTM; hunt LabsTM and MilitaryTM too), yard (ManagementTM), military
+--and response (EnemyAM), tower, push and leak (TacticTM; leak LabsTM and MilitaryTM too), yard (ManagementTM), military
 --and oltre (MilitaryTM), gate
 --(MilitaryB), team (DebugGM, of every team); every line says its fields where it is written. false in the commit
 DebugGM.BLACKBOX = false ---@type boolean
