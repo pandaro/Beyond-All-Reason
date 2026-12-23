@@ -816,7 +816,7 @@ local function newAI(world)
 		id = SgoTeam.TEAM,
 		allyId = SgoTeam.ALLY,
 		gridgm = world.grid,
-		armygm = { DEFS = world.DEFS, UNITS = {}, FEATURES = world.FEATURES },
+		armygm = { DEFS = world.DEFS, UNITS = {}, FEATURES = world.FEATURES, raidRange = 261 }, -- of leggob
 		Name = function()
 			return "SGO"
 		end,

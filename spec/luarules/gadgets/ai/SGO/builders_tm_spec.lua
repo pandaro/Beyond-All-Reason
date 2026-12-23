@@ -2798,9 +2798,9 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
-	-- the raids: an extractor with no light tower within 200 has one owed (StaticAM:Exposed), until it is there
+	-- the raids: an extractor with no light tower close enough has one owed (StaticAM:Exposed), until it is there
 	describe("the tower owed to an extractor exposed", function()
-		local NEAR = 200
+		local NEAR = 430 - 261 -- the range of armllt less raidRange
 		local tactictm ---@type table
 
 		before_each(function()
@@ -2930,6 +2930,20 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.equal(1, owed())
 		end)
 
+		it("closer to the extractor the longer the range of the raiders, from the units of the game", function()
+			extractor(501, 1)
+			world.ai.alliesam.TEAMS = { SgoTeam.TEAM } -- with it the fake has its towers counted
+			create(503, "armllt", SPOTS[1].x + NEAR, SPOTS[1].z, 99)
+			assert.is_nil(owed())
+			world.ai.armygm.raidRange = 262
+			local asked ---@type number?
+			world.ai.placementtm.PlaceNear = function(_, _, _, _, _, _, _, _, range)
+				asked = range
+			end
+			assert.is_nil(owed())
+			assert.equal(430 - 262, asked)
+		end)
+
 		it("not where it is not safe, nor where the army back takes no extractor", function()
 			extractor(501, 1)
 			local real = world.ai.controlam.SafeTo
@@ -2983,11 +2997,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(owed())
 		end)
 
-		it("a place farther than 200, of a cell just opened, is let go", function()
+		it("a place too far, of a cell just opened, is let go", function()
 			extractor(501, 1)
 			local RELEASED = {}
 			world.ai.placementtm.PlaceNear = function()
-				return 77, SPOTS[1].x + 201, SPOTS[1].z
+				return 77, SPOTS[1].x + NEAR + 1, SPOTS[1].z
 			end
 			buildingstm.Release = function(_, key, id)
 				RELEASED[#RELEASED + 1] = { key, id }

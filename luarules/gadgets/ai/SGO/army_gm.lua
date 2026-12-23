@@ -606,7 +606,8 @@ end
 
 --the raiders (UNIT.raider): the units of the army of the ground (category attack, not of the air, official) that hit the
 --ground, with speed RAIDER_SPEED times the median of the army of their level (1, 1.5 with 1, 2...) and mtype or more,
---and metal RAIDER_COST times its median or less. The scavenger copies are not in the medians
+--and metal RAIDER_COST times its median or less. The scavenger copies are not in the medians. raidRange: elmos, the
+--longest range of the ones of level 1 that walk or hover to a building, of any side; 0 if none
 function ArmyGM:raiders()
 	local SPEEDS, COSTS = {}, {} ---@type table<string, number[]>, table<string, number[]>
 	for _, UNIT in ipairs(self.DEFS) do
@@ -623,10 +624,14 @@ function ArmyGM:raiders()
 	for group, LIST in pairs(SPEEDS) do
 		SPEED[group], COST[group] = median(LIST), median(COSTS[group])
 	end
+	self.raidRange = 0 ---@type number
 	for _, UNIT in ipairs(self.DEFS) do
 		local group = armyGroup(UNIT)
 		if group and SPEED[group] and UNIT.DPS.G > 0 then
 			UNIT.raider = UNIT.speed >= RAIDER_SPEED * SPEED[group] and UNIT.metalCost <= RAIDER_COST * COST[group]
+			if UNIT.raider and UNIT.techLevel < 2 and UNIT.mtype ~= "shp" then
+				self.raidRange = math.max(self.raidRange, UNIT.RANGE.G)
+			end
 		end
 	end
 end

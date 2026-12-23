@@ -5,10 +5,6 @@
 
 local MTYPE = "bot" --the ground of the paths, as static_am.lua
 local EXPOSED_KEYS = { "mex", "geo" } ---@type string[] the lists of AlliesAM of Exposed
---elmos from an extractor within which a light tower (range 430) still hits a raider that shoots at it from the other
---side (its range about 215 to 230): beyond, the extractor is in the range of the tower and dies all the same
-local TOWER_NEAR = 200 --@tune 170 250
-StaticAM.TOWER_NEAR = TOWER_NEAR --StaticTM puts the tower within it
 
 function StaticAM:initOpen()
 	self.OPEN_BREACH = {} ---@type table<integer, table?> team -> its open breach (OpenBreach)
@@ -90,9 +86,10 @@ function StaticAM:OpenChokes(teamId)
 end
 
 --the extractors and geothermals of the team finished, that the enemy reaches on foot, with no tower of the ground of the
---alliance, there or promised, within TOWER_NEAR (AlliesAM:TowerDistance). X, Z, PART how far each is toward the enemy
---(ControlAM:FootPart), the most toward it first, ID their unit IDs, count of them; none while the ground is not ready
-function StaticAM:Exposed(teamId)
+--alliance, there or promised, within near elmos (AlliesAM:TowerDistance; StaticTM:OwedTower says it). X, Z, PART how
+--far each is toward the enemy (ControlAM:FootPart), the most toward it first, ID their unit IDs, count of them; none
+--while the ground is not ready
+function StaticAM:Exposed(teamId, near)
 	local OPEN = self.EXPOSED[teamId] or { X = {}, Z = {}, PART = {}, ID = {} }
 	self.EXPOSED[teamId] = OPEN
 	OPEN.count = 0
@@ -104,7 +101,7 @@ function StaticAM:Exposed(teamId)
 	for _, key in ipairs(EXPOSED_KEYS) do
 		for _, CARD in ipairs(alliesam:List(teamId, key)) do
 			local i = CARD.finished and CARD.x and grid:RawPosToIndex(CARD.x, CARD.z)
-			if i and self:onFoot(GROUND, i) and alliesam:TowerDistance(CARD.x, CARD.z) > TOWER_NEAR then
+			if i and self:onFoot(GROUND, i) and alliesam:TowerDistance(CARD.x, CARD.z) > near then
 				self:addExposed(OPEN, CARD, controlam:FootPart(i) or 0)
 			end
 		end

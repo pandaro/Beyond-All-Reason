@@ -181,7 +181,9 @@ end
 --tower (mayDefend) and take an extractor (not TacticTM:MexShut; the commander only before the middle, as
 --PlacementTM:nextMex), the first with a place (owedPlace). One without is left for the next one, and asked again by who
 --comes after: the debt lasts until the tower is there. Promised: its key, the tower and x, z; nil if none. With the black
---box, a line towerno for the ones without
+--box, a line towerno for the ones without.
+--Close enough is the range of the light tower less the one of a raider (ArmyGM.raidRange): there it still hits a raider
+--that shoots at the extractor from the other side; farther, the extractor is in its range and dies all the same
 function StaticTM:OwedTower(builder)
 	local builderstm, tactictm = self.ai.builderstm, self.ai.tactictm
 	local defID = builderstm.DEFS.llt
@@ -190,13 +192,15 @@ function StaticTM:OwedTower(builder)
 		return nil
 	end
 	local walk = Openings.MEX_WALK_LEAST * (builder.UNIT.speed or 0)
-	local OWED = self.ai.staticam:Exposed(self.teamId)
+	local armygm = self.ai.armygm
+	local near = armygm.DEFS[defID].RANGE.G - armygm.raidRange
+	local OWED = self.ai.staticam:Exposed(self.teamId, near)
 	for n = 1, OWED.count do
 		local x, z = OWED.X[n], OWED.Z[n]
 		local ours = not builder.isCommander or OWED.PART[n] < 0.5
-		local near = ours and Toolbox.Distance(unitX, unitZ, x, z) <= walk
-		if near and not tactictm:MexShut(x, z) and builderstm:mayDefend(builder, defID, x, z) then
-			local key, placeX, placeZ, why = self:owedPlace(builder, defID, x, z)
+		local walks = ours and Toolbox.Distance(unitX, unitZ, x, z) <= walk
+		if walks and not tactictm:MexShut(x, z) and builderstm:mayDefend(builder, defID, x, z) then
+			local key, placeX, placeZ, why = self:owedPlace(builder, defID, x, z, near)
 			self:owedLine(OWED.ID[n], x, z, why)
 			if key then
 				return key, defID, placeX, placeZ
@@ -219,13 +223,13 @@ function StaticTM:owedLine(unitID, x, z, why)
 	end
 end
 
---the place of the tower owed to the extractor at x, z, within StaticAM.TOWER_NEAR of it: on the side of the enemy
+--the place of the tower owed to the extractor at x, z, within reach elmos of it: on the side of the enemy
 --(ControlAM:EnemyWay), else around it. Not beyond the line, where it would call a push (TacticTM:Beyond), and safe at the
 --middle of its cell (ControlAM:SafeTo, as LineTower). Promised: its key and x, z; if none nil and, the fourth, why:
 --unsafe if a place was good but not safe, else noplace
-function StaticTM:owedPlace(builder, defID, x, z)
+function StaticTM:owedPlace(builder, defID, x, z, reach)
 	local controlam, grid = self.ai.controlam, self.ai.gridgm
-	local placementtm, tactictm, reach = self.ai.placementtm, self.ai.tactictm, StaticAM.TOWER_NEAR
+	local placementtm, tactictm = self.ai.placementtm, self.ai.tactictm
 	local wayX, wayZ = controlam:EnemyWay()
 	local why = "noplace"
 	for try = wayX and 1 or 2, 2 do

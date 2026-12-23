@@ -744,6 +744,7 @@ describe("SGO StaticAM", function()
 	describe("the exposed extractors", function()
 		local ROWS = { "............", "............", "............", "............", "............" }
 		local LLT = { RANGE = { G = 430 } } -- a light tower
+		local NEAR = 169 -- of who asks: its range less the one of a raider
 		local mexes, geos ---@type table[], table[] the cards of the team
 
 		-- on ROWS, the enemy start at 1, 3; FootPart the farther from our side, the more: 1 at X 1
@@ -781,7 +782,7 @@ describe("SGO StaticAM", function()
 		end
 
 		local function exposed() -- the X of the cells, in order
-			local OPEN, OUT = static:Exposed(OURS), {}
+			local OPEN, OUT = static:Exposed(OURS, NEAR), {}
 			for n = 1, OPEN.count do
 				OUT[n] = world.grid:IndexToGrid(world.grid:RawPosToIndex(OPEN.X[n], OPEN.Z[n]))
 			end
@@ -796,20 +797,20 @@ describe("SGO StaticAM", function()
 			mex(6, 3, geos)
 			mex(3, 3).finished = false
 			assert.same({ 4, 6, 8, 10 }, exposed())
-			local OPEN = static:Exposed(OURS)
+			local OPEN = static:Exposed(OURS, NEAR)
 			assert.same({ position(4, 2).x, position(4, 2).z, 1 / 4 }, { OPEN.X[1], OPEN.Z[1], OPEN.PART[1] })
 			assert.same({ 104, 106, 108, 110 }, OPEN.ID)
-			assert.is_true(OPEN == static:Exposed(OURS)) -- the same table at every call
-			assert.equal(0, static:Exposed(2).count)
+			assert.is_true(OPEN == static:Exposed(OURS, NEAR)) -- the same table at every call
+			assert.equal(0, static:Exposed(2, NEAR).count)
 		end)
 
-		it("a tower within 200 saves it, one farther does not, though its range covers it", function()
+		it("a tower within the elmos asked saves it, one farther does not, though its range covers it", function()
 			field()
 			local CARD = mex(8, 3)
-			local TOWER = tower(CARD, 201)
+			local TOWER = tower(CARD, NEAR + 1)
 			assert.is_true(world.ally.alliesam:Covered(OURS, "G", CARD.x, CARD.z, true))
 			assert.same({ 8 }, exposed())
-			TOWER.x = CARD.x + 200
+			TOWER.x = CARD.x + NEAR
 			assert.same({}, exposed())
 			TOWER.UNIT = { RANGE = { G = 0 } } -- of the air alone
 			assert.same({ 8 }, exposed())
