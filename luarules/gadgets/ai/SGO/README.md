@@ -52,10 +52,10 @@ Every module has a scope (its suffix) and one place in six levels (order 94). Be
 
 How to read it:
 
-- **The wall is the hard rule.** Nothing in the levels 0 to 2 reads the levels 3 to 5. An order already given is a fact, so perception may hold it (the place promised to a builder on its way, `AlliesAM:Promise`); what is chosen and not ordered yet is an intention, and stays below the wall.
-- In perception a module reads only upwards: the perceivers do not read one another. In level 2 a module may read the ones at its left: `EcoAM` (whose is every spot), then `ControlAM` (whose is the ground, the forces), then `StaticAM` (where the enemy comes in).
+- **The wall is the hard rule.** Nothing in the levels 0 to 2 reads the levels 3 to 5. An order already given is a fact, so perception may hold it (the place promised to a builder on its way, `AlliesAM:Promise`, that `StaticAM` reads for the towers); what is chosen and not ordered yet is an intention, and stays below the wall.
+- In perception a module reads only upwards: the perceivers do not read one another. In level 2 a module may read the ones at its left: `EcoAM` (whose is every spot), then `ControlAM` (whose is the ground, the forces), then `StaticAM` (where the enemy comes in). The code follows this order, in what it reads and in the calendar; what is left in these three is in the list below, for point 4.
 - **A notice is not a read.** A module that calls another one to say "this changed" or "do this" is right, whatever the levels.
-- A read made only for the black box does not count.
+- A read made only for the black box does not count (`EnemyAM` and `DamageAM` ask `ControlAM` where a point is, `WhereFor`, only for their lines).
 - The deciders may read one another, tactics and parts, in the two ways. The loops among them are known: `TacticTM` and `ManagementTM` ask each other their inputs, `StaticTM` and `BuildersTM` read each other.
 - An account of more than one source that only one decider uses stays in that decider. When a second one asks for it, it goes out to level 2: it is not written again.
 - Only the behaviours give orders to the engine.
@@ -123,16 +123,16 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, `LabCells`), an intention: point 4.
+- `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, `LabCells`, and what it forgets when a team dies), an intention; `BuildingsTM` and `StaticAM` read them: point 4.
 - `AlliesAM` holds the point of the push and the commander that expands (`PushAt`, `CommanderAt`), intentions: point 4.
 - `EnemyAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.
 - `StaticAM` defends the cells taken for a lab, not the labs that are there: point 4 (the one choice of the game that order 94 changes).
-- `ControlAM` holds the base and the builders of a team, that `MilitaryTM` and `BuildersTM` tell it (`TeamBase`, `TeamBuilder`): point 4.
+- `ControlAM` holds the base and the builders of a team, that `MilitaryTM` and `BuildersTM` tell it (`TeamBase`, `TeamBuilder`); only `WhereFor` reads them, for the black box: point 4.
 - `DamageAM` asks `EnemyAM` which teams are enemies (`ENEMY_TEAMS`, set at `Init`), a perceiver that reads another: out of order 94.
 
 Decision:
 
-- The front line is in `BuildingsTM` (`buildings_line.lua`), looked at every frame, not in `TacticTM`: point 5.
+- The front line is in `BuildingsTM` (`buildings_line.lua`), looked at every frame, not in `TacticTM`; with it goes how far past the line an extractor may be taken (`BoldReach`, `MexMayWork`), that `PlacementTM` and `CommanderB` ask too: point 5.
 - `BuildingsTM` is still written as a perceiver, not as the register of the places in the family of `PlacementTM`: point 6.
 - `CommanderB`, a behaviour, chooses the steps of the commander (expander, front, extractors of level 2, home) and its flight; `CommanderTM` is not there: point 7.
 - `ManagementTM` chooses which nano turrets reclaim, and what; `NanosTM` is not there: point 7.
