@@ -1,15 +1,15 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- CompositionTM on the units of armlab with the data of the game (spec/support/sgo_team.lua): which unit a lot of the
+-- LabsTM (labs_composition.lua) on the units of armlab with the data of the game (spec/support/sgo_team.lua): which unit a lot of the
 -- army or of the scouts is, and how many, against the enemies of the world
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local LAB_ID = 600
 local ENEMY_START = "896 640" -- the start of the enemy in the world: the only target while nothing is seen
 
-describe("SGO CompositionTM", function()
+describe("SGO LabsTM, the composition of a lot", function()
 	local world ---@type table
-	local compositiontm ---@type table
+	local labstm ---@type table
 	local ids ---@type table<string, integer>
 	local rec ---@type table the lab, as LabsTM keeps it
 
@@ -20,8 +20,7 @@ describe("SGO CompositionTM", function()
 			return 0
 		end
 		SgoTeam.load(world)
-		SgoTeam.loadLabs(world)
-		compositiontm = world.ai.compositiontm
+		labstm = SgoTeam.loadLabs(world)
 		SgoTeam.place(world, LAB_ID, "armlab", world.grid:GridToIndex(2, 2))
 		rec = { id = LAB_ID, UNIT = world.DEFS[ids.armlab] }
 		world.env.ArmyList.ON = false -- the vote; the list of order 53 below
@@ -33,14 +32,14 @@ describe("SGO CompositionTM", function()
 
 	-- the name of the unit chosen for a lot of the purpose, and how many; nil if none
 	local function choose(purpose)
-		local defId, count = compositiontm:Choose(rec, purpose or "army")
+		local defId, count = labstm:Choose(rec, purpose or "army")
 		return defId and world.DEFS[defId].name, count
 	end
 
 	-- the record of the candidate of the last choice
 	local function recordOf(name)
-		for n = 1, compositiontm.recordCount do
-			local RECORD = compositiontm.RECORDS[n]
+		for n = 1, labstm.recordCount do
+			local RECORD = labstm.RECORDS[n]
 			if RECORD.UNIT.name == name then
 				return RECORD
 			end
@@ -50,7 +49,7 @@ describe("SGO CompositionTM", function()
 	-- what the curve of a consideration gave a candidate in the last choice
 	local function result(name, input)
 		local RECORD = recordOf(name)
-		for k, C in ipairs(world.env.CompositionTM.CONSIDERATIONS.army) do
+		for k, C in ipairs(world.env.LabsTM.CONSIDERATIONS.army) do
 			if C.input == input then
 				return RECORD.RESULTS[k]
 			end
@@ -65,8 +64,8 @@ describe("SGO CompositionTM", function()
 	it("has these scores, to the last digit, in this order, and this draw", function()
 		local function scores()
 			local LIST = {}
-			for n = 1, compositiontm.recordCount do
-				local RECORD = compositiontm.RECORDS[n]
+			for n = 1, labstm.recordCount do
+				local RECORD = labstm.RECORDS[n]
 				LIST[n] = { RECORD.UNIT.name, RECORD.score }
 			end
 			return LIST
@@ -113,15 +112,15 @@ describe("SGO CompositionTM", function()
 		gap = 390
 		local count = math.ceil(390 / world.DEFS[ids.armham].metalCost)
 		assert.same({ "armham", count }, { choose() })
-		assert.equal(12, select(3, compositiontm:Choose(rec, "army")))
+		assert.equal(12, select(3, labstm:Choose(rec, "army")))
 	end)
 
 	describe("the units", function()
 		it("are the army of the lab: with nothing seen, the cheap raider that has the most dps per metal", function()
 			assert.same({ "armpw", 5 }, { choose() })
 			local NAMES = {}
-			for n = 1, compositiontm.recordCount do
-				NAMES[n] = compositiontm.RECORDS[n].UNIT.name
+			for n = 1, labstm.recordCount do
+				NAMES[n] = labstm.RECORDS[n].UNIT.name
 			end
 			table.sort(NAMES)
 			assert.same({ "armham", "armjeth", "armpw", "armrock", "armwar" }, NAMES)
@@ -157,7 +156,6 @@ describe("SGO CompositionTM", function()
 				end
 				choose()
 				assert.same({ 1, 0.5 }, { result("armjeth", "aa"), result("armwar", "aa") }) -- no antiair: lack 1
-				local labstm = world.ai.labstm
 				labstm.ARMY_METAL[ids.armjeth], labstm.ARMY_METAL[ids.armwar], labstm.armyMetal = 150, 850, 1000
 				assert.same({ 150, 1000 }, { labstm:AntiairMetal() })
 				choose()
@@ -178,7 +176,7 @@ describe("SGO CompositionTM", function()
 				return want
 			end
 			local function chosen()
-				local LIST, bombing = compositiontm:airArmy(9999, CANDIDATES)
+				local LIST, bombing = labstm:airArmy(9999, CANDIDATES)
 				return { LIST[1], bombing }
 			end
 			assert.same({ ids.armfig, false }, chosen()) -- nothing wanted
@@ -241,7 +239,7 @@ describe("SGO CompositionTM", function()
 			enemy("A", 100)
 			world.enemies[#world.enemies + 1] = { id = 9, layer = "A", INDEX = 1 } -- a dot: 50
 			choose()
-			assert.same({ G = 300 / 450, A = 150 / 450, S = 0 }, compositiontm.LAYER_PARTS)
+			assert.same({ G = 300 / 450, A = 150 / 450, S = 0 }, labstm.LAYER_PARTS)
 		end)
 
 		it("is over the best of the candidates", function()
@@ -266,7 +264,7 @@ describe("SGO CompositionTM", function()
 			world.statics[700] = { UNIT = { category = "turret", metalCost = 100, RANGE = { G = 400 } } }
 			world.statics[701] = { UNIT = { category = "mex", metalCost = 50, RANGE = { G = 0 } } }
 			choose()
-			assert.are.equal(400, compositiontm.towerRange)
+			assert.are.equal(400, labstm.towerRange)
 			assert.are.equal(0.5, result("armpw", "outrange")) -- 180 elmos
 			assert.are.equal(1, result("armrock", "outrange")) -- 475
 		end)
@@ -327,8 +325,8 @@ describe("SGO CompositionTM", function()
 			}
 			world.unreachable["100 100"] = true
 			choose()
-			assert.are.equal(3, compositiontm.targetCount)
-			assert.are.equal(2 / 3, compositiontm:reachOf("bot"))
+			assert.are.equal(3, labstm.targetCount)
+			assert.are.equal(2 / 3, labstm:reachOf("bot"))
 			assert.are.equal(1, result("armpw", "reach"))
 		end)
 	end)
@@ -378,7 +376,7 @@ describe("SGO CompositionTM", function()
 
 		it("gives the listed unit admitted the army has the least metal of; of two the cheapest", function()
 			assert.same({ "armpw", 5 }, { choose() }) -- 300 / 54, at most 5
-			assert.equal(0, compositiontm.recordCount) -- no vote
+			assert.equal(0, labstm.recordCount) -- no vote
 			METAL.armpw = 300
 			assert.same({ "armrock", 3 }, { choose() })
 			METAL.armrock = 300
@@ -406,7 +404,7 @@ describe("SGO CompositionTM", function()
 			world.unreachable[ENEMY_START] = nil
 			world.env.ArmyList.ON = false
 			choose()
-			assert.equal(5, compositiontm.recordCount)
+			assert.equal(5, labstm.recordCount)
 		end)
 
 		it("admits a long range unit only with enough of short range (order 74)", function()
@@ -419,35 +417,35 @@ describe("SGO CompositionTM", function()
 				return world.DEFS[ids[name]].metalCost
 			end
 			METAL.armfido = 3 * cost("armfido")
-			assert.is_false(compositiontm:listAdmits(ids.armfboy, "base")) -- 3 < 4 * 1
+			assert.is_false(labstm:listAdmits(ids.armfboy, "base")) -- 3 < 4 * 1
 			METAL.armfido = 4 * cost("armfido")
-			assert.is_true(compositiontm:listAdmits(ids.armfboy, "base"))
+			assert.is_true(labstm:listAdmits(ids.armfboy, "base"))
 			METAL.armfboy = cost("armfboy") -- one made: 4 < 4 * 2
-			assert.is_false(compositiontm:listAdmits(ids.armfboy, "base"))
+			assert.is_false(labstm:listAdmits(ids.armfboy, "base"))
 		end)
 
 		it("admits one only with none, metal and energy over 0.75 of the storage, a sniper every 10 units", function()
-			local NOW, labstm = world.ai.economytm.NOW, world.ai.labstm
-			assert.is_true(compositiontm:listAdmits(ids.armwar, "one"))
+			local NOW = world.ai.economytm.NOW
+			assert.is_true(labstm:listAdmits(ids.armwar, "one"))
 			METAL.armwar = 270 -- alive or in a lab
-			assert.is_false(compositiontm:listAdmits(ids.armwar, "one"))
+			assert.is_false(labstm:listAdmits(ids.armwar, "one"))
 			METAL.armwar = 0 -- dead: made again
-			assert.is_true(compositiontm:listAdmits(ids.armwar, "one"))
+			assert.is_true(labstm:listAdmits(ids.armwar, "one"))
 			NOW.metal.level, NOW.metal.storage = 750, 1000
-			assert.is_false(compositiontm:listAdmits(ids.armzeus, "metal"))
+			assert.is_false(labstm:listAdmits(ids.armzeus, "metal"))
 			NOW.metal.level = 751
-			assert.is_true(compositiontm:listAdmits(ids.armzeus, "metal"))
+			assert.is_true(labstm:listAdmits(ids.armzeus, "metal"))
 			NOW.energy.level, NOW.energy.storage = 800, 1000
 			labstm.ARMY_METAL = { [ids.armpw] = 54 * 9 }
-			assert.is_false(compositiontm:listAdmits(ids.armwar, "energy")) -- 9 units
+			assert.is_false(labstm:listAdmits(ids.armwar, "energy")) -- 9 units
 			labstm.ARMY_METAL = { [ids.armpw] = 54 * 10 }
-			assert.is_true(compositiontm:listAdmits(ids.armwar, "energy"))
+			assert.is_true(labstm:listAdmits(ids.armwar, "energy"))
 			labstm.ARMY_METAL = { [ids.armpw] = 54 * 18, [ids.armwar] = 270 } -- one of 19
-			assert.is_false(compositiontm:listAdmits(ids.armwar, "energy"))
+			assert.is_false(labstm:listAdmits(ids.armwar, "energy"))
 			labstm.ARMY_METAL = { [ids.armpw] = 54 * 19, [ids.armwar] = 270 } -- one of 20
-			assert.is_true(compositiontm:listAdmits(ids.armwar, "energy"))
+			assert.is_true(labstm:listAdmits(ids.armwar, "energy"))
 			NOW.energy.level = 700
-			assert.is_false(compositiontm:listAdmits(ids.armwar, "energy"))
+			assert.is_false(labstm:listAdmits(ids.armwar, "energy"))
 		end)
 	end)
 
@@ -457,16 +455,16 @@ describe("SGO CompositionTM", function()
 				return 0.999999
 			end
 			choose()
-			local last = compositiontm.RECORDS[3].UNIT.name
+			local last = labstm.RECORDS[3].UNIT.name
 			assert.are.equal(last, (choose())) -- the draw is the same: the third of five
-			assert.is_true(compositiontm.recordCount > 3)
+			assert.is_true(labstm.recordCount > 3)
 		end)
 	end)
 
 	describe("the lot", function()
 		it("is LOT_METAL over the cost of one, between one and five", function()
 			local function count(metal)
-				return compositiontm:CountOf({ metalCost = metal })
+				return labstm:CountOf({ metalCost = metal })
 			end
 			assert.same({ 5, 5, 3, 2, 1, 1 }, { count(21), count(54), count(120), count(150), count(270), count(1000) })
 		end)
@@ -475,8 +473,8 @@ describe("SGO CompositionTM", function()
 	describe("the line", function()
 		it("has the choice, how many, the first three, the considerations of the choice and the enemy", function()
 			choose()
-			local CONSIDER = world.env.CompositionTM.CONSIDERATIONS.army
-			compositiontm:unitLine(rec, "army", compositiontm.RECORDS[1], 5, CONSIDER, 0.25)
+			local CONSIDER = world.env.LabsTM.CONSIDERATIONS.army
+			labstm:unitLine(rec, "army", labstm.RECORDS[1], 5, CONSIDER, 0.25)
 			assert.matches(
 				"^%[SGO composition%] team=1 frame=0 who=600:armlab chose=armpw score=0%.%d%d"
 					.. " top=armpw:0%.%d%d,armwar:0%.%d%d,armham:0%.%d%d why=dps:1%.00>1%.00,hp:0%.89>0%.92,outrange:2%.00>1%.00,"

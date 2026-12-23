@@ -102,7 +102,7 @@ FactionLists = {
 }
 
 --order 53 (pandaro, a test): the army of the ground of the labs of bots from a fixed list instead of the vote
---(CompositionTM:fromList); off with ON false, and every lab votes as before. A table of its own: FactionLists has only
+--(LabsTM:fromList); off with ON false, and every lab votes as before. A table of its own: FactionLists has only
 --the sides. UNITS: name -> kind: base, of level 1 or 2; one, one for the team alive or in a lab; metal, with the metal
 --stored over ManagementTM.ENERGY_FULL of the storage; energy, so with the energy, and at most one every SNIPE units of the
 --army (pandaro)
@@ -135,7 +135,7 @@ ArmyList.UNITS = {
 }
 --order 74 (pandaro, by hand until there is a balance function): a unit with an entry may be made only when the units of
 --short range (alive or in a lab, the metal of LabsTM:ArmyMetal over the cost) are at least ratio times the units of
---long range that there would be after it (CompositionTM:listAdmits). Keyed by the name of each long unit
+--long range that there would be after it (LabsTM:listAdmits). Keyed by the name of each long unit
 ArmyList.RATIO = {}
 for _, RULE in ipairs({
 	{ short = { "corcan" }, long = { "cormort" }, ratio = 2 },
@@ -147,5 +147,5 @@ for _, RULE in ipairs({
 	end
 end
 --order 62 (the reviewer: "for now as you like"): the army of a lab of level 3, two units a side, no giants
---(CompositionTM:T3Unit)
+--(LabsTM:T3Unit)
 ArmyList.T3 = { corshiva = true, corkarg = true, armvang = true, armraz = true, legkeres = true, legjav = true }

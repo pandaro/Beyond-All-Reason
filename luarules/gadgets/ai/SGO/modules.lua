@@ -21,7 +21,6 @@ shard_include("placement_tm")
 shard_include("management_tm")
 shard_include("nanos_tm")
 shard_include("tactic_tm")
-shard_include("composition_tm")
 shard_include("static_tm")
 shard_include("builders_tm")
 shard_include("commander_tm")
@@ -57,7 +56,6 @@ return {
 	ManagementTM,
 	NanosTM,
 	TacticTM,
-	CompositionTM,
 	StaticTM,
 	BuildersTM,
 	CommanderTM,

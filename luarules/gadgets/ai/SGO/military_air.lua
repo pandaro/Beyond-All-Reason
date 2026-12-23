@@ -37,7 +37,7 @@ local mathMin = math.min
 local mathFloor = math.floor
 local HUGE = math.huge
 
--- what CompositionTM asks
+-- what LabsTM asks
 
 --the metal of the mobile antiair wanted (order 63, pandaro): AA_PART of the threat of the air (EnemyAM:GunshipMetal), held
 --between AA_LEAST and AA_MOST of the metal of our army of the ground (LabsTM: the army, alive or in a lab, without its

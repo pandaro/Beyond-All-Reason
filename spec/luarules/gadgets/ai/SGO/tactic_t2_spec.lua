@@ -30,7 +30,7 @@ describe("SGO the level 2", function()
 		world = SgoTeam.new(SPOTS)
 		ids = world.ids
 		nextID = 1000
-		world.env.math.random = function() -- CompositionTM draws the best
+		world.env.math.random = function() -- LabsTM draws the best
 			return 0
 		end
 		SgoTeam.load(world)
@@ -414,8 +414,8 @@ describe("SGO the level 2", function()
 			assert.are.same({ -ids.armack, -ids.armack }, batches())
 		end)
 
-		it("makes the army of its own level: CompositionTM takes the advanced units", function()
-			local defId = world.ai.compositiontm:Choose(labstm.LABS[LAB.id], "army")
+		it("makes the army of its own level: LabsTM takes the advanced units", function()
+			local defId = labstm:Choose(labstm.LABS[LAB.id], "army")
 			assert.are.equal(ids.armzeus, defId)
 		end)
 	end)
@@ -680,12 +680,12 @@ describe("SGO the level 2", function()
 			world.ai.tactictm.Pick = function()
 				return nil
 			end
-			local composition = world.ai.compositiontm.Builder
-			world.ai.compositiontm.Builder = function(self, labDefId, purpose)
+			local Builder = labstm.Builder
+			labstm.Builder = function(self, labDefId, purpose)
 				if purpose == "engineer" then
 					return ids.armfark, 1
 				end
-				return composition(self, labDefId, purpose)
+				return Builder(self, labDefId, purpose)
 			end
 			local WANT, HAVE = 5, 0
 			world.ai.militarytm.RezWant = function(_, mtype)
@@ -1078,12 +1078,11 @@ describe("SGO the level 2", function()
 				return METAL[defId] or 0, 0
 			end
 			local REC = { id = 77, UNIT = world.DEFS[T3] }
-			local compositiontm = world.ai.compositiontm
-			assert.are.equal(T3 + 1, compositiontm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 })) -- armvang, the lower ID
+			assert.are.equal(T3 + 1, labstm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 })) -- armvang, the lower ID
 			METAL[T3 + 1] = 2500
-			assert.are.equal(T3 + 2, compositiontm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 })) -- armraz
+			assert.are.equal(T3 + 2, labstm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 })) -- armraz
 			METAL[T3 + 2] = 5000
-			assert.are.equal(T3 + 1, compositiontm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 }))
+			assert.are.equal(T3 + 1, labstm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 }))
 			assert.are.equal(1, #lines("t3 event=unit lab=77 name=armraz held=0"))
 		end)
 	end)

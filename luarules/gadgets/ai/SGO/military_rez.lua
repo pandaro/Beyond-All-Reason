@@ -64,7 +64,7 @@ function MilitaryTM:RezLack(rec)
 		end
 		return most
 	end
-	local defId = self.ai.compositiontm:Builder(rec.UNIT.defId, "rez")
+	local defId = labstm:Builder(rec.UNIT.defId, "rez")
 	if not defId then
 		return 0
 	end
@@ -108,9 +108,9 @@ function MilitaryTM:RezText()
 		end
 	end
 	local want, MTYPES = 0, {}
-	local labstm, compositiontm, DEFS = self.ai.labstm, self.ai.compositiontm, self.ai.armygm.DEFS
+	local labstm, DEFS = self.ai.labstm, self.ai.armygm.DEFS
 	for _, LAB in pairs(labstm:Labs()) do
-		local defId = compositiontm:Builder(LAB.UNIT.defId, "rez")
+		local defId = labstm:Builder(LAB.UNIT.defId, "rez")
 		local mtype = defId and DEFS[defId].mtype
 		if mtype and not MTYPES[mtype] then
 			MTYPES[mtype] = true

@@ -1,4 +1,4 @@
--- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, NanosTM, TacticTM, StaticTM, BuildersTM, CommanderTM, BuildersB, LabsTM, LabsB and CompositionTM
+-- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, NanosTM, TacticTM, StaticTM, BuildersTM, CommanderTM, BuildersB, LabsTM and LabsB
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
 -- modules they ask (BuildGM, MapGM, EcoAM, PathGM, ControlAM, ScoutedAM, EnemyAM;
 -- LotsGM, LabsTM and MilitaryTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
@@ -1038,6 +1038,8 @@ local function newAI(world)
 		end,
 	}
 	ai.labstm = {
+		UNREACHED = {}, -- no choice of a unit yet (labs_composition.lua)
+		targetCount = 0,
 		Alive = function()
 			return 0
 		end,
@@ -1393,14 +1395,13 @@ function SgoTeam.load(world)
 	return world.ai.buildingstm, world.ai.builderstm
 end
 
--- LotsGM, CompositionTM and LabsTM, with their Init done on the world as it is (after load)
+-- LotsGM and LabsTM, with their Init done on the world as it is (after load)
 function SgoTeam.loadLabs(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
-	env.VFS.Include(ROOT .. "SGO/composition_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/labs_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/labs_b.lua")
-	for _, className in ipairs({ "LotsGM", "CompositionTM", "LabsTM" }) do
+	for _, className in ipairs({ "LotsGM", "LabsTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()

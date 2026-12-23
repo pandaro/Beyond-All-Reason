@@ -162,7 +162,7 @@ end
 --hunt): of the blobs past the line in our lane (TacticTM:InLane: the territory of the team, and its border with
 --another, ControlAM), the one with the largest gap, 2 x HUNT_TIMES its metal - the metal of the hunters of the alliance
 --on it - the metal of the raiders made for it (SignalsAM:Hunters). Its id, the gap and the key of our hunt of it (0 if
---none); nil, 0, 0 if no gap is over 0 (CompositionTM)
+--none); nil, 0, 0 if no gap is over 0 (LabsTM)
 function TacticTM:HuntGap()
 	local enemyam, signalsam = self.ai.enemyam, self.ai.signalsam
 	local best, most = nil, 0 ---@type integer?, number

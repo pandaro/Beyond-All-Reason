@@ -281,11 +281,11 @@ function TacticTM:EngineerBatch(rec, executor)
 	if not TacticTM.IsAdvanced(rec.UNIT) or self:T1Ready() then
 		return nil
 	end
-	local defId = self.ai.compositiontm:Builder(rec.UNIT.defId, "engineer")
+	local labstm = self.ai.labstm
+	local defId = labstm:Builder(rec.UNIT.defId, "engineer")
 	if not defId then
 		return nil
 	end
-	local labstm = self.ai.labstm
 	local want = math.min(ENGINEERS_MOST, self.ai.militarytm:RezWant(self.ai.armygm.DEFS[defId].mtype))
 	local have = labstm:Alive("engineer") + labstm:Queued("engineer")
 	if have >= want or not executor:Accept(ENGINEER_BATCH, rec) then
@@ -477,7 +477,7 @@ end
 -- (ManagementTM:T3Economy); made by a builder of level 2 that builds it, the eco of level 2 first (BuildersTM:tryT3), in
 -- the cell of PlacementTM:T3Place. Order 68 (pandaro): it has LabsB
 -- (behaviours.lua), so LabsTM knows it built and finished (T3Labs: one a team), and it no more stops the pushes. Its
--- army: CompositionTM:T3Unit. Lines t3 of the black box: due, start, finished
+-- army: LabsTM:T3Unit. Lines t3 of the black box: due, start, finished
 function TacticTM.IsT3(UNIT) --a lab of level 3 or more
 	return UNIT.isFactory and (UNIT.techLevel or 1) >= 3
 end

@@ -11,7 +11,7 @@ shard_include("toolbox")
 -- on their nano turrets. The
 -- same on the advanced labs that those builders build but the ones of planes, and on their builders. LabsB on the labs
 -- of planes of level 1 too, for the role of the air. Order 68 (pandaro): LabsB on the labs of level 3 that the advanced
--- builders build but the ones of planes (addT3Labs; their army CompositionTM:T3Unit)
+-- builders build but the ones of planes (addT3Labs; their army LabsTM:T3Unit)
 local BEHAVIOURS = {} ---@type table<string, table[]>
 
 --the labs of level 3 that BUILDER builds but the ones of planes: LabsB (order 68)

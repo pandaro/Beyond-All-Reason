@@ -84,8 +84,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; the points of the front line, the spot of a push and the commander that expands: `PushAt`, `CommanderAt`; the hunters on each lump and the raiders made for it: `SetHunters`, `SetOrdered`, `Hunters`), and, only for the black box, the base and the builders of each team (`TeamBase`, `TeamBuilder`). No choice in it, no turn of its own |
 | 4 | `BuildersTM` | team | which builder does what and how: the first intent of `ManagementTM` and of the labs (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders |
 | 4 | `CommanderTM` | team | the choices of the commander: its steps after the opening, a card for each commander, the point it gives to the front line, the extractor of its expansion, whether it follows a push, its place with the army, where it may work, its job at each step and where it flees. `CommanderB` asks it and gives the orders. No turn of its own |
-| 4 | `LabsTM` | team | which lab, when, and what it makes; the lots, the level 2; the batches of the labs |
-| 4 | `CompositionTM` → `LabsTM` | team | which unit a lab makes and how many, which builder |
+| 4 | `LabsTM` | team | which lab, when, and what it makes; the lots, the level 2; the batches of the labs; which unit a lab makes and how many, which builder |
 | 4 | `NanosTM` | team | which nano turrets reclaim, and what (the old energy of level 1). `NanosB` gives the orders. No turn of its own: `ManagementTM` calls it at the end of its turn (`Watch`) |
 | 4 | `MilitaryTM` | team | the army: who goes and where it stands: the squads, the posts, the places on the line, on an arc, of the line that goes back, of who waits; who is called to a fight, who goes to which hunt; the wounded, the supports, the scouts, the air. It asks `TacticTM` the state and the target of the army and tells it what happens |
 | 4 | `StaticTM` | team | the armed towers (order 91): whether to make one, which one and in what cell, for who builds and asks (a static, an expander, the builder of a push, the commander): the vote of the towers of the ground, one big at a time, the antiair towers (from the first plane, or lab of planes, of the enemy seen: in the base, and a range behind the line). The radars and the nano turrets of the front are not here |
@@ -102,6 +101,7 @@ The files of a module, methods of its class:
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
 - `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order.
+- `LabsTM`: `labs_composition.lua` (which unit a lab makes for a lot of the army or of the scouts, and how many: `Choose`; which builder: `Builder`).
 - `StaticTM`: `static_vote.lua` (the vote), `static_big.lua` (one big at a time), `static_air.lua` (the antiair).
 - `PlacementTM`: `placement_places.lua`, `placement_spots.lua`, `placement_radar.lua` (where the next radar goes: `RadarPlace`, `RadarDistance`).
 - `BuildersTM`: `builders_static.lua` (the jobs of a static builder), `builders_posts.lua` (the posts of the builders, who helps whom).
@@ -113,7 +113,7 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
 
 ### Who calls whom
 
-- A choice goes down. `BuildersTM` takes the intents of `ManagementTM` and `TacticTM` and asks `PlacementTM` where; for an armed tower it asks `StaticTM`, that gives the place promised and the tower (`LineTower`, `ExtractorTower`, `BaseTower`, `Antiair`; the commander `AreaTower`, `RetreatTower`); `LabsTM` picks its lot with `TacticTM:Pick` and its units from `CompositionTM`. The behaviour gives the order.
+- A choice goes down. `BuildersTM` takes the intents of `ManagementTM` and `TacticTM` and asks `PlacementTM` where; for an armed tower it asks `StaticTM`, that gives the place promised and the tower (`LineTower`, `ExtractorTower`, `BaseTower`, `Antiair`; the commander `AreaTower`, `RetreatTower`); `LabsTM` picks its lot with `TacticTM:Pick` and its units by itself (`Choose`, `Builder`). The behaviour gives the order.
 - An outcome goes up, to who owns the thing it speaks of: a unit, its card (level 1); a place, the register of the places (`BuildingsTM`); a push or a hunt, `TacticTM`. `BuildersTM` reports a build order that the engine dropped, or a builder that is stuck on its way (`BuildingsTM:Failed`, the place). It goes to a trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost. What the engine tells (a unit dead, a building finished) is read from the perceivers.
 
 ### Where the code does not follow the levels yet
@@ -127,7 +127,6 @@ Perception:
 
 Decision:
 
-- `CompositionTM` is a module of its own, not a part of `LabsTM`: point 7.
 - `RadarEconomy` and `T3Economy` have one source, `EconomyTM`, and are in `ManagementTM`: point 7.
 - Five things only of the towers are in `PlacementTM` (`TowerRoom`, `groundCovered`, `IsTower`, `PlaceWithin`, `roomRefused`): point 7.
 - The purpose of a unit that came out of a lab, and the counts by purpose, are in `LabsTM`, not on the card of the unit: point 7.
@@ -237,7 +236,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 3. **`PlacementTM`** chooses the place of a building from the free ones of `BuildingsTM`, the register of the places of the same family; `EconomyTM` gives the facts of the economy.
 4. **The builders, the labs and the army** take it from there. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. The units of the army take a post in the lines as they come out of their lab (`military_escort.lua`).
 
-Most choices of a decider go through one engine, `Utility` (`utility.lua`): the options of `ManagementTM` and `TacticTM`, the units of `CompositionTM`, the kind of a lab. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). These choices write one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result). The vote of the towers (`static_vote.lua`) and the vote of the targets of a push (`tactic_push.lua`) have a formula of their own and use only `Sort`; so does `PlacementTM` for the places. The scouts, the strike of the bombers and the next radar have scores of their own.
+Most choices of a decider go through one engine, `Utility` (`utility.lua`): the options of `ManagementTM` and `TacticTM`, the units of `LabsTM`, the kind of a lab. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). These choices write one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result). The vote of the towers (`static_vote.lua`) and the vote of the targets of a push (`tactic_push.lua`) have a formula of their own and use only `Sort`; so does `PlacementTM` for the places. The scouts, the strike of the bombers and the next radar have scores of their own.
 
 All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured.
 

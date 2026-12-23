@@ -406,6 +406,8 @@ describe("SGO TacticTM and ManagementTM", function()
 			fighters, builders, level = 0, 0, 1
 			LAB.UNIT = world.DEFS[world.ids.armlab] -- order 77: NewLab reads the level of the labs (AirLab)
 			world.ai.labstm = {
+				UNREACHED = {},
+				targetCount = 0,
 				KindOf = function()
 					return "bot" .. level, level
 				end,

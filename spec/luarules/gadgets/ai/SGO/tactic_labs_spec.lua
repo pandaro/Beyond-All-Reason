@@ -160,7 +160,7 @@ describe("SGO TacticTM, the kind of lab", function()
 				return { [600] = LAB }
 			end
 			UNREACHED = {}
-			world.ai.compositiontm = { UNREACHED = UNREACHED, targetCount = 0, TARGETS = {} }
+			world.ai.labstm.UNREACHED = UNREACHED
 		end)
 
 		---@param why string|false

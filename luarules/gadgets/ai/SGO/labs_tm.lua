@@ -1,6 +1,6 @@
 --what the labs of the team make: in batches (units of one purpose of LotsGM, ordered together), the purpose an intent of
 --TacticTM, or the queue of the opening for its lab. The unit and the size of a batch of the army or of the scouts are
---of CompositionTM (the opening gives its own sizes); a builder or a rez is the cheapest one, alone. The next batch is
+--of labs_composition.lua (the opening gives its own sizes); a builder or a rez is the cheapest one, alone. The next batch is
 --asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
 --in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). A
 --lab never waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our
@@ -12,7 +12,7 @@ shard_include("debug_gm")
 
 ---@type table<string, boolean> the purposes that count as fighting
 local FIGHTING = { scout = true, army = true }
----@type table<string, boolean> the purposes whose unit and size CompositionTM chooses
+---@type table<string, boolean> the purposes whose unit and size Choose gives (labs_composition.lua)
 local COMPOSED = { scout = true, army = true }
 local RETRY_FRAMES = 150 --@tune 150 600 frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle lab sooner than this is the one before the order
@@ -52,7 +52,7 @@ function LabsTM:Init()
 	self.FIGHTERS = {} ---@type table<string, number?> kind -> its units that fight, alive or in a lab
 	self.BUILDERS = {} ---@type table<string, number?> kind -> its builders, alive or in a lab
 	self.REZ = {} ---@type table<string, number?> mtype -> its rez (and layers of mines), alive or in a lab
-	--the army alive or in a lab, by unit, for the returns that diminish in CompositionTM
+	--the army alive or in a lab, by unit, for the returns that diminish (UNIT_INPUTS)
 	self.DEF_OF = {} ---@type table<integer, integer?> unit ID -> its unit def ID, of the units that have a purpose
 	self.ARMY_METAL = {} ---@type table<integer, number?> unit def ID -> the metal of its units
 	self.armyMetal = 0 ---@type number of all of them
@@ -80,6 +80,7 @@ function LabsTM:Init()
 		self.COUNT[purpose], self.QUEUED[purpose], self.METAL[purpose] = 0, 0, 0
 		self.ORDERED[purpose], self.OUT[purpose] = 0, 0
 	end
+	self:initComposition()
 	self:seed()
 end
 
@@ -166,7 +167,7 @@ function LabsTM:Scouts(kind) --the scouts of the kind, alive, in a lab or ordere
 end
 
 function LabsTM:ScoutKindOfLab(rec) --of the scouts that the lab makes: of the first of its candidates
-	local CANDIDATES = self.ai.compositiontm:Candidates(rec.UNIT.defId, "scout")
+	local CANDIDATES = self:Candidates(rec.UNIT.defId, "scout")
 	local UNIT = CANDIDATES and CANDIDATES[1] and self.ai.armygm.DEFS[CANDIDATES[1]] ---@type table?
 	return UNIT and LabsTM.ScoutKind(UNIT) or "ground"
 end
@@ -426,7 +427,7 @@ function LabsTM:Remove(behaviour) --dead: what was in its queue is gone
 		self.LABS[rec.id] = nil
 		self.ai.tactictm:Release(rec)
 		self.ai.managementtm:LabGone(rec)
-		self.ai.compositiontm:LabGone(rec)
+		self.UNREACHED[rec.id] = nil
 	end
 end
 
@@ -468,7 +469,7 @@ function LabsTM:clear(rec) --no batch in the lab
 	end
 end
 
---order 84: the metal of the raiders of the team made for the blob id (batches of a hunt, CompositionTM:huntLot), not out
+--order 84: the metal of the raiders of the team made for the blob id (batches of a hunt, huntLot), not out
 --of a lab yet, to its account of the alliance (SignalsAM:SetOrdered): out, they are free units and go to the hunts
 function LabsTM:huntAccount(id)
 	local DEFS, metal = self.ai.armygm.DEFS, 0
@@ -511,7 +512,7 @@ function LabsTM:nextBatch(rec)
 end
 
 --the lab takes a batch (an intent of TacticTM, or one of its batches) if it makes its purpose, and for the army and the
---scouts if CompositionTM finds a unit (a lab without scouts makes them of its army): true if so. The choice is kept for
+--scouts if Choose finds a unit (a lab without scouts makes them of its army): true if so. The choice is kept for
 --the batch that is asked next. A lab of level 2 or more makes no scouts (order 34)
 function LabsTM:Accept(INTENT, rec)
 	local purpose = INTENT.type
@@ -520,22 +521,22 @@ function LabsTM:Accept(INTENT, rec)
 	elseif purpose == "scout" and (rec.UNIT.techLevel or 1) >= 2 then
 		return false
 	elseif not COMPOSED[purpose] then
-		return self.ai.compositiontm:Builder(rec.UNIT.defId, purpose) ~= nil
+		return self:Builder(rec.UNIT.defId, purpose) ~= nil
 	end
-	local defId, count, hunt = self.ai.compositiontm:Choose(rec, purpose)
+	local defId, count, hunt = self:Choose(rec, purpose)
 	rec.chosen, rec.chosenDefId, rec.chosenCount, rec.chosenHunt = defId and purpose, defId, count, hunt
 	return defId ~= nil
 end
 
 --the unit def ID of a batch of the purpose for the lab and its size; nil if there is none: the choice of Accept, else of
---CompositionTM (Builder for a builder or a rez); and the blob of the hunt the batch is for (order 84), nil if none
+--Choose (Builder for a builder or a rez); and the blob of the hunt the batch is for (order 84), nil if none
 function LabsTM:unitOf(rec, purpose)
 	if not COMPOSED[purpose] then
-		return self.ai.compositiontm:Builder(rec.UNIT.defId, purpose)
+		return self:Builder(rec.UNIT.defId, purpose)
 	elseif rec.chosen == purpose then
 		return rec.chosenDefId, rec.chosenCount, rec.chosenHunt
 	end
-	return self.ai.compositiontm:Choose(rec, purpose)
+	return self:Choose(rec, purpose)
 end
 
 --ask the next batch of the lab and order it; false, and the lab is expected to stop, if there is none
@@ -794,3 +795,5 @@ function LabsTM:writeStats(frame)
 		)
 	)
 end
+
+shard_include("labs_composition")

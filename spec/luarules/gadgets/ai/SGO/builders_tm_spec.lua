@@ -2424,7 +2424,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				statictm.byCost = function()
 					return { ids.armllt, ids.armbeamer, ids.armhlt }
 				end
-				world.ai.compositiontm = {}
 				world.env.DebugGM.BLACKBOX = true
 				world.ai.tactictm.LineCells = function()
 					return { cell(3, 2), cell(3, 3) }, 2

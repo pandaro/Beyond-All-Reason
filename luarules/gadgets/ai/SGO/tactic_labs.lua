@@ -55,16 +55,16 @@ function TacticTM:labKinds(COMMANDER)
 	return LIST
 end
 
---x, z of the targets in a row and their count: the ones of the last choice of CompositionTM, else the starts of the
+--x, z of the targets in a row and their count: the ones of the last choice of LabsTM, else the starts of the
 --living enemies
 function TacticTM:labTargets()
 	local TARGETS, count = {}, 0
-	local compositiontm = self.ai.compositiontm
-	if compositiontm and compositiontm.targetCount > 0 then
-		for k = 1, 2 * compositiontm.targetCount do
-			TARGETS[k] = compositiontm.TARGETS[k]
+	local labstm = self.ai.labstm
+	if labstm.targetCount > 0 then
+		for k = 1, 2 * labstm.targetCount do
+			TARGETS[k] = labstm.TARGETS[k]
 		end
-		return TARGETS, compositiontm.targetCount
+		return TARGETS, labstm.targetCount
 	end
 	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
 		local x, _, z = spGetTeamStartPosition(teamId)
@@ -191,7 +191,7 @@ function TacticTM:FirstLab(side)
 end
 
 --the unit def ID of another T1 lab to build: the lab of planes (AirLab), first; when every lab of ours that is ready
---has no army that reaches a target or hits the enemies (CompositionTM: the lines "none reaches" and "none hits"), the
+--has no army that reaches a target or hits the enemies (LabsTM: the lines "none reaches" and "none hits"), the
 --best of the other kinds that reaches; nil if none. Chosen again every LAB_RECHECK; its line is written when the choice
 --changes. Else the spare lab
 function TacticTM:NewLab()
@@ -226,12 +226,12 @@ function TacticTM:AirLab()
 	return self:labOfKind("air")
 end
 
---the unit def IDs of our labs if there is one ready and none of the ready ones has army for CompositionTM; nil else
+--the unit def IDs of our labs if there is one ready and none of the ready ones has army for LabsTM; nil else
 function TacticTM:labsUnreached()
-	local compositiontm = self.ai.compositiontm
+	local labstm = self.ai.labstm
 	local HAVE, ready = {}, false
-	for _, rec in pairs(self.ai.labstm:Labs()) do
-		local LAB = compositiontm and compositiontm.UNREACHED[rec.id]
+	for _, rec in pairs(labstm:Labs()) do
+		local LAB = labstm.UNREACHED[rec.id]
 		if rec.ready and not (LAB and LAB.army) then
 			return nil
 		end
@@ -312,7 +312,7 @@ end
 local AIR_BATCH = { type = "army", size = 1 } ---@type table the batch of AirBatch, used again
 
 --the batch of a lab of planes: one unit of the kind that MilitaryTM wants (AirWant: a scout is a batch of scouts, a
---fighter or a bomber of the army, CompositionTM:airArmy) if executor:Accept takes it; false if none (the lab stops);
+--fighter or a bomber of the army, LabsTM:airArmy) if executor:Accept takes it; false if none (the lab stops);
 --nil for a lab that makes no planes
 function TacticTM:AirBatch(rec, executor)
 	if not Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then

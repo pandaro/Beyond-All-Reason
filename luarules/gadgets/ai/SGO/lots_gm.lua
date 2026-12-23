@@ -1,6 +1,6 @@
 --the purpose of every unit that a lab makes, from its data (ArmyGM), and for every lab the units of each purpose that it
 --can build, the cheapest first. They depend only on the unit data, so they are made once for the game; which unit to
---make is for CompositionTM, when to make it for TacticTM
+--make is for LabsTM, when to make it for TacticTM
 LotsGM = class(Module)
 
 LotsGM.PURPOSES = { "builder", "rez", "scout", "army", "engineer" } ---@type string[]

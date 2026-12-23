@@ -34,12 +34,12 @@ describe("SGO LabsTM and LabsB", function()
 		world = SgoTeam.new({})
 		ids = world.ids
 		nextID = 1000
-		world.env.math.random = function() -- CompositionTM draws the best
+		world.env.math.random = function() -- Choose draws the best
 			return 0
 		end
 		SgoTeam.load(world)
 		labstm = SgoTeam.loadLabs(world)
-		world.env.CompositionTM.UNIT_INPUTS.returns = function() -- the same unit again: the lots are the point here
+		world.env.LabsTM.UNIT_INPUTS.returns = function() -- the same unit again: the lots are the point here
 			return 0
 		end
 		newLab()
@@ -339,8 +339,8 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(2, #batches())
 		end)
 
-		it("is the unit that CompositionTM chooses, as many as it says", function()
-			world.ai.compositiontm.Choose = function(_, rec, purpose)
+		it("is the unit that Choose gives, as many as it says", function()
+			labstm.Choose = function(_, rec, purpose)
 				return rec.id == LAB_ID and purpose == "army" and ids.armrock or nil, 2
 			end
 			for _ = 1, 4 do
@@ -410,10 +410,10 @@ describe("SGO LabsTM and LabsB", function()
 			assert.same({ ids.armck, 1 }, { labstm:unitOf(labstm.LABS[LAB_ID], "builder") })
 		end)
 
-		it("is the choice of CompositionTM when the lab accepted the batch, without a second choice", function()
+		it("is the one of Choose when the lab accepted the batch, without a second choice", function()
 			finishLab()
 			local rec, choices = labstm.LABS[LAB_ID], 0
-			world.ai.compositiontm.Choose = function()
+			labstm.Choose = function()
 				choices = choices + 1
 				return ids.armwar, 1
 			end
@@ -425,7 +425,7 @@ describe("SGO LabsTM and LabsB", function()
 		it("is no scout in a lab of level 2 or more (order 34)", function()
 			finishLab()
 			local rec = labstm.LABS[LAB_ID]
-			world.ai.compositiontm.Choose = function()
+			labstm.Choose = function()
 				return ids.armpw, 1
 			end
 			assert.is_true(labstm:Accept({ type = "scout" }, rec))
@@ -458,7 +458,7 @@ describe("SGO LabsTM and LabsB", function()
 			labstm.nextBatch = function()
 				return "army"
 			end
-			world.ai.compositiontm.Choose = function()
+			labstm.Choose = function()
 				return ids.armpw, 2
 			end
 			finishLab()
@@ -641,7 +641,7 @@ describe("SGO LabsTM and LabsB", function()
 			ids = world.ids
 			SgoTeam.load(world)
 			labstm = SgoTeam.loadLabs(world)
-			world.env.CompositionTM.UNIT_INPUTS.returns = function()
+			world.env.LabsTM.UNIT_INPUTS.returns = function()
 				return 0
 			end
 			newLab()
@@ -682,8 +682,8 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 
 		it("one soldier, though the hunt and the vote want five", function()
-			local Choose = world.ai.compositiontm.Choose
-			world.ai.compositiontm.Choose = function(self, rec, purpose)
+			local Choose = labstm.Choose
+			labstm.Choose = function(self, rec, purpose)
 				local defId = Choose(self, rec, purpose)
 				return defId, 5, 77 -- the hunt of the blob 77
 			end
@@ -782,7 +782,7 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal("batch:army", world.ai.tactictm.CHOSEN[labstm.LABS[LAB_ID]].name)
 		end)
 
-		it("are nothing for a lab whose army reaches no target, with the line of CompositionTM", function()
+		it("are nothing for a lab whose army reaches no target, with the line of the composition", function()
 			world.unreachable["896 640"] = true -- the start of the enemy, the only target
 			wants("army")
 			finishLab()

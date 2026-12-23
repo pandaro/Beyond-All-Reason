@@ -20,7 +20,7 @@ local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building o
 --ADVANTAGE_EVEN more: about 1 while both are small. The user: behind, the eco before the army
 local ADVANTAGE_EVEN = 300 --@tune 150 600
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
---given), batch (type: the purpose of LotsGM; which unit is for CompositionTM)
+--given), batch (type: the purpose of LotsGM; which unit is for LabsTM)
 local OPTIONS = {
 	{
 		name = "lab",

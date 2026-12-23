@@ -1,14 +1,13 @@
---which unit a lab makes for a lot of the army or of the scouts, and how many: a utility on the data of the units of the
---purpose that the lab builds (LotsGM, ArmyGM), against what is known of the enemy (EnemyAM) and of the map
---(MapGM, ControlAM). TacticTM decides why a lot is made, LabsTM orders it. Every consideration is a datum of the
---candidate passed through a curve of TacticTM; the score is their product, a consideration at 0 is a veto. The unit is
---drawn among the best TOP, each with a chance that grows with its score: not always the best one. Order 53 (a test): the
---army of the ground of the labs of bots from the fixed list of ArmyList (fromList)
-CompositionTM = class(Module)
-
 shard_include("toolbox")
 shard_include("utility")
 shard_include("debug_gm")
+
+--which unit a lab makes for a lot of the army or of the scouts, and how many, methods of LabsTM: a utility on the data
+--of the units of the purpose that the lab builds (LotsGM, ArmyGM), against what is known of the enemy (EnemyAM) and of the map
+--(MapGM, ControlAM). TacticTM decides why a lot is made, labs_tm.lua orders it. Every consideration is a datum of the
+--candidate passed through a curve of TacticTM; the score is their product, a consideration at 0 is a veto. The unit is
+--drawn among the best TOP, each with a chance that grows with its score: not always the best one. Order 53 (a test): the
+--army of the ground of the labs of bots from the fixed list of ArmyList (fromList)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. dps, hp, speed and sight are over the best of the
 --candidates of the lab (1 for the best); cost is the seconds of metal income that a unit costs; outrange is the range on
@@ -49,7 +48,7 @@ for n, C in ipairs(CONSIDERATIONS.army) do
 	CONSIDERATIONS.army2[n] = C.input ~= "cost" and C
 		or { input = "cost", curve = "inverse", from = T2_COST_FROM, to = T2_COST_TO, floor = C.floor }
 end
-CompositionTM.CONSIDERATIONS = CONSIDERATIONS
+LabsTM.CONSIDERATIONS = CONSIDERATIONS
 local LIST_SECONDS = 0 --the to of the cost of the army (11 seconds): the dearest unit of the list of level 1 (fromList)
 for _, C in ipairs(CONSIDERATIONS.army) do
 	LIST_SECONDS = C.input == "cost" and C.to or LIST_SECONDS
@@ -68,20 +67,7 @@ local spGetUnitPosition = Spring.GetUnitPosition
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetGameFrame = Spring.GetGameFrame
 
-function CompositionTM:Name()
-	return "CompositionTM"
-end
-
-function CompositionTM:internalName()
-	return "compositiontm"
-end
-
-function CompositionTM:Scope()
-	return "team"
-end
-
-function CompositionTM:Init()
-	self.teamId = self.ai.id ---@type integer
+function LabsTM:initComposition()
 	self.RECORDS = {} ---@type table[] the candidates of the last choice, scored, the highest first
 	self.recordCount = 0 ---@type integer
 	self.LAYER_PARTS = { G = 1, A = 0, S = 0 } ---@type table<string, number> layer -> part of the mobile enemies there
@@ -99,11 +85,11 @@ function CompositionTM:Init()
 	self.RAIDERS = {} ---@type integer[] the raiders of the candidates, for a lot of a hunt (order 84)
 end
 
--- what LabsTM asks
+-- what labs_tm.lua asks
 
 --the candidates of the purpose that the lab makes, and true if they are the army for a lab without scouts (corlab and
 --leglab): then the scout is the cheapest of its army (the user), one a lot
-function CompositionTM:Candidates(labDefId, purpose)
+function LabsTM:Candidates(labDefId, purpose)
 	local lotsgm = self.ai.lotsgm
 	local CANDIDATES = lotsgm:Candidates(labDefId, purpose)
 	if purpose == "scout" and (not CANDIDATES or #CANDIDATES == 0) then
@@ -114,15 +100,15 @@ end
 
 --the unit def ID of a lot of a purpose that is not composed (builder, rez) for the lab of labDefId, and one: the first of
 --the candidates of LotsGM, the cheapest; nil if the lab builds none
-function CompositionTM:Builder(labDefId, purpose)
+function LabsTM:Builder(labDefId, purpose)
 	local CANDIDATES = self.ai.lotsgm:Candidates(labDefId, purpose)
 	return CANDIDATES and CANDIDATES[1], 1
 end
 
---the unit def ID and the number of units of a lot of the purpose (army or scout) for the lab (a record of LabsTM); nil if
+--the unit def ID and the number of units of a lot of the purpose (army or scout) for the lab (a record of LABS); nil if
 --the lab builds none of the purpose, or none that reaches a target or hits the enemies seen. Order 84: a lot of the army
 --of the ground for the gap of a hunt (huntLot) has the id of its blob too
-function CompositionTM:Choose(rec, purpose)
+function LabsTM:Choose(rec, purpose)
 	local CANDIDATES, stand = self:Candidates(rec.UNIT.defId, purpose)
 	local advanced = purpose == "army" and (rec.UNIT.techLevel or 1) >= 2
 	local CONSIDER = CONSIDERATIONS[advanced and "army2" or purpose]
@@ -188,7 +174,7 @@ end
 --candidates only (UNIT.raider of ArmyGM: the others have a veto), scored and drawn as every lot, as many as the gap in
 --metal over the cost of one (LOT_MIN at least, no LOT_MAX). A line "[SGO bb] <frame> <team> hunt event=lab key=-3
 --blob=12 gap=380 unit=armflash count=4"; with no raider scored, unit=none count=0 and nil: the lot as before
-function CompositionTM:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
+function LabsTM:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
 	local RAIDERS, DEFS, count = self.RAIDERS, self.ai.armygm.DEFS, 0
 	for _, defId in ipairs(CANDIDATES) do
 		if DEFS[defId].raider then
@@ -217,7 +203,7 @@ function CompositionTM:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
 end
 
 --the army of a lab of planes: its bombers when MilitaryTM wants a bomber (AirWant, order 77), and true; else its fighters
-function CompositionTM:airArmy(labDefId, CANDIDATES)
+function LabsTM:airArmy(labDefId, CANDIDATES)
 	local BOMBERS = self.BOMBERS[labDefId]
 	if not BOMBERS then
 		BOMBERS = {}
@@ -237,7 +223,7 @@ end
 
 --the army of a lab of planes is mostly fighters (the user, T63c): the planes of its army that shoot planes more than the
 --ground; all of its army if none. Once a lab
-function CompositionTM:fighterPlanes(labDefId, CANDIDATES)
+function LabsTM:fighterPlanes(labDefId, CANDIDATES)
 	local LIST = self.FIGHTER_PLANES[labDefId]
 	if not LIST then
 		LIST = {}
@@ -254,12 +240,12 @@ function CompositionTM:fighterPlanes(labDefId, CANDIDATES)
 end
 
 --order 62: the army of a lab of level 3, of its candidates in ArmyList.T3, the one the army has the least metal of,
---alive or in a lab (LabsTM:ArmyMetal), of two the lowest ID; a line t3 of the black box; nil if none listed
-function CompositionTM:T3Unit(rec, CANDIDATES)
-	local DEFS, labstm = self.ai.armygm.DEFS, self.ai.labstm
+--alive or in a lab (ArmyMetal), of two the lowest ID; a line t3 of the black box; nil if none listed
+function LabsTM:T3Unit(rec, CANDIDATES)
+	local DEFS = self.ai.armygm.DEFS
 	local best, held = nil, math.huge ---@type integer?, number
 	for _, defId in ipairs(CANDIDATES) do
-		local metal = labstm:ArmyMetal(defId)
+		local metal = self:ArmyMetal(defId)
 		if ArmyList.T3[DEFS[defId].name] and (metal < held or metal == held and defId < best) then
 			best, held = defId, metal
 		end
@@ -274,11 +260,11 @@ end
 --order 53 (pandaro, a test): the unit of the army of a lab of bots from the list (ArmyList.UNITS), nil if none
 --of its candidates is listed and reaches a target (reachOf): the vote. With the mobile antiair lacking (aaLack), the
 --antiair of the lab that reaches, as before by its share. Else of the listed ones admitted the one the army has the
---least metal of, alive or in a lab (LabsTM:ArmyMetal), of two the cheapest: admitted when it costs at most the seconds
+--least metal of, alive or in a lab (ArmyMetal), of two the cheapest: admitted when it costs at most the seconds
 --of metal income where the cost of the vote ends (to of cost: 11 at level 1, T2_COST_TO at 2) and, of its kind, one
 --(none of the team alive or in a lab), metal (the metal stored over ManagementTM.ENERGY_FULL of the storage), energy (so
 --the energy, and at most one every ArmyList.SNIPE units of the army). None admitted: the cheapest base
-function CompositionTM:fromList(CANDIDATES, advanced)
+function LabsTM:fromList(CANDIDATES, advanced)
 	local LIST, DEFS = ArmyList.UNITS, self.ai.armygm.DEFS
 	local antiair = self.aaLackPart > 0 and self:leastHeld(CANDIDATES, true, 0)
 	if antiair then
@@ -303,8 +289,8 @@ end
 --of the candidates that reach a target (reachOf), of the category antiair (antiair true), or listed (ArmyList) and
 --admitted (listAdmits) with a cost of metal at most most: the one the army has the least metal of, of two the cheapest,
 --then the lowest ID; nil if none
-function CompositionTM:leastHeld(CANDIDATES, antiair, most)
-	local DEFS, labstm, LIST = self.ai.armygm.DEFS, self.ai.labstm, ArmyList.UNITS
+function LabsTM:leastHeld(CANDIDATES, antiair, most)
+	local DEFS, LIST = self.ai.armygm.DEFS, ArmyList.UNITS
 	local best, held, cost = nil, math.huge, math.huge ---@type integer?, number, number
 	for _, defId in ipairs(CANDIDATES) do
 		local UNIT = DEFS[defId]
@@ -312,7 +298,7 @@ function CompositionTM:leastHeld(CANDIDATES, antiair, most)
 		local fit = antiair and UNIT.category == "antiair"
 			or not antiair and kind and UNIT.metalCost <= most and self:listAdmits(defId, kind)
 		if fit and self:reachOf(UNIT.mtype) > 0 then
-			local metal = labstm:ArmyMetal(defId)
+			local metal = self:ArmyMetal(defId)
 			if metal < held or metal == held and (UNIT.metalCost < cost or UNIT.metalCost == cost and defId < best) then
 				best, held, cost = defId, metal, UNIT.metalCost
 			end
@@ -322,7 +308,7 @@ function CompositionTM:leastHeld(CANDIDATES, antiair, most)
 end
 
 --the unit of the list of this kind may be made now (fromList)
-function CompositionTM:listAdmits(defId, kind)
+function LabsTM:listAdmits(defId, kind)
 	local RULE = ArmyList.RATIO[self.ai.armygm.DEFS[defId].name]
 	if RULE and self:unitCount(RULE.short) < RULE.ratio * (self:unitCount(RULE.long) + 1) then
 		return false --order 74: too few units of short range for one more of long
@@ -330,7 +316,7 @@ function CompositionTM:listAdmits(defId, kind)
 	if kind == "base" then
 		return true
 	elseif kind == "one" then
-		return self.ai.labstm:ArmyMetal(defId) <= 0
+		return self:ArmyMetal(defId) <= 0
 	end
 	local resource = kind == "metal" and "metal" or "energy"
 	if self.ai.economytm:Part(resource, 0) <= ManagementTM.ENERGY_FULL then
@@ -339,26 +325,26 @@ function CompositionTM:listAdmits(defId, kind)
 		return true
 	end
 	local DEFS, units, own = self.ai.armygm.DEFS, 0, 0
-	for armyDefId, metal in pairs(self.ai.labstm.ARMY_METAL) do
+	for armyDefId, metal in pairs(self.ARMY_METAL) do
 		local count = metal / math.max(DEFS[armyDefId].metalCost, 1)
 		units, own = units + count, own + (armyDefId == defId and count or 0)
 	end
 	return own + 1 <= units / ArmyList.SNIPE
 end
 
---the units of these names, alive or in a lab (LabsTM:ArmyMetal over the cost)
-function CompositionTM:unitCount(NAMES)
-	local UNITS, labstm, count = self.ai.armygm.UNITS, self.ai.labstm, 0 ---@type table<string, table?>, table, number
+--the units of these names, alive or in a lab (ArmyMetal over the cost)
+function LabsTM:unitCount(NAMES)
+	local UNITS, count = self.ai.armygm.UNITS, 0 ---@type table<string, table?>, number
 	for _, name in ipairs(NAMES) do
 		local UNIT = UNITS[name]
 		if UNIT then
-			count = count + labstm:ArmyMetal(UNIT.defId) / math.max(UNIT.metalCost, 1)
+			count = count + self:ArmyMetal(UNIT.defId) / math.max(UNIT.metalCost, 1)
 		end
 	end
 	return count
 end
 
-function CompositionTM:cheapest(CANDIDATES) --the unit def ID of the one with the least metal; of two, the lowest ID
+function LabsTM:cheapest(CANDIDATES) --the unit def ID of the one with the least metal; of two, the lowest ID
 	local DEFS = self.ai.armygm.DEFS
 	local best, least = nil, math.huge ---@type integer?, number
 	for _, defId in ipairs(CANDIDATES) do
@@ -370,13 +356,9 @@ function CompositionTM:cheapest(CANDIDATES) --the unit def ID of the one with th
 	return best
 end
 
-function CompositionTM:CountOf(UNIT) --the units of a lot: LOT_METAL over the cost of one, between LOT_MIN and LOT_MAX
+function LabsTM:CountOf(UNIT) --the units of a lot: LOT_METAL over the cost of one, between LOT_MIN and LOT_MAX
 	local count = math.floor(LOT_METAL / math.max(UNIT.metalCost, 1) + 0.5)
 	return math.min(math.max(count, LOT_MIN), LOT_MAX)
-end
-
-function CompositionTM:LabGone(rec) --a lab that dies
-	self.UNREACHED[rec.id] = nil
 end
 
 -- what the enemy is
@@ -384,7 +366,7 @@ end
 --the part of the mobile enemies in every layer (all in the air for the fighters of a lab of planes, air), the towers
 --seen, and the targets: the enemies and the buildings seen and the points of ControlAM contested; the starts of the
 --enemies if nothing is seen
-function CompositionTM:lookAround(labX, labZ, air)
+function LabsTM:lookAround(labX, labZ, air)
 	self.labX, self.labZ = labX, labZ
 	local enemyam = self.ai.enemyam
 	enemyam:LayerParts(self.LAYER_PARTS)
@@ -419,14 +401,14 @@ function CompositionTM:lookAround(labX, labZ, air)
 end
 
 --the part of the metal of mobile antiair wanted (MilitaryTM:AAWant, order 63) that the army has not
-function CompositionTM:aaLack()
+function LabsTM:aaLack()
 	local militarytm = self.ai.militarytm ---@type table
 	local want = militarytm.AAWant and militarytm:AAWant() or 0
-	local metal = self.ai.labstm:AntiairMetal()
+	local metal = self:AntiairMetal()
 	self.aaLackPart = want > 0 and math.max(0, want - metal) / want or 0
 end
 
-function CompositionTM:heavyOf(CANDIDATES) --for heavy: what we know, and the metal of the dearest candidate
+function LabsTM:heavyOf(CANDIDATES) --for heavy: what we know, and the metal of the dearest candidate
 	local militarytm, DEFS = self.ai.militarytm, self.ai.armygm.DEFS ---@type table, table
 	self.heavyWeight = HEAVY * (militarytm.Known and militarytm:Known() or 0)
 	self.mostMetal = 1
@@ -435,12 +417,12 @@ function CompositionTM:heavyOf(CANDIDATES) --for heavy: what we know, and the me
 	end
 end
 
-function CompositionTM:addTarget(x, z)
+function LabsTM:addTarget(x, z)
 	local n = self.targetCount + 1
 	self.TARGETS[2 * n - 1], self.TARGETS[2 * n], self.targetCount = x, z, n
 end
 
-function CompositionTM:reachOf(mtype) --the part of the targets that the mtype reaches from the lab, once a choice
+function LabsTM:reachOf(mtype) --the part of the targets that the mtype reaches from the lab, once a choice
 	local part = self.REACH[mtype]
 	if part then
 		return part
@@ -495,7 +477,7 @@ function UNIT_INPUTS.reach(self, UNIT)
 end
 
 function UNIT_INPUTS.returns(self, UNIT) --the part of the metal of the army that is of the unit; 0 without an army
-	local metal, total = self.ai.labstm:ArmyMetal(UNIT.defId)
+	local metal, total = self:ArmyMetal(UNIT.defId)
 	return total > 0 and metal / total or 0
 end
 
@@ -510,7 +492,7 @@ function UNIT_INPUTS.heavy(self, UNIT) --1 - HEAVY * known * (1 - its metal over
 	return 1 - self.heavyWeight * (1 - UNIT.metalCost / self.mostMetal)
 end
 
-CompositionTM.UNIT_INPUTS = UNIT_INPUTS
+LabsTM.UNIT_INPUTS = UNIT_INPUTS
 
 --the inputs that are over the best of the candidates
 ---@type table<string, boolean>
@@ -518,7 +500,7 @@ local RELATIVE = { dps = true, hp = true, speed = true, sight = true }
 
 -- the choice
 
-function CompositionTM:record(n) --the record of the n-th candidate, made once and used again
+function LabsTM:record(n) --the record of the n-th candidate, made once and used again
 	local RECORD = self.RECORDS[n]
 	if not RECORD then
 		RECORD = { UNIT = nil, score = 0, VALUES = {}, RESULTS = {} }
@@ -533,7 +515,7 @@ end
 
 --every candidate scored: the inputs, the relative ones over the best (0 for all if the best is 0: none of them hits the
 --enemies seen), through the curves
-function CompositionTM:scoreUnits(CANDIDATES, CONSIDER)
+function LabsTM:scoreUnits(CANDIDATES, CONSIDER)
 	local DEFS, BEST = self.ai.armygm.DEFS, self.BEST
 	for _, C in ipairs(CONSIDER) do
 		BEST[C.input] = 0
@@ -562,7 +544,7 @@ function CompositionTM:scoreUnits(CANDIDATES, CONSIDER)
 end
 
 --one of the first top over 0, with a chance of its score to DRAW_POWER (Utility.Draw)
-function CompositionTM:draw(top)
+function LabsTM:draw(top)
 	local count = 0
 	for n = 1, math.min(top, self.recordCount) do
 		if
@@ -578,7 +560,7 @@ function CompositionTM:draw(top)
 	return self.RECORDS[n]
 end
 
-function CompositionTM:reachesAny() --some candidate of the last choice reaches a target
+function LabsTM:reachesAny() --some candidate of the last choice reaches a target
 	for n = 1, self.recordCount do
 		if
 			self:reachOf((self.RECORDS[n] --[[@as table]]).UNIT.mtype) > 0
@@ -590,7 +572,7 @@ function CompositionTM:reachesAny() --some candidate of the last choice reaches 
 end
 
 --the line of a lab that has no candidate (why: "reaches" or "hits"; false if it has), once until it changes
-function CompositionTM:unreached(rec, purpose, why)
+function LabsTM:unreached(rec, purpose, why)
 	local LAB = self.UNREACHED[rec.id] or {}
 	self.UNREACHED[rec.id] = LAB
 	if LAB[purpose] == why then
@@ -626,7 +608,7 @@ end
 --"[SGO composition] team=0 frame=3000 who=900:armlab chose=armpw score=0.62 top=armpw:0.62,armham:0.40,...
 --why=dps:1.00>1.00,... purpose=army count=6 metal=54 enemy=G:1.00,A:0.00,S:0.00 towers=0 ms=0.120": the line of the
 --choice (Utility.ChoiceLine)
-function CompositionTM:unitLine(rec, purpose, RECORD, count, CONSIDER, ms)
+function LabsTM:unitLine(rec, purpose, RECORD, count, CONSIDER, ms)
 	local PARTS = self.LAYER_PARTS
 	local more = string.format(
 		"purpose=%s count=%d metal=%d enemy=G:%.2f,A:%.2f,S:%.2f towers=%d ms=%.3f",
