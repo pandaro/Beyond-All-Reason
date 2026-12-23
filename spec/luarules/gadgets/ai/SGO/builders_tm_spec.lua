@@ -1937,6 +1937,28 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(commander.opening)
 		end)
 
+		it("open again takes who follows and the point of the commander, and leaves the posts as they are", function()
+			start()
+			armckLabs()
+			throughStart()
+			local first = out(21)
+			local tower = throughBase()
+			assert.is_true(managementtm:OpeningOver())
+			first.post, first.job, first.leaderID, first.waiting = "eco", "follow", 10, false
+			world.ai.signalsam:CommanderAt(SgoTeam.TEAM, 384, 384)
+			for unitID, unit in pairs(world.units) do
+				if unitID == tower or unitID == LAB or unit.name == "armnanotc" then
+					SgoTeam.dead(world, unitID)
+				end
+			end
+			needsAt(world.frame + 60)
+			assert.is_false(managementtm:OpeningOver())
+			assert.are.same({ true, "eco" }, { first.opening, first.post })
+			assert.is_nil(first.leaderID)
+			commander:Turn(world.frame)
+			assert.is_nil(world.ai.signalsam.COMMANDER_X[SgoTeam.TEAM])
+		end)
+
 		it("is followed by the commander taking the closest spot where the team may work (order 43)", function()
 			start()
 			world.ai.tactictm.MayWork = function(_, x)

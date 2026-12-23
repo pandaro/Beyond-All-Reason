@@ -284,6 +284,7 @@ function ManagementTM:initOpening()
 	for _, name in ipairs(FACTORS) do
 		self.OPENING.MISSING[name] = true
 	end
+	self.REOPEN = Openings.REOPEN ---@type integer
 	self.JOBS = {} ---@type string[] what OpeningJobs gives
 	self.RECORDS = {} ---@type table[] the options of the opening, by their scores for the last builder that asked
 	for rank, OPTION in ipairs(Openings.OPTIONS) do
@@ -332,21 +333,26 @@ function ManagementTM:OpeningOver()
 end
 
 --the factors of the opening again (HAS), in the turn and when a building of ours is finished: with all of them it is over,
---for good, and the utility decides from now on; else, one more or one less, the builders that help or wait look again
+--and the utility decides from then on; without REOPEN of them the base is lost and it is open again (order 95), until all
+--are back, if somebody can play it: the commander or a builder of level 1. At a change the builders that help or wait look
+--again
 function ManagementTM:LookOpening()
-	local OPENING, changed, over = self.OPENING, false, true
-	if OPENING.over then
-		return
-	end
+	local OPENING, changed, missing = self.OPENING, false, 0
 	for _, name in ipairs(FACTORS) do
-		local missing = not HAS[name](self)
-		changed = changed or missing ~= OPENING.MISSING[name]
-		OPENING.MISSING[name] = missing
-		over = over and not missing
+		local gone = not HAS[name](self)
+		changed = changed or gone ~= OPENING.MISSING[name]
+		OPENING.MISSING[name] = gone
+		missing = missing + (gone and 1 or 0)
 	end
-	if changed then
+	local was, over = OPENING.over, missing == 0
+	if was and missing > 0 then
+		local builderstm = self.ai.builderstm
+		local _, alive = builderstm:LegalBuilders()
+		over = missing < self.REOPEN or alive == 0 and not builderstm:Commander()
+	end
+	if over ~= was or changed and not over then
 		OPENING.over = over
-		self:openingLine("factors")
+		self:openingLine(over and "over" or was and "again" or "factors")
 		self.ai.builderstm:OpeningChanged()
 	end
 end
@@ -915,7 +921,7 @@ end
 -- the lines and the state
 
 --"[SGO opening] team=1 frame=900 event=factors over=false missing=tower+nano": the factors that the team lacks, at the
---start and at every change
+--start (event=start), at every change in the opening, when it is over (event=over) and when it is open again (event=again)
 function ManagementTM:openingLine(event)
 	if not DebugGM.LINES.tacticStats then
 		return

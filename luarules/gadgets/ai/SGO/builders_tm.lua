@@ -316,10 +316,12 @@ function BuildersTM:Doing(job) --the builders on the job of the opening
 end
 
 --the opening changed (ManagementTM:LookOpening): the builders that help or wait take their next job, the others when their
---building is done
+--building is done; the ones that follow too if it is open again (order 95): in the opening nobody follows
 function BuildersTM:OpeningChanged()
+	local open = not self.ai.managementtm:OpeningOver()
 	for _, builder in ipairs(self.LIST) do
-		if builder.ready and (builder.waiting or builder.job == "assist") then
+		local free = builder.waiting or builder.job == "assist" or open and builder.job == "follow"
+		if builder.ready and free then
 			self:Ready(builder)
 		end
 	end

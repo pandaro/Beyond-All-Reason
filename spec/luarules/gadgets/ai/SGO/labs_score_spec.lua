@@ -593,6 +593,58 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			end
 		end)
 
+		-- order 95: the base lost
+		describe("over, with a builder,", function()
+			local function lose(...)
+				for _, unitID in ipairs({ ... }) do
+					world.units[unitID] = nil
+				end
+				managementtm:LookOpening()
+				return managementtm:OpeningOver()
+			end
+
+			local function played(name) -- out of the opening, with the builder 20
+				open()
+				if name then
+					SgoTeam.place(world, 20, name, 5)
+					SgoTeam.behaviour(world, 20)
+				end
+				for n, factor in ipairs(FACTORS) do
+					gives(factor, 600 + n)
+				end
+				managementtm:LookOpening()
+				assert.is_true(managementtm:OpeningOver())
+			end
+
+			it("is open again without three of the four, until all are back", function()
+				played("armck")
+				assert.is_true(lose(603, 604)) -- the tower, the nano
+				assert.is_false(lose(601)) -- the lab
+				gives("lab", 605)
+				gives("tower", 606)
+				assert.is_false(lose())
+				gives("nano", 607)
+				assert.is_true(lose())
+			end)
+
+			it("is not open again with the energy only, nor with REOPEN at 5", function()
+				played("armck")
+				world.ai.economytm.NOW.energy.income = 0
+				assert.is_true(lose())
+				managementtm.REOPEN = 5
+				assert.is_true(lose(601, 603, 604))
+			end)
+
+			it("is not open again with nobody to play it; with the commander alone it is", function()
+				played(nil)
+				assert.is_true(lose(601, 603, 604))
+				played("armack") -- of level 2: it has jobs of its own
+				assert.is_true(lose(601, 603, 604))
+				played("armcom")
+				assert.is_false(lose(601, 603, 604))
+			end)
+		end)
+
 		it("lacks what is under way, an antiair tower, 39 of energy; a tower given by an ally counts", function()
 			open()
 			world.ai.economytm.NOW.energy.income = 39

@@ -116,7 +116,10 @@ function CommanderB:Turn(frame)
 	if self.ready and self.ai.alliesam:Fled(self.id) then
 		self:fleeTurn(frame)
 	end
-	if not self.ready or not self.ai.managementtm:OpeningOver() then
+	if not self.ready then
+		return
+	elseif not self.ai.managementtm:OpeningOver() then
+		self.ai.signalsam:CommanderAt(self.ai.builderstm.teamId, nil, nil) --open again (order 95): no point of the line
 		return
 	end
 	if not self.ai.alliesam:Fled(self.id) then
