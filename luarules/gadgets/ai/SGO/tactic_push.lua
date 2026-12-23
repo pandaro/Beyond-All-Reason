@@ -76,7 +76,7 @@ shard_include("utility")
 --  ScoutedAM:Known: order 68), (1 - age / the time of the game) * arrival / (arrival + age), from 0 to 1 (order 73,
 --  pandaro: a cell never seen is 0; arrival = the seconds the closest enemy army takes to come there (the closest
 --  blob of the ground that hits the ground, its distance over its speed: EnemyAM:Speed); 1 with no enemy army
---  known, or one with no speed known);
+--  known, or one with no speed known); 1 with an enemy building known there (order 95): it does not expire;
 --  trust is for the vote and the gathering only: after the start the push goes by the estimate;
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
 --  that fight: pushEstimate) * trust. It is tried over StartAt (order 75: 2 (1 - boldness), was 1), at ENTER at
@@ -230,6 +230,11 @@ function TacticTM:pushCell(i, UNIT, baseX, baseZ)
 	return self:InLane(POS.x, POS.z)
 		and self:BehindLine(POS.x, POS.z) == false
 		and self.ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, POS.x, POS.z)
+end
+
+--the candidate has an enemy building known: seen once, it is there until it dies (EnemyAM.STATICS)
+local function hasBuilding(T)
+	return T.emex + T.eco + T.lab + T.nano + T.radar + T.jammer + T.tower > 0
 end
 
 --the kind of an enemy building of the candidates
@@ -471,7 +476,8 @@ function TacticTM.Appetite(material, most, choke, breach, split)
 end
 
 --the trust in what we know of a cell, from 0 to 1 (order 73): (1 - age / time) * arrival / (arrival + age); age, time of
---the game and the seconds the closest enemy army takes to come (nil: none, or its speed not known: the factor is 1)
+--the game and the seconds the closest enemy army takes to come (nil: none, or its speed not known: the factor is 1).
+--Not asked for a cell with an enemy building known (pushSuccess)
 function TacticTM.Trust(age, time, arrival)
 	local part
 	if time <= 0 then
@@ -556,7 +562,7 @@ function TacticTM:pushSuccess(LINE, T)
 	local seen = scoutedam:Known(T.i, 0)
 	local age = seen and 0 or scoutedam:Age(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
 	local arrival = self:enemyArrival(T.x, T.z)
-	local trust = TacticTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND, arrival)
+	local trust = hasBuilding(T) and 1 or TacticTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND, arrival)
 	T.estimate, T.enemy, T.trust = estimate, enemy, trust
 	T.blobs, T.age, T.arrival, T.seen = blobs, age, arrival, seen --order 70, the black box (pushWhy)
 	if DebugGM.BLACKBOX then --the numbers of its estimate, the enemy and the blobs with the ones added (pushEstimate)

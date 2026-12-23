@@ -342,6 +342,27 @@ describe("SGO tactic_push, the targets", function()
 				assert.same({ cell(3, 3), cell(4, 3) }, { tactictm.PUSH_TARGETS[1].i, tactictm.PUSH_TARGETS[2].i })
 			end)
 
+			it(
+				"an enemy building known does not expire (order 95): trust 1, till it dies; a mobile builder does",
+				function()
+					local id = building("armfus", 2, 3)
+					enemy("armck", 1, 3)
+					tactictm:pushCandidates()
+					world.frame = 600 * 30
+					local BUILT, MOBILE = tactictm.PUSH_TARGET_AT[cell(2, 3)], tactictm.PUSH_TARGET_AT[cell(1, 3)]
+					world.ages[cell(2, 3)], world.ages[cell(1, 3)] = 600 * 30, 300 * 30
+					tactictm:pushSuccess(LINE, BUILT)
+					tactictm:pushSuccess(LINE, MOBILE)
+					assert.same({ 1, 2, 0.5, 1 }, { BUILT.trust, BUILT.success, MOBILE.trust, MOBILE.success })
+					assert.equal(cell(2, 3), select(2, tactictm:pushVote(LINE)).i)
+					world.statics[id] = nil -- dead: its wreck expires as before
+					world.wrecks = { [cell(2, 3)] = { 0, 120 } }
+					tactictm:pushCandidates()
+					tactictm:pushSuccess(LINE, tactictm.PUSH_TARGET_AT[cell(2, 3)])
+					assert.equal(0, tactictm.PUSH_TARGET_AT[cell(2, 3)].trust)
+				end
+			)
+
 			it("over 1 only; ENTER under an enemy tower; where it builds a builder of the push", function()
 				spot(5, 600, 600)
 				estimate = 1
