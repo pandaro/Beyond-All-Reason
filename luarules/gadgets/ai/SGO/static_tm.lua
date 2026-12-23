@@ -1,12 +1,14 @@
 shard_include("toolbox")
 shard_include("faction_lists")
 shard_include("utility")
+shard_include("openings")
 shard_include("debug_gm")
 
 --the armed towers (order 91, pandaro: "everything that is an armed tower is decided in StaticTM: the point to defend,
 --which tower"): whether to make one, which one and in what cell. Who builds says "I am here, for this" and has the
 --answer: the key of the place promised, the tower and x, z; nil if none. LineTower: on the line (the statics, the
---commander as expander); ExtractorTower: of an extractor, or of the push; AreaTower: of the commander with the army;
+--commander as expander); OwedTower: of an extractor exposed; PushTower: of the push;
+--AreaTower: of the commander with the army;
 --RetreatTower: its one at a retreat; BaseTower: of the opening; Antiair: of the air (static_air.lua). The ones of the
 --ground by a vote (static_vote.lua), one big at a time (static_big.lua). PlacementTM finds the exact place in the cell,
 --and asks TowerRoom if it is far enough from the other towers; BuildersTM, BuildersB and CommanderB make the tower. It
@@ -140,12 +142,12 @@ function StaticTM:urgent(V)
 	return V.breach > 0 or self.VOTE_D[V.i] == 0 and self.ai.alliesam:CellDefence(self.teamId, V.i) == 0
 end
 
---the tower of the extractor or geothermal at x, z of the pair (BuildersTM:pairStart; order 57, pandaro, in place of the
---group tower): only the LLT, from the cells that cover x, z, by the vote; only if the extractor is red and not covered, or the tower closes an open way
---(breach or choke over 0); the push (pairPush, ahead of the line) always. Of a pair allowed, as LineTower: the builder
---may make it, safe (of the push only not under an enemy tower known: a builder that waits for the balance, already
---weighed by the push, would hold it there; nor does a cell opened for it), a free place in the cell: promised, its key, the tower and x, z; nil if none; a line towervote
-function StaticTM:ExtractorTower(builder, x, z)
+--the tower of the push at x, z, of its extractor or geothermal, or that closes its breach or choke (BuildersTM:mexTower;
+--order 57, pandaro): only the LLT, from the cells that cover x, z, by the vote, ahead of the line too (pairPush). Of a pair
+--allowed, as LineTower: the builder may make it, not under an enemy tower known (not SafeTo: a builder that waits for the
+--balance, already weighed by the push, would hold it there; nor does a cell opened for it), a free place in the cell:
+--promised, its key, the tower and x, z; nil if none; a line towervote
+function StaticTM:PushTower(builder, x, z)
 	local builderstm = self.ai.builderstm
 	local defID = builderstm.DEFS.llt
 	if not defID or not builderstm:builds(builder, defID) or self:bigBlocked(builder, defID) then
@@ -154,25 +156,75 @@ function StaticTM:ExtractorTower(builder, x, z)
 	self.voteMexX, self.voteMexZ = x, z
 	local count = self:Vote(builder, defID)
 	self.voteMexX, self.voteMexZ = nil, nil
-	local red = self:isRed(x, z) and not self.ai.alliesam:Covered(self.teamId, "G", x, z)
-	local free = builder.pairPush or red
 	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
 	for n = 1, count do
-		local V = self.VOTES[n]
-		local POS = grid.CELLS[V.i].POS
-		local may = (free or V.breach > 0 or V.choke > 0) and builderstm:mayDefend(builder, defID, POS.x, POS.z)
-		if may and builder.pairPush then
-			may = self.ai.enemyam:TowersAt(POS.x, POS.z, builderstm.BUILDER) <= 0
-		elseif may then
-			may = self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
-		end
-		if may then
-			local push, UNIT = builder.pairPush, builder.UNIT
-			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, UNIT, V.i, "G", push)
+		local i = self.VOTES[n].i
+		local POS = grid.CELLS[i].POS
+		local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
+		if may and self.ai.enemyam:TowersAt(POS.x, POS.z, builderstm.BUILDER) <= 0 then
+			local key, placeX, placeZ =
+				placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G", true)
 			if key then
 				self:voteLine(n, count, false, builder)
 				return key, defID, placeX, placeZ
 			end
+		end
+	end
+	return nil
+end
+
+--the light tower owed to an extractor or geothermal of ours exposed (StaticAM:Exposed), the most toward the enemy first:
+--of the ones within the walk of an extractor (Openings.MEX_WALK_LEAST, by the speed of the builder), where it may make a
+--tower (mayDefend) and take an extractor (not TacticTM:MexShut; the commander only before the middle, as
+--PlacementTM:nextMex), the first with a place (owedPlace). One without is left for the next one, and asked again by who
+--comes after: the debt lasts until the tower is there. Promised: its key, the tower and x, z; nil if none
+function StaticTM:OwedTower(builder)
+	local builderstm, tactictm = self.ai.builderstm, self.ai.tactictm
+	local defID = builderstm.DEFS.llt
+	local unitX, _, unitZ = spGetUnitPosition(builder.id)
+	if not defID or not unitX or not builderstm:builds(builder, defID) then
+		return nil
+	end
+	local walk = Openings.MEX_WALK_LEAST * (builder.UNIT.speed or 0)
+	local OWED = self.ai.staticam:Exposed(self.teamId)
+	for n = 1, OWED.count do
+		local x, z = OWED.X[n], OWED.Z[n]
+		local ours = not builder.isCommander or OWED.PART[n] < 0.5
+		local near = ours and Toolbox.Distance(unitX, unitZ, x, z) <= walk
+		if near and not tactictm:MexShut(x, z) and builderstm:mayDefend(builder, defID, x, z) then
+			local key, placeX, placeZ = self:owedPlace(builder, defID, x, z)
+			if key then
+				return key, defID, placeX, placeZ
+			end
+		end
+	end
+	return nil
+end
+
+--the place of the tower owed to the extractor at x, z, within StaticAM.TOWER_NEAR of it: on the side of the enemy
+--(ControlAM:EnemyWay), else around it. Not beyond the line, where it would call a push (TacticTM:Beyond), and safe at the
+--middle of its cell (ControlAM:SafeTo, as LineTower). Promised: its key and x, z; nil if none
+function StaticTM:owedPlace(builder, defID, x, z)
+	local controlam, grid = self.ai.controlam, self.ai.gridgm
+	local placementtm, tactictm, reach = self.ai.placementtm, self.ai.tactictm, StaticAM.TOWER_NEAR
+	local wayX, wayZ = controlam:EnemyWay()
+	for try = wayX and 1 or 2, 2 do
+		local askX, askZ, range = x, z, reach
+		if try == 1 then
+			askX, askZ, range = x + wayX * reach / 2, z + wayZ * reach / 2, reach / 2
+		end
+		local key, placeX, placeZ =
+			placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, askX, askZ, "G", range)
+		if key then
+			local POS = grid.CELLS[grid:RawPosToIndex(placeX, placeZ)].POS
+			if
+				Toolbox.Distance(x, z, placeX, placeZ) <= reach --a cell just opened gives any place of its own
+				and not tactictm:Beyond(placeX, placeZ)
+				and controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
+			then
+				return key, placeX, placeZ
+			end
+			self.ai.buildingstm:Release(key, builder.id)
 		end
 	end
 	return nil

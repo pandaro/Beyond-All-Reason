@@ -6,10 +6,10 @@ shard_include("builders_b")
 --the questions of the two
 --(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
 --open breach of the vote of the towers: StaticAM:OpenBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
---step, or of following the push, waits while a building of its own is under way, or the other one of its pair of
---extractor and tower (BuildersTM:pairStart) is still to make (busy); only its flight leaves it. Its steps
+--step, or of following the push, waits while a building of its own is under way (busy); only its flight leaves it. Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
---1 expander: the next extractor, as every expander (BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
+--1 expander: the tower owed to an extractor of ours (BuildersTM:owedTower), then the next extractor, as every expander
+--(BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
 --safe). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:FootPart of the spot under 0.5, as
 --commanderPoints); with none it stays here, the towers of the line (frontNano, frontTower). An enemy tower ahead
 --(towerAhead of its card) would take it to the front, never to come back: nobody sets it now. Order 87: for home (4) and
@@ -117,14 +117,14 @@ function CommanderB:Turn(frame)
 	self.ai.commandertm:LinePoint(self.id)
 end
 
---order 65 (pandaro): a building of its own under way (begun, not helped nor reclaimed), or the extractor or the tower
---of its pair still to make or ordered (pairStart, pairJob): it finishes it before it changes (see the top)
+--order 65 (pandaro): a building of its own under way (begun, not helped nor reclaimed): it finishes it before it
+--changes (see the top)
 function CommanderB:busy()
 	local job = self.job
 	if not job or job == "assist" or job == "reclaim" then
 		return false
 	end
-	return self.buildingID ~= nil or self.pairNext ~= nil or self.need == "pair" or self.need == "pairTower"
+	return self.buildingID ~= nil
 end
 
 function CommanderB:stepTurn(frame)

@@ -5,9 +5,10 @@
 --most of the pairs voted. last: the open ways the tower closes (the free paths of the open breach, one a road, closed if
 --it covers a cell of it; the open chokes, closed if it covers their whole width) over the open ways of our lane: one of
 --twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:OpenChokes), so
---one closed farther on does not count. The tower of an extractor (ExtractorTower, in place of the group tower of order 53)
---is voted too, only the LLT and only the cells from which it covers the extractor. Methods of StaticTM (static_tm.lua),
---for its answers (LineTower, ExtractorTower, AreaTower).
+--one closed farther on does not count. The tower of the push (PushTower) is voted too, only the LLT and only the
+--cells from which it covers the place of the push. The one owed to an extractor exposed is not
+--(StaticTM:OwedTower). Methods of StaticTM (static_tm.lua),
+--for its answers (LineTower, PushTower, AreaTower).
 --The candidates, made again when a builder asks: the cells of our lane (TacticTM:InLane) within the longest range of
 --the towers of the builder from our section of the line (TacticTM:LineCells), behind or ahead (order 50); and the
 --cells where the team may work
@@ -99,7 +100,7 @@ function StaticTM:initVote() --tables used again by every vote
 	self.hitStamp = 0 ---@type integer
 	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (redExtractors)
 	self.mexCount = 0 ---@type integer
-	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the extractor of the tower voted (ExtractorTower)
+	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the place of the tower voted (PushTower)
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
 end
 
@@ -164,7 +165,7 @@ function StaticTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOTE_
 	end
 	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
 	local CELLS, count = tactictm:LineCells()
-	if self.voteMexX then --the tower of an extractor: the cells from which it covers it
+	if self.voteMexX then --the tower of the push: the cells from which it covers its place
 		self:addReaching(self.voteMexX, self.voteMexZ, longest, CELLS, count, true)
 		return
 	end

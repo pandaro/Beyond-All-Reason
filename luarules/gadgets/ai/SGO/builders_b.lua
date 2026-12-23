@@ -43,12 +43,12 @@ function BuildersB:Init()
 	--the last look of BuildersTM:stuck, and when
 	self.arrivalFrame = 0 ---@type integer
 	self.stuckX, self.stuckZ, self.stuckFrame = 0, 0, 0 ---@type number, number, integer
-	--the extractor and its tower on the same place (BuildersTM:pairStart, order 53): what comes next, tower or mex (nil
-	--none), the place, the key and the type of the extractor, and the extractor made first (false if none)
+	--its last extractor (BuildersTM:pairStart): the place, the key and the type; of the push, that makes there its tower
+	--too (order 53), what comes next, tower or mex (nil none), and the extractor made first (false if none)
 	self.pairNext = nil ---@type string?
 	self.pairX, self.pairZ, self.pairKey, self.pairDef, self.pairJob = 0, 0, 0, 0, "mex" ---@type number, number, integer, integer, string
 	self.pairID = false ---@type integer|false
-	self.pairPush = false ---@type boolean the pair is of the push (order 57: its tower always)
+	self.pairPush = false ---@type boolean it is of the push (order 57)
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing

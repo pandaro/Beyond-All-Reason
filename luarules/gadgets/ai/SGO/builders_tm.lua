@@ -92,7 +92,7 @@ local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
---order 53 (pandaro): the tower of the group before its extractor with the metal stored over this part of the storage
+--order 53 (pandaro): the tower of the push before its extractor with the metal stored over this part of the storage
 local GROUP_TOWER_METAL = 0.1 --@tune 0.05 0.3
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -686,10 +686,12 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---an expander (order 49): the radar of its last extractor (expanderRadar, order 58), a geothermal or an extractor, else it
---keeps its post and helps (helpJob)
+--an expander (order 49): the tower owed to an extractor of ours (owedTower), the radar of its last extractor
+--(expanderRadar, order 58), a geothermal or an extractor, else it keeps its post and helps (helpJob)
 function BuildersTM:expansionJob(builder)
-	if self:expanderRadar(builder) or self:tryGeo(builder) or self:expanderMex(builder) then
+	if self:owedTower(builder) or self:expanderRadar(builder) then
+		return true
+	elseif self:tryGeo(builder) or self:expanderMex(builder) then
 		return true
 	end
 	return self:helpJob(builder)
@@ -742,22 +744,24 @@ function BuildersTM:closestExpansion(builder, defID, x, z)
 	return best == builder
 end
 
---pandaro (order 24): a light laser tower that covers every group of extractors; not one for each, but where one covers
---three, there. Order 53 (pandaro: «you are there for that, you do not leave without the mex and the tower»): a builder
---that takes an extractor or a geothermal (not of the start, not an eco builder) makes there both before another job;
---with the metal stored over GROUP_TOWER_METAL of the storage the tower first, else the extractor first. The tower by the
---vote (StaticTM:ExtractorTower, order 57); one try for the tower, if it has none the builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
---let go while the tower is made), the tower if the extractor is alive. A line of the pair: none
+--the builder took an extractor or a geothermal (not of the start, not an eco builder): its place, for its radar
+--(expanderRadar). Of the push it makes there the tower too, before another job (order 53, pandaro: «you are there for that,
+--you do not leave without the mex and the tower»): with the metal stored over GROUP_TOWER_METAL of the storage the tower
+--first, else the extractor first. The tower by the vote (StaticTM:PushTower, order 57); one try, if it has none the
+--builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
+--let go while the tower is made), the tower if the extractor is alive. The tower of the other extractors is owed
+--(owedTower)
 function BuildersTM:pairStart(builder)
 	local kind = builder.job
 	if kind ~= "mex" and kind ~= "geo" or builder.need == "startMex" or self:limitOf(builder) == "eco" then
 		return
 	end
 	local x, z, key, defID = builder.x, builder.z, builder.key, builder.defID
-	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = "tower", x, z, key
+	local push = builder.need == "push"
+	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = push and "tower" or nil, x, z, key
 	builder.pairDef, builder.pairJob, builder.pairID = defID, kind, false
-	builder.pairPush = builder.need == "push"
-	if self.ai.economytm:Part("metal", 0) <= GROUP_TOWER_METAL then
+	builder.pairPush = push
+	if not push or self.ai.economytm:Part("metal", 0) <= GROUP_TOWER_METAL then
 		return
 	end
 	if self:mexTower(builder, x, z) then
@@ -769,8 +773,8 @@ function BuildersTM:pairStart(builder)
 end
 
 --the other one of the pair (pairStart) after one is done, out of home: true if it took it. The tower if the extractor
---made first is alive; the extractor if its place is free, not past the line with the army back (TacticTM:MexShut), and
---safe for it (ControlAM:SafeTo; not of a push, that weighed it: PushAdvantage)
+--made first is alive; the extractor if its place is free, not past the line with the army back (TacticTM:MexShut);
+--not asked if it is safe, the push weighed it (PushAdvantage)
 function BuildersTM:pairJob(builder)
 	local next = builder.pairNext
 	if not next or self.ai.alliesam:Fled(builder.id) then
@@ -784,10 +788,6 @@ function BuildersTM:pairJob(builder)
 		end
 		return self:mexTower(builder, builder.pairX, builder.pairZ)
 	elseif builder.pairJob == "mex" and self.ai.tactictm:MexShut(builder.pairX, builder.pairZ) then
-		return false
-	end
-	local safe = builder.pairPush or self.ai.controlam:SafeTo(builder.UNIT, builder.id, builder.pairX, builder.pairZ)
-	if not safe then
 		return false
 	end
 	local key, x, z = self.ai.buildingstm:Retake(builder.pairKey, builder.pairDef, builder.id)
@@ -852,7 +852,10 @@ end
 function JOBS.mex(self, builder)
 	return self:tryMex(builder)
 end
-JOBS.expand = JOBS.mex
+
+function JOBS.expand(self, builder) --the tower owed to an extractor of ours, then a new extractor
+	return self:owedTower(builder) or self:tryMex(builder)
+end
 
 function JOBS.buildpower(self, builder, INTENT)
 	return self:tryBuildpower(builder, INTENT)
@@ -1655,8 +1658,8 @@ end
 --the minute, then zero: the turns, the retries, the milliseconds of the turns and of the longest. flee, posts, push,
 --commander and loop are parts of turn, one after the other; assign, the retries, is inside loop (not ecoDrop). The others
 --are of a function whoever asks it, also out of the loop and out of the turn (the events): mex PlacementTM:Mex and Mex2,
---pair StaticTM:ExtractorTower, resume resumeTower, nano frontNano for a static (not for the commander). As the ms of the
---line towertry (LineTower), they are not to be taken from assign: what is missing is looked for on the whole of the
+--pair StaticTM:PushTower and OwedTower, resume resumeTower, nano frontNano for a static (not for the commander). As the
+--ms of the line towertry (LineTower), they are not to be taken from assign: what is missing is looked for on the whole of the
 --engine, the line Shard timer summary; that less turn is the events
 function BuildersTM:turnLine(frame, start)
 	if not start then

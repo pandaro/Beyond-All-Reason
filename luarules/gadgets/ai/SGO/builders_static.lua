@@ -163,16 +163,35 @@ end
 
 -- the armed towers of StaticTM: the order to the builder (order 91)
 
---the tower of StaticTM:ExtractorTower made by the builder, its need pairTower: true if taken
+--the tower of the push (StaticTM:PushTower) at x, z made by the builder, its need pairTower: true if taken
 function BuildersTM:mexTower(builder, x, z)
 	local start = self:clock()
-	local key, defID, placeX, placeZ = self.ai.statictm:ExtractorTower(builder, x, z)
+	local key, defID, placeX, placeZ = self.ai.statictm:PushTower(builder, x, z)
 	self:lap("pair", start)
 	if not key then
 		return false
 	end
 	builder:Build("defence", key, defID, placeX, placeZ)
 	builder.need = "pairTower"
+	return true
+end
+
+--the tower owed to an extractor of ours exposed (StaticTM:OwedTower) made by the builder, one at a time for the team;
+--asked before every extractor of the expansion: what we have is saved before we take more. True if taken
+function BuildersTM:owedTower(builder)
+	for _, other in ipairs(self.LIST) do
+		if other ~= builder and other.need == "owedTower" then
+			return false
+		end
+	end
+	local start = self:clock()
+	local key, defID, x, z = self.ai.statictm:OwedTower(builder)
+	self:lap("pair", start)
+	if not key then
+		return false
+	end
+	builder:Build("defence", key, defID, x, z)
+	builder.need = "owedTower"
 	return true
 end
 
@@ -225,7 +244,7 @@ function BuildersTM:staticRadar(builder)
 	return taken
 end
 
---order 58 (pandaro): an expander that finished an extractor and its tower (pairStart) makes a radar there first, if
+--order 58 (pandaro): an expander that finished an extractor (pairStart) makes a radar there first, after a tower owed, if
 --that extractor is the place of RadarPlace, with the economy of a radar (EconomyTM:RadarEconomy); once for the
 --extractor. A line radar
 function BuildersTM:expanderRadar(builder)

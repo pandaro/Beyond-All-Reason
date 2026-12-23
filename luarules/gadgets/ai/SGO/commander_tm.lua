@@ -408,12 +408,13 @@ end
 
 --its job after the opening, out of home (CommanderB:Job), given to its behaviour: true. First the T1 lab
 --(tryT1Again): at any step with no lab of ours at all (order 95), else out of the expansion without an eco (order 60).
---Expander its extractor (BuildersTM:expanderMex), else the towers of the line as before (order 44: frontNano,
+--Expander the tower owed to an extractor of ours (BuildersTM:owedTower), its extractor (BuildersTM:expanderMex), else
+--the towers of the line as before (order 44: frontNano,
 --frontTower); an enemy tower ahead (towerAhead): it waits for its turn, out of the expansion; t2mex it follows the T2 of
 --the extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
---(mayGo). A lab of level 2 under way sends it home from here too (t2Yard): an expander is busy from an extractor to its
---tower to the next one, stepTurn never finds it free
+--(mayGo). A lab of level 2 under way sends it home from here too (t2Yard): an expander is busy from an extractor
+--to the next one, stepTurn never finds it free
 function CommanderTM:Job(id)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table
@@ -425,7 +426,7 @@ function CommanderTM:Job(id)
 		CARD.armyX = nil
 		return true
 	elseif step == 1 then
-		if builderstm:expanderMex(B) then
+		if builderstm:owedTower(B) or builderstm:expanderMex(B) then
 			return true
 		elseif CARD.towerAhead then
 			B:Wait()

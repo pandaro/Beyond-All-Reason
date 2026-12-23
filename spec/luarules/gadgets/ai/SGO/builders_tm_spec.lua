@@ -2558,8 +2558,6 @@ describe("SGO BuildersTM and BuildersB", function()
 		local POS = world.grid.CELLS[cell(4, 3)].POS
 		world.ai.enemyam.MEMORY[802] = { UNIT = world.DEFS[ids.armwar], metal = 270, layer = "G", x = POS.x, z = POS.z }
 		assert.is_false((world.ai.controlam:SafeTo(builder.UNIT, 20, POS.x, POS.z)))
-		builder.pairPush = false
-		assert.is_false(builderstm:mexTower(builder, 1000, 700)) -- of no push it asks
 		world.threat[cell(4, 3)] = 85
 		assert.is_true(builderstm:pushTower(builder, 1000, 700))
 		assert.same({ true, nil }, { builder.waiting, builder.job })
@@ -2593,7 +2591,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 		builder.pairPush = true
 		builder.UNIT = world.ai.armygm.UNITS.armcom
-		assert.is_nil(statictm:ExtractorTower(builder, 1000, 700))
+		assert.is_nil(statictm:PushTower(builder, 1000, 700))
 		assert.same({
 			{ 300, 200, BUILDER.name },
 			{ SPOTS[1].x, SPOTS[1].z, BUILDER.name },
@@ -2604,7 +2602,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		assert.is_false(builderstm:homeUnderFire())
 	end)
 
-	describe("the tower of a group of extractors", function()
+	describe("the tower of the push", function()
 		before_each(function()
 			statictm.byCost = function()
 				return { ids.armllt }
@@ -2622,7 +2620,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		end
 
-		-- the builder has just made the extractor of the spot k (order 53: its pair begun with it): its next job
+		-- the builder has just made the extractor of the spot k: its next job
 		local function madeMex(k, need)
 			builder.job, builder.need, builder.x, builder.z = "mex", need or "expansion", SPOTS[k].x, SPOTS[k].z
 			builder.key, builder.defID = -k, ids.armmex
@@ -2632,46 +2630,27 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm:Ready(builder)
 		end
 
-		-- order 57: by the vote, only the LLT, from a cell that covers the extractor
-		it("is made by the builder of the extractor, red and not covered, within the range of the LLT", function()
+		it("of another extractor none with it: its place for the radar, and no limit left out", function()
+			builder.pairNext, builder.pairPush = "tower", true -- of a push before
+			world.metal = 500
+			needsAt(1800)
+			builder:Build("mex", -2, ids.armmex, SPOTS[2].x, SPOTS[2].z)
+			builderstm:pairStart(builder)
+			assert.equal("mex", builder.job)
+			assert.is_nil(builder.pairNext)
+			assert.same({ false, 500, 300, -2 }, { builder.pairPush, builder.pairX, builder.pairZ, builder.pairKey })
+		end)
+
+		-- order 57: the push always, the extractor not red
+		it("of the push always, by the vote, within the range of the LLT", function()
 			world.env.DebugGM.BLACKBOX = true
-			extractor(501, 1, true)
-			extractor(502, 2, false) -- under way is enough
-			madeMex(2)
+			world.reached[world.grid:RawPosToIndex(500, 300)] = false
+			extractor(502, 2, false)
+			madeMex(2, "push")
 			local cmdID, x, z = orderOf(20)
 			assert.are.same({ -ids.armllt, "pairTower", "defence" }, { cmdID, builder.need, builder.job })
 			assert.is_true((x - 500) ^ 2 + (z - 300) ^ 2 <= 430 * 430) -- the range of armllt
 			assert.truthy(string.find(world.echoes[#world.echoes], "towervote def=armllt", 1, true))
-		end)
-
-		it("is not made by an eco builder (decision 66)", function()
-			eco20()
-			extractor(501, 1, true)
-			extractor(502, 2, false)
-			madeMex(2)
-			assert.are_not.equal("pairTower", builder.need)
-			assert.is_nil(builder.pairNext)
-		end)
-
-		-- order 57: a green extractor (no bot of the enemy comes there) gets no tower
-		it("is not made for a green extractor; for a green one with an open way near it, yes", function()
-			world.reached[world.grid:RawPosToIndex(500, 300)] = false
-			extractor(502, 2, false)
-			madeMex(2)
-			assert.are_not.equal("pairTower", builder.need)
-			builder:Clear()
-			builder.pairNext = nil
-			world.breaches[cell(4, 4)] = { cell(1, 1), cell(2, 1) } -- a free path to a base, in our lane
-			madeMex(2)
-			assert.are.equal("pairTower", builder.need)
-		end)
-
-		-- order 57: the push always, the extractor not red
-		it("of the push always", function()
-			world.reached[world.grid:RawPosToIndex(500, 300)] = false
-			extractor(502, 2, false)
-			madeMex(2, "push")
-			assert.are.equal("pairTower", builder.need)
 		end)
 
 		-- order 53 (pandaro): the extractor and its tower together, the order by the metal stored
@@ -2690,11 +2669,13 @@ describe("SGO BuildersTM and BuildersB", function()
 				extractor(501, 1, true)
 			end)
 
-			local function take(part) -- the metal stored at part of the storage, then a job again
+			local function take(part) -- the metal stored at part of the storage, then the extractor of a push
 				world.metal = 1000 * part
 				needsAt(world.frame + 1800)
 				builder:Clear()
-				builderstm:assign(builder)
+				assert.is_true(builderstm:tryMex(builder))
+				builder.need = "push"
+				builderstm:pairStart(builder)
 			end
 
 			local function done() -- the job of the builder done: its building there and finished
@@ -2727,18 +2708,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(builder.pairNext)
 			end)
 
-			it("at 15% the tower, then no extractor where an enemy came; the one of a push yes (order 95)", function()
-				for _, push in ipairs({ false, true }) do
-					take(0.15)
-					assert.same({ "defence", "mex" }, { builder.job, builder.pairNext })
-					builder.pairPush = push
-					world.enemies[1] = { UNIT = world.DEFS[ids.armwar], x = 500, z = 300 }
-					assert.equal(push, builderstm:pairJob(builder))
-					world.enemies[1] = nil
-					builder:Clear()
-					builderstm:release(builder)
-					builder.pairNext = nil
-				end
+			it("at 15% the tower, then the extractor where an enemy came too (order 95)", function()
+				take(0.15)
+				assert.same({ "defence", "mex" }, { builder.job, builder.pairNext })
+				world.enemies[1] = { UNIT = world.DEFS[ids.armwar], x = 500, z = 300 }
+				assert.is_true(builderstm:pairJob(builder))
 			end)
 
 			it("at 15% the tower, then no extractor past the line with the army back (order 95)", function()
@@ -2761,19 +2735,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true(pair("back", true))
 			end)
 
-			it("the place covered already: the extractor alone, whatever the metal", function()
-				create(503, "armllt", 520, 320, 99)
-				take(0.15)
-				assert.same({ "mex", "expansion" }, { builder.job, builder.need })
-				assert.is_nil(builder.pairNext)
-				take(0.05)
-				done()
-				assert.are_not.equal("defence", builder.job)
-			end)
-
-			it("the tower without a safe place: the extractor alone, one try", function()
-				world.ai.controlam.SafeTo = function()
-					return false
+			it("the tower without a place, all under an enemy tower: the extractor alone, one try", function()
+				world.ai.enemyam.TowersAt = function()
+					return 85
 				end
 				take(0.15)
 				assert.same({ "mex", -ids.armmex }, { builder.job, (orderOf(20)) })
@@ -2831,23 +2795,220 @@ describe("SGO BuildersTM and BuildersB", function()
 				SgoTeam.finished(world, 502)
 				assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
 			end)
+		end)
+	end)
 
-			it("the commander as an expander too", function()
-				commander.ready, commander.job, commander.need = true, "mex", "expansion"
-				commander.key, commander.defID, commander.x, commander.z = -2, ids.armmex, 500, 300
-				builderstm:pairStart(commander)
-				assert.equal("tower", commander.pairNext)
-			end)
+	-- the raids: an extractor with no light tower within 200 has one owed (StaticAM:Exposed), until it is there
+	describe("the tower owed to an extractor exposed", function()
+		local NEAR = 200
+		local tactictm ---@type table
+
+		before_each(function()
+			tactictm = world.ai.tactictm
+			world.ai.controlam.GROUNDS.bot = { -- the enemy walks everywhere
+				ready = true,
+				NETWORKS = {
+					Get = function()
+						return 1
+					end,
+				},
+			}
+			world.ai.staticam.REACH_FROM = { 1 }
+			world.ai.controlam.FootPart = function(_, i) -- the more to the east, the more toward the enemy
+				return world.grid:IndexToGrid(i) / 100
+			end
+			world.ai.controlam.EnemyWay = function()
+				return 1, 0
+			end
+			builder.ready, commander.ready = true, true
+			needsAt(0)
 		end)
 
-		it("is not made when a tower of ours covers the extractor, or after the extractors of the start", function()
-			extractor(501, 1, true)
-			extractor(502, 2, true)
-			madeMex(2, "startMex")
-			assert.are_not.equal("pairTower", builder.need)
-			create(503, "armllt", 420, 320, 99) -- under way
-			madeMex(2)
-			assert.are_not.equal("pairTower", builder.need)
+		local function extractor(unitID, k)
+			create(unitID, "armmex", SPOTS[k].x, SPOTS[k].z, 99)
+			SgoTeam.finished(world, unitID)
+			buildingstm.SPOT_STATE[k] = unitID
+		end
+
+		local function distance(k, who) -- from the place of the builder to the spot
+			return math.sqrt((who.x - SPOTS[k].x) ^ 2 + (who.z - SPOTS[k].z) ^ 2)
+		end
+
+		local function owed(who) -- it is asked: the spot closest to the tower it takes, nil if none
+			who = who or builder
+			builderstm:release(who)
+			if not builderstm:owedTower(who) then
+				return nil
+			end
+			assert.same({ "defence", "owedTower", ids.armllt }, { who.job, who.need, who.defID })
+			local best = 1
+			for k = 2, #SPOTS do
+				best = distance(k, who) < distance(best, who) and k or best
+			end
+			assert.is_true(distance(best, who) <= NEAR)
+			return best
+		end
+
+		it("is made before the next extractor by who expands, of the start too, toward the enemy", function()
+			extractor(501, 1)
+			for _, ask in ipairs({
+				function()
+					return builderstm:tryOpening(commander, "expand"), commander
+				end,
+				function()
+					return builderstm:expansionJob(builder), builder
+				end,
+				function()
+					commander.CARD.step = 1
+					return commander:Job(), commander
+				end,
+				function()
+					builder.job = "follow"
+					builderstm:expandAgain()
+					return true, builder
+				end,
+			}) do
+				local took, who = ask()
+				assert.is_true(took)
+				assert.same({ "defence", "owedTower" }, { who.job, who.need })
+				assert.is_true(distance(1, who) <= NEAR and who.x > SPOTS[1].x)
+				builderstm:release(who)
+			end
+			create(503, "armllt", SPOTS[1].x + 100, SPOTS[1].z, 99) -- there: no more owed
+			world.ai.alliesam.TEAMS = { SgoTeam.TEAM } -- with it the fake has its towers counted
+			assert.is_nil(owed(commander))
+			SgoTeam.dead(world, 503) -- begun and left, or destroyed: owed again
+			assert.equal(1, owed(commander))
+		end)
+
+		it("is not in the intent of an extractor", function()
+			extractor(501, 1)
+			assert.is_true(builderstm:tryIntent(builder, { job = "mex" }))
+			assert.equal("mex", builder.job)
+		end)
+
+		it("one at a time for the team, until the one who makes it is done, dead or fled", function()
+			extractor(501, 1)
+			extractor(503, 3)
+			assert.equal(3, owed(builder)) -- the most toward the enemy
+			assert.is_nil(owed(commander))
+			builder:Clear() -- done
+			assert.equal(3, owed(commander))
+			assert.is_nil(owed(builder))
+			builderstm:leave(commander, 1, world.frame)
+			assert.equal(3, owed(builder))
+			builderstm:Remove(builder)
+			SgoTeam.fled(world, 10, false)
+			assert.equal(3, owed(commander))
+		end)
+
+		it("without a place for the first, the second; for none, the next extractor; the debt stays", function()
+			extractor(501, 1)
+			extractor(503, 3)
+			local placementtm, shutNear, shutFar = world.ai.placementtm, false, true
+			local real = placementtm.PlaceNear
+			placementtm.PlaceNear = function(self, role, defID, id, UNIT, x, z, ...)
+				if shutFar and x >= 700 or shutNear and x < 700 then
+					return nil
+				end
+				return real(self, role, defID, id, UNIT, x, z, ...)
+			end
+			assert.equal(1, owed())
+			shutNear = true
+			builderstm:release(builder)
+			assert.is_true(builderstm:expansionJob(builder))
+			assert.equal("mex", builder.job)
+			shutNear, shutFar = false, false
+			assert.equal(3, owed())
+		end)
+
+		it("only within the walk of an extractor, 25 seconds of the builder", function()
+			extractor(501, 1)
+			builder.UNIT.speed = 1
+			assert.is_nil(owed())
+			builder.UNIT.speed = 40
+			assert.equal(1, owed())
+		end)
+
+		it("not where it is not safe, nor where the army back takes no extractor", function()
+			extractor(501, 1)
+			local real = world.ai.controlam.SafeTo
+			world.ai.controlam.SafeTo = function()
+				return false
+			end
+			assert.is_nil(owed())
+			assert.is_nil(next(world.promises)) -- the place is let go
+			world.ai.controlam.SafeTo = real
+			tactictm.army = "back"
+			tactictm.BehindLine = function()
+				return false
+			end
+			assert.is_nil(owed())
+			tactictm.army = "line"
+			assert.equal(1, owed())
+		end)
+
+		it("of the commander only in its lane and before the middle, as its extractors", function()
+			extractor(501, 1)
+			world.ai.controlam.FootPart = function()
+				return 0.5
+			end
+			assert.is_nil(owed(commander))
+			assert.equal(1, owed(builder))
+			builderstm:release(builder)
+			world.ai.controlam.FootPart = function()
+				return 0.4
+			end
+			tactictm.InLane = function()
+				return false
+			end
+			assert.is_nil(owed(commander))
+			tactictm.InLane = function()
+				return true
+			end
+			assert.equal(1, owed(commander))
+		end)
+
+		it("never beyond the line, where it would call a push: around the extractor", function()
+			extractor(501, 1)
+			tactictm.Beyond = function(_, x)
+				return x > SPOTS[1].x + 60
+			end
+			assert.equal(1, owed())
+			assert.is_true(builder.x <= SPOTS[1].x + 60)
+			assert.is_false(builder.beyond)
+			tactictm.Beyond = function()
+				return true
+			end
+			assert.is_nil(owed())
+		end)
+
+		it("a place farther than 200, of a cell just opened, is let go", function()
+			extractor(501, 1)
+			local RELEASED = {}
+			world.ai.placementtm.PlaceNear = function()
+				return 77, SPOTS[1].x + 201, SPOTS[1].z
+			end
+			buildingstm.Release = function(_, key, id)
+				RELEASED[#RELEASED + 1] = { key, id }
+			end
+			assert.is_false(builderstm:owedTower(builder))
+			assert.same({ { 77, 20 }, { 77, 20 } }, RELEASED)
+		end)
+
+		it("comes after the energy that is missing in the opening", function()
+			extractor(501, 1)
+			world.ai.managementtm.OpeningJobs = function()
+				return { "energyStall", "expand" }, 2
+			end
+			assert.is_true(builderstm:openingJob(builder, nil))
+			assert.equal("energyStall", builder.need)
+			builderstm:release(builder)
+			world.ai.managementtm.OpeningJobs = function()
+				return { "expand" }, 1
+			end
+			assert.is_true(builderstm:openingJob(builder, nil))
+			assert.equal("owedTower", builder.need)
 		end)
 	end)
 
@@ -4344,7 +4505,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(builderstm.TURN_MS.turn < FIELDS.turn)
 		end)
 
-		it("sums the spot, the tower of an extractor, the big tower and the nano turret, whoever asks", function()
+		it("sums the spot, the tower of the push, the big tower and the nano turret, whoever asks", function()
 			play(true)
 			builder = builderstm.BUILDERS[20]
 			local SUM = builderstm.TURN_MS

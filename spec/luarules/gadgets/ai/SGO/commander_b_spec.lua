@@ -183,17 +183,10 @@ describe("SGO CommanderB (order 49)", function()
 			assert.same({ 2, 0 }, { turn() })
 		end)
 
-		it("its extractor finished, the tower of the pair to make: the tower first", function()
+		it("the tower owed not begun yet does not hold it (the debt stays)", function()
 			out(21)
 			commander.CARD.towerAhead = true
-			commander.job, commander.buildingID, commander.pairNext = "mex", 950, "tower"
-			assert.same({ 1, 0 }, { turn() })
-			commander:Clear() -- the extractor finished: the tower of the pair ordered (pairJob)
-			commander.pairNext, commander.job, commander.need = nil, "defence", "pairTower"
-			assert.same({ 1, 0 }, { turn() }) -- walking there
-			commander.buildingID = 951
-			assert.same({ 1, 0 }, { turn() })
-			commander:Clear() -- finished
+			commander.job, commander.need = "defence", "owedTower"
 			assert.same({ 2, 0 }, { turn() })
 		end)
 
@@ -399,7 +392,7 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("leaves its job half done only to flee (order 65)", function()
-			commander.job, commander.need, commander.buildingID = "defence", "pairTower", 950
+			commander.job, commander.need, commander.buildingID = "defence", "owedTower", 950
 			enemies(4)
 			assert.is_true(flee(100))
 			assert.is_nil(commander.job)

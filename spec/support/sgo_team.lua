@@ -414,6 +414,7 @@ local function withCards(world, alliesam)
 		"Covered",
 		"CellDefence",
 		"RadarDistance",
+		"TowerDistance",
 	}) do
 		alliesam[name] = world.env.AlliesAM[name]
 	end
@@ -793,7 +794,7 @@ local function withOpen(world, ai, STATIC)
 	if not world.env.StaticAM then
 		world.env.VFS.Include(ROOT .. "SGO/static_am.lua")
 	end
-	for _, name in ipairs({ "initOpen", "OpenBreach", "breachPart", "OpenChokes" }) do
+	for _, name in ipairs({ "initOpen", "OpenBreach", "breachPart", "OpenChokes", "Exposed", "addExposed", "onFoot" }) do
 		STATIC[name] = world.env.StaticAM[name]
 	end
 	STATIC.ai = ai
@@ -886,6 +887,7 @@ local function newAI(world)
 	})
 	ai.controlam = {
 		VERSION = { G = 0 },
+		GROUNDS = {}, -- not ready: no extractor exposed
 		IsHostile = function()
 			return false
 		end,
