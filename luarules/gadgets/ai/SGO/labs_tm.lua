@@ -16,9 +16,6 @@ local FIGHTING = { scout = true, army = true }
 local COMPOSED = { scout = true, army = true }
 local RETRY_FRAMES = 150 --@tune 150 600 frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle lab sooner than this is the one before the order
---a scout that flies with this radar or more is a radar plane (T81: armawac, corawac, legwhisper; the seaplanes armsehak
---and corhunt): ScoutKind
-local RADAR_PLANE = 2000 --@tune 1500 2400 elmos
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetFactoryCommands = Spring.GetFactoryCommands
@@ -42,12 +39,12 @@ function LabsTM:Init()
 	self.OF = {} ---@type table<integer, string?> unit ID -> its purpose, of the units of the team that have one
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
 	self.COUNT = {} ---@type table<string, number> the units of each purpose, alive or in a lab
-	--the scouts by their kind (ScoutKind), alive or in a lab, and ordered
+	--the scouts by their kind (LotsGM.ScoutKind), alive or in a lab, and ordered
 	self.SCOUT_KINDS = { ground = 0, air = 0, radar = 0 } ---@type table<string, number>
 	self.SCOUT_QUEUED = { ground = 0, air = 0, radar = 0 } ---@type table<string, number>
 	self.METAL = {} ---@type table<string, number> and their metal
 	self.QUEUED = {} ---@type table<string, number> the units of each purpose ordered, not in a lab yet
-	--the kinds: the mobility and the level of a unit (kindOfDef), for the builders that a lab wants
+	--the kinds: the mobility and the level of a unit (LotsGM.KindOfUnit), for the builders that a lab wants
 	self.KIND_OF = {} ---@type table<integer, string?> unit ID -> its kind, of the units of the team that have a purpose
 	self.FIGHTERS = {} ---@type table<string, number?> kind -> its units that fight, alive or in a lab
 	self.BUILDERS = {} ---@type table<string, number?> kind -> its builders, alive or in a lab
@@ -97,7 +94,7 @@ end
 
 --the unit of the purpose is there (change 1) or not any more (-1): its purpose and its kind
 function LabsTM:count(unitID, defId, purpose, change)
-	local kind = change > 0 and self:kindOfDef(defId) or self.KIND_OF[unitID]
+	local kind = change > 0 and LotsGM.KindOfUnit(self.ai.armygm.DEFS[defId]) or self.KIND_OF[unitID]
 	defId = defId or self.DEF_OF[unitID]
 	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
 	self.OF[unitID] = change > 0 and purpose or nil
@@ -105,7 +102,7 @@ function LabsTM:count(unitID, defId, purpose, change)
 	self.DEF_OF[unitID] = change > 0 and defId or nil
 	self.COUNT[purpose] = self.COUNT[purpose] + change
 	if purpose == "scout" and UNIT then
-		local scoutKind = LabsTM.ScoutKind(UNIT)
+		local scoutKind = LotsGM.ScoutKind(UNIT)
 		self.SCOUT_KINDS[scoutKind] = self.SCOUT_KINDS[scoutKind] + change
 	end
 	self.METAL[purpose] = self.METAL[purpose] + change * (UNIT and UNIT.metalCost or 0)
@@ -154,14 +151,6 @@ function LabsTM:AirMetal()
 	return air, bombers
 end
 
---the kind of a scout (T81): ground, air (a plane) or radar (a plane with RADAR_PLANE of radar or more)
-function LabsTM.ScoutKind(UNIT)
-	if UNIT.mtype ~= "air" then
-		return "ground"
-	end
-	return (UNIT.radarDistance or 0) >= RADAR_PLANE and "radar" or "air"
-end
-
 function LabsTM:Scouts(kind) --the scouts of the kind, alive, in a lab or ordered
 	return self.SCOUT_KINDS[kind] + self.SCOUT_QUEUED[kind]
 end
@@ -169,13 +158,13 @@ end
 function LabsTM:ScoutKindOfLab(rec) --of the scouts that the lab makes: of the first of its candidates
 	local CANDIDATES = self:Candidates(rec.UNIT.defId, "scout")
 	local UNIT = CANDIDATES and CANDIDATES[1] and self.ai.armygm.DEFS[CANDIDATES[1]] ---@type table?
-	return UNIT and LabsTM.ScoutKind(UNIT) or "ground"
+	return UNIT and LotsGM.ScoutKind(UNIT) or "ground"
 end
 
 function LabsTM:queueScouts(typeName, defId, change) --the scouts ordered, by their kind
 	local UNIT = typeName == "scout" and self.ai.armygm.DEFS[defId] ---@type table?
 	if UNIT then
-		local kind = LabsTM.ScoutKind(UNIT)
+		local kind = LotsGM.ScoutKind(UNIT)
 		self.SCOUT_QUEUED[kind] = self.SCOUT_QUEUED[kind] + change
 	end
 end
@@ -184,21 +173,6 @@ end
 --scout), else of LotsGM; nil if none
 function LabsTM:PurposeOfUnit(unitID)
 	return self.OF[unitID]
-end
-
-local KIND_NAMES = {} ---@type table<string, table<integer, string>> mtype -> level -> kind, made once
---the kind of a unit: its mobility and its level (the whole part of its tech level, 1 for the ones under 2); and the level
-function LabsTM:kindOfDef(defId)
-	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
-	if not UNIT then
-		return nil, 1
-	end
-	local level = math.max(1, math.floor(UNIT.techLevel or 1))
-	local mtype = UNIT.mtype or "-"
-	local NAMES = KIND_NAMES[mtype] or {}
-	KIND_NAMES[mtype] = NAMES
-	NAMES[level] = NAMES[level] or mtype .. level
-	return NAMES[level], level
 end
 
 function LabsTM:Alive(purpose) --the units of the purpose, alive or in a lab
@@ -219,7 +193,7 @@ function LabsTM:KindOf(rec)
 	if not CANDIDATES or #CANDIDATES == 0 then
 		return nil, 1
 	end
-	return self:kindOfDef(CANDIDATES[1])
+	return LotsGM.KindOfUnit(self.ai.armygm.DEFS[CANDIDATES[1]])
 end
 
 function LabsTM:Fighters(kind) --the units that fight of the kind, alive or in a lab
@@ -239,10 +213,10 @@ function LabsTM:Rez(mtype) --the rez of the mtype (ArmyGM), alive or in a lab, a
 end
 
 function LabsTM:Builders(kind) --the builders of the kind, alive or in a lab, and the ones ordered to the labs
-	local count = self.BUILDERS[kind] or 0
+	local count, DEFS = self.BUILDERS[kind] or 0, self.ai.armygm.DEFS
 	for _, rec in pairs(self.LABS) do
 		for _, batch in ipairs(rec.BATCHES) do
-			if batch.type == "builder" and self:kindOfDef(batch.defId) == kind then
+			if batch.type == "builder" and LotsGM.KindOfUnit(DEFS[batch.defId]) == kind then
 				count = count + batch.size - batch.entered
 			end
 		end

@@ -877,7 +877,7 @@ describe("SGO TacticTM and ManagementTM", function()
 
 	describe("the scouts of a lab", function()
 		it("are over the ones wanted of their kind: of the air half of the ground, the radar planes few", function()
-			local ScoutKind = world.env.LabsTM.ScoutKind
+			local ScoutKind = world.env.LotsGM.ScoutKind
 			assert.same({ "ground", "air", "radar" }, {
 				ScoutKind({ mtype = "bot", radarDistance = 0 }),
 				ScoutKind({ mtype = "air", radarDistance = 1140 }), -- armpeep

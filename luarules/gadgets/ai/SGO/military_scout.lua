@@ -54,7 +54,7 @@ local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where 
 local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (EnemyAM knows the range of buildings)
 local KINDS = { "STATIC", "G", "S" } --the blobs that make a road dearer
 local LINE_STEP = 256 --elmos between two points of the straight line of a plane looked at for threat
---the radar planes (T81, LabsTM.ScoutKind): a radar that flies over the front, out of the antiair of the enemy
+--the radar planes (T81, LotsGM.ScoutKind): a radar that flies over the front, out of the antiair of the enemy
 local RADAR_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks of a radar plane at its point
 local RADAR_BACK = 1.5 --@tune 1 3 cells of a step back from the front toward the base, out of the antiair
 local SCOUTS_BASE = 3 --@tune 2 4 scouts wanted once we know enough
@@ -171,7 +171,7 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	scout.dangerFrame, scout.pickWait = -DANGER_GAP, 0 ---@type integer, integer
 	scout.TRIP = { on = false, frame = 0, cell = 0, value = 0, road = 0, aggressFrame = 0, prey = "" }
 	scout.armed = (scout.UNIT.THREAT.G or 0) > 0 ---@type boolean it hits the ground
-	scout.radarPlane = LabsTM.ScoutKind(scout.UNIT) == "radar" ---@type boolean
+	scout.radarPlane = LotsGM.ScoutKind(scout.UNIT) == "radar" ---@type boolean
 	scout.radarLook, scout.radarX, scout.radarZ = 0, nil, nil ---@type integer, number?, number?
 	scout.hunt = false ---@type table|false the hunt it is in (order 71: it hunts, it does not scout)
 end

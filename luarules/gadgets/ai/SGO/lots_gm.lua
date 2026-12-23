@@ -1,6 +1,6 @@
 --the purpose of every unit that a lab makes, from its data (ArmyGM), and for every lab the units of each purpose that it
---can build, the cheapest first. They depend only on the unit data, so they are made once for the game; which unit to
---make is for LabsTM, when to make it for TacticTM
+--can build, the cheapest first; the kind of a unit (KindOfUnit) and of a scout (ScoutKind). They depend only on the unit
+--data, so they are made once for the game; which unit to make is for LabsTM, when to make it for TacticTM
 LotsGM = class(Module)
 
 LotsGM.PURPOSES = { "builder", "rez", "scout", "army", "engineer" } ---@type string[]
@@ -25,6 +25,9 @@ local NOT_ARMY = {
 	crawler = true,
 	carrier = true,
 }
+--a scout that flies with this radar or more is a radar plane (T81: armawac, corawac, legwhisper; the seaplanes armsehak
+--and corhunt): ScoutKind
+local RADAR_PLANE = 2000 --@tune 1500 2400 elmos
 
 function LotsGM:Name()
 	return "LotsGM"
@@ -112,6 +115,29 @@ function LotsGM.LaysMines(UNIT, UNITS)
 		end
 	end
 	return false
+end
+
+--the kind of a scout (T81): ground, air (a plane) or radar (a plane with RADAR_PLANE of radar or more)
+function LotsGM.ScoutKind(UNIT)
+	if UNIT.mtype ~= "air" then
+		return "ground"
+	end
+	return (UNIT.radarDistance or 0) >= RADAR_PLANE and "radar" or "air"
+end
+
+local KIND_NAMES = {} ---@type table<string, table<integer, string>> mtype -> level -> kind, made once
+--the kind of a unit: its mobility and its level (the whole part of its tech level, 1 for the ones under 2); and the
+--level. nil, 1 without a UNIT
+function LotsGM.KindOfUnit(UNIT)
+	if not UNIT then
+		return nil, 1
+	end
+	local level = math.max(1, math.floor(UNIT.techLevel or 1))
+	local mtype = UNIT.mtype or "-"
+	local NAMES = KIND_NAMES[mtype] or {}
+	KIND_NAMES[mtype] = NAMES
+	NAMES[level] = NAMES[level] or mtype .. level
+	return NAMES[level], level
 end
 
 --for every lab (a factory of ArmyGM): what it builds of each purpose, by metal cost; of the builders, the ones that

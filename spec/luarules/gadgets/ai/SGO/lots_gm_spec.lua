@@ -194,6 +194,29 @@ describe("SGO LotsGM", function()
 		end)
 	end)
 
+	describe("the kind of a unit", function()
+		it("is its mobility and its level, the whole part of it and at least 1; none without a unit", function()
+			local function kind(UNIT)
+				return { env.LotsGM.KindOfUnit(UNIT) }
+			end
+			assert.same({ "bot1", 1 }, kind({ mtype = "bot" }))
+			assert.same({ "bot1", 1 }, kind({ mtype = "bot", techLevel = 1.5 }))
+			assert.same({ "veh2", 2 }, kind({ mtype = "veh", techLevel = 2 }))
+			assert.same({ "-1", 1 }, kind({ techLevel = 0 }))
+			local none, level = env.LotsGM.KindOfUnit(nil)
+			assert.is_nil(none)
+			assert.are.equal(1, level)
+		end)
+
+		it("is, of a scout, ground, air or radar", function()
+			local ScoutKind = env.LotsGM.ScoutKind
+			assert.are.equal("ground", ScoutKind({ mtype = "bot", radarDistance = 2500 }))
+			assert.are.equal("air", ScoutKind({ mtype = "air" }))
+			assert.are.equal("air", ScoutKind({ mtype = "air", radarDistance = 1999 }))
+			assert.are.equal("radar", ScoutKind({ mtype = "air", radarDistance = 2000 }))
+		end)
+	end)
+
 	describe("the candidates of a lab", function()
 		it("are the units of each purpose, the cheapest first", function()
 			assert.same({ "armck" }, names("armlab", "builder"))
