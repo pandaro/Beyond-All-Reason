@@ -436,7 +436,7 @@ end
 --tower; mobile enemies only if our army outweighs them, ControlAM:Outweighs), with no building
 --of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
---With towers the spots under the fire of an enemy tower too (order 50, CommanderB:expand).
+--With towers the spots under the fire of an enemy tower too (order 50, CommanderTM:Expand).
 --The cheap questions first: the registers of the buildings are asked only for a spot without threat
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, towers)
 	local ecoam = self.ai.ecoam ---@type table

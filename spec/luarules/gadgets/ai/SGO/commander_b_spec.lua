@@ -67,7 +67,7 @@ describe("SGO CommanderB (order 49)", function()
 		local PART ---@type table<integer, number> cell -> its part of the way to the enemy, 0.2 where not given
 
 		before_each(function() -- the centre given: the cell of the lane with the highest MIDDLE (laneCentre, order 66)
-			commander.laneCentre = function()
+			world.ai.commandertm.laneCentre = function()
 				local best, most = nil, 0
 				for i = 1, world.grid.gridArea do
 					if tactictm.LANE[i] and (MIDDLE[i] or 0) > most then
@@ -94,7 +94,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		local function expands() -- the spot it takes
 			world.ai.alliesam:Unpromise(10)
-			assert.is_true(commander:expand())
+			assert.is_true(world.ai.commandertm:Expand(10))
 			return commander.x .. "," .. commander.z
 		end
 
@@ -118,7 +118,7 @@ describe("SGO CommanderB (order 49)", function()
 			tactictm.areaMade = true
 			tactictm.LANE[cell(1, 4)] = true -- no spot there
 			MIDDLE[cell(1, 4)] = 1
-			assert.is_false(commander:expand())
+			assert.is_false(world.ai.commandertm:Expand(10))
 		end)
 
 		-- order 50: the lane the cells (4, 2) and (4, 3), its centre (4, 2): the spot 4 first, then 3
@@ -131,11 +131,11 @@ describe("SGO CommanderB (order 49)", function()
 		it("finds an enemy tower ahead on its next extractor, or on the road to it", function()
 			eastLane()
 			world.threat[cell(4, 2)] = 85
-			assert.is_false(commander:expand())
+			assert.is_false(world.ai.commandertm:Expand(10))
 			assert.is_true(commander.CARD.towerAhead)
 			world.threat[cell(4, 2)], commander.CARD.towerAhead = nil, false
 			world.threat[cell(3, 2)] = 85 -- on the road, every road
-			assert.is_false(commander:expand())
+			assert.is_false(world.ai.commandertm:Expand(10))
 			assert.is_true(commander.CARD.towerAhead)
 		end)
 
@@ -143,7 +143,7 @@ describe("SGO CommanderB (order 49)", function()
 			eastLane()
 			world.threat[cell(4, 4)] = 85
 			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armllt], x = 896, z = 896 }
-			assert.is_true(commander:expand())
+			assert.is_true(world.ai.commandertm:Expand(10))
 			assert.same({ false, 900, 500 }, { commander.CARD.towerAhead, commander.x, commander.z })
 		end)
 
@@ -151,7 +151,7 @@ describe("SGO CommanderB (order 49)", function()
 			eastLane()
 			world.mobileThreat[cell(4, 2)] = 270
 			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armwar], x = 900, z = 500 }
-			assert.is_true(commander:expand())
+			assert.is_true(world.ai.commandertm:Expand(10))
 			assert.same({ false, 1000, 700 }, { commander.CARD.towerAhead, commander.x, commander.z })
 		end)
 
@@ -160,17 +160,17 @@ describe("SGO CommanderB (order 49)", function()
 			tactictm.AREA = {}
 			tactictm.LANE[cell(4, 2)], tactictm.LANE[cell(4, 3)] = true, true
 			MIDDLE[cell(4, 2)] = 1
-			assert.is_false(commander:expand())
+			assert.is_false(world.ai.commandertm:Expand(10))
 		end)
 
 		it("takes a spot before the middle, not one past it (order 87)", function()
 			eastLane()
 			PART[cell(4, 2)], PART[cell(4, 3)] = 0.5, 0.49 -- the spot 4, the closest, at the middle; 3 before it
-			assert.is_true(commander:expand())
+			assert.is_true(world.ai.commandertm:Expand(10))
 			assert.same({ false, 1000, 700 }, { commander.CARD.towerAhead, commander.x, commander.z })
 			world.ai.alliesam:Unpromise(10)
 			PART[cell(4, 3)] = 0.7
-			assert.is_false(commander:expand())
+			assert.is_false(world.ai.commandertm:Expand(10))
 			assert.is_false(commander.CARD.towerAhead)
 		end)
 
@@ -178,20 +178,20 @@ describe("SGO CommanderB (order 49)", function()
 		it("without a centre too: the closest spot before the middle, none past it", function()
 			world.units[10].x, world.units[10].z = 900, 384
 			PART[cell(4, 2)] = 0.5 -- the spot 4, the closest
-			assert.is_true(commander:expand())
+			assert.is_true(world.ai.commandertm:Expand(10))
 			assert.same({ 1000, 700 }, { commander.x, commander.z })
 			world.ai.alliesam:Unpromise(10)
 			for i = 1, world.grid.gridArea do
 				PART[i] = 0.6
 			end
-			assert.is_false(commander:expand())
+			assert.is_false(world.ai.commandertm:Expand(10))
 		end)
 
 		it("takes only a spot of its lane", function()
 			tactictm.areaMade = true
 			tactictm.LANE[cell(4, 2)], tactictm.LANE[cell(4, 3)] = true, true
 			MIDDLE[cell(4, 2)] = 1
-			assert.is_true(commander:expand())
+			assert.is_true(world.ai.commandertm:Expand(10))
 			assert.same({ 900, 500 }, { commander.x, commander.z })
 		end)
 	end)
@@ -214,8 +214,8 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		local function centre()
-			commander.centreDead = nil
-			local x, z = commander:laneCentre()
+			commander.CARD.centreDead = nil
+			local x, z = world.ai.commandertm:laneCentre(commander.CARD)
 			return x .. "," .. z
 		end
 
@@ -258,11 +258,11 @@ describe("SGO CommanderB (order 49)", function()
 		it("is made once, and again when the areas are made again", function()
 			world.ai.enemyam.STARTS[5] = { x = 6900, z = 700 }
 			half = 3850
-			commander:laneCentre()
-			commander:laneCentre()
+			world.ai.commandertm:laneCentre(commander.CARD)
+			world.ai.commandertm:laneCentre(commander.CARD)
 			assert.equal(1, lines("event=centre"))
 			tactictm.areaDead = 1
-			commander:laneCentre()
+			world.ai.commandertm:laneCentre(commander.CARD)
 			assert.equal(2, lines("event=centre"))
 		end)
 	end)
@@ -282,7 +282,7 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.tryMex = function()
 				return false
 			end
-			commander.expand = function()
+			world.ai.commandertm.Expand = function()
 				return false
 			end
 			builderstm.frontNano = function()

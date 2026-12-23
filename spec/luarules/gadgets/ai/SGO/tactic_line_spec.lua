@@ -204,7 +204,7 @@ describe("SGO TacticTM", function()
 			)
 			local SAFE = { 4, 5 }
 			assert.same({ 1, 5 }, { world.ai.placementtm:behindLine(SAFE, 2), SAFE[1] })
-			local OUT = {} -- the commander expander (CommanderB:expand, Spots): the spot ahead too
+			local OUT = {} -- the commander expander (CommanderTM:Expand, Spots): the spot ahead too
 			buildingstm:Spots(COMMANDER, 850, 560, OUT)
 			assert.equal(4, OUT[1])
 			tactictm.BehindLine = function() end -- no line (and the whole map our area: MayWork asks the line out of it)

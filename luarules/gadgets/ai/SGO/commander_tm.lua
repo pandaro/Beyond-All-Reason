@@ -2,10 +2,10 @@ shard_include("toolbox")
 
 --the choices of the commander (order 94, rules 17 and 18: the pair of CommanderB), a card for each commander of the
 --team, made with its behaviour: the step it is at and the change to another one (NextStep), and the point it gives to the
---front line (LinePoint); whether it follows the push (MayPush, order 64), its place with the army (ArmyPlace) and where
---it may work (MayWork). It has no turn and hears no event: it answers who asks, CommanderB first, in the turn of BuildersTM.
---It gives no order: CommanderB leaves the job and takes the next. What each step does is told at the top of
---commander_b.lua
+--front line (LinePoint); the extractor of its expansion (Expand); whether it follows the push (MayPush, order 64), its
+--place with the army (ArmyPlace) and where it may work (MayWork). It has no turn and hears no event: it answers who
+--asks, CommanderB first, in the turn of BuildersTM. It gives no order: CommanderB leaves the job and takes the next, and
+--builds on the spot of Expand. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
 
 local STEPS = { "expansion", "front", "t2mex", "home" } --the names of the steps, for the lines
@@ -14,6 +14,7 @@ local BEHIND_PART = 0.75
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
+local spGetGameFrame = Spring.GetGameFrame
 
 function CommanderTM:Name()
 	return "CommanderTM"
@@ -39,7 +40,7 @@ function CommanderTM:Add(id, commander)
 		id = id, ---@type integer
 		B = commander, ---@type table its CommanderB
 		step = 1, ---@type integer its step (NextStep)
-		towerAhead = false, ---@type boolean an enemy tower between it and its next extractor (TowerAhead)
+		towerAhead = false, ---@type boolean an enemy tower between it and its next extractor (Expand)
 		breachNext = 0, ---@type integer when the breach is looked at again (t2MexLeader)
 		breachOpen = false, ---@type boolean the breach looked at
 		pushing = false, ---@type boolean order 64: it follows the push (SetPush)
@@ -50,6 +51,13 @@ function CommanderTM:Add(id, commander)
 		wayX = 1, ---@type number
 		wayZ = 0, ---@type number
 		depth = 0, ---@type number
+		SPOTS = {}, ---@type integer[] the spots of its lane (Expand)
+		COST = {}, ---@type (number|false)[] their roads
+		AHEAD = {}, ---@type boolean[] the spot is ahead of it
+		--order 66: the centre of the expansion (laneCentre), and TacticTM.areaDead when it was made
+		centreX = nil, ---@type number?
+		centreZ = nil, ---@type number?
+		centreDead = nil, ---@type integer?
 	}
 	self.CARDS[id] = CARD
 	return CARD
@@ -66,10 +74,6 @@ end
 
 function CommanderTM:StepName(id)
 	return STEPS[self.CARDS[id].step]
-end
-
-function CommanderTM:TowerAhead(id) --CommanderB:expand found an enemy tower on its way: out of the expansion, for good
-	self.CARDS[id].towerAhead = true
 end
 
 --the step that can be now, and why it changes (see the top of commander_b.lua): tower (out of the expansion); t3 (home);
@@ -123,6 +127,143 @@ function CommanderTM:LinePoint(id) --expander, out of home: the centre of its ce
 	local i = x and not CARD.B.home and CARD.step == 1 and grid:RawPosToIndex(x, z)
 	local POS = i and grid.CELLS[i].POS or nil
 	self.ai.signalsam:CommanderAt(self.teamId, POS and POS.x, POS and POS.z)
+end
+
+-- the expansion (step 1)
+
+--the extractor of the expander (see the top of commander_b.lua): of the free spots of its lane (BuildingsTM:Spots) the
+--ones ahead first, then the others, of each the shortest road from it first, that has a road with no threat
+--(PlacementTM:SafeRoad); order 87: only before the middle (FootPart under 0.5; with p nil any, as commanderPoints); one
+--stopped by a mobile enemy is left for the next, one by an enemy tower ends the expansion (towerAhead, false). Before
+--the areas the next extractor of the others (BuildersTM:expanderMex). True if taken: the place promised, and its
+--behaviour builds there
+function CommanderTM:Expand(id)
+	local CARD = self.CARDS[id]
+	local commander = CARD.B ---@type table
+	local builderstm, buildingstm, tactictm = self.ai.builderstm, self.ai.buildingstm, self.ai.tactictm
+	local defID = builderstm.DEFS.mex
+	local x, _, z = spGetUnitPosition(id)
+	if not defID or not x or not builderstm:builds(commander, defID) then
+		return false
+	end
+	local centreX, centreZ = self:laneCentre(CARD)
+	if not centreX then
+		return builderstm:expanderMex(commander)
+	end
+	local SPOTS, COST, AHEAD, count = CARD.SPOTS, CARD.COST, CARD.AHEAD, 0
+	local pathgm, mtype, LAB_LIST = self.ai.pathgm, commander.UNIT.mtype, self.ai.alliesam.LAB_LIST
+	local enemyam, grid = self.ai.enemyam, self.ai.gridgm
+	local mine = pathgm:RoadLength(mtype, LAB_LIST, x, z, centreX, centreZ)
+	for n = 1, buildingstm:Spots(commander.UNIT, x, z, SPOTS, nil, nil, nil, true) do
+		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
+		local p = tactictm:FootPart(grid:RawPosToIndex(spotX, spotZ))
+		if tactictm:MexMayWork(spotX, spotZ) and not (p and p >= 0.5) then
+			count = count + 1
+			SPOTS[count] = SPOTS[n]
+			COST[count] = pathgm:RoadLength(mtype, LAB_LIST, x, z, spotX, spotZ)
+			AHEAD[count] = pathgm:RoadLength(mtype, LAB_LIST, spotX, spotZ, centreX, centreZ) < mine
+		end
+	end
+	for _ = 1, count do --the ones ahead first, the shortest first; one tried is false
+		local best = 0
+		for n = 1, count do
+			local before = best == 0 or AHEAD[n] and not AHEAD[best]
+			if COST[n] and (before or AHEAD[n] == AHEAD[best] and COST[n] < COST[best]) then
+				best = n
+			end
+		end
+		COST[best] = false
+		local spotX, spotZ = buildingstm:SpotAt(SPOTS[best])
+		local static = enemyam:ThreatParts(commander.UNIT, grid:RawPosToIndex(spotX, spotZ))
+		local road, threat = nil, static > 0 and "static" or nil ---@type integer?, string?
+		if not threat then
+			road, threat = self.ai.placementtm:SafeRoad(commander.UNIT, x, z, spotX, spotZ)
+		end
+		if threat == "static" then
+			CARD.towerAhead = true --out of the expansion, for good (NextStep)
+			return false
+		elseif road then
+			local key
+			key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[best], defID, id)
+			if key then
+				commander:Build("mex", key, defID, spotX, spotZ)
+				commander.need = "expansion"
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--order 66 (pandaro): the centre of the expansion, half way straight ahead of its start (straightCentre); made once,
+--and again only when the areas are made again (TacticTM.areaDead), with a line commander event=centre; nil before
+--the areas, or without one
+function CommanderTM:laneCentre(CARD)
+	local tactictm = self.ai.tactictm
+	if not tactictm.areaMade then
+		return nil
+	end
+	if CARD.centreDead ~= tactictm.areaDead then
+		CARD.centreDead = tactictm.areaDead
+		CARD.centreX, CARD.centreZ = self:straightCentre(CARD)
+		self:centreLine(CARD)
+	end
+	return CARD.centreX, CARD.centreZ
+end
+
+--the line from our start to the enemy one in front (the one alive in our lane, the closest of them; else the closest
+--alive): of the cells of the lane whose centre is within a cell of it and that the commander reaches from our start
+--(MapGM:Reachable) the one with the highest Middle, the first of two; with none, the cell of the lane it reaches closest
+--to the middle of the line. Its centre; nil without the starts or such a cell
+function CommanderTM:straightCentre(CARD)
+	local tactictm, grid, mapgm = self.ai.tactictm, self.ai.gridgm, self.ai.mapgm
+	local START = self.ai.alliesam.STARTS[self.teamId]
+	if not START then
+		return nil
+	end
+	local fromX, fromZ = START.x, START.z
+	local enemyam, ENEMY, lane, closest = self.ai.enemyam, nil, false, math.huge ---@type table, table?, boolean, number
+	for team, OTHER in pairs(enemyam.STARTS) do
+		if not enemyam.DEAD[team] then
+			local inLane = tactictm:InLane(OTHER.x, OTHER.z)
+			local distance = Toolbox.DistanceSquared(fromX, fromZ, OTHER.x, OTHER.z)
+			if inLane and not lane or inLane == lane and distance < closest then
+				ENEMY, lane, closest = OTHER, inLane, distance
+			end
+		end
+	end
+	if not ENEMY then
+		return nil
+	end
+	local toX, toZ = ENEMY.x, ENEMY.z
+	local wayX, wayZ = toX - fromX, toZ - fromZ
+	local length2 = wayX * wayX + wayZ * wayZ
+	local halfX, halfZ = (fromX + toX) / 2, (fromZ + toZ) / 2
+	local reach2, mtype = grid.gridSize * grid.gridSize, CARD.B.UNIT.mtype
+	local best, most, near, nearest = nil, -1, nil, math.huge ---@type integer?, number, integer?, number
+	for i = 1, grid.gridArea do
+		local POS = tactictm.LANE[i] and grid.CELLS[i].POS
+		if POS and mapgm:Reachable(mtype, fromX, fromZ, POS.x, POS.z) then
+			local along = length2 > 0 and ((POS.x - fromX) * wayX + (POS.z - fromZ) * wayZ) / length2 or 0
+			along = math.max(0, math.min(1, along))
+			if Toolbox.DistanceSquared(POS.x, POS.z, fromX + along * wayX, fromZ + along * wayZ) <= reach2 then
+				local middle = tactictm:Middle(i)
+				if middle > most then
+					best, most = i, middle
+				end
+			end
+			local distance = Toolbox.DistanceSquared(POS.x, POS.z, halfX, halfZ)
+			if distance < nearest then
+				near, nearest = i, distance
+			end
+		end
+	end
+	best = best or near
+	if not best then
+		return nil
+	end
+	local POS = grid.CELLS[best].POS
+	return POS.x, POS.z
 end
 
 -- the push and the place with the army (order 64)
@@ -276,5 +417,13 @@ function CommanderTM:pushLine(CARD, frame, event, why)
 		local spot = self.ai.tactictm.pushSpot or 0
 		local line = string.format(text, CARD.id, event, why, spot, x or 0, z or 0, armyX or 0, armyZ or 0)
 		DebugGM.BB(frame, self.teamId, "commanderpush", line)
+	end
+end
+
+--order 66, a line commander event=centre: the centre of the expansion made (laneCentre), 0, 0 without one
+function CommanderTM:centreLine(CARD)
+	if DebugGM.BLACKBOX then
+		local line = string.format("unit=%d event=centre x=%d z=%d", CARD.id, CARD.centreX or 0, CARD.centreZ or 0)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "commander", line)
 	end
 end
