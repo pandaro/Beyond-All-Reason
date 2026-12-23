@@ -69,7 +69,7 @@ function MilitaryTM:RezLack(rec)
 		return 0
 	end
 	local mtype = self.ai.armygm.DEFS[defId].mtype
-	local team = REZ_MOST - labstm:Alive("rez") - labstm:Queued("rez")
+	local team = REZ_MOST - self.ai.alliesam:Alive(self.teamId, "rez") - labstm:Queued("rez")
 	return math.min(self:RezWant(mtype) - labstm:Rez(mtype), team)
 end
 

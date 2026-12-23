@@ -240,9 +240,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	end)
 
 	describe("the scouts", function()
-		it("are also the units of the army that LabsTM made for a lot of scouts", function()
+		it("are also the units of the army that LabsTM made for a lot of scouts (AlliesAM)", function()
 			local scoutID = M.nextID + 1
-			world.ai.labstm.PurposeOfUnit = function(_, unitID)
+			world.ai.alliesam.PurposeOfUnit = function(_, _, unitID)
 				return unitID == scoutID and "scout" or nil
 			end
 			local scout = unit("armpw")
@@ -761,7 +761,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("stops when the antiair of the enemy, the mobile one remembered, is over a share of our planes", function()
 			world.env.DebugGM.BLACKBOX = true
 			local air = 300
-			world.ai.labstm.AirMetal = function()
+			world.ai.alliesam.AirMetal = function()
 				return air, 0
 			end
 			assert.equal(1, militarytm:AirGo())

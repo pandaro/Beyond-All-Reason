@@ -187,7 +187,7 @@ describe("SGO the level 2", function()
 				buildingstm.CountOf = count
 				nanos(turrets)
 				-- the advantage: (ours + 300) / (theirs + 300), theirs 2700
-				world.ai.labstm.armyMetal, world.enemyArmy = advantage * 3000 - 300, 2700
+				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = advantage * 3000 - 300, 2700
 				economy(held, 1.5, income, 800)
 				local sum = tactictm:t2Sum(false)
 				return tactictm.VALUES.t2Due, math.floor(sum * 100 + 0.5) / 100
@@ -239,7 +239,7 @@ describe("SGO the level 2", function()
 		it(
 			"is vetoed when the base is about to fall, and wanted when we are a bit behind with the base safe",
 			function()
-				world.ai.labstm.armyMetal, world.enemyArmy = 1600, 3000 -- behind, not under half
+				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = 1600, 3000 -- behind, not under half
 				nanos(3) -- due all the same (order 82)
 				local weight = tactictm.WEIGHTS["lab:t2"]
 				economy(0.8, 1.5, 34, 800)
@@ -640,7 +640,7 @@ describe("SGO the level 2", function()
 				end,
 			}
 			local SCOUTS, REZ = 1, 0
-			labstm.Alive = function(_, purpose)
+			world.ai.alliesam.Alive = function(_, _, purpose)
 				return purpose == "scout" and SCOUTS or 0
 			end
 			labstm.Queued = function()
@@ -692,7 +692,7 @@ describe("SGO the level 2", function()
 				assert.are.equal("bot", mtype)
 				return WANT
 			end
-			labstm.Alive = function(_, purpose)
+			world.ai.alliesam.Alive = function(_, _, purpose)
 				return purpose == "engineer" and HAVE or 0
 			end
 			labstm.Queued = function()
@@ -1074,7 +1074,7 @@ describe("SGO the level 2", function()
 		it("makes the unit of its list the army has the least metal of, no giant", function()
 			world.env.DebugGM.BLACKBOX = true
 			local METAL = { [T3 + 1] = 0, [T3 + 2] = 0, [T3 + 3] = 0 }
-			labstm.ArmyMetal = function(_, defId)
+			world.ai.alliesam.ArmyMetal = function(_, _, defId)
 				return METAL[defId] or 0, 0
 			end
 			local REC = { id = 77, UNIT = world.DEFS[T3] }

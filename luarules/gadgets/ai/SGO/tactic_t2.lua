@@ -240,7 +240,7 @@ function TacticTM:T1Batch(rec, executor)
 	end
 	local labstm = self.ai.labstm
 	local legal, alive = self.ai.builderstm:LegalBuilders()
-	local scouts = labstm:Alive("scout") + labstm:Queued("scout")
+	local scouts = self.ai.alliesam:Alive(self.teamId, "scout") + labstm:Queued("scout")
 	local BATCH = T1_BATCH
 	for _, purpose in ipairs(T1_PURPOSES) do
 		local size = 0
@@ -287,7 +287,7 @@ function TacticTM:EngineerBatch(rec, executor)
 		return nil
 	end
 	local want = math.min(ENGINEERS_MOST, self.ai.militarytm:RezWant(self.ai.armygm.DEFS[defId].mtype))
-	local have = labstm:Alive("engineer") + labstm:Queued("engineer")
+	local have = self.ai.alliesam:Alive(self.teamId, "engineer") + labstm:Queued("engineer")
 	if have >= want or not executor:Accept(ENGINEER_BATCH, rec) then
 		return nil
 	end

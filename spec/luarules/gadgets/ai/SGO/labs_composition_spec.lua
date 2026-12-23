@@ -156,8 +156,10 @@ describe("SGO LabsTM, the composition of a lot", function()
 				end
 				choose()
 				assert.same({ 1, 0.5 }, { result("armjeth", "aa"), result("armwar", "aa") }) -- no antiair: lack 1
-				labstm.ARMY_METAL[ids.armjeth], labstm.ARMY_METAL[ids.armwar], labstm.armyMetal = 150, 850, 1000
-				assert.same({ 150, 1000 }, { labstm:AntiairMetal() })
+				local alliesam = world.ai.alliesam
+				local COUNTS = alliesam.PURPOSES[SgoTeam.TEAM]
+				COUNTS.ARMY_METAL[ids.armjeth], COUNTS.ARMY_METAL[ids.armwar], COUNTS.armyMetal = 150, 850, 1000
+				assert.same({ 150, 1000 }, { alliesam:AntiairMetal(SgoTeam.TEAM) })
 				choose()
 				assert.near(0.5 + 0.5 * 0.25, result("armjeth", "aa"), 1e-9) -- 150 of 200: lack 0.25
 				world.ai.militarytm.AAWant = function()
@@ -336,7 +338,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 
 		before_each(function()
 			METAL = {}
-			world.ai.labstm.ArmyMetal = function(_, defId)
+			world.ai.alliesam.ArmyMetal = function(_, _, defId)
 				local total = 0 ---@type number
 				for _, metal in pairs(METAL) do
 					total = total + metal
@@ -368,7 +370,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		before_each(function()
 			world.env.ArmyList.ON = true
 			METAL = {}
-			world.ai.labstm.ArmyMetal = function(_, defId)
+			world.ai.alliesam.ArmyMetal = function(_, _, defId)
 				return METAL[world.DEFS[defId].name] or 0, 0
 			end
 			income(20) -- 11 seconds: 220 of metal, armwar (270) out
@@ -425,7 +427,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end)
 
 		it("admits one only with none, metal and energy over 0.75 of the storage, a sniper every 10 units", function()
-			local NOW = world.ai.economytm.NOW
+			local NOW, COUNTS = world.ai.economytm.NOW, world.ai.alliesam.PURPOSES[SgoTeam.TEAM]
 			assert.is_true(labstm:listAdmits(ids.armwar, "one"))
 			METAL.armwar = 270 -- alive or in a lab
 			assert.is_false(labstm:listAdmits(ids.armwar, "one"))
@@ -436,13 +438,13 @@ describe("SGO LabsTM, the composition of a lot", function()
 			NOW.metal.level = 751
 			assert.is_true(labstm:listAdmits(ids.armzeus, "metal"))
 			NOW.energy.level, NOW.energy.storage = 800, 1000
-			labstm.ARMY_METAL = { [ids.armpw] = 54 * 9 }
+			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 9 }
 			assert.is_false(labstm:listAdmits(ids.armwar, "energy")) -- 9 units
-			labstm.ARMY_METAL = { [ids.armpw] = 54 * 10 }
+			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 10 }
 			assert.is_true(labstm:listAdmits(ids.armwar, "energy"))
-			labstm.ARMY_METAL = { [ids.armpw] = 54 * 18, [ids.armwar] = 270 } -- one of 19
+			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 18, [ids.armwar] = 270 } -- one of 19
 			assert.is_false(labstm:listAdmits(ids.armwar, "energy"))
-			labstm.ARMY_METAL = { [ids.armpw] = 54 * 19, [ids.armwar] = 270 } -- one of 20
+			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 19, [ids.armwar] = 270 } -- one of 20
 			assert.is_true(labstm:listAdmits(ids.armwar, "energy"))
 			NOW.energy.level = 700
 			assert.is_false(labstm:listAdmits(ids.armwar, "energy"))

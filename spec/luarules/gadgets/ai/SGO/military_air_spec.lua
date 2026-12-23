@@ -50,15 +50,15 @@ describe("SGO military_air", function()
 
 	describe("the air of the enemy", function()
 		it("AAWant: a tenth of the gunships, 1% to 10% of the army of the ground, every AA_LOOK_FRAMES", function()
-			local labstm = world.ai.labstm
+			local alliesam = world.ai.alliesam
 			local gunships ---@type number
 			world.ai.enemyam.GunshipMetal = function()
 				return gunships
 			end
-			labstm.ArmyMetal = function()
+			alliesam.ArmyMetal = function()
 				return 0, 41000
 			end
-			labstm.AirMetal = function()
+			alliesam.AirMetal = function()
 				return 1000 -- the army of the ground: 40.000
 			end
 			local WANT = {}
@@ -194,7 +194,8 @@ describe("SGO the air of the team", function()
 
 	it("AirMade: our fighters and bombers alive or in a lab, the scouts of the air", function()
 		local labstm, ids = world.ai.labstm, world.ids
-		labstm.ARMY_METAL = { [ids.armfig] = 3 * 73, [ids.armthund] = 145, [ids.armpw] = 540 }
+		world.ai.alliesam.PURPOSES[SgoTeam.TEAM].ARMY_METAL =
+			{ [ids.armfig] = 3 * 73, [ids.armthund] = 145, [ids.armpw] = 540 }
 		labstm.Scouts = function(_, kind)
 			return kind == "air" and 1 or 0
 		end

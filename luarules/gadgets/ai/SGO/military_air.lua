@@ -40,7 +40,7 @@ local HUGE = math.huge
 -- what LabsTM asks
 
 --the metal of the mobile antiair wanted (order 63, pandaro): AA_PART of the threat of the air (EnemyAM:GunshipMetal), held
---between AA_LEAST and AA_MOST of the metal of our army of the ground (LabsTM: the army, alive or in a lab, without its
+--between AA_LEAST and AA_MOST of the metal of our army of the ground (AlliesAM: the army, alive or in a lab, without its
 --planes); 0 without a gunship of the enemy seen. Again every AA_LOOK_FRAMES; a line aa at every change of the threat
 --of a tenth (or from or to 0)
 function MilitaryTM:AAWant()
@@ -48,18 +48,23 @@ function MilitaryTM:AAWant()
 	if frame - self.aaWantFrame < AA_LOOK_FRAMES then
 		return self.aaWant
 	end
-	local labstm = self.ai.labstm ---@type table
+	local alliesam = self.ai.alliesam ---@type table
 	local threat = self.ai.enemyam:GunshipMetal() ---@type number
-	local _, army = labstm:ArmyMetal()
-	local ground = mathMax(0, army - labstm:AirMetal())
+	local _, army = alliesam:ArmyMetal(self.teamId, 0)
+	local ground = mathMax(0, army - alliesam:AirMetal(self.teamId))
 	local want = threat > 0 and mathMax(AA_LEAST * ground, math.min(AA_PART * threat, AA_MOST * ground)) or 0
 	self.aaWant, self.aaWantFrame = want, frame
 	local last = self.aaLine
 	if (threat > 0) ~= (last > 0) or last > 0 and math.abs(threat - last) >= AA_LINE_STEP * last then
 		self.aaLine = threat
 		if DebugGM.BLACKBOX then
-			local text =
-				string.format("threat=%d want=%d have=%d ground=%d", threat, want, labstm:AntiairMetal(), ground)
+			local text = string.format(
+				"threat=%d want=%d have=%d ground=%d",
+				threat,
+				want,
+				alliesam:AntiairMetal(self.teamId),
+				ground
+			)
 			DebugGM.BB(frame, self.teamId, "aa", text)
 		end
 	end
@@ -67,7 +72,7 @@ function MilitaryTM:AAWant()
 end
 
 --the air goes (1) or stops (0) (T81, as aa_threat of BARb): the antiair of the enemy (EnemyAM:Antiair, the metal of
---its antiair seen and remembered) over the metal of our planes (LabsTM:AirMetal, at least AIR_STOP_LEAST):
+--its antiair seen and remembered) over the metal of our planes (AlliesAM:AirMetal, at least AIR_STOP_LEAST):
 --1 up to AIR_STOP_FROM, 0 from AIR_STOP_TO, a line between; the planes are made again as the ratio falls. At 0
 --AirWant asks for no plane. Every AIR_STOP_FRAMES; a line airstop at every change of
 --AIR_STOP_STEP
@@ -78,7 +83,7 @@ function MilitaryTM:AirGo()
 	end
 	self.airStopFrame = frame
 	local antiair = self.ai.enemyam:Antiair() ---@type number
-	local air = self.ai.labstm:AirMetal()
+	local air = self.ai.alliesam:AirMetal(self.teamId)
 	local ratio = antiair / mathMax(air, AIR_STOP_LEAST)
 	local go = mathMax(0, math.min(1, (AIR_STOP_TO - ratio) / (AIR_STOP_TO - AIR_STOP_FROM)))
 	local changed = math.abs(go - self.airStopLine) >= AIR_STOP_STEP or go ~= self.airStopLine and (go == 0 or go == 1)
@@ -98,9 +103,9 @@ end
 --(AirGo), AirGo, AAWant, our mobile antiair (its metal) and our towers that hit planes, the strikes (order 77) and
 --their targets killed
 function MilitaryTM:AirText()
-	local labstm, DEFS = self.ai.labstm, self.ai.armygm.DEFS ---@type table, table
+	local labstm, alliesam, DEFS = self.ai.labstm, self.ai.alliesam, self.ai.armygm.DEFS ---@type table, table, table
 	local fighters, bombers, gunships = 0, 0, 0
-	for defId, metal in pairs(labstm.ARMY_METAL or {}) do
+	for defId, metal in pairs(alliesam:ArmyByUnit(self.teamId)) do
 		local UNIT = DEFS[defId] ---@type table?
 		local kind = UNIT and MilitaryTM.AirKind(UNIT)
 		local count = UNIT and kind and math.floor(metal / UNIT.metalCost + 0.5) or 0
@@ -113,7 +118,7 @@ function MilitaryTM:AirText()
 		end
 	end
 	local towers = 0
-	for _, TOWER in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
+	for _, TOWER in ipairs(alliesam:List(self.teamId, "turret")) do
 		towers = towers + (TOWER.UNIT.RANGE.A > 0 and 1 or 0)
 	end
 	local C, go, aaWant = self.counts, self:AirGo(), self:AAWant()
@@ -123,14 +128,14 @@ function MilitaryTM:AirText()
 		fighters,
 		bombers,
 		gunships,
-		labstm:AirMetal(),
+		alliesam:AirMetal(self.teamId),
 		labstm:Scouts("air"),
 		labstm:Scouts("radar"),
 		self.ai.enemyam:AirMetal(),
 		self.airAntiair,
 		go,
 		aaWant,
-		labstm:AntiairMetal(),
+		alliesam:AntiairMetal(self.teamId),
 		towers,
 		C.bombs,
 		C.bombed
@@ -248,12 +253,12 @@ function MilitaryTM:AirMode()
 	return mode
 end
 
---our planes by kind, alive or in a lab: fighters, bombers (LabsTM, the army by its metal), scouts (of the air and
---radar planes, ordered too)
+--our planes by kind, alive or in a lab: fighters, bombers (AlliesAM, the army by its metal), scouts (of the air
+--and radar planes, ordered too: LabsTM)
 function MilitaryTM:AirMade()
-	local labstm, DEFS = self.ai.labstm, self.ai.armygm.DEFS ---@type table, table
+	local labstm, alliesam, DEFS = self.ai.labstm, self.ai.alliesam, self.ai.armygm.DEFS ---@type table, table, table
 	local fighters, bombers = 0, 0
-	for defId, metal in pairs(labstm.ARMY_METAL) do
+	for defId, metal in pairs(alliesam:ArmyByUnit(self.teamId)) do
 		local UNIT = DEFS[defId] ---@type table?
 		local kind = UNIT and UNIT.metalCost > 0 and MilitaryTM.AirKind(UNIT)
 		if kind == "fighter" then

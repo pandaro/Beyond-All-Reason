@@ -399,11 +399,11 @@ describe("SGO TacticTM and ManagementTM", function()
 	end)
 
 	describe("the builders of a lab", function()
-		local fighters, builders, level ---@type number, number, integer
+		local builders, level ---@type number, integer
 		local LAB = { ready = true }
 
 		before_each(function()
-			fighters, builders, level = 0, 0, 1
+			builders, level = 0, 1
 			LAB.UNIT = world.DEFS[world.ids.armlab] -- order 77: NewLab reads the level of the labs (AirLab)
 			world.ai.labstm = {
 				UNREACHED = {},
@@ -411,23 +411,14 @@ describe("SGO TacticTM and ManagementTM", function()
 				KindOf = function()
 					return "bot" .. level, level
 				end,
-				Fighters = function()
-					return fighters
-				end,
 				Builders = function()
 					return builders
 				end,
 				Labs = function()
 					return { LAB }
 				end,
-				Alive = function()
-					return 0
-				end,
 				Queued = function()
 					return 0
-				end,
-				ArmyMetal = function()
-					return 0, 0
 				end,
 			}
 		end)
@@ -808,7 +799,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			it("is our army over the enemy's, in metal, both with ADVANTAGE_EVEN", function()
 				turnAt(0)
 				assert.are.equal(1, tactictm.VALUES.advantage)
-				world.ai.labstm.armyMetal, world.enemyArmy = 900, 300
+				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = 900, 300
 				turnAt(1)
 				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
 				world.enemyPile = 300 -- the army of the enemy seen before, in the pile of EnemyAM
@@ -818,31 +809,9 @@ describe("SGO TacticTM and ManagementTM", function()
 
 			it("reads the army of an enemy team, on average: with 4 enemy teams, a quarter of the alliance", function()
 				world.ai.enemyam.ENEMY_LIST = { 4, 5, 6, 7 }
-				world.ai.labstm.armyMetal, world.enemyArmy, world.enemyPile = 900, 1000, 200 -- 300 an enemy team
+				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy, world.enemyPile = 900, 1000, 200 -- 300 an enemy team
 				turnAt(0)
 				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
-			end)
-
-			-- TEMPORARY (order 94, 7)
-			it("is the ArmyRatio of ControlAM, and the probe writes it when it is not", function()
-				local function probed()
-					local FOUND = {}
-					for _, line in ipairs(world.echoes) do
-						if line:find("DIFF name=ArmyRatio", 1, true) then
-							FOUND[#FOUND + 1] = line
-						end
-					end
-					return FOUND
-				end
-				local COUNTS = world.ai.alliesam.PURPOSES[SgoTeam.TEAM]
-				world.ai.labstm.armyMetal, COUNTS.armyMetal, world.enemyArmy, world.enemyPile = 900, 900, 100, 77
-				turnAt(0)
-				assert.are.equal(1200 / 477, tactictm.VALUES.advantage)
-				assert.are.same({}, probed())
-				COUNTS.armyMetal, world.enemyArmy, world.enemyPile = 0, 300, 0
-				turnAt(1)
-				assert.are.equal(1200 / 600, tactictm.VALUES.advantage) -- the old one counts
-				assert.are.equal("[SGO probe] DIFF name=ArmyRatio team=1 frame=1 old=2 new=0.5", probed()[1])
 			end)
 
 			it("behind, wants the eco before the lots of the army", function()
@@ -851,7 +820,7 @@ describe("SGO TacticTM and ManagementTM", function()
 				for _, name in ipairs({ "mex", "batch:army" }) do
 					even[name] = intent(name).score
 				end
-				world.ai.labstm.armyMetal, world.enemyArmy = 0, 1200 -- 300 / 1500: behind
+				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = 0, 1200 -- 300 / 1500: behind
 				turnAt(2)
 				assert.is_true(intent("mex").score > even.mex)
 				assert.is_true(intent("batch:army").score < even["batch:army"])
@@ -906,7 +875,8 @@ describe("SGO TacticTM and ManagementTM", function()
 				ScoutKind({ mtype = "air", radarDistance = 2500 }), -- armawac
 			})
 			local labstm, kind = world.ai.labstm, "ground"
-			labstm.SCOUT_KINDS.ground, labstm.SCOUT_KINDS.air, labstm.SCOUT_QUEUED.radar = 2, 1, 1
+			local SCOUT_KINDS = world.ai.alliesam.PURPOSES[SgoTeam.TEAM].SCOUT_KINDS
+			SCOUT_KINDS.ground, SCOUT_KINDS.air, labstm.SCOUT_QUEUED.radar = 2, 1, 1
 			labstm.ScoutKindOfLab = function()
 				return kind
 			end

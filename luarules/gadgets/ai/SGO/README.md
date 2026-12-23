@@ -127,8 +127,7 @@ Perception:
 
 Decision:
 
-- The purpose of a unit that came out of a lab, and the counts by purpose, are read from `LabsTM`: point 7. They are on the card of the unit in `AlliesAM` too, and a probe holds the two against each other (`DebugGM.LINES.probe`); the old ones count.
-- The advantage of `TacticTM` (`INPUTS.advantage`) reads the army from the register of `LabsTM`: point 7. It is in `ControlAM` too (`ArmyRatio`, that reads the one of `AlliesAM`), and the probe holds the two against each other; the old one counts.
+- The advantage of `TacticTM` (`INPUTS.advantage`) is worked out there: point 7. It is in `ControlAM` too (`ArmyRatio`), and a probe holds the two against each other (`DebugGM.LINES.probe`); the old one counts.
 - `TacticTM` chooses the labs, the level 2 and the lots (`tactic_labs.lua`, `tactic_t2.lua`, `tactic_roles.lua`, `Pick`, `Intents`), and to whom a builder is given: point 8.
 - The flight of a builder, and from where, is kept by `BuildersTM` on its behaviour, not on the card of the unit: point 9.
 - The other outcomes stay where they are (the events of the opening, the big towers, the strikes, the lots, the gifts): out of order 94.
@@ -210,7 +209,7 @@ The modules hear an event after `AlliesAM`, so the card is already right. A dead
 | `BuildingOn(x, z, halfX, halfZ, skipTeam)` | a building of another team whose footprint overlaps |
 | `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends; with the tower that shoots it goes to make (`StaticAM`) |
 | `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (who asks `PathGM` for a road gives it this list; `StaticAM` defends the ones of the teams of SGO) |
-| `PurposeOfUnit`, `Alive`, `Scouts`, `Fighters`, `Builders`, `Rez`, `ArmyMetal`, `AntiairMetal`, `AirMetal` | the units of a team by purpose, alive or in a lab (the ones ordered to a lab are of `LabsTM`) |
+| `PurposeOfUnit`, `Alive`, `Scouts`, `Fighters`, `Builders`, `Rez`, `ArmyMetal`, `ArmyByUnit`, `AntiairMetal`, `AirMetal` | the units of a team by purpose, alive or in a lab (the ones ordered to a lab are of `LabsTM`) |
 
 The lists belong to the register: read them, do not keep them or write to them. They have no order.
 

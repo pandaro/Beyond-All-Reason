@@ -245,7 +245,7 @@ function LabsTM:T3Unit(rec, CANDIDATES)
 	local DEFS = self.ai.armygm.DEFS
 	local best, held = nil, math.huge ---@type integer?, number
 	for _, defId in ipairs(CANDIDATES) do
-		local metal = self:ArmyMetal(defId)
+		local metal = self.ai.alliesam:ArmyMetal(self.teamId, defId)
 		if ArmyList.T3[DEFS[defId].name] and (metal < held or metal == held and defId < best) then
 			best, held = defId, metal
 		end
@@ -298,7 +298,7 @@ function LabsTM:leastHeld(CANDIDATES, antiair, most)
 		local fit = antiair and UNIT.category == "antiair"
 			or not antiair and kind and UNIT.metalCost <= most and self:listAdmits(defId, kind)
 		if fit and self:reachOf(UNIT.mtype) > 0 then
-			local metal = self:ArmyMetal(defId)
+			local metal = self.ai.alliesam:ArmyMetal(self.teamId, defId)
 			if metal < held or metal == held and (UNIT.metalCost < cost or UNIT.metalCost == cost and defId < best) then
 				best, held, cost = defId, metal, UNIT.metalCost
 			end
@@ -316,7 +316,7 @@ function LabsTM:listAdmits(defId, kind)
 	if kind == "base" then
 		return true
 	elseif kind == "one" then
-		return self:ArmyMetal(defId) <= 0
+		return self.ai.alliesam:ArmyMetal(self.teamId, defId) <= 0
 	end
 	local resource = kind == "metal" and "metal" or "energy"
 	if self.ai.economytm:Part(resource, 0) <= ManagementTM.ENERGY_FULL then
@@ -325,7 +325,7 @@ function LabsTM:listAdmits(defId, kind)
 		return true
 	end
 	local DEFS, units, own = self.ai.armygm.DEFS, 0, 0
-	for armyDefId, metal in pairs(self.ARMY_METAL) do
+	for armyDefId, metal in pairs(self.ai.alliesam:ArmyByUnit(self.teamId)) do
 		local count = metal / math.max(DEFS[armyDefId].metalCost, 1)
 		units, own = units + count, own + (armyDefId == defId and count or 0)
 	end
@@ -338,7 +338,7 @@ function LabsTM:unitCount(NAMES)
 	for _, name in ipairs(NAMES) do
 		local UNIT = UNITS[name]
 		if UNIT then
-			count = count + self:ArmyMetal(UNIT.defId) / math.max(UNIT.metalCost, 1)
+			count = count + self.ai.alliesam:ArmyMetal(self.teamId, UNIT.defId) / math.max(UNIT.metalCost, 1)
 		end
 	end
 	return count
@@ -404,7 +404,7 @@ end
 function LabsTM:aaLack()
 	local militarytm = self.ai.militarytm ---@type table
 	local want = militarytm.AAWant and militarytm:AAWant() or 0
-	local metal = self:AntiairMetal()
+	local metal = self.ai.alliesam:AntiairMetal(self.teamId)
 	self.aaLackPart = want > 0 and math.max(0, want - metal) / want or 0
 end
 
@@ -477,7 +477,7 @@ function UNIT_INPUTS.reach(self, UNIT)
 end
 
 function UNIT_INPUTS.returns(self, UNIT) --the part of the metal of the army that is of the unit; 0 without an army
-	local metal, total = self:ArmyMetal(UNIT.defId)
+	local metal, total = self.ai.alliesam:ArmyMetal(self.teamId, UNIT.defId)
 	return total > 0 and metal / total or 0
 end
 

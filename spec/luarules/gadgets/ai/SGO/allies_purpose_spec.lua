@@ -100,6 +100,8 @@ describe("SGO AlliesAM: the units by purpose", function()
 		world.DEFS[ids.bomber].DPS = { G = 10 }
 		assert.same({ 500, 790 }, { alliesam:ArmyMetal(1, ids.bot2) })
 		assert.same({ 0, 790 }, { alliesam:ArmyMetal(1, ids.tank) })
+		assert.same({ [ids.bot2] = 500, [ids.bomber] = 140, [ids.gunship] = 150 }, alliesam:ArmyByUnit(1))
+		assert.same({}, alliesam:ArmyByUnit(2))
 		assert.same({ 290, 140 }, { alliesam:AirMetal(1) })
 		assert.same({ 0, 790 }, { alliesam:AntiairMetal(1) })
 		world.DEFS[ids.bot2].category = "antiair"

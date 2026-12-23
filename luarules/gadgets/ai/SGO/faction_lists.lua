@@ -134,7 +134,7 @@ ArmyList.UNITS = {
 	leginc = "one",
 }
 --order 74 (pandaro, by hand until there is a balance function): a unit with an entry may be made only when the units of
---short range (alive or in a lab, the metal of LabsTM:ArmyMetal over the cost) are at least ratio times the units of
+--short range (alive or in a lab, the metal of AlliesAM:ArmyMetal over the cost) are at least ratio times the units of
 --long range that there would be after it (LabsTM:listAdmits). Keyed by the name of each long unit
 ArmyList.RATIO = {}
 for _, RULE in ipairs({

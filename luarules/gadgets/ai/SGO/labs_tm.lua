@@ -2,7 +2,9 @@
 --TacticTM, or the queue of the opening for its lab. The unit and the size of a batch of the army or of the scouts are
 --of labs_composition.lua (the opening gives its own sizes); a builder or a rez is the cheapest one, alone. The next batch is
 --asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
---in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). A
+--in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). The
+--units that are there, alive or in a lab, are counted by purpose in AlliesAM (allies_purpose.lua), that is told here; the
+--ones ordered and not in a lab yet are counted here. A
 --lab never waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our
 --advanced lab is under way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
 LabsTM = class(Module)
@@ -10,8 +12,6 @@ LabsTM = class(Module)
 shard_include("toolbox")
 shard_include("debug_gm")
 
----@type table<string, boolean> the purposes that count as fighting
-local FIGHTING = { scout = true, army = true }
 ---@type table<string, boolean> the purposes whose unit and size Choose gives (labs_composition.lua)
 local COMPOSED = { scout = true, army = true }
 local RETRY_FRAMES = 150 --@tune 150 600 frames between two times that the labs that had nothing to ask try again
@@ -36,23 +36,10 @@ end
 function LabsTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.LABS = {} ---@type table<integer, table?> lab unit ID -> its record
-	self.OF = {} ---@type table<integer, string?> unit ID -> its purpose, of the units of the team that have one
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
-	self.COUNT = {} ---@type table<string, number> the units of each purpose, alive or in a lab
-	--the scouts by their kind (LotsGM.ScoutKind), alive or in a lab, and ordered
-	self.SCOUT_KINDS = { ground = 0, air = 0, radar = 0 } ---@type table<string, number>
+	--the scouts ordered, not in a lab yet, by their kind (LotsGM.ScoutKind)
 	self.SCOUT_QUEUED = { ground = 0, air = 0, radar = 0 } ---@type table<string, number>
-	self.METAL = {} ---@type table<string, number> and their metal
 	self.QUEUED = {} ---@type table<string, number> the units of each purpose ordered, not in a lab yet
-	--the kinds: the mobility and the level of a unit (LotsGM.KindOfUnit), for the builders that a lab wants
-	self.KIND_OF = {} ---@type table<integer, string?> unit ID -> its kind, of the units of the team that have a purpose
-	self.FIGHTERS = {} ---@type table<string, number?> kind -> its units that fight, alive or in a lab
-	self.BUILDERS = {} ---@type table<string, number?> kind -> its builders, alive or in a lab
-	self.REZ = {} ---@type table<string, number?> mtype -> its rez (and layers of mines), alive or in a lab
-	--the army alive or in a lab, by unit, for the returns that diminish (UNIT_INPUTS)
-	self.DEF_OF = {} ---@type table<integer, integer?> unit ID -> its unit def ID, of the units that have a purpose
-	self.ARMY_METAL = {} ---@type table<integer, number?> unit def ID -> the metal of its units
-	self.armyMetal = 0 ---@type number of all of them
 	--for the lines [SGO labs] (DebugGM.LINES.labsStats): what the labs did
 	self.ORDERED = {} ---@type table<string, number> batches asked
 	self.OUT = {} ---@type table<string, number> units that came out
@@ -74,8 +61,7 @@ function LabsTM:Init()
 		waits = 0,
 	}
 	for _, purpose in ipairs(LotsGM.PURPOSES) do
-		self.COUNT[purpose], self.QUEUED[purpose], self.METAL[purpose] = 0, 0, 0
-		self.ORDERED[purpose], self.OUT[purpose] = 0, 0
+		self.QUEUED[purpose], self.ORDERED[purpose], self.OUT[purpose] = 0, 0, 0
 	end
 	self:initComposition()
 	self.ai.alliesam:ClearPurposes(self.teamId)
@@ -88,108 +74,13 @@ function LabsTM:seed() --the units of the team that are there when the AI starts
 		local defId = Spring.GetUnitDefID(unitID)
 		local purpose = lotsgm:PurposeOf(defId)
 		if purpose then
-			self:count(unitID, defId, purpose, 1)
+			self.ai.alliesam:SetPurpose(self.teamId, unitID, defId, purpose)
 		end
 	end
-end
-
---the unit of the purpose is there (change 1) or not any more (-1): its purpose and its kind. TEMPORARY (order 94, 7):
---the counts are going to AlliesAM, that is told here; until then the ones of this module count, and probe holds the two
---against each other in every reader
-function LabsTM:count(unitID, defId, purpose, change)
-	local kind = change > 0 and LotsGM.KindOfUnit(self.ai.armygm.DEFS[defId]) or self.KIND_OF[unitID]
-	defId = defId or self.DEF_OF[unitID]
-	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
-	self.OF[unitID] = change > 0 and purpose or nil
-	self.KIND_OF[unitID] = change > 0 and kind or nil
-	self.DEF_OF[unitID] = change > 0 and defId or nil
-	self.COUNT[purpose] = self.COUNT[purpose] + change
-	if purpose == "scout" and UNIT then
-		local scoutKind = LotsGM.ScoutKind(UNIT)
-		self.SCOUT_KINDS[scoutKind] = self.SCOUT_KINDS[scoutKind] + change
-	end
-	self.METAL[purpose] = self.METAL[purpose] + change * (UNIT and UNIT.metalCost or 0)
-	local KINDS = purpose == "builder" and self.BUILDERS or FIGHTING[purpose] and self.FIGHTERS
-	if KINDS and kind then
-		KINDS[kind] = (KINDS[kind] or 0) + change
-	end
-	if purpose == "rez" and UNIT then
-		self.REZ[UNIT.mtype] = (self.REZ[UNIT.mtype] or 0) + change
-	end
-	if purpose == "army" and UNIT then
-		self.ARMY_METAL[defId] = (self.ARMY_METAL[defId] or 0) + change * UNIT.metalCost
-		self.armyMetal = self.armyMetal + change * UNIT.metalCost
-	end
-	if change > 0 then
-		self.ai.alliesam:SetPurpose(self.teamId, unitID, defId, purpose)
-	else
-		self.ai.alliesam:PurposeGone(self.teamId, unitID)
-	end
-	self:probe("Alive", purpose, self.COUNT[purpose], self.METAL[purpose])
-end
-
---TEMPORARY (order 94, 7): old and oldSecond, what a reader of this module gives for the argument, against the reader of
---the same name of AlliesAM
-function LabsTM:probe(reader, argument, old, oldSecond)
-	if not DebugGM.LINES.probe then
-		return
-	end
-	local alliesam = self.ai.alliesam
-	local new, newSecond = alliesam[reader](alliesam, self.teamId, argument)
-	local same = old == new and oldSecond == newSecond
-	local detail = nil ---@type string?
-	if not same then
-		local text = "of=%s old=%s,%s new=%s,%s"
-		detail = string.format(
-			text,
-			tostring(argument),
-			tostring(old),
-			tostring(oldSecond),
-			tostring(new),
-			tostring(newSecond)
-		)
-	end
-	DebugGM.Probe(reader, self.teamId, same, detail)
-end
-
---the metal of the army of the team, alive or in a lab: of the units of defId, and of all of them
-function LabsTM:ArmyMetal(defId)
-	self:probe("ArmyMetal", defId, self.ARMY_METAL[defId] or 0, self.armyMetal)
-	return self.ARMY_METAL[defId] or 0, self.armyMetal
-end
-
---the metal of the mobile antiair of the army of the team (category antiair of ArmyGM), alive or in a lab, and of all
---the army
-function LabsTM:AntiairMetal()
-	local DEFS, metal = self.ai.armygm.DEFS, 0 ---@type table, number
-	for defId, part in pairs(self.ARMY_METAL) do
-		if DEFS[defId].category == "antiair" then
-			metal = metal + part
-		end
-	end
-	self:probe("AntiairMetal", nil, metal, self.armyMetal)
-	return metal, self.armyMetal
-end
-
---the metal of the planes of the army of the team, alive or in a lab, and of its bombers (with damage on the ground)
-function LabsTM:AirMetal()
-	local DEFS, air, bombers = self.ai.armygm.DEFS, 0, 0 ---@type table, number, number
-	for defId, part in pairs(self.ARMY_METAL) do
-		local UNIT = DEFS[defId] ---@type table
-		if UNIT.mtype == "air" then
-			air = air + part
-			if UNIT.category == "bomber" and UNIT.DPS.G > 0 then
-				bombers = bombers + part
-			end
-		end
-	end
-	self:probe("AirMetal", nil, air, bombers)
-	return air, bombers
 end
 
 function LabsTM:Scouts(kind) --the scouts of the kind, alive, in a lab or ordered
-	self:probe("Scouts", kind, self.SCOUT_KINDS[kind])
-	return self.SCOUT_KINDS[kind] + self.SCOUT_QUEUED[kind]
+	return self.ai.alliesam:Scouts(self.teamId, kind) + self.SCOUT_QUEUED[kind]
 end
 
 function LabsTM:ScoutKindOfLab(rec) --of the scouts that the lab makes: of the first of its candidates
@@ -204,18 +95,6 @@ function LabsTM:queueScouts(typeName, defId, change) --the scouts ordered, by th
 		local kind = LotsGM.ScoutKind(UNIT)
 		self.SCOUT_QUEUED[kind] = self.SCOUT_QUEUED[kind] + change
 	end
-end
-
---the purpose of a unit of the team, alive or in a lab: of its batch (a unit of the army made for a lot of scouts is a
---scout), else of LotsGM; nil if none
-function LabsTM:PurposeOfUnit(unitID)
-	self:probe("PurposeOfUnit", unitID, self.OF[unitID])
-	return self.OF[unitID]
-end
-
-function LabsTM:Alive(purpose) --the units of the purpose, alive or in a lab
-	self:probe("Alive", purpose, self.COUNT[purpose] or 0, self.METAL[purpose] or 0)
-	return self.COUNT[purpose] or 0
 end
 
 function LabsTM:Queued(purpose) --the units of the purpose ordered, not in a lab yet
@@ -235,14 +114,8 @@ function LabsTM:KindOf(rec)
 	return LotsGM.KindOfUnit(self.ai.armygm.DEFS[CANDIDATES[1]])
 end
 
-function LabsTM:Fighters(kind) --the units that fight of the kind, alive or in a lab
-	self:probe("Fighters", kind, self.FIGHTERS[kind] or 0)
-	return self.FIGHTERS[kind] or 0
-end
-
 function LabsTM:Rez(mtype) --the rez of the mtype (ArmyGM), alive or in a lab, and the ones ordered to the labs
-	local count, DEFS = self.REZ[mtype] or 0, self.ai.armygm.DEFS
-	self:probe("Rez", mtype, count)
+	local count, DEFS = self.ai.alliesam:Rez(self.teamId, mtype), self.ai.armygm.DEFS
 	for _, rec in pairs(self.LABS) do
 		for _, batch in ipairs(rec.BATCHES) do
 			if batch.type == "rez" and DEFS[batch.defId].mtype == mtype then
@@ -254,8 +127,7 @@ function LabsTM:Rez(mtype) --the rez of the mtype (ArmyGM), alive or in a lab, a
 end
 
 function LabsTM:Builders(kind) --the builders of the kind, alive or in a lab, and the ones ordered to the labs
-	local count, DEFS = self.BUILDERS[kind] or 0, self.ai.armygm.DEFS
-	self:probe("Builders", kind, count)
+	local count, DEFS = self.ai.alliesam:Builders(self.teamId, kind), self.ai.armygm.DEFS
 	for _, rec in pairs(self.LABS) do
 		for _, batch in ipairs(rec.BATCHES) do
 			if batch.type == "builder" and LotsGM.KindOfUnit(DEFS[batch.defId]) == kind then
@@ -631,7 +503,7 @@ function LabsTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		purpose = "scout"
 	end
 	if purpose then
-		self:count(unitID, unitDefId, purpose, 1)
+		self.ai.alliesam:SetPurpose(self.teamId, unitID, unitDefId, purpose)
 	end
 	if rec then --order 63: the units since its last builder
 		rec.sinceBuilder = purpose == "builder" and 0 or rec.sinceBuilder + 1
@@ -687,10 +559,10 @@ function LabsTM:UnitBuilt(unit)
 end
 
 function LabsTM:UnitDead(unit)
-	local unitID = unit:ID()
-	local purpose = self.OF[unitID]
+	local unitID, alliesam = unit:ID(), self.ai.alliesam
+	local purpose = alliesam:PurposeOfUnit(self.teamId, unitID)
 	if purpose then
-		self:count(unitID, nil, purpose, -1)
+		alliesam:PurposeGone(self.teamId, unitID)
 	end
 	local batch = self.MADE[unitID] --dead in a lab: it counts as out
 	if batch then
@@ -744,6 +616,15 @@ function LabsTM:tick() --the lines [SGO labs] come with the events: none while n
 	end
 end
 
+--"builder=1,rez=0,..." of the units alive or in a lab, and the same of their metal: the purposes in order
+function LabsTM:perAlive()
+	local COUNT, METAL = {}, {}
+	for _, purpose in ipairs(LotsGM.PURPOSES) do
+		COUNT[purpose], METAL[purpose] = self.ai.alliesam:Alive(self.teamId, purpose)
+	end
+	return self:perType(COUNT), self:perType(METAL)
+end
+
 function LabsTM:perType(VALUES) --"builder=1,rez=0,...", the purposes in order
 	local parts = {}
 	for _, purpose in ipairs(LotsGM.PURPOSES) do
@@ -754,10 +635,11 @@ end
 
 --"army:armpw=0.41,armham=0.22,...": the part of the metal of the army alive or in a lab of every unit, the most first
 function LabsTM:perArmyUnit()
-	local parts, DEFS = {}, self.ai.armygm.DEFS
-	for defId, metal in pairs(self.ARMY_METAL) do
-		if metal > 0 and self.armyMetal > 0 then
-			parts[#parts + 1] = { DEFS[defId].name, metal / self.armyMetal }
+	local parts, DEFS, alliesam = {}, self.ai.armygm.DEFS, self.ai.alliesam
+	local _, army = alliesam:ArmyMetal(self.teamId, 0)
+	for defId, metal in pairs(alliesam:ArmyByUnit(self.teamId)) do
+		if metal > 0 and army > 0 then
+			parts[#parts + 1] = { DEFS[defId].name, metal / army }
 		end
 	end
 	table.sort(parts, function(a, b)
@@ -770,11 +652,12 @@ function LabsTM:perArmyUnit()
 end
 
 function LabsTM:perKind() --"bot1=3/12,...": builders alive or ordered over units that fight, of every kind of a lab
-	local parts = {}
+	local parts, alliesam = {}, self.ai.alliesam
 	for _, rec in pairs(self.LABS) do
 		local kind = self:KindOf(rec)
 		if kind then
-			parts[#parts + 1] = string.format("%s=%d/%d", kind, self:Builders(kind), self:Fighters(kind))
+			parts[#parts + 1] =
+				string.format("%s=%d/%d", kind, self:Builders(kind), alliesam:Fighters(self.teamId, kind))
 		end
 	end
 	table.sort(parts)
@@ -783,6 +666,7 @@ end
 
 function LabsTM:writeStats(frame)
 	local labs, counts = 0, self.counts
+	local alive, metal = self:perAlive()
 	for _, rec in pairs(self.LABS) do
 		labs = labs + (rec.ready and 1 or 0)
 	end
@@ -795,7 +679,7 @@ function LabsTM:writeStats(frame)
 			labs,
 			self:perType(self.ORDERED),
 			self:perType(self.OUT),
-			self:perType(self.COUNT),
+			alive,
 			counts.first,
 			counts.stalls,
 			counts.stallFrames,
@@ -806,7 +690,7 @@ function LabsTM:writeStats(frame)
 			counts.lost,
 			counts.waits,
 			self:perKind(),
-			self:perType(self.METAL),
+			metal,
 			self:perArmyUnit()
 		)
 	)

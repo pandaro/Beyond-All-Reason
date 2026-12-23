@@ -70,7 +70,8 @@ function AlliesAM:countPurpose(CARD, change) --one more (1) or one less (-1) in 
 	end
 end
 
---the purpose of a unit of the team, alive or in a lab; nil if none
+--the purpose of a unit of the team, alive or in a lab: of its batch (a unit of the army made for a lot of scouts is a
+--scout), else of LotsGM; nil if none
 function AlliesAM:PurposeOfUnit(teamId, unitID)
 	local CARD = self:Unit(unitID)
 	return CARD and CARD.purposeTeam == teamId and CARD.purpose or nil
@@ -101,6 +102,12 @@ end
 function AlliesAM:ArmyMetal(teamId, defId)
 	local COUNTS = self.PURPOSES[teamId]
 	return COUNTS.ARMY_METAL[defId] or 0, COUNTS.armyMetal
+end
+
+--unit def ID -> the metal of the units of the army of the team, alive or in a lab (0 when they are all dead). Read only,
+--and in no order: for sums and counts
+function AlliesAM:ArmyByUnit(teamId)
+	return self.PURPOSES[teamId].ARMY_METAL
 end
 
 --the metal of the mobile antiair of the army of the team (category antiair of ArmyGM), alive or in a lab, and of all

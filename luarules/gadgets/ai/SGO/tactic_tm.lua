@@ -254,8 +254,7 @@ end
 local INPUTS = {} ---@type table<string, fun(self: table, GROUP: table?): number>
 
 local function units(self, purpose) --of the purpose, alive, in a lab or ordered
-	local labstm = self.ai.labstm
-	return labstm:Alive(purpose) + labstm:Queued(purpose)
+	return self.ai.alliesam:Alive(self.teamId, purpose) + self.ai.labstm:Queued(purpose)
 end
 
 function INPUTS.scouts(self)
@@ -409,12 +408,12 @@ function INPUTS.baseThreat(self)
 	return most
 end
 
---our army over the enemy's, in metal: the army of LabsTM, alive or in a lab, over the one of an enemy team on average
+--our army over the enemy's, in metal: ours (AlliesAM:ArmyMetal), alive or in a lab, over the one of an enemy team on average
 --(EnemyAM:ArmyPerTeam, the mobile enemies that shoot seen or guessed and the pile), both with ADVANTAGE_EVEN.
 --TEMPORARY (order 94, 7): it goes to ControlAM (ArmyRatio); until then this one counts, and the probe holds the two
 --against each other
 function INPUTS.advantage(self)
-	local _, ours = self.ai.labstm:ArmyMetal(0)
+	local _, ours = self.ai.alliesam:ArmyMetal(self.teamId, 0)
 	local advantage = (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
 	if DebugGM.LINES.probe then
 		local ratio = self.ai.controlam:ArmyRatio(self.teamId)

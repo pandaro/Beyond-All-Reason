@@ -402,6 +402,7 @@ local function withPurposes(world, alliesam)
 		"Builders",
 		"Rez",
 		"ArmyMetal",
+		"ArmyByUnit",
 		"AntiairMetal",
 		"AirMetal",
 	}) do
@@ -1069,9 +1070,6 @@ local function newAI(world)
 	ai.labstm = {
 		UNREACHED = {}, -- no choice of a unit yet (labs_composition.lua)
 		targetCount = 0,
-		Alive = function()
-			return 0
-		end,
 		Queued = function()
 			return 0
 		end,
@@ -1084,20 +1082,8 @@ local function newAI(world)
 		AssistDrain = function()
 			return 0
 		end,
-		ArmyMetal = function()
-			return 0, 0
-		end,
-		AntiairMetal = function()
-			return 0, 0
-		end,
-		AirMetal = function()
-			return 0, 0
-		end,
 		Scouts = function()
 			return 0
-		end,
-		PurposeOfUnit = function()
-			return nil
 		end,
 	}
 	ai.militarytm = {
