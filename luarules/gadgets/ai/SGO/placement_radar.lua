@@ -2,16 +2,15 @@
 --place of the push. Methods of PlacementTM (placement_tm.lua). Who makes it, and when, is for BuildersTM
 --(builders_static.lua) and CommanderTM
 
-local RADAR_KEY = "radar" --the category of ArmyGM of a radar, and its key in the lists of AlliesAM
 --the user (order 32): in the neutral territory we do not know a place not in radar nor in sight now and not seen in the
 --last KNOWN_AGE frames (ScoutedAM:Known): for the radar of the push (order 43: no more in keepArea)
 local KNOWN_AGE = 1800 --@tune 900 3600
 
 --order 58 (pandaro): what a radar at x, z is worth, with d the distance from the closest radar of the alliance
---(RadarDistance) and R the reach of ours: 0 under R, else (2R - d) / R, 1 just out of it and 0 at twice it and over;
+--(AlliesAM:RadarDistance) and R the reach of ours: 0 under R, else (2R - d) / R, 1 just out of it and 0 at twice it and over;
 --and d
 function PlacementTM:radarValue(x, z, reach)
-	local distance = self:RadarDistance(x, z)
+	local distance = self.ai.alliesam:RadarDistance(self.ai.id, x, z)
 	if distance < reach or reach <= 0 then
 		return 0, distance
 	end
@@ -101,26 +100,7 @@ end
 
 --a radar of the alliance (order 43), built or under way, or one that a builder of ours goes to make, within reach of x, z
 function PlacementTM:radarWithin(x, z, reach)
-	return self:RadarDistance(x, z) < reach
-end
-
---elmos from x, z to the closest radar of the alliance, built or under way, or one that a builder of ours goes to make;
---huge if none (order 58)
-function PlacementTM:RadarDistance(x, z)
-	local least, alliesam = math.huge, self.ai.alliesam
-	for _, team in ipairs(alliesam.TEAMS) do --of the alliance (order 43)
-		for _, CARD in ipairs(alliesam:List(team, RADAR_KEY)) do
-			if CARD.x then
-				least = math.min(least, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2)
-			end
-		end
-	end
-	for _, other in ipairs(self.ai.builderstm.LIST) do
-		if other.job == "radar" and other.x and not other.buildingID then
-			least = math.min(least, (other.x - x) ^ 2 + (other.z - z) ^ 2)
-		end
-	end
-	return math.sqrt(least)
+	return self.ai.alliesam:RadarDistance(self.ai.id, x, z) < reach
 end
 
 --the revisore (order 35): x, z is closer to the middle of our base than to the start of every enemy team alive

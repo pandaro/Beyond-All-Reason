@@ -156,6 +156,26 @@ describe("SGO AlliesAM, the cover", function()
 		assert.same({ 300, 300, 0 }, defence())
 	end)
 
+	it("RadarDistance: the radars there of the alliance, the ones promised of the team only", function()
+		local radar, POS = world.ids.mex, world.grid.CELLS[LAND].POS
+		world.DEFS[radar].category = "radar"
+		local function distances() -- for the teams 1 and 2, from 100 elmos beside the cell
+			return { alliesam:RadarDistance(1, POS.x + 100, POS.z), alliesam:RadarDistance(2, POS.x + 100, POS.z) }
+		end
+		assert.same({ math.huge, math.huge }, distances())
+		alliesam:Promise(1, 50, POS.x + 100, POS.z + 300, 16, 16, 300, nil, radar)
+		assert.same({ 300, math.huge }, distances())
+		alliesam:Promise(2, 51, POS.x + 100, POS.z, 16, 16, 300, nil, world.ids.nano) -- no radar
+		assert.same({ 300, math.huge }, distances())
+		world:place(10, "mex", 2, LAND).nanoframe = true
+		alliesam:UnitCreated(world:engineUnit(10), radar, 2)
+		assert.same({ 100, 100 }, distances()) -- under way, of an ally
+		alliesam:UnitDead(world:engineUnit(10))
+		assert.same({ 300, math.huge }, distances())
+		alliesam:Unpromise(50)
+		assert.same({ math.huge, math.huge }, distances())
+	end)
+
 	it("draws only when asked, at the end of every round", function()
 		world:place(10, "torpedoes", 1, LAND)
 		round()

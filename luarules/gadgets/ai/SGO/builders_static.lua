@@ -239,7 +239,7 @@ end
 
 --order 68 (pandaro: «if they vanish, cover the area with a radar»): a radar of the faction near x, z (the control point
 --of a hunt whose blob was lost, TacticTM:huntRadar), if no radar of the alliance reaches it
---(PlacementTM:RadarDistance: built, under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
+--(AlliesAM:RadarDistance: built, under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
 --(waiting, helping or following, as pushExpander; not the commander, an engineer, an eco builder, one fled home, the
 --expander of the push nor one with the pair of its extractor), in a cell of the role outpost (tryOutpost, as
 --expanderRadar). The builder, nil if none (none free, no place, or not safe for it: ControlAM:SafeTo); and true if a radar reaches x, z. A line radar.
@@ -254,7 +254,7 @@ function BuildersTM:HuntRadar(x, z, nearX, nearZ)
 	end
 	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
 	local placementtm = self.ai.placementtm
-	local distance = placementtm:RadarDistance(x, z)
+	local distance = self.ai.alliesam:RadarDistance(self.teamId, x, z)
 	if distance < reach then
 		return nil, true
 	end
