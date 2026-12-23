@@ -1296,7 +1296,11 @@ describe("SGO CommanderB (order 49)", function()
 			SgoTeam.behaviour(world, 22).ready = true
 			commander:Job()
 			assert.equal("commander:army", commander.need)
-			world.units[22].x = 2000 -- out of it: it makes it
+			world.units[22].x = 2000 -- out of it: it makes it, but not under a tower (order 95)
+			world.threat[world.grid:RawPosToIndex(1000, 700)] = 85
+			commander:Job()
+			assert.equal("commander:army", commander.need)
+			world.threat = {}
 			commander:Job()
 			assert.same({ "mex", "commander:mex" }, { commander.job, commander.need })
 		end)

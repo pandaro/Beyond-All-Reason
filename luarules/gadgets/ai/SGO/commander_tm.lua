@@ -531,8 +531,8 @@ function CommanderTM:lineNano(CARD, x, z, radius)
 	return not CARD.pushing and self.ai.builderstm:frontNano(CARD.B, x, z, radius)
 end
 
---the extractor of the spot of the push, the army arrived (order 59): free, in the area, where it may work (MayWork), no
---builder of level 1 with the push (BuildersTM.pushExpanderID) nor in the area; true if taken
+--the extractor of the spot of the push, the army arrived (order 59): free, in the area, where it may work (MayWork), safe
+--(ControlAM:SafeTo), no builder of level 1 with the push (BuildersTM.pushExpanderID) nor in the area; true if taken
 function CommanderTM:armyMex(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local tactictm, buildingstm, builderstm = self.ai.tactictm, self.ai.buildingstm, self.ai.builderstm
@@ -552,6 +552,9 @@ function CommanderTM:armyMex(CARD, x, z, radius)
 		if level1 and builderX and Toolbox.DistanceSquared(x, z, builderX, builderZ) <= radius * radius then
 			return false
 		end
+	end
+	if not self.ai.controlam:SafeTo(B.UNIT, CARD.id, spotX, spotZ) then
+		return false
 	end
 	local key, placeX, placeZ = buildingstm:TakeSpot(k, defID, CARD.id)
 	if not key then

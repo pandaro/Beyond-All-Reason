@@ -1844,6 +1844,23 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(builderstm:staticRadar(SgoTeam.behaviour(world, 21)))
 		end)
 
+		it("not where an enemy may fire at the builder: the place not promised (order 95)", function()
+			world.enemies[1] = { UNIT = world.DEFS[ids.armwar], x = 550, z = 300 }
+			assert.is_false(builderstm:staticRadar(builder))
+			assert.is_nil(builder.job)
+			local FREED = {}
+			world.ai.placementtm.PlaceNear = function()
+				return 7, 550, 300
+			end
+			buildingstm.Release = function(_, key, id)
+				FREED[#FREED + 1] = { key, id }
+			end
+			assert.is_false(builderstm:tryOutpost(builder, "radar", 550, 300))
+			assert.same({ { 7, 20 } }, FREED)
+			world.enemies[1] = nil
+			assert.is_true(builderstm:tryOutpost(builder, "radar", 550, 300))
+		end)
+
 		it("the radar of the base dead: that one first", function()
 			SgoTeam.dead(world, 70)
 			assert.are.equal("base", (world.ai.placementtm:RadarPlace(ids.armrad)))
@@ -1882,6 +1899,17 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(builder.job)
 			end)
 
+			it("a place not safe: nothing, the builder goes on helping, the place free (order 95)", function()
+				local orders = #world.orders
+				world.ai.controlam.SafeTo = function(_, UNIT, unitID)
+					assert.same({ builder.UNIT, 20 }, { UNIT, unitID })
+					return false, "mobile"
+				end
+				assert.same({ nil, false }, { builderstm:HuntRadar(550, 300) })
+				assert.same({ true, nil, orders }, { builder.waiting, builder.job, #world.orders })
+				assert.is_nil(world.promises[20])
+			end)
+
 			it("no builder free: nothing", function()
 				builder.waiting = false
 				builder.job = "mex"
@@ -1902,6 +1930,20 @@ describe("SGO BuildersTM and BuildersB", function()
 			builder.buildingID = 900
 			assert.is_false(builderstm:Planned("G", 1000, 700) or statictm:coveredAt(1000, 700))
 		end
+	end)
+
+	it("the geothermal of a push waits while an enemy tower covers its place (order 95)", function()
+		buildingstm.GEOS, buildingstm.GEO_STATE = { { x = 1000, y = 10, z = 700 } }, { 0 }
+		builderstm.DEFS.geo = ids.armsolar -- a building that armck makes
+		builderstm.mexTower = function() -- no tower
+			return false
+		end
+		world.threat[cell(4, 3)] = 85
+		assert.is_true(builderstm:pushGeo(builder, 1))
+		assert.same({ true, nil, 0 }, { builder.waiting, builder.job, buildingstm.GEO_STATE[1] })
+		world.threat = {}
+		assert.is_true(builderstm:pushGeo(builder, 1))
+		assert.same({ "geo", "push", -20 }, { builder.job, builder.need, buildingstm.GEO_STATE[1] })
 	end)
 
 	describe("the tower of a group of extractors", function()
@@ -2025,6 +2067,20 @@ describe("SGO BuildersTM and BuildersB", function()
 				local cmdID, x, z = orderOf(20)
 				assert.same({ "mex", "pair", -ids.armmex, 500, 300 }, { builder.job, builder.need, cmdID, x, z })
 				assert.is_nil(builder.pairNext)
+			end)
+
+			it("at 15% the tower, then no extractor where an enemy came; the one of a push yes (order 95)", function()
+				for _, push in ipairs({ false, true }) do
+					take(0.15)
+					assert.same({ "defence", "mex" }, { builder.job, builder.pairNext })
+					builder.pairPush = push
+					world.enemies[1] = { UNIT = world.DEFS[ids.armwar], x = 500, z = 300 }
+					assert.equal(push, builderstm:pairJob(builder))
+					world.enemies[1] = nil
+					builder:Clear()
+					builderstm:release(builder)
+					builder.pairNext = nil
+				end
 			end)
 
 			it("the place covered already: the extractor alone, whatever the metal", function()

@@ -768,7 +768,8 @@ function BuildersTM:pairStart(builder)
 end
 
 --the other one of the pair (pairStart) after one is done, out of home: true if it took it. The tower if the extractor
---made first is alive; the extractor if its place is free
+--made first is alive; the extractor if its place is free, and safe for it (ControlAM:SafeTo; not of a push, that
+--weighed it: PushAdvantage)
 function BuildersTM:pairJob(builder)
 	local next = builder.pairNext
 	if not next or self.ai.alliesam:Fled(builder.id) then
@@ -781,6 +782,10 @@ function BuildersTM:pairJob(builder)
 			return false
 		end
 		return self:mexTower(builder, builder.pairX, builder.pairZ)
+	end
+	local safe = builder.pairPush or self.ai.controlam:SafeTo(builder.UNIT, builder.id, builder.pairX, builder.pairZ)
+	if not safe then
+		return false
 	end
 	local key, x, z = self.ai.buildingstm:Retake(builder.pairKey, builder.pairDef, builder.id)
 	if not key then
@@ -941,7 +946,8 @@ function BuildersTM:tryAssist(builder, defID)
 	return true
 end
 
---the building of kind (llt, radar) in a cell of the role outpost, on the free place closest to x, z
+--the building of kind (llt, radar) in a cell of the role outpost, on the free place closest to x, z; a radar only
+--where it is safe for the builder (ControlAM:SafeTo)
 function BuildersTM:tryOutpost(builder, kind, x, z)
 	local defID = self.DEFS[kind]
 	if not defID or not self:builds(builder, defID) then
@@ -949,6 +955,9 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 	end
 	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
 	if not key then
+		return false
+	elseif kind == "radar" and not self.ai.controlam:SafeTo(builder.UNIT, builder.id, placeX, placeZ) then
+		self.ai.buildingstm:Release(key, builder.id)
 		return false
 	end
 	builder:Build(kind, key, defID, placeX, placeZ)
@@ -2150,14 +2159,18 @@ function BuildersTM:pushJob(builder)
 	return true
 end
 
---order 67: the geothermal of the geo g of the push and its tower (pairStart); it waits if the engine says no there;
+--order 67: the geothermal of the geo g of the push and its tower (pairStart); it waits if the engine says no there,
+--or while an enemy tower known covers it (as the spot, pushJob);
 --false if it cannot make one
 function BuildersTM:pushGeo(builder, g)
 	local defID = self.DEFS.geo
 	if not defID or not self:builds(builder, defID) then
 		return false
 	end
-	local key, x, z = self.ai.buildingstm:TakeGeo(g, defID, builder.id)
+	local buildingstm, key, x, z = self.ai.buildingstm, nil, nil, nil
+	if not self.ai.tactictm:towerAt(buildingstm:GeoAt(g)) then
+		key, x, z = buildingstm:TakeGeo(g, defID, builder.id)
+	end
 	if not key then
 		builder:Wait()
 		return true

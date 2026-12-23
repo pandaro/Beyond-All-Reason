@@ -537,7 +537,7 @@ function BuildingsTM:PushGeos(UNIT, x, z, OUT)
 end
 
 --the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork)
---and behind the line (BehindLine, order 53; any without a line): the closest, its place and x, z; nil if none
+--and behind the line (BehindLine, order 53; any without a line): the closest, its place and x, z; nil if none, or if the road to it is not safe (SafeRoad)
 function BuildingsTM:FreeGeo(UNIT, x, z)
 	local ecoam, mapgm, controlam = self.ai.ecoam, self.ai.mapgm, self.ai.controlam ---@type table, table, table
 	local tactictm, frame = self.ai.tactictm, spGetGameFrame() ---@type table, integer
@@ -553,8 +553,9 @@ function BuildingsTM:FreeGeo(UNIT, x, z)
 			end
 		end
 	end
-	if best then
-		return best, self.GEOS[best].x, self.GEOS[best].z
+	local spot = self.GEOS[best]
+	if spot and controlam:SafeRoad(UNIT, x, z, spot.x, spot.z) then
+		return best, spot.x, spot.z
 	end
 end
 
@@ -598,6 +599,11 @@ end
 
 function BuildingsTM:SpotAt(k) --x, z of the spot k
 	local spot = self.SPOTS[k] ---@type table
+	return spot.x, spot.z
+end
+
+function BuildingsTM:GeoAt(g) --x, z of the geo spot g
+	local spot = self.GEOS[g] ---@type table
 	return spot.x, spot.z
 end
 
@@ -1226,7 +1232,8 @@ function BuildingsTM:lastOfLab(i) --the cell i is one of the last LAB_FREE free 
 	return false
 end
 
---not opened, not of another team, without threat for UNIT, on the network of the start for it, with a place; not before
+--not opened, not of another team, without threat for UNIT (an outpost, out of the base: its middle safe for it,
+--ControlAM:SafeAt, asked last), on the network of the start for it, with a place; not before
 --the door of a lab of ours nor one of the last free cells next to it (LAB_FREE), and for a lab with the cell before its
 --door in the map and free, and LAB_FREE free cells next to it: the way out of the units it makes; order 61, with a
 --place whose door opens on a way out (labExits)
@@ -1242,7 +1249,7 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 	end
 	if self.ai.controlam:IsHostile("G", i) then
 		return false
-	elseif self.ai.enemyam:ThreatFor(UNIT, i) > 0 then
+	elseif role ~= "outpost" and self.ai.enemyam:ThreatFor(UNIT, i) > 0 then
 		return false
 	end
 	local start = self.ai.ecoam:StartOf(self.teamId)
@@ -1251,7 +1258,13 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 		return false
 	end
 	local PLACES = self.ai.placesgm:Places(role, defID, i)
-	return PLACES ~= nil and #PLACES > 0 and (role ~= "lab" or self:labOpens(i, defID))
+	if PLACES == nil or #PLACES == 0 then
+		return false
+	elseif role == "outpost" then
+		local POS = self.ai.gridgm.CELLS[i].POS
+		return (self.ai.controlam:SafeAt(UNIT, POS.x, POS.z))
+	end
+	return role ~= "lab" or self:labOpens(i, defID)
 end
 
 --order 61 (pandaro): the places of a lab defID in the cell i (PlacesGM:Places) whose door opens on a way out: from the
