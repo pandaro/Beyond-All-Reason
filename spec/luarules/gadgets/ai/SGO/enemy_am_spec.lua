@@ -615,12 +615,12 @@ describe("SGO EnemyAM", function()
 			seen(11, "con", LAND) -- unarmed
 			seen(12, "plane", LAND)
 			seen(13, "commander", LAND)
-			onRadar(14, "plane", LAND, 61) -- a dot that flies, at DOT_METAL: 120
+			onRadar(14, "plane", LAND, 61) -- a dot that flies, the average of the tank and the plane: 90
 			enemyam:Update()
-			assert.same({ 100 + 80 + 120, 80 + 120 }, { enemyam:ArmyMetal(), enemyam:AirMetal() })
+			assert.same({ 100 + 80 + 90, 80 + 90 }, { enemyam:ArmyMetal(), enemyam:AirMetal() })
 			see("UnitLeftLos", 12)
 			enemyam:Update()
-			assert.same({ 100 + 120, 120 }, { enemyam:ArmyMetal(), enemyam:AirMetal() })
+			assert.same({ 100 + 90, 90 }, { enemyam:ArmyMetal(), enemyam:AirMetal() }) -- the plane is remembered
 		end)
 
 		it("GunshipMetal: a gunship and a bomber count; a fighter, a scout, an air builder, a drone do not", function()
@@ -690,7 +690,7 @@ describe("SGO EnemyAM", function()
 
 			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
 			assert.same({ 0, 0, 0 }, mobile("UNARMED", LAND))
-			assert.same({ 120, 0, 0 }, mobile("UNKNOWN", LAND))
+			assert.same({ 100, 0, 0 }, mobile("UNKNOWN", LAND))
 		end)
 
 		it("takes the layer of a dot of the radar from its height, over the ground or the water", function()
@@ -1146,19 +1146,6 @@ describe("SGO EnemyAM", function()
 	describe("the dots of the radar", function()
 		local TEAM_B = SgoAlly.ENEMY_TEAM2
 
-		-- the average metal of the armed mobile units of level 2 of a stratum (G ground, A air, W sea), from the units
-		local function t2Average(stratum)
-			local metal, count = 0, 0
-			for _, UNIT in ipairs(world.DEFS) do
-				local of = UNIT.LAYER == "A" and "A" or (UNIT.LAYER == "S" or UNIT.mtype == "shp") and "W" or "G"
-				local army = not UNIT.isImmobile and UNIT.maxRange > 0 and UNIT.category ~= "commander"
-				if army and math.floor(UNIT.techLevel) == 2 and of == stratum then
-					metal, count = metal + UNIT.metalCost, count + 1
-				end
-			end
-			return metal / count
-		end
-
 		-- the metal of the dot unitID of team, moving on the radar in the cell i, after a turn
 		local function dot(unitID, team, i, y)
 			world:place(unitID, "tank", team, i, y)
@@ -1167,42 +1154,54 @@ describe("SGO EnemyAM", function()
 			return enemyam:DotMetal(enemyam.ENEMIES[unitID])
 		end
 
-		it("is worth DOT_METAL at any frame", function()
+		it("is worth DOT_METAL while no armed mobile unit of its team is known, at any frame", function()
 			assert.equal(120, dot(10, ENEMY, LAND))
 			world.frame = 54000
 			assert.equal(120, dot(11, ENEMY, LAND))
 			assert.same({ 240, 240 }, { enemyam:ArmyMetal(), enemyam.dotMetal })
 		end)
 
-		it("goes towards the average of level 2 of its stratum by the part of level 2 its team showed", function()
+		it("is worth the average of the armed mobile units of its team known: seen, that hit us, remembered", function()
 			seen(20, "tank", LAND)
 			seen(21, "hover", LAND)
 			seen(22, "bot2", LAND)
 			seen(23, "con", LAND) -- unarmed
 			seen(24, "commander", LAND)
-			see("UnitLeftLos", 20)
-			see("UnitEnteredLos", 20) -- the same unit again
+			seen(26, "turret", LAND)
 			world:place(25, "tank", ENEMY, LAND)
 			enemyam:UnknownHit(25, ENEMY, world.ids.tank) -- it hit us
 			enemyam:UnknownHit(25, ENEMY, world.ids.tank)
+			local average = (100 + 120 + 250 + 100) / 4
 
-			local G = t2Average("G")
-			assert.equal(325, G)
-			assert.equal(0.25, enemyam:T2Share(ENEMY))
-			assert.equal(120 + (G - 120) / 4, dot(10, ENEMY, LAND))
+			assert.equal(average, dot(10, ENEMY, LAND))
 			assert.equal(120, dot(11, TEAM_B, LAND))
-			assert.equal(120 + (t2Average("A") - 120) / 4, dot(12, ENEMY, LAND, 61)) -- it flies
-			assert.equal(120 + (t2Average("W") - 120) / 4, dot(13, ENEMY, SgoAlly.DEEP, -16)) -- under the water
+			assert.equal(average, dot(12, ENEMY, LAND, 61)) -- it flies
+			assert.equal(average, dot(13, ENEMY, SgoAlly.DEEP, -16)) -- under the water
+			see("UnitLeftLos", 22) -- remembered
+			world.inLos = function() -- its last place seen empty: alive still
+				return true
+			end
+			assert.equal(average, dot(14, ENEMY, LAND))
+			assert.equal(1, enemyam.memoryOut)
 		end)
 
-		it("is the average of level 2 when its team showed only units of level 2", function()
-			seen(20, "tank2", LAND)
-			world:place(21, "ship2", ENEMY, SgoAlly.DEEP)
-			enemyam:UnknownHit(21, ENEMY, world.ids.ship2)
-			assert.equal(t2Average("G"), dot(10, ENEMY, LAND))
-		end)
+		it(
+			"follows the units of its team that live: the dead count no more, and none left is DOT_METAL again",
+			function()
+				seen(20, "tank", LAND)
+				seen(21, "tank2", LAND)
+				assert.equal(250, dot(10, ENEMY, LAND))
+				enemyam:UnitDead(world:engineUnit(20))
+				enemyam:Update()
+				assert.equal(400, enemyam:DotMetal(enemyam.ENEMIES[10]))
+				see("UnitLeftLos", 21)
+				enemyam:UnitDead(world:engineUnit(21)) -- dead out of sight
+				enemyam:Update()
+				assert.equal(120, enemyam:DotMetal(enemyam.ENEMIES[10]))
+			end
+		)
 
-		it("stays at DOT_METAL never moving, whatever its team showed", function()
+		it("stays at DOT_METAL never moving, whatever is known of its team", function()
 			seen(20, "tank2", LAND)
 			onRadar(10, "turret", LAND)
 			enemyam:Update()
@@ -1210,14 +1209,7 @@ describe("SGO EnemyAM", function()
 			assert.same({ 120, 120 }, { enemyam.UNKNOWN_STATIC[1].metal, enemyam:DotMetal(enemyam.ENEMIES[10]) })
 		end)
 
-		it("counts a unit once in its life: its ID that comes back is another unit", function()
-			seen(20, "tank2", LAND)
-			enemyam:UnitDead(world:engineUnit(20))
-			seen(20, "tank", LAND)
-			assert.equal(0.5, enemyam:T2Share(ENEMY))
-		end)
-
-		it("writes a line enemy every minute for the teams of SGO, with the highest part of level 2", function()
+		it("writes a line enemy every minute for the teams of SGO", function()
 			world.env.DebugGM.BLACKBOX = true
 			seen(20, "tank2", LAND)
 			seen(21, "tank", LAND)
@@ -1227,10 +1219,8 @@ describe("SGO EnemyAM", function()
 			assert.same({}, world.echoes)
 			world.frame = 1800
 			enemyam:Update()
-			local text =
-				"dots=1 dot_metal=%.0f known=500 army=%.0f pile=0 pile_metal=0 t2_share=0.500 memory_ground=0 memory_out=0"
-			local metal = 120 + (t2Average("G") - 120) / 2
-			assert.equal(string.format("[SGO bb] 1800 1 enemy " .. text, metal, 500 + metal), world.echoes[1])
+			local text = "dots=1 dot_metal=250 known=500 army=750 pile=0 pile_metal=0 memory_ground=0 memory_out=0"
+			assert.equal("[SGO bb] 1800 1 enemy " .. text, world.echoes[1])
 			world.frame = 3599
 			enemyam:Update()
 			assert.equal(1, #world.echoes)

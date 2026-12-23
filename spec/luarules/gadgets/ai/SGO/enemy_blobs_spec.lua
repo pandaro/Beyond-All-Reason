@@ -165,22 +165,22 @@ describe("SGO EnemyAM, the blobs", function()
 		end)
 
 		it("has the known part by what it is, and the guessed one apart", function()
-			world.frame = 1800 -- an unknown unit is worth DOT_METAL, 120
+			world.frame = 1800
 			seen(10, "tank", 1)
 			seen(11, "con", 1)
 			seen(12, "commander", 2)
-			onRadar(13, "tank", 3)
+			onRadar(13, "tank", 3) -- a dot is worth the armed known, not the commander: 100
 			onRadar(14, "tank", 3)
 			round()
 			local BLOB = enemyam:Blobs("G")[1]
 
 			assert.same({ 3, 2800, 60 }, { BLOB.KNOWN.count, BLOB.KNOWN.armed, BLOB.KNOWN.unarmed })
 			assert.same({ 2800, 0, 2700, 2800 }, SgoAlly.gasw(BLOB.KNOWN.THREAT))
-			assert.same({ 2, 240 }, { BLOB.GUESS.count, BLOB.GUESS.metal })
-			assert.same({ 240, 0, 0, 0 }, SgoAlly.gasw(BLOB.GUESS.THREAT)) -- two dots on the ground hit the ground
-			assert.equal(3100, BLOB.metal)
-			assert.equal(2860 / 3100, BLOB.reliability)
-			assert.equal(3040, world.env.EnemyAM.ArmedMetal(BLOB)) -- all but the builder (order 95)
+			assert.same({ 2, 200 }, { BLOB.GUESS.count, BLOB.GUESS.metal })
+			assert.same({ 200, 0, 0, 0 }, SgoAlly.gasw(BLOB.GUESS.THREAT)) -- two dots on the ground hit the ground
+			assert.equal(3060, BLOB.metal)
+			assert.equal(2860 / 3060, BLOB.reliability)
+			assert.equal(3000, world.env.EnemyAM.ArmedMetal(BLOB)) -- all but the builder (order 95)
 		end)
 
 		it("has the metal of its dots of the radar in the layers they may hit (Toolbox.DotHits)", function()
@@ -305,11 +305,11 @@ describe("SGO EnemyAM, the blobs", function()
 			enemyam:UnitLeftLos(10)
 			seen(11, "commander", 3)
 			seen(12, "con", 3)
-			onRadar(13, "tank", 3) -- a dot, 120 on the ground
+			onRadar(13, "tank", 3) -- a dot, 100 on the ground as the antiair
 			round()
 			local BLOB, BlobThreat = blobAt("G", 3), world.env.EnemyAM.BlobThreat
 			assert.equal(2, BLOB.GUESS.count) -- the antiair and the dot
-			assert.same({ 2820, 100 }, { BlobThreat(BLOB, "G"), BlobThreat(BLOB, "A") }) -- not the builder
+			assert.same({ 2800, 100 }, { BlobThreat(BLOB, "G"), BlobThreat(BLOB, "A") }) -- not the builder
 		end)
 
 		it("leaves out a unit of the memory whose last place is seen empty, and keeps it in PileMetal", function()

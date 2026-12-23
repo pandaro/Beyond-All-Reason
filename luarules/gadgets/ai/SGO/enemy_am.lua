@@ -25,9 +25,9 @@ local INTRUDER_FRAMES = 30 --the mobile enemies are looked at for intruders this
 --a mobile antiair of the enemy out of sight counts half after so long (Antiair, the stop of the air of MilitaryTM)
 local AA_MEMORY_HALF = 5400 --@tune 2700 10800 frames
 local SQUARE = 8 --elmos of a square of the footprint
---the metal of a dot of the radar never seen in the los: the average cost of the armed units of level 1 of an army (90 to
---140 in the games of the suite). A dot that moved goes towards the average of level 2 of its stratum as its team shows
---units of level 2 (DotMetal); one that never moved stays at it, a building of any kind
+--the metal of a dot of the radar never seen in the los while no armed mobile unit of its team is known (DotMetal): the
+--average cost of the armed units of level 1 of an army (90 to 140 in the games of the suite). One that never moved, a
+--building of any kind, stays at it
 local DOT_METAL = 120 --@tune 90 140
 --a mobile enemy that hit us out of the los and the radar stays where it hit from, with its type, for so long after its
 --last hit (a building that hit us stays until it dies). And for so long after its last hit on a building or a builder
@@ -203,7 +203,6 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 			self.leastArmed = math.min(self.leastArmed, UNIT.metalCost)
 		end
 		self.MOVED[unitID] = not UNIT.isImmobile or nil
-		self:seeArmed(unitID, unitTeam, UNIT)
 		self:put(unitID, "los", UNIT, unitTeam) --an object too, so that it is not taken for an unknown dot
 	end
 	self:intruder(unitID, UNIT)
@@ -444,8 +443,8 @@ local function resetMemory(CELL)
 end
 
 function EnemyAM:memory()
-	--unit ID -> GONE: id, UNIT, metal, INDEX (nil out of the map), x, z, layer and afloat of its last place; memory true;
-	--out: its last place was seen empty (lookMemory); struckFrame, struckX, struckZ: its last hit on our things (Struck)
+	--unit ID -> GONE: id, team, UNIT, metal, INDEX (nil out of the map), x, z, layer and afloat of its last place; memory
+	--true; out: its last place was seen empty (lookMemory); struckFrame, struckX, struckZ: its last hit on our things (Struck)
 	self.MEMORY = {} ---@type table<integer, table?>
 	self.MEMORY_CELLS = self.ai.gridgm:NewLayer(resetMemory) --IDS: the units of the memory last seen in the cell
 	self.pileCount, self.pileMetal = 0, 0 ---@type integer, number of the memory, as PileMetal gives them
@@ -473,7 +472,8 @@ function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell i
 	end
 	local x, z = self:lastPlace(ENEMY)
 	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
-	local GONE = { id = unitID, UNIT = UNIT, metal = UNIT.metalCost, INDEX = i, x = x, z = z, memory = true }
+	local GONE = { id = unitID, team = ENEMY.team, UNIT = UNIT, metal = UNIT.metalCost, INDEX = i, x = x, z = z }
+	GONE.memory = true
 	GONE.struckFrame, GONE.struckX, GONE.struckZ = ENEMY.struckFrame, ENEMY.struckX, ENEMY.struckZ
 	self.MEMORY[unitID] = GONE
 	self.pileCount, self.pileMetal = self.pileCount + 1, self.pileMetal + UNIT.metalCost
@@ -585,7 +585,6 @@ function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that
 	self:forgetGiven(unitID)
 	self.ONRADAR[unitID] = nil
 	self.MOVED[unitID] = nil
-	self.COUNTED[unitID] = nil
 	self:drop(unitID)
 	self:unpile(unitID)
 	self:removeStatic(unitID)
@@ -803,77 +802,48 @@ local function levelOf(UNIT) --1, 2, 3... as Players.Facts, without its bounds
 	return math.floor(UNIT.techLevel or 1)
 end
 
-local function stratumOf(UNIT) --G the ground, A the air, W the sea: ships and subs
-	if UNIT.LAYER == "A" then
-		return "A"
-	end
-	return (UNIT.LAYER == "S" or UNIT.mtype == "shp") and "W" or "G"
-end
-
---T2_METAL: by stratum, the average metal of the armed mobile units of level 2 of ArmyGM (only the ones of an official
---side shoot there), without the scavenger copies; DOT_METAL in a stratum without any. T2_COUNT: how many they are
 function EnemyAM:dots()
-	self.T2_METAL = { G = 0, A = 0, W = 0 } ---@type table<string, number>
-	self.T2_COUNT = { G = 0, A = 0, W = 0 } ---@type table<string, integer>
-	for _, UNIT in ipairs(self.ai.armygm.DEFS) do
-		if isArmy(UNIT) and levelOf(UNIT) == 2 and UNIT.side ~= "scav" and UNIT.metalCost > 0 then
-			local stratum = stratumOf(UNIT)
-			self.T2_METAL[stratum] = self.T2_METAL[stratum] + UNIT.metalCost
-			self.T2_COUNT[stratum] = self.T2_COUNT[stratum] + 1
-		end
-	end
-	for stratum, count in pairs(self.T2_COUNT) do
-		self.T2_METAL[stratum] = count > 0 and self.T2_METAL[stratum] / count or DOT_METAL
-	end
-	--enemy team -> its armed mobile units seen in the los or that hit us, without the commanders; those of level 2 or more
-	self.ARMED_SEEN, self.T2_SEEN = {}, {} ---@type table<integer, integer>, table<integer, integer>
-	for _, team in ipairs(self.ENEMY_LIST) do
-		self.ARMED_SEEN[team], self.T2_SEEN[team] = 0, 0
-	end
-	self.COUNTED = {} ---@type table<integer, boolean?> unit ID -> in ARMED_SEEN; forgotten at its death, the ID comes back
+	--enemy team -> its armed mobile units known at the last turn (lookKnown), without the commanders, and their metal
+	self.KNOWN_COUNT, self.KNOWN_METAL = {}, {} ---@type table<integer, integer>, table<integer, number>
 	self.dotCount, self.dotMetal = 0, 0 ---@type integer, number the dots that moved at the last turn, and their metal
 	self.nextEnemyLine = Toolbox.MINUTE ---@type number the frame of the next lines enemy, one for every team of SGO
-	if DebugGM.BLACKBOX then
-		local T2, COUNT = self.T2_METAL, self.T2_COUNT
-		local text = "[SGO enemy] level 2 average metal and units: G=%.0f/%d A=%.0f/%d W=%.0f/%d"
-		DebugGM.Line(string.format(text, T2.G, COUNT.G, T2.A, COUNT.A, T2.W, COUNT.W))
+end
+
+function EnemyAM:addArmed(ENEMY) --one of LIST or of MEMORY, if it is of a known type and of the army
+	local UNIT, team = ENEMY.UNIT, ENEMY.team
+	if UNIT and isArmy(UNIT) then
+		self.KNOWN_COUNT[team] = self.KNOWN_COUNT[team] + 1
+		self.KNOWN_METAL[team] = self.KNOWN_METAL[team] + UNIT.metalCost
 	end
 end
 
-function EnemyAM:seeArmed(unitID, team, UNIT) --a unit of team seen in the los or that hit us: counted once in its life
-	if self.COUNTED[unitID] or not self.ARMED_SEEN[team] or not UNIT or not isArmy(UNIT) then
-		return
+--the armed mobile units of every enemy team alive and known: in sight, a ghost, that hit us, or in the memory, the ones
+--seen empty too
+function EnemyAM:lookKnown()
+	for _, team in ipairs(self.ENEMY_LIST) do
+		self.KNOWN_COUNT[team], self.KNOWN_METAL[team] = 0, 0
 	end
-	self.COUNTED[unitID] = true
-	self.ARMED_SEEN[team] = self.ARMED_SEEN[team] + 1
-	if levelOf(UNIT) >= 2 then
-		self.T2_SEEN[team] = self.T2_SEEN[team] + 1
+	for _, ENEMY in ipairs(self.LIST) do
+		self:addArmed(ENEMY)
+	end
+	for _, GONE in pairs(self.MEMORY) do
+		self:addArmed(GONE)
 	end
 end
 
-function EnemyAM:T2Share(team) --the part of level 2 or more of the armed mobile units of the team seen; 0 before one
-	local armed = self.ARMED_SEEN[team] or 0
-	return armed > 0 and self.T2_SEEN[team] / armed or 0
-end
-
---what a dot of the radar (ENEMY without UNIT) may cost: DOT_METAL, towards T2_METAL of its stratum by the T2Share of
---its team. DOT_METAL for one that never moved, one not counted yet, or no ENEMY
+--what a dot of the radar (ENEMY without UNIT) may cost: the average of the armed mobile units of its team alive and known
+--(lookKnown); DOT_METAL while there is none, and for one that never moved
 function EnemyAM:DotMetal(ENEMY)
-	if not ENEMY or ENEMY.unknownPlace or not ENEMY.layer then
+	local metal = self.KNOWN_METAL[ENEMY.team] or 0
+	if ENEMY.unknownPlace or metal == 0 then
 		return DOT_METAL
 	end
-	local share = self:T2Share(ENEMY.team)
-	if share == 0 then
-		return DOT_METAL
-	end
-	local layer = ENEMY.layer
-	local stratum = layer == "A" and "A" or (layer == "S" or ENEMY.afloat) and "W" or "G"
-	return DOT_METAL + (self.T2_METAL[stratum] - DOT_METAL) * share
+	return metal / self.KNOWN_COUNT[ENEMY.team]
 end
 
 --every minute, for every team of SGO of the alliance, the line enemy of the black box: the dots that moved and their
---metal, the metal of the army seen or a ghost (known), ArmyMetal, the memory and its metal, the highest T2Share of the
---enemies; order 85: of the memory, the units in the blobs of the ground (memory_ground) and the ones seen empty (out)
+--metal, the metal of the army seen or a ghost (known), ArmyMetal, the memory and its metal;
+--order 85: of the memory, the units in the blobs of the ground (memory_ground) and the ones seen empty (out)
 function EnemyAM:enemyLine()
 	if not DebugGM.BLACKBOX then
 		return
@@ -883,19 +853,14 @@ function EnemyAM:enemyLine()
 		return
 	end
 	self.nextEnemyLine = frame - frame % Toolbox.MINUTE + Toolbox.MINUTE
-	local share = 0
-	for _, team in ipairs(self.ENEMY_LIST) do
-		share = math.max(share, self:T2Share(team))
-	end
 	local text = string.format(
-		"dots=%d dot_metal=%.0f known=%.0f army=%.0f pile=%d pile_metal=%.0f t2_share=%.3f memory_ground=%d memory_out=%d",
+		"dots=%d dot_metal=%.0f known=%.0f army=%.0f pile=%d pile_metal=%.0f memory_ground=%d memory_out=%d",
 		self.dotCount,
 		self.dotMetal,
 		self.armyMetal - self.dotMetal,
 		self.armyMetal,
 		self.pileCount,
 		self.pileMetal,
-		share,
 		self.memoryGround,
 		self.memoryOut
 	)
@@ -923,6 +888,7 @@ end
 
 function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 	self:clearMobiles()
+	self:lookKnown() --before the dots are counted
 	self.armyMetal, self.airMetal, self.gunshipMetal = 0, 0, 0
 	self.armyLevel = 0
 	self.dotCount, self.dotMetal = 0, 0
@@ -1072,16 +1038,15 @@ function EnemyAM:seePlayer(unitID, team, defId, UNIT) --in the los
 	end
 end
 
---a unit of ours hit by an enemy (DamageAM): the attacker is counted for T2Share, once, and one neither in the los nor
---on the radar is an enemy (HitAt). Of such an enemy, once for every type of unit of a team, the event unknownHit: its
---type says its level; hit, x, z: the team of the unit hit and where it is
+--a unit of ours hit by an enemy (DamageAM): one neither in the los nor on the radar is an enemy (HitAt). Of such an
+--enemy, once for every type of unit of a team, the event unknownHit: its type says its level; hit, x, z: the team of
+--the unit hit and where it is
 function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	local CARD = self.PLAYERS[team] ---@type PlayerCard?
 	if not CARD or not defId then
 		return
 	end
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
-	self:seeArmed(attackerID, team, UNIT)
 	local ENEMY = self.ENEMIES[attackerID]
 	local unseen = not (ENEMY and ENEMY.set ~= "hit" or self.STATICS[attackerID] or self.ONRADAR[attackerID])
 	if unseen and UNIT then
