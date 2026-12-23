@@ -203,7 +203,7 @@ describe("SGO military_escort", function()
 
 	describe("the front line spread (order 42)", function()
 		before_each(function()
-			militarytm.lineEnemySide = function(_, x, z) -- the enemy toward +z
+			world.ai.enemyam.Side = function(_, x, z) -- the enemy toward +z
 				return x, z + 1000
 			end
 		end)
@@ -391,7 +391,7 @@ describe("SGO military_escort", function()
 		local range ---@type number the range of armpw, the width of the gaussians
 		local LIST ---@type table[] the builders
 		before_each(function()
-			militarytm.lineEnemySide = function(_, x, z) -- the enemy toward +z
+			world.ai.enemyam.Side = function(_, x, z) -- the enemy toward +z
 				return x, z + 1000
 			end
 			fronts = 4
@@ -609,7 +609,7 @@ describe("SGO military_escort", function()
 		end
 
 		before_each(function()
-			militarytm.lineEnemySide = function(_, x, z) -- the enemy toward +z
+			world.ai.enemyam.Side = function(_, x, z) -- the enemy toward +z
 				return x, z + 1000
 			end
 			LINE = frontLine(4)
@@ -1634,7 +1634,7 @@ describe("SGO military_escort", function()
 			setPush(5)
 			tactictm.army, tactictm.PUSH.x, tactictm.PUSH.z = "push", 640, 300
 			militarytm.POST_X[0], militarytm.POST_Z[0] = 640, 300
-			militarytm.lineEnemySide = function(_, x, z)
+			world.ai.enemyam.Side = function(_, x, z)
 				return x + 1000, z
 			end
 			world.threat[world.grid:RawPosToIndex(640, 200)] = 100
@@ -2213,7 +2213,7 @@ describe("SGO military_escort", function()
 			local LINE = spotLine(30)
 			setPush(5)
 			tactictm.army, tactictm.PUSH.x, tactictm.PUSH.z = "push", 2000, 2000
-			militarytm.lineEnemySide = function(_, x, z)
+			world.ai.enemyam.Side = function(_, x, z)
 				return x + 1000, z
 			end
 			M.moveTo(list, 2000, 2000)

@@ -1017,6 +1017,9 @@ local function newAI(world)
 		ClosestBlob = function(self, ...) -- its own, on Blobs
 			return world.env.EnemyAM.ClosestBlob(self, ...)
 		end,
+		Side = function(self, x, z) -- its own, on Blobs and STARTS
+			return world.env.EnemyAM.Side(self, x, z)
+		end,
 		MayBeNear = function(self, ...)
 			return world.env.EnemyAM.MayBeNear(self, ...)
 		end,

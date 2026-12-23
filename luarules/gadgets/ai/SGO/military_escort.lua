@@ -28,7 +28,7 @@
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
 --(clearOfTowers), but in a push (order 95: under the towers it has to destroy it stays, underTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
---closest blob of the ground if it is closer than the closest start of an enemy team, else that start (lineEnemySide).
+--closest blob of the ground if it is closer than the closest start of an enemy team, else that start (EnemyAM:Side).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
 --blobs in contact now, the closest to the line first; for each, from the unit closest to it, the units it needs to
@@ -694,20 +694,6 @@ function MilitaryTM:lineFar(LINE)
 	LINE.far = mathSqrt(far)
 end
 
---the side of the enemy from x, z (order 50): the closest blob of the ground if it is closer than the closest start
---of an enemy team alive (EnemyAM:ClosestStart), else that; nil if none
-function MilitaryTM:lineEnemySide(x, z)
-	local bestX, bestZ, least = self.ai.enemyam:ClosestStart(x, z)
-	local closest = least or HUGE ---@type number
-	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
-		local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-		if distance < closest then
-			bestX, bestZ, closest = BLOB.POS.x, BLOB.POS.z, distance
-		end
-	end
-	return bestX, bestZ
-end
-
 --the most advanced builder of ours (order 50): of the builders of the team, the commander too, not fled, in our lane and
 --out of the base, the closest to the enemy (EnemyAM:ClosestStart); x, z, its buildpower and ID; nil if none
 function MilitaryTM:advancedBuilder()
@@ -943,7 +929,7 @@ end
 --point of linePoints to the last: lineKey; by their place, else where they are), so they do not cross and keep their
 --order; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
 --of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
---the enemy (lineEnemySide), a unit every LINE_SPACING; every place out of the fire of the enemy towers (clearOfTowers,
+--the enemy (EnemyAM:Side), a unit every LINE_SPACING; every place out of the fire of the enemy towers (clearOfTowers,
 --order 61: every place, not only the middle), but of the army that pushes: with a tower over its target they stay
 --(underTowers), else one under fire is on the point of the target. A MOVE only to a unit whose place moved more than LINE_MOVE since its
 --last one, or that is farther than LINE_MOVE from it once that order is over
@@ -990,7 +976,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 			last, after = last + 1, upTo
 		end
 		local anchorX, anchorZ = XS[point], ZS[point]
-		local enemyX, enemyZ = self:lineEnemySide(anchorX, anchorZ)
+		local enemyX, enemyZ = self.ai.enemyam:Side(anchorX, anchorZ)
 		local dx, dz = (enemyX or anchorX) - anchorX, (enemyZ or anchorZ) - anchorZ
 		local length = mathSqrt(dx * dx + dz * dz)
 		if length > 0 then

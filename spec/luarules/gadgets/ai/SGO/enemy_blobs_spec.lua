@@ -967,6 +967,30 @@ describe("SGO EnemyAM, the blobs", function()
 		end)
 	end)
 
+	it("Side: the closest blob of the ground if closer than the closest start alive, else that start", function()
+		local function at(X) -- the middle of the cell X of the first row
+			return world.grid.CELLS[cell(X)].POS
+		end
+		local function side(gone) -- from the cell 5; gone: the enemy team is dead
+			round()
+			enemyam.DEAD[ENEMY] = gone or nil
+			return { enemyam:Side(at(5).x, at(5).z) }
+		end
+		enemyam.STARTS = {}
+		assert.same({}, side()) -- nothing known
+		enemyam.STARTS[ENEMY] = { x = at(8).x, z = at(8).z } -- at 3 cells
+		assert.same({ at(8).x, at(8).z }, side())
+		seen(10, "tank", 1) -- at 4
+		assert.same({ at(8).x, at(8).z }, side())
+		assert.same({ at(1).x, at(1).z }, side(true))
+		dead(10)
+		seen(11, "tank", 2) -- at 3, as close: the start
+		assert.same({ at(8).x, at(8).z }, side())
+		dead(11)
+		seen(12, "con", 6) -- at 1, unarmed
+		assert.same({ at(6).x, at(6).z }, side())
+	end)
+
 	describe("ClosestBlob", function()
 		local x, z ---@type number, number the centre of the cell 5
 
