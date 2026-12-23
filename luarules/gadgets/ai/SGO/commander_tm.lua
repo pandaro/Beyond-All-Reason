@@ -15,6 +15,7 @@ local BEHIND_PART = 0.75
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
+local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetGameFrame = Spring.GetGameFrame
 
 function CommanderTM:Name()
@@ -422,7 +423,7 @@ end
 --Expander its extractor (Expand), else the towers of the line as before (order 44: frontNano, frontTower); an enemy
 --tower ahead (towerAhead): it waits for its turn, out of the expansion; t2mex it follows the T2 of the extractors; home
 --its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section of the line closest
---to it (TacticTM:ClosestFront) if it is not in it, where it waits
+--to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there (mayGo)
 function CommanderTM:Job(id)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table
@@ -460,10 +461,30 @@ function CommanderTM:Job(id)
 	B:Wait()
 	local grid = self.ai.gridgm
 	if frontX and grid:RawPosToIndex(frontX, frontZ) ~= grid:RawPosToIndex(x, z) then
-		B:walkTo(frontX, frontZ, "place")
+		if self:mayGo(CARD, frontX, frontZ) then
+			B:walkTo(frontX, frontZ, "place")
+		else
+			self:halt(CARD)
+		end
 	end
 	B.need = "commander:wait"
 	return true
+end
+
+--order 95: it may go to wait at x, z: ours over the enemies there, itself too, is SAFE_ENTER or more (it would flee under
+--1, BuildersTM:stayRatio): else, back from a flight, it would go again to the place it lost
+function CommanderTM:mayGo(CARD, x, z)
+	local health, most = spGetUnitHealth(CARD.id)
+	local part = health and most > 0 and health / most or 1
+	local ratio = self.ai.builderstm:stayRatio(CARD.B, x, z, part)
+	return not ratio or ratio >= ControlAM.SAFE_ENTER
+end
+
+function CommanderTM:halt(CARD) --it stops where it is, if an order is still under way (but a shot of the dgun)
+	local cmdID, x, _, z = spGetUnitCurrentCommand(CARD.id), spGetUnitPosition(CARD.id)
+	if x and cmdID and cmdID ~= CMD.MANUALFIRE then
+		CARD.B:Move(x, z, "place")
+	end
 end
 
 --home (step 4): a job of the eco in the base or it helps there (limitOf home), else it walks to the middle of the base
@@ -504,7 +525,7 @@ function CommanderTM:stepTower(CARD)
 end
 
 --its job at the front (see the top of commander_b.lua): true if it has one, FIGHT at its place too; false without the army, or with the
---army in a push it does not follow
+--army in a push it does not follow. Not following a push, with its place lost (mayGo, order 95) it waits where it is
 function CommanderTM:armyJob(CARD)
 	local B = CARD.B ---@type table
 	if self.ai.tactictm.army == "push" and not CARD.pushing then
@@ -513,6 +534,11 @@ function CommanderTM:armyJob(CARD)
 	local x, z, radius, move = self:ArmyPlace(CARD.id)
 	if not x then
 		return false
+	elseif not CARD.pushing and not self:mayGo(CARD, x, z) then
+		B:Wait()
+		B.need, CARD.armyX = "commander:army", nil
+		self:halt(CARD)
+		return true
 	end
 	local mexOrTower = self:armyMex(CARD, x, z, radius) or self:armyTower(CARD, x, z, radius, move)
 	if mexOrTower or self:lineNano(CARD, x, z, radius) or self:armyRadar(CARD, x, z, radius) then

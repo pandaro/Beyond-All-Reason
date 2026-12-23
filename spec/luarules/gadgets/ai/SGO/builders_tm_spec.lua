@@ -1045,6 +1045,84 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(shelter())
 		end)
 
+		describe("on the way to an extractor (order 95)", function()
+			local LIST ---@type table[]
+
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+				LIST = world.ai.enemyam.LIST
+				energyFine()
+				spotsTaken()
+				buildingstm:Release(-3, 105)
+				builder:OwnerBuilt()
+				world.units[20].x, world.units[20].z = 384, 384 -- far from the spot 3, at 1000, 700
+				builderstm:release(builder)
+				local key, x, z = buildingstm:TakeSpot(3, ids.armmex, 20)
+				builder:Build("mex", key, ids.armmex, x, z)
+				world.frame = world.frame + 60
+				world.orders = {}
+			end)
+
+			local function flee()
+				builderstm:flee(world.frame)
+				return builder.job
+			end
+
+			it("leave it once the enemies there are more: the place free, the old order gone", function()
+				local assigned = 0
+				builderstm.assign = function(_, unit) -- no other job
+					assigned = assigned + 1
+					unit:Wait()
+				end
+				assert.equal("mex", flee())
+				LIST[1] = { UNIT = world.DEFS[ids.armwar], x = 1000, z = 760 }
+				assert.is_nil(flee())
+				assert.same({ 1, 0, false }, { assigned, buildingstm.SPOT_STATE[3], world.ai.alliesam:Fled(20) })
+				assert.same({ CMD.MOVE, 384, 384 }, { orderOf(20) }) -- it stops where it is
+				local count = 0
+				for _, line in ipairs(world.echoes) do
+					count = count + (line:find("bdrop unit=20 job=mex ratio=0.00", 1, true) and 1 or 0)
+				end
+				assert.equal(1, count)
+				flee()
+				assert.same({ 1, 1 }, { assigned, #world.orders }) -- once
+			end)
+
+			it("take another job at once, not the same extractor", function()
+				LIST[1] = { UNIT = world.DEFS[ids.armwar], x = 1000, z = 760 }
+				flee()
+				assert.are_not.equal(1000, builder.x)
+				local cmdID, x = orderOf(20)
+				assert.is_false(cmdID == -ids.armmex and x == 1000)
+				assert.is_true(#world.orders > 0)
+			end)
+
+			it("leave it for an enemy remembered there, not for one that ours are even with", function()
+				local MEMORY = world.ai.enemyam.MEMORY
+				local WAR = world.DEFS[ids.armwar]
+				MEMORY[802] = { UNIT = WAR, metal = 270, layer = "G", x = 1000, z = 760 }
+				SgoTeam.place(world, 803, "armwar", 1, 1000, 760)
+				local ALL = world.ai.alliesam.ALL
+				ALL[#ALL + 1] = { id = 803, team = SgoTeam.TEAM, UNIT = WAR, finished = true }
+				assert.equal("mex", flee()) -- 1: under SAFE_ENTER it would not take it, but it goes on
+				world.units[803].x = 200
+				flee()
+				assert.are_not.equal(1000, builder.x)
+			end)
+
+			it("keep it once begun, or if it is of the push", function()
+				LIST[1] = { UNIT = world.DEFS[ids.armwar], x = 1000, z = 760 }
+				builder.buildingID = 900
+				assert.equal("mex", flee())
+				builder.buildingID, builder.need = nil, "push"
+				assert.equal("mex", flee())
+				builder.need, builder.pairPush = "pair", true
+				assert.equal("mex", flee())
+				builder.job, builder.need = "nano", nil -- a job that does not ask
+				assert.equal("nano", flee())
+			end)
+		end)
+
 		it("in flight go by the road with the least threat, with none without (order 95)", function()
 			for i = 1, world.grid.gridArea do
 				world.threat[i] = 10

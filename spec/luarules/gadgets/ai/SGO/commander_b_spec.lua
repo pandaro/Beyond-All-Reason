@@ -1102,6 +1102,45 @@ describe("SGO CommanderB (order 49)", function()
 			assert.same({ 1150, 384 }, { fightAt() })
 		end)
 
+		it("waits where it is while its place is lost to the enemies; not when it follows a push (order 95)", function()
+			local LIST = world.ai.enemyam.LIST
+			commander:Job()
+			assert.same({ 750, 384 }, { fightAt() })
+			world.units[10].cmd = SgoTeam.CMD.FIGHT -- on its way
+			local HEAVY = { metalCost = 900, mtype = "bot", RANGE = { G = 200 } } -- its own 1000 over it: 1.1
+			LIST[1] = { UNIT = HEAVY, x = 800, z = 384 }
+			commander:Job()
+			local order = world.orders[#world.orders]
+			assert.same({ SgoTeam.CMD.MOVE, 384 }, { order.commands[1], order.params[1][1] })
+			assert.same({ "commander:army", true }, { commander.need, commander.waiting })
+			assert.is_false(world.ai.commandertm:WithArmy(10))
+			world.units[10].cmd = nil
+			local orders = #world.orders
+			commander:Job()
+			assert.equal(orders, #world.orders) -- stopped: no more orders
+			HEAVY.metalCost = 800 -- 1.25
+			commander:Job()
+			assert.same({ orders + 1, 750 }, { #world.orders, (fightAt()) })
+			HEAVY.metalCost, world.orders = 900, {}
+			commander.CARD.armyX, commander.CARD.pushing = nil, true
+			commander:Job()
+			assert.same({ 750, 384 }, { fightAt() }) -- MayPush weighs it
+		end)
+
+		it("does not walk to a cell of the line that is lost (order 95)", function()
+			army() -- no army
+			tactictm.ClosestFront = function()
+				return 900, 384
+			end
+			local HEAVY = { metalCost = 900, mtype = "bot", RANGE = { G = 200 } }
+			world.ai.enemyam.LIST[1] = { UNIT = HEAVY, x = 900, z = 384 }
+			commander:Job()
+			assert.same({ 0, "commander:wait" }, { #world.orders, commander.need })
+			HEAVY.metalCost = 800
+			commander:Job()
+			assert.equal(900, world.orders[1].params[1][1])
+		end)
+
 		it(
 			"on a stretch 150 behind a row of 5 units 1000 wide, 150 in from each flank; a narrow row its middle",
 			function()

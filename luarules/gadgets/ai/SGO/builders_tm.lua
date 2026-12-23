@@ -56,6 +56,9 @@ local BASE_JOBS = {
 	t2lab = true,
 }
 
+--order 95: the jobs whose place asks if it is safe before it is taken (ControlAM:SafeAt): one on its way there leaves
+--them once it is lost (dropLost). The others would be taken again at once
+local SAFE_JOBS = { mex = true, mex2 = true, geo = true, frontnano = true, defence = true } ---@type table<string, boolean>
 --order 95: elmos from the middle of the base within which a builder does not flee: it is already where it would go
 local FLEE_HOME = 500 --@tune 250 1000
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
@@ -1673,6 +1676,7 @@ end
 --next job is (ControlAM:SafeAt), so it is not sent there.
 --The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd): who asks if a builder
 --fled asks AlliesAM:Fled.
+--One that does not flee, on its way to a place that is lost, leaves the job (dropLost).
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy);
 --when it leaves with what fires there (danger: tower, mobile or none; - if not known) and how far it goes: to its
 --nano turret or to the middle of the base, -1 to the army
@@ -1712,8 +1716,36 @@ function BuildersTM:flee(frame)
 				and not spGetUnitCurrentCommand(builder.id)
 			then
 				self:goHome(builder)
+			elseif not fled and x then
+				self:dropLost(builder, x, z, frame)
 			end
 		end
+	end
+end
+
+--a builder at x, z on its way to a place of SAFE_JOBS, nothing begun there, leaves the job if ours over the enemies known
+--that may fire at that place, the remembered ones too, is under 1 (order 95; it was SAFE_ENTER by SafeAt when it took
+--it, and it is now not taken again): its place is free, and it takes another job, or stops where it is. Not the jobs of
+--a push, weighed by the push, nor the antiair, that do not ask. The road is not looked at again: who meets the enemy on it
+--flees. "[SGO bb] <frame> <team> bdrop unit=20 job=mex ratio=0.40"
+function BuildersTM:dropLost(builder, x, z, frame)
+	local job, need = builder.job, builder.need
+	local push = need == "push" or need == "pair" and builder.pairPush
+	if not SAFE_JOBS[job] or not builder.key or builder.buildingID or builder.antiair or push then
+		return
+	end
+	local ratio = self.ai.controlam:RatioAt(builder.x, builder.z, nil, nil, self:ownMetal(builder, 1))
+	if not ratio or ratio >= 1 then
+		return
+	end
+	self:release(builder)
+	if DebugGM.BLACKBOX then
+		local text = string.format("unit=%d job=%s ratio=%.2f", builder.id, job, ratio)
+		DebugGM.BB(frame, self.teamId, "bdrop", text)
+	end
+	self:assign(builder)
+	if builder.waiting and builder.orderFrame ~= frame then
+		builder:Move(x, z, "flee") --its old order is still in the engine
 	end
 end
 
