@@ -292,6 +292,36 @@ describe("SGO military_escort", function()
 			assert.same({ 720, 144 }, { gun.fightRadius, LINE.MEMBERS[1].fightRadius })
 		end)
 
+		-- its place is out of the reach of the line: there it keeps the contact, with who it fights only
+		it("an artillery alone goes to its place in the fight and stays there", function()
+			local LINE = frontLine(1)
+			LINE.force = 54
+			local gun = LINE.MEMBERS[1]
+			gun.UNIT = setmetatable({ maxRange = 1200, artillery = true }, { __index = gun.UNIT })
+			M.moveTo(list, 500, 1200, 1, 1)
+			gun.lineX, gun.lineZ = 500, 1200
+			local BLOB = M.newBlob(9, 500, 1400, 10)
+			world.blobs.G[1] = BLOB
+			world.orders = {}
+			local function turns(from, to)
+				for frame = from, to, 30 do
+					world.frame = frame
+					militarytm:turnLine(LINE, frame)
+					if gun.fightX then
+						M.moveTo(list, gun.fightX, gun.fightZ, 1, 1)
+					end
+				end
+			end
+			turns(100, 1000)
+			assert.is_true(LINE.fighting)
+			assert.is_true(math.abs(BLOB.POS.z - gun.fightZ - 960) < 1)
+			assert.is_true(960 > LINE.reach + BLOB.radius)
+			assert.equal(1, #world.orders)
+			world.blobs.G[1] = M.newBlob(10, 500, 1400, 10) -- another one, never in contact
+			turns(1030, 1400)
+			assert.is_false(LINE.fighting)
+		end)
+
 		it("the blobs it fights by their distance, the closest first; nothing written in them (order 93)", function()
 			local LINE = frontLine(4)
 			M.moveTo(list, 500, 500)

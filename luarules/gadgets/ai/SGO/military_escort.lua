@@ -396,7 +396,9 @@ end
 
 --a blob of the ground in contact with the line or that comes toward it, the closest to its middle, nil if none (order
 --42); all of them in LINE_TARGETS, the closest first, lineTargetCount of them (order 56): in contact with one of its units (within the reach of the line, its radius too), or it comes toward (arriving) a
---cell of the section (the army on the line; back, a point of the line back) or the post (the others, the army pushing)
+--cell of the section (the army on the line; back, a point of the line back) or the post (the others, the army pushing).
+--In a fight a called unit keeps the contact with a target of that fight up to its own range: the place of an artillery,
+--whose range is not in the reach of the line, is out of that reach, and once there it would go back to the line
 function MilitaryTM:lineEnemy(LINE)
 	local tactictm = self.ai.tactictm
 	local x, z, reach, MEMBERS = LINE.x, LINE.z, LINE.reach, LINE.MEMBERS
@@ -411,9 +413,13 @@ function MilitaryTM:lineEnemy(LINE)
 	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local found = false
 		local lane = self:lineOurs(BLOB) --out of the lane: not ours (order 43)
+		local fought = LINE.fighting and LINE.SEEN[BLOB.id]
 		for n = 1, lane and LINE.count or 0 do
-			local unitX = MEMBERS[n].lineAtX
-			if unitX and ControlAM.InFight(BLOB, unitX, MEMBERS[n].lineAtZ, reach) then
+			local behaviour = MEMBERS[n]
+			local unitX = behaviour.lineAtX
+			local mine = fought and behaviour.called == LINE.fightId
+			local far = mine and mathMax(reach, behaviour.UNIT.maxRange or 0) or reach
+			if unitX and ControlAM.InFight(BLOB, unitX, behaviour.lineAtZ, far) then
 				found = true
 				break
 			end
