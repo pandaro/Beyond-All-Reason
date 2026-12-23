@@ -113,6 +113,39 @@ describe("SGO EnemyAM, the threat", function()
 			end
 		)
 
+		describe("TowersAt", function()
+			local function towersAt(i, name)
+				local POS = world.grid.CELLS[i].POS
+				return enemyam:TowersAt(POS.x, POS.z, name and unitOf(name))
+			end
+
+			it("the metal of the towers that cover the cell on the ground, where TowerOver finds one", function()
+				local grid = world.grid
+				local EDGE, OUT = grid:GridToIndex(3, 1), grid:GridToIndex(4, 1)
+				seen(20, "turret", LAND) -- 2 cells
+				seen(21, "flak", OUT)
+				assert.same({ 300, 300, 0 }, { towersAt(LAND), towersAt(EDGE), towersAt(OUT) })
+				seen(22, "turret", OUT)
+				assert.same({ 300, 600, 300 }, { towersAt(LAND), towersAt(EDGE), towersAt(OUT) })
+				for i = 1, grid.gridArea do
+					local POS = grid.CELLS[i].POS
+					assert.equal(towersAt(i) > 0, enemyam:TowerOver(POS.x, POS.z) ~= nil)
+				end
+				dead(20)
+				dead(22)
+				assert.same({ 0, 0, 0 }, { towersAt(LAND), towersAt(EDGE), towersAt(OUT) })
+			end)
+
+			it("for a type, in the layer it is in there; no mobile enemy; 0 out of the map", function()
+				seen(20, "torpedoes", DEEP)
+				seen(21, "tank", DEEP)
+				round()
+				assert.same({ 180, 180, 0 }, { towersAt(DEEP, "ship"), towersAt(DEEP, "sub"), towersAt(DEEP, "tank") })
+				assert.equal(0, towersAt(DEEP)) -- without a type, on the ground
+				assert.same({ 0, 0 }, { enemyam:TowersAt(-100, -100), enemyam:TowersAt(-100, -100, unitOf("ship")) })
+			end)
+		end)
+
 		it("has the torpedoes in S and W, and the depth charges only in S", function()
 			seen(20, "torpedoes", LAND)
 			assert.same({ 0, 0, 180, 180 }, at(enemyam.THREAT_STATIC, LAND))

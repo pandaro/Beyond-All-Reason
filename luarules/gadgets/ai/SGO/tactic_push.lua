@@ -495,12 +495,11 @@ function TacticTM.VoteOf(appetite, boldness, distance)
 	return appetite * (1 - (1 - boldness) * distance)
 end
 
---an enemy tower known covers x, z for the builder of the faction (EnemyAM:ThreatParts, static)
+--an enemy tower known covers x, z for the builder of the faction (EnemyAM:TowersAt)
 function TacticTM:towerAt(x, z)
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	return UNIT ~= nil and i ~= nil and self.ai.enemyam:ThreatParts(UNIT, i) > 0
+	return UNIT ~= nil and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
 end
 
 --the estimate of the line at x, z for a push (see the top): Estimate, with the mobile blobs of the enemy not in its fight
@@ -1061,12 +1060,6 @@ function TacticTM:towerOn(k)
 	return self:towerAt(self.ai.buildingstm:SpotAt(k))
 end
 
---the metal of the enemy towers known that cover the cell of x, z, on the ground; the black box
-function TacticTM:towerMetal(x, z)
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	return i and self.ai.enemyam.THREAT_STATIC.G:Get(i) or 0
-end
-
 --where the group of the push goes (order 56, pandaro: it destroys first the towers that cover its point): the enemy
 --tower known closest to x, z of those that cover it (EnemyAM:TowerOver), x, z with none, with one that cannot be reached
 --by land, or with only guns that cover our base too: the estimate, made at the target, says nothing of what is around
@@ -1190,7 +1183,8 @@ function TacticTM:pushStart(frame)
 	local seen = militarytm.pushScoutState == "arrived" and "yes"
 		or militarytm.pushScoutState == "going" and "no"
 		or militarytm.pushScoutState
-	local extra = string.format(" scout=%s towers=%d startAt=%.2f", seen, self:towerMetal(T.x, T.z), self:StartAt())
+	local towers = self.ai.enemyam:TowersAt(T.x, T.z)
+	local extra = string.format(" scout=%s towers=%d startAt=%.2f", seen, towers, self:StartAt())
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, estimate, nil, extra)
 	self:pushVoteLine("start", frame)
 	if T.call then

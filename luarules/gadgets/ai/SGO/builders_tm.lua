@@ -1623,8 +1623,7 @@ end
 --flee there, and stay in flight. The commander counts itself (ownMetal), with the part health of its health. The enemy towers only in a cell that they cover, as
 --for its road (SafeRoad passes close to them), and not when one covers the middle of our base too: no shelter from it
 function BuildersTM:stayRatio(builder, x, z, health)
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	local covered = i and not self.homeFired and self.ai.enemyam:ThreatParts(builder.UNIT, i) > 0
+	local covered = not self.homeFired and self.ai.enemyam:TowersAt(x, z, builder.UNIT) > 0
 	local which, own = covered and "seen" or "mobile", self:ownMetal(builder, health)
 	return self.ai.controlam:RatioAt(x, z, which, nil, own)
 end

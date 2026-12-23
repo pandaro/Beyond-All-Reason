@@ -1073,6 +1073,9 @@ local function newAI(world)
 		LayerParts = function(self, PARTS)
 			return world.env.EnemyAM.LayerParts(self, PARTS)
 		end,
+		TowersAt = function(self, ...) -- its own, on ThreatParts and THREAT_STATIC
+			return world.env.EnemyAM.TowersAt(self, ...)
+		end,
 		TowerOver = function(self, x, z, farX, farZ)
 			return world.env.EnemyAM.TowerOver(self, x, z, farX, farZ)
 		end,

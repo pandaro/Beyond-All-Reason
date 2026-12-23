@@ -82,6 +82,16 @@ function EnemyAM:RoadCosts(UNIT)
 	return COSTS
 end
 
+--the metal of the enemy towers known that cover the cell of x, z: for a unit of type UNIT, in the layer it is in there
+--(ThreatParts); without UNIT, on the ground. 0 with none, or out of the map. Which tower: TowerOver
+function EnemyAM:TowersAt(x, z, UNIT)
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	if not i then
+		return 0
+	end
+	return UNIT and (self:ThreatParts(UNIT, i)) or self.THREAT_STATIC.G:Get(i)
+end
+
 --of the enemy buildings seen that cover the cell of x, z on the ground, as THREAT_STATIC counts them (whole cells), the
 --one closest to x, z (BUILDING of STATICS); nil if none. With farX, farZ, not the ones that cover that cell too: a gun
 --of so long a range is far behind, with all that stands around it

@@ -91,7 +91,7 @@ end
 --the range of the unit: a building but in a push that weighed it (order 95, weighed), a mobile only while the unit is not called in a fight of the line (there
 --the estimate decides). Where: on the way from the attacker to the unit, at its range + LINE_SPACING from it (nothing
 --if the unit is there or farther), out of the known towers from there (clearOfTowers). The attacker unknown: only with
---the cell of the unit under the fire of known towers (EnemyAM.THREAT_STATIC, layer G), to the place of clearOfTowers;
+--the cell of the unit under the fire of known towers (EnemyAM:TowersAt), to the place of clearOfTowers;
 --not close to the target of a push under towers (weighed).
 --A MOVE, with its timeout (MilitaryB:TimeoutTo); until then (stepUntil) linePlace and arcPlaces give it no order and a
 --new hit no step; then it is back as before (its place and its arc given again). A line stepback in the black box
@@ -123,8 +123,7 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 		toX, toZ = attackerX + (x - attackerX) * far / before, attackerZ + (z - attackerZ) * far / before
 		toX, toZ = self:clearOfTowers(toX, toZ)
 	else
-		local i = self.ai.gridgm:RawPosToIndex(x, z)
-		if not i or self.ai.enemyam.THREAT_STATIC.G:Get(i) <= 0 or self:weighed(LINE, x, z, 0) then
+		if self.ai.enemyam:TowersAt(x, z) <= 0 or self:weighed(LINE, x, z, 0) then
 			return
 		end
 		toX, toZ = self:clearOfTowers(x, z)

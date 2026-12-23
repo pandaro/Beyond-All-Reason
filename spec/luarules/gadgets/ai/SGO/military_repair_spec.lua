@@ -278,6 +278,17 @@ describe("SGO military_repair", function()
 			)
 		end)
 
+		it("clearOfTowers: all the map under towers, never a point out of it: the middle of the base", function()
+			world.ai.buildingstm.BaseCentre = function() -- out of the map too: the last points of the way are
+				return 600, -900
+			end
+			for i = 1, world.grid.gridArea do
+				world.threat[i] = 100
+			end
+			assert.same({ 600, -900 }, { militarytm:clearOfTowers(600, 100) })
+			assert.same({ -50, 100 }, { militarytm:clearOfTowers(-50, 100) }) -- a place out of it stays
+		end)
+
 		-- order 95 (D9 a): pushing under the tower of the target, it stays. The circle of armpw is its sight; the edge of
 		-- the estimate falls out of the small map, so underTowers is told
 		local function targetCovered(tactictm)

@@ -1580,7 +1580,7 @@ describe("SGO military_escort", function()
 			world.threat[world.grid:RawPosToIndex(600, 600)] = 100
 			militarytm:Estimate(LINE, 600, 600)
 			assert.equal(150, militarytm.FIGHT.enemy)
-			assert.equal(100, tactictm:towerMetal(600, 600))
+			assert.equal(100, world.ai.enemyam:TowersAt(600, 600))
 		end)
 
 		it("goes first to the enemy tower that covers its spot, then to the spot", function()

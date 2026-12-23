@@ -793,11 +793,10 @@ function MilitaryTM:weightPoint(at, metal, total, points)
 end
 
 --x, z, or the first point toward the middle of the base, a cell at a time, out of the fire of the known enemy towers of
---the ground (EnemyAM.THREAT_STATIC, layer G); the middle of the base at most (order 50, pandaro)
+--the ground (EnemyAM:TowersAt); the middle of the base at most (order 50, pandaro)
 function MilitaryTM:clearOfTowers(x, z)
-	local grid, STATIC = self.ai.gridgm, self.ai.enemyam.THREAT_STATIC.G
-	local i = grid:RawPosToIndex(x, z)
-	if not i or STATIC:Get(i) <= 0 then
+	local grid, enemyam = self.ai.gridgm, self.ai.enemyam
+	if enemyam:TowersAt(x, z) <= 0 then
 		return x, z
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre() --only here: it goes through our buildings (order 61)
@@ -808,8 +807,7 @@ function MilitaryTM:clearOfTowers(x, z)
 	for step = 1, mathFloor(length / grid.gridSize) do
 		local pointX = x + (baseX - x) * step * grid.gridSize / length
 		local pointZ = z + (baseZ - z) * step * grid.gridSize / length
-		i = grid:RawPosToIndex(pointX, pointZ)
-		if i and STATIC:Get(i) <= 0 then
+		if grid:RawPosToIndex(pointX, pointZ) and enemyam:TowersAt(pointX, pointZ) <= 0 then --never out of the map
 			return pointX, pointZ
 		end
 	end
@@ -828,11 +826,10 @@ local function groundRange(ai, ENEMY)
 	return not UNIT.isImmobile and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
 end
 
---a known enemy may fire at a unit of the ground at x, z: a mobile one (groundRange) or a tower (THREAT_STATIC)
+--a known enemy may fire at a unit of the ground at x, z: a mobile one (groundRange) or a tower (TowersAt)
 function MilitaryTM:underFire(x, z)
 	local ai = self.ai
-	local i = ai.gridgm:RawPosToIndex(x, z)
-	if i and ai.enemyam.THREAT_STATIC.G:Get(i) > 0 then
+	if ai.enemyam:TowersAt(x, z) > 0 then
 		return true
 	end
 	for _, ENEMY in ipairs(ai.enemyam.LIST) do
@@ -921,8 +918,7 @@ end
 function MilitaryTM:underTowers(LINE)
 	local tactictm = self.ai.tactictm
 	local T = LINE.anchor == FRONT_KEY and tactictm.army == "push" and tactictm.PUSH or nil
-	local i = T and self.ai.gridgm:RawPosToIndex(T.x, T.z)
-	return i and self.ai.enemyam.THREAT_STATIC.G:Get(i) > 0 and T or nil
+	return T and self.ai.enemyam:TowersAt(T.x, T.z) > 0 and T or nil
 end
 
 --every unit of the line to its place (order 42; order 50, pandaro): the units in order along the line (from the first
@@ -962,7 +958,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 		total = self:lineWeights(XS, ZS, points, range, LINE.anchor == FRONT_KEY)
 	end
 	local pushing = LINE.anchor == FRONT_KEY and self.ai.tactictm.army == "push"
-	local under, STATIC = self:underTowers(LINE), self.ai.enemyam.THREAT_STATIC.G
+	local under = self:underTowers(LINE)
 	local first, before = 1, 0
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
@@ -986,10 +982,9 @@ function MilitaryTM:linePlaces(LINE, frame)
 					local space = LINE.anchor < JOIN_KEY and HUNT_SPACING or LINE_SPACING
 					local side = (n - (first + last) / 2) * space
 					local x, z = anchorX - dz * side, anchorZ + dx * side
-					local i = pushing and not under and self.ai.gridgm:RawPosToIndex(x, z)
 					if not pushing then
 						x, z = self:clearOfTowers(x, z)
-					elseif i and STATIC:Get(i) > 0 then --the target is out of their fire: there, not back toward the base
+					elseif not under and self.ai.enemyam:TowersAt(x, z) > 0 then --the target is out of their fire: there, not back toward the base
 						x, z = anchorX, anchorZ
 					end
 					self:linePlace(MEMBERS[n], x, z, frame)
@@ -1010,8 +1005,7 @@ function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 	local wait, wayX, wayZ = false, tactictm.wayX, tactictm.wayZ
 	if LINE and out then
 		local ahead = Toolbox.Distance(LINE.x, LINE.z, T.x, T.z) - Toolbox.Distance(unitX, unitZ, T.x, T.z)
-		local i = self.ai.gridgm:RawPosToIndex(unitX, unitZ)
-		local tower = i and self.ai.enemyam.THREAT_STATIC.G:Get(i) > 0 --under a tower it does not stand still
+		local tower = self.ai.enemyam:TowersAt(unitX, unitZ) > 0 --under a tower it does not stand still
 		wait = not tower and ahead > (behaviour.waitX and 0 or GATHER_REACH)
 		for _, BLOB in ipairs(wait and self.ai.enemyam:Blobs("G") or NO_BUILDERS) do
 			wait = wait and not ControlAM.InFight(BLOB, unitX, unitZ, LINE.reach)
