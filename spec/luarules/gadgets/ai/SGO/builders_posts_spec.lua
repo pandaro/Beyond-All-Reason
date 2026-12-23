@@ -8,8 +8,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	local builderstm ---@type table
 	local managementtm ---@type table
 	local B ---@type table<integer, table>
-	local safe, mex, upgrades, wanted ---@type integer, boolean, integer, integer
-	local expandersWanted ---@type function the real one
+	local safe, mex, upgrades ---@type integer, boolean, integer
 	local NEED ---@type table<string, number>?
 
 	-- four spots: two near the start (384, 384), two far east
@@ -28,16 +27,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		world.env.DebugGM.BLACKBOX = true
 		local UNITS = world.ai.armygm.UNITS
 		UNITS.armck.buildSpeed, UNITS.armack.buildSpeed, UNITS.armcom.buildSpeed = 90, 180, 300
-		safe, mex, upgrades, NEED, wanted = 4, false, 0, nil, 3
-		expandersWanted = builderstm.expandersWanted
-		builderstm.expandersWanted = function() -- N (order 57), made up: 3 unless a spec says
-			return wanted
-		end
-		local tactictm = world.ai.tactictm
-		tactictm.areaSpots, tactictm.areaMade = 4, true
-		for i = 1, world.grid.gridArea do
-			tactictm.LANE[i], tactictm.AREA[i] = true, true
-		end
+		safe, mex, upgrades, NEED = 4, false, 0, nil
 		world.ai.placementtm.SafeSpots = function(self)
 			for n = 1, safe do
 				self.SAFE_LIST[n] = (n - 1) % #SPOTS + 1
@@ -139,7 +129,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		world.units[unitID] = nil
 	end
 
-	-- order 57: eco, up to 3 expanders, static, a second eco over 5 builders, then a static and an expander up to N
+	-- order 57: eco, up to 3 expanders, static, a second eco over 5 builders, then only helpers
 	local function filled(count) -- the posts after each of count builders of level 1 out
 		local SEEN = {}
 		for unitID = 21, 20 + count do
@@ -153,66 +143,25 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		return SEEN
 	end
 
-	it("are filled in order with N = 4: eco, three expanders, static, second eco, static, expander", function()
-		wanted = 4
+	it("are filled in order: eco, three expanders, static, second eco, the others helpers", function()
 		local SEEN = filled(9)
 		assert.same({
 			"eco",
 			"eco,expansion",
 			"eco,expansion,expansion,expansion,static",
 			"eco,expansion,expansion,expansion,static,eco",
-			"eco,expansion,expansion,expansion,static,eco,static,expansion,helper",
+			"eco,expansion,expansion,expansion,static,eco,helper,helper,helper",
 		}, { SEEN[1], SEEN[2], SEEN[5], SEEN[6], SEEN[9] })
 		assert.same({ "eco", "helper" }, { builderstm:BuilderRole(B[21]), builderstm:BuilderRole(B[29]) })
 		assert.same(
-			{ 2, 4, 2 },
+			{ 2, 3, 1 },
 			{ lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") }
 		)
-		SgoTeam.fled(world, 10, true) -- the commander fled: still four expanders of level 1
+		SgoTeam.fled(world, 10, true) -- the commander fled: still three expanders of level 1
 		builderstm:Ready(B[29])
-		assert.equal(4, builderstm:holders(1, "expansion"))
-	end)
-
-	it("are filled in order with N = 2: two expanders, the fifth a helper until the sixth", function()
-		wanted = 2
-		local SEEN = filled(6)
-		assert.same({
-			"eco,expansion,expansion,static,helper",
-			"eco,expansion,expansion,static,eco,helper",
-		}, { SEEN[5], SEEN[6] })
-	end)
-
-	it("are filled in order with N = 7: a static before every expander from the fourth", function()
-		wanted = 7
-		local SEEN = filled(15)
-		assert.equal(
-			"eco,expansion,expansion,expansion,static,eco,static,expansion,static,expansion,static,expansion,static,expansion,helper",
-			SEEN[15]
-		)
-		assert.same({ 7, 5 }, { builderstm:holders(1, "expansion"), builderstm:holders(1, "static") })
-		dies(27) -- a static dead: the helper takes it
-		assert.equal("static", B[35].post)
-		wanted = 3 -- fewer: nobody loses its post
-		builderstm:posts(nil)
-		assert.equal(7, builderstm:holders(1, "expansion"))
-	end)
-
-	it("N: the spots where it may work over the extractors a builder makes crossing the area, at least 1", function()
-		builderstm.expandersWanted = expandersWanted
-		local tactictm = world.ai.tactictm
-		world.ai.ecoam.SpotState = function()
-			return "free"
-		end
-		local mayWork = true
-		tactictm.MayWork = function()
-			return mayWork
-		end
-		builderstm.crossFrames, builderstm.mexFrames, builderstm.crossDead = 300, 150, tactictm.areaDead
-		assert.equal(2, builderstm:expandersWanted()) -- 4 spots, 2 a crossing
-		builderstm.mexFrames = 300
-		assert.equal(4, builderstm:expandersWanted())
-		mayWork = false -- no spot where it may work: at least 1
-		assert.equal(1, builderstm:expandersWanted())
+		assert.equal(3, builderstm:holders(1, "expansion"))
+		dies(25) -- the static dead: a helper takes its post
+		assert.equal(1, builderstm:holders(1, "static"))
 	end)
 
 	it(
