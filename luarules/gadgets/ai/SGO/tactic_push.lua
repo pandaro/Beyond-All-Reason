@@ -404,8 +404,6 @@ end
 
 -- the vote (3)
 
-local MOBILE = { "G", "A", "S" } --the mobile kinds of EnemyAM
-
 --the appetite of a candidate: its material over the highest (by their logarithm, or as they are with split), choke, breach
 function TacticTM.Appetite(material, most, choke, breach, split)
 	local part = 0
@@ -446,7 +444,7 @@ function TacticTM:towerAt(x, z)
 end
 
 --the estimate of the line at x, z for a push (see the top): Estimate, with the mobile blobs of the enemy not in its fight
---that are closer to x, z than the middle of the line, all that they hit of its layer. The estimate, the metal of the
+--that are closer to x, z than the middle of the line (ControlAM:CloserEnemies). The estimate, the metal of the
 --enemy in it, and (order 70, the black box) how many blobs: the one of the fight and the ones added. allies: with the
 --armies of our allies there, only where the army goes at the exit (pushEnd); a push is voted and kept without
 function TacticTM:pushEstimate(LINE, x, z, allies)
@@ -457,18 +455,8 @@ function TacticTM:pushEstimate(LINE, x, z, allies)
 		return estimate, 0, 0
 	end
 	local layer, ours, enemy = militarytm:layerAt(LINE, x, z), FIGHT.ours, FIGHT.enemy
-	local far = Toolbox.DistanceSquared(LINE.x, LINE.z, x, z)
-	local more, blobs = 0, FIGHT.enemy > 0 and 1 or 0
-	for _, kind in ipairs(MOBILE) do
-		for _, BLOB in ipairs(self.ai.enemyam:Blobs(kind)) do
-			local threat = EnemyAM.BlobThreat(BLOB, layer)
-			local closer = threat > 0 and Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z) < far
-			if closer and not ControlAM.InFight(BLOB, x, z, FIGHT.radius, layer) then
-				more = more + threat
-				blobs = blobs + 1
-			end
-		end
-	end
+	local more, blobs = self.ai.controlam:CloserEnemies(layer, FIGHT.radius, LINE.x, LINE.z, x, z)
+	blobs = blobs + (enemy > 0 and 1 or 0)
 	if more == 0 then
 		return estimate, enemy, blobs
 	end

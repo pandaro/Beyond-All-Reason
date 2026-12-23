@@ -728,6 +728,7 @@ local PLACES = {
 	"initKnown",
 	"KnownPart",
 	"Estimate",
+	"CloserEnemies",
 	"BoldOf",
 	"MakeBold",
 	"BoldFor",

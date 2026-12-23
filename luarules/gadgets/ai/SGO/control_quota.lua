@@ -36,7 +36,8 @@ shard_include("debug_gm")
 --The balance: who may fire at a point, of the alliance and of the enemy (MetalAt, RatioAt), and the blob of the
 --enemy that does (BlobFiring); if a builder may go there is in control_safe.lua.
 --Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer, with the armies of the other
---teams of the alliance there if who asks wants them; who asks keeps the result
+--teams of the alliance there if who asks wants them; who asks keeps the result. CloserEnemies: the mobile enemies out of
+--that fight that are closer to it than a point of who asks
 
 local QUOTA_FOOT = "bot"
 --order 95: the seconds ahead a builder looks (RatioAt): in them who moves comes closer. One turn of BuildersTM at least
@@ -45,6 +46,7 @@ local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to i
 --the ratio of the armies (ArmyRatio): the metal added to both, so that it is about 1 while both are small
 local ADVANTAGE_EVEN = 300 --@tune 150 600
 local KINDS = { "STATIC", "G", "A", "S" } --the blobs of EnemyAM
+local MOBILE = { "G", "A", "S" } --the mobile ones
 local HUGE = math.huge
 local NONE = -1 --the label of a cell with no team: team 0 is a team
 
@@ -334,6 +336,25 @@ end
 function ControlAM.InFight(BLOB, x, z, circle, layer)
 	local reach = circle + BLOB.radius + BLOB.KNOWN.RANGE[layer or "G"]
 	return Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
+end
+
+--the mobile blobs of the enemy that hit layer and are closer to x, z than fromX, fromZ is, but the ones in the fight
+--there, of circle radius (InFight): the metal of what of them hits the layer (EnemyAM.BlobThreat), and how many
+function ControlAM:CloserEnemies(layer, radius, fromX, fromZ, x, z)
+	local far = Toolbox.DistanceSquared(fromX, fromZ, x, z)
+	local metal, count = 0, 0
+	for k = 1, #MOBILE do
+		local BLOBS = self.ai.enemyam:Blobs(MOBILE[k])
+		for n = 1, #BLOBS do
+			local BLOB = BLOBS[n]
+			local threat = EnemyAM.BlobThreat(BLOB, layer)
+			local closer = threat > 0 and Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z) < far
+			if closer and not ControlAM.InFight(BLOB, x, z, radius, layer) then
+				metal, count = metal + threat, count + 1
+			end
+		end
+	end
+	return metal, count
 end
 
 --the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer

@@ -604,6 +604,24 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.equal(3, estimate(300))
 		end)
 
+		it("the mobile enemies closer to it than us, out of its circle, that hit the layer: metal, how many", function()
+			local function closer(layer) -- we are at 200 + 2000
+				return { control:CloserEnemies(layer or "G", CIRCLE, 2200, 100, 200, 100) }
+			end
+			assert.same({ 0, 0 }, closer())
+			enemy(200 + 1999, 100, 100)
+			enemy(200 + 2000, 100, 7) -- as far as us
+			enemy(200 + 2500, 100, 7)
+			enemy(200 + CIRCLE, 100, 7) -- in the fight: the estimate counts it
+			enemy(200 + 1500, 100, 7, "STATIC")
+			enemy(200 + 1500, 100, 0).KNOWN.THREAT.A = 50 -- it hits only the air
+			assert.same({ 100, 1 }, closer())
+			enemy(200 + CIRCLE + 1, 100, 30, "A")
+			enemy(200, 100 + 1500, 0, "S").GUESS.THREAT.G = 20
+			assert.same({ 150, 3 }, closer())
+			assert.same({ 50, 1 }, closer("A"))
+		end)
+
 		it("counts the dots of the radar of a blob that hit the layer: two on the ground, 240", function()
 			local BLOB = enemy(400, 100, 0)
 			BLOB.KNOWN.count, BLOB.GUESS.THREAT.G = 0, 240
