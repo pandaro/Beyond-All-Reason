@@ -171,4 +171,173 @@ describe("SGO military_rez", function()
 			assert.equal(A, militarytm:RezCell(rez))
 		end)
 	end)
+
+	-- order 95, step 23: out of a push a rez goes to the wounded of the line before the wrecks
+	describe("the wounded of the line", function()
+		local A ---@type integer a cell of wrecks, at 640, 384
+		local first, second ---@type table, table the rez that reclaims, the one that heals
+
+		-- the line of a post: its units, at x, 100 with the health given
+		local function line(post, ...)
+			local LINE = { MEMBERS = {}, count = 0, fighting = false, fightId = 1 }
+			for n, UNIT in ipairs({ ... }) do
+				local behaviour = M.unit("armpw", UNIT[1], 100)
+				world.units[behaviour.id].health = UNIT[2]
+				LINE.MEMBERS[n], LINE.count = behaviour, n
+			end
+			militarytm.LINES[post] = LINE
+			return LINE
+		end
+
+		local function drop(LINE, n) -- the unit n is dead: out of the line, as turnLines does it
+			table.remove(LINE.MEMBERS, n)
+			LINE.count = LINE.count - 1
+		end
+
+		local function lastFight() -- the rez of the last FIGHT, and where
+			local FIGHTS = M.ordersOf(CMD.FIGHT)
+			local last = FIGHTS[#FIGHTS]
+			return { last.unit, last.params[1][1], last.params[1][3] }
+		end
+
+		local function go(behaviour) -- it is on its way
+			world.units[behaviour.id].cmd = CMD.FIGHT
+		end
+
+		before_each(function()
+			A = M.cell(3, 2)
+			local B = M.cell(4, 3)
+			world.wrecks = { [A] = { 100, 0 }, [B] = { 0, 50 } }
+			world.territory = { [A] = "ours", [B] = "ours" }
+			militarytm.Behind = function()
+				return 500, 300, 100, 150
+			end
+			militarytm.LINES = {}
+			first, second = M.unit("armrectr"), M.unit("armrectr")
+		end)
+
+		it("comes before the wrecks, by FIGHT, while the first rez reclaims", function()
+			line(0, { 900, 40 })
+			militarytm:turnSupports()
+			assert.same({ first.id, 1 }, { M.ordersOf(CMD.RECLAIM)[1].unit, #M.ordersOf(CMD.RECLAIM) })
+			assert.same({ second.id, 900, 100 }, lastFight())
+			assert.same({ 1, 0 }, { #M.ordersOf(CMD.FIGHT), #M.ordersOf(CMD.REPAIR) })
+			assert.is_nil(second.rezCell)
+			world.wrecks = {} -- no wrecks: the first is as the others, but the wounded unit is taken
+			militarytm:turnSupports()
+			assert.is_nil(first.heals)
+			assert.equal(1, militarytm.counts.rezHeals)
+			militarytm:removeSupport(second)
+			militarytm:turnSupports()
+			assert.same({ first.id, 900, 100 }, lastFight())
+		end)
+
+		it("is taken under half of its health, and left at 90%", function()
+			local LINE = line(0, { 900, 60 })
+			local health = function(value)
+				world.units[LINE.MEMBERS[1].id].health = value
+				militarytm:turnSupports()
+				return second.heals ~= nil
+			end
+			assert.is_false(health(60))
+			assert.is_true(health(40))
+			assert.is_true(health(80))
+			assert.is_false(health(90))
+			assert.same({ second.id, 896, 640 }, lastFight()) -- to its wrecks
+		end)
+
+		it("is on the posts of the line, not called to a fight nor of a hunt", function()
+			for post, healed in pairs({ [0] = true, [-1] = true, [-2] = true, [-3] = false }) do
+				militarytm.LINES = {}
+				line(post, { 900, 40 })
+				militarytm:turnSupports()
+				assert.equal(healed, second.heals ~= nil, "post " .. post)
+			end
+			militarytm.LINES = {}
+			local LINE = line(0, { 900, 40 })
+			LINE.fighting, LINE.MEMBERS[1].called = true, 1
+			militarytm:turnSupports()
+			assert.is_nil(second.heals)
+			LINE.MEMBERS[1].called = 0 -- of a fight before
+			militarytm:turnSupports()
+			assert.equal(LINE.MEMBERS[1], second.heals)
+		end)
+
+		it("is left where the rez has a threat, beyond the line, or not reached: the wrecks", function()
+			line(0, { 900, 40 })
+			local i = world.grid:RawPosToIndex(900, 100)
+			world.threat[i] = 5
+			militarytm:turnSupports()
+			assert.same({ second.id, 896, 640 }, lastFight())
+			world.threat[i] = nil
+			local beyond = tactictm.Beyond
+			tactictm.Beyond = function(_, x)
+				return x == 900
+			end
+			militarytm:turnSupports()
+			assert.is_nil(second.heals)
+			tactictm.Beyond = beyond
+			world.unreachable["900 100"] = true
+			militarytm:turnSupports()
+			assert.is_nil(second.heals)
+			world.unreachable = {}
+			militarytm:turnSupports()
+			assert.same({ second.id, 900, 100 }, lastFight())
+		end)
+
+		it("has one rez, the closest free one; another when it dies", function()
+			local third = M.unit("armrectr", 700, 100) -- born after, closer
+			local LINE = line(0, { 900, 40 })
+			local near = LINE.MEMBERS[1]
+			militarytm:turnSupports()
+			assert.same({ third.id, 900, 100 }, lastFight())
+			militarytm:turnSupports()
+			assert.same({ near, false }, { third.heals, second.heals or false })
+			local far = line(-1, { 300, 40 }).MEMBERS[1]
+			militarytm:turnSupports()
+			assert.same({ near.id, far.id }, { third.heals.id, second.heals.id })
+			drop(LINE, 1)
+			militarytm:turnSupports()
+			assert.same({ false, far.id }, { third.heals and true or false, second.heals.id })
+		end)
+
+		it("is another one near the first, dead: a new FIGHT with the rez on its way", function()
+			local LINE = line(0, { 900, 40 }, { 950, 40 })
+			militarytm:turnSupports()
+			go(second)
+			militarytm:turnSupports()
+			assert.equal(1, #M.ordersOf(CMD.FIGHT))
+			drop(LINE, 1)
+			militarytm:turnSupports()
+			assert.same({ second.id, 950, 100 }, lastFight())
+			assert.same({ 2, 2 }, { #M.ordersOf(CMD.FIGHT), militarytm.counts.rezHeals })
+		end)
+
+		it("is followed once it moved more than LINE_MOVE, or with the rez standing still", function()
+			local wounded = line(0, { 900, 40 }).MEMBERS[1]
+			militarytm:turnSupports()
+			go(second)
+			world.units[wounded.id].x = 1000
+			militarytm:turnSupports()
+			assert.equal(1, #M.ordersOf(CMD.FIGHT))
+			world.units[second.id].cmd = nil
+			militarytm:turnSupports()
+			assert.same({ second.id, 1000, 100 }, lastFight())
+			go(second)
+			world.units[wounded.id].x = 800
+			militarytm:turnSupports()
+			assert.same({ second.id, 800, 100 }, lastFight())
+			assert.same({ 3, 1 }, { #M.ordersOf(CMD.FIGHT), militarytm.counts.rezHeals })
+		end)
+
+		it("waits during a push: the rez is behind it", function()
+			line(0, { 900, 40 })
+			militarytm:turnSupports()
+			assert.is_not_nil(second.heals)
+			tactictm.army = "push"
+			militarytm:turnSupports()
+			assert.same({ second.id, 500, 300 }, lastFight())
+			assert.is_nil(second.heals)
+		end)
+	end)
 end)

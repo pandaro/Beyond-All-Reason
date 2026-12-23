@@ -6,7 +6,8 @@ shard_include("faction_lists")
 --timeout, near the closest nano turret of ours, which repairs it on its patrol (NanosB); with none, to the rally point of
 --its network. A wounded unit that dies on its way is counted (woundedDead, a line wounded_dead in the black box). The
 --short list of the wounded is looked at every turn: over REPAIRED_HEALTH the unit is back in the squad that forms in its
---network; idle there with no health won for REPAIR_STALL frames, it is back unrepaired
+--network; idle there with no health won for REPAIR_STALL frames, it is back unrepaired. Who is hurt on the line and has
+--no nano turret near its rally point is healed where it stands, by a rez (woundedFor, MilitaryTM:rezHeal)
 
 --TEMPORARY: the numbers of the repair
 local RETREAT_HEALTH = 0.5 --@tune 0.25 0.75 share of its health under which a unit goes to be repaired (BARb behaviour.json, retreat)
@@ -20,6 +21,7 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local mathSqrt = math.sqrt
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
+local FRONT_KEY, JOIN_KEY = 0, -2 --the posts of the line (military_escort.lua): under JOIN_KEY the hunts
 
 -- the nano turrets of ours that repair: the cards of AlliesAM (x, z, UNIT), finished, of a nano turret of FactionLists,
 -- that NanosB makes patrol (behaviours.lua): one with no orders does not repair (nanos_b.lua)
@@ -277,4 +279,80 @@ function MilitaryTM:healed(behaviour, repaired)
 	end
 	behaviour.unrepaired = not repaired
 	self:toSquad(behaviour)
+end
+
+-- the wounded of the line, healed where they stand by a rez (order 95)
+
+--the wounded of the line, in LINE_WOUNDED, once a turn (turnSupports): the units on its posts, not of a hunt, under
+--REPAIRED_HEALTH and not called to a fight
+function MilitaryTM:lookLineWounded()
+	local LIST, count = self.LINE_WOUNDED, 0
+	for anchor = JOIN_KEY, FRONT_KEY do
+		local LINE = self.LINES[anchor]
+		for n = 1, LINE and LINE.count or 0 do
+			local behaviour = LINE.MEMBERS[n]
+			local called = LINE.fighting and behaviour.called == LINE.fightId
+			local health, most = behaviour:Health()
+			if not called and health and health < REPAIRED_HEALTH * most then
+				count = count + 1
+				LIST[count] = behaviour
+			end
+		end
+	end
+	Toolbox.ClearTail(LIST, count)
+end
+
+--the wounded unit of the line that the rez (support) heals: its own until it is healed, else the closest under
+--RETREAT_HEALTH that is not of another rez (healTaken); only where it may go (mayHeal); nil if none
+function MilitaryTM:woundedFor(support)
+	local x, z = support:Position()
+	local best, least = nil, math.huge ---@type table?, number
+	for n = 1, x and #self.LINE_WOUNDED or 0 do
+		local behaviour = self.LINE_WOUNDED[n]
+		local health, most = behaviour:Health()
+		local toX, toZ = behaviour:Position()
+		if health and toX then
+			if support.heals == behaviour then
+				if self:mayHeal(support, x, z, toX, toZ) then
+					return behaviour
+				end
+			elseif health < RETREAT_HEALTH * most then
+				local far = Toolbox.DistanceSquared(x, z, toX, toZ)
+				local free = far < least and not self:healTaken(support, behaviour, toX, toZ, far)
+				if free and self:mayHeal(support, x, z, toX, toZ) then
+					best, least = behaviour, far
+				end
+			end
+		end
+	end
+	return best
+end
+
+--the wounded unit at toX, toZ is of another rez: one heals it, or a free one of the same network is closer to it than
+--far (squared) and takes it at its turn. The rez that reclaims (Reclaimer) keeps no one away: it has its wrecks
+function MilitaryTM:healTaken(support, behaviour, toX, toZ, far)
+	local first = self:Reclaimer()
+	for _, OTHER in ipairs(self.SUPPORTS) do
+		if OTHER ~= support and OTHER.rez then
+			if OTHER.heals == behaviour then
+				return true
+			elseif not OTHER.heals and OTHER ~= first and OTHER.UNIT.mtype == support.UNIT.mtype then
+				local x, z = OTHER:Position()
+				if x and Toolbox.DistanceSquared(x, z, toX, toZ) < far then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+--the rez at x, z may go to heal at toX, toZ: as for its wrecks (rezCellGood), no threat for it there, not beyond the
+--line, reached
+function MilitaryTM:mayHeal(support, x, z, toX, toZ)
+	local i = self.ai.gridgm:RawPosToIndex(toX, toZ)
+	if not i or self.ai.enemyam:ThreatFor(support.UNIT, i) > 0 or self.ai.tactictm:Beyond(toX, toZ) then
+		return false
+	end
+	return self.ai.mapgm:Reachable(support.UNIT.mtype, x, z, toX, toZ)
 end

@@ -1,11 +1,13 @@
 --the support of the army. A support unit (radar, jammer, targeting, a shield: categories of ArmyGM,
 --MilitaryTM.IsSupport; a rez, military_rez.lua) makes no squad: it waits at the rally point of its network (supportWaits).
 --A rez (order 59, pandaro: only FIGHT, never REPAIR): the first of the team only reclaims (rezReclaim: RECLAIM on its cell
---of wrecks); the others, with the army pushing, behind it (rezBehind); else to a cell of wrecks (rezArea, order 32); else
---behind the army on the line; with no army it goes to the rally point. The mobile antiair is no support since order 63
+--of wrecks) while it has one; the others, with the army pushing, behind it (rezBehind); else to a wounded unit of the line
+--(rezHeal, order 95); else to a cell of wrecks (rezArea, order 32); else behind the army on the line; with no army it goes
+--to the rally point. The mobile antiair is no support since order 63
 --(pandaro: never in the base, it is army as the others)
 
 local spGetGameFrame = Spring.GetGameFrame
+local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 
 function MilitaryTM:addSupport(behaviour)
 	behaviour.support, behaviour.waiting = true, false
@@ -26,12 +28,16 @@ end
 
 function MilitaryTM:turnSupports() --a rez to its work, every other support to the rally point
 	local SUPPORTS = self.SUPPORTS
+	if #SUPPORTS > 0 then
+		self:lookLineWounded()
+	end
 	for n = 1, #SUPPORTS do
 		local support = SUPPORTS[n]
 		local placed = support.rez
 			and (
 				self:rezReclaim(support)
 				or self:rezBehind(support, true)
+				or self:rezHeal(support)
 				or self:rezArea(support)
 				or self:rezBehind(support, false)
 			)
@@ -55,6 +61,30 @@ function MilitaryTM:supportWaits(support)
 		support.rallyTimeout = support:TimeoutTo(x, z, RALLY.x, RALLY.z)
 		support:Order(CMD.MOVE, RALLY.x, RALLY.z, support.rallyTimeout, "rally")
 	end
+end
+
+--the rez to a wounded unit of the line (order 95, MilitaryTM:woundedFor), that stays where it is: one FIGHT there, with
+--ALT or not (RezAlt), given again for another unit, once it moved more than LINE_MOVE, ALT changed, or the rez has no
+--order (WorkNear would not see one out of its reach); true. False without one
+function MilitaryTM:rezHeal(support)
+	local behaviour = self:woundedFor(support)
+	local new = behaviour ~= support.heals
+	support.heals = behaviour
+	if not behaviour then
+		return false
+	end
+	local x, z = behaviour:Position()
+	local alt, why = self:RezAlt(support, x, z)
+	support.rezCell, support.rezWhy = nil, why --its cell of wrecks is free for another
+	local move, lastX = MilitaryTM.LINE_MOVE, support.rezX
+	local moved = not lastX or alt ~= support.rezAlt or Toolbox.DistanceSquared(x, z, lastX, support.rezZ) > move * move
+	if new or moved or not spGetUnitCurrentCommand(support.id) then
+		support.rezX, support.rezZ, support.rezAlt = x, z, alt
+		support:Order(CMD.FIGHT, x, z, nil, "rez", MilitaryTM.RezOptions(alt))
+		self.counts.rezFights = self.counts.rezFights + 1
+	end
+	self.counts.rezHeals = self.counts.rezHeals + (new and 1 or 0)
+	return true
 end
 
 --the rez in its cell of wrecks (MilitaryTM:RezCell): one FIGHT to the middle of the cell, with ALT or not (RezAlt),
@@ -97,6 +127,7 @@ function MilitaryTM:rezBehind(support, push)
 	if not x then
 		return false
 	end
+	support.heals = nil
 	local alt, why = self:RezAlt(support, x, z)
 	support.rezWhy = why
 	local lastX, unitX, unitZ = support.rezX, support:Position()
@@ -128,7 +159,7 @@ function MilitaryTM:rezReclaim(support)
 		support.reclaimCell = nil
 		return false
 	end
-	support.rezCell, support.rezWhy = i, "reclaim"
+	support.rezCell, support.rezWhy, support.heals = i, "reclaim", nil
 	if support.reclaimCell ~= i then
 		support.reclaimCell, support.rezX = i, nil
 		local grid = self.ai.gridgm

@@ -172,9 +172,9 @@ The files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
 | `military_engage.lua` | the contact of a squad, its fight (its circle, what it asks `ControlAM:Estimate`, the metal it needs), a squad that forms and is attacked |
 | `military_squads.lua` | the squads: members, a squad that forms and its rally point, its order, one to each unit |
-| `military_supports.lua` | the supports: which units, waiting at the rally point, the rez on wrecks |
+| `military_supports.lua` | the supports: which units, waiting at the rally point, the rez on the wounded of the line and on wrecks |
 | `military_escort.lua` | the lines: the posts, the places on the line, of the push, of the line that goes back, of who waits; who is called to a fight |
-| `military_repair.lua` | the wounded: to a nano turret, and back; the step back out of a range |
+| `military_repair.lua` | the wounded: to a nano turret, and back; the ones of the line that a rez heals where they stand; the step back out of a range |
 | `military_rez.lua` | the rez: how many, in which cell of wrecks, behind the army |
 | `military_over.lua` | the lines `oltre` of the black box: who is beyond the line, why |
 

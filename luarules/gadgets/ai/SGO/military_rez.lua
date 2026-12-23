@@ -2,7 +2,8 @@
 --purpose rez; a squad of vehicles takes the layers, one of bots the rez) are counted with the army (RezWant). By areas
 --(order 32, the user: from the line behind toward the front): a rez goes to the cell of wrecks closest to the base
 --(RezCell: metal in the wrecks of EcoAM, no threat for it, reached, no other rez of ours there) with one FIGHT to its
---middle (MilitaryTM:rezArea); the cell where it went idle it leaves for another. Without such a cell it goes behind the
+--middle (MilitaryTM:rezArea); the cell where it went idle it leaves for another. Before the wrecks it goes to a wounded
+--unit of the line (order 95, MilitaryTM:rezHeal). Without one, nor such a cell, it goes behind the
 --army (rezBehind), or to the rally point. The engine repairs, then resurrects (only with ALT), then reclaims (with ALT
 --only what cannot be resurrected). It is not in the force of the squad. The layers lay no mine for now: they repair and
 --reclaim the same way.
@@ -93,7 +94,8 @@ end
 --the line rez of the black box (planEnd, every minute): the rez alive (the layers too) and wanted (RezWant of the
 --networks of the rez of our labs), by the why of their last ALT, the metal in the wrecks of the map (EcoAM), the FIGHTs
 --given since the last line and the metal resurrected since the start; order 59: the rez that reclaims (0 or 1) and its
---RECLAIMs given since the last line (what it reclaimed the engine does not tell)
+--RECLAIMs given since the last line (what it reclaimed the engine does not tell); order 95: heals, the wounded of the
+--line taken since the start
 function MilitaryTM:RezText()
 	local WHY = self.REZ_WHY
 	for why in pairs(WHY) do
@@ -122,7 +124,7 @@ function MilitaryTM:RezText()
 	local fights, reclaims = counts.rezFights - self.rezFightsLine, counts.reclaims - self.reclaimsLine
 	self.rezFightsLine, self.reclaimsLine = counts.rezFights, counts.reclaims
 	return string.format(
-		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d reclaimer=%d reclaims=%d",
+		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d reclaimer=%d reclaims=%d heals=%d",
 		alive,
 		want,
 		WHY.on or 0,
@@ -136,7 +138,8 @@ function MilitaryTM:RezText()
 		fights,
 		self.rezMetal,
 		self:Reclaimer() and 1 or 0,
-		reclaims
+		reclaims,
+		counts.rezHeals
 	)
 end
 

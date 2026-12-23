@@ -38,6 +38,7 @@ function MilitaryB:Init()
 	self.rez = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "rez" ---@type boolean
 	self.rezX, self.rezZ, self.rezAlt = nil, 0, false ---@type number?, number, boolean its last FIGHT, nil if none
 	self.rezWhy = nil ---@type string? why its last ALT (MilitaryTM:RezAlt)
+	self.heals = nil ---@type table? of a rez: the MilitaryB of the line that it goes to heal (MilitaryTM:rezHeal)
 	self.ready = false ---@type boolean built
 	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout, a support or a wounded unit
 	self.support = false ---@type boolean it makes no squad (MilitaryTM.IsSupport)

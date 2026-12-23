@@ -35,6 +35,7 @@ local COUNTS = {
 	"formFights", --squads that form that FIGHT to an enemy in contact
 	"rezFights", --the FIGHTs and the RECLAIMs of the rez
 	"reclaims",
+	"rezHeals", --the wounded of the line taken by a rez (order 95)
 }
 MilitaryTM.COUNTS = COUNTS
 --the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. aggress: a prey that a
@@ -115,6 +116,7 @@ function MilitaryTM:Init()
 	self.rezMetal = 0 ---@type number the metal of the units resurrected by our rez
 	self.AVOID_CELLS = {} ---@type integer[] the cells near a blob to avoid
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
+	self.LINE_WOUNDED = {} ---@type table[] the MilitaryB of the wounded of the line, for the rez (lookLineWounded)
 	self:initEscort()
 	self:initHunters()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
