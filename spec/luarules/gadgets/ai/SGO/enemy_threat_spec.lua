@@ -462,6 +462,47 @@ describe("SGO EnemyAM, the threat", function()
 		end)
 	end)
 
+	describe("how far they fire on the ground (order 95)", function()
+		local function range(name)
+			return enemyam.GroundRange({ x = 0, z = 0, UNIT = unitOf(name) })
+		end
+
+		it("GroundRange: of a mobile of the ground, or a dot of the radar", function()
+			local TANK = unitOf("tank")
+			assert.is_true(TANK.RANGE.G > 0)
+			assert.equal(TANK.RANGE.G, range("tank"))
+			assert.same({ 0, 0 }, { range("turret"), range("gunship") })
+			assert.equal(0, enemyam.GroundRange({ UNIT = TANK })) -- nowhere
+			assert.equal(enemyam.UNKNOWN_RANGE, enemyam.GroundRange({ x = 0, z = 0, layer = "G" }))
+			assert.equal(0, enemyam.GroundRange({ x = 0, z = 0, layer = "A" }))
+		end)
+
+		it("BackDepth: the least at which none of them fires at a point, one behind the other too", function()
+			local RANGE = enemyam.UNKNOWN_RANGE
+			local LIST, XS, ZS = {}, { 1000, 1000 }, { 0, 100 }
+			enemyam.LIST = LIST
+			local function depth(cells)
+				return enemyam:BackDepth(XS, ZS, cells or 1, 1, 0) -- the enemy is toward x
+			end
+			assert.equal(0, depth())
+			LIST[1] = { x = 1000 + RANGE + 1, z = 0, layer = "G" }
+			assert.equal(0, depth()) -- out of its range
+			LIST[1].x = 1000 + RANGE - 200
+			assert.equal(200, depth())
+			LIST[2] = { x = 1000 - RANGE - 100, z = 0, layer = "G" } -- not at the line, but there
+			assert.equal(2 * RANGE + 100, depth())
+			LIST[2].x = 1000 - RANGE - 300 -- past it
+			assert.equal(200, depth())
+			LIST[2] = nil
+			LIST[1].z = 100 -- the second point is the one ahead of it
+			assert.is_true(depth() < 200)
+			assert.equal(200, depth(2))
+			assert.equal(0, depth(0))
+			LIST[1].layer = "A"
+			assert.equal(0, depth(2))
+		end)
+	end)
+
 	it("draws only when asked, in a layer of its own, the cells with threat", function()
 		seen(10, "tank", LAND)
 		seen(20, "torpedoes", DEEP)

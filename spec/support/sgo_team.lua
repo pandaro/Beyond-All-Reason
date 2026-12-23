@@ -1062,6 +1062,12 @@ local function newAI(world)
 		Where = function(self, unitID) -- its own, on world.units
 			return world.env.EnemyAM.Where(self, unitID)
 		end,
+		GroundRange = function(ENEMY) -- its own: EnemyAM is loaded after this table
+			return world.env.EnemyAM.GroundRange(ENEMY)
+		end,
+		BackDepth = function(self, ...) -- its own, on LIST
+			return world.env.EnemyAM.BackDepth(self, ...)
+		end,
 		ClosestBlob = function(self, ...) -- its own, on Blobs
 			return world.env.EnemyAM.ClosestBlob(self, ...)
 		end,

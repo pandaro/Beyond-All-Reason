@@ -8,7 +8,7 @@ shard_include("schedule")
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 --elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
 local UNKNOWN_RANGE = 600 --@tune 300 1200
-EnemyAM.UNKNOWN_RANGE = UNKNOWN_RANGE --the range of a dot of the radar, read by ControlAM and MilitaryTM too
+EnemyAM.UNKNOWN_RANGE = UNKNOWN_RANGE --the range of a dot of the radar, read by ControlAM too
 --THREAT_MOBILE is made again a layer a step, a step every Schedule.STEP frames: with 1000 mobile enemies all over a
 --12288 x 12288 map, all of them in one step take 4.5 ms. S is the first, in the step of the grouping: the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
@@ -120,6 +120,40 @@ function EnemyAM:TowerOver(x, z, farX, farZ)
 		end
 	end
 	return best
+end
+
+--the range on the ground of ENEMY, a known mobile enemy of the ground (a dot not of the air: UNKNOWN_RANGE); 0 if it is
+--not one, or has none
+function EnemyAM.GroundRange(ENEMY)
+	local UNIT = ENEMY.UNIT
+	if not ENEMY.x then
+		return 0
+	elseif not UNIT then
+		return ENEMY.layer ~= "A" and UNKNOWN_RANGE or 0
+	end
+	return not UNIT.isImmobile and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
+end
+
+--how far back, against the way wayX, wayZ, the least with which no known mobile enemy of the ground may fire at any of
+--the cells points XS, ZS moved back by it (GroundRange); 0 if none may. An enemy reaches a point moved back from its
+--first to its last depth: under the last one the points go on to it, and all are looked at again
+function EnemyAM:BackDepth(XS, ZS, cells, wayX, wayZ)
+	local depth, again = 0, cells > 0
+	while again do
+		again = false
+		for _, ENEMY in ipairs(self.LIST) do
+			local range = EnemyAM.GroundRange(ENEMY)
+			for k = 1, range > 0 and cells or 0 do
+				local dx, dz = ENEMY.x - XS[k], ENEMY.z - ZS[k]
+				local ahead, aside = dx * wayX + dz * wayZ, dz * wayX - dx * wayZ
+				local half = math.sqrt(math.max(0, range * range - aside * aside))
+				if depth >= -half - ahead and depth < half - ahead then
+					depth, again = half - ahead, true
+				end
+			end
+		end
+	end
+	return depth
 end
 
 -- THREAT_STATIC: only the events change it (addStatic, removeStatic)

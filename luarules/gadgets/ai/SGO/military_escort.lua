@@ -811,26 +811,14 @@ function MilitaryTM:clearOfTowers(x, z)
 	return baseX, baseZ
 end
 
---the range on the ground of a known mobile enemy of the ground (a dot not of the air: EnemyAM.UNKNOWN_RANGE); 0 if it
---is not one, or has none
-local function groundRange(ai, ENEMY)
-	local UNIT = ENEMY.UNIT
-	if not ENEMY.x then
-		return 0
-	elseif not UNIT then
-		return ENEMY.layer ~= "A" and ai.enemyam.UNKNOWN_RANGE or 0
-	end
-	return not UNIT.isImmobile and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
-end
-
---a known enemy may fire at a unit of the ground at x, z: a mobile one (groundRange) or a tower (TowersAt)
+--a known enemy may fire at a unit of the ground at x, z: a mobile one (EnemyAM.GroundRange) or a tower (TowersAt)
 function MilitaryTM:underFire(x, z)
 	local ai = self.ai
 	if ai.enemyam:TowersAt(x, z) > 0 then
 		return true
 	end
 	for _, ENEMY in ipairs(ai.enemyam.LIST) do
-		local range = groundRange(ai, ENEMY)
+		local range = ai.enemyam.GroundRange(ENEMY)
 		if range > 0 and Toolbox.DistanceSquared(ENEMY.x, ENEMY.z, x, z) <= range * range then
 			return true
 		end
@@ -838,32 +826,9 @@ function MilitaryTM:underFire(x, z)
 	return false
 end
 
---how much the line goes back (order 88): the least with which no known mobile enemy of the ground may fire at any of the
---cells points XS, ZS moved back by it along the way of the line (groundRange), and STEP_OUT more; 0 if none may. An enemy reaches a point moved back from its first to its
---last depth: under the last one the line goes on to it, and all are looked at again
-function MilitaryTM:backDepth(XS, ZS, cells)
-	local wayX, wayZ = self.ai.tactictm.wayX, self.ai.tactictm.wayZ
-	local depth, again = 0, cells > 0
-	while again do
-		again = false
-		for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
-			local range = groundRange(self.ai, ENEMY)
-			for k = 1, range > 0 and cells or 0 do
-				local dx, dz = ENEMY.x - XS[k], ENEMY.z - ZS[k]
-				local ahead, aside = dx * wayX + dz * wayZ, dz * wayX - dx * wayZ
-				local half = mathSqrt(mathMax(0, range * range - aside * aside))
-				if depth >= -half - ahead and depth < half - ahead then
-					depth, again = half - ahead, true
-				end
-			end
-		end
-	end
-	return depth > 0 and depth + STEP_OUT or 0
-end
-
---the points of the army back (order 88, pandaro): the cells of its section, all moved back by backDepth, toward us along
---the way of the line, so the line keeps its form; a point never past the height of the middle of our base (the
---reviewer). In BACK_X, BACK_Z; how many. Once a frame
+--the points of the army back (order 88, pandaro): the cells of its section, all moved back toward us along the way of
+--the line, by STEP_OUT more than where no enemy fires at them (EnemyAM:BackDepth), so the line keeps its form; on the
+--line if none does; a point never past the height of the middle of our base (the reviewer). In BACK_X, BACK_Z; how many. Once a frame
 function MilitaryTM:backPoints()
 	local BACK_X, BACK_Z, frame = self.BACK_X, self.BACK_Z, spGetGameFrame()
 	if self.backFrame == frame then
@@ -874,9 +839,10 @@ function MilitaryTM:backPoints()
 	local XS, ZS, cells = tactictm:Line()
 	local wayX, wayZ = tactictm.wayX, tactictm.wayZ
 	local baseX, baseZ = buildingstm:BaseCentre()
-	self.depth = self:backDepth(XS, ZS, cells)
+	local depth = self.ai.enemyam:BackDepth(XS, ZS, cells, wayX, wayZ)
+	self.depth = depth > 0 and depth + STEP_OUT or 0
 	for k = 1, cells do
-		local depth = self.depth
+		depth = self.depth
 		if baseX then
 			depth = mathMin(depth, mathMax(0, (XS[k] - baseX) * wayX + (ZS[k] - baseZ) * wayZ))
 		end
