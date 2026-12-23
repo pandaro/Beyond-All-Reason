@@ -139,7 +139,7 @@ function BuildersB:Build(job, key, defID, x, z)
 	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, PARAMS[4])
 	self:order(-defID, PARAMS, x, z)
 	local tower = Toolbox.TowerPromised(self) and defID or nil
-	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ, self.arrivalFrame, tower)
+	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ, self.arrivalFrame, tower, defID)
 	self.lastOrder = string.format("%s %d,%d", job, x, z)
 end
 

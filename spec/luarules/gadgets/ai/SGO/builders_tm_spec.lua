@@ -1241,11 +1241,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				commander:Build(job, 2, ids.armllt, 500, 300)
 				assert.equal(ids.armllt, world.promises[10].tower)
 			end
+			assert.equal(ids.armllt, world.promises[10].defID)
 			commander:Build("mex", 2, ids.armmex, 500, 300)
 			assert.is_nil(world.promises[10].tower)
 			commander:Build("radar", 2, ids.armrad, 500, 300)
-			assert.is_not_nil(world.promises[10])
-			assert.is_nil(world.promises[10].tower)
+			assert.same({ nil, ids.armrad }, { world.promises[10].tower, world.promises[10].defID }) -- what it makes, always
 			commander:Build("llt", 2, ids.armllt, 500, 300)
 			commander:Bind(500)
 			assert.is_nil(world.promises[10])
@@ -2428,14 +2428,17 @@ describe("SGO BuildersTM and BuildersB", function()
 	end)
 
 	it("on its way to make a tower covers the place, of the defence or of the base, until it is there", function()
+		local function covered(x, z)
+			return { statictm:groundCovered(x, z), statictm:coveredAt(x, z) }
+		end
 		for _, job in ipairs({ "defence", "llt" }) do
 			builder:Clear()
-			assert.is_false(builderstm:Planned("G", 1000, 700) or statictm:coveredAt(1000, 700))
-			builder.job, builder.defID, builder.x, builder.z = job, ids.armllt, 1000, 600
-			assert.is_true(builderstm:Planned("G", 1000, 700) and statictm:coveredAt(1000, 700))
-			assert.is_false(builderstm:Planned("G", 1000, 1100) or statictm:coveredAt(1000, 1100)) -- out of its range
-			builder.buildingID = 900
-			assert.is_false(builderstm:Planned("G", 1000, 700) or statictm:coveredAt(1000, 700))
+			assert.same({ false, false }, covered(1000, 700))
+			builder:Build(job, 2, ids.armllt, 1000, 600)
+			assert.same({ true, true }, covered(1000, 700))
+			assert.same({ false, false }, covered(1000, 1100)) -- out of its range
+			builder:Bind(900)
+			assert.same({ false, false }, covered(1000, 700))
 		end
 	end)
 

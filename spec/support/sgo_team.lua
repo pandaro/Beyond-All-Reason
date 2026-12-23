@@ -410,6 +410,7 @@ local function withCards(world, alliesam)
 		"FledOver",
 		"Fled",
 		"FledFrom",
+		"Planned",
 	}) do
 		alliesam[name] = world.env.AlliesAM[name]
 	end
@@ -948,10 +949,11 @@ local function newAI(world)
 			return nil
 		end,
 		-- the places promised to the builders of the alliance: world.promises, builder unit ID -> PROMISE
-		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive, tower)
+		PROMISE_OF = world.promises,
+		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive, tower, defID)
 			world.promises[builderID] =
 				{ team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, arrive = arrive }
-			world.promises[builderID].tower = tower
+			world.promises[builderID].tower, world.promises[builderID].defID = tower, defID
 		end,
 		Unpromise = function(_, builderID)
 			world.promises[builderID] = nil

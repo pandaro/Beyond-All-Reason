@@ -512,22 +512,23 @@ end
 
 --the promise of a place to a builder of the alliance (Promise) of a team other than skipTeam whose footprint overlaps
 --the one of half sides halfX, halfZ at x, z, and, with by, that arrives there by that frame: its PROMISE (team,
---builder, x, z, halfX, halfZ, arrive, tower), nil if none
+--builder, x, z, halfX, halfZ, arrive, tower, defID), nil if none
 function AlliesAM:PromiseOn(x, z, halfX, halfZ, skipTeam, by)
 	return self:overlapping(self.PROMISES, x, z, halfX, halfZ, skipTeam, by)
 end
 
 --a builder of the team goes to build at x, z, on a footprint of half sides halfX, halfZ, where it arrives at the frame
 --arrive: the place is promised to it until Unpromise (its job is over, or its building is there). One for a builder.
---tower: the def ID of the tower that shoots it goes to make (Toolbox.TowerPromised), nil if it is not one
-function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ, arrive, tower)
+--tower: the def ID of the tower that shoots it goes to make (Toolbox.TowerPromised), nil if it is not one; defID: of
+--what it goes to make, whatever it is
+function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ, arrive, tower, defID)
 	self:Unpromise(builderID)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
 		return
 	end
 	local PROMISE = { team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, INDEX = i }
-	PROMISE.arrive, PROMISE.tower = arrive, tower
+	PROMISE.arrive, PROMISE.tower, PROMISE.defID = arrive, tower, defID
 	local LIST = self.PROMISES[i] or {}
 	self.PROMISES[i] = LIST
 	link(LIST, PROMISE, "cellSlot")
@@ -540,6 +541,20 @@ function AlliesAM:Unpromise(builderID)
 		unlink(self.PROMISES[PROMISE.INDEX], PROMISE, "cellSlot")
 		self.PROMISE_OF[builderID] = nil
 	end
+end
+
+--a builder of the team goes to make a tower whose range on the layer reaches x, z (the tower is not there yet)
+function AlliesAM:Planned(teamId, layer, x, z)
+	local DEFS = self.ai.armygm.DEFS
+	for _, PROMISE in pairs(self.PROMISE_OF) do
+		if PROMISE.tower and PROMISE.team == teamId then
+			local range = DEFS[PROMISE.tower].RANGE[layer]
+			if range > 0 and (PROMISE.x - x) ^ 2 + (PROMISE.z - z) ^ 2 <= range * range then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 --a builder of the team flees from x, z since the frame, until FledOver (told by its BuildersTM, that chooses it): the

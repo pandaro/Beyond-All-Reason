@@ -293,20 +293,6 @@ function BuildersTM:Commander() --the BuildersB of the commander, nil if none
 	end
 end
 
---a builder of ours goes to make a tower whose range on the layer reaches x, z (the tower is not there yet)
-function BuildersTM:Planned(layer, x, z)
-	local DEFS = self.ai.armygm.DEFS
-	for _, builder in ipairs(self.LIST) do
-		if Toolbox.TowerPromised(builder) then
-			local range = DEFS[builder.defID].RANGE[layer]
-			if range > 0 and (builder.x - x) ^ 2 + (builder.z - z) ^ 2 <= range * range then
-				return true
-			end
-		end
-	end
-	return false
-end
-
 function BuildersTM:Doing(job) --the builders on the job of the opening
 	local count = 0
 	for _, builder in ipairs(self.LIST) do

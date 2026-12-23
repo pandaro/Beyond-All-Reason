@@ -113,7 +113,7 @@ end
 -- what is covered
 
 --x, z is covered by a tower of the ground of the alliance, built or under way (AlliesAM:TeamCovers), or by one that a
---builder of ours goes to make (BuildersTM:Planned)
+--builder of ours goes to make (AlliesAM:Planned)
 function StaticTM:coveredAt(x, z)
 	local alliesam = self.ai.alliesam
 	for _, team in ipairs(alliesam.TEAMS) do
@@ -121,7 +121,7 @@ function StaticTM:coveredAt(x, z)
 			return true
 		end
 	end
-	return self.ai.builderstm:Planned("G", x, z)
+	return alliesam:Planned(self.teamId, "G", x, z)
 end
 
 --the open breach in BREACH_X, BREACH_Z (see the top): how many cells, 0 if it is closed or there is no free path

@@ -252,7 +252,8 @@ end
 -- the towers there are, and the room between two
 
 function StaticTM:groundCovered(x, z) --a tower of ours covers x, z on the ground, or a builder of ours goes to make one
-	return self.ai.alliesam:TeamCovers(self.teamId, "G", x, z) or self.ai.builderstm:Planned("G", x, z)
+	local alliesam, teamId = self.ai.alliesam, self.teamId
+	return alliesam:TeamCovers(teamId, "G", x, z) or alliesam:Planned(teamId, "G", x, z)
 end
 
 --pandaro (orders 34, 35, 44, 45): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or

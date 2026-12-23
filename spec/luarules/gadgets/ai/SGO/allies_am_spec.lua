@@ -475,6 +475,22 @@ describe("SGO AlliesAM", function()
 			assert.is_nil(OF[51])
 		end)
 
+		it("Planned: a tower that a builder of the team goes to make, until its promise ends", function()
+			local POS, turret, mex = world.grid.CELLS[LAND].POS, world.ids.turret, world.ids.mex
+			local function planned(teamId, layer, apart)
+				return alliesam:Planned(teamId, layer, POS.x + apart, POS.z)
+			end
+			assert.is_false(planned(2, "G", 0))
+			alliesam:Promise(2, 50, POS.x, POS.z, 16, 16, 300, turret, turret)
+			assert.same({ true, false }, { planned(2, "G", 500), planned(2, "G", 501) }) -- its range is 500
+			assert.is_false(planned(2, "A", 0)) -- a layer that it does not hit
+			assert.is_false(planned(1, "G", 0)) -- of another team
+			alliesam:Unpromise(50)
+			assert.is_false(planned(2, "G", 0))
+			alliesam:Promise(2, 50, POS.x, POS.z, 16, 16, 300, nil, mex) -- not a tower
+			assert.same({ false, mex }, { planned(2, "G", 0), alliesam.PROMISE_OF[50].defID })
+		end)
+
 		it("ends the promise of a builder that dies or changes team, if its team does not", function()
 			local POS = world.grid.CELLS[LAND].POS
 			world:place(50, "con", 2, LAND)
