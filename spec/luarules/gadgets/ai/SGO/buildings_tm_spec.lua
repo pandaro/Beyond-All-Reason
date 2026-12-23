@@ -780,7 +780,7 @@ describe("SGO BuildingsTM", function()
 
 		it("ask the registers of the buildings only for the spots free and without threat", function()
 			local ASKED = {}
-			buildingstm.TakenBy = function(_, x, z)
+			world.ai.ecoam.TakenBy = function(_, _, x, z)
 				ASKED[#ASKED + 1] = x .. " " .. z
 			end
 			buildingstm:TakeSpot(1, ids.armmex, 101)
@@ -792,15 +792,15 @@ describe("SGO BuildingsTM", function()
 		it("are not the ones with the extractor of an allied team, until it dies, nor of an enemy seen", function()
 			SgoTeam.place(world, 600, "armmex", 1, 604, 396, TEAM + 1) -- before EcoAM knows it
 			assert.are.same({ 3, 2 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })
-			assert.are.same({ "armmex", "ally" }, { buildingstm:TakenBy(600, 400) })
+			assert.are.same({ "armmex", "ally" }, { world.ai.ecoam:TakenBy(TEAM, 600, 400) })
 			world.units[600] = nil
 			assert.are.same({ 4, 1 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })
 			local UNIT = world.DEFS[ids.armmex]
 			world.statics[700] = { id = 700, UNIT = UNIT, POS = { x = 400, z = 600 } }
 			assert.are.same({ 3, 1, 4, 3 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), unpack(OUT) })
-			assert.are.same({ "armmex", "enemy" }, { buildingstm:TakenBy(400, 600) })
+			assert.are.same({ "armmex", "enemy" }, { world.ai.ecoam:TakenBy(TEAM, 400, 600) })
 			world.units[601] = { name = "armmex", team = TEAM, x = 1000, z = 700 } -- ours: on our spots, not here
-			assert.is_nil(buildingstm:TakenBy(1000, 700))
+			assert.is_nil(world.ai.ecoam:TakenBy(TEAM, 1000, 700))
 		end)
 
 		it(

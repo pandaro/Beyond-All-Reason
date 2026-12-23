@@ -333,6 +333,70 @@ describe("SGO EcoAM", function()
 		end)
 	end)
 
+	-- order 95, 29c: of the teams of the alliance and of the enemy seen, for the team that asks
+	describe("a place, for a team", function()
+		before_each(function()
+			load()
+			world.ids.wide = #world.DEFS + 1 -- 6 squares by 2
+			world.DEFS[world.ids.wide] = { name = "wide", defId = world.ids.wide, xsize = 6, zsize = 2 }
+			world.env.VFS.Include("luarules/gadgets/ai/SGO/places_gm.lua")
+			world.ally.placesgm = { HALF = {}, ai = world.ally, HalfOf = world.env.PlacesGM.HalfOf }
+			world.env.VFS.Include("luarules/gadgets/ai/SGO/allies_am.lua")
+			local AlliesAM = world.env.AlliesAM
+			local alliesam = { ai = world.ally, AT = {}, PROMISES = {}, PROMISE_OF = {} }
+			for _, name in ipairs({ "BuildingOn", "PromiseOn", "Promise", "Unpromise", "overlapping" }) do
+				alliesam[name] = AlliesAM[name]
+			end
+			world.ally.alliesam = alliesam
+		end)
+
+		local function building(team, name, x, z) -- of the alliance, 4 squares by 4
+			local i = world.grid:RawPosToIndex(x, z)
+			local UNIT = world.DEFS[world.ids[name]]
+			world.ally.alliesam.AT[i] = { { team = team, UNIT = UNIT, x = x, z = z, halfX = 16, halfZ = 16 } }
+		end
+
+		it("is taken by a building of an ally, or of the enemy seen; one of its own is not here", function()
+			assert.is_nil(ecoam:TakenBy(OURS, 600, 400))
+			building(ALLIED, "mex", 600, 400)
+			assert.same({ "mex", "ally" }, { ecoam:TakenBy(OURS, 610, 400) })
+			assert.is_nil(ecoam:TakenBy(OURS, 616, 400))
+			assert.is_nil(ecoam:TakenBy(ALLIED, 610, 400))
+			local POS = world.grid.CELLS[cell(6, 6)].POS
+			world.DEFS[world.ids.mex].xsize, world.DEFS[world.ids.mex].zsize = 4, 4
+			world:place(32, "mex", ENEMY, cell(6, 6))
+			assert.is_nil(ecoam:TakenBy(OURS, POS.x, POS.z)) -- not seen
+			enemyam:UnitEnteredLos(32, ENEMY, ALLY, world.ids.mex)
+			assert.same({ "mex", "enemy" }, { ecoam:TakenBy(OURS, POS.x, POS.z) })
+			assert.is_true(ecoam:SpotTaken(OURS, { speed = 30 }, 0, 0, POS, 0))
+		end)
+
+		it("is asked for the footprint of a building, as it faces", function()
+			building(ALLIED, "mex", 600, 400)
+			assert.equal("mex", (ecoam:TakenBy(OURS, 639, 400, world.ids.wide, 0))) -- half 24 on x
+			assert.is_nil(ecoam:TakenBy(OURS, 639, 400, world.ids.wide, 1)) -- half 8
+			assert.equal("mex", (ecoam:TakenBy(OURS, 600, 439, world.ids.wide, 1)))
+		end)
+
+		it("is promised first to a builder of another team that arrives no later", function()
+			local spot, UNIT = { x = 600, z = 400 }, { speed = 30 }
+			local function first(arrive, team, TYPE)
+				world.ally.alliesam:Promise(team, 50, spot.x, spot.z, 16, 16, arrive)
+				local answer = ecoam:PromisedFirst(OURS, TYPE or UNIT, 300, 400, spot, 100)
+				assert.equal(answer, ecoam:SpotTaken(OURS, TYPE or UNIT, 300, 400, spot, 100))
+				return answer
+			end
+			assert.is_false(ecoam:PromisedFirst(OURS, UNIT, 300, 400, spot, 100))
+			assert.is_true(first(399, ALLIED)) -- we arrive at 100 + 300 / 30 * 30
+			assert.is_true(first(400, ALLIED))
+			assert.is_false(first(401, ALLIED))
+			assert.is_false(first(399, OURS))
+			local still = { speed = 0 } -- of the frame of now
+			assert.is_true(first(100, ALLIED, still))
+			assert.is_false(first(101, ALLIED, still))
+		end)
+	end)
+
 	it("looks at the teams and the spots once a round", function()
 		start(OURS, 10, 10)
 		world.ally.mapgm.SPOT_GROUPS = { { CELLS = { cell(2, 2) }, SPOTS = { { x = 384, z = 384 } } } }

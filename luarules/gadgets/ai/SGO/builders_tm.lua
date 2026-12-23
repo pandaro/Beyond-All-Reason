@@ -1910,10 +1910,10 @@ function BuildersTM:stuck(builder)
 end
 
 --a building of another team of the alliance, or of the enemy seen, stands now on the place where the builder goes to
---build (BuildingsTM:TakenBy): counted and written; its job is over
+--build (EcoAM:TakenBy): counted and written; its job is over
 function BuildersTM:placeTaken(builder)
-	local buildingstm = self.ai.buildingstm
-	local name, whose = buildingstm:TakenBy(builder.x, builder.z, builder.defID, buildingstm:FacingOf(builder.key))
+	local facing = self.ai.buildingstm:FacingOf(builder.key)
+	local name, whose = self.ai.ecoam:TakenBy(self.teamId, builder.x, builder.z, builder.defID, facing)
 	if not name then
 		return false
 	end

@@ -4,7 +4,8 @@ shard_include("schedule")
 
 --what the teams of SGO of the alliance share about the economy: the anchor of every team (ControlAM), the starts, and who
 --has every metal spot; and the metal in the wrecks on the map, by cell of GridGM (order 30: how many rez,
---MilitaryTM:RezWant; for the others too: Wrecks, WreckMetal)
+--MilitaryTM:RezWant; for the others too: Wrecks, WreckMetal). For one of them, what stands on a place or who arrives
+--there first (TakenBy, PromisedFirst, SpotTaken), read when asked
 EcoAM = class(Module)
 
 --steps of a round, a step every Schedule.STEP frames: 38 seconds. What it looks at is slow: an extractor takes as long
@@ -143,6 +144,38 @@ end
 function EcoAM:SpotState(spot) --who has a spot of MapGM: free, ours (a team of SGO), ally or enemy. CAUTION: free on a metal map
 	local SPOT = self.SPOT_OF[spot]
 	return SPOT and SPOT.state or "free"
+end
+
+--a building of another team of the alliance (the register of AlliesAM) or of the enemy seen (EnemyAM) stands where
+--defID would stand at x, z facing so, or on the point x, z if defID is nil: its name and whose (ally, enemy); nil if
+--none. The buildings of the team that asks are on its own places and spots (BuildingsTM)
+function EcoAM:TakenBy(teamId, x, z, defID, facing)
+	local halfX, halfZ = 0, 0
+	if defID then
+		halfX, halfZ = self.ai.placesgm:HalfOf(defID, facing)
+	end
+	local CARD = self.ai.alliesam:BuildingOn(x, z, halfX, halfZ, teamId)
+	if CARD then
+		return CARD.UNIT.name, "ally"
+	end
+	local BUILDING = self.ai.enemyam:BuildingOn(x, z, halfX, halfZ)
+	if BUILDING then
+		return BUILDING.UNIT.name, "enemy"
+	end
+	return nil
+end
+
+--a builder of another team of the alliance goes to build on the spot (AlliesAM:Promise) and arrives there no later than
+--one of the team, of type UNIT, at x, z at frame. Only the spots: one that arrives later finds the place taken on its
+--way, as a builder of the team would; who asks for a place in a cell is not known here
+function EcoAM:PromisedFirst(teamId, UNIT, x, z, spot, frame)
+	local seconds = UNIT.speed > 0 and Toolbox.Distance(spot.x, spot.z, x, z) / UNIT.speed or 0
+	return self.ai.alliesam:PromiseOn(spot.x, spot.z, 0, 0, teamId, frame + seconds * Toolbox.SECOND) ~= nil
+end
+
+--a building of another team on the spot, or a builder of another team that arrives there first
+function EcoAM:SpotTaken(teamId, UNIT, x, z, spot, frame)
+	return self:TakenBy(teamId, spot.x, spot.z) ~= nil or self:PromisedFirst(teamId, UNIT, x, z, spot, frame)
 end
 
 function EcoAM:StartOf(teamId) --the cell of the start position of a team, nil if there is none

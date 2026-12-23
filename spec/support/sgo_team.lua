@@ -753,6 +753,19 @@ local function withPlaces(world, ai, CONTROL)
 	return CONTROL
 end
 
+-- what stands on a place and who arrives at a spot first, the real ones of EcoAM, on ECO, a made-up EcoAM of ai
+local SPOT_ASKS = { "TakenBy", "PromisedFirst", "SpotTaken" }
+local function withSpots(world, ai, ECO)
+	if not world.env.EcoAM then
+		world.env.VFS.Include(ROOT .. "SGO/eco_am.lua")
+	end
+	for _, name in ipairs(SPOT_ASKS) do
+		ECO[name] = world.env.EcoAM[name]
+	end
+	ECO.ai = ai
+	return ECO
+end
+
 -- ScoutedAM:Covered, the real one, on SCOUTED, a made-up ScoutedAM of ai: it asks IsPosInLos (world.covered)
 local function withCovered(world, ai, SCOUTED)
 	if not world.env.ScoutedAM then -- here, not at the first call: it reads debug_gm again
@@ -802,7 +815,7 @@ local function newAI(world)
 	end
 	ai.buildgm = newBuildGM(world)
 	ai.mapgm = newMapGM(world)
-	ai.ecoam = {
+	ai.ecoam = withSpots(world, ai, {
 		StartOf = function(_, teamId)
 			local POS = world.starts[teamId]
 			return POS and world.grid:RawPosToIndex(POS.x, POS.z)
@@ -822,7 +835,7 @@ local function newAI(world)
 			end
 			return WRECK[1], WRECK[2]
 		end,
-	}
+	})
 	-- StaticAM: world.breaches (base target cell -> the cells of its path, free too);
 	-- world.inBases (x, z -> in a base of the alliance, none without it)
 	ai.staticam = withOpen(world, ai, {

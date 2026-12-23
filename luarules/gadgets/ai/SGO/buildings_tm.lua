@@ -377,43 +377,6 @@ function BuildingsTM:BaseCentre()
 	return x / count, z / count
 end
 
---a building of another team of the alliance (the register of AlliesAM) or of the enemy seen (EnemyAM) stands where
---defID would stand at x, z facing so, or on the point x, z if defID is nil: its name and whose (ally, enemy); nil if
---none. The buildings of ours are on our places and spots
-function BuildingsTM:TakenBy(x, z, defID, facing)
-	local halfX, halfZ = 0, 0
-	if defID then
-		halfX, halfZ = self.ai.placesgm:HalfOf(defID, facing)
-	end
-	local CARD = self.ai.alliesam:BuildingOn(x, z, halfX, halfZ, self.teamId)
-	if CARD then
-		return CARD.UNIT.name, "ally"
-	end
-	local BUILDING = self.ai.enemyam:BuildingOn(x, z, halfX, halfZ)
-	if BUILDING then
-		return BUILDING.UNIT.name, "enemy"
-	end
-	return nil
-end
-
---a builder of another team of the alliance goes to build on the point x, z (AlliesAM:Promise) and arrives there by the
---frame by. Only the spots: one that arrives later finds the place taken on its way, as a builder of ours would; who
---asks for a place in a cell is not known here
-function BuildingsTM:Promised(x, z, by)
-	return self.ai.alliesam:PromiseOn(x, z, 0, 0, self.teamId, by) ~= nil
-end
-
-local function arrival(UNIT, x, z, spot, frame) --the frame when a builder of type UNIT at x, z at frame arrives at the spot
-	local seconds = UNIT.speed > 0 and Toolbox.Distance(spot.x, spot.z, x, z) / UNIT.speed or 0
-	return frame + seconds * Toolbox.SECOND
-end
-
---a building of another team on the spot, or a builder of another team that arrives there before the one of type UNIT
---at x, z at frame
-function BuildingsTM:spotTaken(UNIT, x, z, spot, frame)
-	return self:TakenBy(spot.x, spot.z) ~= nil or self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
-end
-
 --the spots free for a builder of type UNIT at the start position of the team, as Spots; 0 without one
 function BuildingsTM:StartSpots(UNIT, OUT)
 	local x, _, z = spGetTeamStartPosition(self.teamId)
@@ -433,7 +396,7 @@ local function insertByDistance(OUT, DISTANCES, count, k, distance)
 end
 
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, safe for it (ControlAM:SafeAt), with no
---building of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
+--building of another team on them nor promised to a builder of another team that arrives first (EcoAM:SpotTaken), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
 --The cheap questions first: the registers of the buildings are asked only for a safe spot
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
@@ -445,7 +408,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
 		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:failedLately(-k)
 		local safe = free and controlam:SafeAt(UNIT, spot.x, spot.z)
-		if safe and not self:spotTaken(UNIT, x, z, spot, frame) then
+		if safe and not ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
 			end
@@ -457,7 +420,7 @@ end
 
 --order 42 (PlacementTM:nextMex): the spot closest to a builder of type UNIT at x, z that it reaches, where the team may
 --work (MexMayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
---TakenBy, and Promised as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
+--TakenBy, and PromisedFirst as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
 --(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (BehindLine; any without a
 --line), or ahead of it as far as the boldness lets (BoldReach, order 74).
 --Order 87: with most, only the spots whose FootPart is under it (with p nil any)
@@ -475,10 +438,10 @@ function BuildingsTM:ClosestSpot(UNIT, x, z, most)
 			open = not (p and p >= most)
 		end
 		open = open and (tactictm:BehindLine(spot.x, spot.z) ~= false or tactictm:BoldReach(spot.x, spot.z))
-		open = open and not self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
+		open = open and not ecoam:PromisedFirst(self.teamId, UNIT, x, z, spot, frame)
 		local _, whose = nil, nil ---@type string?, string?
 		if open then
-			_, whose = self:TakenBy(spot.x, spot.z)
+			_, whose = ecoam:TakenBy(self.teamId, spot.x, spot.z)
 		end
 		if open and whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 			best, least = k, distance
@@ -501,7 +464,7 @@ function BuildingsTM:PushSpots(UNIT, x, z, fromX, fromZ, OUT)
 		local past = (state == "free" or state == "enemy") and tactictm:InLane(spot.x, spot.z)
 		local keep = past and tactictm:BehindLine(spot.x, spot.z) == false
 		if keep then
-			local _, whose = self:TakenBy(spot.x, spot.z)
+			local _, whose = ecoam:TakenBy(self.teamId, spot.x, spot.z)
 			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
 		end
 		if keep then
@@ -523,7 +486,7 @@ function BuildingsTM:PushGeos(UNIT, x, z, OUT)
 		local keep = (state == "free" or state == "enemy") and tactictm:InLane(spot.x, spot.z)
 		keep = keep and tactictm:BehindLine(spot.x, spot.z) == false
 		if keep then
-			local _, whose = self:TakenBy(spot.x, spot.z)
+			local _, whose = ecoam:TakenBy(self.teamId, spot.x, spot.z)
 			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
 		end
 		if keep then
@@ -547,7 +510,8 @@ function BuildingsTM:FreeGeo(UNIT, x, z)
 		free = free and not self:failedLately(-GEO_KEY - g)
 		local behind = free and tactictm:MayWork(spot.x, spot.z) and tactictm:BehindLine(spot.x, spot.z) ~= false
 		if behind and controlam:SafeAt(UNIT, spot.x, spot.z) then
-			if not self:spotTaken(UNIT, x, z, spot, frame) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+			local taken = ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, frame)
+			if not taken and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				best, least = g, distance
 			end
 		end
@@ -921,12 +885,12 @@ function BuildingsTM:tryExtra(i, CELL, defID, m, builderID)
 end
 
 --defID may stand on the place n of the cell i at x, z: the engine says yes, no building of another team is there (see
---TakenBy), it is on no other place taken of the cell, not before the door of a lab, and it closes in nobody
+--EcoAM:TakenBy), it is on no other place taken of the cell, not before the door of a lab, and it closes in nobody
 function BuildingsTM:allowed(i, CELL, n, x, z, defID)
 	local facing = facingAt(CELL, n)
 	if spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
 		return false
-	elseif self:TakenBy(x, z, defID, facing) then
+	elseif self.ai.ecoam:TakenBy(self.teamId, x, z, defID, facing) then
 		return false
 	elseif self:overlaps(CELL, n, x, z, defID) then
 		return false
