@@ -23,7 +23,7 @@ function BuildersTM:staticJob(builder)
 	HOLE[builder.id] = nil
 	if not afterHole and self:staticHole(builder) then
 		return true
-	elseif self.ai.managementtm:RadarEconomy() and self:staticRadar(builder) then
+	elseif self.ai.economytm:RadarEconomy() and self:staticRadar(builder) then
 		builder.need = builder.need or "static:radar"
 		self:staticLine(builder, "radar")
 		return true
@@ -213,7 +213,7 @@ function BuildersTM:staticRadar(builder)
 end
 
 --order 58 (pandaro): an expander that finished an extractor and its tower (pairStart) makes a radar there first, if
---that extractor is the place of RadarPlace, with the economy of a radar (ManagementTM:RadarEconomy); once for the
+--that extractor is the place of RadarPlace, with the economy of a radar (EconomyTM:RadarEconomy); once for the
 --extractor. A line radar
 function BuildersTM:expanderRadar(builder)
 	local defID, pairX, pairZ = self.DEFS.radar, builder.pairX, builder.pairZ
@@ -221,7 +221,7 @@ function BuildersTM:expanderRadar(builder)
 		return false
 	end
 	builder.pairRadar = builder.pairKey
-	if not self:builds(builder, defID) or not self.ai.managementtm:RadarEconomy() then
+	if not self:builds(builder, defID) or not self.ai.economytm:RadarEconomy() then
 		return false
 	end
 	local kind, x, z, distance, value = self.ai.placementtm:RadarPlace(defID)

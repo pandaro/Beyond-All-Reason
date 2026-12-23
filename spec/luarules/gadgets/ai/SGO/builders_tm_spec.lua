@@ -2398,7 +2398,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				CALLS[#CALLS + 1] = urgent and "hole" or "tower"
 				return urgent
 			end
-			world.ai.managementtm.RadarEconomy = function()
+			world.ai.economytm.RadarEconomy = function()
 				return true
 			end
 			builderstm.staticRadar = function()

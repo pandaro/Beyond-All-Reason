@@ -574,12 +574,12 @@ function CommanderTM:armyTower(CARD, x, z, radius, move)
 end
 
 --the radar of PlacementTM:RadarPlace in the area (order 59), where it may work (MayWork), with the economy of a radar
---(ManagementTM:RadarEconomy); true if taken
+--(EconomyTM:RadarEconomy); true if taken
 function CommanderTM:armyRadar(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local builderstm = self.ai.builderstm
 	local defID = builderstm.DEFS.radar
-	if not defID or not builderstm:builds(B, defID) or not self.ai.managementtm:RadarEconomy() then
+	if not defID or not builderstm:builds(B, defID) or not self.ai.economytm:RadarEconomy() then
 		return false
 	end
 	local kind, placeX, placeZ, distance, value = self.ai.placementtm:RadarPlace(defID)

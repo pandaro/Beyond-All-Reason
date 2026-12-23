@@ -9,7 +9,7 @@ shard_include("chooser")
 --(and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
 --turrets; the opening (Openings), all of it; which energy, and when a builder of level 1 makes it (RoleEnergy); the
 --order of the economy of level 2 (T2EcoJobs), the advanced fusion, the big yards (YardFree); the T1 lab
---to reclaim (the old energy: NanosTM); and the economic part of the labs, that TacticTM decides (T2Economy, MetalSpare, T3Economy)
+--to reclaim (the old energy: NanosTM); and the economic part of the labs, that TacticTM decides (T2Economy, MetalSpare)
 ManagementTM = class(Chooser)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
@@ -63,12 +63,6 @@ local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (m
 --metalSurplus at SPARE_SURPLUS or more
 local SPARE_HELD = 0.6 --@tune 0.3 0.9
 local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
---order 62 (pandaro): the economy of the lab of level 3 (T3Economy), the energy income at least T3_ENERGY ("the energy you
---have counts, not where it comes from") and the metal income at least T3_INCOME - T3_STORED times the metal stored over
---the storage
-local T3_ENERGY = 3000 --@tune 2000 4000
-local T3_INCOME = 80 --@tune 60 100 (order 64, pandaro: 80, to put off the T3)
-local T3_STORED = 10 --@tune 0 15
 local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one (the user: 2 to 4)
 --order 89 (pandaro): one big yard at a time a team. A big yard is a building of YARD_METAL of metal or more, by its cost,
 --but the towers (category turret of ArmyGM): today the fusions and the lab of level 3. Open: started and not finished,
@@ -77,8 +71,6 @@ local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the ad
 local YARD_METAL = 3000 --@tune 2500 5000
 local SECOND_METAL = 0.9 --@tune 0.8 0.95
 local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
---the economy of the radar, of STAI: E full (level over storage)
-local RADAR_E_FULL = 0.5 --@tune 0.25 0.75 radar: E full over it
 local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
 local RECLAIM_MINUTES = 1 --@tune 1 2
 local OPTIONS = {
@@ -943,11 +935,6 @@ function ManagementTM:yardLine(event, UNIT, unitID, second, builder, more)
 	end
 end
 
---the economy lets a radar be made now (RADAR_E_FULL): of a static, of an expander, of the commander
-function ManagementTM:RadarEconomy()
-	return self.ai.economytm:Part("energy", 0) > RADAR_E_FULL
-end
-
 -- the economic part of the labs (TacticTM decides them)
 
 --the three economic values of the advanced lab, summed (see T2_INCOME_LOW), and "income=32.0:0.70 stored=0.00:0.00
@@ -967,14 +954,6 @@ end
 
 function ManagementTM:MetalSpare() --the metal is held: another T1 lab would spend it (see SPARE_HELD)
 	return self:Input("metalHeld") >= SPARE_HELD and self:Input("metalSurplus") >= SPARE_SURPLUS
-end
-
---the economy is enough for the lab of level 3 (see T3_ENERGY); the incomes of energy and metal and the metal stored
-function ManagementTM:T3Economy()
-	local economytm = self.ai.economytm
-	local stored = economytm:Part("metal", 0)
-	local energy, metal = economytm:Now("energy", "income"), economytm:Now("metal", "income")
-	return energy >= T3_ENERGY and metal >= T3_INCOME - T3_STORED * stored, energy, metal, stored
 end
 
 -- the T1 lab to reclaim

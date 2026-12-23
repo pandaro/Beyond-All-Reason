@@ -474,7 +474,7 @@ function TacticTM:t2Line(event, text)
 end
 
 -- order 62 (pandaro): the lab of level 3. One a team, with an advanced lab of ours finished and the economy for it
--- (ManagementTM:T3Economy); made by a builder of level 2 that builds it, the eco of level 2 first (BuildersTM:tryT3), in
+-- (EconomyTM:T3Economy); made by a builder of level 2 that builds it, the eco of level 2 first (BuildersTM:tryT3), in
 -- the cell of PlacementTM:T3Place. Order 68 (pandaro): it has LabsB
 -- (behaviours.lua), so LabsTM knows it built and finished (T3Labs: one a team), and it no more stops the pushes. Its
 -- army: LabsTM:T3Unit. Lines t3 of the black box: due, start, finished
@@ -536,7 +536,7 @@ end
 --the lab of level 3 is due (see above); the first time a line t3 due. With builder, who would make it, also the big yard
 --must be free (order 89, ManagementTM:YardFree)
 function TacticTM:T3Due(builder)
-	local ok, energy, metal, stored = self.ai.managementtm:T3Economy()
+	local ok, energy, metal, stored = self.ai.economytm:T3Economy()
 	if not ok or not self:T2Finished() then
 		return false
 	elseif self:T3Labs() > 0 then

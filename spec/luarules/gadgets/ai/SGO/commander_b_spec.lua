@@ -909,7 +909,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.placementtm.RadarPlace = function()
 				return nil
 			end
-			world.ai.managementtm.RadarEconomy = function()
+			world.ai.economytm.RadarEconomy = function()
 				return true
 			end
 			builderstm.frontNano = function()

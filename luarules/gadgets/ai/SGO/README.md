@@ -76,7 +76,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); what our turrets cover, in metal, by layer; at the end of the order, the purpose of a unit and the flight of a builder too |
 | 1 | `DamageAM` | ally | where our units are hit |
 | 1 | `ScoutedAM` | ally | when every cell was last seen, and the part of the map not seen for a while |
-| 1 | `EconomyTM` | team | how the economy of the team goes: now, history, trends; at the end of the order, if it lets a radar or a lab of level 3 be made |
+| 1 | `EconomyTM` | team | how the economy of the team goes: now, history, trends; if it lets a radar or a lab of level 3 be made (`RadarEconomy`, `T3Economy`: thresholds on its own numbers) |
 | 2 | `EcoAM` | ally | what the teams of the alliance share about the economy: the anchor of each team, the starts, who has a spot; the metal in the wrecks (`Wrecks`, `WreckMetal`) |
 | 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; the accounts of force: our army against the enemies at a place, a fight, the boldness of each team (`TacticTM` says when it is made again); at the end of the order, the advantage of `TacticTM` too |
 | 2 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have |
@@ -127,7 +127,6 @@ Perception:
 
 Decision:
 
-- `RadarEconomy` and `T3Economy` have one source, `EconomyTM`, and are in `ManagementTM`: point 7.
 - Five things only of the towers are in `PlacementTM` (`TowerRoom`, `groundCovered`, `IsTower`, `PlaceWithin`, `roomRefused`): point 7.
 - The purpose of a unit that came out of a lab, and the counts by purpose, are in `LabsTM`, not on the card of the unit: point 7.
 - The advantage of `TacticTM` (`INPUTS.advantage`) is not in `ControlAM`, as it reads the army from the register of `LabsTM`: point 7.

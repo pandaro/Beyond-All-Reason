@@ -90,19 +90,6 @@ describe("SGO ManagementTM", function()
 		stored(0.5, 0.4)
 	end)
 
-	it("RadarEconomy: the energy stored over half of the storage, not at half; no storage: no", function()
-		local storage = 1000
-		world.ai.economytm.Now = function(_, resource, what)
-			return resource == "energy" and (what == "storage" and storage or what == "level" and world.energy) or 0
-		end
-		world.energy = 501
-		assert.is_true(managementtm:RadarEconomy())
-		world.energy = 500
-		assert.is_false(managementtm:RadarEconomy())
-		world.energy, storage = 501, 0
-		assert.is_false(managementtm:RadarEconomy())
-	end)
-
 	describe("the fusions with an advanced one of ours", function()
 		local advanced ---@type integer
 
