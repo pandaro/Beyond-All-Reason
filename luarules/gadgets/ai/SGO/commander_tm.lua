@@ -413,8 +413,8 @@ end
 --frontTower); an enemy tower ahead (towerAhead): it waits for its turn, out of the expansion; t2mex it follows the T2 of
 --the extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
---(mayGo). A lab of level 2 under way sends it home from here too (t2Yard): an expander is busy from an extractor
---to the next one, stepTurn never finds it free
+--(mayGo). A lab of level 2 under way sends it home from here too (t2Yard), at its next job, as stepTurn does while it
+--walks to an extractor or a tower: it is busy only with a building of its own begun (CommanderB:busy)
 function CommanderTM:Job(id)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table

@@ -190,6 +190,16 @@ describe("SGO CommanderB (order 49)", function()
 			assert.same({ 2, 0 }, { turn() })
 		end)
 
+		it("walking to an extractor not begun yet it changes step; once begun it finishes it", function()
+			world.armyLevel = 3
+			commander.job, commander.need, commander.buildingID = "mex", "expansion", 950
+			assert.same({ 1, 0 }, { turn() })
+			assert.same({ "mex", 950 }, { commander.job, commander.buildingID })
+			commander.buildingID = nil
+			assert.same({ 4, 0 }, { turn() })
+			assert.equal("intentJob", commander.job)
+		end)
+
 		-- order 87 (pandaro): home and the T2 of the extractors from the expansion too
 		it("an enemy of level 3 seen: from the expansion home", function()
 			world.armyLevel = 3
