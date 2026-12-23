@@ -308,20 +308,46 @@ describe("SGO military_hunt", function()
 			assert.same({ 4, { -3, -3, -3, 0 } }, { tactictm.HUNTS[1].units, posts() })
 		end)
 
-		-- order 88 (the reviewer): back, its units are as the ones on the line; before they went first, as out of the lab
-		it("the army back: its units as on the line", function()
+		-- order 95 (D22): back, its units in line are what holds the enemy; before they went as the ones on the line
+		it("the army back: none of its units in line; the ones out of the lab go", function()
 			blob(7, 3, 2, 50) -- past the line
 			tactictm.army = "back"
 			inLine(1, 2, 3, 4)
 			hunt()
-			assert.same({ 0, 0, -3, -3 }, posts()) -- the closest first
-			assert.equal(1, #M.lines("lab=0 line=2 push=0"))
+			assert.same({ 0, { 0, 0, 0, 0 } }, { #tactictm.HUNTS, posts() })
+			list[1].inLine, list[2].inLine = false, false
+			hunt()
+			assert.same({ -3, -3, 0, 0 }, posts()) -- not the closest: the new ones
+			assert.equal(1, #M.lines("lab=2 line=0 push=0"))
+		end)
+
+		it("the army back, the blob in the base: none of its units in line either", function()
+			blob(7, 2, 1, 21)
+			inBase = true
+			tactictm.army = "back"
+			inLine(1, 2, 3, 4)
+			hunt()
+			assert.same({ 0, { 0, 0, 0, 0 } }, { #tactictm.HUNTS, posts() })
+		end)
+
+		it("a hunt under way, the army back: its units stay, none joins; on the line again, they do", function()
+			inLine(1, 2, 3, 4)
+			local BLOB = blob(7, 3, 2, 50)
+			hunt()
+			assert.same({ 0, 0, -3, -3 }, posts())
+			tactictm.army = "back"
+			BLOB.metal = 100 -- 108 of the two: under twice
+			hunt(110)
+			assert.same({ 0, 0, -3, -3 }, posts())
+			tactictm.army = "line"
+			hunt(120)
+			assert.same({ -3, -3, -3, -3 }, posts())
 		end)
 
 		it("never the units of the push, nor the ones that gather; who waits on the line goes (order 59)", function()
 			blob(7, 2, 2, 50)
-			tactictm.gatherX = 700 -- a push that gathers: the army in line goes with it
-			inLine(1, 2, 3, 4)
+			tactictm.gatherX = 700 -- a push that gathers: all the army goes with it, who is on its way too (order 95)
+			inLine(1, 2, 3)
 			hunt()
 			assert.equal(0, #tactictm.HUNTS)
 			tactictm.gatherX, tactictm.PUSH = nil, M.spotTarget(5, 600, 600) -- the army pushes: all of it
@@ -407,6 +433,16 @@ describe("SGO military_hunt", function()
 				blob(8, 1, 1, 300) -- the two left all needed: the gather falls
 				hunt()
 				assert.same({ { -3, -3, -4, -4 }, nil }, { posts(), tactictm.gatherX })
+			end)
+
+			it("the same with none at its place yet: the ones on their way are of the gather (order 95)", function()
+				tactictm.GATHER, tactictm.PUSH = tactictm.PUSH, nil
+				tactictm.gatherX, tactictm.gatherZ = 700, 500
+				blob(7, 2, 1, 21)
+				hunt()
+				assert.same({ { -3, -3, 0, 0 }, 700 }, { posts(), tactictm.gatherX })
+				assert.equal(1, #M.lines("event=recall .* back=2 left=2"))
+				assert.equal(1, #M.lines("hunt event=start .* lab=0 line=0 push=2"))
 			end)
 		end)
 
@@ -590,6 +626,14 @@ describe("SGO military_hunt", function()
 			assert.is_true(militarytm:huntScoutFree(scout))
 			scout.UNIT = { mtype = "air" }
 			assert.is_false(militarytm:huntScoutFree(scout))
+		end)
+
+		it("the army back: the scout goes all the same, alone (order 95)", function()
+			blob(7, 2, 2, 25)
+			tactictm.army = "back"
+			hunt()
+			assert.same({ tactictm.HUNTS[1], -3 }, { scout.hunt, scout.post })
+			assert.same({ 0, 0, 0, 0 }, posts())
 		end)
 
 		it("a scout in a hunt does not scout: no pick, no danger", function()

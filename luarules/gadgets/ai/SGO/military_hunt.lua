@@ -2,16 +2,17 @@
 --(tactic_hunt.lua: which, with how much force, till when), in place of the defense of the squad that forms.
 --Who goes (huntUnits), the units added one at a time until they are enough (TacticTM:huntEnough): first the units of the
 --army never at their place yet (out of the lab: inLine), the ones that wait on the line while it gathers or pushes (order
---88), and all of it while it stands back, each only to the blob that lacks hunters closest to it (order 84,
---huntClosest); then the ones of the line behind it and away from their place, then the ones in the line and the scouts of
---the ground that are armed (order 71: not a plane, a radar plane, one with a squad or on the trip of a push), the first to
---arrive first (order 84: the distance over the speed), of at least CHASE_SPEED of the speed of the blob; a scout counts
---its metal as every hunter (order 72) and leaves its trip, to scout again when the hunt is over (huntScout; a line hunt
---event=scout). Never the units of the push, from the gather to its end (the army in line while it gathers, all of it while
---it pushes); but with the blob in our base (BuildersTM:InBase) and the others under the metal, the ones of the push come
---the same way, the closest first and fast enough (a line push recall with how many came back and how many stay); the push,
---or the gather, goes on with the others, and ends with none left (TacticTM:pushRecalled). Under the metal all that may go,
---in the base or out of it, as many as they are (order 66).
+--88), each only to the blob that lacks hunters closest to it (order 84, huntClosest); then the ones of the line
+--behind it and away from their place, then the ones in the line (neither while the army stands back, order 95: they are
+--what holds the enemy) and the scouts of the ground that are armed (order 71: not a plane, a radar plane, one with a
+--squad or on the trip of a push), the first to arrive first (order 84: the distance over the speed), of at least
+--CHASE_SPEED of the speed of the blob; a scout counts its metal as every hunter (order 72) and leaves its trip, to
+--scout again when the hunt is over (huntScout; a line hunt event=scout). Never the units of the push, from the
+--gather to its end (all the army, order 95: also who is not at its place yet, or the gather falls with its units
+--sparse); but with the blob in our base (BuildersTM:InBase) and the others under the metal, the ones of the push
+--come the same way, the closest first and fast enough (a line push recall
+--with how many came back and how many stay); the push, or the gather, goes on with the others, and ends with none left
+--(TacticTM:pushRecalled). Under the metal all that may go, in the base or out of it, as many as they are (order 66).
 --Where they stand (huntPost): the wait point is the point the blob goes to, never past our line (order 84, huntAim). The
 --control point, half way between the last place known of the blob and our thing closest to it that has no weapon
 --(huntControlPoint: builders, extractors, labs, the economy, nanos, radars), where its units go by MOVE (order 84: never
@@ -104,13 +105,15 @@ end
 --closest blob that lacks hunters is blobId, huntClosest), HUNT_BEHIND and HUNT_LINE (passed: the blob past the line;
 --fast enough with speed; behind: the ones behind the line and farther than LINE_MOVE from their place), HUNT_PUSH (fast
 --enough), the ones that reach x, z: the lab and the push by their distance from it, the line by the time to arrive
---(distance over speed: the heavy ones, slow, last); the ones of the hunt key in HUNTERS
+--(distance over speed: the heavy ones, slow, last); the ones of the hunt key in HUNTERS. Order 95: while a push gathers
+--or goes all the front is in HUNT_PUSH; with the army back its units in line are in none
 function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 	local tactictm = self.ai.tactictm
 	local LAB, LINE, PUSH, HUNTERS = self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH, self.HUNTERS
 	local BEHIND, behinds = self.HUNT_BEHIND, 0
 	local labs, lines, pushes, hunters, force = 0, 0, 0, 0, 0
-	local mapgm, push = self.ai.mapgm, tactictm.PUSH ~= nil
+	local mapgm, back = self.ai.mapgm, tactictm.army == "back"
+	local held = tactictm.PUSH ~= nil or tactictm.gatherX ~= nil --the front goes with the push
 	local away = MilitaryTM.LINE_MOVE * MilitaryTM.LINE_MOVE
 	for _, SQUAD in ipairs(self.SQUADS) do
 		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or NONE) do
@@ -123,7 +126,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 				behaviour.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
 				local front = post == FRONT_KEY
 				local fast = speed <= 0 or (behaviour.UNIT.speed or 0) >= CHASE_SPEED * speed
-				if push and front or tactictm.gatherX and front and behaviour.inLine then
+				if held and front then
 					if fast then
 						pushes = pushes + 1
 						PUSH[pushes] = behaviour
@@ -133,7 +136,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 						labs = labs + 1
 						LAB[labs] = behaviour
 					end
-				elseif front and passed and fast then
+				elseif front and passed and fast and not back then
 					behaviour.huntTime = self:huntTime(behaviour)
 					local placeX = behaviour.lineX
 					if
@@ -305,15 +308,14 @@ function MilitaryTM:huntPost(HUNT, why, r)
 end
 
 --back units of the push came back for a hunt in the base (order 54ter): how many stay (the units of its line still at
---its post; of the front line in line, while it gathers), to pushRecalled
+--its post), to pushRecalled
 function MilitaryTM:huntRecall(back, frame)
 	local tactictm = self.ai.tactictm
-	local push = tactictm.PUSH ~= nil
 	local LINE = self.LINES[FRONT_KEY]
 	local count, metal, left = LINE and LINE.count or 0, LINE and LINE.force or 0, 0
 	for n = 1, count do
 		local behaviour = LINE.MEMBERS[n]
-		left = left + ((behaviour.post == FRONT_KEY and (push or behaviour.inLine)) and 1 or 0)
+		left = left + (behaviour.post == FRONT_KEY and 1 or 0)
 	end
 	tactictm:pushRecalled(back, left, count, metal, frame)
 end
