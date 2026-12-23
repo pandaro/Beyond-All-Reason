@@ -874,8 +874,8 @@ function TacticTM:pushNeeds(T)
 		end
 	end
 	if T.breach > 0 then
-		local x, z, alliesam = T.centreX, T.centreZ, self.ai.alliesam
-		if not alliesam:TeamCovers(self.teamId, "G", x, z) and not alliesam:Planned(self.teamId, "G", x, z) then
+		local x, z = T.centreX, T.centreZ
+		if not self.ai.alliesam:Covered(self.teamId, "G", x, z) then
 			self.pushTowerX, self.pushTowerZ = x, z
 		end
 	elseif T.choke > 0 and self:chokeCover(T, false) < T.chokeWidth then
@@ -977,7 +977,7 @@ function TacticTM:PushBuilds()
 end
 
 --our extractor is finished on the spot k, and a tower of ours finished covers it, or none comes (none under way, none
---that a builder goes to make: AlliesAM:Planned, none of a pair still to make: BuildersTM:PairPending)
+--that a builder goes to make: AlliesAM:Covered, none of a pair still to make: BuildersTM:PairPending)
 function TacticTM:pushDone(k)
 	local buildingstm, alliesam, builderstm = self.ai.buildingstm, self.ai.alliesam, self.ai.builderstm
 	local _, _, finished = buildingstm:Extractor(k)
@@ -988,9 +988,7 @@ function TacticTM:pushDone(k)
 	if alliesam:TeamCovers(self.teamId, "G", x, z, true) then
 		return true
 	end
-	local coming = alliesam:TeamCovers(self.teamId, "G", x, z)
-		or alliesam:Planned(self.teamId, "G", x, z)
-		or builderstm.PairPending and builderstm:PairPending(-k)
+	local coming = alliesam:Covered(self.teamId, "G", x, z) or builderstm.PairPending and builderstm:PairPending(-k)
 	return not coming
 end
 

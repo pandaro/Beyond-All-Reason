@@ -1,7 +1,7 @@
 --the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
 --the best is made.
 --One vote (order 57, pandaro): two items more, mex and last. mex: the extractors and geothermals of ours not covered
---(groundCovered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
+--(AlliesAM:Covered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
 --most of the pairs voted. last: the open ways the tower closes (the free paths of the open breach, one a road, closed if
 --it covers a cell of it; the open chokes, closed if it covers their whole width) over the open ways of our lane: one of
 --twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:Reached), so
@@ -32,12 +32,12 @@
 --line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers); nano
 --(order 51, pandaro): 1 if a nano turret of ours finished covers the centre of the cell (within its build distance),
 --else 0, two or more 1 too (nanoItem); tread (order 54, pandaro: where the enemy was seen passing helps to close): of
---the cells of our section of the line not covered (coveredAt), the traffic in metal of StaticAM (TrafficMetal: the
+--the cells of our section of the line not covered (AlliesAM:Covered, of the alliance), the traffic in metal of StaticAM (TrafficMetal: the
 --armed enemies seen entering, halved in 5 minutes, and the hits taken there) over the most of those cells, the best of
 --the ones the tower covers from the cell; 0 with no traffic. The distances by cells, of their centres.
 --The breach (order 54, pandaro: the bases must never be reached at cost 0): the free paths of StaticAM from the entries
 --to the bases of every team of the alliance (FreePath: no cell covered out of the bases), in their part out of the bases
---(StaticAM:InBases) and in our lane; a path with a cell of that part covered now (coveredAt: a tower promised since)
+--(StaticAM:InBases) and in our lane; a path with a cell of that part covered now (AlliesAM:Covered: a tower promised since)
 --is closed. The cells of the open breach are the ones of those parts. Of two as voted (order 46) the dearer first if
 --the income holds them, else the cheaper; then the cell closer to the builder.
 --Who may fire there (order 50, pandaro): a unit or a tower is worth its whole metal at a point
@@ -110,19 +110,7 @@ function StaticTM:initVote() --tables used again by every vote
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
 end
 
--- what is covered
-
---x, z is covered by a tower of the ground of the alliance, built or under way (AlliesAM:TeamCovers), or by one that a
---builder of ours goes to make (AlliesAM:Planned)
-function StaticTM:coveredAt(x, z)
-	local alliesam = self.ai.alliesam
-	for _, team in ipairs(alliesam.TEAMS) do
-		if alliesam:TeamCovers(team, "G", x, z) then
-			return true
-		end
-	end
-	return alliesam:Planned(self.teamId, "G", x, z)
-end
+-- what is open
 
 --the open breach in BREACH_X, BREACH_Z (see the top): how many cells, 0 if it is closed or there is no free path
 function StaticTM:openBreach()
@@ -150,7 +138,7 @@ function StaticTM:breachPart(CELLS)
 	for _, i in ipairs(CELLS) do
 		local POS = grid.CELLS[i].POS
 		if not staticam:InBases(POS.x, POS.z) and tactictm:InLane(POS.x, POS.z) then
-			if self:coveredAt(POS.x, POS.z) then
+			if self.ai.alliesam:Covered(self.teamId, "G", POS.x, POS.z, true) then
 				for n = first + 1, count do
 					SEEN[grid:RawPosToIndex(XS[n], ZS[n])] = nil
 				end
@@ -167,7 +155,7 @@ function StaticTM:breachPart(CELLS)
 	self.breachCount = count
 end
 
---the chokes of the land with their neck in our lane, the ones not covered (coveredAt) and open (order 57: its cell
+--the chokes of the land with their neck in our lane, the ones not covered (AlliesAM:Covered) and open (order 57: its cell
 --reached, StaticAM:Reached) in CHOKE_X, CHOKE_Z, CHOKE_W
 function StaticTM:laneChokes()
 	self.chokeCount, self.chokesInLane = 0, 0
@@ -180,7 +168,8 @@ function StaticTM:laneChokes()
 		if ZONE and ZONE.kind == "land" and tactictm:InLane(CHOKE.x, CHOKE.z) then
 			self.chokesInLane = self.chokesInLane + 1
 			local i = self.ai.gridgm:RawPosToIndex(CHOKE.x, CHOKE.z)
-			if i and self.ai.staticam:Reached(i) and not self:coveredAt(CHOKE.x, CHOKE.z) then
+			local alliesam, reached = self.ai.alliesam, i and self.ai.staticam:Reached(i)
+			if reached and not alliesam:Covered(self.teamId, "G", CHOKE.x, CHOKE.z, true) then
 				local n = self.chokeCount + 1
 				self.CHOKE_X[n], self.CHOKE_Z[n], self.CHOKE_W[n] = CHOKE.x, CHOKE.z, math.max(CHOKE.width, 1)
 				self.chokeCount = n
@@ -300,7 +289,7 @@ function StaticTM:treadCells()
 	for n = 1, cells do
 		local POS = grid.CELLS[CELLS[n]].POS
 		local metal = staticam:TrafficMetal(CELLS[n])
-		if metal > 0 and not self:coveredAt(POS.x, POS.z) then
+		if metal > 0 and not self.ai.alliesam:Covered(self.teamId, "G", POS.x, POS.z, true) then
 			count = count + 1
 			XS[count], ZS[count], VS[count] = POS.x, POS.z, metal
 			most = math.max(most, metal)
@@ -324,7 +313,7 @@ end
 
 --the extractors and geothermals of ours not covered and red in MEX_X, MEX_Z (see the top); how many
 function StaticTM:redExtractors()
-	local buildingstm = self.ai.buildingstm
+	local buildingstm, alliesam = self.ai.buildingstm, self.ai.alliesam
 	local spots, count = buildingstm:SpotCount(), 0
 	for k = 1, spots + buildingstm:GeoCount() do
 		local x, z ---@type number?, number?
@@ -333,7 +322,7 @@ function StaticTM:redExtractors()
 		else
 			x, z = buildingstm:Geo(k - spots)
 		end
-		if x and self:isRed(x, z) and not self:groundCovered(x, z) then
+		if x and self:isRed(x, z) and not alliesam:Covered(self.teamId, "G", x, z) then
 			count = count + 1
 			self.MEX_X[count], self.MEX_Z[count] = x, z
 		end

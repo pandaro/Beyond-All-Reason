@@ -106,6 +106,34 @@ describe("SGO AlliesAM, the cover", function()
 		)
 	end)
 
+	it("Covered: a tower of the team there, under way or planned; with allied one there of any team", function()
+		local turret, x, z = world.ids.turret, world.grid.CELLS[LAND].POS.x, world.grid.CELLS[LAND].POS.z
+		world.DEFS[turret].category = "turret"
+		local function covered(layer, apart) --for the team 1, for the team 2, and with the allies for the team 1
+			local atX = x + (apart or 0)
+			return {
+				alliesam:Covered(1, layer or "G", atX, z),
+				alliesam:Covered(2, layer or "G", atX, z),
+				alliesam:Covered(1, layer or "G", atX, z, true),
+			}
+		end
+		assert.same({ false, false, false }, covered())
+		world:place(10, "turret", 2, LAND).nanoframe = true
+		alliesam:UnitCreated(world:engineUnit(10), turret, 2)
+		assert.same({ false, true, true }, covered("G", 500)) -- under way
+		assert.same({ false, false, false }, covered("G", 501)) -- its range is 500
+		assert.same({ false, false, false }, covered("A"))
+		alliesam:UnitBuilt(world:engineUnit(10), turret, 2)
+		assert.same({ false, true, true }, covered())
+		alliesam:UnitDead(world:engineUnit(10))
+		assert.same({ false, false, false }, covered())
+		alliesam:Promise(1, 50, x, z, 16, 16, 300, turret, turret)
+		assert.same({ true, false, true }, covered())
+		alliesam:Unpromise(50)
+		alliesam:Promise(2, 51, x, z, 16, 16, 300, turret, turret) -- the promise of an ally does not count
+		assert.same({ false, true, false }, covered())
+	end)
+
 	it("draws only when asked, at the end of every round", function()
 		world:place(10, "torpedoes", 1, LAND)
 		round()

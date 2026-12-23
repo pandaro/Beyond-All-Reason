@@ -2429,7 +2429,8 @@ describe("SGO BuildersTM and BuildersB", function()
 
 	it("on its way to make a tower covers the place, of the defence or of the base, until it is there", function()
 		local function covered(x, z)
-			return { statictm:groundCovered(x, z), statictm:coveredAt(x, z) }
+			local alliesam = world.ai.alliesam
+			return { alliesam:Covered(SgoTeam.TEAM, "G", x, z), alliesam:Covered(SgoTeam.TEAM, "G", x, z, true) }
 		end
 		for _, job in ipairs({ "defence", "llt" }) do
 			builder:Clear()

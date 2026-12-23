@@ -154,7 +154,7 @@ function StaticTM:ExtractorTower(builder, x, z)
 	self.voteMexX, self.voteMexZ = x, z
 	local count = self:Vote(builder, defID)
 	self.voteMexX, self.voteMexZ = nil, nil
-	local red = self:isRed(x, z) and not self:groundCovered(x, z)
+	local red = self:isRed(x, z) and not self.ai.alliesam:Covered(self.teamId, "G", x, z)
 	local free = builder.pairPush or red
 	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
 	for n = 1, count do
@@ -250,11 +250,6 @@ function StaticTM:BaseTower(builder)
 end
 
 -- the towers there are, and the room between two
-
-function StaticTM:groundCovered(x, z) --a tower of ours covers x, z on the ground, or a builder of ours goes to make one
-	local alliesam, teamId = self.ai.alliesam, self.teamId
-	return alliesam:TeamCovers(teamId, "G", x, z) or alliesam:Planned(teamId, "G", x, z)
-end
 
 --pandaro (orders 34, 35, 44, 45): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or
 --that another builder of ours (not builderID) goes to make, is within the range of defID on the layer from there if of
