@@ -16,20 +16,18 @@ function ControlAM:initSafe()
 end
 
 --a builder of type UNIT may work at x, z: true; else false and what is in the way: tower, mobile, road (out of the
---map). The range of the enemies is longer by its build distance: it may stand so far from x, z. With towers a place
---that a tower covers is good, if the mobile enemies are not too many (CommanderTM:Expand, to tell that it is there).
+--map). The range of the enemies is longer by its build distance: it may stand so far from x, z.
 --A commander fights: its own metal counts with ours there (order 95), as when it flees (BuildersTM:stayRatio)
-function ControlAM:SafeAt(UNIT, x, z, towers)
+function ControlAM:SafeAt(UNIT, x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
 		return false, "road"
 	end
-	local covered = self.ai.enemyam:ThreatParts(UNIT, i) > 0
-	if covered and not towers then
+	if self.ai.enemyam:ThreatParts(UNIT, i) > 0 then
 		return false, "tower"
 	end
 	local margin, own = UNIT.buildDistance or 0, UNIT.category == "commander" and UNIT.metalCost or 0
-	local ratio = self:RatioAt(x, z, covered and "moving" or nil, margin, own)
+	local ratio = self:RatioAt(x, z, nil, margin, own)
 	if not ratio or ratio >= SAFE_ENTER then
 		return true
 	end

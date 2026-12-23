@@ -25,7 +25,7 @@
 --best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range, times the width of the
 --narrowest of those chokes over its width (order 83, pandaro: a narrow choke is closed with few towers and takes a
 --whole flank away, a wide one is worth little: there the units are needed; the narrowest is worth 1); middle:
---TacticTM:Middle up to p = 0.5 (p: FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
+--2 p up to p = 0.5 (p: TacticTM:FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
 --pandaro: the bolder, the more a tower beyond the middle is worth; ControlAM:BoldNow); fort (order 49, where we
 --fortified): the metal of the towers of the ground of ours finished that
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the

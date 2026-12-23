@@ -435,9 +435,8 @@ end
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, safe for it (ControlAM:SafeAt), with no
 --building of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
---With towers the spots under the fire of an enemy tower too (order 50, CommanderTM:Expand).
 --The cheap questions first: the registers of the buildings are asked only for a safe spot
-function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, towers)
+function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	local ecoam = self.ai.ecoam ---@type table
 	local mapgm = self.ai.mapgm ---@type table
 	local controlam = self.ai.controlam ---@type table
@@ -445,7 +444,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, towers)
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
 		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:failedLately(-k)
-		local safe = free and controlam:SafeAt(UNIT, spot.x, spot.z, towers)
+		local safe = free and controlam:SafeAt(UNIT, spot.x, spot.z)
 		if safe and not self:spotTaken(UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)

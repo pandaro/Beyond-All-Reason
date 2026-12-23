@@ -3414,9 +3414,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.tactictm.LineCells = function()
 					return { cell(4, 2), cell(1, 3) }, 2
 				end
-				world.ai.tactictm.Middle = function()
-					return 0
-				end
 				world.units[20].x, world.units[20].z = 384, 128 -- the builder as far from both: 2, 1
 				SgoTeam.place(world, 901, "armllt", 1, 1000, 300) -- 936 from the centre of 1, 3
 				statictm:Vote(builder)
@@ -3584,11 +3581,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal(1, voted(ids.armllt, cell(2, 2)).last)
 			end)
 
-			it("the middle: by the lengths on foot from the starts, 1 half way", function()
+			it("the part of the way to the enemy: by the lengths on foot from the starts, 0.5 half way", function()
 				local tactictm = world.ai.tactictm
 				tactictm.FOOT_OURS[cell(3, 2)], tactictm.FOOT_ENEMY[cell(3, 2)] = 300, 300
 				tactictm.FOOT_OURS[cell(2, 2)], tactictm.FOOT_ENEMY[cell(2, 2)] = 100, 300
-				assert.same({ 1, 0.5 }, { tactictm:Middle(cell(3, 2)), tactictm:Middle(cell(2, 2)) })
+				assert.same({ 0.5, 0.25 }, { tactictm:FootPart(cell(3, 2)), tactictm:FootPart(cell(2, 2)) })
 			end)
 
 			it("with every cell left (not safe, order 43): none, every cell looked at once", function()
@@ -3682,7 +3679,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("middle: 2 p up to 0.5, beyond it 1 - (2 p - 1) * (1 - boldness); the boldness now, target 0", function()
 				local middle = statictm.MiddleBold
 				assert.same({ 0, 0.5, 1, 0 }, { middle(nil, 0.5), middle(0.25, 0.9), middle(0.5, 0), middle(1, 0) })
-				assert.near(0.5, middle(0.75, 0), 1e-9) -- as TacticTM:Middle
+				assert.near(0.5, middle(0.75, 0), 1e-9) -- the same as 0.25
 				assert.same({ 1, 0.5, 0.75 }, { middle(1, 1), middle(1, 0.5), middle(0.75, 0.5) })
 				local controlam, TEAM = world.ai.controlam, SgoTeam.TEAM
 				controlam.BOLD[TEAM] = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }

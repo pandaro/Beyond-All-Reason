@@ -32,7 +32,7 @@
 --the cells of its border with another team of the alliance (of both: the overlaps are wanted); its area (InArea) the
 --cells of its lane that are held. MayWork as before: in the lane, and in the area or behind the line; a cell of nobody
 --(the enemy closer) goes by the rules of the boldness of today (BehindLine, BoldReach, MexMayWork). The lengths on foot from
---the starts (ControlAM:FootFrom, for Middle) are taken as when the areas were made. The line area a minute
+--the starts (ControlAM:FootFrom, for FootPart) are taken as when the areas were made. The line area a minute
 --has the cells of the territory, of its border, and the spots in it.
 --The section of the team with the areas off (order 88, pandaro: from an extractor to an extractor), by two cuts made
 --with the line (makeCuts, in place of the cells of its lane). The teams alive in order across, by their start; between
@@ -79,7 +79,7 @@ function TacticTM:initLine()
 	self.areaCells, self.areaSpots = 0, 0 ---@type integer, integer
 	self.areaFrame = 0 ---@type integer the frame of the last line area
 	self.LANE_MARKS, self.PUSH_MARKS = {}, {} ---@type number[], number[] x, y, z of the markers drawn (DA CANCELLARE)
-	--the lengths on foot of every cell from our starts and from the enemy ones when the areas were made, for Middle (order
+	--the lengths on foot of every cell from our starts and from the enemy ones when the areas were made, for FootPart (order
 	--44); false where it does not arrive. The tables of ControlAM:FootFrom, of all the teams of the alliance: read only
 	self.FOOT_OURS, self.FOOT_ENEMY = {}, {} ---@type (number|false)[], (number|false)[]
 end
@@ -164,16 +164,9 @@ local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, 
 	return least
 end
 
---how close the cell i is to the middle (order 44): 1 - 2 |p - 0.5|, p its length on foot from our starts over the sum
---of that from ours and from the enemy ones (ControlAM:FootFrom, kept from the areas); where one side does
---not arrive on foot, or before the areas, in a straight line; 0 without the starts
-function TacticTM:Middle(i)
-	local p = self:FootPart(i)
-	return p and 1 - 2 * math.abs(p - 0.5) or 0
-end
-
---p of Middle: how far the cell i is between us (0) and them (1); nil where Middle is 0 for want of the lengths (order 72,
---the black box: StaticTM towerveto)
+--how far the cell i is between us (0) and them (1): its length on foot from our starts over the sum of that from ours and
+--from the enemy ones (ControlAM:FootFrom); where one side does not arrive on foot, or before the lengths are taken, in a
+--straight line; nil without the starts
 function TacticTM:FootPart(i)
 	local ours, enemy = self.FOOT_OURS[i], self.FOOT_ENEMY[i]
 	if not ours or not enemy then
@@ -219,7 +212,7 @@ local function bestCut(low, high, k, n, HALF, ACROSS, SPOTS, cells, spots)
 end
 
 --the areas made again if they are not, or if a team died since, ours or of the enemy; false while the ground is not linked.
---Order 83 (AREAS_ON false): only the lengths on foot from the starts (ControlAM:FootFrom, for Middle)
+--Order 83 (AREAS_ON false): only the lengths on foot from the starts (ControlAM:FootFrom, for FootPart)
 function TacticTM:areaCheck()
 	local alliesam = self.ai.alliesam
 	local dead = deadIn(alliesam) + deadIn(self.ai.enemyam)

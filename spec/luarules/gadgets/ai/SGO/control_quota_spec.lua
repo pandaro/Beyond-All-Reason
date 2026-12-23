@@ -290,9 +290,9 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			end
 		end)
 
-		local function safe(towers) -- at 1000, 100, a frame later: the balance is read once a frame
+		local function safe() -- at 1000, 100, a frame later: the balance is read once a frame
 			world.frame = world.frame + 1
-			return { control:SafeAt(UNIT, 1000, 100, towers) }
+			return { control:SafeAt(UNIT, 1000, 100) }
 		end
 
 		local function enemy(x, metal, range)
@@ -366,13 +366,10 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.same({ false, "mobile" }, safe())
 		end)
 
-		it("never where an enemy tower covers it, however strong ours; with towers yes, but for the mobile", function()
+		it("never where an enemy tower covers it, however strong ours", function()
 			tower[world.grid:RawPosToIndex(1000, 100)] = 100
 			army(31, OURS, 950, 1000)
 			assert.same({ false, "tower" }, safe())
-			assert.same({ true }, safe(true))
-			enemy(1000, 1000, 300)
-			assert.same({ false, "mobile" }, safe(true))
 		end)
 
 		it("counts an enemy remembered where it was last, until that place is seen empty", function()

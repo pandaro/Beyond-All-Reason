@@ -9,17 +9,11 @@ shard_include("builders_b")
 --step, or of following the push, waits while a building of its own is under way, or the other one of its pair of
 --extractor and tower (BuildersTM:pairStart) is still to make (busy); only its flight leaves it. Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
---1 expander (order 51): among the free and safe extractors of its lane, of the ones ahead of it (a shorter road to the
---centre of the lane than its own; the centre, order 66 (pandaro): half way straight ahead of its start, toward the
---enemy start in front, the cell of the lane within a cell of that line that it reaches with the highest
---TacticTM:Middle, CommanderTM:laneCentre) the one with the shortest road from it; with none ahead, the one with the
---shortest road (CommanderTM:Expand); without one, the towers of the line as before (frontNano, frontTower).
---Order 87 (pandaro: «put the limits back»): only the extractors before the middle (TacticTM:FootPart of the
---spot under 0.5, as commanderPoints; with none it stays here, the towers of the line). It leaves the expansion for the front, never to come back, at an enemy tower between
---it and the advance (order 65, pandaro: the expanders all there no more): in Expand, the first extractor in that order
---not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its road is
---(ControlAM:SafeRoad, static; towerAhead). Order 87: for home (4) and for the T2 of the extractors (3) as from any
---other step
+--1 expander: the next extractor, as every expander (BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
+--safe). Order 87 (pandaro: «put the limits back»): only before the middle (TacticTM:FootPart of the spot under 0.5, as
+--commanderPoints); with none it stays here, the towers of the line (frontNano, frontTower). An enemy tower ahead
+--(towerAhead of its card) would take it to the front, never to come back: nobody sets it now. Order 87: for home (4) and
+--for the T2 of the extractors (3) as from any other step
 --2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there
 --(its radius), the first it can do (CommanderTM:armyJob): with the army arrived at the goal of the push the extractor
 --of the spot, if no builder of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
