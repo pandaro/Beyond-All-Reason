@@ -398,6 +398,80 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		)
 
+		-- order 95, step 20: home only while a lab of level 2 is under way, then back to the step it had
+		describe("a lab of level 2 under way", function()
+			local yard ---@type integer
+
+			before_each(function()
+				yard = 1
+				world.ai.labstm.Input = function(_, name)
+					return name == "t2Building" and yard or 0
+				end
+			end)
+
+			it("home from the expansion, and back to it", function()
+				assert.same({ 4, "intentJob" }, { turn(), commander.job })
+				assert.equal(1, lines("commander unit=10 step=4 name=home from=1 why=t2lab"))
+				assert.equal(4, (turn()))
+				yard = 0
+				assert.equal(1, (turn()))
+				assert.equal(1, lines("commander unit=10 step=1 name=expansion from=4 why=line"))
+				assert.equal(2, lines("commander unit=10 step="))
+			end)
+
+			it("home from the front, and back to it; from the expansion with an enemy tower ahead too", function()
+				commander.CARD.step = 2
+				assert.equal(4, (turn()))
+				yard = 0
+				assert.equal(2, (turn()))
+				commander.CARD.step, commander.CARD.towerAhead, yard = 1, true, 1
+				assert.equal(4, (turn()))
+				yard = 0
+				assert.equal(2, (turn()))
+			end)
+
+			it("home from the T2 of the extractors: after, to it if it still leads, else to the expansion", function()
+				local t2 = out(41, "armack")
+				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
+				statictm.openBreach = function()
+					return 0
+				end
+				for _, step in ipairs({ 3, 1 }) do
+					commander.CARD.step, yard, builderstm.t2Mex = 3, 1, t2
+					assert.equal(4, (turn()))
+					yard, builderstm.t2Mex = 0, step == 3 and t2 or nil
+					assert.equal(step, (turn()))
+				end
+			end)
+
+			it("not with a building of its own under way; free, its next job is of home, before its turn", function()
+				commander.job, commander.need, commander.buildingID = "mex", "expansion", 950
+				assert.equal(1, (turn()))
+				commander:Clear() -- finished
+				commander:Job()
+				assert.same({ 4, "intentJob" }, { commander.CARD.step, commander.job })
+				assert.equal(1, lines("commander unit=10 step=4 name=home from=1 why=t2lab"))
+			end)
+
+			it("an enemy of level 3 seen meanwhile: after both, to the front", function()
+				assert.equal(4, (turn()))
+				world.armyLevel = 3
+				assert.equal(4, (turn()))
+				world.armyLevel = 1
+				assert.equal(4, (turn()))
+				yard = 0
+				assert.equal(2, (turn()))
+			end)
+
+			it("with the switch off it stays in the expansion", function()
+				world.env.CommanderTM.T2_YARD_HOME = false
+				assert.equal(1, (turn()))
+				commander:Job()
+				assert.equal(1, commander.CARD.step)
+				assert.equal(0, lines("why=t2lab"))
+			end)
+		end)
+
 		it("helping, it does not wait", function()
 			out(21)
 			commander.CARD.towerAhead = true
@@ -1484,6 +1558,36 @@ describe("SGO CommanderB (order 49)", function()
 				{ "commander:home", SgoTeam.CMD.MOVE },
 				{ commander.need, world.orders[#world.orders].commands[1] }
 			)
+		end)
+
+		-- order 95, step 20
+		it("home for a lab of level 2 it helps it, not the lab that works; then behind the army again", function()
+			local yard = 0
+			world.ai.labstm.Input = function(_, name)
+				return name == "t2Building" and yard or 0
+			end
+			builderstm.intentJob = function()
+				return false
+			end
+			SgoTeam.place(world, 30, "armlab", 1, 200, 384) -- finished, it makes something, the closest
+			SgoTeam.finished(world, 30)
+			world.units[30].building = 31
+			SgoTeam.place(world, 40, "armalab", 1, 200, 640).beingBuilt = true
+			SgoTeam.place(world, 21, "armck", 1, 200, 600)
+			local maker = SgoTeam.behaviour(world, 21)
+			maker.job, maker.buildingID = "lab", 40 -- it works on it
+			commander:Job()
+			assert.same({ 750, 384 }, { fightAt() })
+			yard = 1
+			assert.same({ 4, "assist", 40 }, { turn(), commander.job, commander.buildingID })
+			world.units[10].cmd = SgoTeam.CMD.GUARD
+			world.orders = {}
+			yard = 0 -- the army where it was: the FIGHT there again
+			assert.same({ 2, "commander:army" }, { turn(), commander.need })
+			assert.same({ 750, 384 }, { fightAt() })
+			world.env.CommanderTM.T2_YARD_HOME = false -- home for t3: the lab that works, as ever
+			yard, world.armyLevel = 1, 3
+			assert.same({ 4, "assist", 30 }, { turn(), commander.job, commander.buildingID })
 		end)
 
 		it("no other module gives it a job: not the vote past the line, not a leader", function()

@@ -1119,6 +1119,9 @@ local function newAI(world)
 	ai.labstm = {
 		UNREACHED = {}, -- no choice of a unit yet (labs_composition.lua)
 		targetCount = 0,
+		Input = function() -- no lab under way (t2Building)
+			return 0
+		end,
 		Queued = function()
 			return 0
 		end,

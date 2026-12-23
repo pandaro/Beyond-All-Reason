@@ -33,7 +33,8 @@ shard_include("builders_b")
 --is closed (openBreach, looked at every HELP_RECHECK); with none to follow any more back to 1 (order 87, the reviewer),
 --or to 2 if an enemy tower took it out of the expansion
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
---3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
+--3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 95: also while a lab of level 2 of ours is under way, that it
+--helps (CommanderTM:t2Yard, T2_YARD_HOME); then to 1 or 2, as it was, or 3. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at
 --its place as always.
 --Order 95: with no lab of ours at all it makes the T1 lab again, at any step, before the jobs of the step.
