@@ -414,6 +414,32 @@ describe("SGO military_scout", function()
 			assert.equal(cell(3, 1), pick())
 		end)
 
+		it("hit by who is not seen it refuses no cell: another scout, its road free, takes it", function()
+			worth(cell(4, 3))
+			local other = M.unit("armflea", 640, 640)
+			militarytm:ScoutHit(scout, nil)
+			assert.same({ nil, {} }, { scout.targetCell, militarytm.REFUSED })
+			assert.is_true(militarytm:pickCell(other, 640, 640))
+			assert.equal(cell(4, 3), other.targetCell)
+		end)
+
+		it("with no cell too, an enemy in a danger it knows does not make it pick again, one elsewhere does", function()
+			worth(cell(4, 1))
+			local picks, pickCell = 0, militarytm.pickCell
+			militarytm.pickCell = function(...)
+				picks = picks + 1
+				return pickCell(...)
+			end
+			local ARMED = { THREAT = { G = 10 }, RANGE = { G = 500 } }
+			militarytm:ScoutSeen(ARMED, 500, 128, world.frame)
+			assert.is_nil(scout.targetCell)
+			world.frame = world.frame + 100
+			militarytm:ScoutSeen(ARMED, 500, 128, world.frame)
+			assert.same({ 1, 1 }, { picks, #militarytm.DANGERS })
+			militarytm:ScoutSeen(ARMED, 100, 750, world.frame)
+			assert.same({ 2, 2 }, { picks, #militarytm.DANGERS })
+		end)
+
 		it("a cell not reached is not refused, and a plane looks at the ones refused to the ground", function()
 			worth(cell(4, 1))
 			world.unreachable["896 128"] = true

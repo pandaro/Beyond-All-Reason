@@ -9,12 +9,13 @@
 --  score = value / (frames to get there in a straight line at its speed + SCOUT_TIME)
 --Of the SCOUT_CHOICES best cells that no other scout goes to, with no threat (EnemyAM) and out of a danger, the first
 --that it reaches by a road with no threat and no danger (roadSafe) is its goal (a plane: the first whose straight line
---crosses none; PathGM sends planes straight). A cell whose road is not safe is not looked at for DANGER_FRAMES; with no
---cell the scout goes back toward the base (scoutHome).
+--crosses none; PathGM sends planes straight). A cell whose road is not safe is not looked at for DANGER_FRAMES by the
+--scouts of the ground, but if the danger is on the scout itself; with no cell the scout goes back toward the base
+--(scoutHome).
 --Danger: an enemy that can hit the scout comes into sight within its range and DANGER_MARGIN of the scout or of the
 --next DANGER_AHEAD elmos of its road, or the scout is hit: the place is avoided for DANGER_FRAMES and the scout picks
---again at once, at most once every DANGER_GAP frames; an enemy within a danger known when the scout picked its cell
---changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
+--again at once, at most once every DANGER_GAP frames; an enemy within a danger known at the last pick of the scout,
+--with a cell or none, changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) if the estimate of the scout alone there is SCOUT_ENTER or more (huge: nothing
 --there hurts it), the builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
 --option of LabsTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
@@ -438,7 +439,10 @@ function MilitaryTM:pickCell(scout, x, z)
 		if fine then
 			self:scoutPath(scout, x, z, POS.x, POS.z, frame)
 			if UNIT.mtype ~= "air" and not self:roadSafe(scout, x, z, frame) then
-				fine, self.REFUSED[i] = false, frame + DANGER_FRAMES
+				fine = false
+				if not self:dangerCloser(x, z, x, z, frame) then --a danger on the scout itself says nothing of the cell
+					self.REFUSED[i] = frame + DANGER_FRAMES
+				end
 			end
 		end
 		if fine then
@@ -451,6 +455,7 @@ function MilitaryTM:pickCell(scout, x, z)
 			return true
 		end
 	end
+	scout.TRIP.frame = frame --the dangers of now are known (knownDanger), as with a cell
 	self:scoutHome(scout, x, z, frame)
 	return false
 end
