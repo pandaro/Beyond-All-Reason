@@ -114,8 +114,8 @@ function MilitaryTM:makePosts()
 	local _, _, fronts = tactictm:Line()
 	if fronts > 0 then
 		local T = tactictm:pushKeep()
-		for _, HUNT in ipairs(tactictm.HUNTS) do --at its control point while in control (order 66)
-			count = self:addPost(count, HUNT.key, HUNT.controlX or HUNT.aimX, HUNT.controlZ or HUNT.aimZ)
+		for _, HUNT in ipairs(tactictm.HUNTS) do --where TacticTM stands it (huntControl)
+			count = self:addPost(count, HUNT.key, HUNT.controlX, HUNT.controlZ)
 		end
 		local x, z = tactictm:ClosestFront(tactictm.enemyX, tactictm.enemyZ)
 		if T then
@@ -498,19 +498,24 @@ end
 --that all fire together, who is N times stronger loses about 1 - sqrt(1 - 1/N^2) of its units: all when even, 25% at 1.5, 13% at 2, 6% at 3, 3% at 4;
 --over 3 there is little to gain. Not enough: all of them. A unit called before and not taken now keeps its order
 --(nobody goes back while there is a contact); the others keep their places (linePlaces). The taken to arcPlaces. The
---army back calls nobody (order 88, the reviewer): all keep their places
+--army back calls nobody (order 88, the reviewer): all keep their places; nor a hunt that stands, weak on its group
+--(TacticTM:HuntStands), and who it had called, while it attacked, goes back to its post
 function MilitaryTM:lineFight(LINE, frame)
 	local TARGETS, MEMBERS = self.LINE_TARGETS, LINE.MEMBERS
 	local pass, ordered, called = self.fightPass + 1, 0, 0
 	self.fightPass = pass
-	local back = LINE.anchor == FRONT_KEY and self.ai.tactictm.army == "back"
-	for t = 1, back and 0 or self.lineTargetCount do
+	local tactictm = self.ai.tactictm
+	local back = LINE.anchor == FRONT_KEY and tactictm.army == "back"
+	local stands = LINE.anchor < JOIN_KEY and tactictm:HuntStands(LINE.anchor)
+	for t = 1, (back or stands) and 0 or self.lineTargetCount do
 		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
 	end
 	for n = 1, LINE.count do --called no more: taken and given no place; out for a target that lets nobody out now
 		local behaviour = MEMBERS[n]
 		local taken = behaviour.fightPass == pass
-		if behaviour.placePass ~= pass and (taken or behaviour.outX and LINE.SEEN[behaviour.outFor] ~= pass) then
+		if
+			behaviour.placePass ~= pass and (taken or stands or behaviour.outX and LINE.SEEN[behaviour.outFor] ~= pass)
+		then
 			behaviour.called, behaviour.fightX, behaviour.outX = nil, nil, nil
 		end
 	end

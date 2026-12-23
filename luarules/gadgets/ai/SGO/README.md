@@ -176,7 +176,7 @@ Choices, thresholds and the state of the module itself, also where another decid
   - `InLane`, `InArea`: one line over `ControlAM` (`LaneCode`, `Held`);
   - `MayWork`, `MexMayWork`, `MexShut`, `BoldReach`, `Beyond`: permissions, from the line and the state of the army;
   - `pushSuccess`, `Trust`, `pushEstimate`, `backEstimate`, `enemyArrival`: the vote, the start and the end of a push, on `MilitaryTM:Estimate`, `ControlAM:CloserEnemies` and `EnemyAM`;
-  - `huntForce`, `huntRatio`, `HuntGap`: how much force a hunt wants, with the hunters of `SignalsAM`, under the wall;
+  - `huntForce`, `huntRatio`, `HuntGap`: how much force a hunt wants, and attacks with, with the hunters of `SignalsAM`, under the wall;
   - `chokeCover`: how much of the choke of a push is closed, used there only.
 - `MilitaryTM`:
   - `ScoutWant`, `RezWant`, `RezLack`, `AirWant`, `AAWant`: how many units are wanted, thresholds of choice on its own units; `Known` is the last answer of `ControlAM:KnownPart`, kept for `ScoutWant` and read by `LabsTM`;
@@ -200,7 +200,7 @@ The files of `MilitaryTM` beyond `military_tm.lua`:
 
 | File | What it holds |
 | --- | --- |
-| `military_hunt.lua` | the hunters: which units go to which hunt, and where they stand |
+| `military_hunt.lua` | the hunters: which units go to which hunt |
 | `military_air.lua` | the air of the team (order 77): the planes alone, hidden or line mode, the rally point, what the lab of planes makes, the patrol of the line of the fighters; the antiair of the enemy, the stop of the air |
 | `military_bomb.lua` | the strike of the hidden mode (order 77): the whole group from the rally point against the building worth the most, explosions included |
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
@@ -218,7 +218,7 @@ The files of `TacticTM` beyond `tactic_tm.lua`:
 | --- | --- |
 | `tactic_line.lua` | the front line of the alliance, the section and the lane of each team, where the team may work; the points of a push arrived and of the commander move only the line of their own team |
 | `tactic_push.lua` | the state of the army; the candidates of a push and their vote, when the boldness is made again (`ControlAM:MakeBold`), the trust in what is known, the estimate to start; the gather, the start, the change of target, the end; fight or go back; who may pass the line (`MayGo`) |
-| `tactic_hunt.lua` | which enemy groups are hunted, with how much force, the control of one too strong, when a hunt ends |
+| `tactic_hunt.lua` | which enemy groups are hunted, with how much force, where the hunters stand and when they attack, when a hunt ends |
 | `tactic_call.lua` | a building ordered beyond the line calls the push there: the calls of the builders (`BuildersB.beyond`), which one goes, when the order is over |
 
 ### Queues of orders
@@ -328,7 +328,7 @@ A unit of the army takes a post on the line of the team as soon as it is out of 
 
 - **Who passes the line** (`TacticTM:MayGo`, asked last by `MilitaryB:Gate`): the army in a push, the scouts that scout, and the units called on an enemy that hit a building or a builder of ours in the last `HIT_FRAMES` (300, `EnemyAM:HitsOurs`). These go to their place at 0.8 of their range from it, not under an enemy tower, if ours there with the allies are at least `CALL_EVEN` (1) times theirs, and only with the army on the line, not while it gathers or comes back (`MayCallOut`, `EvenThere`).
 - **The push**. A target with an enemy building known does not expire: what we know of it is trusted whatever its age; of the others the trust falls with the age of the last look (`Trust`). There is one test of strength to try a target, under an enemy tower too: its estimate times the trust over `StartAt`, 2 (1 - the boldness); on its way the push ends with the estimate under 1 - the boldness. It goes once `GATHER_SHARE` (three quarters) of its units are within `GATHER_REACH` (600) of the gather point, or as far as that share reaches in a row, if farther. While an enemy tower covers the target the army goes to that tower and stays under its fire (`underTowers`, `pushPoint`). It has arrived only at the target: with that share of its units within `GATHER_REACH`, or its middle on it (`linePush`). An advanced lab or a lab of level 3 started ends it.
-- **The hunt** (`tactic_hunt.lua`, `military_hunt.lua`): the enemy groups past the line, by twice the metal that shoots and twice the number (`huntForce`). The free units go, the first to arrive first, whatever their speed, each to the group that lacks hunters closest to it; if they are not enough all of them go, and a group with nobody free keeps its hunt for who comes later. With the army back it takes no unit that is already in line, and none of the front while a push gathers or goes, but for an enemy in our base that the others are not enough for. The black box says who goes to a group, in how many seconds and to which place, how it ends, and why nobody goes to one that is to be hunted (lines `hunt`: `event=go`, `control`, `end`, `none`).
+- **The hunt** (`tactic_hunt.lua`, `military_hunt.lua`): the enemy groups past the line, by twice the metal that shoots and twice the number (`huntForce`). The free units go, the first to arrive first, whatever their speed, each to the group that lacks hunters closest to it; if they are not enough all of them go, and a group with nobody free keeps its hunt for who comes later. With the army back it takes no unit that is already in line, and none of the front while a push gathers or goes, but for an enemy in our base that the others are not enough for. The hunters attack once their force over the one of the group is `HUNT_TIMES` (2) x p / 0.5, 2 at most (p: `ControlAM:FootPart` where the group is, 0 at our start); under it they stand, their line attacks nobody, on the way from the finished building of the alliance closest to the group (`huntPoint`) to the group, by the part of that force they have. The black box says who goes to a group, in how many seconds and to which place, how it ends, and why nobody goes to one that is to be hunted (lines `hunt`: `event=go`, `control`, `end`, `none`).
 - **The scouts** (`military_scout.lua`): each goes to the best cell whose road crosses no threat and no danger (`roadSafe`); after a first one refused, those that the threat cuts off are refused without a search (`lookOpen`); with none, back toward the base (`scoutHome`).
 - **The rez** (`military_supports.lua`): the first of the team reclaims the wrecks while there are some; the others go behind the army in a push, else to a wounded unit of the line, that stays where it is (`rezHeal`), then to the wrecks.
 - **The artillery** stands behind the others, at 0.8 of its own range, and its range widens no circle, contact nor line of theirs (`MilitaryTM.ArmyRange`); once called it keeps the contact with a target of its fight up to its own range (`lineEnemy`).

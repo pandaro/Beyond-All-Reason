@@ -217,16 +217,15 @@ describe("SGO tactic_push", function()
 		assert.equal(A, militarytm:RezCell(SgoTeam.behaviour(world, id)))
 	end)
 
-	it("the wait point and the control point of a hunt are never beyond the line", function()
+	it("the point and the post of a hunt are never beyond the line", function()
 		local BLOB = M.newBlob(9, 600, 900, 100)
 		world.blobs.G[1] = BLOB
-		militarytm.huntControlPoint = function()
+		tactictm.huntPoint = function()
 			return 600, 800
 		end
-		local HUNT = { key = -3, controlFrames = 0 }
+		local HUNT = { key = -3 }
 		tactictm:huntBlob(HUNT, BLOB)
-		assert.same({ 600, 500 }, { HUNT.aimX, HUNT.aimZ })
-		tactictm:huntControl(HUNT, "weak", 100, BLOB)
+		tactictm:huntControl(HUNT, 100, BLOB)
 		assert.same({ 600, 500, 600, 500 }, { HUNT.pointX, HUNT.pointZ, HUNT.controlX, HUNT.controlZ })
 	end)
 end)

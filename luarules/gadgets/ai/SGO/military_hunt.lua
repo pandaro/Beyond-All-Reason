@@ -11,15 +11,10 @@
 --in our base (BuildersTM:InBase) and the others under the metal they come the same way (from the push a line push
 --recall with how many came back and how many stay); the push, or the gather, goes on with the others, and ends with none
 --left (TacticTM:pushRecalled). Under the metal all that may go, in the base or out of it, as many as they are (order 66).
---Where they stand (huntPost): the wait point is the point the blob goes to, never past our line (order 84, huntAim). The
---control point, half way between the last place known of the blob and our thing closest to it that has no weapon
---(huntControlPoint: builders, extractors, labs, the economy, nanos, radars), where its units go by MOVE (order 84: never
---FIGHT) and stay (an embankment; a row of HUNT_SPACING between two units, across the way to the enemy). Order 84: the post
---is the control point + r x (the wait point - the control point), r the stake reached (TacticTM:huntRatio). With the blob
---lost (order 84, pandaro: in a cone of shadow the hunters stand on the point of their base closest to the last sight) its
---post is the finished building of the team closest to where it was last (huntBuilding). Its line fights what comes as
---every line. The black box: a line hunt event=go for every unit that goes (huntGo), a line huntdead when a unit of a hunt
---dies (HuntDead, order 70)
+--Where they stand, and whether they attack, is for TacticTM (huntControl, HuntStands): the post of the hunt, where its
+--units go by MOVE (order 84: never FIGHT) and stay (a row of HUNT_SPACING between two units, across the way to the enemy);
+--the line of one that attacks fights what comes as every line. The black box: a line hunt event=go for every unit that
+--goes (huntGo), a line huntdead when a unit of a hunt dies (HuntDead, order 70)
 
 local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who goes to the army -2
 local FRONT_KEY, JOIN_KEY = 0, -2
@@ -51,48 +46,6 @@ end
 --is the closest to x, z
 function MilitaryTM:huntClosest(mtype, x, z, ASKED)
 	return self.ai.enemyam:ClosestBlob("G", x, z, nil, nil, lacksHunters, self, mtype, ASKED) == ASKED
-end
-
---order 84 (pandaro: where the enemy goes, from its place, its way and its speed only, not ours, else we never catch
---it): the point the blob goes to, its x, z. Its velocity is the one of EnemyAM, from two centres one after the other
---(a dot of the radar or a unit seen, the same; 0 for a new blob). The reviewer: the finished building of the alliance
---in front of it closest to the straight line of its way; the blob itself with the velocity 0, or nothing in front.
---Never past our line: then the last point behind it on the way from the blob to that point, a cell at a time
-function MilitaryTM:huntAim(BLOB)
-	local x, z = BLOB.POS.x, BLOB.POS.z
-	local VELOCITY = BLOB.VELOCITY
-	local wayX, wayZ = VELOCITY and VELOCITY.x or 0, VELOCITY and VELOCITY.z or 0
-	local speed = math.sqrt(wayX * wayX + wayZ * wayZ)
-	if speed <= 0 then
-		return x, z
-	end
-	wayX, wayZ = wayX / speed, wayZ / speed
-	local alliesam = self.ai.alliesam
-	local aimX, aimZ, least = x, z, HUGE
-	for _, team in ipairs(alliesam.TEAMS) do
-		for _, CARD in ipairs(alliesam:List(team, "BUILDING")) do
-			local dx, dz = (CARD.x or x) - x, (CARD.z or z) - z
-			local aside = math.abs(dx * wayZ - dz * wayX)
-			if CARD.finished and CARD.x and dx * wayX + dz * wayZ > 0 and aside < least then
-				aimX, aimZ, least = CARD.x, CARD.z, aside
-			end
-		end
-	end
-	local tactictm = self.ai.tactictm
-	if tactictm:BehindLine(aimX, aimZ) then
-		return aimX, aimZ
-	end
-	local length = math.sqrt(Toolbox.DistanceSquared(x, z, aimX, aimZ))
-	local steps = math.floor(length / self.ai.gridgm.gridSize)
-	local lastX, lastZ = x, z
-	for k = 1, steps do
-		local stepX, stepZ = x + (aimX - x) * k / steps, z + (aimZ - z) * k / steps
-		if not tactictm:BehindLine(stepX, stepZ) then
-			break
-		end
-		lastX, lastZ = stepX, stepZ
-	end
-	return lastX, lastZ
 end
 
 --the front goes with the push: it goes, or gathers
@@ -251,69 +204,6 @@ function MilitaryTM:huntGo(HUNT, old, frees, why, frame)
 		local line = string.format(text, HUNT.key, HUNT.blobId, behaviour.id, name, from, secs)
 		DebugGM.BB(frame, self.teamId, "hunt", line)
 	end
-end
-
---our thing closest to x, z that has no weapon (order 71, pandaro): a finished building (extractors, labs, the economy,
---nanos, radars) or a builder that is not the commander; its x, z, nil if none
-function MilitaryTM:huntUnarmed(x, z)
-	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "BUILDING")) do
-		if CARD.finished and CARD.x and (CARD.UNIT.maxRange or 0) <= 0 then
-			local distance = Toolbox.DistanceSquared(CARD.x, CARD.z, x, z)
-			if distance < closest then
-				bestX, bestZ, closest = CARD.x, CARD.z, distance
-			end
-		end
-	end
-	for _, builder in ipairs(self.ai.builderstm.LIST) do
-		local builderX, builderZ = builder:Position()
-		if builderX and not builder.isCommander and (builder.UNIT.maxRange or 0) <= 0 then
-			local distance = Toolbox.DistanceSquared(builderX, builderZ, x, z)
-			if distance < closest then
-				bestX, bestZ, closest = builderX, builderZ, distance
-			end
-		end
-	end
-	return bestX, bestZ
-end
-
---order 84 (the reviewer: any, armed or not, the point is the base): the finished building of the team closest to x, z;
---its x, z, nil if none
-function MilitaryTM:huntBuilding(x, z)
-	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "BUILDING")) do
-		if CARD.finished and CARD.x then
-			local distance = Toolbox.DistanceSquared(CARD.x, CARD.z, x, z)
-			if distance < closest then
-				bestX, bestZ, closest = CARD.x, CARD.z, distance
-			end
-		end
-	end
-	return bestX, bestZ
-end
-
---the control point of a hunt (order 71): half way between the last place known of its blob and our unarmed thing
---closest to it (huntUnarmed); with the blob lost, our building closest to that place (order 84, huntBuilding); the
---wait point without one
-function MilitaryTM:huntControlPoint(HUNT, why)
-	local x, z ---@type number?, number?
-	if why == "lost" then
-		x, z = self:huntBuilding(HUNT.blobX, HUNT.blobZ)
-		return x or HUNT.x, z or HUNT.z
-	end
-	x, z = self:huntUnarmed(HUNT.blobX, HUNT.blobZ)
-	if not x then
-		return HUNT.x, HUNT.z
-	end
-	return (HUNT.blobX + x) / 2, (HUNT.blobZ + z) / 2
-end
-
---where the hunt in control for why stands, with r of its stake reached (huntRatio): its control point (never beyond the
---line, as the wait point: order 90) and its post (order 84: the control point + r x (the wait point - the control
---point); lost, the control point): their x, z, that TacticTM keeps in the hunt (huntControl)
-function MilitaryTM:huntPost(HUNT, why, r)
-	local x, z = self.ai.tactictm:MayGo(nil, self:huntControlPoint(HUNT, why))
-	return x, z, x + r * (HUNT.aimX - x), z + r * (HUNT.aimZ - z)
 end
 
 --back units of the push came back for a hunt in the base (order 54ter): how many stay (the units of its line still at

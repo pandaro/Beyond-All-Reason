@@ -1,8 +1,8 @@
 --the hunt of the army (order 54, pandaro: intercept what is seen coming, the bases must never be reached at cost 0),
---methods of TacticTM (order 90, once in MilitaryTM): which enemy groups are hunted, with how much force, when a hunt
---gathers, changes and ends. Who goes and where they stand: MilitaryTM (military_hunt.lua), that asks here, at the start
---of its turn (huntLook). A hunt (HUNT) is written here only: MilitaryTM gives the units that went (HuntGrew), the post
---(huntPost), what its line killed and lost (huntOver, HuntLineGone).
+--methods of TacticTM (order 90, once in MilitaryTM): which enemy groups are hunted, with how much force, where
+--it stands, when it attacks and ends. Who goes: MilitaryTM (military_hunt.lua), that asks here, at the start
+--of its turn (huntLook). A hunt (HUNT) is written here only: MilitaryTM gives the units that went (HuntGrew),
+--what its line killed and lost (huntOver, HuntLineGone).
 --Hunted (order 71, pandaro): every blob of the ground of EnemyAM (seen or on the radar, one scout too) that passed our
 --line (TacticTM:BehindLine), not one that comes: the line of the army does for it. One hunt a blob for a team, from the
 --turn it is seen, with nobody free too: who comes free later goes. Order 84
@@ -13,9 +13,13 @@
 --the hunters HUNT_TIMES the stake or more, the metal of the blob that shoots, seen and guessed (EnemyAM.ArmedMetal: a
 --builder alone does not call half the front), and their number HUNT_TIMES its units, armed or not, or more (order 84), and
 --not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit over 1).
---The gathering (order 71, pandaro: «if you cannot beat it, control it», for every hunt; huntControl): order 84 (pandaro:
---the attack by a gradient, not a yes or no), r the stake reached by the hunters assigned of the alliance (huntRatio)
---moves its post from the control point, at 0, to the wait point, at 1 (MilitaryTM:huntPost).
+--Attack or stand (pandaro: while they are weak they go to the point where the enemy would go, strong enough they go
+--at it; huntControl): r, the force of the hunters assigned of the alliance over the one that attacks where the group is
+--(huntRatio): 0 at our start, at once with who is there, HUNT_TIMES from the middle of the map on. The post goes from the
+--finished building of the alliance closest to the group (huntPoint), at 0, to the group, at 1 (order 84, pandaro: by a
+--gradient, not a yes or no), never beyond our line; under 1 they stand (HuntStands): their line calls nobody on the
+--enemy, and lets go who it had called. The group lost: at that building (order 84, pandaro: in a cone of shadow the
+--hunters stand on the point of their base closest to the last sight), and they fight what comes as every line.
 --Who is in a hunt stays in it (pandaro: who is called on a point stays there). It ends
 --(order 84, pandaro: only with the enemy dead or out of our territory) when all the units marked of the prey are dead
 --(killed: huntMark), or it is no more past the line (home); the reviewer: lost, when where it was last is in our sight or
@@ -29,12 +33,13 @@
 --(order 95, ControlAM:BlobFiring), with none no call, is hunted as one past the line, even if it is not
 --(huntWanted), by the rules above; till those end the hunt, or the flight is over (home). The lab makes nothing more
 --for it (HuntGap: only past the line). In the line hunt event=start passed=call.
---A line hunt in the black box at the start, at every control (event=control, why weak or lost, with r, the wait point and
---the post), at the end (with the seconds in control), and when nobody goes to a blob to hunt (event=none, huntNone); who
+--A line hunt in the black box at the start, at every control (event=control, why stand, attack or lost, with r and
+--the post), at the end, and when nobody goes to a blob to hunt (event=none, huntNone); who
 --goes: event=go (MilitaryTM:huntGo). Order 70 (the black box only, the game does not change): at the
 --control why=lost how many of the units of the prey are alive, in the los, on the radar, ghosts, in another blob
 
-local HUNT_TIMES = 2 --the metal of the hunters, times the armed one of the blob, from which no more go (order 65, pandaro), and the hunt goes (order 71)
+local HUNT_TIMES = 2 --the metal of the hunters, times the armed one of the blob, from which no more go (order 65, pandaro)
+local MIDDLE = 0.5 --p of the middle of the map (ControlAM:FootPart): from there on the hunt attacks at HUNT_TIMES
 local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who goes to the army -2 (military_escort.lua)
 
 local HUGE = math.huge
@@ -85,7 +90,6 @@ function TacticTM:huntBlob(HUNT, BLOB)
 	HUNT.passed = self:huntWanted(BLOB)
 	HUNT.called = HUNT.passed and not self:BehindLine(x, z)
 	HUNT.hits = DebugGM.BLACKBOX and self.ai.enemyam:HitsOurs(BLOB) --for the line event=end only
-	HUNT.aimX, HUNT.aimZ = self:MayGo(nil, self.ai.militarytm:huntAim(BLOB)) --never beyond the line (order 90)
 end
 
 --the hunts going are looked at (they end, or their post moves), then a hunt for every blob past the line, of every
@@ -113,7 +117,7 @@ function TacticTM:huntLook(frame)
 			self:huntEnd(n, how, frame)
 		else
 			if not BLOB then
-				self:huntControl(HUNT, "lost", frame)
+				self:huntControl(HUNT, frame)
 			end
 		end
 	end
@@ -125,7 +129,6 @@ function TacticTM:huntLook(frame)
 		if not HUNT and self:huntWanted(BLOB) then --of every lane of the alliance (order 84)
 			HUNT = { key = self.nextHunt, frame = frame, units = 0, killed = 0, lost = 0, dead = 0 }
 			self:huntBlob(HUNT, BLOB)
-			HUNT.controlFrames, HUNT.controlFrame = 0, 0
 			HUNT.IDS, HUNT.idCount = {}, 0
 			self:huntMark(HUNT, BLOB)
 			self.nextHunt = self.nextHunt - 1
@@ -134,7 +137,7 @@ function TacticTM:huntLook(frame)
 		if HUNT then
 			HUNT.members = militarytm:huntUnits(HUNT, BLOB, frame) --it grows only under the metal
 			self:huntNone(HUNT, BLOB, frame)
-			self:huntControl(HUNT, "weak", frame, BLOB) --every hunt gathers first (order 71)
+			self:huntControl(HUNT, frame, BLOB)
 		end
 	end
 end
@@ -330,41 +333,70 @@ function TacticTM:huntEmpty(HUNT)
 	return i ~= nil and self.ai.scoutedam:Known(i, 0) and not self.ai.enemyam:BlobAt("G", i)
 end
 
---order 84 (the reviewer): r, the stake reached by the hunters assigned of the alliance on the blob (SignalsAM:Hunters):
---their force on it (huntForce) over HUNT_TIMES, 1 at most
+--r: the force of the hunters assigned of the alliance on the blob (huntForce) over the one that attacks where the blob
+--is, need: HUNT_TIMES x p / MIDDLE (pandaro: 0 in our base, at once with who is there; HUNT_TIMES at the middle), no more
+--than HUNT_TIMES past the middle: no more hunters are sent; 1 at most, 0 with no hunter; and need
 function TacticTM:huntRatio(BLOB)
 	local metal, count = self.ai.signalsam:Hunters(BLOB.id)
-	return math.min(self:huntForce(BLOB, metal, count) / HUNT_TIMES, 1)
+	local i = self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z)
+	local p = i and self.ai.controlam:FootPart(i) or MIDDLE --nil without the starts
+	local need = HUNT_TIMES * math.min(p / MIDDLE, 1)
+	if count == 0 then
+		return 0, need
+	end
+	return need > 0 and math.min(self:huntForce(BLOB, metal, count) / need, 1) or 1, need
 end
 
---the hunt in control for why (weak: the blob there, BLOB; lost): its control point and its post made again at every
---turn (huntPost). At a change of why its units take their new place at once (lineX); a line hunt event=control at a change of
---why or of r, or once the post moved (huntMoved): x, z the control point, why, r, the wait point, the post, where the
---blob is or was last; the frames in control add up
-function TacticTM:huntControl(HUNT, why, frame, BLOB)
+--where the hunters stand while they are weak (pandaro: where the enemy would go; the reviewer: our finished building
+--closest to it): of the alliance, closest to x, z; nil if none
+function TacticTM:huntPoint(x, z)
+	local alliesam = self.ai.alliesam
+	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
+	for _, team in ipairs(alliesam.TEAMS) do
+		for _, CARD in ipairs(alliesam:List(team, "BUILDING")) do
+			local distance = CARD.finished and CARD.x and Toolbox.DistanceSquared(CARD.x, CARD.z, x, z)
+			if distance and distance < closest then
+				bestX, bestZ, closest = CARD.x, CARD.z, distance
+			end
+		end
+	end
+	return bestX, bestZ
+end
+
+--where the hunt stands, at every turn (see the top): HUNT.control, attack with r 1, stand under it, lost without BLOB; the
+--post, r of the way from the point (huntPoint) to the blob, neither beyond the line (order 90). At a change of why its
+--units take their new place at once (lineX); a line hunt event=control at a change of why or of r, or once the post
+--moved (huntMoved)
+function TacticTM:huntControl(HUNT, frame, BLOB)
 	local militarytm = self.ai.militarytm
-	local old = HUNT.control
-	local r = BLOB and self:huntRatio(BLOB) or 0
-	HUNT.pointX, HUNT.pointZ, HUNT.controlX, HUNT.controlZ = militarytm:huntPost(HUNT, why, r)
+	local r, need = 0, 0
+	if BLOB then
+		r, need = self:huntRatio(BLOB)
+	end
+	local why = not BLOB and "lost" or r >= 1 and "attack" or "stand"
+	local x, z = self:huntPoint(HUNT.blobX, HUNT.blobZ)
+	x, z = self:MayGo(nil, x or HUNT.blobX, z or HUNT.blobZ)
+	local toX, toZ = self:MayGo(nil, HUNT.blobX, HUNT.blobZ)
+	HUNT.pointX, HUNT.pointZ = x, z
+	HUNT.controlX, HUNT.controlZ = x + r * (toX - x), z + r * (toZ - z)
 	if why == "lost" then --at every turn (order 84): till it is made
 		self:huntRadar(HUNT, frame)
 	end
-	local text = string.format("%.2f", r)
-	if why == old and text == HUNT.ratioText and not self:huntMoved(HUNT) then
-		return
+	local text = string.format("%.2f need=%.2f", r, need)
+	local changed = why ~= HUNT.control
+	if changed then
+		HUNT.control = why
+		militarytm:newPlaces(militarytm.LINES[HUNT.key])
 	end
-	HUNT.ratioText = text
-	if why == old then
+	if changed or text ~= HUNT.ratioText or self:huntMoved(HUNT) then
+		HUNT.ratioText = text
 		self:huntControlLine(HUNT, why, text, frame)
-		return
 	end
-	HUNT.control = why
-	militarytm:newPlaces(militarytm.LINES[HUNT.key])
-	if old then
-		HUNT.controlFrames = HUNT.controlFrames + frame - HUNT.controlFrame
-	end
-	HUNT.controlFrame = frame
-	self:huntControlLine(HUNT, why, text, frame)
+end
+
+function TacticTM:HuntStands(key) --the hunt of the post key is weak on its blob: its line attacks nobody (huntControl)
+	local HUNT = self:HuntAt(key)
+	return HUNT ~= nil and HUNT.control == "stand"
 end
 
 --the black box only: the post of the hunt is farther than MilitaryTM.LINE_MOVE from the one last written
@@ -374,15 +406,15 @@ function TacticTM:huntMoved(HUNT)
 		and Toolbox.DistanceSquared(HUNT.controlX, HUNT.controlZ, HUNT.saidX, HUNT.saidZ) > move * move
 end
 
---"[SGO bb] <frame> <team> hunt event=control key=-3 x=292 z=242 why=weak r=0.50 aimx=384 aimz=384 postx=338
---postz=313 bx=384 bz=384": the control point, why, r (order 84), the wait point, the post and the place of the blob, the
---last one if it is lost; why=lost with huntLostText
+--"[SGO bb] <frame> <team> hunt event=control key=-3 x=292 z=242 why=stand r=0.50 need=1.20 postx=338 postz=313 bx=384
+--bz=384": the point, why, r, the force that attacks there (huntRatio), the post and the place of the blob, the last one if
+--it is lost; why=lost with huntLostText
 function TacticTM:huntControlLine(HUNT, why, ratio, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
 	HUNT.saidX, HUNT.saidZ = HUNT.controlX, HUNT.controlZ
-	local text = "event=control key=%d x=%d z=%d why=%s r=%s aimx=%d aimz=%d postx=%d postz=%d bx=%d bz=%d"
+	local text = "event=control key=%d x=%d z=%d why=%s r=%s postx=%d postz=%d bx=%d bz=%d"
 	local line = string.format(
 		text,
 		HUNT.key,
@@ -390,8 +422,6 @@ function TacticTM:huntControlLine(HUNT, why, ratio, frame)
 		HUNT.pointZ,
 		why,
 		ratio,
-		HUNT.aimX,
-		HUNT.aimZ,
 		HUNT.controlX,
 		HUNT.controlZ,
 		HUNT.blobX,
@@ -402,8 +432,8 @@ function TacticTM:huntControlLine(HUNT, why, ratio, frame)
 end
 
 --order 68 (pandaro: «if they vanish, cover the area with a radar»): the blob of the hunt lost, a radar that reaches
---where it was last if none does (BuildersTM:HuntRadar; order 84: that place, not the control point; near our building
---of the post, huntBuilding), asked at every turn while it is lost: no builder free, or the builder dead, it is asked
+--where it was last if none does (BuildersTM:HuntRadar; order 84: that place, not the post; near the building
+--of the post, huntPoint, of an ally too), asked at every turn while it is lost: no builder free, or the builder dead, it is asked
 --again. "[SGO bb] <frame> <team> hunt event=radar key=-3 x=292 z=370 cell=6 unit=20": where it was last, the builder
 --that goes, none if no builder is free (once until one goes); no line if a radar reaches it
 function TacticTM:huntRadar(HUNT, frame)
@@ -422,19 +452,16 @@ function TacticTM:huntRadar(HUNT, frame)
 end
 
 --the hunt n ends (how: gone, home, killed, unseen, noline): its post goes, its units go back to the front; a line hunt,
---with the seconds it was in control (order 66), its blob, its units still there, the ones dead in it, and hits if the
---blob, when it was last there, had just hit a building or a builder of ours (EnemyAM:HitsOurs)
+--with its blob, its units still there, the ones dead in it, and hits if the blob, when it was last there, had just hit a
+--building or a builder of ours (EnemyAM:HitsOurs)
 function TacticTM:huntEnd(n, how, frame)
 	local HUNT = table.remove(self.HUNTS, n)
 	self.ai.signalsam:SetHunters(self.teamId, HUNT.blobId, 0, 0) --out of the account of the alliance (order 84)
 	local left = DebugGM.BLACKBOX and self.ai.militarytm:huntLeft(HUNT) or 0
 	local killed, lost = self.ai.militarytm:huntOver(HUNT)
 	HUNT.killed, HUNT.lost = HUNT.killed + killed, HUNT.lost + lost
-	if HUNT.control then
-		HUNT.controlFrames = HUNT.controlFrames + frame - HUNT.controlFrame
-	end
 	if DebugGM.BLACKBOX then
-		local text = "event=end key=%d how=%s x=%d z=%d passed=%s units=%d frames=%d killed=%d lost=%d control=%.1f"
+		local text = "event=end key=%d how=%s x=%d z=%d passed=%s units=%d frames=%d killed=%d lost=%d"
 			.. " blob=%d left=%d dead=%d hits=%s"
 		local passed = HUNT.passed and "yes" or "no"
 		local line = string.format(
@@ -448,7 +475,6 @@ function TacticTM:huntEnd(n, how, frame)
 			frame - HUNT.frame,
 			HUNT.killed,
 			HUNT.lost,
-			HUNT.controlFrames / Toolbox.SECOND,
 			HUNT.blobId,
 			left,
 			HUNT.dead,
