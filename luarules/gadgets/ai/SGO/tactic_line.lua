@@ -32,8 +32,6 @@
 --own ahead: their lines are not the same there). The first team begins at the edge of the map, the last
 --one ends there
 
-local AREA_FOOT = "bot" --the mtype of the ground of ControlAM the lengths on foot are measured on
-
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -57,14 +55,9 @@ function TacticTM:initLine()
 	self.enemyX, self.enemyZ, self.enemyKnown = 0, 0, false ---@type number, number, boolean the enemy of the line
 	self.wayX, self.wayZ = 1, 0 ---@type number, number toward the enemy, of length 1; across is -wayZ, wayX
 	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row (DA CANCELLARE)
-	self.areaMade = false ---@type boolean the lengths on foot are taken (areaCheck)
-	self.areaDead = 0 ---@type integer the teams dead, ours and of the enemy, when they were taken
 	self.cutWayX, self.cutWayZ = 1, 0 ---@type number, number the way of the line when the cuts were made
 	self.areaFrame = 0 ---@type integer the frame of the last line area
 	self.PUSH_MARKS = {} ---@type number[] x, y, z of the markers drawn (DA CANCELLARE)
-	--the lengths on foot of every cell from our starts and from the enemy ones when they were taken, for FootPart (order
-	--44); false where it does not arrive. The tables of ControlAM:FootFrom, of all the teams of the alliance: read only
-	self.FOOT_OURS, self.FOOT_ENEMY = {}, {} ---@type (number|false)[], (number|false)[]
 end
 
 -- the territory (order 83)
@@ -96,7 +89,7 @@ end
 
 --order 74 (pandaro: the extractors past the line go with the boldness): x, z is a spot of our lane on the line or ahead
 --of it (BehindLine false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line)
---<= the boldness of the team (ControlAM:BoldNow), p as FootPart, the one of the line that of the cell of its closest
+--<= the boldness of the team (ControlAM:BoldNow), p as ControlAM:FootPart, the one of the line that of the cell of its closest
 --point (ClosestFront). With the boldness 0, and without a line, never: as before
 function TacticTM:BoldReach(x, z)
 	if not self:InLane(x, z) or self:BehindLine(x, z) ~= false then
@@ -106,11 +99,12 @@ function TacticTM:BoldReach(x, z)
 	local grid = self.ai.gridgm
 	local line = lineX and grid:RawPosToIndex(lineX, lineZ)
 	local here = grid:RawPosToIndex(x, z)
-	local pLine, pHere = line and self:FootPart(line), here and self:FootPart(here)
+	local controlam = self.ai.controlam
+	local pLine, pHere = line and controlam:FootPart(line), here and controlam:FootPart(here)
 	if not (pLine and pHere) or pLine >= 1 then
 		return false
 	end
-	local bold = self.ai.controlam:BoldNow(self.teamId)
+	local bold = controlam:BoldNow(self.teamId)
 	return bold > 0 and (pHere - pLine) / (1 - pLine) <= bold
 end
 
@@ -123,52 +117,6 @@ end
 --where an extractor may be taken (order 74): MayWork, or past the line by the boldness (BoldReach); not where MexShut
 function TacticTM:MexMayWork(x, z)
 	return not self:MexShut(x, z) and (self:MayWork(x, z) or self:BoldReach(x, z))
-end
-
-local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest start alive of PLAYERS
-	local _, _, least = PLAYERS:ClosestStart(x, z)
-	return least and math.sqrt(least) or math.huge
-end
-
---how far the cell i is between us (0) and them (1): its length on foot from our starts over the sum of that from ours and
---from the enemy ones (ControlAM:FootFrom); where one side does not arrive on foot, or before the lengths are taken, in a
---straight line; nil without the starts
-function TacticTM:FootPart(i)
-	local ours, enemy = self.FOOT_OURS[i], self.FOOT_ENEMY[i]
-	if not ours or not enemy then
-		local POS = self.ai.gridgm.CELLS[i].POS
-		ours, enemy = airFrom(self.ai.alliesam, POS.x, POS.z), airFrom(self.ai.enemyam, POS.x, POS.z)
-	end
-	local sum = ours + enemy
-	if sum <= 0 or sum == math.huge then
-		return nil
-	end
-	return ours / sum
-end
-
-local function deadIn(PLAYERS) --the teams of PLAYERS dead
-	local count = 0
-	for _ in pairs(PLAYERS.DEAD) do
-		count = count + 1
-	end
-	return count
-end
-
---the lengths on foot from the starts (ControlAM:FootFrom, for FootPart) taken if they are not, or again if a team died
---since, ours or of the enemy; not while the ground is not linked
-function TacticTM:areaCheck()
-	local alliesam = self.ai.alliesam
-	local dead = deadIn(alliesam) + deadIn(self.ai.enemyam)
-	if self.areaMade and dead == self.areaDead or not self.enemyKnown then
-		return
-	end
-	local controlam = self.ai.controlam
-	local GROUND = controlam.groundOf and controlam:groundOf(AREA_FOOT)
-	if GROUND then
-		self.areaMade, self.areaDead = true, dead
-		self.FOOT_OURS = controlam:FootFrom(alliesam, GROUND)
-		self.FOOT_ENEMY = controlam:FootFrom(self.ai.enemyam, GROUND)
-	end
 end
 
 --"[SGO bb] <frame> <team> area event=minute mex=5 spots=14 in=12 out=3 cells=96 border=12" a minute: our extractors and
@@ -348,7 +296,7 @@ end
 
 --order 49: the commander of the team that expands or is the static (SignalsAM:CommanderAt) ahead of the line made
 --without it, a point too (a commander does not take the line back); order 53: so the spot of its push arrived
---(SignalsAM:PushAt); order 75: the commander only before the middle, p of its cell (FootPart) under 0.5 (with p nil
+--(SignalsAM:PushAt); order 75: the commander only before the middle, p of its cell (ControlAM:FootPart) under 0.5 (with p nil
 --as before). Order 95: not the ones of the other teams of the alliance: they would move our section, and leave behind
 --it enemies that only the ally there has passed. How many points now
 function TacticTM:commanderPoints()
@@ -359,7 +307,7 @@ function TacticTM:commanderPoints()
 	end
 	local x, z = signalsam.COMMANDER_X[team], signalsam.COMMANDER_Z[team]
 	local i = x and gridgm:RawPosToIndex(x, z)
-	local p = i and self:FootPart(i)
+	local p = i and self.ai.controlam:FootPart(i)
 	if x and self:aheadOfLine(x, z) >= 0 and not (p and p >= 0.5) then
 		count = count + 1
 		XS[count], ZS[count], TEAMS[count] = x, z, false
@@ -541,7 +489,6 @@ function TacticTM:makeLine()
 			self.pointCount = points
 			self.lineCount = self:joinLine(self:onLine(points))
 		end
-		self:areaCheck()
 		self:makeCuts()
 		count, changed = self:lineCells()
 	end

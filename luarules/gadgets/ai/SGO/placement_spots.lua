@@ -46,7 +46,7 @@ end
 --promised to another builder, where the team may work (BuildingsTM:ClosestSpot, order 43). It takes it if it is free
 --and safe: free for EcoAM (no enemy extractor, no building of another team) and safe for it (BuildingsTM:Spots), and
 --with a safe road (safeSpot). Else no extractor: the builder does something else. Order 87
---(pandaro): the commander only before the middle (TacticTM:FootPart under 0.5)
+--(pandaro): the commander only before the middle (ControlAM:FootPart under 0.5)
 function PlacementTM:nextMex(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local x, _, z = Spring.GetUnitPosition(builder.id)

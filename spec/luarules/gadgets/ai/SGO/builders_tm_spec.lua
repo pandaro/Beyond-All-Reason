@@ -3667,10 +3667,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("the part of the way to the enemy: by the lengths on foot from the starts, 0.5 half way", function()
-				local tactictm = world.ai.tactictm
-				tactictm.FOOT_OURS[cell(3, 2)], tactictm.FOOT_ENEMY[cell(3, 2)] = 300, 300
-				tactictm.FOOT_OURS[cell(2, 2)], tactictm.FOOT_ENEMY[cell(2, 2)] = 100, 300
-				assert.same({ 0.5, 0.25 }, { tactictm:FootPart(cell(3, 2)), tactictm:FootPart(cell(2, 2)) })
+				local controlam = world.ai.controlam
+				controlam.FOOT_OURS[cell(3, 2)], controlam.FOOT_ENEMY[cell(3, 2)] = 300, 300
+				controlam.FOOT_OURS[cell(2, 2)], controlam.FOOT_ENEMY[cell(2, 2)] = 100, 300
+				assert.same({ 0.5, 0.25 }, { controlam:FootPart(cell(3, 2)), controlam:FootPart(cell(2, 2)) })
 			end)
 
 			it("with every cell left (not safe, order 43): none, every cell looked at once", function()
@@ -3877,7 +3877,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				for _, cellI in ipairs(statictm.VOTE_CELLS) do
 					local CELL = world.grid.CELLS[cellI].POS
 					if (CELL.x - 640) ^ 2 + (CELL.z - 900) ^ 2 < 390 * 390 then
-						most = math.max(most, world.ai.tactictm:FootPart(cellI) or 0)
+						most = math.max(most, world.ai.controlam:FootPart(cellI) or 0)
 					end
 				end
 				assert.equal(string.format("%.2f", most), p) -- the most toward the enemy

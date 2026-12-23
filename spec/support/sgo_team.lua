@@ -707,7 +707,7 @@ end
 
 -- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies,
 -- ArmyRatio), the balance (MetalAt, RatioAt, BlobFiring) and if a place is safe (SafeAt, SafeTo, SafeRoad), the boldness (MakeBold),
--- how much we know of the enemy (KnownPart) and the lengths on foot (FootFrom), the real ones, on CONTROL, a made-up
+-- how much we know of the enemy (KnownPart) and the lengths on foot (FootFrom, FootPart), the real ones, on CONTROL, a made-up
 -- ControlAM of ai
 local PLACES = {
 	"WhereFor",
@@ -715,6 +715,7 @@ local PLACES = {
 	"ArmyRatio",
 	"EnemyWay",
 	"FootFrom",
+	"FootPart",
 	"MetalAt",
 	"RatioAt",
 	"BlobFiring",
@@ -740,6 +741,7 @@ local function withPlaces(world, ai, CONTROL)
 	end
 	CONTROL.ai, CONTROL.game = ai, world.game
 	CONTROL.FOOT_KEPT, CONTROL.BOLD = {}, {}
+	CONTROL.FOOT_OURS, CONTROL.FOOT_ENEMY = {}, {} -- not taken: a spec writes its cells
 	CONTROL:initSafe()
 	CONTROL:initKnown()
 	CONTROL.BALANCE = world.env.ControlAM.NewBalance({})

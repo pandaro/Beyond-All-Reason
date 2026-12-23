@@ -68,7 +68,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		before_each(function()
 			PART = {}
-			tactictm.FootPart = function(_, i)
+			world.ai.controlam.FootPart = function(_, i)
 				return PART[i] or 0.2
 			end
 		end)

@@ -25,7 +25,7 @@
 --best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range, times the width of the
 --narrowest of those chokes over its width (order 83, pandaro: a narrow choke is closed with few towers and takes a
 --whole flank away, a wide one is worth little: there the units are needed; the narrowest is worth 1); middle:
---2 p up to p = 0.5 (p: TacticTM:FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
+--2 p up to p = 0.5 (p: ControlAM:FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
 --pandaro: the bolder, the more a tower beyond the middle is worth; ControlAM:BoldNow); fort (order 49, where we
 --fortified): the metal of the towers of the ground of ours finished that
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
@@ -380,7 +380,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	--order 64: the push it follows
 	self.voteFree = builder.pairPush or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
 	self:candidates(longest)
-	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
+	local grid = self.ai.gridgm
 	local VOTES, count, FORT, fortMost, mexMost = self.VOTES, 0, self.VOTE_FORT, 0, 0
 	local BX, BZ = grid:IndexToGrid(here)
 	for _, i in ipairs(self.VOTE_CELLS) do
@@ -389,7 +389,8 @@ function StaticTM:Vote(builder, onlyDefID)
 		fortMost = math.max(fortMost, FORT[i])
 	end
 	self.voteStrong = 0
-	local bold = self.ai.controlam:BoldNow(self.teamId)
+	local controlam = self.ai.controlam
+	local bold = controlam:BoldNow(self.teamId)
 	self.voteBold = bold
 	local vetoCell, vetoP = nil, -1 ---@type integer?, number the cell left the most toward the enemy (towerVeto)
 	for _, i in ipairs(self.VOTE_CELLS) do
@@ -398,12 +399,12 @@ function StaticTM:Vote(builder, onlyDefID)
 		if ratio > BALANCE_TOP then
 			self.voteStrong = self.voteStrong + 1
 			ratio = nil
-			local p = tactictm:FootPart(i) or 0
+			local p = controlam:FootPart(i) or 0
 			if p > vetoP then
 				vetoCell, vetoP = i, p
 			end
 		end
-		local p = tactictm:FootPart(i)
+		local p = controlam:FootPart(i)
 		local X, Z = grid:IndexToGrid(i)
 		local fromLine = self.VOTE_D[i] * grid.gridSize
 		local fromBuilder = math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) * grid.gridSize
@@ -453,7 +454,7 @@ function StaticTM:Vote(builder, onlyDefID)
 end
 
 --how close the cell is to the middle for the vote (order 73, pandaro): 2 p up to p = 0.5, beyond it 1 - (2 p - 1) * (1 -
---bold): bold 0 falls to 0 at their base, bold 1 stays at 1, 0.5 is 0.5 there; 0 without p (TacticTM:FootPart)
+--bold): bold 0 falls to 0 at their base, bold 1 stays at 1, 0.5 is 0.5 there; 0 without p (ControlAM:FootPart)
 function StaticTM.MiddleBold(p, bold)
 	if not p then
 		return 0
@@ -467,7 +468,7 @@ end
 --(BALANCE_TOP): "[SGO bb] <frame> <team> towerveto unit=12 post=static cells=3 voted=14 cell=812 p=0.62
 --balance=1.80 enemy=900 ours=500 bold=0.48 mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=-": the
 --builder and its post, the cells left and the ones voted; of the one left the most toward the enemy its cell, p (its
---length on foot from us over the sum with the one from them: TacticTM:FootPart), the balance and the metal that may
+--length on foot from us over the sum with the one from them: ControlAM:FootPart), the balance and the metal that may
 --fire there, theirs and ours (ControlAM:MetalAt); the boldness of the team as the line boldness, of the last signals of
 --ControlAM (BoldOf) with the target one of its push or gather (- if none)
 function StaticTM:towerVeto(builder, cell, p)

@@ -159,7 +159,7 @@ describe("SGO TacticTM", function()
 				local passed = tactictm:BehindLine(630, 630)
 				return { tactictm.pointCount, passed }
 			end
-			tactictm.FootPart = function() -- before the middle (order 75)
+			world.ai.controlam.FootPart = function() -- before the middle (order 75)
 				return 0.4
 			end
 			assert.same({ 4, false }, state())
@@ -176,7 +176,7 @@ describe("SGO TacticTM", function()
 				finish(id)
 			end
 			local signalsam, p = world.ai.signalsam, 0.49
-			tactictm.FootPart = function()
+			world.ai.controlam.FootPart = function()
 				return p
 			end
 			local function points() -- the points with the commander ahead of the line at 640, 640
@@ -229,7 +229,7 @@ describe("SGO TacticTM", function()
 			SgoTeam.place(world, 301, "armck", TEAM, 850, 560)
 			world.ai.tactictm.army = "line"
 			local grid, bold = world.ai.gridgm, 0
-			tactictm.FootPart = function(_, i) -- p grows across
+			world.ai.controlam.FootPart = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
 			end
 			world.ai.controlam.BoldNow = function()
@@ -299,7 +299,7 @@ describe("SGO TacticTM", function()
 			end
 			local signalsam, OTHER = world.ai.signalsam, TEAM + 1
 			world.ai.alliesam.TEAMS = { TEAM, OTHER }
-			tactictm.FootPart = function() -- before the middle
+			world.ai.controlam.FootPart = function() -- before the middle
 				return 0.4
 			end
 			signalsam:PushAt(OTHER, 1000, 700)
@@ -385,27 +385,6 @@ describe("SGO TacticTM", function()
 			world.lanes, world.held = {}, {}
 		end)
 
-		it("the lengths on foot are taken again when an enemy team dies (order 95)", function()
-			local OTHER = ENEMY + 10
-			world.ai.enemyam.STARTS = { [ENEMY] = world.starts[ENEMY], [OTHER] = { x = 896, z = 128 } }
-			world.ai.controlam.groundOf = function()
-				return {}
-			end
-			world.ai.controlam.FootFrom = function(_, PLAYERS) -- the teams alive, for the lengths
-				local OUT = {}
-				for team in pairs(PLAYERS.STARTS) do
-					OUT[#OUT + 1] = not PLAYERS.DEAD[team] and team or nil
-				end
-				return OUT
-			end
-			tactictm:lineTurn()
-			assert.same({ 2, 0 }, { #tactictm.FOOT_ENEMY, tactictm.areaDead })
-			world.ai.enemyam.DEAD = { [ENEMY] = true }
-			world.ai.alliesam.round = (world.ai.alliesam.round or 0) + 1 -- the line is made again
-			tactictm:lineTurn()
-			assert.same({ { OTHER }, 1 }, { tactictm.FOOT_ENEMY, tactictm.areaDead })
-		end)
-
 		it("has the lane and the area of the cells of the team and of its border; held for the area", function()
 			world.lanes[cell(2, 1)] = 0 -- of an ally, not on our border
 			world.lanes[cell(3, 1)] = 2 -- of an ally, on our border: of both
@@ -430,7 +409,7 @@ describe("SGO TacticTM", function()
 			world.held[cell(4, 3)] = false
 			tactictm:lineTurn()
 			local grid, bold = world.ai.gridgm, 0
-			tactictm.FootPart = function(_, i) -- p grows across
+			world.ai.controlam.FootPart = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
 			end
 			tactictm.ClosestFront = function() -- the line in the third column
@@ -471,25 +450,6 @@ describe("SGO TacticTM", function()
 			assert.is_true(tactictm:MayWork(1000, 700)) -- the other jobs as before
 			tactictm.BehindLine = function() end -- no line: everywhere
 			assert.is_true(tactictm:MexMayWork(1000, 700))
-		end)
-
-		it("takes the lengths on foot once, and again when a team of the alliance dies", function()
-			local asked, controlam = 0, world.ai.controlam
-			controlam.groundOf = function()
-				return { mtype = "bot" }
-			end
-			controlam.FootFrom = function()
-				asked = asked + 1
-				return { asked }
-			end
-			tactictm:lineTurn()
-			assert.same({ 2, 1, 2 }, { asked, tactictm.FOOT_OURS[1], tactictm.FOOT_ENEMY[1] })
-			world.ai.alliesam.round = 2
-			tactictm:lineTurn()
-			assert.equal(2, asked)
-			world.ai.alliesam.DEAD[TEAM + 1], world.ai.alliesam.round = true, 3
-			tactictm:lineTurn()
-			assert.equal(4, asked)
 		end)
 
 		-- order 88 (pandaro): the section goes from an extractor to an extractor. The teams at z 128, 384 and 640 on the

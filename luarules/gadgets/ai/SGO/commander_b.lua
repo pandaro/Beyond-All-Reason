@@ -10,7 +10,7 @@ shard_include("builders_b")
 --extractor and tower (BuildersTM:pairStart) is still to make (busy); only its flight leaves it. Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
 --1 expander: the next extractor, as every expander (BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
---safe). Order 87 (pandaro: «put the limits back»): only before the middle (TacticTM:FootPart of the spot under 0.5, as
+--safe). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:FootPart of the spot under 0.5, as
 --commanderPoints); with none it stays here, the towers of the line (frontNano, frontTower). An enemy tower ahead
 --(towerAhead of its card) would take it to the front, never to come back: nobody sets it now. Order 87: for home (4) and
 --for the T2 of the extractors (3) as from any other step

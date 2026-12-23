@@ -423,7 +423,7 @@ end
 --TakenBy, and PromisedFirst as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
 --(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (BehindLine; any without a
 --line), or ahead of it as far as the boldness lets (BoldReach, order 74).
---Order 87: with most, only the spots whose FootPart is under it (with p nil any)
+--Order 87: with most, only the spots whose ControlAM:FootPart is under it (with p nil any)
 function BuildingsTM:ClosestSpot(UNIT, x, z, most)
 	local ecoam, mapgm, tactictm = self.ai.ecoam, self.ai.mapgm, self.ai.tactictm ---@type table, table, table
 	local frame = spGetGameFrame()
@@ -434,7 +434,7 @@ function BuildingsTM:ClosestSpot(UNIT, x, z, most)
 		local open = state and state ~= "ours" and state ~= "ally" and not self:failedLately(-k)
 		open = open and tactictm:MexMayWork(spot.x, spot.z)
 		if open and most then
-			local p = tactictm:FootPart(self.ai.gridgm:RawPosToIndex(spot.x, spot.z))
+			local p = self.ai.controlam:FootPart(self.ai.gridgm:RawPosToIndex(spot.x, spot.z))
 			open = not (p and p >= most)
 		end
 		open = open and (tactictm:BehindLine(spot.x, spot.z) ~= false or tactictm:BoldReach(spot.x, spot.z))
@@ -580,17 +580,17 @@ function BuildingsTM:Retake(key, defID, builderID)
 end
 
 --order 74, the black box: a spot taken past the line by the boldness: "[SGO bb] <frame> <team> mexbold spot=12 p=0.62
---line=0.55 bold=0.40 ahead=300 army=line": p of the spot and of the line there (FootPart), the boldness of the team
+--line=0.55 bold=0.40 ahead=300 army=line": p of the spot and of the line there (ControlAM:FootPart), the boldness of the team
 --(BoldReach), how far ahead of the line the spot is and the state of the army
 function BuildingsTM:boldLine(spot, k)
 	local tactictm = self.ai.tactictm
 	if not DebugGM.BLACKBOX or not tactictm:BoldReach(spot.x, spot.z) then
 		return
 	end
-	local grid = self.ai.gridgm
+	local grid, controlam = self.ai.gridgm, self.ai.controlam
 	local lineX, lineZ = tactictm:ClosestFront(spot.x, spot.z)
-	local pHere = tactictm:FootPart(grid:RawPosToIndex(spot.x, spot.z))
-	local pLine = tactictm:FootPart(grid:RawPosToIndex(lineX, lineZ))
+	local pHere = controlam:FootPart(grid:RawPosToIndex(spot.x, spot.z))
+	local pLine = controlam:FootPart(grid:RawPosToIndex(lineX, lineZ))
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -600,7 +600,7 @@ function BuildingsTM:boldLine(spot, k)
 			k,
 			pHere or -1,
 			pLine or -1,
-			self.ai.controlam:BoldNow(self.teamId),
+			controlam:BoldNow(self.teamId),
 			tactictm:Ahead(spot.x, spot.z) or 0,
 			tostring(tactictm.army)
 		)

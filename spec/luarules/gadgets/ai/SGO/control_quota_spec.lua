@@ -268,6 +268,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			QUOTAS[OURS] = { 2, 2, 2, 2 }
 			world.frame = 100 + 3600
 			control.ready, control.turn = true, 1 -- a step in the middle of the round
+			control.GROUNDS = {} -- none: no lengths on foot
 			control.stepFrame = world.frame - world.env.Schedule.STEP
 			control:Update()
 			assert.is_true(control.turn > 1)
