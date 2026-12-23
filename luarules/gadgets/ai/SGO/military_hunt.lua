@@ -77,8 +77,7 @@ function MilitaryTM:huntKinds(key, BLOB)
 			elseif not mapgm:Reachable(SQUAD.mtype, unitX, unitZ, x, z) then
 				unreach = unreach + 1
 			else
-				behaviour.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
-				behaviour.huntTime = self:huntTime(behaviour)
+				behaviour.huntTime = self:huntTime(behaviour, Toolbox.DistanceSquared(unitX, unitZ, x, z))
 				if post == FRONT_KEY and (pushing or back and behaviour.inLine) then
 					pushes, backs = pushes + 1, backs + (pushing and 0 or 1)
 					PUSH[pushes] = behaviour
@@ -101,8 +100,7 @@ function MilitaryTM:huntKinds(key, BLOB)
 		elseif not mapgm:Reachable(scout.UNIT.mtype, unitX, unitZ, x, z) then
 			unreach = unreach + 1
 		elseif self:huntClosest(scout.UNIT.mtype, unitX, unitZ, BLOB) then
-			scout.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
-			scout.huntTime = self:huntTime(scout)
+			scout.huntTime = self:huntTime(scout, Toolbox.DistanceSquared(unitX, unitZ, x, z))
 			frees = frees + 1
 			FREE[frees] = scout
 		else
@@ -120,9 +118,9 @@ function MilitaryTM:huntKinds(key, BLOB)
 	table.sort(PUSH, soonerFirst)
 end
 
-function MilitaryTM:huntTime(behaviour) --seconds to arrive, from huntDistance: the distance over its speed
+function MilitaryTM:huntTime(behaviour, distance) --seconds to arrive, from the distance squared: over its speed
 	local unitSpeed = behaviour.UNIT.speed or 0
-	return unitSpeed > 0 and math.sqrt(behaviour.huntDistance) / unitSpeed or HUGE
+	return unitSpeed > 0 and math.sqrt(distance) / unitSpeed or HUGE
 end
 
 --why nobody went to the blob huntUnits was just asked for (the black box): the why with most units, noarmy without any,
@@ -201,7 +199,7 @@ function MilitaryTM:huntGo(HUNT, old, frees, why, frame)
 		local behaviour = MEMBERS[n]
 		local from = behaviour.isScout and "scout" or n - old <= frees and "free" or why
 		local text = "event=go key=%d blob=%d unit=%d def=%s from=%s secs=%.1f"
-		local name, secs = behaviour.UNIT.name or "?", self:huntTime(behaviour)
+		local name, secs = behaviour.UNIT.name or "?", behaviour.huntTime
 		local line = string.format(text, HUNT.key, HUNT.blobId, behaviour.id, name, from, secs)
 		DebugGM.BB(frame, self.teamId, "hunt", line)
 	end

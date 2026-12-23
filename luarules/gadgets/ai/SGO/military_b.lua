@@ -55,7 +55,7 @@ function MilitaryB:Init()
 	self.post = nil ---@type integer? the post of its line: a spot, or 0 the front, -1 a building (military_escort.lua),
 	--under that a hunt (military_hunt.lua)
 	self.inLine = false ---@type boolean it was at its place in the line since it took its post (order 54)
-	self.huntDistance = 0 ---@type number of a hunt: distance squared from it (military_hunt.lua)
+	self.huntTime = 0 ---@type number of a hunt: the seconds to arrive when it was last looked at (military_hunt.lua)
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
 	---@type number?, number? the place beyond the line of its last FIGHT, that the gate lets pass (TacticTM:MayCallOut)
