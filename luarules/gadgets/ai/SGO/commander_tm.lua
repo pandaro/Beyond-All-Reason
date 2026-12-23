@@ -4,8 +4,8 @@ shard_include("toolbox")
 --team, made with its behaviour: the step it is at and the change to another one (NextStep), and the point it gives to the
 --front line (LinePoint); whether it follows the push (MayPush, order 64), its
 --place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job); where it flees (Flee;
---when, BuildersTM:fleesAt, as every builder, its own metal with ours). It hears no event, and its one turn is the look of the dgun (LookDgun);
---for the rest it answers who asks, CommanderB first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide), told what and
+--when, BuildersTM:fleesAt, as every builder, its own metal with ours). It hears no event, and its one turn is the look of the dgun, whose target it chooses (LookDgun, dgunTarget);
+--for the rest it answers who asks, CommanderB first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide, Shoot), told what and
 --where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
 
@@ -19,6 +19,10 @@ local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetGameFrame = Spring.GetGameFrame
+local spGetTeamResources = Spring.GetTeamResources
+local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
+local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
+local spGetUnitDefID = Spring.GetUnitDefID
 
 function CommanderTM:Name()
 	return "CommanderTM"
@@ -65,6 +69,8 @@ function CommanderTM:Add(id, commander)
 		voteNoFrame = 0, ---@type integer
 		--order 87: where its flight stops, with no job (army, home; nil: at home with the jobs of the base)
 		fleeStop = nil, ---@type string?
+		DGUN_IN = {}, ---@type table<integer, integer> enemy in the range of the dgun -> the look it was there (dgunNo)
+		dgunLook = 0, ---@type integer
 	}
 	self.CARDS[id] = CARD
 	return CARD
@@ -83,12 +89,119 @@ function CommanderTM:StepName(id)
 	return STEPS[self.CARDS[id].step]
 end
 
---the turn of the dgun (SCHEDULE of ai.lua), more often than the one of BuildersTM: the commander looks for a target
+--the turn of the dgun (SCHEDULE of ai.lua), more often than the one of BuildersTM: a target, with no shot under way
 function CommanderTM:LookDgun()
-	local commander = self.ai.builderstm:Commander()
-	if commander and commander.ready then
-		commander:dgun(spGetGameFrame())
+	local B = self.ai.builderstm:Commander() ---@type table?
+	if not B or not B.ready then
+		return
 	end
+	local CARD, frame = self.CARDS[B.id], spGetGameFrame()
+	if B:Shooting(frame) then
+		self:dgunNo(CARD, frame, "pending", 0, 0)
+		return
+	end
+	local ENEMY, metal, allies, energy, near, why = self:dgunTarget(CARD)
+	if ENEMY then
+		B:Shoot(ENEMY, metal, allies, energy, frame)
+	end
+	self:dgunNo(CARD, frame, why, energy, near)
+end
+
+--the target of the dgun (order 52, pandaro), with more energy stored than a shot costs: the
+--known enemy of the ground (EnemyAM LIST with its type: not of the air, not under the water, not a commander, to whom
+--the dgun does no harm) within the range of the dgun of the most metal whose strip (AlliesAM:StripMetal) has no more metal of the
+--alliance than it; the first of two. Where it is now (EnemyAM:Where): its place in LIST is of the last turn of EnemyAM,
+--and says only whose place to ask (MayBeNear). The allies are looked at with the first enemy in range.
+--It (nil: none), its metal, the one of the alliance in its strip, the energy stored, the allies near (AlliesAM:Near), why
+--none: energy, look
+function CommanderTM:dgunTarget(CARD)
+	local enemyam, alliesam, UNIT = self.ai.enemyam, self.ai.alliesam, CARD.B.UNIT
+	local range, half, cost = UNIT.dgunRange or 0, UNIT.dgunHalf or 0, UNIT.dgunCost or 0
+	local energy = range > 0 and spGetTeamResources(self.ai.id, "energy") or 0
+	local x, _, z = spGetUnitPosition(CARD.id)
+	if energy <= cost or not x then
+		return nil, 0, 0, energy, 0, "energy"
+	end
+	local near = nil ---@type integer?
+	local BEST, most, allies = nil, 0, 0 ---@type table?, number, number
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local TARGET = ENEMY.UNIT
+		local can = TARGET and TARGET.mtype ~= "air" and TARGET.mtype ~= "sub"
+		local dearer = can and TARGET.category ~= "commander" and (TARGET.metalCost or 0) > most
+		if dearer and enemyam:MayBeNear(ENEMY, x, z, range) then
+			local enemyX, enemyZ = enemyam:Where(ENEMY.id)
+			if enemyX and (enemyX - x) ^ 2 + (enemyZ - z) ^ 2 <= range * range then
+				near = near or alliesam:Near(x, z, range + half, CARD.id)
+				local metal = alliesam:StripMetal(near, x, z, enemyX, enemyZ, range, half)
+				if metal <= TARGET.metalCost then
+					BEST, most, allies = ENEMY, TARGET.metalCost, metal
+				end
+			end
+		end
+	end
+	return BEST, most, allies, energy, near or 0, not BEST and "look" or nil
+end
+
+--order 53, the black box only: a line dgunno for every real enemy (the engine, not EnemyAM) mobile of the ground, not
+--a commander, that comes within the range of the dgun (it was not there at the look before) while no shot is given:
+--why (pending: a shot waits for its command; energy: not more than a shot costs; with look, of the enemy: type, EnemyAM
+--does not know its type; allies, the metal of the alliance in its strip is more than its own; other). why nil: a shot
+--is given, no line; near: the allies of AlliesAM:Near
+function CommanderTM:dgunNo(CARD, frame, why, energy, near)
+	local range = CARD.B.UNIT.dgunRange or 0
+	local x, _, z = spGetUnitPosition(CARD.id)
+	if not DebugGM.BLACKBOX or range <= 0 or not x then
+		return
+	end
+	CARD.dgunLook = CARD.dgunLook + 1
+	local IN, look, allyId, DEFS = CARD.DGUN_IN, CARD.dgunLook, self.ai.allyId, self.ai.armygm.DEFS
+	for _, id in ipairs(spGetUnitsInCylinder(x, z, range) or {}) do --CAUTION: a table, the black box only
+		local TARGET = spGetUnitAllyTeam(id) ~= allyId and DEFS[spGetUnitDefID(id) or 0] ---@type table|false
+		local ground = TARGET and not TARGET.isImmobile and TARGET.mtype ~= "air" and TARGET.mtype ~= "sub"
+		if ground and TARGET.category ~= "commander" then
+			local enters = IN[id] ~= look - 1
+			IN[id] = look
+			if enters and why then
+				self:dgunNoLine(CARD, frame, id, TARGET, why, energy, near, x, z)
+			end
+		end
+	end
+	for id, seen in pairs(IN) do
+		if seen ~= look then
+			IN[id] = nil
+		end
+	end
+end
+
+--"[SGO bb] <frame> <team> dgunno unit=10 target=500 def=leghelios metal=160 distance=200 why=allies allies=240
+--energy=1800" (dgunNo); with look, the reason of the enemy
+function CommanderTM:dgunNoLine(CARD, frame, id, TARGET, why, energy, near, x, z)
+	local targetX, _, targetZ = spGetUnitPosition(id)
+	local ENEMY = self.ai.enemyam.ENEMIES[id]
+	local allies = 0
+	if why == "look" then
+		why = "other"
+		if not ENEMY or not ENEMY.UNIT then
+			why = "type"
+		elseif targetX then
+			local UNIT = CARD.B.UNIT
+			allies = self.ai.alliesam:StripMetal(near, x, z, targetX, targetZ, UNIT.dgunRange, UNIT.dgunHalf)
+			why = allies > (TARGET.metalCost or 0) and "allies" or why
+		end
+	end
+	local distance = targetX and math.sqrt((targetX - x) ^ 2 + (targetZ - z) ^ 2) or 0
+	local text = string.format(
+		"unit=%d target=%d def=%s metal=%d distance=%d why=%s allies=%d energy=%d",
+		CARD.id,
+		id,
+		TARGET.name,
+		TARGET.metalCost or 0,
+		distance,
+		why,
+		allies,
+		energy
+	)
+	DebugGM.BB(frame, self.teamId, "dgunno", text)
 end
 
 --a lab of level 2 of ours is under way (LabsTM: started, not only taken by a builder; order 95, T2_YARD_HOME)

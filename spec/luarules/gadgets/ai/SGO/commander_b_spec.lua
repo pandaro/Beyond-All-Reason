@@ -626,6 +626,23 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(901, shot())
 		end)
 
+		it("its target is chosen by CommanderTM, that gives no order (order 95, 28e)", function()
+			local commandertm = world.ai.commandertm
+			local function target() -- its ID, then what dgunTarget tells of it
+				local ENEMY, metal, allies, energy, near, why = commandertm:dgunTarget(commander.CARD)
+				return { ENEMY and ENEMY.id or 0, metal, allies, energy, near, why }
+			end
+			assert.same({ 0, 0, 0, 501, 0, "look" }, target())
+			enemy(901, "armpw", 584, 384) -- 54
+			enemy(902, "armwar", 384, 584) -- 270
+			ally(801, "armrock", 384, 484) -- 120: in the strip of the second
+			assert.same({ 902, 270, 120, 501, 1 }, target())
+			world.energy = 500
+			assert.same({ 0, 0, 0, 500, 0, "energy" }, target())
+			assert.same({}, world.orders)
+			assert.is_nil(commander.dgunID)
+		end)
+
 		it("fires at an enemy within its range, not beyond it", function()
 			enemy(901, "armwar", 384 + 251, 384)
 			assert.is_nil(shot())

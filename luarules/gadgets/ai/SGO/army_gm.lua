@@ -298,7 +298,7 @@ function ArmyGM:weapons(UNIT, unitDef)
 	UNIT.paralyzer = false --some weapon that shoots by itself paralyzes
 	UNIT.strikeRange = 0 --of the weapons that shoot only by order: nuke, tactical missile, dgun
 	UNIT.strikeDamage = 0
-	--the dgun (order 52, CommanderB:dgun): of the weapon fired by order (manualFire) of the longest range, its range,
+	--the dgun (order 52, CommanderTM:dgunTarget): of the weapon fired by order (manualFire) of the longest range, its range,
 	--its radius (damageAreaOfEffect: half the areaofeffect of the unit, so half the width of its strip) and the energy of
 	--a shot; 0 without one
 	UNIT.dgunRange, UNIT.dgunHalf, UNIT.dgunCost = 0, 0, 0

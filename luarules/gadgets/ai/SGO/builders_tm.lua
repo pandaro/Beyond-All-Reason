@@ -66,7 +66,7 @@ BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander looks again for a tower a
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
-BuildersTM.ORDER_GRACE = ORDER_GRACE --read by the dgun (CommanderB:dgun)
+BuildersTM.ORDER_GRACE = ORDER_GRACE --read by the dgun (CommanderB:Shooting)
 local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a step (every Schedule.STEP frames)
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
 local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (roleJob): no cap
@@ -1844,7 +1844,7 @@ end
 function BuildersTM:check(builder)
 	local cmdID = spGetUnitCurrentCommand(builder.id)
 	local counts = self.counts
-	if cmdID == CMD.MANUALFIRE then --the dgun in front of its order (CommanderB:dgun, order 52): the order comes after
+	if cmdID == CMD.MANUALFIRE then --the dgun in front of its order (CommanderB:Shoot, order 52): the order comes after
 		return
 	elseif builder.job == "assist" then
 		local stays = builder.opening and builder.assistLab --the lab of the opening may wait, or be between batches
