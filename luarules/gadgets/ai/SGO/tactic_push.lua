@@ -79,16 +79,16 @@ shard_include("utility")
 --  known, or one with no speed known); 1 with an enemy building known there (order 95): it does not expire;
 --  trust is for the vote and the gathering only: after the start the push goes by the estimate;
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
---  that fight: pushEstimate) * trust. It is tried over StartAt (order 75: 2 (1 - boldness), was 1), at ENTER at
---  least if an enemy tower known covers the point (towerAt), as before; one that builds only with a builder of the
---  push (pushBuilder);
+--  that fight: pushEstimate) * trust. It is tried over StartAt (order 75: 2 (1 - boldness), was 1), under
+--  an enemy tower too (order 95: the estimate counts it already); one that builds only with a builder of the push
+--  (pushBuilder);
 --  boldness, of the team, by ControlAM (control_quota.lua: its formula and its signals), made again (MakeBold) here
 --  only: at a vote, at every turn of a push on its way, once a minute; its signal target is ours: 1 with no enemy
 --  there, else 1 - 1 / success, 0 at least;
 --  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
 --  the one from the middle of our base, each over the highest of the candidates.
---The target is the candidate tried with the highest vote; why it may not be tried (why): defended (under StartAt,
---or under ENTER below an enemy tower), skip (pushSkip), nobuilder. The black box: a line pushall once a minute with all
+--The target is the candidate tried with the highest vote; why it may not be tried (why): defended (StartAt or
+--under), skip (pushSkip), nobuilder. The black box: a line pushall once a minute with all
 --the candidates of the vote (pushAllLine, order 69). VOTE_MODE: 1 log (this one); 2 sum (off): material / the
 --highest + choke + breach + (1 - the distance from the army / the highest) + (1 - the one from the base / the highest),
 --no success in it; 3 split (off): as log, with material / the highest in place of the logarithm (a number, for the suite)
@@ -426,7 +426,6 @@ local TARGET_FIELDS = {
 	"target",
 	"distance",
 	"vote",
-	"defended",
 	"call", --order 90: the building order that called it (tactic_call.lua), nil if none
 	"exitAt", --nil in a candidate: none until the first look of the push (pushExitAt, order 72)
 }
@@ -555,7 +554,7 @@ function TacticTM:enemyArrival(x, z)
 	return speed > 0 and mathSqrt(least) / speed or nil
 end
 
---the success of the push of the line at the candidate (see the top), in T: estimate, enemy, trust, success, defended
+--the success of the push of the line at the candidate (see the top), in T: estimate, enemy, trust, success
 function TacticTM:pushSuccess(LINE, T)
 	local estimate, enemy, blobs = self:pushEstimate(LINE, T.x, T.z)
 	local scoutedam = self.ai.scoutedam
@@ -571,7 +570,6 @@ function TacticTM:pushSuccess(LINE, T)
 		T.FIGHT.enemy, T.FIGHT.blobs = enemy, blobs
 	end
 	T.success = trust > 0 and estimate * trust or 0
-	T.defended = self:towerAt(T.x, T.z)
 	return T.success
 end
 
@@ -653,9 +651,7 @@ function TacticTM:pushVote(LINE)
 			T.vote = TacticTM.VoteOf(T.appetite, T.boldness, T.distance)
 		end
 		T.score = T.vote
-		local tower = T.defended and T.success < MilitaryTM.ENTER --ENTER at least under a tower, as before
-		local enough = T.success > startAt and not tower
-		T.why = not enough and "defended" or (T.i == self.pushSkip and "skip") or nil
+		T.why = T.success <= startAt and "defended" or (T.i == self.pushSkip and "skip") or nil
 		T.why = not T.call and T.why or nil
 		T.try = T.why == nil
 		if T.try and not T.call and TacticTM.TargetBuilds(T) then

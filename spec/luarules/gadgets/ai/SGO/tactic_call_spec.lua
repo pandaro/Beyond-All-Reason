@@ -124,11 +124,8 @@ describe("SGO tactic_call", function()
 		assert.equal(2, #M.lines(" pushcall ")) -- at a change only
 	end)
 
-	it("goes under an enemy tower too, below ENTER, and before a target of the vote", function()
+	it("goes before a target of the vote", function()
 		PUSHABLE, estimate = { 5 }, 1.2 -- over StartAt
-		tactictm.towerAt = function(_, x)
-			return x == 600
-		end
 		builderstm.pushExpanderID = builder.id
 		M.moveTo(list, 100, 100)
 		turn()

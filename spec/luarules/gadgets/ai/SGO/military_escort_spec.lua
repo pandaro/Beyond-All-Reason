@@ -973,9 +973,9 @@ describe("SGO military_escort", function()
 	end)
 
 	describe("the push", function()
-		local estimate, t2, static
+		local estimate, t2
 		before_each(function()
-			estimate, t2, static = 1.5, 0, 0
+			estimate, t2 = 1.5, 0
 			militarytm.Estimate = function()
 				return estimate
 			end
@@ -988,7 +988,7 @@ describe("SGO military_escort", function()
 				return Input(self, name, ...)
 			end
 			world.ai.enemyam.ThreatParts = function()
-				return static, 0
+				return 0, 0
 			end
 			world.ai.builderstm.LIST = { { isCommander = true, ready = true } } -- order 59: who takes the spot
 		end)
@@ -1245,43 +1245,32 @@ describe("SGO military_escort", function()
 		end)
 
 		-- order 67: the vote again at every turn of the gather; order 59: T2
-		it(
-			"the gather falls with no target tried (estimate), no candidate (spots), a tower under ENTER, or T2",
-			function()
-				postTurn()
-				frontLine(3)
-				M.moveTo(list, 2000, 2000)
-				tactictm:pushStart(100)
-				assert.equal(5, gathering())
-				estimate = 0.4
-				tactictm:pushStart(300)
-				assert.is_nil(tactictm.gatherX)
-				local CANCEL =
-					"push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0 why=estimate"
-				assert.equal(1, #M.lines(CANCEL))
-				for _, case in ipairs({ "spots", "t2", "tower" }) do
-					t2, PUSHABLE, estimate, static = 0, { 5 }, 1.5, 0
-					tactictm:pushStart(400)
-					assert.is_not_nil(tactictm.gatherX)
-					if case == "spots" then
-						PUSHABLE = {}
-					elseif case == "t2" then
-						t2 = 1
-					else
-						static, estimate = 100, 3 -- an enemy tower, ENTER there: it goes on
-						tactictm:pushStart(450)
-						assert.is_not_nil(tactictm.gatherX)
-						estimate = 1.2 -- under ENTER, over START
-					end
-					tactictm:pushStart(500)
-					assert.is_nil(tactictm.gatherX)
-					if case ~= "tower" then
-						assert.equal(1, #M.lines("event=cancel .*why=" .. case))
-					end
+		it("the gather falls with no target tried (estimate), no candidate (spots), or T2", function()
+			postTurn()
+			frontLine(3)
+			M.moveTo(list, 2000, 2000)
+			tactictm:pushStart(100)
+			assert.equal(5, gathering())
+			estimate = 0.4
+			tactictm:pushStart(300)
+			assert.is_nil(tactictm.gatherX)
+			local CANCEL =
+				"push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0 why=estimate"
+			assert.equal(1, #M.lines(CANCEL))
+			for _, case in ipairs({ "spots", "t2" }) do
+				t2, PUSHABLE, estimate = 0, { 5 }, 1.5
+				tactictm:pushStart(400)
+				assert.is_not_nil(tactictm.gatherX)
+				if case == "spots" then
+					PUSHABLE = {}
+				else
+					t2 = 1
 				end
-				assert.equal(1, #M.lines("event=cancel .*estimate=1.20 repair=0 why=estimate")) -- the tower
+				tactictm:pushStart(500)
+				assert.is_nil(tactictm.gatherX)
+				assert.equal(1, #M.lines("event=cancel .*why=" .. case))
 			end
-		)
+		end)
 
 		it("writes why it does not start: when the reason changes, and every 15 seconds (order 40)", function()
 			tactictm:pushStart(100)
@@ -1488,7 +1477,7 @@ describe("SGO military_escort", function()
 		end)
 
 		-- order 56 (pandaro): a tower is no longer a ban, only when it is worth too much for us
-		it("takes a spot an enemy tower covers with its success ENTER at least, else the next", function()
+		it("takes a spot an enemy tower covers as any other: over START, else the next (order 95)", function()
 			local LINE = frontLine(3)
 			world.ai.enemyam.ThreatParts = function(_, _, i) -- a tower covers 5
 				return i == world.grid:RawPosToIndex(600, 600) and 100 or 0, 0
@@ -1496,10 +1485,10 @@ describe("SGO military_escort", function()
 			militarytm.Estimate = function(_, _, x)
 				return x == 600 and estimate or 1.2
 			end
-			estimate = 3
+			estimate = 1.4
 			local count, best = tactictm:pushVote(LINE)
 			assert.same({ 2, 9 }, { count, best.i })
-			estimate = 1.4 -- under ENTER at the tower: 6, no tower, over START
+			estimate = 1 -- not over START at the tower: 6
 			count, best = tactictm:pushVote(LINE)
 			assert.same({ 2, 12 }, { count, best.i })
 		end)

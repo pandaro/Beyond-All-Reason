@@ -363,7 +363,7 @@ describe("SGO tactic_push, the targets", function()
 				end
 			)
 
-			it("over 1 only; ENTER under an enemy tower; where it builds a builder of the push", function()
+			it("over 1 only, under an enemy tower too (order 95); where it builds a builder of the push", function()
 				spot(5, 600, 600)
 				estimate = 1
 				local count, T, why = tactictm:pushVote(LINE)
@@ -373,9 +373,6 @@ describe("SGO tactic_push, the targets", function()
 				world.ai.enemyam.ThreatParts = function()
 					return 100, 0
 				end
-				assert.is_nil(select(2, tactictm:pushVote(LINE))) -- under ENTER (3)
-				assert.equal("defended", tactictm.PUSH_TARGETS[1].why)
-				estimate = 3.2
 				assert.is_not_nil(select(2, tactictm:pushVote(LINE)))
 				assert.is_nil(tactictm.PUSH_TARGETS[1].why)
 				world.ai.builderstm.LIST = {}

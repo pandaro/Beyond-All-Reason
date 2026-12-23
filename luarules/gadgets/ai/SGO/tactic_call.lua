@@ -6,7 +6,7 @@
 --does not ask: its courage has decided, and it does not wait for the army. The place is the one of the building; of an
 --extractor or a geothermal with its tower (BuildersTM:pairStart) the extractor, whichever of the two comes first.
 --A push as the others, that starts in another way: its place is a candidate of the vote (callCandidates) that goes with no
---look at StartAt nor at ENTER under a tower (pushVote), before the ones that nobody called; of more calls the best by the
+--look at StartAt (pushVote), before the ones that nobody called; of more calls the best by the
 --vote. What stops every push stops it too (pushBlock; the reviewer): the builder goes alone. A push going is not left
 --for it (the reviewer): the call waits for its end, and starts if the building is still to do; a gather is. No expander
 --goes with it (PushBuilds): who builds is there. An order calls one push: ended before the building (its estimate under
