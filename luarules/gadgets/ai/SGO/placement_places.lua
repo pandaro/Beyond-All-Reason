@@ -17,9 +17,9 @@ local function lowerKey(a, b) --of two places as close, the lower key
 	return a.i * KEY_STEP + a.n < b.i * KEY_STEP + b.n
 end
 
---a place for defID in a cell of the role for the builder builderID, of type UNIT, promised to it; its key and x, z. The
---first free place of the first cell of the role opened that has one, or of a new cell; nil if none
-function PlacementTM:Place(role, defID, builderID, UNIT)
+--the first free place of the first cell opened for the role and defID that has one, promised to builderID; its key and
+--x, z, nil if none
+function PlacementTM:openPlace(role, defID, builderID)
 	local buildingstm = self.ai.buildingstm
 	local OPEN = buildingstm.OPEN
 	for _, i in ipairs(OPEN.LIST) do
@@ -31,9 +31,19 @@ function PlacementTM:Place(role, defID, builderID, UNIT)
 			end
 		end
 	end
+end
+
+--a place for defID in a cell of the role for the builder builderID, of type UNIT, promised to it; its key and x, z. The
+--one of openPlace, or of a new cell; nil if none
+function PlacementTM:Place(role, defID, builderID, UNIT)
+	local key, x, z = self:openPlace(role, defID, builderID)
+	if key then
+		return key, x, z
+	end
+	local buildingstm = self.ai.buildingstm
 	local i = self:openCell(role, defID, UNIT)
 	if i then
-		return buildingstm:takePlace(i, OPEN:Get(i), builderID)
+		return buildingstm:takePlace(i, buildingstm.OPEN:Get(i), builderID)
 	end
 end
 
@@ -127,8 +137,9 @@ function PlacementTM:LabSite(defID, UNIT)
 	end
 end
 
---order 62 (pandaro): the cell of the lab of level 3 defID for the builder, opened and its place promised: of the cells
---that may open for a lab (canOpen: its door on a way out, labExits), the ones next to the base first, else the ones
+--order 62 (pandaro): the cell of the lab of level 3, or of level 2 (order 95), defID for the builder, its place
+--promised: a cell already open for that lab with its place free (openPlace), else a new one, opened: of the cells that
+--may open for a lab (canOpen: its door on a way out, labExits), the ones next to the base first, else the ones
 --around the middle of the base; a cell that touches a cell with a nano turret of ours first (touches), then the closest
 --to NanoCentre. Its key, x, z, the cell and touches; nil if none
 function PlacementTM:T3Place(defID, builder)
@@ -138,6 +149,11 @@ function PlacementTM:T3Place(defID, builder)
 		return nil
 	end
 	local NANOS = self.ai.alliesam:List(self.teamId, "nano")
+	local openKey, openX, openZ = self:openPlace("lab", defID, builder.id)
+	if openKey then
+		local i = math.floor(openKey / KEY_STEP)
+		return openKey, openX, openZ, i, self:touchesNano(i, NANOS)
+	end
 	local best, bestTouches, least = nil, false, math.huge ---@type integer?, boolean, number
 	for pass = 1, 2 do
 		local count = pass == 1 and buildingstm:candidates("lab") or buildingstm:candidates("lab", nanoX, nanoZ, true)
@@ -159,7 +175,7 @@ function PlacementTM:T3Place(defID, builder)
 	if not best then
 		return nil
 	end
-	buildingstm:open(best, "lab", defID, "t3")
+	buildingstm:open(best, "lab", defID, bestTouches and "nano" or nil)
 	local key, x, z = buildingstm:takePlace(best, buildingstm.OPEN:Get(best), builder.id)
 	if key then
 		return key, x, z, best, bestTouches

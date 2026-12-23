@@ -2244,6 +2244,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			GOT = {}
 			spy(world.ai.placementtm, {
 				"Place",
+				"T3Place",
 				"PlaceNear",
 				"Mex",
 				"Mex2",
@@ -2295,7 +2296,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "buildpower", false, "none", nil, nil, nil, "NanoCentre()" }, -- order 58: no lab, no cell of the energy
 				{ "energy", true, 1281, -4, 360, 312, "Place(solar,4,43,table)" }, -- a helper (order 49): a cell of its own (order 58: no nano cell before it)
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
-				{ "t2lab", true, 257, -26, 168, 88, "T2Lab() Place(lab,26,46,table) T2LabTaken(table,26,table)" },
+				{
+					"t2lab",
+					true,
+					257,
+					-26,
+					168,
+					88,
+					"T2Lab() T3Place(26,table) NanoCentre() T2LabTaken(table,26,table)",
+				},
 				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,50,table,384,384)" },
 				{ "mstorage", true, 522, -14, 224, 384, "NearBase(mix,14,table) PlaceNear(mix,14,51,table,384,384)" },
 				{ "converter", true, 523, -15, 224, 416, "NearBase(mix,15,table) PlaceNear(mix,15,52,table,384,384)" },

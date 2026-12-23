@@ -1054,6 +1054,32 @@ describe("SGO the level 2", function()
 				assert.are.same({ A, false }, { select(4, world.ai.placementtm:T3Place(T3, con)) })
 			end)
 
+			-- order 95: a cell opened for a lab that was not made then was lost
+			it("is a cell already open for that lab with its place free, before a new one", function()
+				buildingstm.open, buildingstm.takePlace = nil, nil -- the true ones
+				local con = builder("armack", 400, 300)
+				local key, _, _, i, touches = world.ai.placementtm:T3Place(T3, con)
+				assert.are.same({ A, false }, { i, touches })
+				buildingstm:Release(key, con.id) -- left before it began
+				SgoTeam.place(world, 900, "armnanotc", cell(3, 3)) -- a new cell would be B
+				SgoTeam.finished(world, 900)
+				local again, _, _, same = world.ai.placementtm:T3Place(T3, con)
+				assert.are.same({ key, A }, { again, same })
+				local other = select(4, world.ai.placementtm:T3Place(T3, con)) -- its place promised: a new one
+				assert.are.equal(B, other)
+			end)
+
+			-- order 95: it went next to the base, out of the reach of the nano turrets
+			it("the lab of level 2 too next to a nano turret, not the one of level 1", function()
+				SgoTeam.place(world, 900, "armnanotc", cell(3, 3))
+				SgoTeam.finished(world, 900)
+				local con = builder("armck", 400, 300)
+				assert.is_true(builderstm:tryPlace(con, "lab", ids.armalab))
+				assert.are.same({ "lab", ids.armalab, B }, { con.job, con.defID, OPENED })
+				assert.is_true(builderstm:tryPlace(con, "lab", ids.armlab))
+				assert.are_not.equal(B, OPENED)
+			end)
+
 			it("is taken by the eco of level 2 when due, a line t3 start with the cell", function()
 				world.env.DebugGM.BLACKBOX = true
 				labstm.T3Due = function()
