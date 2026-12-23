@@ -1721,6 +1721,7 @@ function SgoTeam.military()
 			KNOWN = {
 				count = 1,
 				armed = threat,
+				unarmed = 0,
 				THREAT = { G = threat, A = 0, S = 0, W = 0 },
 				RANGE = { G = 0, A = 0, S = 0, W = 0 },
 			},

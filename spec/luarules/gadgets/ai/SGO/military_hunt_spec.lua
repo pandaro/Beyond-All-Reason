@@ -235,6 +235,22 @@ describe("SGO military_hunt", function()
 		end)
 
 		-- order 84: the hunters of the teams of the alliance on a blob add up
+		-- order 95: who does not shoot is no stake
+		it("a blob of 1000 with 960 unarmed: hunters for 40, two of 54; all unarmed, no gap for the labs", function()
+			local BLOB = blob(7, 2, 2, 1000)
+			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 40, 960
+			hunt()
+			assert.same({ -3, -3, 0, 0 }, posts())
+			assert.equal(1, #M.lines("hunt event=start .* metal=1000 .* force=108 stake=40"))
+			assert.equal(1, tactictm:huntRatio(BLOB))
+			assert.same({ 7, 4 * 40 - 108, -3 }, { tactictm:HuntGap() })
+			tactictm:huntLacks()
+			assert.is_nil(tactictm.HUNT_LACK[7])
+			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 0, 1000
+			assert.same({ nil, 0, 0 }, { tactictm:HuntGap() })
+			assert.equal(1, tactictm:huntRatio(BLOB)) -- by the number
+		end)
+
 		it("two teams on the same blob: the sum is enough, and the second team adds none", function()
 			world.ai.signalsam:SetHunters(5, 7, 108, 2) -- another team: 108 and two units for a blob of 20 and one unit
 			blob(7, 2, 2, 20)

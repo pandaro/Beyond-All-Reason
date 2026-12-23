@@ -286,6 +286,12 @@ function EnemyAM:addGuess(BLOB, ENEMY, metal)
 	end
 end
 
+--the metal of the blob but of the units and the buildings seen that do not shoot: the stake of a hunt. A dot of the radar
+--counts; the memory has only armed units (isArmy)
+function EnemyAM.ArmedMetal(BLOB)
+	return BLOB.metal - BLOB.KNOWN.unarmed
+end
+
 function EnemyAM:addBuildings(BLOB, BUILDINGS) --of a cell
 	local KNOWN = BLOB.KNOWN
 	for _, BUILDING in ipairs(BUILDINGS) do

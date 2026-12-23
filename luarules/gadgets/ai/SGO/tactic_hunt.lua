@@ -8,8 +8,9 @@
 --(pandaro: one leak, and all the teams step in): a blob past the line of the alliance (BehindLine is on the line of the
 --alliance), of every lane; the metal and the number of the hunters of all the teams on a blob add up
 --(SignalsAM:SetHunters, Hunters), so that two teams do not send twice each. With how much force (huntEnough): the metal of
---the hunters HUNT_TIMES the metal of the blob (seen and guessed) or more and their number HUNT_TIMES its units or more
---(order 84), and not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit over 1).
+--the hunters HUNT_TIMES the stake or more, the metal of the blob that shoots, seen and guessed (EnemyAM.ArmedMetal: a
+--builder alone does not call half the front), and their number HUNT_TIMES its units, armed or not, or more (order 84), and
+--not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit over 1).
 --The gathering (order 71, pandaro: «if you cannot beat it, control it», for every hunt; huntControl): order 84 (pandaro:
 --the attack by a gradient, not a yes or no), r the stake reached by the hunters assigned of the alliance (huntRatio)
 --moves its post from the control point, at 0, to the wait point, at 1 (MilitaryTM:huntPost).
@@ -28,7 +29,7 @@
 --the post), and at the end (with the seconds in control). Order 70 (the black box only, the game does not change): at the
 --control why=lost how many of the units of the prey are alive, in the los, on the radar, ghosts, in another blob
 
-local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro), and the hunt goes (order 71)
+local HUNT_TIMES = 2 --the metal of the hunters, times the armed one of the blob, from which no more go (order 65, pandaro), and the hunt goes (order 71)
 local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who goes to the army -2 (military_escort.lua)
 
 local NONE = {} ---@type table[]
@@ -151,7 +152,7 @@ function TacticTM:huntLacks()
 	end
 	for _, BLOB in ipairs(enemyam:Blobs("G")) do
 		local metal, count = signalsam:Hunters(BLOB.id)
-		local short = metal < HUNT_TIMES * BLOB.metal or count < HUNT_TIMES * blobUnits(BLOB)
+		local short = metal < HUNT_TIMES * EnemyAM.ArmedMetal(BLOB) or count < HUNT_TIMES * blobUnits(BLOB)
 		if short and self:huntWanted(BLOB) then
 			LACK[BLOB.id] = true
 		end
@@ -160,16 +161,16 @@ end
 
 --order 84 (pandaro: the lab makes up to fill the gap between 2 and 4 times the stake, counting the units already in the
 --hunt): of the blobs past the line in our lane (TacticTM:InLane: the territory of the team, and its border with
---another, ControlAM), the one with the largest gap, 2 x HUNT_TIMES its metal - the metal of the hunters of the alliance
+--another, ControlAM), the one with the largest gap, 2 x HUNT_TIMES its armed metal - the metal of the hunters of the alliance
 --on it - the metal of the raiders made for it (SignalsAM:Hunters). Its id, the gap and the key of our hunt of it (0 if
---none); nil, 0, 0 if no gap is over 0 (LabsTM)
+--none); nil, 0, 0 if no gap is over 0 (LabsTM): so for a blob with nothing that shoots
 function TacticTM:HuntGap()
 	local enemyam, signalsam = self.ai.enemyam, self.ai.signalsam
 	local best, most = nil, 0 ---@type integer?, number
 	for _, BLOB in ipairs(enemyam:Blobs("G")) do
 		local x, z = BLOB.POS.x, BLOB.POS.z
 		local metal, _, ordered = signalsam:Hunters(BLOB.id)
-		local gap = 2 * HUNT_TIMES * BLOB.metal - metal - ordered
+		local gap = 2 * HUNT_TIMES * EnemyAM.ArmedMetal(BLOB) - metal - ordered
 		if gap > most and self:BehindLine(x, z) and self:InLane(x, z) then
 			best, most = BLOB.id, gap
 		end
@@ -310,10 +311,10 @@ function TacticTM:HuntLineGone(LINE)
 end
 
 --so many hunters, of so much metal, are enough for the blob (order 84, pandaro: against a small unit one big alone does
---not do, it runs away): their metal is HUNT_TIMES the metal of the blob (seen and guessed) or more, and their number
+--not do, it runs away): their metal is HUNT_TIMES the armed metal of the blob or more, and their number
 --HUNT_TIMES its units or more, with one hunter at least
 function TacticTM:huntEnough(BLOB, count, metal)
-	return count > 0 and metal >= HUNT_TIMES * BLOB.metal and count >= HUNT_TIMES * blobUnits(BLOB)
+	return count > 0 and metal >= HUNT_TIMES * EnemyAM.ArmedMetal(BLOB) and count >= HUNT_TIMES * blobUnits(BLOB)
 end
 
 --order 84 (the reviewer: the lost enemy that never dies): where the blob was last is in our sight or on our radar now
@@ -324,11 +325,11 @@ function TacticTM:huntEmpty(HUNT)
 end
 
 --order 84 (the reviewer): r, the stake reached by the hunters assigned of the alliance on the blob (SignalsAM:Hunters):
---the lowest of their metal over the one of the blob and of their number over its units, over HUNT_TIMES, 1 at most
+--the lowest of their metal over the armed one of the blob and of their number over its units, over HUNT_TIMES, 1 at most
 function TacticTM:huntRatio(BLOB)
 	local metal, count = self.ai.signalsam:Hunters(BLOB.id)
-	local units = blobUnits(BLOB)
-	local byMetal = BLOB.metal > 0 and metal / BLOB.metal or HUGE
+	local units, stake = blobUnits(BLOB), EnemyAM.ArmedMetal(BLOB)
+	local byMetal = stake > 0 and metal / stake or HUGE
 	local byCount = units > 0 and count / units or HUGE
 	return math.min(math.min(byMetal, byCount) / HUNT_TIMES, 1)
 end
@@ -436,13 +437,15 @@ function TacticTM:huntEnd(n, how, frame)
 end
 
 --"[SGO bb] <frame> <team> hunt event=start key=-2 x=1500 z=2300 enemies=2 metal=120 seen=yes passed=no lab=3 line=1
---push=0 force=270" (passed=call: hunted for a commander that flees, order 87): the units of the blob (seen and dots), its metal, seen (a unit seen) or radar, the hunt point, the
---units from the lab (and a retreat), from the line, from the push (a recall), the metal of the hunters (order 65)
+--push=0 force=270 stake=120" (passed=call: hunted for a commander that flees, order 87): the units of the blob (seen and
+--dots), its metal, seen (a unit seen) or radar, the hunt point, the units from the lab (and a retreat), from the line, from
+--the push (a recall), the metal of the hunters (order 65), the metal of the blob that shoots, that they are weighed on
 function TacticTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local text = "event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s lab=%d line=%d push=%d force=%d"
+	local text =
+		"event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s lab=%d line=%d push=%d force=%d stake=%d"
 	local line = string.format(
 		text,
 		HUNT.key,
@@ -455,7 +458,8 @@ function TacticTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 		labs,
 		lines,
 		pushes,
-		self.ai.militarytm.HUNTERS.force
+		self.ai.militarytm.HUNTERS.force,
+		EnemyAM.ArmedMetal(BLOB)
 	)
 	DebugGM.BB(frame, self.teamId, "hunt", line)
 end

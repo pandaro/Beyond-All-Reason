@@ -180,6 +180,7 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.same({ 240, 0, 0, 0 }, SgoAlly.gasw(BLOB.GUESS.THREAT)) -- two dots on the ground hit the ground
 			assert.equal(3100, BLOB.metal)
 			assert.equal(2860 / 3100, BLOB.reliability)
+			assert.equal(3040, world.env.EnemyAM.ArmedMetal(BLOB)) -- all but the builder (order 95)
 		end)
 
 		it("has the metal of its dots of the radar in the layers they may hit (Toolbox.DotHits)", function()
@@ -240,6 +241,7 @@ describe("SGO EnemyAM, the blobs", function()
 			local GUESS = blobAt("G", 3).GUESS
 			assert.same({ 0, 100, 0, 0 }, SgoAlly.gasw(GUESS.THREAT))
 			assert.same({ 1, 100 }, { GUESS.count, GUESS.metal })
+			assert.equal(100, world.env.EnemyAM.ArmedMetal(blobAt("G", 3)))
 		end)
 
 		it("leaves out a unit of the memory whose last place is seen empty, and keeps it in PileMetal", function()
