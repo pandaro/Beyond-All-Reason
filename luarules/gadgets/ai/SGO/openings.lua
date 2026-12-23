@@ -9,7 +9,7 @@
 --  startMex: the extractors of the start, a short walk away; startEnergy: the first energy buildings; lab: the lab
 --  energyStall: energy while the energy stalls (order 75, ManagementTM:OpeningPause; the lab waits meanwhile) or its
 --  income is under ENERGY; order 83: not while the metal stalls
---  energyShort: energy by the rule of the energy (order 52, ManagementTM:EnergyWanted)
+--  energyShort: energy by the rule of the energy (order 52, the input energyWanted of ManagementTM)
 --  nano: the nano turret; assistNano: help it, before the other jobs if nobody works on it; assistLab: help the lab
 --  baseRadar: the radar of the base; llt: the light laser tower of the base; expand: extractors anywhere
 --After the opening the commander takes the spots of our half of the map (CommanderTM:Job)

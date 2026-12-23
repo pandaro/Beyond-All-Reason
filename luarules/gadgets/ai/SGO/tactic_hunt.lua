@@ -6,7 +6,8 @@
 --Hunted (order 71, pandaro): every blob of the ground of EnemyAM (seen or on the radar, one scout too) that passed our
 --line (TacticTM:BehindLine), not one that comes: the line of the army does for it. One hunt a blob for a team. Order 84
 --(pandaro: one leak, and all the teams step in): a blob past the line of the alliance (BehindLine is on the line of the
---alliance), of every lane; the metal and the number of the hunters of all the teams on a blob add up
+--alliance, but for the points of the push and of the commander of an ally, that move only its own: order 95), of every
+--lane; the metal and the number of the hunters of all the teams on a blob add up
 --(SignalsAM:SetHunters, Hunters), so that two teams do not send twice each. With how much force (huntEnough): the metal of
 --the hunters HUNT_TIMES the stake or more, the metal of the blob that shoots, seen and guessed (EnemyAM.ArmedMetal: a
 --builder alone does not call half the front), and their number HUNT_TIMES its units, armed or not, or more (order 84), and

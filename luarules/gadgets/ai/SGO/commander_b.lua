@@ -25,7 +25,7 @@ shard_include("builders_b")
 --closest to it
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers
 --is closed (OpenBreach, looked at every HELP_RECHECK); with none to follow any more back to 1 (order 87, the reviewer),
---or to 2 if an enemy tower took it out of the expansion
+--or to 2 if an enemy tower took it out of the expansion (towerAhead: nobody sets it now)
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 95: also while a lab of level 2 of ours is under way, that it
 --helps (CommanderTM:t2Yard, T2_YARD_HOME); then to 1 or 2, as it was, or 3. Order 68 (pandaro): no more home with the army back: at the front,

@@ -13,7 +13,7 @@ local ADVANCED_FUSION_ENERGY = 2000 --@tune 1000 4000
 --the energy of the first tier; every tier after it doubles: 500, 1000, 2000, 4000... (the user, 9 December 2026).
 --Under it a player is in tier 0, and is not compared with the others
 local ENERGY_FIRST = 500 --@tune 250 1000
---minutes: from here on a team without a unit alive is dead. Before, its units may not be there yet, and the opening is not over
+--minutes: from here on a team without a unit alive is dead. Before, its units may not be there yet
 local DEAD_FROM = 4 --@tune 3 6
 local MAX_EVENTS = 256 --kept, the oldest go
 --a test game switches the lines [SGO event] on (DebugGM.LINES.event) with the mod option sgo_event_lines = 1 in the
@@ -247,7 +247,7 @@ local function dataText(DATA) --the data of an event in a line: key=value, in th
 	return table.concat(KEYS, " ")
 end
 
---which of TEAMS are dead (DEAD), at every turn: no unit alive, once the opening is over (DEAD_FROM). The one test of
+--which of TEAMS are dead (DEAD), at every turn: no unit alive, from DEAD_FROM on. The one test of
 --SGO: for the engine a team with nothing left is alive until its alliance falls. One that has a unit again is alive
 --again. The line teamdead of the black box: dead 1 or 0, ally the alliance that looks
 function Players:lookDead(TEAMS)

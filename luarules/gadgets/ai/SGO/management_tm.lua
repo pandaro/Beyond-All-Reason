@@ -16,7 +16,7 @@ ManagementTM = class(Chooser)
 --STAI (STAI/taskshst.lua, startRolesParams): a threshold of STAI is the middle of a curve, an "or" of STAI a
 --consideration any
 --order 52 (pandaro), one rule for the energy of level 1 and the fusions: the energy asked (with what the converters may
---eat, energyAsk) at least ENERGY_ASK times the income, and the storage under ENERGY_FULL (EnergyWanted); the converters
+--eat, energyAsk) at least ENERGY_ASK times the income, and the storage under ENERGY_FULL (energyWanted); the converters
 --of both levels only over ENERGY_FULL: the converters of the game (game_energy_conversion.lua) turn only the energy over
 --75% of the storage
 local ENERGY_ASK = 1.1 --@tune 1 1.3
@@ -42,7 +42,7 @@ local MSTORAGE_MOST = 1 --@tune 1 2
 --order 82 (pandaro): one nano turret of the base for every NANO_INCOME of metal income, the same for every side (nanoRoom)
 local NANO_INCOME = 10 --@tune 5 20
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how
---many make it at once: every role by the rule of the energy (order 52, pandaro: EnergyWanted). And every role, the user
+--many make it at once: every role by the rule of the energy (order 52, pandaro: energyWanted). And every role, the user
 --(decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL and the energy level
 --under WALL_ENERGY_LEVEL
 local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
@@ -91,7 +91,7 @@ local OPTIONS = {
 		family = "build",
 		job = "energy",
 		CONSIDERATIONS = {
-			{ input = "energyWanted", curve = "linear", from = 0, to = 1 }, --order 52: 1 or 0, EnergyWanted (order 58)
+			{ input = "energyWanted", curve = "linear", from = 0, to = 1 }, --order 52: 1 or 0 (order 58)
 			{ input = "metalLevel", curve = "linear", from = 0.1, to = 0.6, floor = 0.5 },
 		},
 	},
@@ -374,8 +374,8 @@ local function stalls(economytm, resource)
 	return economytm:Now(resource, "level") < spent * Schedule.STEP / Toolbox.SECOND
 end
 
---order 75 (pandaro): only in the opening, while metal or energy stalls (stalls) the lab waits (LabsTM:hold) and the
---commander makes energy (energyStall); then the lab goes on. The builders that help or wait look again. The black box:
+--order 75 (pandaro): only in the opening, while metal or energy stalls (stalls) the lab waits (LabsTM:hold) and a
+--builder of the opening makes energy (energyStall); then the lab goes on. The builders that help or wait look again. The black box:
 --"[SGO bb] <frame> <team> openpause event=pause res=metal level=12 expense=9.5 income=4.0" when the lab waits,
 --"event=resume res=metal ... seconds=14" when it goes on, of the resource that stalled
 function ManagementTM:watchPause()
@@ -608,11 +608,6 @@ function INPUTS.fusionWanted(self)
 	local capacity, use = self:Converters()
 	local under = self:Input("energyLevel") < ENERGY_FULL or use < capacity
 	return self:Input("energyAsk") >= ENERGY_ASK and under and 1 or 0
-end
-
-function ManagementTM:EnergyWanted() --the energy of level 1 by the rule of order 52 (energyWanted)
-	self:refresh(false)
-	return self.VALUES.energyWanted == 1
 end
 
 local function finished(self, kind) --the buildings of the kind of FactionLists, finished

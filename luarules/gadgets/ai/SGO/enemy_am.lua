@@ -30,7 +30,9 @@ local SQUARE = 8 --elmos of a square of the footprint
 --units of level 2 (DotMetal); one that never moved stays at it, a building of any kind
 local DOT_METAL = 120 --@tune 90 140
 --a mobile enemy that hit us out of the los and the radar stays where it hit from, with its type, for so long after its
---last hit (a building that hit us stays until it dies)
+--last hit (a building that hit us stays until it dies). And for so long after its last hit on a building or a builder
+--of ours an enemy is one that hits our things (Struck, HitsOurs): the units called on it stay beyond the line
+--(TacticTM:MayCallOut)
 local HIT_FRAMES = 300 --@tune 150 600
 --the longest road of a mobile enemy in a turn of EnemyAM (57 frames: up to 263 elmos a second), see MayBeNear
 local TURN_ROAD = 500 --@tune 400 700 elmos
