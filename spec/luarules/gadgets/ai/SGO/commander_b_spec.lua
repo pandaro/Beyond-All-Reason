@@ -874,6 +874,21 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(2, #world.orders)
 		end)
 
+		it("its walk to the same place is given again while it shoots, if a job took the place of its MOVE", function()
+			commander:walkTo(700, 700, "flee")
+			world.frame = world.frame + 10
+			commander:Build("solar", 0, world.ids.armsolar, 100, 700)
+			world.frame = world.frame + 10
+			enemy(901, "armwar", 584, 384)
+			assert.equal(901, shot())
+			world.units[10].cmd = CMD.MANUALFIRE
+			world.orders = {}
+			commander:walkTo(700, 700, "flee")
+			assert.same({ 1, CMD.MOVE }, { #world.orders, world.orders[1].commands[1] })
+			commander:walkTo(700, 700, "flee")
+			assert.equal(1, #world.orders)
+		end)
+
 		it("none while it is not ready", function()
 			enemy(901, "armwar", 584, 384)
 			commander.ready = false

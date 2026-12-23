@@ -90,6 +90,7 @@ function CommanderB:Init()
 	self.DGUN_IN = {} ---@type table<integer, integer> enemy in the range of the dgun -> the look it was there (dgunNo)
 	self.dgunLook = 0 ---@type integer
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
+	self.walkFrame = -1 ---@type integer the orderFrame of that MOVE: another one, and an order came after it
 	--order 87, of the flight: the cloak on, and no more cloak in this flight (the income or the energy ended it)
 	self.hidden, self.hideOver = false, false ---@type boolean, boolean
 	BuildersB.Init(self)
@@ -171,11 +172,14 @@ end
 --order 64: a MOVE to x, z, not given again while it walks there (its job looked at again at every turn)
 function CommanderB:walkTo(x, z, why)
 	local cmdID = spGetUnitCurrentCommand(self.id)
-	--the dgun in front of its MOVE, that comes after; not for longer than a turn, it would go after its target
-	local shoots = cmdID == CMD.MANUALFIRE and spGetGameFrame() - self.dgunFrame < Schedule.STEP
+	--the dgun in front of its MOVE, that comes after, if no other order took its place (a job); not for longer than a
+	--turn, it would go after its target
+	local shoots = cmdID == CMD.MANUALFIRE and self.orderFrame == self.walkFrame
+	shoots = shoots and spGetGameFrame() - self.dgunFrame < Schedule.STEP
 	if cmdID ~= CMD.MOVE and not shoots or self.walkX ~= x or self.walkZ ~= z then
 		self.walkX, self.walkZ = x, z
 		self:Move(x, z, why)
+		self.walkFrame = self.orderFrame
 	end
 end
 
