@@ -2514,6 +2514,42 @@ describe("SGO BuildersTM and BuildersB", function()
 		assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
 	end)
 
+	-- the layer is the one of the builder of the faction, also where a commander makes the tower
+	it("the enemy towers over the base and the places of the push: for the builder of the faction", function()
+		local enemyam, tactictm, ASKED = world.ai.enemyam, world.ai.tactictm, {}
+		local BUILDER = world.ai.armygm.UNITS[builderstm.FACTION.builder]
+		enemyam.TowersAt = function(_, x, z, UNIT)
+			ASKED[#ASKED + 1] = { x, z, UNIT and UNIT.name }
+			return 85
+		end
+		builderstm.homeX, builderstm.homeZ = 300, 200
+		assert.is_true(builderstm:homeUnderFire())
+		assert.is_true(world.env.TacticTM.towerOn(tactictm, 1))
+		buildingstm.GEOS, buildingstm.GEO_STATE = { { x = 1000, y = 10, z = 700 } }, { 0 }
+		builderstm.DEFS.geo = ids.armsolar -- a building that armck makes
+		assert.is_true(builderstm:pushGeo(builder, 1))
+		local POS = world.grid.CELLS[cell(4, 3)].POS
+		statictm.VOTES[1] = { i = cell(4, 3), breach = 1, choke = 0 }
+		statictm.Vote = function()
+			return 1
+		end
+		statictm.voteLine = function() end
+		builderstm.mayDefend = function()
+			return true
+		end
+		builder.pairPush = true
+		builder.UNIT = world.ai.armygm.UNITS.armcom
+		assert.is_nil(statictm:ExtractorTower(builder, 1000, 700))
+		assert.same({
+			{ 300, 200, BUILDER.name },
+			{ SPOTS[1].x, SPOTS[1].z, BUILDER.name },
+			{ 1000, 700, BUILDER.name },
+			{ POS.x, POS.z, BUILDER.name },
+		}, ASKED)
+		builderstm.BUILDER = nil -- no builder yet: no base under fire
+		assert.is_false(builderstm:homeUnderFire())
+	end)
+
 	describe("the tower of a group of extractors", function()
 		before_each(function()
 			statictm.byCost = function()

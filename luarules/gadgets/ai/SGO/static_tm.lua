@@ -162,7 +162,7 @@ function StaticTM:ExtractorTower(builder, x, z)
 		local POS = grid.CELLS[V.i].POS
 		local may = (free or V.breach > 0 or V.choke > 0) and builderstm:mayDefend(builder, defID, POS.x, POS.z)
 		if may and builder.pairPush then
-			may = not self.ai.tactictm:towerAt(POS.x, POS.z)
+			may = self.ai.enemyam:TowersAt(POS.x, POS.z, builderstm.BUILDER) <= 0
 		elseif may then
 			may = self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
 		end

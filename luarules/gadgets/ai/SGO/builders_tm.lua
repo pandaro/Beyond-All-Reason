@@ -129,6 +129,7 @@ function BuildersTM:Init()
 	self.retryLast = 0 ---@type integer the place in LIST of the last builder that looked for a job again (Update)
 	self.pushExpanderID = nil ---@type integer? the expander that goes with the push (pushExpander, order 53)
 	self.FACTION = nil ---@type FactionList? of the team: the side of its first builder
+	self.BUILDER = nil ---@type table? the type (ArmyGM) of the builder of FACTION
 	self.side = "-" ---@type string
 	self.DEFS = {} ---@type table<string, integer> what FACTION names -> unit def ID
 	self.CAN_BUILD = {} ---@type table<integer, table<integer, boolean>> unit def ID -> the def IDs it builds
@@ -227,6 +228,7 @@ function BuildersTM:setFaction(FACTION, side)
 		TEAM.builder = BUILDERS and BUILDERS[1] and armygm.DEFS[BUILDERS[1]].name or TEAM.builder
 	end
 	self.FACTION, self.side = TEAM, side
+	self.BUILDER = armygm.UNITS[TEAM.builder]
 	for kind, name in pairs(TEAM) do
 		self.DEFS[kind] = armygm.UNITS[name] and armygm.UNITS[name].defId
 	end
@@ -1616,8 +1618,8 @@ function BuildersTM:ecoDrop(builder)
 end
 
 function BuildersTM:homeUnderFire() --an enemy tower known covers the middle of our base, for the builder of the faction
-	local x, z = self.homeX, self.homeZ
-	return x ~= nil and self.ai.tactictm:towerAt(x, z)
+	local x, z, UNIT = self.homeX, self.homeZ, self.BUILDER
+	return x ~= nil and UNIT ~= nil and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
 end
 
 --the builder flees at x, z (order 95): ours over the enemies there (ControlAM:StayRatio) is under 1, whatever its health
@@ -2195,8 +2197,9 @@ function BuildersTM:pushGeo(builder, g)
 	if not defID or not self:builds(builder, defID) then
 		return false
 	end
-	local buildingstm, key, x, z = self.ai.buildingstm, nil, nil, nil
-	if not self.ai.tactictm:towerAt(buildingstm:GeoAt(g)) then
+	local buildingstm, key = self.ai.buildingstm, nil
+	local x, z = buildingstm:GeoAt(g)
+	if self.ai.enemyam:TowersAt(x, z, self.BUILDER) <= 0 then
 		key, x, z = buildingstm:TakeGeo(g, defID, builder.id)
 	end
 	if not key then

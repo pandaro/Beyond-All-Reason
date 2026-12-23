@@ -436,13 +436,6 @@ function TacticTM.VoteOf(appetite, boldness, distance)
 	return appetite * (1 - (1 - boldness) * distance)
 end
 
---an enemy tower known covers x, z for the builder of the faction (EnemyAM:TowersAt)
-function TacticTM:towerAt(x, z)
-	local FACTION = self.ai.builderstm.FACTION ---@type table?
-	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
-	return UNIT ~= nil and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
-end
-
 --the estimate of the line at x, z for a push (see the top): Estimate, with the mobile blobs of the enemy not in its fight
 --that are closer to x, z than the middle of the line (ControlAM:CloserEnemies). The estimate, the metal of the
 --enemy in it, and (order 70, the black box) how many blobs: the one of the fight and the ones added. allies: with the
@@ -986,9 +979,10 @@ function TacticTM:pushDone(k)
 	return not coming
 end
 
---an enemy tower known covers the spot k, for the builder of the faction (towerAt)
+--an enemy tower known covers the spot k, for the builder of the faction (EnemyAM:TowersAt)
 function TacticTM:towerOn(k)
-	return self:towerAt(self.ai.buildingstm:SpotAt(k))
+	local x, z = self.ai.buildingstm:SpotAt(k)
+	return self.ai.enemyam:TowersAt(x, z, self.ai.builderstm.BUILDER) > 0
 end
 
 --where the group of the push goes (order 56, pandaro: it destroys first the towers that cover its point): the enemy
