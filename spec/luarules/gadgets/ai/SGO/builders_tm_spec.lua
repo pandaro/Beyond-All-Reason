@@ -2936,7 +2936,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		describe("frontTower", function()
 			local income
 			before_each(function()
-				income = 5 -- it holds only the armllt (order 46)
+				income = 22 -- 440 / 20: it holds every one
 				world.ai.economytm.Now = function(_, resource, what)
 					return resource == "metal" and what == "income" and income or 0
 				end
@@ -2958,6 +2958,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it(
 				"puts the cheapest in the hole of the builder, inside the cell; a hole covered is no more one; the longest near",
 				function()
+					income = 5 -- it holds only the armllt
 					assert.is_true(builderstm:frontTower(builder, true))
 					assert.same({ ids.armllt, cell(3, 3), "static:hole" }, placed())
 					-- the tower that the builder goes to make covers its cell: the next hole
@@ -2965,6 +2966,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					builder.job = nil
 					world.cover[cell(3, 3)] = 100
 					builder.defID, builder.x = nil, nil
+					income = 22
 					assert.is_true(builderstm:frontTower(builder, true))
 					-- order 50: a cell from the builder, near by the range of the tower: the armhlt the nearest
 					assert.same({ ids.armhlt, cell(3, 2), "static:hole" }, placed())
@@ -2986,7 +2988,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				function()
 					world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
 					assert.is_false(builderstm:frontTower(builder, true))
-					income = 22 -- 440 / 20: it holds the armhlt
 					assert.is_true(builderstm:frontTower(builder, false))
 					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
@@ -3000,14 +3001,39 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).line, 1e-9)
 					assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).near, 1e-9)
 					assert.near(2 - 512 / 430, voted(ids.armllt, cell(2, 3)).score, 1e-9)
-					local ORDER = {} -- of the same vote: the dearer it holds, then the cheaper of the others
-					for n = 1, 3 do
+					local ORDER = {} -- of the same vote: the dearer it holds
+					for n = 1, 2 do
 						ORDER[n] = statictm.VOTES[n].defID
 					end
-					assert.same({ ids.armbeamer, ids.armllt, ids.armhlt }, ORDER)
-					assert.equal(cell(3, 3), statictm.VOTES[3].i)
+					assert.same({ ids.armbeamer, ids.armllt }, ORDER)
+					assert.is_nil(voted(ids.armhlt, cell(3, 3)))
 				end
 			)
+
+			it("a tower that the income does not hold is not voted if a cheaper one is held (order 95)", function()
+				local function types(onlyDefID) -- the towers voted, the cheapest first
+					statictm:Vote(builder, onlyDefID)
+					local IN = {}
+					for n = 1, statictm.voteCount do
+						IN[statictm.VOTES[n].defID] = true
+					end
+					return { IN[ids.armllt] == true, IN[ids.armbeamer] == true, IN[ids.armhlt] == true }
+				end
+				income = 5
+				assert.same({ true, false, false }, types())
+				assert.same({ false, false, true }, types(ids.armhlt)) -- asked alone: no other is held
+				income = 10
+				assert.same({ true, true, false }, types())
+				income = 22
+				assert.same({ true, true, true }, types())
+				income = 4 -- it holds none: every one, the cheaper first of two as voted
+				assert.same({ true, true, true }, types())
+				assert.is_false(statictm.VOTES[1].holds)
+				income = 22
+				statictm.BIG[1] = { id = 700, need = 5, defID = ids.armhlt } -- one under way: held, but not to be made
+				assert.same({ true, false, false }, types())
+				statictm.BIG[1] = nil
+			end)
 
 			-- order 50: the line and near, 1 on the line, 0.5 at half the range of the tower voted, 0 at its range
 			it("line and near: 1, 0.5 at half the range, 0 at the range, by the range of the tower voted", function()
@@ -3604,6 +3630,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("a place without room (order 44): another of the same cell", function()
+				income = 5 -- it holds only the armllt
 				local POS = world.grid.CELLS[cell(3, 3)].POS
 				SgoTeam.place(world, 900, "armrl", cell(3, 3)) -- another type on the centre of the hole
 				assert.is_true(builderstm:frontTower(builder, true))

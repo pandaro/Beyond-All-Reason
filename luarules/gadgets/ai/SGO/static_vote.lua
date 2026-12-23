@@ -15,7 +15,9 @@
 --line (TacticTM:BehindLine), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
 --the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
 --(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
---level 1 the builder makes (byCost), but a big one while another is under way (bigBlocked).
+--level 1 the builder makes (byCost), but a big one while another is under way (bigBlocked), and the ones the income does
+--not hold (metal income under cost * TOWER_INCOME) while it holds one of the others (order 95: nearly every item grows
+--with the range, so the dearest would win); with none held every one.
 --vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1 times its weight, none a veto:
 --line (order 50, pandaro): 1 - the distance from the section / the range of the tower voted, at least 0: 1 on the
 --line, 0.5 at half its range; breach: 1 if the tower from the cell covers a cell of the
@@ -36,9 +38,8 @@
 --The breach (order 54, pandaro: the bases must never be reached at cost 0): the free paths of StaticAM from the entries
 --to the bases of every team of the alliance (FreePath: no cell covered out of the bases), in their part out of the bases
 --(StaticAM:InBases) and in our lane; a path with a cell of that part covered now (coveredAt: a tower promised since)
---is closed. The cells of the open breach are the ones of those parts. Of two as voted (order 46) first the towers the
---income holds (metal income at least cost * TOWER_INCOME), the dearer first; then the others, the cheaper first; then the
---cell closer to the builder.
+--is closed. The cells of the open breach are the ones of those parts. Of two as voted (order 46) the dearer first if
+--the income holds them, else the cheaper; then the cell closer to the builder.
 --Who may fire there (order 50, pandaro): a unit or a tower is worth its whole metal at a point
 --within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
 --balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
@@ -60,7 +61,7 @@ local W_TREAD = 1 --@tune 0 8
 local W_MEX = 1 --@tune 0 8
 local W_LAST = 1 --@tune 0 8
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
---of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
+--of 85 asks 4.25, an armhlt of 440 asks 22
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
@@ -423,11 +424,10 @@ function StaticTM:nanoItem(x, z)
 	return 0
 end
 
---of two as voted: the ones the income holds first, the dearer first; then the others, the cheaper first; then the closer
+--of two as voted: the dearer first if the income holds the towers voted (all of a vote or none), else the cheaper; then
+--the closer
 local function better(A, B)
-	if A.holds ~= B.holds then
-		return A.holds
-	elseif A.cost ~= B.cost then
+	if A.cost ~= B.cost then
 		return A.holds and A.cost > B.cost or not A.holds and A.cost < B.cost
 	end
 	return A.distance < B.distance
@@ -444,9 +444,12 @@ function StaticTM:Vote(builder, onlyDefID)
 	local ALL, DEFS = self:byCost(builder.UNIT, "G"), self.ai.armygm.DEFS
 	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
 	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
-	for _, defID in ipairs(ALL) do
+	local income, held = self.ai.economytm:Now("metal", "income"), false ---@type number, boolean
+	for _, defID in ipairs(ALL) do --the cheapest first
 		longest = math.max(longest, DEFS[defID].RANGE.G)
-		BLOCKED[defID] = onlyDefID and defID ~= onlyDefID or self:bigBlocked(builder, defID)
+		local holds = income >= DEFS[defID].metalCost * TOWER_INCOME
+		BLOCKED[defID] = onlyDefID and defID ~= onlyDefID or held and not holds or self:bigBlocked(builder, defID)
+		held = held or holds and not BLOCKED[defID]
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
 	end
@@ -457,7 +460,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	--order 64: the push it follows
 	self.voteFree = builder.pairPush or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
 	self:candidates(longest)
-	local income, grid, tactictm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.tactictm
+	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
 	local VOTES, count, FORT, fortMost, mexMost = self.VOTES, 0, self.VOTE_FORT, 0, 0
 	local BX, BZ = grid:IndexToGrid(here)
 	for _, i in ipairs(self.VOTE_CELLS) do
@@ -496,7 +499,7 @@ function StaticTM:Vote(builder, onlyDefID)
 				VOTES[count] = V
 				V.i, V.defID, V.cost, V.distance = i, defID, UNIT.metalCost, distance
 				V.line, V.middle, V.near, V.balance, V.nano = line, middle, near, ratio, nano
-				V.holds = income >= UNIT.metalCost * TOWER_INCOME
+				V.holds = held
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.tread = self:treadItem(POS.x, POS.z, range)
