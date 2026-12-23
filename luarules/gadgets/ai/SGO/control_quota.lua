@@ -22,6 +22,7 @@ shard_include("debug_gm")
 --enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
 --line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
+--ArmyRatio: the army of a team over the one of an enemy team on average, another account than Armies, by another formula.
 --The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
 --made again only when TacticTM asks it (MakeBold). 0 at least, no cap (order 83, pandaro: everything measured) =
 --(mex + advantage + area + cover + target + tech) / 5: mex the quota of the extractors of the team times the one of the
@@ -39,6 +40,9 @@ local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
 --order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
 local DOT_REACH = 600 --@tune 300 1200
+--the ratio of the armies (ArmyRatio): the metal added to both, so that it is about 1 while both are small. TEMPORARY
+--(order 94, 7): the same number is in tactic_tm.lua, that still counts
+local ADVANTAGE_EVEN = 300 --@tune 150 600
 local KINDS = { "STATIC", "G", "A", "S" } --the blobs of EnemyAM
 local HUGE = math.huge
 local NONE = -1 --the label of a cell with no team: team 0 is a team
@@ -163,6 +167,14 @@ function ControlAM:Armies()
 	local army = enemyam:ArmyMetal() + enemyam:PileMetal()
 	local oursTech = ours > 0 and oursLevel / ours or 1
 	return ours + army > 0 and ours / (ours + army) or 0, oursTech - (theirs > 0 and theirsLevel / theirs or 1)
+end
+
+--the army of the team over the enemy's, in metal: ours, alive or in a lab, by purpose (AlliesAM:ArmyMetal), over the one
+--of an enemy team on average (EnemyAM:ArmyPerTeam, the mobile enemies that shoot seen or guessed and the pile), both
+--with ADVANTAGE_EVEN
+function ControlAM:ArmyRatio(teamId)
+	local _, ours = self.ai.alliesam:ArmyMetal(teamId, 0)
+	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
 end
 
 -- the boldness

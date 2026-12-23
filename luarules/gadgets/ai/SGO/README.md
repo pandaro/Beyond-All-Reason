@@ -78,7 +78,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 1 | `ScoutedAM` | ally | when every cell was last seen, and the part of the map not seen for a while |
 | 1 | `EconomyTM` | team | how the economy of the team goes: now, history, trends; if it lets a radar or a lab of level 3 be made (`RadarEconomy`, `T3Economy`: thresholds on its own numbers) |
 | 2 | `EcoAM` | ally | what the teams of the alliance share about the economy: the anchor of each team, the starts, who has a spot; the metal in the wrecks (`Wrecks`, `WreckMetal`) |
-| 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; the accounts of force: our army against the enemies at a place, a fight, the boldness of each team (`TacticTM` says when it is made again); at the end of the order, the advantage of `TacticTM` too |
+| 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; the accounts of force: our army against the enemies at a place, a fight, the boldness of each team (`TacticTM` says when it is made again); the army of a team over the one of an enemy team (`ArmyRatio`, the advantage of `TacticTM`, that does not read it yet) |
 | 2 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have |
 | 3 | `TacticTM` | team | the front line; whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted, the calls of the builders |
 | 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; the points of the front line, the spot of a push and the commander that expands: `PushAt`, `CommanderAt`; the hunters on each lump and the raiders made for it: `SetHunters`, `SetOrdered`, `Hunters`), and, only for the black box, the base and the builders of each team (`TeamBase`, `TeamBuilder`). No choice in it, no turn of its own |
@@ -98,7 +98,7 @@ The files of a module, methods of its class:
 - `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team and a list of events).
 - `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`).
 - `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went), `allies_purpose.lua` (the units of a team of SGO by purpose, alive or in a lab: how many, their metal, by type).
-- `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
+- `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the army of a team over the one of an enemy team: `ArmyRatio`, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
 - `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order.
 - `LabsTM`: `labs_composition.lua` (which unit a lab makes for a lot of the army or of the scouts, and how many: `Choose`; which builder: `Builder`).
@@ -128,11 +128,11 @@ Perception:
 Decision:
 
 - The purpose of a unit that came out of a lab, and the counts by purpose, are read from `LabsTM`: point 7. They are on the card of the unit in `AlliesAM` too, and a probe holds the two against each other (`DebugGM.LINES.probe`); the old ones count.
-- The advantage of `TacticTM` (`INPUTS.advantage`) is not in `ControlAM`, as it reads the army from the register of `LabsTM`: point 7.
+- The advantage of `TacticTM` (`INPUTS.advantage`) reads the army from the register of `LabsTM`: point 7. It is in `ControlAM` too (`ArmyRatio`, that reads the one of `AlliesAM`), and the probe holds the two against each other; the old one counts.
 - `TacticTM` chooses the labs, the level 2 and the lots (`tactic_labs.lua`, `tactic_t2.lua`, `tactic_roles.lua`, `Pick`, `Intents`), and to whom a builder is given: point 8.
 - The flight of a builder, and from where, is kept by `BuildersTM` on its behaviour, not on the card of the unit: point 9.
 - The other outcomes stay where they are (the events of the opening, the big towers, the strikes, the lots, the gifts): out of order 94.
-- The advantage of `TacticTM` and the one of `ControlAM` (`Armies`) have two formulas: which one is right is out of order 94.
+- The advantage of `TacticTM` (`ArmyRatio` in `ControlAM`) and the one of the boldness (`Armies`, in `ControlAM` too) have two formulas: which one is right is out of order 94.
 - The air has no pair of its own, it is in `MilitaryTM` and `MilitaryB`: out of order 94 (the air is off).
 - The opening is a list of steps and events (`openings.lua`), not a role, and not every choice goes by weights and thresholds: out of order 94.
 - A lab of level 3 holds the pushes from when a builder takes it, not from when it is under way (`T3Building`): out of order 94.

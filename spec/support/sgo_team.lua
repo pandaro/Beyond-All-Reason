@@ -407,6 +407,7 @@ local function withPurposes(world, alliesam)
 	}) do
 		alliesam[name] = world.env.AlliesAM[name]
 	end
+	alliesam:ClearPurposes(SgoTeam.TEAM) -- the counts are there without a LabsTM too
 end
 
 -- the cards of the units of world.units of the team with the key, by ID; not the dead ones
@@ -687,11 +688,13 @@ local function newSpring(world)
 	}
 end
 
--- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies), the
--- boldness (MakeBold) and the lengths on foot (FootFrom), the real ones, on CONTROL, a made-up ControlAM of ai
+-- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies,
+-- ArmyRatio), the boldness (MakeBold) and the lengths on foot (FootFrom), the real ones, on CONTROL, a made-up
+-- ControlAM of ai
 local PLACES = {
 	"WhereFor",
 	"Armies",
+	"ArmyRatio",
 	"FootFrom",
 	"Outweighs",
 	"Estimate",

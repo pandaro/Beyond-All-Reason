@@ -177,6 +177,24 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.near(1 - 9 / 5, tech, 1e-9) -- 400 of level 2 and 100 of level 1
 	end)
 
+	it("ArmyRatio: the army of the team over the one of an enemy team, in metal, both with 300 more", function()
+		local ARMY = { [OURS] = 0, [ALLIED] = 5000 }
+		world.ally.alliesam.ArmyMetal = function(_, teamId, defId)
+			assert.equal(0, defId) -- of no unit: only the whole army is asked
+			return 0, ARMY[teamId]
+		end
+		enemyam.ENEMY_LIST, enemyam.armyMetal, enemyam.pileMetal = { ENEMY }, 0, 0
+		assert.equal(1, control:ArmyRatio(OURS))
+		ARMY[OURS], enemyam.armyMetal = 900, 300
+		assert.equal(1200 / 600, control:ArmyRatio(OURS))
+		enemyam.pileMetal = 300 -- the army of the enemy seen before
+		assert.equal(1200 / 900, control:ArmyRatio(OURS))
+		enemyam.ENEMY_LIST, enemyam.armyMetal, enemyam.pileMetal = { 4, 5, 6, 7 }, 1000, 200 -- 300 an enemy team
+		assert.equal(1200 / 600, control:ArmyRatio(OURS))
+		ARMY[OURS], enemyam.armyMetal, enemyam.pileMetal = 0, 4800, 0
+		assert.equal(300 / 1500, control:ArmyRatio(OURS))
+	end)
+
 	describe("the boldness", function()
 		local QUOTAS ---@type table<integer, number[]> team -> mex, area, of the team and of the alliance
 		local covered ---@type number the part of the map in sight

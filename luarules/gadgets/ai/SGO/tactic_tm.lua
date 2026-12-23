@@ -410,10 +410,19 @@ function INPUTS.baseThreat(self)
 end
 
 --our army over the enemy's, in metal: the army of LabsTM, alive or in a lab, over the one of an enemy team on average
---(EnemyAM:ArmyPerTeam, the mobile enemies that shoot seen or guessed and the pile), both with ADVANTAGE_EVEN
+--(EnemyAM:ArmyPerTeam, the mobile enemies that shoot seen or guessed and the pile), both with ADVANTAGE_EVEN.
+--TEMPORARY (order 94, 7): it goes to ControlAM (ArmyRatio); until then this one counts, and the probe holds the two
+--against each other
 function INPUTS.advantage(self)
 	local _, ours = self.ai.labstm:ArmyMetal(0)
-	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
+	local advantage = (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
+	if DebugGM.LINES.probe then
+		local ratio = self.ai.controlam:ArmyRatio(self.teamId)
+		local same = advantage == ratio
+		local detail = not same and string.format("old=%.17g new=%.17g", advantage, ratio) or nil
+		DebugGM.Probe("ArmyRatio", self.teamId, same, detail)
+	end
+	return advantage
 end
 
 TacticTM.OPTIONS, TacticTM.WEIGHTS = OPTIONS, WEIGHTS

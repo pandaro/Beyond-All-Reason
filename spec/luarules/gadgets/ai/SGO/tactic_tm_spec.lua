@@ -823,6 +823,28 @@ describe("SGO TacticTM and ManagementTM", function()
 				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
 			end)
 
+			-- TEMPORARY (order 94, 7)
+			it("is the ArmyRatio of ControlAM, and the probe writes it when it is not", function()
+				local function probed()
+					local FOUND = {}
+					for _, line in ipairs(world.echoes) do
+						if line:find("DIFF name=ArmyRatio", 1, true) then
+							FOUND[#FOUND + 1] = line
+						end
+					end
+					return FOUND
+				end
+				local COUNTS = world.ai.alliesam.PURPOSES[SgoTeam.TEAM]
+				world.ai.labstm.armyMetal, COUNTS.armyMetal, world.enemyArmy, world.enemyPile = 900, 900, 100, 77
+				turnAt(0)
+				assert.are.equal(1200 / 477, tactictm.VALUES.advantage)
+				assert.are.same({}, probed())
+				COUNTS.armyMetal, world.enemyArmy, world.enemyPile = 0, 300, 0
+				turnAt(1)
+				assert.are.equal(1200 / 600, tactictm.VALUES.advantage) -- the old one counts
+				assert.are.equal("[SGO probe] DIFF name=ArmyRatio team=1 frame=1 old=2 new=0.5", probed()[1])
+			end)
+
 			it("behind, wants the eco before the lots of the army", function()
 				turnAt(0)
 				local even = {}
