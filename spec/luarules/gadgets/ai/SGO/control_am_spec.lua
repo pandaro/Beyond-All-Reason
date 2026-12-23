@@ -3,6 +3,7 @@
 local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
 
 local ENEMY, ALLY = SgoAlly.ENEMY_TEAM, SgoAlly.ALLY
+local OURS = 1 -- a team of the alliance
 local ROUND = 20
 local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub" }
 local EXAMPLES = { veh = "tank", bot = "armck", amp = "amphibious", hov = "hover", shp = "ship", sub = "sub" }
