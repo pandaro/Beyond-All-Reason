@@ -73,8 +73,7 @@ local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the ad
 local YARD_METAL = 3000 --@tune 2500 5000
 local SECOND_METAL = 0.9 --@tune 0.8 0.95
 local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
-local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
-local RECLAIM_MINUTES = 1 --@tune 1 2
+local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short: a T1 lab may be reclaimed (LabToReclaim)
 local OPTIONS = {
 	{
 		name = "mex",
@@ -203,7 +202,6 @@ local OPENING_EVENTS = { "start", "lab", "builder1", "energyUp", "builder2", "na
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
-local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitResources = Spring.GetUnitResources
 
@@ -226,7 +224,6 @@ function ManagementTM:Init()
 	self.YARDS = {} ---@type SgoYard[] the big yards open (lookYards), the first opened first
 	self.YARD_BLOCKED = {} ---@type table<string, boolean?> unit name -> its line blocked is written, since the last change
 	self.reclaimId = nil ---@type integer? the T1 lab that a builder reclaims
-	self.reclaimWhy = "making" ---@type string why LabToReclaim gave its last lab: making, finish
 	self.economyEntries = 0 ---@type integer the entries of the history of EconomyTM at the last line [SGO economy]
 	self:initOpening()
 end
@@ -960,11 +957,11 @@ end
 
 -- the T1 lab to reclaim
 
---the unit ID of a lab of ours to reclaim: with the metal stored under RECLAIM_LEVEL, a ready T1 lab whose cost is enough
---to finish an advanced lab of ours under way (its cost x the part left; order 34, pandaro: why=finish), or a ready T1 lab
---(not of planes: order 77) while the metal is short over RECLAIM_MINUTES too and an advanced lab of ours makes something
---(why=making); of more, the lowest ID. nil if none. Order 60: none with an advanced lab of ours finished while a T1 lab
---is wanted (LabsTM:T1Want), else it is made again and reclaimed in a round
+--the unit ID of a lab of ours to reclaim: with the metal stored under RECLAIM_LEVEL, a ready T1 lab (not of planes:
+--order 77) whose cost is enough to finish an advanced lab of ours under way (its cost x the part left; order 34,
+--pandaro); of more, the lowest ID. nil if none: the metal short alone is no reason, or the lab is made again soon after.
+--Order 60: none with an advanced lab of ours finished while a T1 lab is wanted (LabsTM:T1Want), else it is made again
+--and reclaimed in a round
 function ManagementTM:LabToReclaim()
 	local labstm = self.ai.labstm
 	if labstm:T2Finished() and labstm:T1Want() then
@@ -974,44 +971,32 @@ function ManagementTM:LabToReclaim()
 	if self.VALUES.metalLevel >= RECLAIM_LEVEL then
 		return nil
 	end
-	local LABS, making, left = labstm:Labs(), false, 0 ---@type table, boolean, number
+	local LABS, left = labstm:Labs(), 0 ---@type table, number
 	for _, rec in pairs(LABS) do
-		if LotsGM.IsAdvanced(rec.UNIT) and rec.ready then
-			making = making or spGetUnitIsBuilding(rec.id) ~= nil
-		elseif LotsGM.IsAdvanced(rec.UNIT) then
+		if LotsGM.IsAdvanced(rec.UNIT) and not rec.ready then
 			local _, progress = spGetUnitIsBeingBuilt(rec.id)
 			left = math.max(left, rec.UNIT.metalCost * (1 - (progress or 1)))
 		end
 	end
-	local finish, found = nil, nil ---@type integer?, integer?
-	local UNITS = self.ai.armygm.UNITS
-	for _, rec in pairs(LABS) do
-		if rec.ready and not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
-			found = (not found or rec.id < found) and rec.id or found
-			local enough = left > 0 and rec.UNIT.metalCost >= left
-			finish = enough and (not finish or rec.id < finish) and rec.id or finish
-		end
-	end
-	if finish then
-		self.reclaimWhy = "finish"
-		return finish
-	end
-	local held = self.ai.economytm:LevelPart("metal", RECLAIM_MINUTES)
-	if not making or not held or held >= RECLAIM_LEVEL then
+	if left <= 0 then
 		return nil
 	end
-	self.reclaimWhy = "making"
-	return found
+	local finish = nil ---@type integer?
+	local UNITS = self.ai.armygm.UNITS
+	for _, rec in pairs(LABS) do
+		local candidate = rec.ready and not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS)
+		if candidate and rec.UNIT.metalCost >= left and (not finish or rec.id < finish) then
+			finish = rec.id
+		end
+	end
+	return finish
 end
 
 function ManagementTM:ReclaimStarted(builder, labId) --a builder goes to reclaim the T1 lab
 	if self.reclaimId ~= labId then
 		self.reclaimId = labId
-		local text = "lab=%d builder=%d metal_level=%.2f why=%s"
-		self.ai.labstm:t2Line(
-			"reclaim",
-			string.format(text, labId, builder.id, self.VALUES.metalLevel, self.reclaimWhy)
-		)
+		local text = "lab=%d builder=%d metal_level=%.2f why=finish"
+		self.ai.labstm:t2Line("reclaim", string.format(text, labId, builder.id, self.VALUES.metalLevel))
 	end
 end
 

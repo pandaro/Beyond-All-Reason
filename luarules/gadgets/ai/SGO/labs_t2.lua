@@ -5,7 +5,7 @@ shard_include("openings")
 --the one of the kind of our first lab (T2Lab); it makes one advanced builder first, that upgrades the closest safe
 --extractors of ours (Openings.T2_FIRST_MEX), then another one (Openings.T2_LAB_QUEUE), then the utility. The advanced
 --builders do their own jobs (BuildersTM:t2Job), in cells of their own next to the base (decision 79: no fixed
---layouts); the T1 labs are reclaimed when the metal is short while the advanced lab makes something
+--layouts); a T1 lab is reclaimed only when its metal finishes the advanced lab under way
 --(ManagementTM:LabToReclaim). A line "[SGO t2]" at every step (DebugGM.LINES.t2, on in the commit: they are few)
 --TEMPORARY, all the numbers
 --the advanced lab (t2Due; order 82, pandaro, 21 December 2026): due with a sum of four values at least T2_SUM, each
