@@ -1268,6 +1268,8 @@ local function newAI(world)
 			OUT[#WAYPOINTS + 1], OUT[#WAYPOINTS + 2] = x2, z2
 			return #WAYPOINTS / 2 + 1
 		end,
+		Fan = function() end,
+		FanOver = function() end,
 		-- the lengths of the roads of the paths above, as PathGM measures them
 		ROAD = {},
 		RoadLength = function(...)

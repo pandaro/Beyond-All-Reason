@@ -60,6 +60,8 @@ function PathGM:Init()
 	self.memoSize = MEMO_GRAPHS * nodes ---@type number the places of MEMO_PARTS
 	self.memoUsed = 0 ---@type integer
 	self.ROAD = {} ---@type number[] the path of RoadLength
+	--the last search, if it is a Fan: from which part, of which class, with which costs; fanFrom nil if it is not
+	self.fanFrom, self.fanClass, self.fanCosts = nil, nil, nil ---@type integer?, table?, table?
 end
 
 -- the searches
@@ -67,6 +69,7 @@ end
 --no step is longer than ring - 1, and the buckets are empty: the ones of a search that stopped at its end are not
 ---@param ring integer
 function PathGM:reset(ring)
+	self:FanOver()
 	local DISTANCE, TOUCHED = self.DISTANCE, self.TOUCHED
 	for k = 1, self.touched do
 		DISTANCE[TOUCHED[k]] = FAR
@@ -157,12 +160,16 @@ end
 --no step stays in a cell. FROM gives its nodes back from to.
 --The estimate is the path on a grid with no walls: never longer than the true one, and it changes by no more than a step
 --at a step. So a node is done when it leaves its bucket, and from a node to the next one distance and estimate together
---grow by two steps and the cost at most: the buckets of the circle
+--grow by two steps and the cost at most: the buckets of the circle.
+--With to = 0 there is no end: every node that can be reached is done, with an estimate of 0, and it gives nil (Fan)
 ---@return number?
 function PathGM:AStar(NEAR, from, to, COSTS, CELL)
 	local VALUES = COSTS and COSTS.VALUES
 	self:reset(2 * DIAGONAL + 1 + (COSTS and COSTS:Max() or 0))
-	self.endX, self.endZ = self.ai.gridgm:IndexToGrid(CELL and CELL[to] or to)
+	self.endX, self.endZ = nil, nil ---@type integer?, integer?
+	if to > 0 then
+		self.endX, self.endZ = self.ai.gridgm:IndexToGrid(CELL and CELL[to] or to)
+	end
 	local estimate = self:estimate(CELL and CELL[from] or from)
 	self.ESTIMATE[from] = estimate
 	self:push(from, estimate, 0, 0)
@@ -178,7 +185,10 @@ function PathGM:AStar(NEAR, from, to, COSTS, CELL)
 	end
 end
 
-function PathGM:estimate(i) --of the path from the cell i to the end of A*
+function PathGM:estimate(i) --of the path from the cell i to the end of A*, 0 without an end
+	if not self.endX then
+		return 0
+	end
 	local X, Z = self.ai.gridgm:IndexToGrid(i)
 	local dX, dZ = math.abs(X - self.endX), math.abs(Z - self.endZ)
 	return STRAIGHT * math.max(dX, dZ) + (DIAGONAL - STRAIGHT) * math.min(dX, dZ)
@@ -227,6 +237,20 @@ function PathGM:relaxStar(near, i, COSTS, CELL)
 	end
 end
 
+--one search from x, z to all the parts of mtype, with COSTS as Dijkstra: the paths of Path from that part with those same
+--COSTS are read from it, as long as if each was searched, till the next search of any kind (reset) or FanOver. Who
+--writes COSTS again says FanOver first. x, z on a component that is not air
+function PathGM:Fan(mtype, x, z, COSTS)
+	local mapgm = self.ai.mapgm
+	local CLASS, from = mapgm.CLASSES[mtype], mapgm:PartAt(mtype, x, z)
+	self:AStar(CLASS.NEAR, from, 0, COSTS, CLASS.CELL)
+	self.fanFrom, self.fanClass, self.fanCosts = from, CLASS, COSTS
+end
+
+function PathGM:FanOver()
+	self.fanFrom = nil
+end
+
 -- the paths between two points
 
 --the path of mtype from x1, z1 to x2, z2, on the shortest path of parts of cells (see MapGM), with COSTS as Dijkstra:
@@ -266,8 +290,11 @@ function PathGM:Path(mtype, LAB_LIST, x1, z1, x2, z2, OUT, COSTS, turnsOnly, hal
 end
 
 --the parts of the shortest path from the part from to the part to of CLASS in CHAIN, with COSTS: how many, 0 if there
---is none. With no COSTS from the paths kept, else a search kept
+--is none. From the last search if it is a Fan that holds it; with no COSTS from the paths kept, else a search kept
 function PathGM:chainOf(CLASS, from, to, COSTS)
+	if self.fanFrom == from and self.fanClass == CLASS and self.fanCosts == COSTS then
+		return self.DISTANCE[to] < FAR and self:chain(from, to) or 0
+	end
 	if COSTS then
 		return self:AStar(CLASS.NEAR, from, to, COSTS, CLASS.CELL) and self:chain(from, to) or 0
 	end

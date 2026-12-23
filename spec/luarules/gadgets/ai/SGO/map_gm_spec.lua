@@ -1832,6 +1832,93 @@ describe("SGO PathGM on MapGM", function()
 		end)
 	end)
 
+	describe("the paths of one search (Fan)", function()
+		-- the length of the last chain of n parts, as a search counts it
+		local function lengthOf(ai, CLASS, n, COSTS)
+			local CHAIN, sum = ai.pathgm.CHAIN, 0
+			for k = 2, n do
+				local X, Z = ai.gridgm:IndexToGrid(CLASS.CELL[CHAIN[k - 1]])
+				local nextX, nextZ = ai.gridgm:IndexToGrid(CLASS.CELL[CHAIN[k]])
+				local straight = X == nextX or Z == nextZ
+				sum = sum + (straight and 12 or 17) + (COSTS and COSTS:Get(CLASS.CELL[CHAIN[k]]) or 0)
+			end
+			return sum
+		end
+
+		it("are as long as the ones searched alone, to every part, with and without costs", function()
+			for _, WORLD in ipairs({ {}, ring(34, 61), cutCell() }) do
+				local _, gridgm, ai = boot(WORLD)
+				local pathgm, CLASS = ai.pathgm, ai.mapgm.CLASSES.veh
+				local COSTS = gridgm:NewDense(0)
+				for i = 1, gridgm.gridArea do
+					COSTS:Set(i, i * 7 % 5 * 15)
+				end
+				local from = ai.mapgm:PartAt("veh", 128, 384)
+				local reached = 0
+				for _, costs in ipairs({ COSTS, false }) do
+					local USED = costs or nil
+					for to = 1, CLASS.nodes do
+						local alone = pathgm:AStar(CLASS.NEAR, from, to, USED, CLASS.CELL)
+						pathgm:Fan("veh", 128, 384, USED)
+						local n = pathgm:chainOf(CLASS, from, to, USED)
+						if alone then
+							assert.same({ from, to }, { pathgm.CHAIN[1], pathgm.CHAIN[n] })
+							assert.equal(alone, lengthOf(ai, CLASS, n, USED))
+							reached = reached + 1
+						else
+							assert.equal(0, n)
+						end
+					end
+				end
+				assert.is_true(reached >= 20)
+			end
+		end)
+
+		it("are read only from its part, class and costs, till another search or FanOver", function()
+			local _, gridgm, ai = boot({})
+			local pathgm, searches, AStar = ai.pathgm, 0, ai.pathgm.AStar
+			pathgm.AStar = function(...)
+				searches = searches + 1
+				return AStar(...)
+			end
+			local COSTS = gridgm:NewDense(0)
+			-- how many searches a path makes, right after a Fan with COSTS and what comes in between
+			local function made(Between, mtype, x, COSTS_OF_PATH)
+				pathgm:Fan("veh", 128, 384, COSTS)
+				if Between then
+					Between()
+				end
+				searches = 0
+				assert.is_true(pathgm:Path(mtype or "veh", NO_LABS, x or 128, 384, 1400, 384, OUT, COSTS_OF_PATH) > 0)
+				return searches
+			end
+			assert.equal(0, made(nil, "veh", 128, COSTS))
+			assert.equal(0, made(nil, "veh", 136, COSTS)) -- the same part
+			assert.equal(1, made(nil, "veh", 640, COSTS))
+			assert.equal(1, made(nil, "bot", 128, COSTS))
+			assert.equal(1, made(nil, "veh", 128, gridgm:NewDense(0)))
+			assert.equal(1, made(nil, "veh", 128, nil))
+			assert.equal(
+				1,
+				made(function()
+					pathgm:FanOver()
+				end, "veh", 128, COSTS)
+			)
+			assert.equal(
+				1,
+				made(function()
+					pathgm:Dijkstra(ai.mapgm.CLASSES.veh.NEAR, { 1 })
+				end, "veh", 128, COSTS)
+			)
+			assert.equal(
+				1,
+				made(function()
+					pathgm:Path("veh", NO_LABS, 640, 384, 128, 384, OUT, COSTS)
+				end, "veh", 128, COSTS)
+			)
+		end)
+	end)
+
 	it("goes straight in the air, a waypoint for every cell", function()
 		local _, _, ai = boot({})
 

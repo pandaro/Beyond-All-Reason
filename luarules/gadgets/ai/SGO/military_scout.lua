@@ -163,7 +163,7 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	scout.aggress, scout.aggressTimeout, scout.aggressLook = false, 0, 0 ---@type integer|false, integer, integer
 	scout.dangerFrame, scout.pickWait = -DANGER_GAP, 0 ---@type integer, integer
 	scout.homing = false ---@type boolean its last order is the one of scoutHome
-	scout.TRIP = { on = false, frame = 0, cell = 0, value = 0, road = 0, aggressFrame = 0, prey = "" }
+	scout.TRIP = { on = false, frame = 0, cell = 0, value = 0, road = 0, roads = 0, aggressFrame = 0, prey = "" }
 	scout.armed = (scout.UNIT.THREAT.G or 0) > 0 ---@type boolean it hits the ground
 	scout.radarPlane = LotsGM.ScoutKind(scout.UNIT) == "radar" ---@type boolean
 	scout.radarLook, scout.radarX, scout.radarZ = 0, nil, nil ---@type integer, number?, number?
@@ -407,13 +407,16 @@ function MilitaryTM:scoutTop(scout, x, z, frame)
 end
 
 --of the best cells by score, the first that the scout reaches by a safe road (roadSafe; a plane: with no threat on its
---straight line): its goal, along its road; true if there is one, else the scout goes home
+--straight line): its goal, along its road; true if there is one, else the scout goes home. With the first road refused
+--one search gives all the others, the one home too (PathGM:Fan)
 function MilitaryTM:pickCell(scout, x, z)
 	self:release(scout)
 	local frame = spGetGameFrame()
 	self:scoutValues(frame)
 	local UNIT, CELLS = scout.UNIT, self.ai.gridgm.CELLS --[[@as table]]
+	local pathgm = self.ai.pathgm
 	local count = self:scoutTop(scout, x, z, frame)
+	local roads = 0 ---@type integer the roads looked at
 	for n = 1, count do
 		local i = self.SCOUT_TOP[n] --[[@as integer]]
 		local POS = CELLS[i].POS --[[@as table]]
@@ -424,6 +427,10 @@ function MilitaryTM:pickCell(scout, x, z)
 			fine = self.ai.mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z)
 		end
 		if fine then
+			roads = roads + 1
+			if roads == 2 and UNIT.mtype ~= "air" then
+				pathgm:Fan(UNIT.mtype, x, z, self:ScoutCosts(frame))
+			end
 			self:scoutPath(scout, x, z, POS.x, POS.z, frame)
 			if UNIT.mtype ~= "air" and not self:roadSafe(scout, x, z, frame) then
 				fine = false
@@ -433,24 +440,26 @@ function MilitaryTM:pickCell(scout, x, z)
 			end
 		end
 		if fine then
+			pathgm:FanOver()
 			scout.targetCell, scout.targetX, scout.targetZ = i, POS.x, POS.z
 			self.CLAIMED[i] = scout.id
 			local road = self:scoutGo(scout, x, z)
 			local TRIP = scout.TRIP
 			TRIP.on, TRIP.frame, TRIP.cell, TRIP.road = true, frame, i, road
-			TRIP.value = self.SCOUT_TOP_VALUE[n] or 0
+			TRIP.value, TRIP.roads = self.SCOUT_TOP_VALUE[n] or 0, roads
 			return true
 		end
 	end
 	scout.TRIP.frame = frame --the dangers of now are known (knownDanger), as with a cell
-	self:scoutHome(scout, x, z, frame)
+	self:scoutHome(scout, x, z, frame, roads)
+	pathgm:FanOver()
 	return false
 end
 
 --no cell for the scout at x, z: back toward the middle of the base by its road, in place of the trip it had. In the base
 --it is sent once, to drop an order that led out, and not at all if it has none. It picks again as any scout without a
---cell (turnScouts)
-function MilitaryTM:scoutHome(scout, x, z, frame)
+--cell (turnScouts). roads: how many the pick looked at, for the black box
+function MilitaryTM:scoutHome(scout, x, z, frame, roads)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if not baseX or baseX < 0 then --only without a start
 		return
@@ -460,7 +469,8 @@ function MilitaryTM:scoutHome(scout, x, z, frame)
 	local _, taken = self:scoutRoad(scout, x, z, baseX, baseZ, frame)
 	scout.homing = taken
 	if DebugGM.BLACKBOX then
-		local text = string.format("scout=%d def=%s kind=home x=%d z=%d", scout.id, scout.UNIT.name or "?", x, z)
+		local name = scout.UNIT.name or "?"
+		local text = string.format("scout=%d def=%s kind=home x=%d z=%d roads=%d", scout.id, name, x, z, roads)
 		DebugGM.BB(frame, self.teamId, "scout", text)
 	end
 end
@@ -578,6 +588,7 @@ function MilitaryTM:ScoutCosts(frame)
 		return COSTS
 	end
 	self.SCOUT_COSTS, self.scoutCostsFrame, self.scoutCostsDangers = COSTS, frame, #self.DANGERS
+	self.ai.pathgm:FanOver() --a search with the costs of before is not read with these
 	COSTS:Clear()
 	self:BlobCosts(COSTS, ROUTE_COST)
 	local CELLS = self.AVOID_CELLS
@@ -934,7 +945,7 @@ function MilitaryTM:endScoutTrip(scout, how, frame)
 	end
 	local POS = self.ai.gridgm.CELLS[TRIP.cell].POS --[[@as table]]
 	local text = string.format(
-		"scout=%d def=%s kind=cell cell=%d x=%d z=%d value=%d road=%d frames=%d how=%s push=%.2f",
+		"scout=%d def=%s kind=cell cell=%d x=%d z=%d value=%d road=%d frames=%d how=%s push=%.2f roads=%d",
 		scout.id,
 		scout.UNIT.name or "?",
 		TRIP.cell,
@@ -944,7 +955,8 @@ function MilitaryTM:endScoutTrip(scout, how, frame)
 		mathFloor(TRIP.road),
 		frame - TRIP.frame,
 		how,
-		self.scoutPush
+		self.scoutPush,
+		TRIP.roads
 	)
 	DebugGM.BB(frame, self.teamId, "scout", text)
 end

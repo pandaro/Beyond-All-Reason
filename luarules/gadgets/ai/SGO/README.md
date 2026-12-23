@@ -73,7 +73,7 @@ The table is the place of every module. What does not follow the levels is in [W
 | 0 | `ArmyGM` | global | what every unit is: movement, weapons, economy, category, threat |
 | 0 | `MapGM` | global | heights, mobility networks, metal and geo spots, room to build |
 | 0 | `ZonesGM` | global | zones (open spaces), chokes between them |
-| 0 | `PathGM` | global | shortest paths on the cells; a path with no costs is kept until the room for them is full, one with costs is searched every time; who asks gives the labs that are in the way (`AlliesAM.LAB_LIST`) |
+| 0 | `PathGM` | global | shortest paths on the cells; a path with no costs is kept until the room for them is full, one with costs is searched every time, but many from one place may share a search (`Fan`); who asks gives the labs that are in the way (`AlliesAM.LAB_LIST`) |
 | 0 | `BuildGM` | global | where the terrain lets every building stand, by the engine's rule |
 | 0 | `PlacesGM` | global | where a building of a role may stand in a cell |
 | 0 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army, engineer); the kind of a unit (its mobility and its level) and of a scout (ground, air, radar); if a unit is of level 2, if a lab is of level 3 |

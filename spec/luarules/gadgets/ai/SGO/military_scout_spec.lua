@@ -374,7 +374,7 @@ describe("SGO military_scout", function()
 				{ scout.targetCell, scout.TRIP.on, militarytm.CLAIMED, militarytm.SCOUT_ENDS.danger }
 			)
 			assert.same({ scout.id, CMD.MOVE, BASE_X, BASE_Z }, last())
-			assert.equal(1, #M.lines(" scout scout=%d+ def=armflea kind=home x=100 z=100$"))
+			assert.equal(1, #M.lines(" scout scout=%d+ def=armflea kind=home x=100 z=100 roads=1$"))
 			militarytm:turnScouts(world.frame + DANGER_FRAMES)
 			assert.is_nil(scout.targetCell)
 			world.frame = world.frame + DANGER_FRAMES + 2 * SCOUT_LOOK_FRAMES
@@ -481,6 +481,153 @@ describe("SGO military_scout", function()
 			militarytm.DANGERS = {}
 			militarytm:addDanger(640, 384, 10, world.frame)
 			assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame):Get(cell(3, 2)))
+		end)
+
+		-- the true PathGM, on a part for every cell, all open: the roads after the first of a pick come from one search
+		describe("of the true PathGM", function()
+			local pathgm ---@type table
+			local searches, fans ---@type integer, integer
+
+			before_each(function()
+				local grid = world.grid
+				local CLASS = { mtype = "bot", nodes = grid.gridArea, CELL = {}, NEAR = {}, PORTALS = {} }
+				for i = 1, grid.gridArea do
+					local X, Z = grid:IndexToGrid(i)
+					CLASS.CELL[i], CLASS.NEAR[i], CLASS.PORTALS[i] = i, {}, {}
+					for _, straight in ipairs({ true, false }) do -- the straight steps first, as MapGM
+						for _, j in ipairs(grid.NEIGHBOURS[i]) do
+							local nextX, nextZ = grid:IndexToGrid(j)
+							if straight == (X == nextX or Z == nextZ) then
+								table.insert(CLASS.NEAR[i], j)
+								CLASS.PORTALS[i][j] = straight and { 0, 31 } or nil
+							end
+						end
+					end
+				end
+				world.ai.mapgm.CLASSES = { bot = CLASS }
+				world.ai.mapgm.PartAt = function(_, _, x, z)
+					return grid:RawPosToIndex(x, z)
+				end
+				pathgm = world.env.PathGM()
+				pathgm.ai = world.ai
+				pathgm:Init()
+				world.ai.pathgm = pathgm
+				searches, fans = 0, 0
+				local AStar = pathgm.AStar
+				pathgm.AStar = function(self, NEAR, from, to, ...)
+					searches, fans = searches + 1, fans + (to == 0 and 1 or 0)
+					return AStar(self, NEAR, from, to, ...)
+				end
+			end)
+
+			-- the cell picked by the scout from x, z and the cells refused, the state of before given back after
+			local function picked(x, z)
+				militarytm.REFUSED = {}
+				militarytm:pickCell(scout, x, z)
+				return { scout.targetCell or 0, militarytm.REFUSED }
+			end
+
+			-- the same with a search for every road
+			local function pickedAlone(x, z)
+				local Fan = pathgm.Fan
+				pathgm.Fan = function() end
+				local PICKED = picked(x, z)
+				pathgm.Fan = Fan
+				return PICKED
+			end
+
+			it("six cells, the first five refused: the sixth, with two searches and not six", function()
+				world.env.DebugGM.BLACKBOX = true
+				worth(cell(3, 1), cell(4, 1), cell(3, 2), cell(4, 2), cell(3, 3), cell(1, 3))
+				for Z = 1, 3 do
+					world.threat[cell(2, Z)] = 1
+				end
+				local ALONE = pickedAlone(100, 100)
+				assert.same({ 6, 0 }, { searches, fans })
+				searches = 0
+				assert.same(ALONE, picked(100, 100))
+				assert.equal(cell(1, 3), scout.targetCell)
+				assert.same({ 2, 1 }, { searches, fans })
+				assert.is_nil(pathgm.fanFrom)
+				militarytm:endScoutTrip(scout, "timeout", world.frame + 30)
+				assert.equal(1, #M.lines(" scout .*kind=cell .* roads=6$"))
+			end)
+
+			it("the cases above: the same cell as with a search each", function()
+				for _, CASE in ipairs({
+					{ 100, 100, DANGERS = { { 500, 128, 100 } } },
+					{ 100, 100, THREAT = { cell(2, 1) } },
+					{ 100, 100, THREAT = { cell(1, 1), cell(2, 1) } },
+					{ 100, 100, THREAT = { cell(2, 1), cell(2, 2), cell(2, 3) } },
+					{ 480, 128, DANGERS = { { 340, 128, 201 } } },
+					{ 480, 128, DANGERS = { { 480, 128, 300 } } },
+				}) do
+					militarytm.DANGERS, world.threat = {}, {}
+					for _, i in ipairs(CASE.THREAT or {}) do
+						world.threat[i] = 1
+					end
+					for _, DANGER in ipairs(CASE.DANGERS or {}) do
+						militarytm:addDanger(DANGER[1], DANGER[2], DANGER[3], world.frame)
+					end
+					worth(cell(4, 1), cell(4, 2), cell(3, 3), cell(1, 1), cell(1, 3))
+					assert.same(pickedAlone(CASE[1], CASE[2]), picked(CASE[1], CASE[2]))
+				end
+			end)
+
+			it("the first road is good: one search, and none of all the parts", function()
+				worth(cell(4, 1), cell(1, 3))
+				assert.same({ cell(4, 1), {} }, picked(100, 100))
+				assert.same({ 1, 0 }, { searches, fans })
+			end)
+
+			it("no cell: the road home too is of that search, and nothing is read from it after", function()
+				worth(cell(4, 1), cell(4, 2), cell(4, 3))
+				for Z = 1, 3 do
+					world.threat[cell(2, Z)] = 1
+				end
+				assert.equal(0, picked(100, 100)[1])
+				assert.same({ 2, 1 }, { searches, fans })
+				assert.same({ scout.id, CMD.MOVE, BASE_X, BASE_Z }, last())
+				assert.is_nil(pathgm.fanFrom)
+			end)
+
+			it("costs written again leave nothing to read of a search with the ones of before", function()
+				pathgm:Fan("bot", 100, 100, militarytm:ScoutCosts(world.frame))
+				militarytm:ScoutCosts(world.frame)
+				assert.equal(1, pathgm.fanFrom)
+				militarytm:addDanger(640, 384, 10, world.frame)
+				militarytm:ScoutCosts(world.frame)
+				assert.is_nil(pathgm.fanFrom)
+			end)
+
+			it(
+				"the same cell and the same ones refused as with a search each: threats and dangers by chance",
+				function()
+					local state = 7
+					local function chance(n) -- from 1 to n
+						state = (state * 1103515245 + 12345) % 2147483648
+						return math.floor(state / 65536) % n + 1
+					end
+					local second, none = 0, 0
+					for _ = 1, 300 do
+						militarytm.DANGERS, world.threat = {}, {}
+						for i = 1, 12 do
+							world.ages[i] = chance(5000)
+							world.threat[i] = chance(5) == 1 and 1 or nil
+						end
+						for _ = 1, chance(3) - 1 do
+							militarytm:addDanger(chance(1000), chance(740), 60 + chance(200), world.frame)
+						end
+						local x, z = chance(1000), chance(740)
+						local ALONE = pickedAlone(x, z)
+						fans = 0
+						assert.same(ALONE, picked(x, z))
+						second = second + (fans > 0 and ALONE[1] > 0 and 1 or 0)
+						none = none + (fans > 0 and ALONE[1] == 0 and 1 or 0)
+					end
+					assert.is_true(second > 20 and none > 5, second .. " " .. none)
+				end
+			)
 		end)
 	end)
 
@@ -732,7 +879,7 @@ describe("SGO military_scout", function()
 			assert.equal(
 				1,
 				#M.lines(
-					" scout scout=%d+ def=armflea kind=cell cell=%d+ x=640 z=384 value=5000 road=%d+ frames=30 how=timeout push=%d.%d%d$"
+					" scout scout=%d+ def=armflea kind=cell cell=%d+ x=640 z=384 value=5000 road=%d+ frames=30 how=timeout push=%d.%d%d roads=1$"
 				)
 			)
 			militarytm.AGGRESS_ENDS.weak = 2

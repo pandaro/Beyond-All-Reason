@@ -1178,7 +1178,7 @@ function MilitaryTM:sendPushScout(x, z, frame)
 	local scoutX, scoutZ = best:Position()
 	best.targetCell, best.targetX, best.targetZ, best.pushTrip = i, x, z, true
 	local TRIP = best.TRIP
-	TRIP.on, TRIP.frame, TRIP.cell, TRIP.value = true, frame, i, 0
+	TRIP.on, TRIP.frame, TRIP.cell, TRIP.value, TRIP.roads = true, frame, i, 0, 0
 	TRIP.road = self:scoutRoad(best, scoutX, scoutZ, x, z, frame)
 	self.pushScout, self.pushScoutState = best, "going"
 end
