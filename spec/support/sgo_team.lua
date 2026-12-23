@@ -1082,6 +1082,13 @@ local function newAI(world)
 		TowerRange = function(self)
 			return world.env.EnemyAM.TowerRange(self)
 		end,
+		BUILD_POWER = {}, -- what a target is worth (enemy_worth.lua)
+		BuildPower = function(self, UNIT)
+			return world.env.EnemyAM.BuildPower(self, UNIT)
+		end,
+		Worth = function(self, UNIT, spotMetal)
+			return world.env.EnemyAM.Worth(self, UNIT, spotMetal)
+		end,
 		-- a BUILDING of world.statics with a place (POS) under the footprint, as the square of its longer side
 		BuildingOn = function(_, x, z, halfX, halfZ)
 			local IDS = {}

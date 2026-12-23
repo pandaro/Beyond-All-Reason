@@ -169,6 +169,8 @@ describe("SGO tactic_push, the targets", function()
 	end)
 
 	describe("the material (2)", function()
+		local enemyam ---@type table
+
 		local function def(name, FIELDS) -- the fields of the game on the unit of the world
 			local UNIT = world.DEFS[world.ids[name]]
 			for field, value in pairs(FIELDS) do
@@ -178,6 +180,7 @@ describe("SGO tactic_push, the targets", function()
 		end
 
 		before_each(function()
+			enemyam = world.ai.enemyam
 			def("armck", { buildSpeed = 80, techLevel = 1 })
 			def("armalab", { techLevel = 2 })
 			def("armack", { buildSpeed = 210, techLevel = 2 })
@@ -188,25 +191,23 @@ describe("SGO tactic_push, the targets", function()
 
 		it("an armfus 3350 + 750 / 65 * 54000 / 210, about 6317; an armmex 50 + its extraction * 1800 / 80", function()
 			local FUS, MEX = world.DEFS[world.ids.armfus], world.DEFS[world.ids.armmex]
-			assert.near(6317.03, tactictm.BuildingValue(FUS, 0, 210), 0.01)
-			assert.near(50 + 2 * 1800 / 80, tactictm.BuildingValue(MEX, 2000, 80), 1e-9)
-			assert.same({ 210, 80 }, { tactictm:enemyBuildPower(FUS), tactictm:enemyBuildPower(MEX) })
+			assert.near(6317.03, world.env.EnemyAM.BuildingValue(FUS, 0, 210), 0.01)
+			assert.near(50 + 2 * 1800 / 80, world.env.EnemyAM.BuildingValue(MEX, 2000, 80), 1e-9)
+			assert.same({ 210, 80 }, { enemyam:BuildPower(FUS), enemyam:BuildPower(MEX) })
+			assert.near(6317.03, enemyam:Worth(FUS, 0), 0.01)
+			assert.near(50 + 2 * 1800 / 80, enemyam:Worth(MEX, 2000), 1e-9)
 		end)
 
 		it("an armrad 60 + 2100 * 0.01; a jammer its jamming range * 0.02", function()
-			assert.near(81, tactictm.BuildingValue(world.DEFS[world.ids.armrad], 0, 80), 1e-9)
+			assert.near(81, world.env.EnemyAM.BuildingValue(world.DEFS[world.ids.armrad], 0, 80), 1e-9)
 			local JAMMER = { metalCost = 100, radarDistanceJam = 500, isImmobile = true }
-			assert.near(110, tactictm.BuildingValue(JAMMER, 0, 80), 1e-9)
+			assert.near(110, world.env.EnemyAM.BuildingValue(JAMMER, 0, 80), 1e-9)
 		end)
 
 		it("an enemy builder: (metal + build power) * 0.75 of level 1, * 0.5 of level 2, * 1 a commander", function()
-			assert.near((110 + 80) * 0.75, tactictm.BuilderValue(world.DEFS[world.ids.armck]), 1e-9)
-			assert.near((470 + 210) * 0.5, tactictm.BuilderValue(world.DEFS[world.ids.armack]), 1e-9)
-			assert.near(
-				1300,
-				tactictm.BuilderValue({ category = "commander", metalCost = 1000, buildSpeed = 300 }),
-				1e-9
-			)
+			assert.near((110 + 80) * 0.75, enemyam:Worth(world.DEFS[world.ids.armck], 0), 1e-9)
+			assert.near((470 + 210) * 0.5, enemyam:Worth(world.DEFS[world.ids.armack], 0), 1e-9)
+			assert.near(1300, enemyam:Worth({ category = "commander", metalCost = 1000, buildSpeed = 300 }, 0), 1e-9)
 		end)
 
 		it("a cell sums all: a fusion and its wrecks; a free spot as our extractor with our builder", function()

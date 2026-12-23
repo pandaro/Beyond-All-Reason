@@ -61,13 +61,8 @@ shard_include("utility")
 --breach, choke (build). The point of a candidate: its first spot, else its geo, else the neck of its choke, else the
 --centre of the cell.
 --The material of a candidate (order 67, 2), in metal: what we take from them and what we gain, every thing of the cell
---summed. An enemy building (BuildingValue): its metal + its build power + its production * the time to build it again
---(its build time over the build power of the enemy builder of its level: the T1 builder of its side, FactionLists, or
---for level 2 and more the con of the first advanced lab that one makes: enemyBuildPower); the production, metal a
---second: its energy (Players.EnergyOf) over ENERGY_METAL + the metal it extracts at the closest spot. A radar its radar
---range * RADAR_PART more, a jammer its jamming range * JAMMER_PART (pandaro). The towers count there too, and in the
---estimate (pandaro: twice). An enemy builder (BuilderValue): (metal + build power) * BUILDER_PART of its level, a
---commander * COMMANDER_PART. What we gain: a spot of a push (free, or of the enemy: we take it after) as an extractor
+--summed. An enemy building or builder: what it is worth (EnemyAM:Worth, enemy_worth.lua). The towers count there too, and
+--in the estimate (pandaro: twice). What we gain: a spot of a push (free, or of the enemy: we take it after) as an extractor
 --of ours with our builder of the faction in place of theirs; a geo so with our geothermal; the wrecks their metal
 
 --The vote (order 67, 3; pushVote), for every candidate:
@@ -109,11 +104,6 @@ local NO_BUILDERS = {} --no enemy known (pushFinished)
 -- the candidates
 
 local VOTE_MODE = 1 --@tune 1 3
-local ENERGY_METAL = 65 --energy for a metal (pandaro: energy / 65)
-local RADAR_PART = 0.01 --of the radar range, in metal (pandaro)
-local JAMMER_PART = 0.02 --of the jamming range, in metal (pandaro)
-local BUILDER_PART = { 0.75, 0.5 } --of an enemy builder of level 1, of level 2 or more (pandaro)
-local COMMANDER_PART = 1
 
 --the kinds of a candidate, in the order of its name in the black box (KindOf)
 local KINDS =
@@ -134,7 +124,6 @@ function TacticTM:initTargets()
 	self.pushTargetCount = 0 ---@type integer how many in PUSH_TARGETS
 	self.PUSH_TARGET_AT = {} ---@type table<integer, table?> cell -> its candidate in PUSH_TARGETS
 	self.CANDIDATE_SPOTS, self.CANDIDATE_GEOS = {}, {} ---@type integer[], integer[] of PushSpots and PushGeos
-	self.ENEMY_POWER = {} ---@type table<string, number> side and level -> build power (enemyBuildPower)
 	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
 end
 
@@ -162,54 +151,6 @@ local function setPoint(T, x, z, rank)
 	if not T.point or rank > T.point then
 		T.x, T.z, T.point = x, z, rank
 	end
-end
-
-local function levelOf(UNIT) --1, 2, 3... (EnemyAM)
-	return math.max(1, math.floor(UNIT.techLevel or 1))
-end
-
---the value of a building (see the top): with an extraction at a spot of worth (the metal of the spot of MapGM), and the
---build power of the builder that would make it again (0: no production counted)
-function TacticTM.BuildingValue(UNIT, worth, buildPower)
-	local production = Players.EnergyOf(UNIT) / ENERGY_METAL + (UNIT.extractsMetal or 0) * (worth or 0)
-	local rebuild = buildPower > 0 and (UNIT.buildTime or 0) / buildPower or 0
-	local value = UNIT.metalCost + (UNIT.buildSpeed or 0) + production * rebuild
-	return value + (UNIT.radarDistance or 0) * RADAR_PART + (UNIT.radarDistanceJam or 0) * JAMMER_PART
-end
-
-function TacticTM.BuilderValue(UNIT) --the value of an enemy builder (see the top)
-	local part = UNIT.category == "commander" and COMMANDER_PART or BUILDER_PART[math.min(levelOf(UNIT), 2)]
-	return (UNIT.metalCost + (UNIT.buildSpeed or 0)) * part
-end
-
---the build power of the enemy builder of the level of UNIT (see the top), kept by side and level; 0 if none
-function TacticTM:enemyBuildPower(UNIT)
-	local level = math.min(levelOf(UNIT), 2)
-	local key = tostring(UNIT.side) .. level
-	local power = self.ENEMY_POWER[key]
-	if power then
-		return power
-	end
-	local UNITS, FACTION = self.ai.armygm.UNITS, FactionLists and FactionLists[UNIT.side] ---@type table, table?
-	local BUILDER = FACTION and UNITS[FACTION.builder] ---@type table?
-	if BUILDER and level >= 2 then
-		local ADVANCED = nil ---@type table?
-		for _, name in ipairs(BUILDER.BUILDS) do
-			local LAB = UNITS[name]
-			if not ADVANCED and LAB and LAB.isFactory and levelOf(LAB) >= 2 then
-				for _, made in ipairs(LAB.BUILDS) do
-					local CON = UNITS[made]
-					if not ADVANCED and CON and CON.category == "con" and not CON.isImmobile then
-						ADVANCED = CON
-					end
-				end
-			end
-		end
-		BUILDER = ADVANCED
-	end
-	power = BUILDER and BUILDER.buildSpeed or 0
-	self.ENEMY_POWER[key] = power
-	return power
 end
 
 --the metal of the spot of a push closest to x, z within the reach of an extractor (EcoAM:takeSpot), 0 if none
@@ -287,7 +228,7 @@ function TacticTM:pushCandidates()
 		T.mex = T.mex + (enemy and 0 or 1) --the enemy one is its extractor (emex: enemyCandidates)
 		T.spotCount = T.spotCount + 1
 		T.SPOTS[T.spotCount] = k
-		T.material = T.material + (MEX and TacticTM.BuildingValue(MEX, buildingstm.SPOTS[k].metal, power) or 0)
+		T.material = T.material + (MEX and EnemyAM.BuildingValue(MEX, buildingstm.SPOTS[k].metal, power) or 0)
 		setPoint(T, x, z, 3)
 	end
 	local GEOS = self.CANDIDATE_GEOS
@@ -298,7 +239,7 @@ function TacticTM:pushCandidates()
 		T.geo = T.geo + (enemy and 0 or 1)
 		T.geoCount = T.geoCount + 1
 		T.GEOS[T.geoCount] = GEOS[n]
-		T.material = T.material + (GEO and TacticTM.BuildingValue(GEO, 0, power) or 0)
+		T.material = T.material + (GEO and EnemyAM.BuildingValue(GEO, 0, power) or 0)
 		setPoint(T, spot.x, spot.z, 2)
 	end
 	self:breachCandidates(UNIT, baseX, baseZ)
@@ -345,7 +286,7 @@ function TacticTM:enemyCandidates(UNIT, baseX, baseZ)
 			local kind = buildingKind(BUILT)
 			T[kind], T.known = T[kind] + 1, true
 			local worth = (BUILT.extractsMetal or 0) > 0 and self:spotWorth(BUILDING.POS.x, BUILDING.POS.z) or 0
-			T.material = T.material + TacticTM.BuildingValue(BUILT, worth, self:enemyBuildPower(BUILT))
+			T.material = T.material + enemyam:Worth(BUILT, worth)
 		end
 	end
 	for _, ENEMY in ipairs(enemyam.LIST or {}) do
@@ -354,7 +295,7 @@ function TacticTM:enemyCandidates(UNIT, baseX, baseZ)
 			if self.PUSH_TARGET_AT[i] or self:pushCell(i, UNIT, baseX, baseZ) then
 				local T = self:pushTargetAt(i)
 				T.builder, T.known = T.builder + 1, true
-				T.material = T.material + TacticTM.BuilderValue(ENEMY_UNIT)
+				T.material = T.material + enemyam:Worth(ENEMY_UNIT, 0)
 			end
 		end
 	end

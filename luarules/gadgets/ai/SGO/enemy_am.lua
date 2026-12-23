@@ -85,6 +85,7 @@ function EnemyAM:Init()
 	self:military()
 	self:initThreat()
 	self:initBlobs()
+	self:initWorth()
 end
 
 function EnemyAM:Update()
@@ -1236,3 +1237,4 @@ end
 
 shard_include("enemy_threat")
 shard_include("enemy_blobs")
+shard_include("enemy_worth")

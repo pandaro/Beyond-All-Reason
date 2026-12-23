@@ -104,7 +104,7 @@ function TacticTM:callCandidates(power)
 			if not T.call then
 				local worth = (UNIT.extractsMetal or 0) > 0 and self:spotWorth(CALL.x, CALL.z) or 0
 				T.call, T.x, T.z = CALL, CALL.x, CALL.z
-				T.material = T.material + TacticTM.BuildingValue(UNIT, worth, power)
+				T.material = T.material + EnemyAM.BuildingValue(UNIT, worth, power)
 			end
 		end
 	end
