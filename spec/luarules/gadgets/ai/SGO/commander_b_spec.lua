@@ -514,10 +514,12 @@ describe("SGO CommanderB (order 49)", function()
 			world.units[10].x, world.units[10].z = 128, 128 -- home, far from them
 			assert.is_true(flee(90))
 			assert.is_true(flee(100)) -- its health full, r 0.5 where it was
-			enemies(4) -- r 1
+			enemies(4) -- r 1, under SAFE_ENTER
+			assert.is_true(flee(100))
+			enemies(3) -- r 1.33
 			assert.is_false(flee(100))
 			assert.is_true(commander.waiting)
-			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=3 ratio=1.00"))
+			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=4 ratio=1.33"))
 			world.units[10].x, world.units[10].z = 384, 384
 			enemies(8)
 			assert.is_true(flee(50))

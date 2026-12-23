@@ -811,9 +811,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			local alliesam, enemyam = world.ai.alliesam, world.ai.enemyam
 			energyFine()
 			builder:OwnerBuilt()
-			local x, z = 1500, 1500
+			local x, z = 900, 600
 			world.units[20].x, world.units[20].z, world.units[20].health = x, z, 50
 			enemyam.STATICS[801] = { UNIT = world.DEFS[ids.armllt], POS = { x = x, z = z } }
+			world.threat[world.grid:RawPosToIndex(x, z)] = 85
 			builderstm:flee(world.frame)
 			assert.is_true(alliesam:Fled(20)) -- the tower counted: ours over it 0
 			world.units[20].x, world.units[20].z, world.units[20].health = 384, 384, 100
@@ -831,6 +832,71 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.units[20].x, world.units[20].z, world.units[20].health = x, z, 50
 			builderstm:flee(world.frame)
 			assert.is_false(alliesam:Fled(20))
+		end)
+
+		-- order 95: the flight, the way back and the road count a tower in the same cells
+		it("flees from an enemy tower only in a cell that it covers, never from one that reaches our base", function()
+			local alliesam, STATICS = world.ai.alliesam, world.ai.enemyam.STATICS
+			local tower = cell(4, 3) -- 896, 640
+			local function flees(x, z, health)
+				world.units[20].x, world.units[20].z, world.units[20].health = x, z, health
+				builderstm:flee(world.frame)
+				return alliesam:Fled(20)
+			end
+			energyFine()
+			builder:OwnerBuilt()
+			STATICS[801] = { UNIT = world.DEFS[ids.armllt], POS = { x = 1000, z = 640 } }
+			assert.is_false(flees(700, 640, 50)) -- 300 from it, its cell not covered
+			world.threat[tower] = 85
+			assert.is_true(flees(896, 640, 50))
+			assert.is_true(flees(896, 640, 100)) -- whole, still under it
+			assert.is_false(flees(384, 384, 100))
+			local baseX, baseZ = buildingstm:BaseCentre()
+			STATICS[801].UNIT = { category = "turret", metalCost = 5000, RANGE = { G = 4650 } } -- a long cannon
+			world.threat[world.grid:RawPosToIndex(baseX, baseZ)] = 5000
+			assert.is_false(flees(896, 640, 50)) -- nowhere to go from it
+			SgoTeam.fled(world, 20, true)
+			assert.is_false(flees(baseX, baseZ, 100)) -- one in flight is back
+		end)
+
+		it("comes back only from where it stands safe, SAFE_ENTER times the enemy there too (order 95)", function()
+			local alliesam, LIST = world.ai.alliesam, world.ai.enemyam.LIST
+			local WAR, ALL = world.DEFS[ids.armwar], world.ai.alliesam.ALL
+			energyFine()
+			builder:OwnerBuilt()
+			world.units[20].x, world.units[20].z, world.units[20].health = 384, 384, 100
+			SgoTeam.fled(world, 20, true)
+			LIST[1] = { UNIT = WAR, x = 384, z = 384 }
+			SgoTeam.place(world, 801, "armwar", 1, 384, 384)
+			ALL[#ALL + 1] = { id = 801, team = SgoTeam.TEAM, UNIT = WAR, finished = true }
+			builderstm:flee(world.frame)
+			assert.is_true(alliesam:Fled(20)) -- 1: it does not flee, it is not back
+			SgoTeam.place(world, 802, "armpw", 1, 384, 384)
+			ALL[#ALL + 1] = { id = 802, team = SgoTeam.TEAM, UNIT = world.DEFS[ids.armpw], finished = true }
+			builderstm:flee(world.frame)
+			assert.is_false(alliesam:Fled(20)) -- 324 over 270: 1.2
+		end)
+
+		-- the round trip: hit under a tower, home, healed, back, and the next job is not there
+		it("is not sent again under the tower it fled from, and does not flee again (order 95)", function()
+			local alliesam = world.ai.alliesam
+			energyFine()
+			spotsTaken()
+			buildingstm:Release(-3, 105)
+			local under = world.grid:RawPosToIndex(1000, 700)
+			world.ai.enemyam.STATICS[801] = { UNIT = world.DEFS[ids.armllt], POS = { x = 1000, z = 750 } }
+			world.threat[under] = 85
+			builder:OwnerBuilt()
+			world.units[20].x, world.units[20].z, world.units[20].health = 1000, 650, 50
+			builderstm:flee(world.frame)
+			assert.is_true(alliesam:Fled(20))
+			world.units[20].x, world.units[20].z, world.units[20].health = 384, 384, 100
+			for _ = 1, 4 do
+				world.frame = world.frame + 60
+				builderstm:Update()
+				assert.is_false(alliesam:Fled(20))
+				assert.are_not.equal(1000, builder.x)
+			end
 		end)
 
 		it("says in the line bflee what fires where it leaves, and how far it goes (order 95)", function()

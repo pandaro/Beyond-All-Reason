@@ -136,6 +136,7 @@ function BuildersTM:Init()
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
 	self.TO_BUILD = {} ---@type table[] what toBuild gives
+	self.homeFired = false ---@type boolean at the last turn, an enemy tower covers the middle of our base (stayRatio)
 	self:initPosts() --builders_posts.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (nobody reads it now)
@@ -1618,10 +1619,23 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---the builder with the part health of its health flees at x, z (see FLEE_SAFETY); and ours over the enemies seen that may
---fire there (ControlAM:RatioAt: the commander not counted, order 51)
+--ours over the enemies seen that may fire at the builder at x, z (ControlAM:RatioAt: the commander not counted, order
+--51), nil with none: what makes it flee there, and stay in flight. The enemy towers only in a cell that they cover, as
+--for its road (SafeRoad passes close to them), and not when one covers the middle of our base too: no shelter from it
+function BuildersTM:stayRatio(builder, x, z)
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	local covered = i and not self.homeFired and self.ai.enemyam:ThreatParts(builder.UNIT, i) > 0
+	return self.ai.controlam:RatioAt(x, z, covered and "seen" or "mobile")
+end
+
+function BuildersTM:homeUnderFire() --an enemy tower known covers the middle of our base, for the builder of the faction
+	local x, z = self.ai.buildingstm:BaseCentre()
+	return x ~= nil and self.ai.tactictm:towerAt(x, z)
+end
+
+--the builder with the part health of its health flees at x, z (see FLEE_SAFETY); and the ratio (stayRatio)
 function BuildersTM:fleesAt(builder, x, z, health)
-	local ratio = self.ai.controlam:RatioAt(x, z, "seen")
+	local ratio = self:stayRatio(builder, x, z)
 	return health < FLEE_LEAST or ratio ~= nil and ratio * FLEE_SAFETY + health < 1, ratio
 end
 
@@ -1630,33 +1644,38 @@ end
 --middle of the base, which it guards (Guard: it repairs it); else home: a job of the base or
 --it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. The commander
 --(order 87, pandaro): to the army, or home (CommanderTM:Flee). With its health full
---it is back, if at the place it left we are at least as strong as the enemy (order 87, pandaro: RatioAt there 1 or
---more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again. The
---enemy towers there do not count for that: a tower does not go away, and it would never come back.
+--it is back (order 87, pandaro: only where we are at least as strong; order 95), if both hold, or no enemy may fire
+--there: where it is, stayRatio, the count of its flight, is SAFE_ENTER of ControlAM or more; so are, at the place it
+--left, ours over the mobile enemies seen. The turns give it a job again. The enemy towers and the enemies remembered at
+--that place do not keep it away: a tower does not go away, and it would never come back. They do count for where its
+--next job is (ControlAM:SafeAt), so it is not sent there.
 --The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd): who asks if a builder
 --fled asks AlliesAM:Fled.
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy);
 --when it leaves with what fires there (danger: tower, mobile or none; - if not known) and how far it goes: to its turret
 --or to the middle of the base, -1 to the army
 function BuildersTM:flee(frame)
-	local alliesam, controlam = self.ai.alliesam, self.ai.controlam
+	local alliesam, controlam, enter = self.ai.alliesam, self.ai.controlam, ControlAM.SAFE_ENTER
+	self.homeFired = self:homeUnderFire()
 	for _, builder in ipairs(self.LIST) do
 		local health, most = spGetUnitHealth(builder.id)
 		if builder.ready and health and most > 0 then
 			local part = health / most
 			local x, _, z = spGetUnitPosition(builder.id)
 			local fled = alliesam:Fled(builder.id)
-			local flees, ratio = false, nil ---@type boolean, number?
+			local flees, back, ratio = false, false, nil ---@type boolean, boolean, number?
 			if not fled and x then
 				flees, ratio = self:fleesAt(builder, x, z, part)
-			elseif fled and part >= 1 then
+			elseif fled and part >= 1 and x then
+				local here = self:stayRatio(builder, x, z)
 				local fledX, fledZ = alliesam:FledFrom(builder.id)
 				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile") or nil
+				back = (not here or here >= enter) and (not ratio or ratio >= enter)
 			end
 			if flees then
 				builder.fleeRatio = ratio or -1
 				self:leave(builder, part, frame)
-			elseif fled and part >= 1 and (not ratio or ratio >= 1) then
+			elseif back then
 				builder.fleeRatio = ratio or -1
 				self:FleeEnd(builder, "back", frame)
 				if builder.isCommander then
