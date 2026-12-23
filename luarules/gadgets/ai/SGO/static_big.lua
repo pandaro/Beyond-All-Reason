@@ -3,8 +3,8 @@
 --2 at least BIG_NEED (order 48: an advanced builder with only the t2 popup would find it light). Big: it needs at
 --least 2. One at a time for the team and the level (order 48: one of level 1 and one of level 2 may be under way
 --together): while one of ours of the level is started and not finished, or a builder goes to make one, no other of it is
---ordered (bigBlocked). Lines bigtower start, done, dead. Who helps it: the helpers of the static (order 49,
---builders_posts.lua)
+--ordered (bigBlocked). Lines bigtower start, resume, done, dead. Who helps it: the helpers of the static (order 49,
+--builders_posts.lua). One that nobody works on is taken up again (BuildersTM:resumeTower, order 95)
 
 local BIG_NEED = 2 --builders that make a tower big
 StaticTM.BIG_NEED = BIG_NEED --for the vote (static_vote.lua)

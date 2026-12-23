@@ -643,6 +643,34 @@ function BuildersTM:resumeLab(builder)
 	return false
 end
 
+--order 95: the big tower of ours under way (StaticTM.BIG) that no builder works on (its own died, or fled): the builder
+--finishes it before it votes another (frontTower), or it would keep the other big ones of its level closed; only if it
+--may make that tower there (mayDefend), the place is safe (ControlAM:SafeAt) and so is the shortest road (it goes by a
+--guard, straight). Not one fled. True if taken, a line bigtower resume
+function BuildersTM:resumeTower(builder)
+	local x, _, z = spGetUnitPosition(builder.id)
+	if self.ai.alliesam:Fled(builder.id) or not x then
+		return false
+	end
+	local statictm, controlam = self.ai.statictm, self.ai.controlam
+	for level = 1, 2 do
+		local BIG = statictm.BIG[level]
+		local CARD = BIG and not self:builderOf(BIG.id) and self.ai.alliesam:Unit(BIG.id) ---@type table?
+		if
+			CARD
+			and self:mayDefend(builder, BIG.defID, CARD.x, CARD.z)
+			and controlam:SafeAt(builder.UNIT, CARD.x, CARD.z)
+			and controlam:SafeRoad(builder.UNIT, x, z, CARD.x, CARD.z) == 0
+		then
+			builder:Assist(BIG.id, false)
+			builder.need = "resumetower"
+			statictm:bigLine("resume", BIG.id, "by=" .. builder.id)
+			return true
+		end
+	end
+	return false
+end
+
 --the builder is not an eco, and an eco of level 2 waits for a job and reaches the building CARD
 function BuildersTM:ecoWaits(builder, CARD)
 	for _, other in ipairs(builder.post ~= "eco" and self.LIST or NO_BUILDERS) do

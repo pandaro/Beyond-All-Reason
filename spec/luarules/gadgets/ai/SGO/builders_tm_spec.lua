@@ -3732,6 +3732,46 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.truthy(string.find(table.concat(world.echoes, "\n"), text, 1, true))
 			end)
 
+			it("a big tower that nobody works on is taken up again before the vote (order 95)", function()
+				SgoTeam.place(world, 21, "armck", cell(3, 3))
+				local maker = SgoTeam.behaviour(world, 21)
+				maker.job, maker.key, maker.defID = "defence", 1, ids.armhlt
+				create(700, "armhlt", 600, 600, 21)
+				assert.is_false(builderstm:resumeTower(builder)) -- its maker works on it
+				SgoTeam.dead(world, 21)
+				maker:OwnerDead()
+				SgoTeam.fled(world, 20, true)
+				assert.is_false(builderstm:resumeTower(builder))
+				SgoTeam.fled(world, 20, false)
+				local here = world.grid:RawPosToIndex(600, 600)
+				world.threat[here] = 10
+				assert.is_false(builderstm:resumeTower(builder)) -- not under an enemy tower
+				world.threat[here] = 0
+				local controlam, builds = world.ai.controlam, builderstm.builds
+				local SafeRoad = controlam.SafeRoad
+				controlam.SafeRoad = function() -- only a longer road is safe: a guard goes straight
+					return 3
+				end
+				assert.is_false(builderstm:resumeTower(builder))
+				controlam.SafeRoad = SafeRoad
+				builderstm.builds = function() -- it does not make that tower
+					return false
+				end
+				assert.is_false(builderstm:resumeTower(builder))
+				builderstm.builds = builds
+				ecoBuilder:Assist(700, false)
+				assert.is_false(builderstm:resumeTower(builder)) -- one goes already
+				ecoBuilder:Clear()
+				assert.is_true(builderstm:frontTower(builder, true))
+				assert.same({ "assist", 700, "resumetower" }, { builder.job, builder.buildingID, builder.need })
+				assert.truthy(
+					string.find(world.echoes[#world.echoes], "bigtower event=resume tower=700 by=20", 1, true)
+				)
+				SgoTeam.finished(world, 700)
+				assert.is_nil(statictm.BIG[1])
+				assert.are_not.equal(700, builder.buildingID)
+			end)
+
 			-- order 48: the tower of level 2 of the defence of level 2
 			local function advanced() -- a builder of level 2 in 3, 3; the byCost of the game, armpb for it
 				SgoTeam.place(world, 40, "armack", cell(3, 3))

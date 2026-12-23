@@ -170,8 +170,11 @@ function BuildersTM:mexTower(builder, x, z)
 	return true
 end
 
---the tower of StaticTM:LineTower made by the builder: true if taken
+--the big tower left alone (resumeTower), else the tower of StaticTM:LineTower, made by the builder: true if taken
 function BuildersTM:frontTower(builder, urgent)
+	if self:resumeTower(builder) then
+		return true
+	end
 	local key, defID, x, z = self.ai.statictm:LineTower(builder, urgent)
 	if not key then
 		return false
