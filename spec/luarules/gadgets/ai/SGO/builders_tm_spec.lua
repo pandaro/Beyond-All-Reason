@@ -28,20 +28,6 @@ describe("SGO BuildersTM and BuildersB", function()
 		return world.grid:GridToIndex(X, Z)
 	end
 
-	-- two zones of the land: 1 west of x 768, with the start and the first two spots; 2 east of it, with the last spot
-	-- and its column of cells, of the enemy with enemy; a choke between them at 768, 400
-	local function twoZones(enemy)
-		SgoTeam.zones(world, {
-			{ x = 384, z = 384, METALS = { 1, 2 } },
-			{ x = 896, z = 384, METALS = { 3 } },
-		}, { { x = 768, z = 400, a = 1, b = 2 } }, function(x)
-			return x < 768 and 1 or 2
-		end)
-		for Z = 1, 3 do
-			world.territory[cell(4, Z)] = enemy and "enemy" or nil
-		end
-	end
-
 	local function armckLabs() -- armck builds the lab too, as in the game
 		local UNIT = world.ai.armygm.UNITS.armck
 		UNIT.BUILDS = { "armlab", unpack(UNIT.BUILDS) }

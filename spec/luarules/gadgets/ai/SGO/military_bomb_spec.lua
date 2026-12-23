@@ -6,7 +6,6 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 local CMD = SgoTeam.CMD
 local BOMB_LOOK_FRAMES = 300
 local BOMB_RISK_HALF = 300
-local BOMB_TIME = 30
 local BOMB_ENERGY = 60
 local FACTORY_WEIGHT = 0.5
 local AIR_COST = 60

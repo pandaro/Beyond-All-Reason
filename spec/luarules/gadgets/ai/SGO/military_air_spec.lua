@@ -4,9 +4,7 @@
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
-local BASE_X, BASE_Z = SgoTeam.BASE_X, SgoTeam.BASE_Z
 local AA_LOOK_FRAMES = 150
-local AIR_STOP_FROM = 1.5
 local AIR_STOP_TO = 4
 local AIR_STOP_LEAST = 300
 local AIR_STOP_FRAMES = 300

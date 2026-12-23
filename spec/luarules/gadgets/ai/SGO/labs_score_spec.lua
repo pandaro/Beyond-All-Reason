@@ -907,19 +907,9 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 	end)
 
 	describe("the defence", function()
-		local nextID = 2000
-
 		before_each(function()
 			world.ai.mapgm.METALS = {}
 		end)
-
-		local function finished(name, frame)
-			nextID = nextID + 1
-			world.frame = frame
-			SgoTeam.place(world, nextID, name, 1).beingBuilt = true
-			SgoTeam.created(world, nextID)
-			SgoTeam.finished(world, nextID)
-		end
 
 		describe("the advantage", function()
 			it("is the ArmyRatio of ControlAM: our army over the one of an enemy team", function()

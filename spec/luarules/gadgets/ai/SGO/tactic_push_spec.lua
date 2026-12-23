@@ -38,13 +38,13 @@ describe("SGO tactic_push", function()
 
 	local CMD = SgoTeam.CMD
 	local M ---@type table the military world of SgoTeam
-	local world, militarytm, tactictm, buildingstm ---@type table, table, table, table
+	local world, militarytm, tactictm ---@type table, table, table
 	local list, unit ---@type table[], table
 
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
-		tactictm, buildingstm = world.ai.tactictm, world.ai.buildingstm
+		tactictm = world.ai.tactictm
 		list = M.army(4)
 		unit = list[1]
 		M.moveTo(list, 600, 400)

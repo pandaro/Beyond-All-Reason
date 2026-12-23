@@ -649,7 +649,7 @@ function CommanderTM:Flee(id)
 	local B = CARD.B ---@type table
 	CARD.fleeStop, CARD.hideOver = nil, false
 	local x, _, z = spGetUnitPosition(id)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX = self.ai.buildingstm:BaseCentre()
 	local armyX, armyZ = self:ArmyMiddle()
 	local to = "home"
 	if x and baseX and armyX then

@@ -418,7 +418,6 @@ end
 -- the territory
 
 function ControlAM:initQuota()
-	local grid = self.ai.gridgm
 	--the closest source of the alliance and of the enemy of every cell: its distance squared, its place; the team of
 	--the one of the alliance (NONE: none)
 	self.OUR_D, self.OUR_X, self.OUR_Z, self.LABEL = {}, {}, {}, {} ---@type number[], number[], number[], integer[]

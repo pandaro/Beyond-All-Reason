@@ -187,7 +187,7 @@ function MilitaryTM:toSquad(behaviour)
 	if not x then
 		return
 	end
-	if SQUAD.mtype ~= "air" and self:lineUnit(behaviour, SQUAD) then --straight to its post (military_escort.lua), not to the rally point
+	if SQUAD.mtype ~= "air" and self:lineUnit(behaviour) then --straight to its post (military_escort.lua), not to the rally point
 		SQUAD.escorting = true
 	elseif Toolbox.DistanceSquared(x, z, SQUAD.rallyX, SQUAD.rallyZ) > REACHED * REACHED then --from another lab
 		behaviour:Order(

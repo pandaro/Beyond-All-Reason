@@ -423,7 +423,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			assert.equal(1, builderstm:needOf("mex"))
 		end)
 
-		it("of the static: the enemy over the enemy and ours within BALANCE_REACH", function()
+		it("of the static: the enemy over the enemy and ours that may fire at it", function()
 			local leader = out(21)
 			assert.equal(0, builderstm:needOf("static", leader))
 			local LIST = world.ai.enemyam.LIST

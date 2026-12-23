@@ -173,7 +173,7 @@ function BuildingsTM:spots() --the metal spots of MapGM: who has each one
 	self.SPOTS = self.ai.mapgm.METALS ---@type table[] on a metal map, the ones chosen (MapGM:simplifyMetals)
 	self.SPOT_STATE = {} ---@type integer[] spot -> 0 free, the ID of our extractor, minus the builder that has it
 	self.UPGRADING = {} ---@type table<integer, integer?> spot -> the builder promised an advanced extractor on ours there
-	for k, spot in ipairs(self.SPOTS) do
+	for k = 1, #self.SPOTS do
 		self.SPOT_STATE[k] = 0
 	end
 	self.SPOT_DISTANCES = {} ---@type number[] of the spots that Spots gives, in the same order

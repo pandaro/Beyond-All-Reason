@@ -195,7 +195,6 @@ local INPUT_ORDER = {
 } ---@type string[]
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
-local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitResources = Spring.GetUnitResources
 
 function ManagementTM:Name()

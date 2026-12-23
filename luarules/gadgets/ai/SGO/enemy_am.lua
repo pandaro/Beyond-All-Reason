@@ -40,7 +40,6 @@ local TURN_ROAD = 500 --@tune 400 700 elmos
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
 local spGetUnitIsDead = Spring.GetUnitIsDead
-local spGetUnitHealth = Spring.GetUnitHealth
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spIsUnitInLos = Spring.IsUnitInLos
@@ -377,10 +376,6 @@ end
 
 function EnemyAM:Alive(unitID) --neither dead nor dying
 	return spGetUnitIsDead(unitID) == false
-end
-
-function EnemyAM:Health(unitID) --nil if not known
-	return (spGetUnitHealth(unitID))
 end
 
 --the enemies in the los of the alliance with their unit, where they are at this frame, in SIGHT (id, x, z, UNIT; reused);

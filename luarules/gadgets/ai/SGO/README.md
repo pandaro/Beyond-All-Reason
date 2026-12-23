@@ -127,7 +127,7 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
   - `BuildersTM` and `ManagementTM`: what to build (`Intents`, `RoleEnergy`, `OpeningJobs`, `T2EcoJobs`, `YardFree`); who can play the opening, who is far from the base, who works on a nano turret (`Commander`, `LegalBuilders`, `FarFromBase`, `builderOf`), who has the eco of level 2, the big yards (`holder`, `LIST`);
   - `BuildersTM` and `MilitaryTM`: the wrecks for an engineer, where to follow a push (`RezCell`, `PushRepair`); if a point is in the base, the builders to cover (`InBase`, `LIST`);
   - `BuildersTM` and `PlacementTM`: where to build (`Mex`, `Place`, `PlaceNear`, `RadarPlace`); the type of the builder (`FACTION`);
-  - `BuildersTM` and `StaticTM`: the tower (`ExtractorTower`, `LineTower`, `BaseTower`, `Antiair`), the big ones under way (`BIG`); who may make a tower (`mayDefend`);
+  - `BuildersTM` and `StaticTM`: the tower (`ExtractorTower`, `LineTower`, `BaseTower`, `Antiair`), the big ones under way (`BIG`); who may make a tower (`mayDefend`), if it would flee at the place of an antiair (`fleesAt`);
   - `BuildersTM` and `TacticTM`: where the team may work, where no extractor is taken, the state of the push (`MayWork`, `MexShut`, `InLane`, `PushBuilds`, `PUSH`); who builds for the push, what is planned there (`LIST`, `pushExpanderID`, `PairPending`);
   - `BuildingsTM` and `TacticTM`: which spots are allowed by the line (`MexMayWork`, `BehindLine`, `InLane`); the spots that a push may take, and when they are taken (`PushSpots`, `PushGeos`, `SPOT_STATE`);
   - `CommanderTM` and `LabsTM`: a lab of level 2 under way (`Input`: `t2Building`), for which the commander is home (`T2_YARD_HOME`);

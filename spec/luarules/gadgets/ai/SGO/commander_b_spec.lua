@@ -11,7 +11,6 @@ describe("SGO CommanderB (order 49)", function()
 	local buildingstm ---@type table
 	local tactictm ---@type table
 	local commander ---@type table
-	local B ---@type table<integer, table>
 	local t1Again ---@type string? why the T1 lab is to make again (LabsTM:T1Again), nil if it is not
 
 	-- four spots: two near the start (384, 384), two far east
@@ -46,7 +45,6 @@ describe("SGO CommanderB (order 49)", function()
 		SgoTeam.place(world, 10, "armcom", 1, 384, 384)
 		commander = SgoTeam.behaviour(world, 10)
 		commander.ready = true
-		B = builderstm.BUILDERS
 		t1Again = nil -- the team has its lab
 		world.ai.labstm.T1Again = function()
 			if t1Again then

@@ -589,12 +589,7 @@ describe("SGO BuildingsTM", function()
 	end)
 
 	describe("the nano turrets of the cells of the energy", function()
-		local BUILDER ---@type table
-
-		before_each(function()
-			load()
-			BUILDER = world.ai.armygm.UNITS.armck
-		end)
+		before_each(load)
 
 		-- the places of the nano turret in the cell, not dropped: x, z and state of each
 		local function nanosIn(i)
