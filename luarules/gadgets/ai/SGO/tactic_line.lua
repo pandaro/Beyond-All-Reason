@@ -28,9 +28,9 @@
 --two next to each other only the extractors on the line (ON) of the two, between the two starts: the section of the
 --first ends at the first extractor of the second after its last one (after its start without one; at the start of the
 --second if there is none), the section of the second begins, the same way, at the last extractor of the first before
---its first one. So the two overlap, and no stretch is of nobody (it may be, seldom, where both have a point of their
---own ahead: their lines are not the same there). The first team begins at the edge of the map, the last
---one ends there
+--its first one. So the two overlap, and no stretch is of nobody; where both have a point of their own ahead (their
+--lines are not the same there) each has at least the section it has without the points (makeLine). The first team
+--begins at the edge of the map, the last one ends there
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
@@ -294,28 +294,42 @@ function TacticTM:linePoints()
 	return count
 end
 
+--the commander of the team is a point of its line (commanderPoints): ahead of the line as it is now, before the middle
+function TacticTM:commanderAhead(team)
+	local signalsam = self.ai.signalsam
+	local x, z = signalsam.COMMANDER_X[team], signalsam.COMMANDER_Z[team]
+	if not x or self:aheadOfLine(x, z) < 0 then
+		return false
+	end
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	local p = i and self.ai.controlam:FootPart(i)
+	return not (p and p >= 0.5)
+end
+
+function TacticTM:pushAhead(team) --so the spot of its push arrived: ahead of the line as it is now
+	local signalsam = self.ai.signalsam
+	local x, z = signalsam.PUSH_X[team], signalsam.PUSH_Z[team]
+	return x ~= nil and self:aheadOfLine(x, z) >= 0
+end
+
 --order 49: the commander of the team that expands or is the static (SignalsAM:CommanderAt) ahead of the line made
 --without it, a point too (a commander does not take the line back); order 53: so the spot of its push arrived
 --(SignalsAM:PushAt); order 75: the commander only before the middle, p of its cell (ControlAM:FootPart) under 0.5 (with p nil
 --as before). Order 95: not the ones of the other teams of the alliance: they would move our section, and leave behind
 --it enemies that only the ally there has passed. How many points now
 function TacticTM:commanderPoints()
-	local signalsam, gridgm, team = self.ai.signalsam, self.ai.gridgm, self.teamId
+	local signalsam, team = self.ai.signalsam, self.teamId
 	local XS, ZS, TEAMS, count = self.POINT_X, self.POINT_Z, self.POINT_TEAM, self.pointCount
 	if self.lineCount == 0 or self.ai.alliesam.DEAD[team] then
 		return count
 	end
-	local x, z = signalsam.COMMANDER_X[team], signalsam.COMMANDER_Z[team]
-	local i = x and gridgm:RawPosToIndex(x, z)
-	local p = i and self.ai.controlam:FootPart(i)
-	if x and self:aheadOfLine(x, z) >= 0 and not (p and p >= 0.5) then
+	if self:commanderAhead(team) then
 		count = count + 1
-		XS[count], ZS[count], TEAMS[count] = x, z, false
+		XS[count], ZS[count], TEAMS[count] = signalsam.COMMANDER_X[team], signalsam.COMMANDER_Z[team], false
 	end
-	x, z = signalsam.PUSH_X[team], signalsam.PUSH_Z[team]
-	if x and self:aheadOfLine(x, z) >= 0 then
+	if self:pushAhead(team) then
 		count = count + 1
-		XS[count], ZS[count], TEAMS[count] = x, z, false
+		XS[count], ZS[count], TEAMS[count] = signalsam.PUSH_X[team], signalsam.PUSH_Z[team], false
 	end
 	return count
 end
@@ -412,13 +426,13 @@ function TacticTM:partEdge(other, from, to, side)
 	return edge and edge * side or (side > 0 and to or from)
 end
 
---the cuts of our section (order 88, see the top)
+--the cuts of our section (order 88, see the top); the teams next to us across, nil if none
 function TacticTM:makeCuts()
 	local alliesam, wayX, wayZ = self.ai.alliesam, self.wayX, self.wayZ
 	self.cutWayX, self.cutWayZ, self.cutLow, self.cutHigh = wayX, wayZ, -math.huge, math.huge
 	local OURS = alliesam.STARTS[self.teamId]
 	if not OURS or self.lineCount == 0 then
-		return
+		return nil, nil
 	end
 	local here = OURS.z * wayX - OURS.x * wayZ
 	local before, after, low, high = nil, nil, -math.huge, math.huge ---@type integer?, integer?, number, number
@@ -435,6 +449,7 @@ function TacticTM:makeCuts()
 	end
 	self.cutLow = before and self:partEdge(before, low, here, -1) or -math.huge
 	self.cutHigh = after and self:partEdge(after, here, high, 1) or math.huge
+	return before, after
 end
 
 --the cells of the section of the team: along the part of the line between the cuts, a step a quarter of a cell, in
@@ -484,12 +499,20 @@ function TacticTM:makeLine()
 	if self:lineWay() then
 		self.pointCount = self:linePoints()
 		self.lineCount = self:joinLine(self:onLine(self.pointCount))
+		local before, after = self:makeCuts() --without the points ahead: the same line for every team of the alliance
 		local points = self:commanderPoints()
 		if points > self.pointCount then
+			--order 95: where the team next to us has a point ahead too, its line and ours are not the same: there our
+			--section goes at least as far as without the points, or a stretch between the two may be of nobody. Asked
+			--before the line is made again: ahead is measured from the one of the alliance
+			local low = before and (self:commanderAhead(before) or self:pushAhead(before)) and self.cutLow
+			local high = after and (self:commanderAhead(after) or self:pushAhead(after)) and self.cutHigh
 			self.pointCount = points
 			self.lineCount = self:joinLine(self:onLine(points))
+			self:makeCuts()
+			self.cutLow = low and math.min(low, self.cutLow) or self.cutLow
+			self.cutHigh = high and math.max(high, self.cutHigh) or self.cutHigh
 		end
-		self:makeCuts()
 		count, changed = self:lineCells()
 	end
 	self.frontCount = count

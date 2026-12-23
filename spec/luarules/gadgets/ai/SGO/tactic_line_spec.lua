@@ -511,6 +511,27 @@ describe("SGO TacticTM", function()
 				assert.same({ { -math.huge, 640 }, { 128, math.huge } }, OUT)
 				assert.is_true(OUT[1][2] >= OUT[2][1])
 			end)
+
+			-- each team sees only the points ahead of its own (order 95): without the cuts of the line without them, the
+			-- section of the first would end at 300 and the one of the second begin at 400
+			it("a point ahead of both teams: no stretch of nobody (order 95)", function()
+				mexes({ { 200, TEAM }, { 300, TEAM + 1 }, { 400, TEAM }, { 500, TEAM + 1 } })
+				local EDGE, signalsam, p = math.huge, world.ai.signalsam, 0.4
+				world.ai.controlam.FootPart = function()
+					return p
+				end
+				local ONE, BOTH = { { -EDGE, 300 }, { 200, EDGE } }, { { -EDGE, 500 }, { 200, EDGE } }
+				assert.same(BOTH, cuts({ TEAM, TEAM + 1 })) -- no point ahead
+				signalsam:PushAt(TEAM, 650, 400) -- it hides the extractor at 400, for the first only
+				assert.same(ONE, cuts({ TEAM, TEAM + 1 })) -- of one only: its section is the one of its line
+				signalsam:PushAt(TEAM + 1, 650, 300) -- it hides the one at 300, for the second only
+				assert.same(BOTH, cuts({ TEAM, TEAM + 1 }))
+				signalsam:PushAt(TEAM + 1, nil, nil)
+				signalsam:CommanderAt(TEAM + 1, 650, 300) -- the commander, the same
+				assert.same(BOTH, cuts({ TEAM, TEAM + 1 }))
+				p = 0.6 -- past the middle a commander is no point
+				assert.same(ONE, cuts({ TEAM, TEAM + 1 }))
+			end)
 		end)
 
 		it("writes the cells of the territory and of its border in the line area a minute", function()
