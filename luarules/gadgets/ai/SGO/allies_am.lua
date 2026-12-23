@@ -82,8 +82,9 @@ function AlliesAM:Init()
 	self:initPurposes()
 end
 
-function AlliesAM:Update() --the dead of the last turn forgotten, then the steps owed since it
+function AlliesAM:Update() --the dead of the last turn forgotten, the teams dead, then the steps owed since it
 	self:forgetDead()
+	self:lookDead(self.TEAMS)
 	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
 		self:step()
 	end
@@ -591,7 +592,6 @@ function AlliesAM:UnitDead(unit)
 		self:remove(CARD)
 	end
 	self:unitGone(unitID)
-	self:TeamDead(unit:Team())
 end
 
 --the player of the team learns of the unit; the place of a building from its card

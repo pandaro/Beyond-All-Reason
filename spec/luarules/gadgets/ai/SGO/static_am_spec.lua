@@ -91,7 +91,7 @@ describe("SGO StaticAM", function()
 				CELL.G, CELL.A, CELL.S = 0, 0, 0
 			end),
 		}
-		ally.enemyam = { LIST = {}, ENEMIES = {}, ENEMY_TEAMS = { [ENEMY] = true } }
+		ally.enemyam = { LIST = {}, ENEMIES = {}, ENEMY_TEAMS = { [ENEMY] = true }, DEAD = {} }
 		ally.ecoam = {
 			TEAM_LIST = {},
 			StartOf = function(_, teamId)
@@ -362,7 +362,7 @@ describe("SGO StaticAM", function()
 			choke(6, 1) -- 5
 			static:Update()
 			assert.same({ cell(3, 1), cell(12, 1) }, static:Entries())
-			world.deadTeams[ENEMY] = true
+			world.ally.enemyam.DEAD[ENEMY] = true
 			static:Update()
 			assert.same({ cell(3, 1), cell(12, 1) }, static:Entries()) -- no event
 			turn()

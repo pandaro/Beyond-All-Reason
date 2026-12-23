@@ -381,8 +381,7 @@ end
 function StaticAM:fallbackEntries(GROUND, NEXT)
 	local control, ecoam = self.ai.controlam, self.ai.ecoam
 	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
-		local _, _, isDead = Spring.GetTeamInfo(teamId, false)
-		local start = not isDead and ecoam:StartOf(teamId)
+		local start = not self.ai.enemyam.DEAD[teamId] and ecoam:StartOf(teamId)
 		local i = start and control:NearNetwork(GROUND, start)
 		if i then
 			NEXT[#NEXT + 1] = i
@@ -420,8 +419,7 @@ function StaticAM:lookTargets(GROUND)
 	Toolbox.ClearTail(KINDS, 0)
 	local control, ecoam = self.ai.controlam, self.ai.ecoam
 	for _, teamId in ipairs(Spring.GetTeamList(self.ai.allyId) or {}) do
-		local _, _, isDead = Spring.GetTeamInfo(teamId, false)
-		local start = not isDead and ecoam:StartOf(teamId)
+		local start = not self.ai.alliesam.DEAD[teamId] and ecoam:StartOf(teamId)
 		self:addTarget(start and control:NearNetwork(GROUND, start), "base")
 	end
 	for _, POINT in ipairs(control:Points()) do
@@ -509,9 +507,8 @@ function StaticAM:closedChanged()
 	Toolbox.ClearTail(XS, 0)
 	Toolbox.ClearTail(ZS, 0)
 	for _, teamId in ipairs(Spring.GetTeamList(self.ai.allyId) or {}) do
-		local _, _, isDead = Spring.GetTeamInfo(teamId, false)
 		local x, _, z = Spring.GetTeamStartPosition(teamId)
-		if not isDead and x then
+		if x and not self.ai.alliesam.DEAD[teamId] then
 			XS[#XS + 1], ZS[#ZS + 1] = x, z
 		end
 	end

@@ -627,7 +627,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
 			buildingstm:TakeSpot(1, ids.armmex, 103)
 			buildingstm:TakeSpot(2, ids.armmex, 104)
-			world.deadTeams[SgoTeam.ENEMY_TEAM] = true -- the spot is closer to its start
+			world.ai.enemyam.DEAD[SgoTeam.ENEMY_TEAM] = true -- the spot is closer to its start
 			commander:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
 		end)

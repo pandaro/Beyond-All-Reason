@@ -507,6 +507,21 @@ describe("SGO AlliesAM", function()
 			return KINDS
 		end
 
+		it("a team without a unit alive is dead, from minute 4, until it has one again (order 95)", function()
+			world:place(20, "mex", 1, LAND) -- a building is enough
+			world:place(21, "tank", 2, LAND)
+			world.units[21].dead = true
+			world.frame = 7199
+			alliesam:Update()
+			assert.same({}, alliesam.DEAD)
+			world.frame = 7200
+			alliesam:Update()
+			assert.same({ [2] = true }, alliesam.DEAD)
+			world.units[21].dead = nil -- one given to it
+			alliesam:Update()
+			assert.same({}, alliesam.DEAD)
+		end)
+
 		it("follows the labs and the economy of the allies from their events", function()
 			world:place(10, "lab", 2, LAND)
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.lab, 2)

@@ -88,6 +88,7 @@ function EnemyAM:Init()
 end
 
 function EnemyAM:Update()
+	self:lookDead(self.ENEMY_LIST)
 	self:lookMemory()
 	self:countMobiles()
 	self:enemyLine()
@@ -577,7 +578,6 @@ function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that
 	self:unpile(unitID)
 	self:removeStatic(unitID)
 	self:unitGone(unitID)
-	self:TeamDead(unit:Team())
 	for _, INTRUDED in pairs(self.INTRUDED) do
 		INTRUDED[unitID] = nil
 	end

@@ -897,6 +897,33 @@ describe("SGO EnemyAM", function()
 		assert.same({ x = 768, z = 512 }, world.drawings[2][2])
 	end)
 
+	it("an enemy team is dead without a unit alive, from minute 4, whether we saw it or not (order 95)", function()
+		world.env.DebugGM.BLACKBOX = true
+		world:place(20, "tank", ENEMY, LAND) -- never seen; the other enemy team has nothing
+		world.frame = 7199
+		enemyam:Update()
+		assert.same({}, enemyam.DEAD)
+		world.frame = 7200
+		enemyam:Update()
+		enemyam:Update()
+		assert.same({ [SgoAlly.ENEMY_TEAM2] = true }, enemyam.DEAD)
+		world.units[20] = nil
+		enemyam:Update()
+		assert.same({ [ENEMY] = true, [SgoAlly.ENEMY_TEAM2] = true }, enemyam.DEAD)
+		world:place(21, "mex", ENEMY, LAND)
+		enemyam:Update()
+		assert.same({ [SgoAlly.ENEMY_TEAM2] = true }, enemyam.DEAD)
+		local LINES = {}
+		for _, line in ipairs(world.echoes) do
+			LINES[#LINES + 1] = string.find(line, " teamdead ", 1, true) and line or nil
+		end
+		assert.same({
+			"[SGO bb] 7200 3 teamdead dead=1 ally=1",
+			"[SGO bb] 7200 0 teamdead dead=1 ally=1",
+			"[SGO bb] 7200 0 teamdead dead=0 ally=1",
+		}, LINES)
+	end)
+
 	describe("the players", function()
 		local function kinds(from) -- the kinds of the events after from, in a row
 			local KINDS = {}

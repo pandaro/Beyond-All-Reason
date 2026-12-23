@@ -207,6 +207,13 @@ local function newSpring(world)
 			table.sort(list)
 			return list
 		end,
+		GetTeamUnitCount = function(teamId) -- not the ones with dead
+			local count = 0
+			for _, unit in pairs(world.units) do
+				count = count + (unit.team == teamId and not unit.dead and 1 or 0)
+			end
+			return count
+		end,
 		GetTeamUnitsByDefs = function(teamId, defIDs) -- from the highest unit ID: the engine's order is no one's
 			local wanted, list = {}, {}
 			for _, defID in ipairs(defIDs) do
@@ -223,7 +230,7 @@ local function newSpring(world)
 			return list
 		end,
 		GetTeamInfo = function(teamId)
-			return teamId, 0, world.deadTeams[teamId] == true, true, "armada", ALLY_OF_TEAM[teamId]
+			return teamId, 0, false, true, "armada", ALLY_OF_TEAM[teamId]
 		end,
 		GetTeamStartPosition = function(teamId)
 			local POS = world.starts[teamId]
@@ -377,7 +384,7 @@ end
 function SgoAlly.new(file, className, sideX, sideZ)
 	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {}, changed = {} }
 	world.positionReads = {}
-	world.starts, world.deadTeams = {}, {} -- team -> position, team -> true
+	world.starts = {} -- team -> position
 	world.territories = {}
 	world.energy, world.echoes = {}, {} -- team -> its energy income; the lines of Spring.Echo
 	world.metal = {} -- team -> { current, storage } of its metal
@@ -453,7 +460,7 @@ function SgoAlly.add(world, file, className)
 	return newModule(world.env, world, className)
 end
 
--- A made-up AlliesAM for a module that reads the register: the teams of the alliance, and for List the cards (id, team,
+-- A made-up AlliesAM for a module that reads the register: the teams of the alliance, none dead, and for List the cards (id, team,
 -- defId, UNIT, x, z, finished) of the units of world.units of a team with a key (the category, BUILDING, ARMED, RADAR,
 -- UNFINISHED), by ID, with the places as they are now in world.units
 ---@return table alliesam
@@ -472,6 +479,7 @@ function SgoAlly.register(world, TEAMS)
 	end
 	return {
 		TEAMS = TEAMS,
+		DEAD = {},
 		List = function(_, teamId, key)
 			local IDS, LIST = {}, {}
 			for unitID, unit in pairs(world.units) do

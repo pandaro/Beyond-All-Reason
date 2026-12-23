@@ -527,9 +527,9 @@ local function newSpring(world)
 		IsPosInRadar = function()
 			return false
 		end,
-		-- the side of a team in the lobby: world.sides, else random; dead in world.deadTeams
+		-- the side of a team in the lobby: world.sides, else random
 		GetTeamInfo = function(teamId)
-			return teamId, 0, world.deadTeams[teamId] == true, true, world.sides[teamId] or "random", 0
+			return teamId, 0, false, true, world.sides[teamId] or "random", 0
 		end,
 		GetTeamStartPosition = function(teamId)
 			local POS = world.starts[teamId]
@@ -562,6 +562,13 @@ local function newSpring(world)
 				list[#list + 1] = SAMPLE
 			end
 			return list
+		end,
+		GetTeamUnitCount = function(teamId) -- not the ones with dead
+			local count = 0
+			for _, unit in pairs(world.units) do
+				count = count + (unit.team == teamId and not unit.dead and 1 or 0)
+			end
+			return count
 		end,
 		GetTeamUnits = function(teamId)
 			local list = {}
@@ -1234,7 +1241,7 @@ function SgoTeam.new(spots)
 	world.enemyUnits = {} ---@type table<integer, table?> unit ID -> ENEMY of EnemyAM (set, UNIT)
 	world.turrets, world.planes, world.sides = {}, {}, {}
 	world.labList = {}
-	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
+	world.stuck, world.siteless = {}, {}
 	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)
 	world.cover, world.traffic, world.territory, world.treads = {}, {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>

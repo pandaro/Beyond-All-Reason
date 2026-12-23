@@ -29,7 +29,6 @@ local CMD_SHARE_UNIT = GameCMD and GameCMD.SHARE_UNIT
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetTeamInfo = Spring.GetTeamInfo
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
@@ -374,8 +373,7 @@ function LabsTM:giftPlan(rec)
 	local BUILDER = BUILDERS and BUILDERS[1] and self.ai.armygm.DEFS[BUILDERS[1]] ---@type table?
 	local mtype, x, _, z = BUILDER and BUILDER.mtype, spGetUnitPosition(rec.id)
 	for _, team in ipairs(mtype and x and CMD_SHARE_UNIT and self.ai.alliesam.TEAMS or NONE) do
-		local _, _, dead = spGetTeamInfo(team, false)
-		local wants = team ~= self.teamId and not dead and not self:hasAdvanced(team)
+		local wants = team ~= self.teamId and not self.ai.alliesam.DEAD[team] and not self:hasAdvanced(team)
 		if wants and self:reachesExtractor(team, mtype, x, z) then
 			GIFT.TEAMS[#GIFT.TEAMS + 1] = team
 		end
@@ -403,9 +401,8 @@ function LabsTM:GiftOut(builder)
 	local GIFT = self.T2.GIFT
 	for _, team in ipairs(GIFT.TEAMS or NONE) do
 		if not GIFT.GIVEN[team] then
-			local _, _, dead = spGetTeamInfo(team, false)
 			GIFT.GIVEN[team] = builder.id
-			if not dead and not self:hasAdvanced(team) then
+			if not self.ai.alliesam.DEAD[team] and not self:hasAdvanced(team) then
 				GIFT.unitID, GIFT.frame = builder.id, spGetGameFrame()
 				self:roleLine("gift", string.format("%s %d -> team %d", builder.UNIT.name, builder.id, team))
 				return team

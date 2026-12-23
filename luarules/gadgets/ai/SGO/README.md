@@ -100,7 +100,7 @@ The table is the place of every module, as order 94 left it. What does not follo
 
 The files of a module, methods of its class:
 
-- `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team and a list of events).
+- `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team, a list of events, and which teams are dead: no unit alive, `DEAD`).
 - `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`).
 - `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went), `allies_purpose.lua` (the units of a team of SGO by purpose, alive or in a lab: how many, their metal, by type).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the balance, who may fire at a point: `MetalAt`, `RatioAt`, the metal and the level of the armies of the two sides, the army of a team over the one of an enemy team: `ArmyRatio`, the boldness of each team, the estimate of a fight by force, circle and layer: `Estimate`), `control_safe.lua` (if a builder may work at a place and go there: `SafeAt`, `SafeTo`, and by what road: `SafeRoad`).
@@ -154,7 +154,7 @@ Decision:
 - The advantage of `LabsTM` (`ArmyRatio` in `ControlAM`) and the one of the boldness (`Armies`, in `ControlAM` too) have two formulas: which one is right is out of order 94.
 - The air has no pair of its own, it is in `MilitaryTM` and `MilitaryB`: out of order 94 (the air is off).
 - The opening is a list of steps and events (`openings.lua`), not a role, and not every choice goes by weights and thresholds: out of order 94.
-- The deciders read the engine themselves for some things of their own units (where a unit is, its health, if a building is finished, the units there when the AI starts), for the starts of the teams and which are dead, and `LabsTM` for the units of an ally that may get a gift (`labs_t2.lua`): out of order 94.
+- The deciders read the engine themselves for some things of their own units (where a unit is, its health, if a building is finished, the units there when the AI starts), for the starts of the teams, and `LabsTM` for the units of an ally that may get a gift (`labs_t2.lua`): out of order 94.
 - Some accounts of more than one source stay in a decider and are read by another part: `MilitaryTM:RezWant`, `RezLack`, `ScoutWant`, `AirWant`, `AAWant`, `Known` and `Force` by `LabsTM`; `MilitaryTM:backPoints` by `StaticTM`; `TacticTM:FootPart` and `Middle` by `BuildingsTM`, `CommanderTM` and `StaticTM`. If they go out to level 2 is still to be decided: out of order 94.
 - `CommanderB` still chooses the target of the dgun, and when the commander may cloak (`CLOAK_INCOME`): choices left in a behaviour, out of order 94.
 

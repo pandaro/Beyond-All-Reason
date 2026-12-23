@@ -33,7 +33,6 @@ local AIR_LAB = false
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
-local spGetTeamInfo = Spring.GetTeamInfo
 
 local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 
@@ -68,8 +67,7 @@ function LabsTM:labTargets()
 	end
 	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
 		local x, _, z = spGetTeamStartPosition(teamId)
-		local _, _, isDead = spGetTeamInfo(teamId, false)
-		if x and x >= 0 and not isDead then
+		if x and x >= 0 and not self.ai.enemyam.DEAD[teamId] then
 			count = count + 1
 			TARGETS[2 * count - 1], TARGETS[2 * count] = x, z
 		end

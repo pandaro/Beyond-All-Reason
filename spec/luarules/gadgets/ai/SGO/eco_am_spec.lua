@@ -134,6 +134,18 @@ describe("SGO EcoAM", function()
 		end)
 	end)
 
+	it("a dead team of ours is no more in the list, and its cells are free (AlliesAM.DEAD, order 95)", function()
+		start(OURS, 10, 10)
+		load()
+		signalsam:Claim(cell(3, 3), OURS, "lab")
+		round()
+		assert.equal(1, #ecoam.TEAM_LIST)
+		world.ally.alliesam.DEAD[OURS] = true
+		round()
+		assert.same({}, ecoam.TEAM_LIST)
+		assert.is_nil(signalsam:Owner(cell(3, 3)))
+	end)
+
 	describe("the anchor", function()
 		before_each(function()
 			start(OURS, 10, 10)

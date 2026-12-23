@@ -13,7 +13,6 @@ local ROUND = 20 --@tune 10 40
 local WRECK_FIRST = 3 --the first step of the round that reads the wrecks (1 and 2: the teams and the spots)
 local CHANNEL = DebugGM.CHANNELS.ecoam ---@type integer of the drawings
 
-local spGetTeamInfo = Spring.GetTeamInfo
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnitsByDefs = Spring.GetTeamUnitsByDefs
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -182,11 +181,6 @@ function EcoAM:newTeam(teamId)
 	self.TEAM_LIST[#self.TEAM_LIST + 1] = TEAM
 end
 
-local function isAlive(teamId)
-	local _, _, isDead = spGetTeamInfo(teamId, false)
-	return not isDead
-end
-
 function EcoAM:isOurs(teamId) --an AI of SGO that runs here
 	for _, AI in ipairs(self.ai.AIs) do
 		if AI.id == teamId then
@@ -197,14 +191,15 @@ function EcoAM:isOurs(teamId) --an AI of SGO that runs here
 end
 
 function EcoAM:lookTeams()
+	local DEAD = self.ai.alliesam.DEAD
 	for _, AI in ipairs(self.ai.AIs) do
-		if not self.TEAMS[AI.id] and isAlive(AI.id) then
+		if not self.TEAMS[AI.id] and not DEAD[AI.id] then
 			self:newTeam(AI.id)
 		end
 	end
 	for n = #self.TEAM_LIST, 1, -1 do --backward: dropTeam takes one out
 		local TEAM = self.TEAM_LIST[n] ---@type table
-		if self:isOurs(TEAM.id) and isAlive(TEAM.id) then
+		if self:isOurs(TEAM.id) and not DEAD[TEAM.id] then
 			self:findAnchor(TEAM)
 		else
 			self:dropTeam(n)
