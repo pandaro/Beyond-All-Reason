@@ -52,9 +52,9 @@ describe("SGO EnemyAM", function()
 					return x == -1 and 3 or zone
 				end,
 			}
-			-- its start in the zone 3; what BuildersTM of team 1 tells ControlAM: a builder
+			-- its start in the zone 3; what BuildersTM of team 1 tells SignalsAM: a builder
 			world.ally.alliesam = { STARTS = { { x = -1, z = -1 } } }
-			world.ally.controlam:TeamBuilder(1, 30, true)
+			world.ally.signalsam:TeamBuilder(1, 30, true)
 			world:place(30, "con", 1, DEEP)
 		end)
 

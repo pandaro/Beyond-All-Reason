@@ -53,9 +53,9 @@ Every module has a scope (its suffix) and one place in six levels (order 94). Be
 How to read it:
 
 - **The wall is the hard rule.** Nothing in the levels 0 to 2 reads the levels 3 to 5. An order already given is a fact, so perception may hold it (the place promised to a builder on its way, `AlliesAM:Promise`, that `StaticAM` reads for the towers); what is chosen and not ordered yet is an intention, and stays below the wall.
-- In perception a module reads only upwards: the perceivers do not read one another. In level 2 a module may read the ones at its left: `EcoAM` (whose is every spot), then `ControlAM` (whose is the ground, the forces), then `StaticAM` (where the enemy comes in). The code follows this order, in what it reads and in the calendar; what is left in these three (the places that `ControlAM` is told) is in the list below, for point 4.
+- In perception a module reads only upwards: the perceivers do not read one another. In level 2 a module may read the ones at its left: `EcoAM` (whose is every spot), then `ControlAM` (whose is the ground, the forces), then `StaticAM` (where the enemy comes in). The code follows this order, in what it reads and in the calendar.
 - **A notice is not a read.** A module that calls another one to say "this changed" or "do this" is right, whatever the levels.
-- A read made only for the black box does not count (`EnemyAM` and `DamageAM` ask `ControlAM` where a point is, `WhereFor`, only for their lines).
+- A read made only for the black box does not count (`EnemyAM` and `DamageAM` ask `ControlAM` where a point is, `WhereFor`, only for their lines; so `WhereFor`, in level 2, may read `SignalsAM`).
 - The deciders may read one another, tactics and parts, in the two ways. The loops among them are known: `TacticTM` and `ManagementTM` ask each other their inputs, `StaticTM` and `BuildersTM` read each other.
 - An account of more than one source that only one decider uses stays in that decider. When a second one asks for it, it goes out to level 2: it is not written again.
 - Only the behaviours give orders to the engine.
@@ -81,7 +81,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; the accounts of force: our army against the enemies at a place, a fight, the boldness of each team (`TacticTM` says when it is made again); at the end of the order, the advantage of `TacticTM` too |
 | 2 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have |
 | 3 | `TacticTM` | team | the front line; whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted, the calls of the builders |
-| 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; the points of the front line, the spot of a push and the commander that expands: `PushAt`, `CommanderAt`; the hunters on each lump and the raiders made for it: `SetHunters`, `SetOrdered`, `Hunters`). No choice in it, no turn of its own |
+| 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; the points of the front line, the spot of a push and the commander that expands: `PushAt`, `CommanderAt`; the hunters on each lump and the raiders made for it: `SetHunters`, `SetOrdered`, `Hunters`), and, only for the black box, the base and the builders of each team (`TeamBase`, `TeamBuilder`). No choice in it, no turn of its own |
 | 4 | `BuildersTM` | team | which builder does what and how: the first intent of `ManagementTM` and of the labs (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders |
 | 4 | `CommanderTM` (not there yet) | team | the choices of the commander: its steps after the opening, a card for each commander |
 | 4 | `LabsTM` | team | which lab, when, and what it makes; the lots, the level 2; the batches of the labs |
@@ -123,7 +123,6 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- `ControlAM` holds the base and the builders of a team, that `MilitaryTM` and `BuildersTM` tell it (`TeamBase`, `TeamBuilder`); only `WhereFor` reads them, for the black box: point 4.
 - `DamageAM` asks `EnemyAM` which teams are enemies (`ENEMY_TEAMS`, set at `Init`), a perceiver that reads another: out of order 94.
 
 Decision:
@@ -222,7 +221,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 
 ### Where a point is, for a team
 
-`ControlAM:WhereFor(team, x, z, builders)` says if a point is, for one team of SGO, in the zone of its base, in its territory (order 83), within `BUILDER_NEAR` cells of one of its builders, or nowhere. The team tells what it holds: `MilitaryTM` the zone of its base (`TeamBase`; until it is known, the zone of the start), `BuildersTM` its builders (`TeamBuilder`). `ControlAM` asks the engine where the builders are once a frame. `EnemyAM` uses it for the intruders, the black box for its lines.
+`ControlAM:WhereFor(team, x, z, builders)` says if a point is, for one team of SGO, in the zone of its base, in its territory (order 83), within `BUILDER_NEAR` cells of one of its builders, or nowhere. The team tells `SignalsAM` what it holds: `MilitaryTM` the zone of its base (`TeamBase`; until it is known, the zone of the start), `BuildersTM` its builders (`TeamBuilder`). `SignalsAM` asks the engine where the builders are, once a frame. Only the black box uses it: `EnemyAM` for the intruders, `DamageAM` and `TacticTM` for their lines.
 
 ### The cells not seen
 

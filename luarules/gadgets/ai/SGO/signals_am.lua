@@ -2,8 +2,15 @@ shard_include("toolbox")
 
 --the register of the engagements of the alliance: which team of SGO took what, for the others to see. Intentions, not
 --facts, so no perceiver holds them; and no choice is made here: who chooses writes, who asks reads. It has no turn: who
---sees an owner go away tells it (TeamGone, EcoAM; BlobGone, EnemyAM)
+--sees an owner go away tells it (TeamGone, EcoAM; BlobGone, EnemyAM). It keeps too, for the lines of the
+--black box only, the base and the builders that each team tells (ControlAM:WhereFor)
 SignalsAM = class(Module)
+
+--cells of the grid from a builder of a team of SGO within which a point is near it (NearBuilder): 600 elmos on the grid
+--of 256, the distance the intruders were measured with
+local BUILDER_NEAR = 2.34375 --@tune 1.5 4
+
+local spGetUnitPosition = Spring.GetUnitPosition
 
 function SignalsAM:Name()
 	return "SignalsAM"
@@ -29,6 +36,7 @@ function SignalsAM:Init()
 	--the hunts of the alliance (order 84): blob id -> METAL, COUNT and ORDERED, team -> the metal and the number of its
 	--hunters, and the metal of the raiders its labs make for the blob (LabsTM)
 	self.HUNTED = {} ---@type table<integer, table?>
+	self.TEAM_PLACES = {} ---@type table<integer, table?> team of SGO -> what it told of its places (teamPlaces)
 end
 
 -- the cells taken by the teams (decision 78)
@@ -127,4 +135,79 @@ end
 
 function SignalsAM:BlobGone(id) --no blob has the id any more (EnemyAM:dropOld)
 	self.HUNTED[id] = nil
+end
+
+-- the base and the builders of the teams of SGO, for ControlAM:WhereFor, so only for the black box. The ones of a dead
+-- team stay
+
+function SignalsAM:TeamBase(teamId, zone) --the zone of its base (MilitaryTM, when its centre moves); 0 if not known
+	self:teamPlaces(teamId).base = zone
+end
+
+function SignalsAM:TeamBuilder(teamId, unitID, came) --a builder of the team came, true, or went, false (BuildersTM)
+	local BUILDERS = self:teamPlaces(teamId).BUILDERS
+	for n, other in ipairs(BUILDERS) do
+		if other == unitID then
+			BUILDERS[n] = BUILDERS[#BUILDERS]
+			BUILDERS[#BUILDERS] = nil
+			break
+		end
+	end
+	if came then
+		BUILDERS[#BUILDERS + 1] = unitID
+	end
+end
+
+function SignalsAM:teamPlaces(teamId) --made at the first thing the team tells
+	local TEAM = self.TEAM_PLACES[teamId]
+	if not TEAM then
+		TEAM = {
+			base = 0, ---@type integer
+			BUILDERS = {}, ---@type integer[] unit IDs
+			X = {}, ---@type number[] where the builders were at frame, the first placed of them
+			Z = {}, ---@type number[]
+			placed = 0, ---@type integer
+			frame = -1, ---@type integer
+		}
+		self.TEAM_PLACES[teamId] = TEAM
+	end
+	return TEAM
+end
+
+function SignalsAM:BaseOf(teamId) --the zone of the base of the team; 0 if not told
+	local TEAM = self.TEAM_PLACES[teamId]
+	return TEAM and TEAM.base or 0
+end
+
+local function placeBuilders(TEAM, frame) --where its builders are now
+	local placed = 0
+	for _, unitID in ipairs(TEAM.BUILDERS) do
+		local x, _, z = spGetUnitPosition(unitID)
+		if x then
+			placed = placed + 1
+			TEAM.X[placed], TEAM.Z[placed] = x, z
+		end
+	end
+	TEAM.placed, TEAM.frame = placed, frame
+end
+
+--within BUILDER_NEAR cells of a builder of the team; false if it told nothing. The engine is asked where the builders
+--are once a frame
+function SignalsAM:NearBuilder(teamId, x, z)
+	local TEAM = self.TEAM_PLACES[teamId]
+	if not TEAM then
+		return false
+	end
+	local frame = self.game:Frame()
+	if TEAM.frame ~= frame then
+		placeBuilders(TEAM, frame)
+	end
+	local near = (BUILDER_NEAR * self.ai.gridgm.gridSize) ^ 2
+	local X, Z = TEAM.X, TEAM.Z
+	for k = 1, TEAM.placed do
+		if (X[k] - x) ^ 2 + (Z[k] - z) ^ 2 <= near then
+			return true
+		end
+	end
+	return false
 end

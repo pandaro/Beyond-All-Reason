@@ -213,7 +213,7 @@ describe("SGO ControlAM", function()
 		control.LANE_CODE[1][cell(2, 1)], control.HELD[cell(2, 1)] = 1, false
 		local unit = world:place(5, "con", 1, cell(1, 1))
 		unit.x, unit.z = 0, 0
-		control:TeamBuilder(1, 5, true)
+		world.ally.signalsam:TeamBuilder(1, 5, true)
 		assert.same({ "base", "zone", "zone" }, { where(50, 10, true), where(150, 10, true), where(150, 300, true) })
 		assert.same({ "builder", nil }, { where(300, 400, true), where(300, 600, true) }) -- within 600 elmos
 		assert.same({ "builder", nil }, { where(300, 10, true), where(300, 10, false) }) -- held by the enemy
@@ -223,9 +223,9 @@ describe("SGO ControlAM", function()
 		where(300, 400, true)
 		assert.equal(2, world.positionReads[5])
 		assert.is_nil(control.territoryFrame) -- the territory is read, never made here
-		control:TeamBase(1, 5) -- the base, known: the start is not the base any more
+		world.ally.signalsam:TeamBase(1, 5) -- the base, known: the start is not the base any more
 		assert.same({ "base", "zone" }, { where(150, 10, true), where(50, 10, true) })
-		control:TeamBuilder(1, 5, false)
+		world.ally.signalsam:TeamBuilder(1, 5, false)
 		world.frame = world.frame + 1
 		assert.is_nil(where(300, 400, true))
 	end)

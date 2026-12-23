@@ -140,4 +140,29 @@ describe("SGO SignalsAM", function()
 			assert.same({ 108, 2, 0 }, { signalsam:Hunters(7) })
 		end)
 	end)
+
+	describe("the base and the builders of a team", function()
+		it("are none until the team tells them", function()
+			assert.same({ 0, false }, { signalsam:BaseOf(OURS), signalsam:NearBuilder(OURS, 0, 0) })
+			assert.is_nil(next(signalsam.TEAM_PLACES)) -- to ask makes nothing
+			signalsam:TeamBase(OURS, 5)
+			assert.same({ 5, 0 }, { signalsam:BaseOf(OURS), signalsam:BaseOf(ALLIED) })
+			assert.is_false(signalsam:NearBuilder(OURS, 0, 0)) -- a base, no builders
+		end)
+
+		it("a point is near a builder within 600 elmos, the builders placed once a frame", function()
+			local unit = world:place(5, "con", OURS, SgoAlly.LAND)
+			unit.x, unit.z = 0, 0
+			signalsam:TeamBuilder(OURS, 5, true)
+			signalsam:TeamBuilder(OURS, 5, true) -- told twice: once in the list
+			assert.is_true(signalsam:NearBuilder(OURS, 600, 0))
+			assert.is_false(signalsam:NearBuilder(OURS, 601, 0))
+			assert.is_false(signalsam:NearBuilder(ALLIED, 0, 0))
+			assert.equal(1, world.positionReads[5])
+			signalsam:TeamBuilder(OURS, 5, false)
+			world.frame = world.frame + 1
+			assert.is_false(signalsam:NearBuilder(OURS, 0, 0))
+			assert.equal(1, world.positionReads[5])
+		end)
+	end)
 end)

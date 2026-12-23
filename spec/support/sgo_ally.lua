@@ -293,9 +293,9 @@ local function newSpring(world)
 	}
 end
 
--- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), the real one,
--- on CONTROL, a made-up ControlAM of ally
-local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder" }
+-- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the real one, on CONTROL, a made-up
+-- ControlAM of ally; what the teams tell of their places is in the real SignalsAM
+local PLACES = { "WhereFor" }
 function SgoAlly.withPlaces(world, ally, CONTROL)
 	if not world.env.ControlAM then
 		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")
@@ -303,13 +303,8 @@ function SgoAlly.withPlaces(world, ally, CONTROL)
 	for _, name in ipairs(PLACES) do
 		CONTROL[name] = world.env.ControlAM[name]
 	end
-	CONTROL.TEAM_PLACES, CONTROL.ai = {}, ally
+	CONTROL.ai = ally
 	CONTROL.LANE_CODE, CONTROL.HELD = {}, {} -- the territory, not made: a spec writes its cells
-	CONTROL.game = {
-		Frame = function()
-			return world.frame
-		end,
-	}
 	return CONTROL
 end
 

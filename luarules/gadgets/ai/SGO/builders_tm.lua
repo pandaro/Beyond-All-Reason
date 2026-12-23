@@ -200,7 +200,7 @@ end
 function BuildersTM:Add(builder) --a BuildersB, made with its unit
 	self.BUILDERS[builder.id] = builder
 	self.LIST[#self.LIST + 1] = builder
-	self.ai.controlam:TeamBuilder(self.teamId, builder.id, true)
+	self.ai.signalsam:TeamBuilder(self.teamId, builder.id, true)
 	local FACTION = FactionLists[builder.UNIT.side]
 	if not self.FACTION and FACTION then
 		self:setFaction(FACTION, builder.UNIT.side)
@@ -241,7 +241,7 @@ function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (bu
 	self:release(builder)
 	self.BUILDERS[builder.id] = nil
 	self.STATIC_HOLE[builder.id] = nil
-	self.ai.controlam:TeamBuilder(self.teamId, builder.id, false)
+	self.ai.signalsam:TeamBuilder(self.teamId, builder.id, false)
 	for n, other in ipairs(self.LIST) do
 		if other == builder then
 			table.remove(self.LIST, n)
