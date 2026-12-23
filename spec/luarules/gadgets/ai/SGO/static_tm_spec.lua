@@ -150,5 +150,141 @@ describe("SGO StaticTM", function()
 			assert.equal(0, statictm.roomRefused)
 			assert.equal(noplace + 1, TRY.noplace)
 		end)
+
+		it("is asked before the engine: the same place, and no place without room is tried (order 95)", function()
+			local placementtm, buildingstm = world.ai.placementtm, world.ai.buildingstm
+			SgoTeam.place(world, 900, "armllt", 1, 640, 640)
+			SgoTeam.place(world, 901, "armrl", 1, 1000, 400)
+			local tried, allowed = nil, buildingstm.allowed ---@type integer?, function
+			buildingstm.allowed = function(self, i, CELL, n, x, z, defID)
+				if tried then
+					assert.is_true(statictm:TowerRoom(tried, "G", x, z, 20))
+				end
+				return allowed(self, i, CELL, n, x, z, defID)
+			end
+			-- the place promised first and the room asked after, from the closest: what the choice was
+			local function before(i, defID)
+				local CELL, POS, LIST = buildingstm.OPEN:GetMarked(i), world.ai.gridgm.CELLS[i].POS, {}
+				if not CELL or CELL.role ~= "outpost" then
+					return nil, nil, 0
+				end
+				local free, refused = buildingstm:FreePlaces({ i }, 1, defID, POS.x, POS.z, LIST), 0
+				world.env.Utility.Sort(LIST, free, function(a, b)
+					return a.n < b.n
+				end)
+				for k = 1, free do
+					local n = LIST[k].n
+					local key, x, z ---@type integer?, number?, number?
+					if n > 0 then
+						key, x, z = buildingstm:tryPlace(i, CELL, n, 20)
+					else
+						key, x, z = buildingstm:tryExtra(i, CELL, defID, -n, 20)
+					end
+					if key then
+						buildingstm:Release(key, 20)
+						assert.same({ x, z }, { LIST[k].x, LIST[k].z })
+						if statictm:TowerRoom(defID, "G", x, z, 20) then
+							return x, z, refused
+						end
+						refused = refused + 1
+					end
+				end
+				return nil, nil, refused
+			end
+			local found, refusedInAll = 0, 0
+			for i = 1, #world.ai.gridgm.CELLS do
+				for _, name in ipairs({ "armllt", "armbeamer", "armhlt" }) do
+					local defID = ids[name]
+					tried = defID
+					local key, x, z = placementtm:PlaceInCell("outpost", defID, 20, world.DEFS[ids.armck], i, "G")
+					tried = nil
+					if key then
+						buildingstm:Release(key, 20)
+						found = found + 1
+					end
+					local wasX, wasZ, refused = before(i, defID)
+					assert.equal(wasX, x)
+					assert.equal(wasZ, z)
+					refusedInAll = refusedInAll + refused
+				end
+			end
+			assert.is_true(found > 0)
+			assert.is_true(refusedInAll > 0)
+		end)
+	end)
+
+	describe("the stopwatch of LineTower (order 95)", function()
+		local world, ids, statictm, builder, reads ---@type table, table<string, integer>, table, table, integer
+
+		before_each(function()
+			world = SgoTeam.new({ { x = 300, y = 10, z = 300 } })
+			ids, reads = world.ids, 0
+			world.env.Spring.GetTimerMicros = function() -- a millisecond more at every reading
+				reads = reads + 1
+				return reads
+			end
+			world.env.Spring.DiffTimers = function(now, start)
+				return now - start
+			end
+			SgoTeam.load(world)
+			SgoTeam.loadLabs(world)
+			statictm = world.ai.statictm
+			SgoTeam.place(world, 20, "armck", 1)
+			SgoTeam.behaviour(world, 20)
+			builder = world.ai.builderstm.BUILDERS[20]
+			world.ai.builderstm.mayDefend = function()
+				return true
+			end
+			world.ai.controlam.SafeTo = world.ai.builderstm.mayDefend
+			statictm.Vote = function(self) -- the light laser tower in every cell
+				for i = 1, #world.ai.gridgm.CELLS do
+					self.VOTES[i] = { i = i, defID = ids.armllt }
+				end
+				return #world.ai.gridgm.CELLS
+			end
+			statictm.voteLine = function() end
+			reads = 0
+		end)
+
+		it("sums the vote, the roads and the places, and the longest call, in towertry, then zero", function()
+			world.env.DebugGM.BLACKBOX = true
+			assert.is_truthy(statictm:LineTower(builder, false))
+			local TRY = statictm.TOWER_TRY
+			assert.is_true(TRY.voteMs > 0 and TRY.safeMs > 0 and TRY.placeMs > 0)
+			assert.equal(reads - 1, TRY.maxMs)
+			assert.equal(TRY.maxMs, TRY.voteMs + TRY.safeMs + TRY.placeMs)
+			local text = " vote_ms=%.1f safe_ms=%.1f place_ms=%.1f max_ms=%.1f"
+			text = string.format(text, TRY.voteMs, TRY.safeMs, TRY.placeMs, TRY.maxMs)
+			local line ---@type string?
+			world.env.DebugGM.BB = function(_, _, name, written)
+				line = name == "towertry" and written or line
+			end
+			statictm:lookLine(statictm.lookFrame + world.env.Toolbox.MINUTE)
+			assert.equal(text, string.sub(line, -#text))
+			assert.equal(0, TRY.voteMs + TRY.safeMs + TRY.placeMs + TRY.maxMs)
+		end)
+
+		it("gives to the vote the pairs that are not urgent, too", function()
+			world.env.DebugGM.BLACKBOX = true
+			statictm.urgent = function()
+				return false
+			end
+			assert.is_nil(statictm:LineTower(builder, true))
+			local TRY = statictm.TOWER_TRY
+			assert.is_true(TRY.maxMs > 0)
+			assert.equal(TRY.maxMs, TRY.voteMs)
+			assert.equal(0, TRY.safeMs + TRY.placeMs)
+		end)
+
+		it("is not read with the black box off, and the tower is the same", function()
+			world.env.DebugGM.BLACKBOX = false
+			local key, defID, x, z = statictm:LineTower(builder, false)
+			assert.is_truthy(key)
+			assert.equal(0, reads)
+			world.ai.buildingstm:Release(key, 20)
+			world.env.DebugGM.BLACKBOX = true
+			assert.same({ key, defID, x, z }, { statictm:LineTower(builder, false) })
+			assert.is_true(reads > 0)
+		end)
 	end)
 end)

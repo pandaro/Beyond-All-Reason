@@ -817,17 +817,20 @@ function BuildingsTM:stateOf(key) --the STATE that holds the place of key, and i
 	return CELL and CELL.STATE, n
 end
 
-local function addPlace(LIST, count, i, n, distance) --the place n of the cell i at the end of LIST, with its distance
+--the place n of the cell i, at placeX, placeZ, at the end of LIST, with its distance from x, z
+local function addPlace(LIST, count, i, n, placeX, placeZ, x, z)
 	count = count + 1
 	local PLACE = LIST[count] or {}
 	LIST[count] = PLACE
-	PLACE.i, PLACE.n, PLACE.score = i, n, -distance
+	PLACE.i, PLACE.n, PLACE.x, PLACE.z = i, n, placeX, placeZ
+	PLACE.score = -((placeX - x) ^ 2 + (placeZ - z) ^ 2)
 	return count
 end
 
 --the free places for defID of the first count cells of CELLS that no order failed on lately, with their distance from
---x, z: in LIST from 1, each with i (the cell), n (its place) and score (minus the distance squared); how many. In a cell
---of another building, the places of PlacesGM for defID there are extra places: n is minus their place in that list
+--x, z: in LIST from 1, each with i (the cell), n (its place), its x, z and score (minus the distance squared); how many.
+--In a cell of another building, the places of PlacesGM for defID there are extra places: n is minus their place in that
+--list
 function BuildingsTM:FreePlaces(CELLS, count, defID, x, z, LIST)
 	local free = 0
 	for k = 1, count do
@@ -837,13 +840,13 @@ function BuildingsTM:FreePlaces(CELLS, count, defID, x, z, LIST)
 			for n = 1, CELL.base do
 				if CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n) then
 					local placeX, placeZ = placeAt(CELL, n)
-					free = addPlace(LIST, free, i, n, (placeX - x) ^ 2 + (placeZ - z) ^ 2)
+					free = addPlace(LIST, free, i, n, placeX, placeZ, x, z)
 				end
 			end
 		else
 			local PLACES = self.ai.placesgm:Places(EXTRA_ROLE, defID, i) or NO_PLACES
 			for m = 1, #PLACES / 2 do
-				free = addPlace(LIST, free, i, -m, (PLACES[2 * m - 1] - x) ^ 2 + (PLACES[2 * m] - z) ^ 2)
+				free = addPlace(LIST, free, i, -m, PLACES[2 * m - 1], PLACES[2 * m], x, z)
 			end
 		end
 	end
@@ -861,7 +864,7 @@ function BuildingsTM:NanoPlaces(defID, x, z, LIST)
 			local placeX, placeZ, placeDefID = placeAt(CELL, n)
 			local free = CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n)
 			if placeDefID == defID and free then
-				count = addPlace(LIST, count, i, n, (placeX - x) ^ 2 + (placeZ - z) ^ 2)
+				count = addPlace(LIST, count, i, n, placeX, placeZ, x, z)
 			end
 		end
 	end

@@ -9,7 +9,7 @@ local KEY_STEP = BuildingsTM.KEY_STEP ---@type integer
 
 function PlacementTM:initPlaces() --tables used again by every call
 	self.NEAR_CELLS = {} ---@type integer[] the cells where PlaceNear looks
-	self.FREE_PLACES = {} ---@type table[] the free places of BuildingsTM:FreePlaces and NanoPlaces: i, n, score
+	self.FREE_PLACES = {} ---@type table[] the free places of BuildingsTM:FreePlaces and NanoPlaces: i, n, x, z, score
 	self.ECO_CELLS = {} ---@type integer[] the cells that may open for EcoPlace
 end
 
@@ -290,23 +290,24 @@ end
 
 --of the free places for defID of the first count cells of CELLS (BuildingsTM:FreePlaces), the closest to x, z that is
 --allowed, promised to builderID; of two as close, the lower key. With layer, a place without room for the tower
---(StaticTM:TowerRoom) is left for the next one (order 44), and StaticTM is told (CountRefused)
+--(StaticTM:TowerRoom) is left for the next one (order 44), and StaticTM is told (CountRefused): asked before the tests of
+--the engine, that cost more
 function PlacementTM:takeNearest(CELLS, count, defID, builderID, x, z, layer)
 	local buildingstm, statictm, PLACES = self.ai.buildingstm, self.ai.statictm, self.FREE_PLACES
 	local free = buildingstm:FreePlaces(CELLS, count, defID, x, z, PLACES)
 	Utility.Sort(PLACES, free, lowerKey)
 	for k = 1, free do
-		local i, n = PLACES[k].i, PLACES[k].n
+		local PLACE = PLACES[k] --[[@as table]]
+		local i, n = PLACE.i, PLACE.n
 		local key, placeX, placeZ ---@type integer?, number?, number?
-		if n > 0 then
+		if layer and not statictm:TowerRoom(defID, layer, PLACE.x, PLACE.z, builderID) then
+			statictm:CountRefused()
+		elseif n > 0 then
 			key, placeX, placeZ = buildingstm:tryPlace(i, buildingstm.OPEN:Get(i), n, builderID)
 		else
 			key, placeX, placeZ = buildingstm:tryExtra(i, buildingstm.OPEN:Get(i), defID, -n, builderID)
 		end
-		if key and layer and not statictm:TowerRoom(defID, layer, placeX, placeZ, builderID) then
-			buildingstm:Release(key, builderID)
-			statictm:CountRefused()
-		elseif key then
+		if key then
 			return key, placeX, placeZ
 		end
 	end

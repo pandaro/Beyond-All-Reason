@@ -26,6 +26,7 @@ local SAME_APART = 0.5 --@tune 0.3 1
 local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 
 function StaticTM.IsTower(UNIT) --the towers are the buildings of the category TOWER_KEY of ArmyGM
 	return UNIT.isImmobile and UNIT.category == TOWER_KEY
@@ -64,9 +65,11 @@ end
 --safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
 --x, z; nil if none. A line towervote. With the
 --black box, the sums of the line towertry: reach and unsafe by cell (and why unsafe: SafeTo), room and noplace by
---pair (order 45)
+--pair (order 45), and the milliseconds of the vote, of the roads and of the places (lap)
 function StaticTM:LineTower(builder, urgent)
+	local start = DebugGM.BLACKBOX and spGetTimerMicros() or nil
 	local count = self:Vote(builder)
+	local mark = self:lap("voteMs", start)
 	local placementtm, grid, LEFT, TRY = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT, self.TOWER_TRY
 	local builderstm = self.ai.builderstm
 	local bb = DebugGM.BLACKBOX
@@ -81,11 +84,13 @@ function StaticTM:LineTower(builder, urgent)
 		local i, defID = V.i, V.defID
 		local POS = grid.CELLS[i].POS
 		if not LEFT[i] and (not urgent or self:urgent(V)) then
+			mark = self:lap("voteMs", mark)
 			local why, safe, cause = nil, nil, nil ---@type string?, boolean?, string?
 			local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
 			if may then
 				safe, cause = self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
 			end
+			mark = self:lap("safeMs", mark)
 			if not may then
 				LEFT[i], why = true, "reach"
 			elseif not safe then
@@ -93,10 +98,12 @@ function StaticTM:LineTower(builder, urgent)
 			else
 				self.roomRefused = 0
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
+				mark = self:lap("placeMs", mark)
 				if key then
 					self:voteLine(n, count, urgent, builder)
 					if bb then
 						TRY.made = TRY.made + 1
+						TRY.maxMs = math.max(TRY.maxMs, spDiffTimers(mark, start, true, true))
 					end
 					return key, defID, x, z
 				end
@@ -110,7 +117,22 @@ function StaticTM:LineTower(builder, urgent)
 			end
 		end
 	end
+	mark = self:lap("voteMs", mark)
+	if bb then
+		TRY.maxMs = math.max(TRY.maxMs, spDiffTimers(mark, start, true, true))
+	end
 	return nil
+end
+
+--the stopwatch of LineTower: the milliseconds since start summed in key of the line towertry, and the clock now; nil
+--with no start (the black box off). Never read by a choice
+function StaticTM:lap(key, start)
+	if not start then
+		return nil
+	end
+	local now, TRY = spGetTimerMicros(), self.TOWER_TRY
+	TRY[key] = TRY[key] + spDiffTimers(now, start, true, true)
+	return now
 end
 
 --a pair urgent for the first tower of a static: it covers the open breach, or a cell of the section with no defence
