@@ -301,6 +301,27 @@ describe("SGO ControlAM", function()
 		end)
 	end)
 
+	it("EnemyWay: from the middle of our starts alive to the one of theirs, else to the mirror of ours", function()
+		open(8, 8) -- 2048 by 2048
+		load()
+		local alliesam = { STARTS = {}, DEAD = {}, MiddleStart = enemyam.MiddleStart }
+		world.ally.alliesam = alliesam
+		local function way()
+			return { control:EnemyWay() }
+		end
+		enemyam.STARTS = {}
+		assert.same({}, way()) -- nobody of ours
+		alliesam.STARTS = { [1] = { x = 1024, z = 200 } }
+		assert.same({ 0, 1, 1024, 1848, false }, way()) -- no enemy known: the mirror
+		alliesam.STARTS = { [1] = { x = 100, z = 200 }, [2] = { x = 300, z = 200 } }
+		enemyam.STARTS = { [3] = { x = 400, z = 600 }, [4] = { x = 600, z = 600 } }
+		assert.same({ 0.6, 0.8, 500, 600, true }, way())
+		alliesam.DEAD, enemyam.DEAD = { [2] = true }, { [4] = true }
+		assert.same({ 0.6, 0.8, 400, 600, true }, way())
+		alliesam.STARTS[1] = enemyam.STARTS[3]
+		assert.same({ 1, 0, 400, 600, true }, way()) -- one on the other
+	end)
+
 	it("FootFrom: the lengths on foot from the starts alive, once for the same starts", function()
 		map({ "......#.", "####..#." }) -- nobody arrives at 8, 1
 		make()

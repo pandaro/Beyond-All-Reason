@@ -309,38 +309,15 @@ function TacticTM:LineEvent(unit)
 	end
 end
 
-local function middleOf(PLAYERS) --the middle of the starts of the teams alive: x, z; nil without one
-	local x, z, count = 0, 0, 0
-	for team, START in pairs(PLAYERS.STARTS or {}) do
-		if not PLAYERS.DEAD[team] then
-			x, z, count = x + START.x, z + START.z, count + 1
-		end
-	end
-	if count == 0 then
-		return nil
-	end
-	return x / count, z / count
-end
-
---the way toward the enemy (wayX, wayZ) and the enemy (enemyX, enemyZ, enemyKnown); false without allies alive
+--the way toward the enemy (wayX, wayZ) and the enemy (enemyX, enemyZ, enemyKnown), of the alliance (ControlAM:EnemyWay);
+--false, and they stay as they were, without allies alive
 function TacticTM:lineWay()
-	local allyX, allyZ = middleOf(self.ai.alliesam)
-	if not allyX then
+	local wayX, wayZ, enemyX, enemyZ, known = self.ai.controlam:EnemyWay()
+	if not wayX then
 		return false
 	end
-	local enemyX, enemyZ = middleOf(self.ai.enemyam)
-	self.enemyKnown = enemyX ~= nil
-	if not enemyX then
-		local grid = self.ai.gridgm
-		enemyX, enemyZ = grid.elmoMapSizeX - allyX, grid.elmoMapSizeZ - allyZ
-	end
-	self.enemyX, self.enemyZ = enemyX, enemyZ
-	local wayX, wayZ = enemyX - allyX, enemyZ - allyZ
-	local length = math.sqrt(wayX * wayX + wayZ * wayZ)
-	if length < 1 then
-		wayX, wayZ, length = 1, 0, 1
-	end
-	self.wayX, self.wayZ = wayX / length, wayZ / length
+	self.wayX, self.wayZ = wayX, wayZ
+	self.enemyX, self.enemyZ, self.enemyKnown = enemyX, enemyZ, known
 	return true
 end
 

@@ -709,6 +709,7 @@ local PLACES = {
 	"WhereFor",
 	"Armies",
 	"ArmyRatio",
+	"EnemyWay",
 	"FootFrom",
 	"MetalAt",
 	"RatioAt",
@@ -890,6 +891,9 @@ local function newAI(world)
 		ClosestStart = function(self, x, z) -- its own (Players), on STARTS and DEAD
 			return world.env.EnemyAM.ClosestStart(self, x, z)
 		end,
+		MiddleStart = function(self)
+			return world.env.EnemyAM.MiddleStart(self)
+		end,
 		TURRET_LIST = world.turrets,
 		ALL = {}, -- the cards in a row: a spec puts there the ones it needs
 		LAB_LIST = world.labList, -- the labs of the alliance (LAB: x, z, halfX, halfZ)
@@ -1030,6 +1034,9 @@ local function newAI(world)
 		DEAD = {},
 		ClosestStart = function(self, x, z) -- its own (Players), on STARTS and DEAD
 			return world.env.EnemyAM.ClosestStart(self, x, z)
+		end,
+		MiddleStart = function(self)
+			return world.env.EnemyAM.MiddleStart(self)
 		end,
 		Sighted = function() -- no commander seen, no lab
 			return false, false

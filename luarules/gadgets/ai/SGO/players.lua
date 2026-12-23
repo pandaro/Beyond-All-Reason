@@ -276,6 +276,19 @@ function Players:ClosestStart(x, z)
 	return bestX, bestZ, least
 end
 
+function Players:MiddleStart() --the middle of the starts of the teams alive: x, z; nil without one
+	local x, z, count = 0, 0, 0
+	for team, START in pairs(self.STARTS) do
+		if not self.DEAD[team] then
+			x, z, count = x + START.x, z + START.z, count + 1
+		end
+	end
+	if count == 0 then
+		return nil
+	end
+	return x / count, z / count
+end
+
 --DamageAM gives its events here too
 function Players:AddEvent(team, kind, DATA)
 	self.lastEvent = self.lastEvent + 1

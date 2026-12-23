@@ -374,6 +374,28 @@ function ControlAM:NearNetwork(GROUND, i) --the cell of the networks closest to 
 	return best
 end
 
+--the way toward the enemy, for the alliance: from the middle of its starts alive to the one of the enemy
+--(Players:MiddleStart), of length 1; that middle of the enemy, and whether it is known (else the mirror of ours through
+--the middle of the map): wayX, wayZ, enemyX, enemyZ, known; nil without allies alive
+function ControlAM:EnemyWay()
+	local allyX, allyZ = self.ai.alliesam:MiddleStart()
+	if not allyX then
+		return nil
+	end
+	local enemyX, enemyZ = self.ai.enemyam:MiddleStart()
+	local known = enemyX ~= nil
+	if not known then
+		local grid = self.ai.gridgm
+		enemyX, enemyZ = grid.elmoMapSizeX - allyX, grid.elmoMapSizeZ - allyZ
+	end
+	local wayX, wayZ = enemyX - allyX, enemyZ - allyZ
+	local length = math.sqrt(wayX * wayX + wayZ * wayZ)
+	if length < 1 then
+		wayX, wayZ, length = 1, 0, 1
+	end
+	return wayX / length, wayZ / length, enemyX, enemyZ, known
+end
+
 --the length on foot from the starts alive of PLAYERS (AlliesAM, EnemyAM) to every cell, in elmos; false where it does not
 --arrive. Worked out once for the same ground and the same cells of the starts (the links never change once the ground is
 --ready), and kept: read only, the teams of the alliance have the same table. With other starts another table: a team may
