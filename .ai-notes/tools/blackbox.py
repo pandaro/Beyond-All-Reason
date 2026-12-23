@@ -353,7 +353,8 @@ def air_page(game):
     planes_killed = [d for d in kills if d.get("def") in PLANES]
     aakills = [d for t in teams for _, d in game.rows(t, "aakill")]
     eco = [d for d in kills if d.get("killer") in BOMBERS and d.get("class") in ("mex", "energy")]
-    radars = [d for t in teams for _, d in game.rows(t, "radar")]
+    # the builders write lines radar too, of a radar ordered (who=, kind=): only a radar plane that moves has back=
+    radars = [d for t in teams for _, d in game.rows(t, "radar") if "back" in d]
     go = min((num(d.get("go"), 1) for t in teams for _, d in game.rows(t, "air")), default=1)
 
     def by(rows, key, f=lambda v: v):
