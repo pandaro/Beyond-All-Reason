@@ -344,6 +344,42 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.same({ false, "mobile" }, safe(true))
 		end)
 
+		it("counts an enemy remembered where it was last, until that place is seen empty", function()
+			local GONE = { id = 95, metal = 200, UNIT = { RANGE = { G = 300 } }, layer = "G", x = 1000, z = 100 }
+			enemyam.MEMORY[95] = GONE
+			assert.same({ false, "mobile" }, safe())
+			assert.is_true(control:cellUnsafe(world.grid:RawPosToIndex(1000, 100)))
+			assert.same({ 200, 200, 0, 0 }, {
+				(control:MetalAt(1000, 100)),
+				(control:MetalAt(1000, 100, "moving")),
+				(control:MetalAt(1000, 100, "seen")),
+				(control:MetalAt(1000, 100, "mobile")),
+			})
+			army(31, OURS, 950, 240)
+			assert.same({ true }, safe())
+			ours[1] = nil
+			GONE.layer = "A"
+			assert.same({ true }, safe())
+			GONE.layer, GONE.out = "G", true
+			assert.same({ true }, safe())
+			assert.is_false(control:cellUnsafe(world.grid:RawPosToIndex(1000, 100)))
+		end)
+
+		it("tells the enemies apart: seen, remembered, towers", function()
+			enemy(1000, 1, 300)
+			enemyam.MEMORY[95] = { id = 95, metal = 10, UNIT = { RANGE = { G = 300 } }, layer = "G", x = 1000, z = 100 }
+			enemyam.STATICS[900] = {
+				POS = { x = 1000, z = 100 },
+				UNIT = { category = "turret", metalCost = 100, RANGE = { G = 300 } },
+			}
+			local GOT = {}
+			for n, which in ipairs({ "mobile", "moving", "seen", "all" }) do
+				GOT[n] = control:MetalAt(1000, 100, which ~= "all" and which or nil)
+			end
+			assert.same({ 1, 11, 101, 111 }, GOT)
+			enemyam.STATICS[900] = nil
+		end)
+
 		it("says tower for one that covers only where the builder may stand", function()
 			enemyam.STATICS[900] = {
 				POS = { x = 1390, z = 100 },

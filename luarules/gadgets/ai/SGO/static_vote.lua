@@ -42,7 +42,7 @@
 --Who may fire there (order 50, pandaro): a unit or a tower is worth its whole metal at a point
 --within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
 --balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
---ground known (EnemyAM, the dots of the radar too, with the range EnemyAM.UNKNOWN_RANGE)
+--ground seen (EnemyAM, the dots of the radar too, with the range EnemyAM.UNKNOWN_RANGE)
 --and the known enemy towers of the ground, over ours (the army of the ground of the alliance, finished, and its towers
 --of the ground finished; ControlAM:MetalAt); 0 with no enemy, huge with enemies and none of ours. Under
 --BALANCE_BIG every tower; up to BALANCE_TOP the special one of the side (FactionLists) and the light ones (not big,
@@ -280,7 +280,7 @@ local reachPart = ControlAM.ReachPart
 StaticTM.ReachPart = reachPart
 
 function StaticTM:balanceAt(x, z) --the balance at x, z (see the top)
-	local foes, ours = self.ai.controlam:MetalAt(x, z)
+	local foes, ours = self.ai.controlam:MetalAt(x, z, "seen")
 	if foes <= 0 then
 		return 0
 	end
@@ -550,7 +550,7 @@ end
 function StaticTM:towerVeto(builder, cell, p)
 	local POS = self.ai.gridgm.CELLS[cell].POS
 	local tactictm, controlam = self.ai.tactictm, self.ai.controlam
-	local foes, ours = controlam:MetalAt(POS.x, POS.z)
+	local foes, ours = controlam:MetalAt(POS.x, POS.z, "seen")
 	local B = controlam:BoldOf(self.teamId)
 	local T = tactictm.PUSH or tactictm.gatherX and tactictm.GATHER
 	local target = T and T.target or 0

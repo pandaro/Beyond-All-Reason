@@ -278,6 +278,12 @@ function EnemyAM.Gunship(UNIT)
 	return UNIT.mtype == "air" and UNIT.category ~= "fighter" and (UNIT.DPS and UNIT.DPS.G or 0) > 0
 end
 
+--the range on the ground of GONE, a unit of the memory, that may still be where it was last; 0 if it is out (that place
+--was seen empty), not on the ground, or does not shoot there
+function EnemyAM.GoneRange(GONE)
+	return GONE.layer == "G" and not GONE.out and GONE.UNIT.RANGE.G or 0
+end
+
 --the metal of the enemies of the army in the memory (seen, out of the los and the radar, alive), and how many
 function EnemyAM:PileMetal()
 	return self.pileMetal, self.pileCount

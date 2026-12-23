@@ -688,7 +688,7 @@ function CommanderTM:fleeArmy(CARD, frame)
 	if not x or not health then
 		return
 	end
-	local safe = B:stopped(frame) and health < most and not self.ai.controlam:RatioAt(x, z)
+	local safe = B:stopped(frame) and health < most and not self.ai.controlam:RatioAt(x, z, "seen")
 	if not armyX or safe then
 		if B.hidden then
 			B:hide(frame, false, "home") --it does not walk cloaked: ten times the energy

@@ -1003,6 +1003,7 @@ local function newAI(world)
 			return world.env.EnemyAM.Alive(self, unitID)
 		end,
 		LIST = world.enemies,
+		MEMORY = {}, -- the enemies out of the sight and the radar: a spec puts there the ones it needs
 		STATICS = world.statics,
 		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
 		leastArmed = math.huge, -- the cheapest armed enemy of the ground seen

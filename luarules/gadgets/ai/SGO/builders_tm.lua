@@ -1609,10 +1609,10 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---the builder with the part health of its health flees at x, z (see FLEE_SAFETY); and ours over the enemies that may fire
---there (ControlAM:RatioAt: the commander not counted, order 51)
+--the builder with the part health of its health flees at x, z (see FLEE_SAFETY); and ours over the enemies seen that may
+--fire there (ControlAM:RatioAt: the commander not counted, order 51)
 function BuildersTM:fleesAt(builder, x, z, health)
-	local ratio = self.ai.controlam:RatioAt(x, z)
+	local ratio = self.ai.controlam:RatioAt(x, z, "seen")
 	return health < FLEE_LEAST or ratio ~= nil and ratio * FLEE_SAFETY + health < 1, ratio
 end
 

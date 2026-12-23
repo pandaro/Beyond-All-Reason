@@ -3,7 +3,8 @@ shard_include("toolbox")
 --is a place safe for a builder (order 95, pandaro: one answer for an extractor, a geothermal, a tower, a radar), methods
 --of ControlAM, on the balance of control_quota.lua: no tower of the enemy known covers the place nor the road to it
 --(order 43), and the units and the towers of the alliance that may fire there are worth SAFE_ENTER times the enemies
---that may. The type of the builder and where it is are given by who asks
+--that may, the ones remembered too (EnemyAM.MEMORY: who goes there would find them). The type of the builder and where
+--it is are given by who asks
 
 local SAFE_ENTER = 1.2 --@tune 1 1.5 ours over the enemy from which a builder goes there; over 1, where it is lost
 ControlAM.SAFE_ENTER = SAFE_ENTER
@@ -27,11 +28,11 @@ function ControlAM:SafeAt(UNIT, x, z, towers)
 		return false, "tower"
 	end
 	local margin = UNIT.buildDistance or 0
-	local ratio = self:RatioAt(x, z, covered and "mobile" or nil, margin)
+	local ratio = self:RatioAt(x, z, covered and "moving" or nil, margin)
 	if not ratio or ratio >= SAFE_ENTER then
 		return true
 	end
-	ratio = self:RatioAt(x, z, "mobile", margin)
+	ratio = self:RatioAt(x, z, "moving", margin)
 	return false, ratio and ratio < SAFE_ENTER and "mobile" or "tower"
 end
 
@@ -98,12 +99,13 @@ function ControlAM:roadThreat(UNIT, x, z, count)
 	return found
 end
 
---ours are under SAFE_ENTER times the mobile enemies at the centre of the cell i; worked out once a frame
+--ours are under SAFE_ENTER times the mobile enemies, the ones remembered too, at the centre of the cell i; worked out
+--once a frame
 function ControlAM:cellUnsafe(i)
 	local frame = self.game:Frame()
 	if self.UNSAFE_FRAME[i] ~= frame then
 		local POS = self.ai.gridgm.CELLS[i].POS
-		local ratio = self:RatioAt(POS.x, POS.z, "mobile")
+		local ratio = self:RatioAt(POS.x, POS.z, "moving")
 		self.UNSAFE_FRAME[i], self.UNSAFE[i] = frame, ratio ~= nil and ratio < SAFE_ENTER
 	end
 	return self.UNSAFE[i]

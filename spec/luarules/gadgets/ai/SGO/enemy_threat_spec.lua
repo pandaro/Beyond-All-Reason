@@ -363,6 +363,16 @@ describe("SGO EnemyAM, the threat", function()
 			end
 		)
 
+		it("RoadCosts: AVOID_COST around an enemy remembered on the ground, not one seen gone (order 95)", function()
+			local GONE = { id = 95, UNIT = unitOf("tank"), layer = "G", INDEX = LAND }
+			enemyam.THREAT_MOBILE.G:Set(LAND, 0)
+			enemyam.THREAT_STATIC.G:Set(LAND, 0)
+			enemyam.MEMORY[95] = GONE
+			assert.equal(enemyam.AVOID_COST, enemyam:RoadCosts(unitOf("tank")):Get(LAND))
+			GONE.out = true
+			assert.equal(0, enemyam:RoadCosts(unitOf("con")):Get(LAND))
+		end)
+
 		it("gives a plane what hits the air, and a submarine what hits the submerged", function()
 			assert.same({ A, A }, { threatFor("plane", LAND), threatFor("plane", DEEP) })
 			assert.equal(S, threatFor("sub", DEEP))

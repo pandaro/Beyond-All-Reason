@@ -821,10 +821,16 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm:flee(world.frame)
 			assert.is_true(alliesam:Fled(20))
 			enemyam.LIST[1] = nil
+			enemyam.MEMORY[802] = -- remembered there: it does not go away by itself, nor does it count to flee or be back
+				{ UNIT = world.DEFS[ids.armwar], metal = 270, layer = "G", x = x, z = z }
 			builderstm:flee(world.frame)
 			assert.is_false(alliesam:Fled(20))
 			local controlam = world.ai.controlam
 			assert.same({ nil, 0 }, { controlam:RatioAt(x, z, "mobile"), controlam:RatioAt(x, z) })
+			enemyam.STATICS[801] = nil
+			world.units[20].x, world.units[20].z, world.units[20].health = x, z, 50
+			builderstm:flee(world.frame)
+			assert.is_false(alliesam:Fled(20))
 		end)
 
 		it("says in the line bflee what fires where it leaves, and how far it goes (order 95)", function()

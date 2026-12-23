@@ -64,18 +64,20 @@ end
 ControlAM.ReachPart = reachPart
 
 --the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, FOES_*, oursCount, foesCount; of the enemies the first
---foesMobile are the mobile ones, the towers after
+--foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
-	B.oursCount, B.foesCount, B.foesMobile = 0, 0, 0 ---@type integer, integer, integer
+	B.oursCount, B.foesCount = 0, 0 ---@type integer, integer
+	B.foesMobile, B.foesMoving = 0, 0 ---@type integer, integer
 	return B
 end
 
 --the units of the balance in B (NewBalance), with the modules of the alliance of ai: the mobile enemies of the ground
 --known with a weapon on the ground, and the gunships known (order 63, EnemyAM.Gunship: their range on the ground and
---their metal), or dots not of the air (range EnemyAM.UNKNOWN_RANGE), and the known enemy towers of the ground (order
---50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
+--their metal), or dots not of the air (range EnemyAM.UNKNOWN_RANGE); the ones remembered where they were last (order 95,
+--EnemyAM.GoneRange); and the known enemy towers of the ground
+--(order 50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
 --the ground finished
 function ControlAM.BalanceUnits(ai, B)
 	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
@@ -92,6 +94,14 @@ function ControlAM.BalanceUnits(ai, B)
 		end
 	end
 	B.foesMobile = foes
+	for _, GONE in pairs(enemyam.MEMORY or {}) do
+		local range = EnemyAM.GoneRange(GONE)
+		if range > 0 then
+			foes = foes + 1
+			FX[foes], FZ[foes], FM[foes], FR[foes] = GONE.x, GONE.z, GONE.metal, range
+		end
+	end
+	B.foesMoving = foes
 	for _, BUILDING in pairs(enemyam.STATICS or {}) do --a building seen is not in LIST
 		local UNIT, POS = BUILDING.UNIT, BUILDING.POS
 		if UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0 then
@@ -136,10 +146,14 @@ function ControlAM:balance() --the units of the balance now, once a frame for al
 	return B
 end
 
---the metal of the enemies known that may fire at x, z (order 50); which: nil all of them, "mobile" not the towers
+--the metal of the enemies known that may fire at x, z (order 50); which: nil all of them; "seen" not the ones
+--remembered; "moving" not the towers; "mobile" neither
 local function foesAt(B, x, z, which, margin)
-	local last = which == "mobile" and B.foesMobile or B.foesCount
-	return metalAt(B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, 1, last, x, z, margin)
+	local seen = which == "seen"
+	local last = (seen or which == "mobile") and B.foesMobile or which == "moving" and B.foesMoving or B.foesCount
+	local X, Z, M, R = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R
+	local metal = metalAt(X, Z, M, R, 1, last, x, z, margin)
+	return metal + (seen and metalAt(X, Z, M, R, B.foesMoving + 1, B.foesCount, x, z, margin) or 0)
 end
 
 local function oursAt(B, x, z) --and of the alliance
@@ -641,7 +655,7 @@ function ControlAM:lookQuota()
 			local value = 1
 			if B.foesCount > 0 then
 				local POS = grid.CELLS[i].POS
-				local foes, ours = self:MetalAt(POS.x, POS.z)
+				local foes, ours = self:MetalAt(POS.x, POS.z, "seen")
 				if foes > 0 then
 					value = ours / (ours + foes)
 					contested, contestedValue = contested + 1, contestedValue + value

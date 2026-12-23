@@ -55,7 +55,8 @@ end
 
 --the costs of a road of a unit of type UNIT (order 33, pandaro), for the second road of ControlAM:SafeRoad (PathGM:
 --added to a step into the cell, a straight step is 12): in a cell, the metal of the enemy turrets that cover it
---(THREAT_STATIC, whole up to their range); in a cell with only mobile enemies that shoot there, AVOID_COST; else 0.
+--(THREAT_STATIC, whole up to their range); in a cell with only mobile enemies that shoot there, AVOID_COST; else 0. And
+--AVOID_COST more for every enemy remembered on the ground that reaches the cell (order 95, GoneRange).
 --Made again at another frame or for another type
 function EnemyAM:RoadCosts(UNIT)
 	local frame = self.game:Frame()
@@ -70,6 +71,13 @@ function EnemyAM:RoadCosts(UNIT)
 		local layer = Toolbox.ThreatLayerAt(UNIT, DEPTH:Get(i))
 		local static = STATIC[layer]:Get(i)
 		COSTS:Set(i, static >= 1 and math.floor(static) or MOBILE[layer]:Get(i) > 0 and AVOID_COST or 0)
+	end
+	local grid = self.ai.gridgm
+	for _, GONE in pairs(self.MEMORY) do
+		local range = EnemyAM.GoneRange(GONE)
+		if range > 0 then --whole numbers, as PathGM wants: THREAT_EDGE is 1
+			grid:Spread(COSTS, GONE.INDEX, AVOID_COST, grid:RangeInCells(range), Toolbox.THREAT_EDGE)
+		end
 	end
 	return COSTS
 end

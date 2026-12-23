@@ -405,7 +405,7 @@ function BuildersTM:needOf(kind, leader)
 		if not x then
 			return 0
 		end
-		local foes, ours = self.ai.controlam:MetalAt(x, z)
+		local foes, ours = self.ai.controlam:MetalAt(x, z, "seen")
 		return foes > 0 and foes / (foes + ours) or 0
 	elseif kind == "mex" then
 		local defID = self.DEFS.mex2
