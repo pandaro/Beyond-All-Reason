@@ -796,21 +796,11 @@ describe("SGO TacticTM and ManagementTM", function()
 		end
 
 		describe("the advantage", function()
-			it("is our army over the enemy's, in metal, both with ADVANTAGE_EVEN", function()
+			it("is the ArmyRatio of ControlAM: our army over the one of an enemy team", function()
 				turnAt(0)
 				assert.are.equal(1, tactictm.VALUES.advantage)
 				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = 900, 300
 				turnAt(1)
-				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
-				world.enemyPile = 300 -- the army of the enemy seen before, in the pile of EnemyAM
-				turnAt(2)
-				assert.are.equal(1200 / 900, tactictm.VALUES.advantage)
-			end)
-
-			it("reads the army of an enemy team, on average: with 4 enemy teams, a quarter of the alliance", function()
-				world.ai.enemyam.ENEMY_LIST = { 4, 5, 6, 7 }
-				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy, world.enemyPile = 900, 1000, 200 -- 300 an enemy team
-				turnAt(0)
 				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
 			end)
 

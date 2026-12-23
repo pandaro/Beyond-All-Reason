@@ -40,8 +40,7 @@ local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
 --order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
 local DOT_REACH = 600 --@tune 300 1200
---the ratio of the armies (ArmyRatio): the metal added to both, so that it is about 1 while both are small. TEMPORARY
---(order 94, 7): the same number is in tactic_tm.lua, that still counts
+--the ratio of the armies (ArmyRatio): the metal added to both, so that it is about 1 while both are small
 local ADVANTAGE_EVEN = 300 --@tune 150 600
 local KINDS = { "STATIC", "G", "A", "S" } --the blobs of EnemyAM
 local HUGE = math.huge
@@ -170,8 +169,8 @@ function ControlAM:Armies()
 end
 
 --the army of the team over the enemy's, in metal: ours, alive or in a lab, by purpose (AlliesAM:ArmyMetal), over the one
---of an enemy team on average (EnemyAM:ArmyPerTeam, the mobile enemies that shoot seen or guessed and the pile), both
---with ADVANTAGE_EVEN
+--of an enemy team on average (EnemyAM:ArmyPerTeam, the mobile enemies that shoot, seen or guessed on the radar, and
+--the ones seen before that are in its pile, without a place), both with ADVANTAGE_EVEN: the advantage of TacticTM
 function ControlAM:ArmyRatio(teamId)
 	local _, ours = self.ai.alliesam:ArmyMetal(teamId, 0)
 	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)

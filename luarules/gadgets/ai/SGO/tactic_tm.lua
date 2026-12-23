@@ -15,10 +15,6 @@ local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent a
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
---the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
---guessed on the radar, and of the ones seen before that are in the pile of EnemyAM, without a place (PileMetal), both with
---ADVANTAGE_EVEN more: about 1 while both are small. The user: behind, the eco before the army
-local ADVANTAGE_EVEN = 300 --@tune 150 600
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
 --given), batch (type: the purpose of LotsGM; which unit is for LabsTM)
 local OPTIONS = {
@@ -408,20 +404,9 @@ function INPUTS.baseThreat(self)
 	return most
 end
 
---our army over the enemy's, in metal: ours (AlliesAM:ArmyMetal), alive or in a lab, over the one of an enemy team on average
---(EnemyAM:ArmyPerTeam, the mobile enemies that shoot seen or guessed and the pile), both with ADVANTAGE_EVEN.
---TEMPORARY (order 94, 7): it goes to ControlAM (ArmyRatio); until then this one counts, and the probe holds the two
---against each other
+--our army over the one of an enemy team, in metal (ControlAM:ArmyRatio). The user: behind, the eco before the army
 function INPUTS.advantage(self)
-	local _, ours = self.ai.alliesam:ArmyMetal(self.teamId, 0)
-	local advantage = (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
-	if DebugGM.LINES.probe then
-		local ratio = self.ai.controlam:ArmyRatio(self.teamId)
-		local same = advantage == ratio
-		local detail = not same and string.format("old=%.17g new=%.17g", advantage, ratio) or nil
-		DebugGM.Probe("ArmyRatio", self.teamId, same, detail)
-	end
-	return advantage
+	return self.ai.controlam:ArmyRatio(self.teamId)
 end
 
 TacticTM.OPTIONS, TacticTM.WEIGHTS = OPTIONS, WEIGHTS
