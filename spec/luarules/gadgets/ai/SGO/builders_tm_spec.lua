@@ -448,6 +448,27 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
+	it("the retries go on from the last one tried: two that find nothing do not stop the others (order 95)", function()
+		local CALLS = { [41] = 0, [42] = 0, [43] = 0, [44] = 0 }
+		local function called(_, unit) -- it finds nothing
+			CALLS[unit.id] = CALLS[unit.id] + 1
+		end
+		builderstm.assign, builderstm.recheck = called, called
+		for unitID = 41, 44 do
+			SgoTeam.place(world, unitID, "armck", cell(2, 2))
+			local waits = SgoTeam.behaviour(world, unitID)
+			waits.ready, waits.waiting, waits.helping = true, unitID < 44, unitID == 44
+		end
+		world.frame = 1000
+		builderstm:Update()
+		CALLS[41], CALLS[42], CALLS[43], CALLS[44] = 0, 0, 0, 0
+		for _ = 1, 10 do -- two in a turn
+			world.frame = world.frame + world.env.Schedule.STEP
+			builderstm:Update()
+		end
+		assert.same({ [41] = 5, [42] = 5, [43] = 5, [44] = 5 }, CALLS)
+	end)
+
 	describe("a builder with no need it can do", function()
 		local LAB = 600
 

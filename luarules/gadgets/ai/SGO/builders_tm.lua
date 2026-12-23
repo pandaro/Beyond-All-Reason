@@ -126,6 +126,7 @@ function BuildersTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.BUILDERS = {} ---@type table<integer, table?> unit ID -> its BuildersB
 	self.LIST = {} ---@type table[] the same in a row, in the order they came
+	self.retryLast = 0 ---@type integer the place in LIST of the last builder that looked for a job again (Update)
 	self.pushExpanderID = nil ---@type integer? the expander that goes with the push (pushExpander, order 53)
 	self.FACTION = nil ---@type FactionList? of the team: the side of its first builder
 	self.side = "-" ---@type string
@@ -1558,11 +1559,15 @@ function BuildersTM:Update()
 	self.ai.statictm:lookLine(frame)
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
-	for _, builder in ipairs(self.LIST) do
+	local LIST, last = self.LIST, self.retryLast
+	local count = #LIST
+	for n = 1, count do --order 95: from the one after the last tried, or two that find nothing would stop the others
+		local place = (last + n - 1) % count + 1
+		local builder = LIST[place] ---@type table
 		--one not ready waits for its OwnerBuilt, that the framework gives to a unit given or there before the AI too
 		if builder.ready and builder.waiting then
 			if retries < allowed then
-				retries = retries + 1
+				retries, self.retryLast = retries + 1, place
 				self:assign(builder)
 			end
 		elseif builder.ready and self:ecoDrop(builder) then
@@ -1571,10 +1576,10 @@ function BuildersTM:Update()
 			local recheck = builder.opening and OPENING_RECHECK or HELP_RECHECK
 			local due = frame - builder.checkFrame > recheck and retries < allowed
 			if builder.helping and due then
-				retries = retries + 1
+				retries, self.retryLast = retries + 1, place
 				self:recheck(builder, frame)
 			elseif due and builder.job == "follow" and self:limitOf(builder) == "eco" then
-				retries = retries + 1
+				retries, self.retryLast = retries + 1, place
 				self:ecoRecheck(builder, frame)
 			end
 			if builder.job and frame - builder.orderFrame > ORDER_GRACE then
