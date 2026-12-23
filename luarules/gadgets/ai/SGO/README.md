@@ -57,7 +57,7 @@ How to read it:
 - **A notice is not a read.** A module that calls another one to say "this changed" or "do this" is right, whatever the levels.
 - A read made only for the black box, a line of the log or a drawing does not count. They are:
   - `EnemyAM` and `DamageAM` ask `ControlAM` where a point is (`WhereFor`), for the lines `intruder` and `lost`; so `WhereFor`, in level 2, may read `SignalsAM` (`BaseOf`, `NearBuilder`), and no choice may use `WhereFor`;
-  - `DamageAM` asks `ControlAM` whose the ground is (`TerritoryAt`, the line `lost`) and `EnemyAM` the blob of a tower (`BlobAt`, its field `known`);
+  - `DamageAM` asks `ControlAM` whose the ground is (`TerritoryAt`, the line `lost`) and `EnemyAM` the blob of a tower (`BlobAt`, its field `known`), and `AlliesAM` how far our closest tower was from an extractor or a builder lost (`TowerDistance`, its field `tower`);
   - `EcoAM` has `SignalsAM` draw the cells taken (`DrawClaims`, in `DrawDebug`);
   - the line `[SGO economy]` is written by `EconomyTM`, but `ManagementTM` asks for it (`WriteStats`) and passes what the deciders do, so `EconomyTM` reads none of them.
 - The notices of perception give nothing back to who tells them. `DamageAM` tells `AlliesAM` and `EnemyAM` a big damage (`AddEvent`), and `EnemyAM` an enemy that hits us (`UnknownHit`), if it hits a building or a builder of ours or still hits the army (`Struck`), and a hit of ours (`BBResponse`, black box). `AlliesAM` and `EnemyAM` tell `ControlAM` which cells the towers began or ceased to reach (`Changed`), `EnemyAM` tells `ScoutedAM` a cell to explore again (`Unscout`). To `SignalsAM`, `EnemyAM` tells a lump that is gone (`BlobGone`), `EcoAM` a team that is gone or alive again (`TeamGone`, `TeamBack`).
@@ -444,7 +444,7 @@ The mod option `sgo_event_lines = 1` in the `[MODOPTIONS]` of a start script tur
 
 Two switches stand apart, at the top of `debug_gm.lua`:
 
-- `DebugGM.BLACKBOX` (off in the commit): the black box, lines `[SGO bb] <frame> <team> <kind> key=value ...` of what happens in a game. Some of the kinds: hits, losses, kills, intruders, towers, pushes, hunts, scouts, and a line `team` every minute; every kind says its fields where it is written. They are the measures of a test game.
+- `DebugGM.BLACKBOX` (off in the commit): the black box, lines `[SGO bb] <frame> <team> <kind> key=value ...` of what happens in a game. Some of the kinds: hits, losses, kills, intruders, towers, towers owed with no place (`towerno`), pushes, hunts, scouts, and a line `team` every minute; every kind says its fields where it is written. They are the measures of a test game.
 - `REGISTER_COMMAND` (on): off, the command `sgodebug` is not registered, so the drawings cannot be switched on in the game. The lines, the markers and the black box have their own switches.
 
 `[SGO debug]` gives the answers of `sgodebug`. The framework writes its own lines (timers, memory, team stats): see `shard_runtime/loader/`.

@@ -64,6 +64,7 @@ function DamageAM:Init()
 	--the black box (DebugGM.BLACKBOX): of our units, the frame of the last line hit and the unit of ArmyGM that hit
 	--last (false if unknown); of the enemies, the team of ours that hit last
 	self.HIT_LINE, self.HIT_BY, self.DEALER = {}, {}, {} ---@type table<integer, integer?>, table<integer, table|false|nil>, table<integer, integer?>
+	self.HIT_ID = {} ---@type table<integer, integer?> of our units: the unit ID of who hit last, nil if unknown (line lost)
 	self.HIT_FRAME = {} ---@type table<integer, integer?> of our units: the frame of the last hit (line lost)
 	self.DEALER_DEF = {} ---@type table<integer, integer?> of the enemies: the unit def ID of ours that hit last
 	--of our units hit last by a building: 1 if its blob had units seen (KNOWN.count) at the hit, else 0 (line lost)
@@ -132,7 +133,7 @@ function DamageAM:received(unit, attacker, damage)
 	self:bigDamage(self.ai.alliesam, unit:Team(), UNIT, metal, x, z, "received", ATTACKER and ATTACKER.name)
 	if DebugGM.BLACKBOX then
 		self.HIT_KNOWN[unitID] = ATTACKER and ATTACKER.isImmobile and self:towerKnown(attacker:ID()) or nil
-		self:bbHit(unitID, unit:Team(), UNIT, x, z, ATTACKER or false, damage:Damage())
+		self:bbHit(unitID, unit:Team(), UNIT, x, z, ATTACKER or false, attacker and attacker:ID(), damage:Damage())
 	end
 end
 
@@ -222,9 +223,9 @@ end
 -- the black box
 
 --a line hit of a unit of a team of SGO, BB_HIT_FRAMES at most from the last one of the unit; its attacker (the unit of
---ArmyGM, false if unknown) is kept for the line lost
-function DamageAM:bbHit(unitID, team, UNIT, x, z, ATTACKER, amount)
-	self.HIT_BY[unitID] = ATTACKER
+--ArmyGM, false if unknown) and its unit ID (nil if unknown) are kept for the line lost
+function DamageAM:bbHit(unitID, team, UNIT, x, z, ATTACKER, attackerID, amount)
+	self.HIT_BY[unitID], self.HIT_ID[unitID] = ATTACKER, attackerID
 	local frame = self.game:Frame()
 	self.HIT_FRAME[unitID] = frame
 	local last = self.HIT_LINE[unitID]
@@ -254,19 +255,31 @@ local function attackerKind(ATTACKER) --of the unit that hit last: air, tower (a
 	return ATTACKER.isImmobile and "tower" or "unit"
 end
 
+--of an extractor or a builder of ours lost (the commander too, not a rez, that goes with the army): elmos to the closest
+--tower of the ground of the alliance finished (AlliesAM:TowerDistance), -1 if none; "-" for another unit
+function DamageAM:towerFrom(UNIT, class, x, z)
+	if class ~= "mex" and class ~= "builder" or UNIT.category == "rez" then
+		return "-"
+	end
+	local distance = self.ai.alliesam:TowerDistance(x, z, true)
+	return distance < math.huge and string.format("%d", distance) or "-1"
+end
+
 --a unit of a team of SGO of ours is dead (built, not an object): the line lost, with its class, where it was for its
 --team (ControlAM:WhereFor, "out" elsewhere) and the unit that hit it last ("?" if none); then its unit ID, its category
 --of ArmyGM, the territory of its cell for the ground (ControlAM:TerritoryAt), what hit it last (attackerKind) and how
---many frames before (hit, -1 if never: one that we reclaim, or replace, was not killed by who hit it once); an
+--many frames before (hit, -1 if never: one that we reclaim, or replace, was not killed by who hit it once), how far our
+--closest tower was (towerFrom) and the unit ID of who hit it last (attackerid, "-" if unknown: as attacker, the last that
+--hit, not a proof that it killed); an
 --enemy that a team of ours hit last: the line kill of that team, with the unit that hit it (killer); a plane killed by
 --an antiair of the ground (a unit or a building that hits planes, not a plane) the line aakill too (T81)
 function DamageAM:bbDead(unitID)
 	local team, defID = spGetUnitTeam(unitID), spGetUnitDefID(unitID)
 	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
 	local ATTACKER, dealer, dealerDef = self.HIT_BY[unitID], self.DEALER[unitID], self.DEALER_DEF[unitID]
-	local known, hitFrame = self.HIT_KNOWN[unitID], self.HIT_FRAME[unitID]
+	local known, hitFrame, attackerID = self.HIT_KNOWN[unitID], self.HIT_FRAME[unitID], self.HIT_ID[unitID]
 	self.HIT_FRAME[unitID], self.HIT_LINE[unitID], self.HIT_BY[unitID], self.DEALER[unitID] = nil, nil, nil, nil
-	self.DEALER_DEF[unitID], self.HIT_KNOWN[unitID] = nil, nil
+	self.DEALER_DEF[unitID], self.HIT_KNOWN[unitID], self.HIT_ID[unitID] = nil, nil, nil
 	if not team or not UNIT or UNIT.category == "object" or spGetUnitIsBeingBuilt(unitID) then
 		return
 	end
@@ -277,10 +290,13 @@ function DamageAM:bbDead(unitID)
 		local controlam = self.ai.controlam
 		local where = controlam:WhereFor(team, x, z, false) or "out"
 		local i = self.ai.gridgm:RawPosToIndex(x, z)
-		local text = string.format(
-			"def=%s class=%s x=%d z=%d where=%s attacker=%s metal=%d unit=%d cat=%s terr=%s by=%s known=%s hit=%d",
+		local class = DebugGM.ClassOf(UNIT)
+		local text = "def=%s class=%s x=%d z=%d where=%s attacker=%s metal=%d unit=%d cat=%s terr=%s by=%s known=%s hit=%d"
+			.. " tower=%s attackerid=%s"
+		text = string.format(
+			text,
 			UNIT.name,
-			DebugGM.ClassOf(UNIT),
+			class,
 			x,
 			z,
 			where,
@@ -291,7 +307,9 @@ function DamageAM:bbDead(unitID)
 			i and controlam:TerritoryAt("G", i) or "?",
 			attackerKind(ATTACKER),
 			known or "-",
-			hitFrame and frame - hitFrame or -1
+			hitFrame and frame - hitFrame or -1,
+			self:towerFrom(UNIT, class, x, z),
+			attackerID or "-"
 		)
 		DebugGM.BB(frame, team, "lost", text)
 	elseif dealer and x and DebugGM.TeamAI(self.ai, dealer) then

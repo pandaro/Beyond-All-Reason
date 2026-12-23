@@ -91,9 +91,9 @@ end
 
 --the extractors and geothermals of the team finished, that the enemy reaches on foot, with no tower of the ground of the
 --alliance, there or promised, within TOWER_NEAR (AlliesAM:TowerDistance). X, Z, PART how far each is toward the enemy
---(ControlAM:FootPart), the most toward it first, count of them; none while the ground is not ready
+--(ControlAM:FootPart), the most toward it first, ID their unit IDs, count of them; none while the ground is not ready
 function StaticAM:Exposed(teamId)
-	local OPEN = self.EXPOSED[teamId] or { X = {}, Z = {}, PART = {} }
+	local OPEN = self.EXPOSED[teamId] or { X = {}, Z = {}, PART = {}, ID = {} }
 	self.EXPOSED[teamId] = OPEN
 	OPEN.count = 0
 	local controlam, alliesam, grid = self.ai.controlam, self.ai.alliesam, self.ai.gridgm
@@ -105,20 +105,20 @@ function StaticAM:Exposed(teamId)
 		for _, CARD in ipairs(alliesam:List(teamId, key)) do
 			local i = CARD.finished and CARD.x and grid:RawPosToIndex(CARD.x, CARD.z)
 			if i and self:onFoot(GROUND, i) and alliesam:TowerDistance(CARD.x, CARD.z) > TOWER_NEAR then
-				self:addExposed(OPEN, CARD.x, CARD.z, controlam:FootPart(i) or 0)
+				self:addExposed(OPEN, CARD, controlam:FootPart(i) or 0)
 			end
 		end
 	end
 	return OPEN
 end
 
-function StaticAM:addExposed(OPEN, x, z, part) --in its place by part; of two as far, the first that came
-	local XS, ZS, PARTS, n = OPEN.X, OPEN.Z, OPEN.PART, OPEN.count + 1
+function StaticAM:addExposed(OPEN, CARD, part) --in its place by part; of two as far, the first that came
+	local XS, ZS, PARTS, IDS, n = OPEN.X, OPEN.Z, OPEN.PART, OPEN.ID, OPEN.count + 1
 	while n > 1 and PARTS[n - 1] < part do
-		XS[n], ZS[n], PARTS[n] = XS[n - 1], ZS[n - 1], PARTS[n - 1]
+		XS[n], ZS[n], PARTS[n], IDS[n] = XS[n - 1], ZS[n - 1], PARTS[n - 1], IDS[n - 1]
 		n = n - 1
 	end
-	XS[n], ZS[n], PARTS[n] = x, z, part
+	XS[n], ZS[n], PARTS[n], IDS[n] = CARD.x, CARD.z, part, CARD.id
 	OPEN.count = OPEN.count + 1
 end
 

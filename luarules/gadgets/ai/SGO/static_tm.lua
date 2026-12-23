@@ -27,6 +27,7 @@ local TOWER_APART = 130 --@tune 60 260
 local SAME_APART = 0.5 --@tune 0.3 1
 local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
 
+local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 
@@ -55,6 +56,8 @@ function StaticTM:Init()
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
 	self.AA_FAILED = {} ---@type table<integer, integer?> cell -> when a tower of the air had no place near its point
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (static_big.lua): id, need, defID
+	--the black box: why -> the extractors whose line towerno is written, since the last tower taken for them (OwedTower)
+	self.OWED_WHY = { noplace = {}, unsafe = {} } ---@type table<string, table<integer, true?>>
 	self.roomRefused = 0 ---@type integer places refused by TowerRoom, with the black box (line towertry)
 	self:initVote() --static_vote.lua
 end
@@ -177,7 +180,8 @@ end
 --of the ones within the walk of an extractor (Openings.MEX_WALK_LEAST, by the speed of the builder), where it may make a
 --tower (mayDefend) and take an extractor (not TacticTM:MexShut; the commander only before the middle, as
 --PlacementTM:nextMex), the first with a place (owedPlace). One without is left for the next one, and asked again by who
---comes after: the debt lasts until the tower is there. Promised: its key, the tower and x, z; nil if none
+--comes after: the debt lasts until the tower is there. Promised: its key, the tower and x, z; nil if none. With the black
+--box, a line towerno for the ones without
 function StaticTM:OwedTower(builder)
 	local builderstm, tactictm = self.ai.builderstm, self.ai.tactictm
 	local defID = builderstm.DEFS.llt
@@ -192,7 +196,8 @@ function StaticTM:OwedTower(builder)
 		local ours = not builder.isCommander or OWED.PART[n] < 0.5
 		local near = ours and Toolbox.Distance(unitX, unitZ, x, z) <= walk
 		if near and not tactictm:MexShut(x, z) and builderstm:mayDefend(builder, defID, x, z) then
-			local key, placeX, placeZ = self:owedPlace(builder, defID, x, z)
+			local key, placeX, placeZ, why = self:owedPlace(builder, defID, x, z)
+			self:owedLine(OWED.ID[n], x, z, why)
 			if key then
 				return key, defID, placeX, placeZ
 			end
@@ -201,13 +206,28 @@ function StaticTM:OwedTower(builder)
 	return nil
 end
 
+--"[SGO bb] <frame> <team> towerno unit=1204 x=1376 z=5344 why=noplace" of an extractor whose tower owed has no place now,
+--once for each why until one is taken for it; without a why it has one: they may be written again
+function StaticTM:owedLine(unitID, x, z, why)
+	local NOPLACE, UNSAFE = self.OWED_WHY.noplace, self.OWED_WHY.unsafe
+	if not why then
+		NOPLACE[unitID], UNSAFE[unitID] = nil, nil
+	elseif DebugGM.BLACKBOX and not self.OWED_WHY[why][unitID] then
+		self.OWED_WHY[why][unitID] = true
+		local text = string.format("unit=%d x=%d z=%d why=%s", unitID, x, z, why)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "towerno", text)
+	end
+end
+
 --the place of the tower owed to the extractor at x, z, within StaticAM.TOWER_NEAR of it: on the side of the enemy
 --(ControlAM:EnemyWay), else around it. Not beyond the line, where it would call a push (TacticTM:Beyond), and safe at the
---middle of its cell (ControlAM:SafeTo, as LineTower). Promised: its key and x, z; nil if none
+--middle of its cell (ControlAM:SafeTo, as LineTower). Promised: its key and x, z; if none nil and, the fourth, why:
+--unsafe if a place was good but not safe, else noplace
 function StaticTM:owedPlace(builder, defID, x, z)
 	local controlam, grid = self.ai.controlam, self.ai.gridgm
 	local placementtm, tactictm, reach = self.ai.placementtm, self.ai.tactictm, StaticAM.TOWER_NEAR
 	local wayX, wayZ = controlam:EnemyWay()
+	local why = "noplace"
 	for try = wayX and 1 or 2, 2 do
 		local askX, askZ, range = x, z, reach
 		if try == 1 then
@@ -220,14 +240,16 @@ function StaticTM:owedPlace(builder, defID, x, z)
 			if
 				Toolbox.Distance(x, z, placeX, placeZ) <= reach --a cell just opened gives any place of its own
 				and not tactictm:Beyond(placeX, placeZ)
-				and controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
 			then
-				return key, placeX, placeZ
+				if controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z) then
+					return key, placeX, placeZ
+				end
+				why = "unsafe"
 			end
 			self.ai.buildingstm:Release(key, builder.id)
 		end
 	end
-	return nil
+	return nil, nil, nil, why
 end
 
 --an LLT by the vote in the area of the commander (order 59): the pairs from the best (Vote, only the LLT) of the cells

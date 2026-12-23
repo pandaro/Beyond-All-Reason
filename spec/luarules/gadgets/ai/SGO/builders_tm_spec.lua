@@ -2996,6 +2996,48 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.same({ { 77, 20 }, { 77, 20 } }, RELEASED)
 		end)
 
+		it("without a place is a line towerno of the black box, once for each why until it has one", function()
+			local controlam, placementtm = world.ai.controlam, world.ai.placementtm
+			local PlaceNear, SafeTo = placementtm.PlaceNear, controlam.SafeTo
+			local function none()
+				return nil
+			end
+			extractor(501, 1)
+			local function lines() -- the whys written since the last call
+				local WHY = {}
+				for _, line in ipairs(world.echoes) do
+					local head = string.format(" towerno unit=501 x=%d z=%d why=", SPOTS[1].x, SPOTS[1].z)
+					local _, last = line:find(head, 1, true)
+					WHY[#WHY + 1] = last and line:sub(last + 1) or nil
+				end
+				world.echoes = {}
+				return WHY
+			end
+			for _, bb in ipairs({ false, true }) do
+				world.env.DebugGM.BLACKBOX = bb
+				placementtm.PlaceNear = none
+				assert.is_nil(owed())
+				assert.is_nil(owed(commander)) -- in turns: one line
+				assert.is_nil(owed())
+				assert.same(bb and { "noplace" } or {}, lines())
+				placementtm.PlaceNear, controlam.SafeTo = PlaceNear, none
+				assert.is_nil(owed())
+				placementtm.PlaceNear = none
+				assert.is_nil(owed())
+				assert.same(bb and { "unsafe" } or {}, lines())
+				placementtm.PlaceNear, controlam.SafeTo = PlaceNear, SafeTo
+				assert.equal(1, owed())
+				assert.same({}, lines())
+			end
+			placementtm.PlaceNear = none -- it had one: it is written again
+			assert.is_nil(owed())
+			assert.same({ "noplace" }, lines())
+			builder.UNIT.speed = 1 -- too far for this one: not asked, no line
+			placementtm.PlaceNear, controlam.SafeTo = PlaceNear, none
+			assert.is_nil(owed())
+			assert.same({}, lines())
+		end)
+
 		it("comes after the energy that is missing in the opening", function()
 			extractor(501, 1)
 			world.ai.managementtm.OpeningJobs = function()

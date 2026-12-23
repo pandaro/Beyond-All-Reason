@@ -219,6 +219,7 @@ describe("SGO DamageAM", function()
 	)
 
 	describe("the black box", function()
+		local least ---@type number how far the closest tower of the ground finished is, for AlliesAM
 		local zone ---@type integer the zone of every place but the start of the team 1, in the zone 3
 
 		before_each(function()
@@ -229,7 +230,14 @@ describe("SGO DamageAM", function()
 					return x == -1 and 3 or zone
 				end,
 			}
-			world.ally.alliesam = { STARTS = { { x = -1, z = -1 } } } -- in the zone 3
+			least = math.huge
+			world.ally.alliesam = {
+				STARTS = { { x = -1, z = -1 } }, -- in the zone 3
+				TowerDistance = function(_, x, z, finished)
+					assert.same({ LAND, true }, { world.grid:RawPosToIndex(x, z), finished })
+					return least
+				end,
+			}
 		end)
 
 		-- the territory of the team 1 (order 89): the cell LAND only, if ours
@@ -283,7 +291,7 @@ describe("SGO DamageAM", function()
 			assert.equal(
 				string.format(
 					"[SGO bb] 50 1 lost def=mex class=mex x=%d z=%d where=base attacker=tank metal=50 unit=10 cat=mex"
-						.. " terr=ours by=unit known=- hit=50", -- known: only for a building that hit (order 23)
+						.. " terr=ours by=unit known=- hit=50 tower=-1 attackerid=1", -- known: only for a building that hit (order 23)
 					POS.x,
 					POS.z
 				),
@@ -316,7 +324,7 @@ describe("SGO DamageAM", function()
 			local WHAT = {}
 			for _, line in ipairs(world.echoes) do
 				local unit, cat, terr, by, known =
-					line:match(" lost .* unit=(%d+) cat=(%a+) terr=(%a+) by=(%S+) known=(%S+) hit=%-?%d+$")
+					line:match(" lost .* unit=(%d+) cat=(%a+) terr=(%a+) by=(%S+) known=(%S+) hit=%-?%d+ tower=")
 				if unit then
 					WHAT[#WHAT + 1] = table.concat({ unit, cat, terr, by, known }, " ")
 				end
@@ -339,8 +347,34 @@ describe("SGO DamageAM", function()
 			world.frame = 230
 			dead(10)
 			dead(11)
-			assert.truthy(world.echoes[2]:find(" lost .* unit=10 .* hit=200$"))
-			assert.truthy(world.echoes[3]:find(" lost .* unit=11 .* hit=%-1$"))
+			assert.truthy(world.echoes[2]:find(" lost .* unit=10 .* hit=200 tower="))
+			assert.truthy(world.echoes[3]:find(" lost .* unit=11 .* hit=%-1 tower="))
+		end)
+
+		it("tells in the line lost how far our closest tower was, of an extractor or a builder, and who hit", function()
+			world.DEFS[world.ids.con].category = "con"
+			world:place(2, "turret", ENEMY, 5)
+			least = 300.7
+			local function tail(name, ...) -- of the line lost of a unit with these hits, the attackers
+				world:place(10, name, 1, LAND)
+				for _, attackerID in ipairs({ ... }) do
+					hit(10, 10, attackerID)
+				end
+				dead(10)
+				return world.echoes[#world.echoes]:match(" lost .* hit=%-?%d+ (tower=.*)$")
+			end
+			assert.equal("tower=300 attackerid=2", tail("mex", 1, 2)) -- the last
+			assert.equal("tower=300 attackerid=-", tail("con", 1, false)) -- unknown after a known one
+			assert.equal("tower=300 attackerid=-", tail("commander")) -- the one of before is forgotten
+			assert.equal("tower=- attackerid=1", tail("tank", 1))
+			world.DEFS[world.ids.con].category = "rez"
+			assert.equal("tower=- attackerid=1", tail("con", 1))
+			least = math.huge
+			assert.equal("tower=-1 attackerid=1", tail("mex", 1))
+			hit(10, 10)
+			world:place(10, "mex", 1, LAND).nanoframe = true -- no line, but forgotten too
+			dead(10)
+			assert.is_nil(next(damageam.HIT_ID))
 		end)
 
 		it("writes nothing of a unit under construction, of another team, or with the black box off", function()

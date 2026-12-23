@@ -767,7 +767,7 @@ describe("SGO StaticAM", function()
 
 		local function mex(X, Z, LIST) -- a finished one, its card
 			local POS = position(X, Z)
-			local CARD = { x = POS.x, z = POS.z, finished = true }
+			local CARD = { id = 100 + X, x = POS.x, z = POS.z, finished = true }
 			LIST = LIST or mexes
 			LIST[#LIST + 1] = CARD
 			return CARD
@@ -798,6 +798,7 @@ describe("SGO StaticAM", function()
 			assert.same({ 4, 6, 8, 10 }, exposed())
 			local OPEN = static:Exposed(OURS)
 			assert.same({ position(4, 2).x, position(4, 2).z, 1 / 4 }, { OPEN.X[1], OPEN.Z[1], OPEN.PART[1] })
+			assert.same({ 104, 106, 108, 110 }, OPEN.ID)
 			assert.is_true(OPEN == static:Exposed(OURS)) -- the same table at every call
 			assert.equal(0, static:Exposed(2).count)
 		end)
