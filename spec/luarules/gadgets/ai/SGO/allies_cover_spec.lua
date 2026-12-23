@@ -176,6 +176,29 @@ describe("SGO AlliesAM, the cover", function()
 		assert.same({ math.huge, math.huge }, distances())
 	end)
 
+	it("TowerDistance: the towers of the ground of the alliance, there or promised; finished, only those", function()
+		local turret, flak, POS = world.ids.turret, world.ids.flak, world.grid.CELLS[LAND].POS
+		world.DEFS[turret].category, world.DEFS[flak].category = "turret", "turret"
+		local function distances() -- all, and the finished ones alone, from 100 elmos beside the cell
+			return { alliesam:TowerDistance(POS.x + 100, POS.z), alliesam:TowerDistance(POS.x + 100, POS.z, true) }
+		end
+		assert.same({ math.huge, math.huge }, distances())
+		alliesam:Promise(1, 50, POS.x + 100, POS.z + 300, 16, 16, 300, turret, turret)
+		alliesam:Promise(1, 51, POS.x + 100, POS.z + 10, 16, 16, 300, flak, flak) -- of the air alone
+		alliesam:Promise(2, 52, POS.x + 100, POS.z + 20, 16, 16, 300, nil, world.ids.mex) -- no tower
+		assert.same({ 300, math.huge }, distances())
+		alliesam:Promise(2, 53, POS.x + 100, POS.z + 200, 16, 16, 300, turret, turret) -- of another team
+		assert.same({ 200, math.huge }, distances())
+		world:place(10, "turret", 2, LAND).nanoframe = true
+		alliesam:UnitCreated(world:engineUnit(10), turret, 2)
+		assert.same({ 100, math.huge }, distances()) -- under way
+		world.units[10].nanoframe = nil
+		alliesam:UnitBuilt(world:engineUnit(10), turret, 2)
+		assert.same({ 100, 100 }, distances())
+		alliesam:UnitDead(world:engineUnit(10))
+		assert.same({ 200, math.huge }, distances())
+	end)
+
 	it("draws only when asked, at the end of every round", function()
 		world:place(10, "torpedoes", 1, LAND)
 		round()

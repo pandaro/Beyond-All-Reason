@@ -3,12 +3,13 @@ shard_include("debug_gm")
 
 --what our turrets cover, of AIs and humans, methods of AlliesAM: compareTurrets tells which come and go; and whether a
 --point is covered, or will be (Covered), and the defence of a cell (CellDefence); how far the closest radar is
---(RadarDistance)
+--(RadarDistance), and the closest tower of the ground (TowerDistance)
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
 local MAX_VERSION = Toolbox.MAX_VERSION
 local RADAR_KEY = "radar" --the category of ArmyGM of a radar, and its key in the lists
+local TOWER_KEY = "turret" --the same of a tower
 
 function AlliesAM:initCover()
 	self.COVER = Toolbox.NewThreat(self.ai.gridgm) --in metal, by the layer the turrets hit
@@ -86,6 +87,28 @@ function AlliesAM:RadarDistance(teamId, x, z)
 		local UNIT = PROMISE.team == teamId and DEFS[PROMISE.defID]
 		if UNIT and UNIT.category == RADAR_KEY then
 			least = math.min(least, (PROMISE.x - x) ^ 2 + (PROMISE.z - z) ^ 2)
+		end
+	end
+	return math.sqrt(least)
+end
+
+--elmos from x, z to the closest tower of the ground of the alliance; with finished only the ones finished, else also the
+--ones under way and the ones that a builder goes to make; huge if none
+function AlliesAM:TowerDistance(x, z, finished)
+	local least = math.huge
+	for _, team in ipairs(self.TEAMS) do
+		for _, CARD in ipairs(self:List(team, TOWER_KEY)) do
+			if CARD.x and (CARD.finished or not finished) and (CARD.UNIT.RANGE.G or 0) > 0 then
+				least = math.min(least, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2)
+			end
+		end
+	end
+	if not finished then
+		local DEFS = self.ai.armygm.DEFS
+		for _, PROMISE in pairs(self.PROMISE_OF) do
+			if PROMISE.tower and (DEFS[PROMISE.tower].RANGE.G or 0) > 0 then
+				least = math.min(least, (PROMISE.x - x) ^ 2 + (PROMISE.z - z) ^ 2)
+			end
 		end
 	end
 	return math.sqrt(least)
