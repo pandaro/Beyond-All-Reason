@@ -67,8 +67,9 @@ local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the ad
 --order 89 (pandaro): one big yard at a time a team. A big yard is a building of YARD_METAL of metal or more, by its cost,
 --but the towers (category turret of ArmyGM): today the fusions and the lab of level 3. Open: started and not finished,
 --or a builder of ours goes to make it: until it is started it holds back only another of its own kind (order 95: taken
---does not stop, started does). A second one (never a third) with the metal stored over SECOND_METAL of the storage and
---the energy over SECOND_ENERGY
+--does not stop, started does). A second one with the metal stored over SECOND_METAL of the storage and the energy over
+--SECOND_ENERGY. The limit counts the ones started, of any kind, and the ones taken of the same kind: with two of them no
+--other; the ones taken of different kinds do not see each other and, once started, may be more than the limit
 local YARD_METAL = 3000 --@tune 2500 5000
 local SECOND_METAL = 0.9 --@tune 0.8 0.95
 local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
