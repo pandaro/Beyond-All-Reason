@@ -20,7 +20,7 @@ shard_include("builders_b")
 --(CommanderTM:armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlace. Never past the
 --line (TacticTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
 --advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,
---and safe at its place (BuildersTM:stayRatio); then its place and its jobs never farther from our base than the middle
+--and safe at its place (ControlAM:StayRatio); then its place and its jobs never farther from our base than the middle
 --of the army (ArmyPlace, MayWork). Out of a push it does not follow: it waits at the cell of its section of the line
 --closest to it
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers

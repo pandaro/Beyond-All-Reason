@@ -347,6 +347,31 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			UNIT.category, UNIT.metalCost = nil, nil
 		end)
 
+		it("holds or not where it is: the towers only in a cell they cover, never with the base under one", function()
+			local x = 1000
+			local function stay(health, homeFired)
+				world.frame = world.frame + 1
+				return control:StayRatio(UNIT, x, 100, health, homeFired)
+			end
+			assert.is_nil(stay(1, false))
+			enemyam.STATICS[900] = {
+				POS = { x = 1300, z = 100 },
+				UNIT = { category = "turret", metalCost = 300, RANGE = { G = 600 } },
+			}
+			enemy(1000, 100, 300)
+			army(31, OURS, 1000, 200)
+			assert.equal(2, stay(1, false)) -- the tower fires there, but its cell is not covered: the tank alone
+			tower[world.grid:RawPosToIndex(x, 100)] = 1
+			assert.equal(0.5, stay(1, false))
+			assert.equal(2, stay(1, true))
+			UNIT.category, UNIT.metalCost = "commander", 1000
+			assert.same({ 3, 1.75 }, { stay(1, false), stay(0.5, false) }) -- with its own metal, by its health
+			UNIT.category = "con"
+			assert.equal(0.5, stay(1, false))
+			UNIT.category, UNIT.metalCost = nil, nil
+			enemyam.STATICS[900] = nil
+		end)
+
 		it("counts both sides where they may be in FLEE_AHEAD seconds, not for the road nor for the votes", function()
 			enemy(1000 + 390, 200, 300)
 			UNIT.buildDistance = 0

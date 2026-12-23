@@ -706,9 +706,9 @@ local function newSpring(world)
 end
 
 -- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies,
--- ArmyRatio), the balance (MetalAt, RatioAt, BlobFiring) and if a place is safe (SafeAt, SafeTo, SafeRoad), the boldness (MakeBold),
--- how much we know of the enemy (KnownPart) and the lengths on foot (FootFrom, FootPart), the real ones, on CONTROL, a made-up
--- ControlAM of ai
+-- ArmyRatio), the balance (MetalAt, RatioAt, BlobFiring), if a place is safe and a builder holds there (SafeAt, SafeTo,
+-- SafeRoad, StayRatio), the boldness (MakeBold), how much we know of the enemy (KnownPart) and the lengths on foot
+-- (FootFrom, FootPart), the real ones, on CONTROL, a made-up ControlAM of ai
 local PLACES = {
 	"WhereFor",
 	"Armies",
@@ -719,6 +719,7 @@ local PLACES = {
 	"MetalAt",
 	"RatioAt",
 	"BlobFiring",
+	"StayRatio",
 	"SafeAt",
 	"SafeTo",
 	"SafeRoad",

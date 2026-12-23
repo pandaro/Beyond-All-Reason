@@ -139,7 +139,7 @@ function BuildersTM:Init()
 	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
 	self.TO_BUILD = {} ---@type table[] what toBuild gives
 	self.homeX, self.homeZ = nil, nil ---@type number?, number? the middle of our base at the last turn (fleesAt)
-	self.homeFired = false ---@type boolean at the last turn, an enemy tower covers the middle of our base (stayRatio)
+	self.homeFired = false ---@type boolean at the last turn, an enemy tower covers the middle of our base (ControlAM:StayRatio)
 	self:initPosts() --builders_posts.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (nobody reads it now)
@@ -1615,33 +1615,20 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---ours over the enemies seen that may fire at the builder at x, z soon (ControlAM:RatioAt), nil with none: what makes it
---flee there, and stay in flight. The commander counts itself (ownMetal), with the part health of its health. The enemy towers only in a cell that they cover, as
---for its road (SafeRoad passes close to them), and not when one covers the middle of our base too: no shelter from it
-function BuildersTM:stayRatio(builder, x, z, health)
-	local covered = not self.homeFired and self.ai.enemyam:TowersAt(x, z, builder.UNIT) > 0
-	local which, own = covered and "seen" or "mobile", self:ownMetal(builder, health)
-	return self.ai.controlam:RatioAt(x, z, which, nil, own)
-end
-
-function BuildersTM:ownMetal(builder, health) --what the commander is worth in a fight, by its health; 0 of a builder
-	return builder.isCommander and (builder.UNIT.metalCost or 0) * health or 0
-end
-
 function BuildersTM:homeUnderFire() --an enemy tower known covers the middle of our base, for the builder of the faction
 	local x, z = self.homeX, self.homeZ
 	return x ~= nil and self.ai.tactictm:towerAt(x, z)
 end
 
---the builder flees at x, z (order 95): ours over the enemies there (stayRatio) is under 1, whatever its health (the part
---health; only the commander is worth less hit); never within FLEE_HOME of the middle of the base, but the commander.
+--the builder flees at x, z (order 95): ours over the enemies there (ControlAM:StayRatio) is under 1, whatever its health
+--(the part health; only the commander is worth less hit); never within FLEE_HOME of the middle of the base, but the commander.
 --And the ratio
 function BuildersTM:fleesAt(builder, x, z, health)
 	local homeX, homeZ = self.homeX, self.homeZ
 	if homeX and not builder.isCommander and Toolbox.DistanceSquared(x, z, homeX, homeZ) <= FLEE_HOME * FLEE_HOME then
 		return false, nil
 	end
-	local ratio = self:stayRatio(builder, x, z, health)
+	local ratio = self.ai.controlam:StayRatio(builder.UNIT, x, z, health, self.homeFired)
 	return ratio ~= nil and ratio < 1, ratio
 end
 
@@ -1652,7 +1639,7 @@ end
 --Its nano turret gone, it goes home. The commander
 --(order 87, pandaro): to the army, or home (CommanderTM:Flee). With its health full
 --it is back (order 87, pandaro: only where we are at least as strong; order 95), if both hold, or no enemy may fire
---there: where it is, stayRatio, the count of its flight, is SAFE_ENTER of ControlAM or more; so are, at the place it
+--there: where it is, StayRatio, the count of its flight, is SAFE_ENTER of ControlAM or more; so are, at the place it
 --left, ours over the mobile enemies seen. The turns give it a job again. The enemy towers and the enemies remembered at
 --that place do not keep it away: a tower does not go away, and it would never come back. They do count for where its
 --next job is (ControlAM:SafeAt), so it is not sent there.
@@ -1676,9 +1663,10 @@ function BuildersTM:flee(frame)
 			if not fled and x then
 				flees, ratio = self:fleesAt(builder, x, z, part)
 			elseif fled and part >= 1 and x then
-				local here = self:stayRatio(builder, x, z, part)
+				local here = controlam:StayRatio(builder.UNIT, x, z, part, self.homeFired)
 				local fledX, fledZ = alliesam:FledFrom(builder.id)
-				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile", nil, self:ownMetal(builder, part)) or nil
+				local own = ControlAM.OwnMetal(builder.UNIT, part)
+				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile", nil, own) or nil
 				back = (not here or here >= enter) and (not ratio or ratio >= enter)
 			end
 			if flees then
@@ -1721,7 +1709,7 @@ function BuildersTM:dropLost(builder, x, z, frame)
 		local POS = gridgm.CELLS[gridgm:RawPosToIndex(askX, askZ)].POS
 		askX, askZ = POS.x, POS.z
 	end
-	local ratio = self.ai.controlam:RatioAt(askX, askZ, nil, nil, self:ownMetal(builder, 1))
+	local ratio = self.ai.controlam:RatioAt(askX, askZ, nil, nil, ControlAM.OwnMetal(builder.UNIT, 1))
 	if not ratio or ratio >= 1 then
 		return
 	end

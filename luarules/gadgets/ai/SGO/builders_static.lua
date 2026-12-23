@@ -141,14 +141,15 @@ function BuildersTM:nanoWithin(x, z, reach) --a nano turret of ours, built or un
 end
 
 --where a builder that flees from x, z finds shelter (order 95): the nano turret of ours finished closest to it, closer
---than reach (the middle of the base), that it reaches and where it would be back (stayRatio): it repairs who guards it.
+--than reach (the middle of the base), that it reaches and where it would be back (StayRatio): it repairs who guards it.
 --Its card, nil if none
 function BuildersTM:shelter(builder, x, z, reach)
-	local mapgm, best, least = self.ai.mapgm, nil, reach * reach ---@type table, table?, number
+	local mapgm, controlam = self.ai.mapgm, self.ai.controlam
+	local best, least = nil, reach * reach ---@type table?, number
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, NANO_KEY)) do
 		local distance = CARD.x and CARD.finished and Toolbox.DistanceSquared(x, z, CARD.x, CARD.z) or math.huge
 		if distance < least and mapgm:Reachable(builder.UNIT.mtype, x, z, CARD.x, CARD.z) then
-			local ratio = self:stayRatio(builder, CARD.x, CARD.z, 1)
+			local ratio = controlam:StayRatio(builder.UNIT, CARD.x, CARD.z, 1, self.homeFired)
 			if not ratio or ratio >= ControlAM.SAFE_ENTER then
 				best, least = CARD, distance
 			end

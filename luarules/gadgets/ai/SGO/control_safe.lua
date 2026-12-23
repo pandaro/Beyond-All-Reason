@@ -4,7 +4,7 @@ shard_include("toolbox")
 --of ControlAM, on the balance of control_quota.lua: no tower of the enemy known covers the place nor the road to it
 --(order 43), and the units and the towers of the alliance that may fire there are worth SAFE_ENTER times the enemies
 --that may, the ones remembered too (EnemyAM.MEMORY: who goes there would find them). The type of the builder and where
---it is are given by who asks
+--it is are given by who asks. And if it holds where it is (StayRatio): who asks says under what it flees
 
 local SAFE_ENTER = 1.2 --@tune 1 1.5 ours over the enemy from which a builder goes there; over 1, where it is lost
 ControlAM.SAFE_ENTER = SAFE_ENTER
@@ -15,9 +15,23 @@ function ControlAM:initSafe()
 	self.UNSAFE_FRAME = {} ---@type table<integer, integer> cell -> the frame it was asked
 end
 
+--what a builder of type UNIT is worth in a fight, with the part health of its health: the metal of a commander, else 0
+function ControlAM.OwnMetal(UNIT, health)
+	return UNIT.category == "commander" and (UNIT.metalCost or 0) * health or 0
+end
+
+--ours over the enemies seen that may fire soon at a builder of type UNIT at x, z (RatioAt), nil with none: what makes it
+--flee there, and stay in flight. A commander counts itself, with the part health of its health (OwnMetal). The enemy
+--towers only in a cell that they cover, as for its road (SafeRoad passes close to them), and not with homeFired, when
+--one covers the middle of the base of who asks too: no shelter from it
+function ControlAM:StayRatio(UNIT, x, z, health, homeFired)
+	local covered = not homeFired and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
+	return self:RatioAt(x, z, covered and "seen" or "mobile", nil, ControlAM.OwnMetal(UNIT, health))
+end
+
 --a builder of type UNIT may work at x, z: true; else false and what is in the way: tower, mobile, road (out of the
 --map). The range of the enemies is longer by its build distance: it may stand so far from x, z.
---A commander fights: its own metal counts with ours there (order 95), as when it flees (BuildersTM:stayRatio)
+--A commander fights: its own metal counts with ours there (order 95), as when it flees (StayRatio)
 function ControlAM:SafeAt(UNIT, x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
@@ -26,7 +40,7 @@ function ControlAM:SafeAt(UNIT, x, z)
 	if self.ai.enemyam:ThreatParts(UNIT, i) > 0 then
 		return false, "tower"
 	end
-	local margin, own = UNIT.buildDistance or 0, UNIT.category == "commander" and UNIT.metalCost or 0
+	local margin, own = UNIT.buildDistance or 0, ControlAM.OwnMetal(UNIT, 1)
 	local ratio = self:RatioAt(x, z, nil, margin, own)
 	if not ratio or ratio >= SAFE_ENTER then
 		return true

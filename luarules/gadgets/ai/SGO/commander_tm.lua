@@ -302,7 +302,7 @@ function CommanderTM:MayPush(id)
 	if not x or not health or most <= 0 then
 		return false, "place"
 	end
-	local ratio = builderstm:stayRatio(CARD.B, x, z, health / most)
+	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, health / most, builderstm.homeFired)
 	if ratio and ratio < (CARD.pushing and 1 or ControlAM.SAFE_ENTER) then
 		return false, "unsafe"
 	end
@@ -465,11 +465,11 @@ function CommanderTM:Job(id)
 end
 
 --order 95: it may go to wait at x, z: ours over the enemies there, itself too, is SAFE_ENTER or more (it would flee under
---1, BuildersTM:stayRatio): else, back from a flight, it would go again to the place it lost
+--1, ControlAM:StayRatio): else, back from a flight, it would go again to the place it lost
 function CommanderTM:mayGo(CARD, x, z)
 	local health, most = spGetUnitHealth(CARD.id)
 	local part = health and most > 0 and health / most or 1
-	local ratio = self.ai.builderstm:stayRatio(CARD.B, x, z, part)
+	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, part, self.ai.builderstm.homeFired)
 	return not ratio or ratio >= ControlAM.SAFE_ENTER
 end
 

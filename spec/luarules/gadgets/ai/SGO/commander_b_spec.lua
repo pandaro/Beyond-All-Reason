@@ -1231,7 +1231,7 @@ describe("SGO CommanderB (order 49)", function()
 			assert.is_false(commander.CARD.pushing)
 			world.armyLevel = 1
 			local ratio = 1.1 ---@type number ours over the enemies at its place, itself too (order 95)
-			builderstm.stayRatio = function()
+			world.ai.controlam.StayRatio = function()
 				return ratio
 			end
 			turn()
