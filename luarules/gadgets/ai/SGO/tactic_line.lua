@@ -1,11 +1,12 @@
 --the front of the alliance (order 39, pandaro): one line for the alliance, from edge to edge of the map, cut in
---sections, one a team. Every team of SGO makes the same line from the same data. The enemy
+--sections, one a team. Every team of SGO makes the same line from the same data, but for the points of its own
+--commander and of its own push (order 95): the ones of an ally move the line of the ally only. The enemy
 --is the way from the middle of the starts of the teams of the alliance alive to the middle of the starts of the enemy
 --teams alive known; without them, the mirror of the first through the middle of the map. Across is square to it. The
 --points are the extractors finished and the armed buildings of the ground finished (category turret, a range on the
---ground) of every team of the alliance alive (AlliesAM), of SGO or not; and (order 49) a commander of SGO that expands
---or is the static, ahead of the line made without it and before the middle (commanderPoints, order 75); and (order 53)
---the spot of a push of a team of SGO from its arrive to its end (SignalsAM:PushAt), ahead of the line too. A point is on
+--ground) of every team of the alliance alive (AlliesAM), of SGO or not; and (order 49) the commander of the team if
+--it expands or is the static, ahead of the line made without it and before the middle (commanderPoints, order 75); and (order 53)
+--the spot of the push of the team from its arrive to its end (SignalsAM:PushAt), ahead of the line too. A point is on
 --the line if no other point is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a
 --ahead of it is at least a across. The line joins them in order across, and its two ends go on across to the edge of
 --the map. It is cut across, a section a team (order 43; order 88, makeCuts): a team on a side has the line up to the
@@ -27,7 +28,8 @@
 --two next to each other only the extractors on the line (ON) of the two, between the two starts: the section of the
 --first ends at the first extractor of the second after its last one (after its start without one; at the start of the
 --second if there is none), the section of the second begins, the same way, at the last extractor of the first before
---its first one. So the two overlap, and no stretch is of nobody. The first team begins at the edge of the map, the last
+--its first one. So the two overlap, and no stretch is of nobody (it may be, seldom, where both have a point of their
+--own ahead: their lines are not the same there). The first team begins at the edge of the map, the last
 --one ends there
 
 local AREA_FOOT = "bot" --the mtype of the ground of ControlAM the lengths on foot are measured on
@@ -372,29 +374,28 @@ function TacticTM:linePoints()
 	return count
 end
 
---order 49: the commanders of the alliance that expand or are the static (SignalsAM:CommanderAt) ahead of the line made
---without them, points too (a commander does not take the line back); order 53: so the spots of the pushes arrived
---(SignalsAM:PushAt); order 75: a commander only before the middle, p of its cell (FootPart) under 0.5 (with p nil
---as before). How many points now
+--order 49: the commander of the team that expands or is the static (SignalsAM:CommanderAt) ahead of the line made
+--without it, a point too (a commander does not take the line back); order 53: so the spot of its push arrived
+--(SignalsAM:PushAt); order 75: the commander only before the middle, p of its cell (FootPart) under 0.5 (with p nil
+--as before). Order 95: not the ones of the other teams of the alliance: they would move our section, and leave behind
+--it enemies that only the ally there has passed. How many points now
 function TacticTM:commanderPoints()
-	local alliesam, signalsam, gridgm = self.ai.alliesam, self.ai.signalsam, self.ai.gridgm
+	local signalsam, gridgm, team = self.ai.signalsam, self.ai.gridgm, self.teamId
 	local XS, ZS, TEAMS, count = self.POINT_X, self.POINT_Z, self.POINT_TEAM, self.pointCount
-	if self.lineCount == 0 then
+	if self.lineCount == 0 or self.ai.alliesam.DEAD[team] then
 		return count
 	end
-	for _, team in ipairs(alliesam.TEAMS) do
-		local x, z = signalsam.COMMANDER_X[team], signalsam.COMMANDER_Z[team]
-		local i = x and gridgm:RawPosToIndex(x, z)
-		local p = i and self:FootPart(i)
-		if x and not alliesam.DEAD[team] and self:aheadOfLine(x, z) >= 0 and not (p and p >= 0.5) then
-			count = count + 1
-			XS[count], ZS[count], TEAMS[count] = x, z, false
-		end
-		x, z = signalsam.PUSH_X[team], signalsam.PUSH_Z[team]
-		if x and not alliesam.DEAD[team] and self:aheadOfLine(x, z) >= 0 then
-			count = count + 1
-			XS[count], ZS[count], TEAMS[count] = x, z, false
-		end
+	local x, z = signalsam.COMMANDER_X[team], signalsam.COMMANDER_Z[team]
+	local i = x and gridgm:RawPosToIndex(x, z)
+	local p = i and self:FootPart(i)
+	if x and self:aheadOfLine(x, z) >= 0 and not (p and p >= 0.5) then
+		count = count + 1
+		XS[count], ZS[count], TEAMS[count] = x, z, false
+	end
+	x, z = signalsam.PUSH_X[team], signalsam.PUSH_Z[team]
+	if x and self:aheadOfLine(x, z) >= 0 then
+		count = count + 1
+		XS[count], ZS[count], TEAMS[count] = x, z, false
 	end
 	return count
 end

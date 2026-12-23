@@ -293,6 +293,25 @@ describe("SGO TacticTM", function()
 			assert.equal(4, tactictm.pointCount)
 		end)
 
+		it("the push and the commander of another team of the alliance are no points of our line (order 95)", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			local signalsam, OTHER = world.ai.signalsam, TEAM + 1
+			world.ai.alliesam.TEAMS = { TEAM, OTHER }
+			tactictm.FootPart = function() -- before the middle
+				return 0.4
+			end
+			signalsam:PushAt(OTHER, 1000, 700)
+			signalsam:CommanderAt(OTHER, 640, 640)
+			tactictm:lineTurn()
+			assert.same({ 4, false }, { tactictm.pointCount, tactictm:BehindLine(850, 560) })
+			signalsam:PushAt(TEAM, 1000, 700) -- the same two, ours
+			signalsam:CommanderAt(TEAM, 640, 640)
+			tactictm:lineTurn()
+			assert.same({ 6, true }, { tactictm.pointCount, tactictm:BehindLine(850, 560) })
+		end)
+
 		it("keeps the extractor finished on the spot of a push after it ends: a point by itself", function()
 			for id = 101, 104 do
 				finish(id)

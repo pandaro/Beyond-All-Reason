@@ -1099,8 +1099,8 @@ function TacticTM:pushPoint(x, z)
 	return bestX, bestZ
 end
 
---the push arrives at its target T (linePush). Order 53 (pandaro): at the first arrive its point is a point of the line
---of the alliance (SignalsAM:PushAt) until the push ends, only where it builds (order 67: the line moves only with what we
+--the push arrives at its target T (linePush). Order 53 (pandaro): at the first arrive its point is a point of our line,
+--not of the allies' (SignalsAM:PushAt), until the push ends, only where it builds (order 67: the line moves only with what we
 --build): the expander of the push builds there, the towers vote on the new line
 function TacticTM:pushArrives(T)
 	if self.pushArrived then

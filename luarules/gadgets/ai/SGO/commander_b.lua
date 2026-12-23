@@ -32,7 +32,7 @@ shard_include("builders_b")
 --with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at
 --its place as always.
 --Order 95: with no lab of ours at all it makes the T1 lab again, at any step, before the jobs of the step.
---A point of the front line of the alliance as expander (CommanderTM:LinePoint, TacticTM:makeLine).
+--A point of the front line of its team as expander (CommanderTM:LinePoint, TacticTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50), its own metal with ours by its health (order 95). Where (CommanderTM:Flee; order 87, pandaro: the units are
 --its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
 --ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;

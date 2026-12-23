@@ -28,9 +28,9 @@ function SignalsAM:Init()
 	self.CLAIM = {} ---@type table<integer, integer?> index -> the team that took it (Claim)
 	self.CLAIM_ROLE = {} ---@type table<integer, string?> index -> its role, for the drawing
 	self.CLAIMED = {} ---@type integer[] the cells taken, in order
-	--order 49: the commander of every team of SGO that expands or is the static, a point of the front line (CommanderAt)
+	--order 49: the commander of every team of SGO that expands or is the static, a point of its front line (CommanderAt)
 	self.COMMANDER_X, self.COMMANDER_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
-	--order 53: the spot of the push of every team of SGO, from its arrive to its end, a point of the front line (PushAt)
+	--order 53: the spot of the push of every team of SGO, from its arrive to its end, a point of its front line (PushAt)
 	self.PUSH_X, self.PUSH_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	self.commanderVersion = 0 ---@type integer one more at every change of a commander or of a push
 	--the hunts of the alliance (order 84): blob id -> METAL, COUNT and ORDERED, team -> the metal and the number of its
@@ -70,9 +70,10 @@ function SignalsAM:DrawClaims(map, channel) --the cells taken, with their role a
 	end
 end
 
--- the points of the front line (TacticTM:commanderPoints). The ones of a dead team stay: who reads them leaves them out
+-- the points of the front line of their team (TacticTM:commanderPoints). The ones of a
+-- dead team stay: who reads them leaves them out
 
---order 49: the commander of the team at x, z (the centre of its cell), a point of the front line of the alliance
+--order 49: the commander of the team at x, z (the centre of its cell), a point of the front line of its team
 --(TacticTM:makeLine); nil, nil if it is none
 function SignalsAM:CommanderAt(team, x, z)
 	if self.COMMANDER_X[team] ~= x or self.COMMANDER_Z[team] ~= z then
@@ -81,7 +82,7 @@ function SignalsAM:CommanderAt(team, x, z)
 	end
 end
 
---order 53: the push of the team has arrived at its spot x, z, a point of the front line of the alliance
+--order 53: the push of the team has arrived at its spot x, z, a point of the front line of the team
 --(TacticTM:makeLine) until it ends; nil, nil at its end
 function SignalsAM:PushAt(team, x, z)
 	if self.PUSH_X[team] ~= x or self.PUSH_Z[team] ~= z then
