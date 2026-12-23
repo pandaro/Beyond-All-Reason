@@ -30,11 +30,9 @@ local SgoTeam = {
 	-- the constants the specs are written with, whatever the files have (the --@tune ones are tuned): file -> name ->
 	-- value, for the line local NAME = value of the file. A spec can add its own before SgoTeam.military() (and take it
 	-- out after).
-	-- The lab of planes (AIR_LAB false, order 79) and the areas (AREAS_ON false, order 83) are off in the game: the specs
-	-- keep the code suspended, switched on
+	-- The lab of planes (AIR_LAB false, order 79) is off in the game: the specs keep the code suspended, switched on
 	PINNED = {
 		["labs_choice.lua"] = { AIR_LAB = true },
-		["tactic_line.lua"] = { AREAS_ON = true }, -- order 83: the areas of order 43 are off in the game
 	},
 }
 

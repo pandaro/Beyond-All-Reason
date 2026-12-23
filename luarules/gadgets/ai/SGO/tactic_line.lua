@@ -16,25 +16,13 @@
 --before it by the first who asks for the line (lineCheck). Drawn: the section on the channel of
 --TacticTM, and the part of the line of the team and its cuts with markers on the map (DebugGM.LINES.front); a line
 --line in the black box at every change.
---The areas (order 43, pandaro: "not my lane, not my problem"): made once, at the first turn with the enemy starts
---known and the ground of a bot linked (ControlAM), and again only when a team of the alliance dies; every team makes
---the same from the same data. Our half: the cells closer on foot (PathGM:Dijkstra on the ground of a bot) to the
---starts of the alliance alive than to the enemy ones, a tie is not ours; a cell where one side does not arrive on foot
---goes by the distance in a straight line. With N teams alive in order across (the way of the line when the areas are
---made), the cut k is between the starts k and k + 1, AREA_MARGIN from each: tried every AREA_STEP, the one with the
---least |share of the cells - k / N| + |share of the spots - k / N|, the shares of our half below it (a spot is of its
---cell). The area of the team: the cells of our half between its two cuts, with their spots; its lane: every cell between
---them, from edge to edge (InArea, InLane; a cell by its centre). It works where MayWork says. A line area in the black
---box when made, and one a minute.
---Suspended (pandaro, order 83): with AREAS_ON false the areas of order 43 are not made (their code stays, the specs keep
---it switched on). The territory is born from the buildings (ControlAM, control_quota.lua: the team of the closest
---building of the alliance to every cell, held if closer than the enemy): the lane of the team (InLane) is its cells and
---the cells of its border with another team of the alliance (of both: the overlaps are wanted); its area (InArea) the
---cells of its lane that are held. MayWork as before: in the lane, and in the area or behind the line; a cell of nobody
---(the enemy closer) goes by the rules of the boldness of today (BehindLine, BoldReach, MexMayWork). The lengths on foot from
---the starts (ControlAM:FootFrom, for FootPart) are taken as when the areas were made. The line area a minute
---has the cells of the territory, of its border, and the spots in it.
---The section of the team with the areas off (order 88, pandaro: from an extractor to an extractor), by two cuts made
+--The territory of the team (order 83, pandaro; ControlAM, control_quota.lua: the team of the closest building of the
+--alliance to every cell, held if closer than the enemy): its lane (InLane) is its cells and the cells of its border with
+--another team of the alliance (of both: the overlaps are wanted); its area (InArea) the cells of its lane that are held.
+--It works where MayWork says: in the lane, and in the area or behind the line; a cell of nobody (the enemy closer) goes by
+--the rules of the boldness (BehindLine, BoldReach, MexMayWork). A line area in the black box a minute: the cells of the
+--territory, of its border, and the spots in it.
+--The section of the team (order 88, pandaro: from an extractor to an extractor), by two cuts made
 --with the line (makeCuts, in place of the cells of its lane). The teams alive in order across, by their start; between
 --two next to each other only the extractors on the line (ON) of the two, between the two starts: the section of the
 --first ends at the first extractor of the second after its last one (after its start without one; at the start of the
@@ -42,11 +30,7 @@
 --its first one. So the two overlap, and no stretch is of nobody. The first team begins at the edge of the map, the last
 --one ends there
 
-local AREAS_ON = false
-TacticTM.AREAS_ON = AREAS_ON
-local AREA_MARGIN = 128 --@tune 64 256 elmos across a cut keeps from the starts on its two sides
-local AREA_STEP = 64 --@tune 32 128 elmos across between two places of a cut that are tried
-local AREA_FOOT = "bot" --the mtype of the ground of ControlAM the halves are measured on
+local AREA_FOOT = "bot" --the mtype of the ground of ControlAM the lengths on foot are measured on
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
@@ -71,44 +55,29 @@ function TacticTM:initLine()
 	self.enemyX, self.enemyZ, self.enemyKnown = 0, 0, false ---@type number, number, boolean the enemy of the line
 	self.wayX, self.wayZ = 1, 0 ---@type number, number toward the enemy, of length 1; across is -wayZ, wayX
 	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row (DA CANCELLARE)
-	self.areaMade = false ---@type boolean the areas are made
-	self.areaDead = 0 ---@type integer the teams dead, ours and of the enemy, when they were made
-	self.cutWayX, self.cutWayZ = 1, 0 ---@type number, number the way of the line when the areas were made
-	self.CUTS = {} ---@type number[] the cuts of the areas across, in order
-	self.AREA, self.LANE = {}, {} ---@type table<integer, true?>, table<integer, true?> the cells of our area and lane
-	self.areaCells, self.areaSpots = 0, 0 ---@type integer, integer
+	self.areaMade = false ---@type boolean the lengths on foot are taken (areaCheck)
+	self.areaDead = 0 ---@type integer the teams dead, ours and of the enemy, when they were taken
+	self.cutWayX, self.cutWayZ = 1, 0 ---@type number, number the way of the line when the cuts were made
 	self.areaFrame = 0 ---@type integer the frame of the last line area
-	self.LANE_MARKS, self.PUSH_MARKS = {}, {} ---@type number[], number[] x, y, z of the markers drawn (DA CANCELLARE)
-	--the lengths on foot of every cell from our starts and from the enemy ones when the areas were made, for FootPart (order
+	self.PUSH_MARKS = {} ---@type number[] x, y, z of the markers drawn (DA CANCELLARE)
+	--the lengths on foot of every cell from our starts and from the enemy ones when they were taken, for FootPart (order
 	--44); false where it does not arrive. The tables of ControlAM:FootFrom, of all the teams of the alliance: read only
 	self.FOOT_OURS, self.FOOT_ENEMY = {}, {} ---@type (number|false)[], (number|false)[]
 end
 
--- the areas (order 43)
+-- the territory (order 83)
 
---x, z is in the area of the team (its cell); true everywhere until the areas are made. Order 83 (AREAS_ON false): in
---its territory, the cells of its lane held (ControlAM)
+--x, z is in the area of the team: in its territory, a cell of its lane held (ControlAM)
 function TacticTM:InArea(x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	if not AREAS_ON then
-		local controlam = self.ai.controlam
-		return i ~= nil and controlam:LaneCode(self.teamId, i) > 0 and controlam:Held(i)
-	elseif not self.areaMade then
-		return true
-	end
-	return i ~= nil and self.AREA[i] == true
+	local controlam = self.ai.controlam
+	return i ~= nil and controlam:LaneCode(self.teamId, i) > 0 and controlam:Held(i)
 end
 
---x, z is in the lane of the team (its cell); true everywhere until the areas are made. Order 83 (AREAS_ON false): its
---cells by the closest building, and its border (ControlAM:LaneCode)
+--x, z is in the lane of the team: its cells by the closest building, and its border (ControlAM:LaneCode)
 function TacticTM:InLane(x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	if not AREAS_ON then
-		return i ~= nil and self.ai.controlam:LaneCode(self.teamId, i) > 0
-	elseif not self.areaMade then
-		return true
-	end
-	return i ~= nil and self.LANE[i] == true
+	return i ~= nil and self.ai.controlam:LaneCode(self.teamId, i) > 0
 end
 
 --order 88: x, z falls across in the section of the team, between its cuts; false without a line
@@ -188,31 +157,8 @@ local function deadIn(PLAYERS) --the teams of PLAYERS dead
 	return count
 end
 
---the cut between the starts across low and high of the k-th of n: the place tried with the least error (the first of
---two), half way if there is no room. HALF, ACROSS and SPOTS of the cells of our half; cells and spots their totals
-local function bestCut(low, high, k, n, HALF, ACROSS, SPOTS, cells, spots)
-	local from, to = low + AREA_MARGIN, high - AREA_MARGIN
-	if from > to then
-		return (low + high) / 2
-	end
-	local best, least, want = from, math.huge, k / n
-	for cut = from, to, AREA_STEP do
-		local below, spotsBelow = 0, 0
-		for m = 1, #HALF do
-			if ACROSS[m] < cut then
-				below, spotsBelow = below + 1, spotsBelow + SPOTS[m]
-			end
-		end
-		local error = math.abs(below / cells - want) + math.abs(spots > 0 and spotsBelow / spots - want or 0)
-		if error < least then
-			best, least = cut, error
-		end
-	end
-	return best
-end
-
---the areas made again if they are not, or if a team died since, ours or of the enemy; false while the ground is not linked.
---Order 83 (AREAS_ON false): only the lengths on foot from the starts (ControlAM:FootFrom, for FootPart)
+--the lengths on foot from the starts (ControlAM:FootFrom, for FootPart) taken if they are not, or again if a team died
+--since, ours or of the enemy; not while the ground is not linked
 function TacticTM:areaCheck()
 	local alliesam = self.ai.alliesam
 	local dead = deadIn(alliesam) + deadIn(self.ai.enemyam)
@@ -221,143 +167,46 @@ function TacticTM:areaCheck()
 	end
 	local controlam = self.ai.controlam
 	local GROUND = controlam.groundOf and controlam:groundOf(AREA_FOOT)
-	if GROUND or not controlam.groundOf then
-		self.areaDead = dead
-		if AREAS_ON then
-			self:makeAreas(GROUND)
-		elseif GROUND then
-			self.areaMade = true --of the lengths on foot only: InArea and InLane do not read it
-			self.FOOT_OURS = controlam:FootFrom(alliesam, GROUND)
-			self.FOOT_ENEMY = controlam:FootFrom(self.ai.enemyam, GROUND)
-		end
-	end
-end
-
-function TacticTM:makeAreas(GROUND)
-	local grid, alliesam, enemyam = self.ai.gridgm, self.ai.alliesam, self.ai.enemyam
-	local wayX, wayZ = self.wayX, self.wayZ
 	if GROUND then
-		self.FOOT_OURS = self.ai.controlam:FootFrom(alliesam, GROUND)
-		self.FOOT_ENEMY = self.ai.controlam:FootFrom(enemyam, GROUND)
+		self.areaMade, self.areaDead = true, dead
+		self.FOOT_OURS = controlam:FootFrom(alliesam, GROUND)
+		self.FOOT_ENEMY = controlam:FootFrom(self.ai.enemyam, GROUND)
 	end
-	local OURS, ENEMY = self.FOOT_OURS, self.FOOT_ENEMY
-	local SPOT_CELLS = {} --cell -> its spots
-	for _, spot in ipairs(self.ai.buildingstm.SPOTS) do
-		local i = grid:RawPosToIndex(spot.x, spot.z)
-		if i then
-			SPOT_CELLS[i] = (SPOT_CELLS[i] or 0) + 1
-		end
-	end
-	local HALF, ACROSS, SPOTS, spots = {}, {}, {}, 0 --the cells of our half, across, their spots
-	local CELL_ACROSS = {}
-	for i = 1, grid.gridArea do
-		local POS = grid.CELLS[i].POS
-		CELL_ACROSS[i] = POS.z * wayX - POS.x * wayZ
-		local ours, enemy = OURS[i], ENEMY[i]
-		if not ours or not enemy then
-			ours, enemy = airFrom(alliesam, POS.x, POS.z), airFrom(enemyam, POS.x, POS.z)
-		end
-		if ours < enemy then
-			HALF[#HALF + 1], ACROSS[#HALF + 1], SPOTS[#HALF + 1] = i, CELL_ACROSS[i], SPOT_CELLS[i] or 0
-			spots = spots + (SPOT_CELLS[i] or 0)
-		end
-	end
-	local TEAMS = {} --the teams alive with a start, in order across
-	for _, team in ipairs(alliesam.TEAMS) do
-		local START = not alliesam.DEAD[team] and alliesam.STARTS[team]
-		if START then
-			TEAMS[#TEAMS + 1] = { team = team, across = START.z * wayX - START.x * wayZ }
-		end
-	end
-	table.sort(TEAMS, function(a, b)
-		return a.across < b.across or a.across == b.across and a.team < b.team
-	end)
-	local CUTS, place = self.CUTS, nil
-	Toolbox.ClearTail(CUTS, 0)
-	for k = 1, #TEAMS do
-		place = TEAMS[k].team == self.teamId and k or place
-		if k < #TEAMS then
-			CUTS[k] = bestCut(TEAMS[k].across, TEAMS[k + 1].across, k, #TEAMS, HALF, ACROSS, SPOTS, #HALF, spots)
-		end
-	end
-	self.cutLow = place and CUTS[place - 1] or -math.huge
-	self.cutHigh = place and CUTS[place] or math.huge
-	self.cutWayX, self.cutWayZ = wayX, wayZ
-	local AREA, LANE, low, high = self.AREA, self.LANE, self.cutLow, self.cutHigh
-	self.areaCells, self.areaSpots = 0, 0
-	for i = 1, grid.gridArea do
-		LANE[i] = CELL_ACROSS[i] >= low and CELL_ACROSS[i] < high or nil
-		AREA[i] = nil
-	end
-	for m = 1, #HALF do
-		local i = HALF[m]
-		if LANE[i] then
-			AREA[i] = true
-			self.areaCells, self.areaSpots = self.areaCells + 1, self.areaSpots + SPOTS[m]
-		end
-	end
-	self.areaMade = true
-	self:areaLine("made")
-	self:drawLanes() --DA CANCELLARE
 end
 
---"[SGO bb] <frame> <team> area event=made cells=125 spots=14 cuts=-3000,1200 teams=3" when made;
---"... area event=minute mex=5 spots=14 in=12 out=3" a minute: our extractors on the spots of the area, the units of
---the army of the team (finished, mobile, armed, of the ground, not builders) in its lane and out of it. Order 83
---(AREAS_ON false): "... mex=5 spots=14 in=12 out=3 cells=96 border=12": the spots and our extractors of the
---territory (InArea), the cells of the territory and of its border that a bot reaches (ControlAM:TerritoryCells)
-function TacticTM:areaLine(event)
+--"[SGO bb] <frame> <team> area event=minute mex=5 spots=14 in=12 out=3 cells=96 border=12" a minute: our extractors and
+--the spots of the territory (InArea), the units of the army of the team (finished, mobile, armed, of the ground, not
+--builders) in its lane and out of it, the cells of the territory and of its border that a bot reaches
+--(ControlAM:TerritoryCells)
+function TacticTM:areaLine()
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local text
-	if event == "made" then
-		local low, high = self.cutLow, self.cutHigh
-		text = string.format(
-			"event=made cells=%d spots=%d cuts=%s,%s teams=%d",
-			self.areaCells,
-			self.areaSpots,
-			low > -math.huge and string.format("%d", low) or "edge",
-			high < math.huge and string.format("%d", high) or "edge",
-			#self.CUTS + 1
-		)
-	else
-		local grid, buildingstm, mex, spots = self.ai.gridgm, self.ai.buildingstm, 0, 0
-		for k, spot in ipairs(buildingstm.SPOTS) do
-			local i = grid:RawPosToIndex(spot.x, spot.z)
-			local inside = i and (AREAS_ON and self.AREA[i] or not AREAS_ON and self:InArea(spot.x, spot.z))
-			mex = mex + ((inside and buildingstm.SPOT_STATE[k] > 0) and 1 or 0)
-			spots = spots + (inside and 1 or 0)
+	local buildingstm, mex, spots = self.ai.buildingstm, 0, 0
+	for k, spot in ipairs(buildingstm.SPOTS) do
+		local inside = self:InArea(spot.x, spot.z)
+		mex = mex + ((inside and buildingstm.SPOT_STATE[k] > 0) and 1 or 0)
+		spots = spots + (inside and 1 or 0)
+	end
+	local inside, out = 0, 0
+	for _, CARD in ipairs(self.ai.alliesam.ALL) do
+		local UNIT = CARD.UNIT
+		local army = CARD.team == self.teamId and CARD.finished and not UNIT.isImmobile
+		local x, _, z = nil, nil, nil
+		if army and UNIT.maxRange > 0 and not UNIT.isBuilder and UNIT.mtype ~= "air" then
+			x, _, z = spGetUnitPosition(CARD.id)
 		end
-		local inside, out = 0, 0
-		for _, CARD in ipairs(self.ai.alliesam.ALL) do
-			local UNIT = CARD.UNIT
-			local army = CARD.team == self.teamId and CARD.finished and not UNIT.isImmobile
-			local x, _, z = nil, nil, nil
-			if army and UNIT.maxRange > 0 and not UNIT.isBuilder and UNIT.mtype ~= "air" then
-				x, _, z = spGetUnitPosition(CARD.id)
+		if x then
+			if self:InLane(x, z) then
+				inside = inside + 1
+			else
+				out = out + 1
 			end
-			if x then
-				if self:InLane(x, z) then
-					inside = inside + 1
-				else
-					out = out + 1
-				end
-			end
-		end
-		text = string.format(
-			"event=minute mex=%d spots=%d in=%d out=%d",
-			mex,
-			AREAS_ON and self.areaSpots or spots,
-			inside,
-			out
-		)
-		if not AREAS_ON then
-			local cells, border = self.ai.controlam:TerritoryCells(self.teamId)
-			text = string.format("%s cells=%d border=%d", text, cells, border)
 		end
 	end
-	DebugGM.BB(spGetGameFrame(), self.teamId, "area", text)
+	local cells, border = self.ai.controlam:TerritoryCells(self.teamId)
+	local text = "event=minute mex=%d spots=%d in=%d out=%d cells=%d border=%d"
+	DebugGM.BB(spGetGameFrame(), self.teamId, "area", string.format(text, mex, spots, inside, out, cells, border))
 end
 
 --the centres of the cells of the section of the team in order, x and z in two lists, and how many; 0 without a line.
@@ -445,9 +294,9 @@ end
 function TacticTM:lineTurn()
 	self:lineCheck()
 	local frame = spGetGameFrame()
-	if (self.areaMade or not AREAS_ON) and frame >= self.areaFrame + Toolbox.MINUTE then
+	if frame >= self.areaFrame + Toolbox.MINUTE then
 		self.areaFrame = frame
-		self:areaLine("minute")
+		self:areaLine()
 	end
 end
 
@@ -642,7 +491,7 @@ function TacticTM:partEdge(other, from, to, side)
 	return edge and edge * side or (side > 0 and to or from)
 end
 
---the cuts of our section with the areas off (order 88, see the top)
+--the cuts of our section (order 88, see the top)
 function TacticTM:makeCuts()
 	local alliesam, wayX, wayZ = self.ai.alliesam, self.wayX, self.wayZ
 	self.cutWayX, self.cutWayZ, self.cutLow, self.cutHigh = wayX, wayZ, -math.huge, math.huge
@@ -720,9 +569,7 @@ function TacticTM:makeLine()
 			self.lineCount = self:joinLine(self:onLine(points))
 		end
 		self:areaCheck()
-		if not AREAS_ON then
-			self:makeCuts()
-		end
+		self:makeCuts()
 		count, changed = self:lineCells()
 	end
 	self.frontCount = count
@@ -815,35 +662,6 @@ local function markLine(MARKS, ax, az, bx, bz, label) --a line from a to b, its 
 	Spring.MarkerAddLine(ax, ay, az, bx, by, bz, true)
 	if label then
 		Spring.MarkerAddPoint(ax, ay, az, label, true)
-	end
-end
-
---DA CANCELLARE (order 43, with drawFront): the border of the lanes on the map, from edge to edge, when the areas are
---made: every team draws its high cut, so every border is drawn once (DebugGM.LINES.front)
-function TacticTM:drawLanes()
-	if not DebugGM.LINES.front or not Spring.MarkerAddLine then
-		return
-	end
-	eraseMarks(self.LANE_MARKS)
-	local cut = self.cutHigh
-	if cut == math.huge then
-		return
-	end
-	local grid, wayX, wayZ = self.ai.gridgm, self.cutWayX, self.cutWayZ
-	local px, pz = -cut * wayZ, cut * wayX --across is z * wayX - x * wayZ: this point is at cut, and so is p + t * way
-	local low, high = -math.huge, math.huge --t inside the map
-	for _, AXIS in ipairs({ { px, wayX, grid.elmoMapSizeX }, { pz, wayZ, grid.elmoMapSizeZ } }) do
-		local p, d, size = AXIS[1], AXIS[2], AXIS[3] - 1
-		if math.abs(d) > 1e-9 then
-			local a, b = (1 - p) / d, (size - p) / d
-			low, high = math.max(low, math.min(a, b)), math.min(high, math.max(a, b))
-		elseif p < 1 or p > size then
-			return
-		end
-	end
-	if low < high then
-		local label = "lane " .. self.teamId
-		markLine(self.LANE_MARKS, px + low * wayX, pz + low * wayZ, px + high * wayX, pz + high * wayZ, label)
 	end
 end
 

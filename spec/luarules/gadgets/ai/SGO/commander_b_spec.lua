@@ -91,6 +91,20 @@ describe("SGO CommanderB (order 49)", function()
 			assert.is_false(builderstm:expanderMex(commander))
 			assert.same({ 1, "none" }, { world.ai.commandertm:NextStep(10, world.frame) })
 		end)
+
+		it("takes only a spot of its lane, held or behind the line", function()
+			world.lanes, world.held = {}, {}
+			for i = 1, world.grid.gridArea do
+				world.lanes[i] = 0 -- of an ally
+			end
+			assert.is_false(builderstm:expanderMex(commander))
+			world.lanes[cell(4, 3)] = 1
+			assert.is_true(builderstm:expanderMex(commander))
+			assert.same({ 1000, 700 }, { commander.x, commander.z })
+			world.ai.alliesam:Unpromise(10)
+			world.held[cell(4, 3)] = false -- no line: not behind it
+			assert.is_false(builderstm:expanderMex(commander))
+		end)
 	end)
 
 	describe("its steps", function()

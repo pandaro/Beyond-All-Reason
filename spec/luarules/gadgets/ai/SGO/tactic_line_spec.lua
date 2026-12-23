@@ -343,12 +343,8 @@ describe("SGO TacticTM", function()
 		end)
 	end)
 
-	-- order 43: the area and the lane of every team; the section of the line between the cuts of the areas
-	-- order 83 (pandaro): the areas of order 43 suspended (AREAS_ON false); the territory is born from the buildings
-	-- (ControlAM: world.lanes, world.held of SgoTeam)
-	describe("the territory, with the areas off", function()
-		local PINNED = SgoTeam.PINNED["tactic_line.lua"]
-
+	-- order 83 (pandaro): the territory is born from the buildings (ControlAM: world.lanes, world.held of SgoTeam)
+	describe("the territory", function()
 		local function cellsOf()
 			local CELLS, count = tactictm:LineCells()
 			local OUT = {}
@@ -360,9 +356,7 @@ describe("SGO TacticTM", function()
 
 		-- the world of the line: the base at 384, 384, the enemy at 896, 640; the tower at 800, 500
 		before_each(function()
-			SgoTeam.PINNED["tactic_line.lua"] = nil
 			load({ { x = 100, y = 10, z = 100 }, { x = 600, y = 10, z = 100 }, { x = 900, y = 10, z = 600 } })
-			SgoTeam.PINNED["tactic_line.lua"] = PINNED
 			world.ai.enemyam.STARTS = { [ENEMY] = world.starts[ENEMY] }
 			world.ai.alliesam.TEAMS = { TEAM }
 			world.ai.alliesam.STARTS = { [TEAM] = world.starts[TEAM] }
@@ -370,10 +364,6 @@ describe("SGO TacticTM", function()
 			world.env.DebugGM.BLACKBOX = true
 			SgoTeam.place(world, 104, "armllt", 1, 800, 500)
 			world.lanes, world.held = {}, {}
-		end)
-
-		it("is off in the game", function()
-			assert.is_false(world.env.TacticTM.AREAS_ON)
 		end)
 
 		it("the lengths on foot are taken again when an enemy team dies (order 95)", function()
@@ -417,6 +407,72 @@ describe("SGO TacticTM", function()
 			assert.is_false(tactictm:MayWork(1000, 700)) -- not held, past the line
 		end)
 
+		it("takes an extractor past the line by the boldness (order 74)", function()
+			world.held[cell(4, 3)] = false
+			tactictm:lineTurn()
+			local grid, bold = world.ai.gridgm, 0
+			tactictm.FootPart = function(_, i) -- p grows across
+				return grid.CELLS[i].POS.x / 1000
+			end
+			tactictm.ClosestFront = function() -- the line in the third column
+				return 640, 640
+			end
+			world.ai.controlam.BoldNow = function()
+				return bold
+			end
+			local need = (0.896 - 0.64) / (1 - 0.64)
+			assert.is_false(tactictm:MexMayWork(1000, 700)) -- boldness 0: never
+			bold = need - 0.01
+			assert.is_false(tactictm:MexMayWork(1000, 700))
+			bold = need + 0.01
+			assert.is_true(tactictm:MexMayWork(1000, 700))
+			bold = 1
+			world.lanes[cell(4, 3)] = 0
+			assert.is_false(tactictm:MexMayWork(1000, 700)) -- the lane of an ally, never
+		end)
+
+		it("takes no extractor past the line with the army back, by the boldness nor in its area (order 95)", function()
+			tactictm:lineTurn()
+			local reach, area = true, false
+			tactictm.BoldReach = function()
+				return reach
+			end
+			tactictm.InArea = function()
+				return area
+			end
+			for _ = 1, 2 do
+				for army, past in pairs({ line = true, push = true, back = false }) do
+					tactictm.army = army
+					assert.equal(past, tactictm:MexMayWork(1000, 700))
+					assert.is_true(tactictm:MexMayWork(100, 100)) -- behind the line
+				end
+				reach, area = false, true
+			end
+			tactictm.army = "back"
+			assert.is_true(tactictm:MayWork(1000, 700)) -- the other jobs as before
+			tactictm.BehindLine = function() end -- no line: everywhere
+			assert.is_true(tactictm:MexMayWork(1000, 700))
+		end)
+
+		it("takes the lengths on foot once, and again when a team of the alliance dies", function()
+			local asked, controlam = 0, world.ai.controlam
+			controlam.groundOf = function()
+				return { mtype = "bot" }
+			end
+			controlam.FootFrom = function()
+				asked = asked + 1
+				return { asked }
+			end
+			tactictm:lineTurn()
+			assert.same({ 2, 1, 2 }, { asked, tactictm.FOOT_OURS[1], tactictm.FOOT_ENEMY[1] })
+			world.ai.alliesam.round = 2
+			tactictm:lineTurn()
+			assert.equal(2, asked)
+			world.ai.alliesam.DEAD[TEAM + 1], world.ai.alliesam.round = true, 3
+			tactictm:lineTurn()
+			assert.equal(4, asked)
+		end)
+
 		-- order 88 (pandaro): the section goes from an extractor to an extractor. The teams at z 128, 384 and 640 on the
 		-- west, the enemy on the east: across is z. The extractors at x 600, so all of them on the line
 		describe("the sections", function()
@@ -456,6 +512,12 @@ describe("SGO TacticTM", function()
 				assert.same({ cell(3, 1), cell(3, 2) }, cellsOf())
 			end)
 
+			it("the ally dead: the whole line", function()
+				mexes({ { 200, TEAM }, { 450, TEAM + 1 } })
+				world.ai.alliesam.DEAD[TEAM + 1] = true
+				assert.same({ -math.huge, math.huge }, cuts({ TEAM, TEAM + 1 })[1])
+			end)
+
 			it("the team in the middle with no extractor on the line has one", function()
 				STARTS[TEAM + 2] = { x = 128, z = 384 }
 				mexes({ { 200, TEAM }, { 300, TEAM }, { 550, TEAM + 1 } })
@@ -481,167 +543,6 @@ describe("SGO TacticTM", function()
 				last = string.find(line, " area event=minute", 1, true) and line or last
 			end
 			assert.truthy(last and string.find(last, "spots=3 in=0 out=0 cells=9 border=2", 1, true))
-		end)
-	end)
-
-	describe("the areas", function()
-		local ALLY = TEAM + 1
-
-		local function cellsOf()
-			local CELLS, count = tactictm:LineCells()
-			local OUT = {}
-			for n = 1, count do
-				OUT[n] = CELLS[n]
-			end
-			return OUT
-		end
-
-		local function lastArea()
-			local last
-			for _, line in ipairs(world.echoes) do
-				last = string.find(line, " area event=made", 1, true) and line or last
-			end
-			return last
-		end
-
-		-- we at 128, 128 and the ally at 128, 640 on the west, the enemy at 896, 384: the way is east, across is z. Our
-		-- half is the columns 0 and 1 (no ground linked: in a straight line). One spot in the cells of z 128 and 384,
-		-- two in the ones of z 640: the cut goes from 256 to 448, where the spots are half and half
-		before_each(function()
-			load({
-				{ x = 100, y = 10, z = 100 },
-				{ x = 300, y = 10, z = 400 },
-				{ x = 100, y = 10, z = 600 },
-				{ x = 300, y = 10, z = 700 },
-			})
-			world.ai.enemyam.STARTS = { [ENEMY] = { x = 896, z = 384 } }
-			world.ai.alliesam.TEAMS = { TEAM, ALLY }
-			world.ai.alliesam.STARTS = { [TEAM] = { x = 128, z = 128 }, [ALLY] = { x = 128, z = 640 } }
-			world.ai.alliesam.DEAD = {}
-			world.env.DebugGM.BLACKBOX = true
-			SgoTeam.place(world, 104, "armllt", 1, 700, 200)
-		end)
-
-		it("cuts our half by cells and spots between the starts: the area, the lane, the section", function()
-			tactictm:lineTurn()
-			assert.truthy(string.find(lastArea(), "area event=made cells=4 spots=2 cuts=edge,448 teams=2", 1, true))
-			assert.is_true(tactictm:InArea(300, 400))
-			assert.is_false(tactictm:InArea(100, 600)) -- the ally's
-			assert.is_false(tactictm:InArea(900, 100)) -- the enemy half
-			assert.is_true(tactictm:InLane(900, 100)) -- the lane goes from edge to edge
-			assert.is_false(tactictm:InLane(900, 600))
-			-- the line is the tower, across from edge to edge at x 700: our section is the cells of z under 448
-			assert.same({ cell(3, 1), cell(3, 2) }, cellsOf())
-		end)
-
-		-- order 57-bis: AREA of buildings_tm.lua (a list of work) wrote over the area: the cells of low numbers went
-		it("keeps its area when cells open (addArea): the cell of our start, the first, stays", function()
-			tactictm:lineTurn()
-			local BEFORE = {}
-			for i in pairs(tactictm.AREA) do
-				BEFORE[i] = true
-			end
-			buildingstm:addArea(cell(1, 1), 2, 0)
-			assert.same(BEFORE, tactictm.AREA)
-			assert.is_true(tactictm:InArea(100, 100))
-		end)
-
-		it("works in its lane, in its area or behind the line", function()
-			tactictm:lineTurn()
-			assert.is_true(tactictm:MayWork(300, 100))
-			assert.is_true(tactictm:MayWork(600, 100)) -- past the middle, behind the line
-			assert.is_false(tactictm:MayWork(800, 100)) -- past the line
-			assert.is_false(tactictm:MayWork(100, 700)) -- the lane of the ally
-		end)
-
-		it("takes an extractor past the line by the boldness (order 74)", function()
-			tactictm:lineTurn()
-			local grid, bold = world.ai.gridgm, 0
-			tactictm.FootPart = function(_, i) -- p grows across
-				return grid.CELLS[i].POS.x / 1000
-			end
-			world.ai.controlam.BoldNow = function()
-				return bold
-			end
-			local lineX, lineZ = tactictm:ClosestFront(800, 100)
-			local pLine = tactictm:FootPart(grid:RawPosToIndex(lineX, lineZ))
-			local need = (tactictm:FootPart(grid:RawPosToIndex(800, 100)) - pLine) / (1 - pLine)
-			assert.is_true(need > 0)
-			assert.is_false(tactictm:MexMayWork(800, 100)) -- boldness 0: as before
-			bold = need - 0.01
-			assert.is_false(tactictm:MexMayWork(800, 100))
-			bold = need
-			assert.is_true(tactictm:MexMayWork(800, 100))
-			assert.is_true(tactictm:MayWork(300, 100) and tactictm:MexMayWork(300, 100))
-			bold = 1
-			assert.is_false(tactictm:MexMayWork(100, 700)) -- the lane of the ally, never
-		end)
-
-		it("takes no extractor past the line with the army back, by the boldness nor in its area (order 95)", function()
-			tactictm:lineTurn()
-			local reach, area = true, false
-			tactictm.BoldReach = function()
-				return reach
-			end
-			tactictm.InArea = function()
-				return area
-			end
-			for _ = 1, 2 do
-				for army, past in pairs({ line = true, push = true, back = false }) do
-					tactictm.army = army
-					assert.equal(past, tactictm:MexMayWork(800, 100))
-					assert.is_true(tactictm:MexMayWork(300, 100)) -- behind the line
-				end
-				reach, area = false, true
-			end
-			tactictm.army = "back"
-			assert.is_true(tactictm:MayWork(800, 100)) -- the other jobs as before
-			tactictm.BehindLine = function() end -- no line: everywhere
-			assert.is_true(tactictm:MexMayWork(800, 100))
-		end)
-
-		it(
-			"is made again when a team of the alliance dies: alone, all our half (the cell of 384, 640 is as far from the enemy: not ours) and all the map",
-			function()
-				tactictm:lineTurn()
-				world.ai.alliesam.DEAD[ALLY] = true
-				world.ai.alliesam.round = 2
-				tactictm:lineTurn()
-				assert.truthy(
-					string.find(lastArea(), "area event=made cells=5 spots=3 cuts=edge,edge teams=1", 1, true)
-				)
-				assert.is_true(tactictm:InArea(100, 600))
-				assert.is_true(tactictm:InLane(900, 600))
-				-- the way is from our start now: the line turns, and it is all ours
-				assert.same({ cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
-			end
-		)
-
-		it("draws the border of its lane across the map, once (order 43, DebugGM.LINES.front)", function()
-			local LINES = {}
-			local Spring = world.env.Spring
-			Spring.MarkerAddLine = function(ax, _, az, bx, _, bz)
-				LINES[#LINES + 1] =
-					{ math.floor(ax + 0.5), math.floor(az + 0.5), math.floor(bx + 0.5), math.floor(bz + 0.5) }
-			end
-			Spring.MarkerAddPoint, Spring.MarkerErasePosition = function() end, function() end
-			world.env.DebugGM.LINES.front = true
-			tactictm:lineTurn()
-			local lanes = {}
-			for _, LINE in ipairs(LINES) do
-				lanes[#lanes + 1] = LINE[2] == 448 and LINE[4] == 448 and LINE or nil
-			end
-			assert.same({ { 1, 448, 1023, 448 } }, lanes) -- across is z: the cut at 448, from edge to edge
-		end)
-
-		it("is not made again at another round with the same teams", function()
-			tactictm:lineTurn()
-			local count = #world.echoes
-			world.ai.alliesam.round = 2
-			tactictm:lineTurn()
-			for n = count + 1, #world.echoes do
-				assert.falsy(string.find(world.echoes[n], " area event=made", 1, true))
-			end
 		end)
 	end)
 end)

@@ -380,7 +380,7 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `event` | `[SGO event]` | every event of the players | no |
 | `schedule` | `[SGO schedule]` | the most turns and milliseconds of the calendar in one frame, every minute ([The pace](#the-pace)) | yes |
 | `mark` | none | not a line: a marker `SGO <team>` on the map where the commander of a team of SGO starts, for this client | yes |
-| `front` | none | not a line: markers on the map for the front, the lanes and the push of a team of SGO, for this client; to be removed | yes |
+| `front` | none | not a line: markers on the map for the front and the push of a team of SGO, for this client; to be removed | yes |
 
 The mod option `sgo_event_lines = 1` in the `[MODOPTIONS]` of a start script turns `event` on too.
 

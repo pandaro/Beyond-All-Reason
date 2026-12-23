@@ -91,6 +91,9 @@ describe("SGO military_escort", function()
 		tactictm.ClosestFront = function()
 			return 700, 500, 0
 		end
+		tactictm.InLane = function() -- some places are out of the map
+			return true
+		end
 		world.ai.builderstm.FACTION = { builder = "armck", mex = "armmex" }
 		world.ai.controlam.BoldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
 			return bold
