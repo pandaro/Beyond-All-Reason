@@ -89,7 +89,7 @@ function TacticTM:huntBlob(HUNT, BLOB)
 		end
 	end
 	local x, z = BLOB.POS.x, BLOB.POS.z
-	HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.x, HUNT.z = BLOB.id, x, z, x, z
+	HUNT.blobId, HUNT.blobX, HUNT.blobZ = BLOB.id, x, z
 	HUNT.passed = self:huntWanted(BLOB, HUNT)
 	HUNT.called = not self:BehindLine(x, z) and self:huntCalled(BLOB.id)
 	HUNT.hits = DebugGM.BLACKBOX and self.ai.enemyam:HitsOurs(BLOB) --for the line event=end only
@@ -471,8 +471,8 @@ function TacticTM:huntEnd(n, how, frame)
 			text,
 			HUNT.key,
 			how,
-			HUNT.x,
-			HUNT.z,
+			HUNT.blobX,
+			HUNT.blobZ,
 			passed,
 			HUNT.units,
 			frame - HUNT.frame,
@@ -489,7 +489,7 @@ end
 
 --"[SGO bb] <frame> <team> hunt event=start key=-2 x=1500 z=2300 enemies=2 metal=120 seen=yes passed=no force=270
 --stake=120 blob=12" (passed=call: hunted for a commander that flees, order 87), nobody in it too: the units of the blob
---(seen and dots), its metal, seen (a unit seen) or radar, the hunt point, the metal of the hunters (order 65), the metal
+--(seen and dots), its metal, seen (a unit seen) or radar, the metal of the hunters (order 65), the metal
 --of the blob that shoots, that they are weighed on, its ID
 function TacticTM:huntStart(HUNT, BLOB, frame)
 	if not DebugGM.BLACKBOX then
@@ -499,8 +499,8 @@ function TacticTM:huntStart(HUNT, BLOB, frame)
 	local line = string.format(
 		text,
 		HUNT.key,
-		HUNT.x,
-		HUNT.z,
+		HUNT.blobX,
+		HUNT.blobZ,
 		blobUnits(BLOB),
 		BLOB.metal,
 		BLOB.KNOWN.count > 0 and "yes" or "radar",

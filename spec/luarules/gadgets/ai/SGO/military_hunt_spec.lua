@@ -105,7 +105,7 @@ describe("SGO military_hunt", function()
 			hunt()
 			local HUNT = tactictm.HUNTS[1]
 			local x, z = centre(2, 2)
-			assert.same({ -3, 7, true, x, z }, { HUNT.key, HUNT.blobId, HUNT.passed, HUNT.x, HUNT.z })
+			assert.same({ -3, 7, true, x, z }, { HUNT.key, HUNT.blobId, HUNT.passed, HUNT.blobX, HUNT.blobZ })
 			assert.same({ -3, -3, 0, 0 }, posts()) -- 54 over 20 is enough, but twice its units: two, the closest (order 84)
 			local START = "hunt event=start key=%-3 x=384 z=384 enemies=1 metal=20 seen=yes passed=yes force=108"
 			assert.equal(1, #M.lines(START))
@@ -166,7 +166,7 @@ describe("SGO military_hunt", function()
 			assert.is_true(tactictm:HuntCall(10, x, z - 100))
 			hunt(110)
 			local HUNT = tactictm.HUNTS[1]
-			assert.same({ 1, 7, x, z }, { #tactictm.HUNTS, HUNT.blobId, HUNT.x, HUNT.z })
+			assert.same({ 1, 7, x, z }, { #tactictm.HUNTS, HUNT.blobId, HUNT.blobX, HUNT.blobZ })
 			assert.equal(2, HUNT.units)
 			assert.equal(1, #M.lines("hunt event=start .* passed=call"))
 			hunt(120)
@@ -208,7 +208,7 @@ describe("SGO military_hunt", function()
 			inLine(1, 2, 3)
 			hunt()
 			local HUNT = tactictm.HUNTS[1]
-			assert.same({ true, 640, 384 }, { HUNT.passed, HUNT.x, HUNT.z })
+			assert.same({ true, 640, 384 }, { HUNT.passed, HUNT.blobX, HUNT.blobZ })
 			assert.same({ 0, 0, -3, -3 }, posts())
 			assert.equal(1, #M.lines("event=start key=%-3 x=640 z=384 .* passed=yes force=108"))
 		end)
@@ -550,7 +550,7 @@ describe("SGO military_hunt", function()
 			world.blobs.G = {}
 			assert.is_table(BLOB)
 			militarytm:lookPosts(200)
-			assert.same({ 384, 384 }, { tactictm.HUNTS[1].x, tactictm.HUNTS[1].z })
+			assert.same({ 384, 384 }, { tactictm.HUNTS[1].blobX, tactictm.HUNTS[1].blobZ })
 			militarytm:lookPosts(200 + militarytm.QUIET_FRAMES) -- not covered: it does not end
 			assert.equal(1, #tactictm.HUNTS)
 			world.covered = { [cell(2, 2)] = true }
