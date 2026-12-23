@@ -51,8 +51,11 @@ function PlacementTM:nextMex(builder, defID)
 	local x, _, z = Spring.GetUnitPosition(builder.id)
 	local k = x and buildingstm:ClosestSpot(builder.UNIT, x, z, builder.isCommander and 0.5 or nil)
 	local free = false
-	for n = 1, k and buildingstm:Spots(builder.UNIT, x, z, SPOTS) or 0 do
-		free = free or SPOTS[n] == k
+	if k then --only that spot is looked at
+		local spotX, spotZ = buildingstm:SpotAt(k)
+		for n = 1, buildingstm:Spots(builder.UNIT, x, z, SPOTS, spotX, spotZ, 0) do
+			free = free or SPOTS[n] == k
+		end
 	end
 	if not free or not self:safeSpot(builder, x, z, k) then
 		return nil
