@@ -241,7 +241,7 @@ describe("SGO CompositionTM", function()
 			enemy("A", 100)
 			world.enemies[#world.enemies + 1] = { id = 9, layer = "A", INDEX = 1 } -- a dot: 50
 			choose()
-			assert.same({ G = 300 / 450, A = 150 / 450, S = 0 }, compositiontm.WEIGHTS)
+			assert.same({ G = 300 / 450, A = 150 / 450, S = 0 }, compositiontm.LAYER_PARTS)
 		end)
 
 		it("is over the best of the candidates", function()
@@ -476,7 +476,7 @@ describe("SGO CompositionTM", function()
 		it("has the choice, how many, the first three, the considerations of the choice and the enemy", function()
 			choose()
 			local CONSIDER = world.env.CompositionTM.CONSIDERATIONS.army
-			compositiontm:writeLine(rec, "army", compositiontm.RECORDS[1], 5, CONSIDER, 0.25)
+			compositiontm:unitLine(rec, "army", compositiontm.RECORDS[1], 5, CONSIDER, 0.25)
 			assert.matches(
 				"^%[SGO composition%] team=1 frame=0 who=600:armlab chose=armpw score=0%.%d%d"
 					.. " top=armpw:0%.%d%d,armwar:0%.%d%d,armham:0%.%d%d why=dps:1%.00>1%.00,hp:0%.89>0%.92,outrange:2%.00>1%.00,"

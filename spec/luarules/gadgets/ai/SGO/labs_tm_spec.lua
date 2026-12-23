@@ -39,7 +39,7 @@ describe("SGO LabsTM and LabsB", function()
 		end
 		SgoTeam.load(world)
 		labstm = SgoTeam.loadLabs(world)
-		world.env.CompositionTM.INPUTS.returns = function() -- the same unit again: the lots are the point here
+		world.env.CompositionTM.UNIT_INPUTS.returns = function() -- the same unit again: the lots are the point here
 			return 0
 		end
 		newLab()
@@ -641,7 +641,7 @@ describe("SGO LabsTM and LabsB", function()
 			ids = world.ids
 			SgoTeam.load(world)
 			labstm = SgoTeam.loadLabs(world)
-			world.env.CompositionTM.INPUTS.returns = function()
+			world.env.CompositionTM.UNIT_INPUTS.returns = function()
 				return 0
 			end
 			newLab()

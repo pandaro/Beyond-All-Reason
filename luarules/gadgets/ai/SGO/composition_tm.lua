@@ -84,7 +84,7 @@ function CompositionTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.RECORDS = {} ---@type table[] the candidates of the last choice, scored, the highest first
 	self.recordCount = 0 ---@type integer
-	self.WEIGHTS = { G = 1, A = 0, S = 0 } ---@type table<string, number> layer -> part of the mobile enemies there
+	self.LAYER_PARTS = { G = 1, A = 0, S = 0 } ---@type table<string, number> layer -> part of the mobile enemies there
 	self.BEST = {} ---@type table<string, number> input -> the best of the candidates
 	self.TARGETS = {} ---@type number[] x, z of the targets of the reach, in a row
 	self.targetCount = 0 ---@type integer
@@ -92,7 +92,7 @@ function CompositionTM:Init()
 	self.towerRange = 0 ---@type number the range on the ground of the towers seen, by their metal; 0 if none
 	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
 	self.UNREACHED = {}
-	self.FIGHTERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
+	self.FIGHTER_PLANES = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
 	self.BOMBERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its bombers
 	self.aaLackPart = 0 ---@type number the part of the mobile antiair wanted that the army has not, at the last choice
 	self.heavyWeight, self.mostMetal = 0, 1 ---@type number, number of heavy: HEAVY * known, the dearest candidate
@@ -145,7 +145,7 @@ function CompositionTM:Choose(rec, purpose)
 	if not labX then
 		return nil
 	end
-	self:look(labX, labZ, air and not bombers)
+	self:lookAround(labX, labZ, air and not bombers)
 	local huntId, gap, key = nil, 0, 0 ---@type integer?, number, integer
 	if purpose == "army" and not air then
 		huntId, gap, key = self.ai.tactictm:HuntGap()
@@ -162,7 +162,7 @@ function CompositionTM:Choose(rec, purpose)
 		return listed, self:CountOf(self.ai.armygm.DEFS[listed])
 	end
 	self:heavyOf(CANDIDATES)
-	self:score(CANDIDATES, CONSIDER)
+	self:scoreUnits(CANDIDATES, CONSIDER)
 	local RECORD = self:draw(TOP)
 	if not RECORD then
 		self:unreached(rec, purpose, self:reachesAny() and "hits" or "reaches")
@@ -171,7 +171,7 @@ function CompositionTM:Choose(rec, purpose)
 	self:unreached(rec, purpose, false)
 	local count = self:CountOf(RECORD.UNIT)
 	if DebugGM.LINES.compositionStats then
-		self:writeLine(
+		self:unitLine(
 			rec,
 			purpose,
 			RECORD,
@@ -200,7 +200,7 @@ function CompositionTM:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
 	local RECORD = nil ---@type table?
 	if count > 0 then
 		self:heavyOf(RAIDERS)
-		self:score(RAIDERS, CONSIDER)
+		self:scoreUnits(RAIDERS, CONSIDER)
 		RECORD = self:draw(TOP)
 	end
 	local size = RECORD and math.max(math.ceil(gap / math.max(RECORD.UNIT.metalCost, 1)), LOT_MIN) or 0
@@ -232,13 +232,13 @@ function CompositionTM:airArmy(labDefId, CANDIDATES)
 	if #BOMBERS > 0 and self.ai.militarytm:AirWant() == "bomber" then
 		return BOMBERS, true
 	end
-	return self:fighters(labDefId, CANDIDATES), false
+	return self:fighterPlanes(labDefId, CANDIDATES), false
 end
 
 --the army of a lab of planes is mostly fighters (the user, T63c): the planes of its army that shoot planes more than the
 --ground; all of its army if none. Once a lab
-function CompositionTM:fighters(labDefId, CANDIDATES)
-	local LIST = self.FIGHTERS[labDefId]
+function CompositionTM:fighterPlanes(labDefId, CANDIDATES)
+	local LIST = self.FIGHTER_PLANES[labDefId]
 	if not LIST then
 		LIST = {}
 		for _, defId in ipairs(CANDIDATES) do
@@ -248,7 +248,7 @@ function CompositionTM:fighters(labDefId, CANDIDATES)
 			end
 		end
 		LIST = #LIST > 0 and LIST or CANDIDATES
-		self.FIGHTERS[labDefId] = LIST
+		self.FIGHTER_PLANES[labDefId] = LIST
 	end
 	return LIST
 end
@@ -384,13 +384,13 @@ end
 --the part of the mobile enemies in every layer (all in the air for the fighters of a lab of planes, air), the towers
 --seen, and the targets: the enemies and the buildings seen and the points of ControlAM contested; the starts of the
 --enemies if nothing is seen
-function CompositionTM:look(labX, labZ, air)
+function CompositionTM:lookAround(labX, labZ, air)
 	self.labX, self.labZ = labX, labZ
 	local enemyam = self.ai.enemyam
-	enemyam:LayerParts(self.WEIGHTS)
+	enemyam:LayerParts(self.LAYER_PARTS)
 	if air then
-		local WEIGHTS = self.WEIGHTS
-		WEIGHTS.G, WEIGHTS.A, WEIGHTS.S = 0, 1, 0
+		local PARTS = self.LAYER_PARTS
+		PARTS.G, PARTS.A, PARTS.S = 0, 1, 0
 	end
 	self.towerRange = enemyam:TowerRange()
 	self.targetCount = 0
@@ -459,58 +459,58 @@ end
 
 -- the inputs of a candidate: one small function each, a number
 
-local INPUTS = {} ---@type table<string, fun(self: table, UNIT: table): number>
+local UNIT_INPUTS = {} ---@type table<string, fun(self: table, UNIT: table): number>
 
-function INPUTS.dps(self, UNIT) --per metal, on the layers by the part of the enemies there
-	local WEIGHTS, DPS_METAL = self.WEIGHTS, UNIT.DPS_METAL
+function UNIT_INPUTS.dps(self, UNIT) --per metal, on the layers by the part of the enemies there
+	local PARTS, DPS_METAL = self.LAYER_PARTS, UNIT.DPS_METAL
 	local dps = 0 ---@type number
 	for _, layer in ipairs(LAYERS) do
-		dps = dps + WEIGHTS[layer] * DPS_METAL[layer]
+		dps = dps + PARTS[layer] * DPS_METAL[layer]
 	end
 	return dps
 end
 
-function INPUTS.hp(_, UNIT)
+function UNIT_INPUTS.hp(_, UNIT)
 	return UNIT.hpMetal
 end
 
-function INPUTS.speed(_, UNIT)
+function UNIT_INPUTS.speed(_, UNIT)
 	return UNIT.speed
 end
 
-function INPUTS.sight(_, UNIT)
+function UNIT_INPUTS.sight(_, UNIT)
 	return UNIT.sightDistance
 end
 
-function INPUTS.cost(self, UNIT)
+function UNIT_INPUTS.cost(self, UNIT)
 	return UNIT.metalCost / math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST)
 end
 
-function INPUTS.outrange(self, UNIT)
+function UNIT_INPUTS.outrange(self, UNIT)
 	return self.towerRange > 0 and UNIT.RANGE.G / self.towerRange or NO_TOWERS
 end
 
-function INPUTS.reach(self, UNIT)
+function UNIT_INPUTS.reach(self, UNIT)
 	return self:reachOf(UNIT.mtype)
 end
 
-function INPUTS.returns(self, UNIT) --the part of the metal of the army that is of the unit; 0 without an army
+function UNIT_INPUTS.returns(self, UNIT) --the part of the metal of the army that is of the unit; 0 without an army
 	local metal, total = self.ai.labstm:ArmyMetal(UNIT.defId)
 	return total > 0 and metal / total or 0
 end
 
-function INPUTS.aa(self, UNIT) --the lack of mobile antiair, for one; what is not lacking, for the others
+function UNIT_INPUTS.aa(self, UNIT) --the lack of mobile antiair, for one; what is not lacking, for the others
 	return UNIT.category == "antiair" and self.aaLackPart or 1 - self.aaLackPart
 end
 
-function INPUTS.heavy(self, UNIT) --1 - HEAVY * known * (1 - its metal over the dearest candidate); 1 for a raider
+function UNIT_INPUTS.heavy(self, UNIT) --1 - HEAVY * known * (1 - its metal over the dearest candidate); 1 for a raider
 	if UNIT.raider then
 		return 1
 	end
 	return 1 - self.heavyWeight * (1 - UNIT.metalCost / self.mostMetal)
 end
 
-CompositionTM.INPUTS = INPUTS
+CompositionTM.UNIT_INPUTS = UNIT_INPUTS
 
 --the inputs that are over the best of the candidates
 ---@type table<string, boolean>
@@ -533,7 +533,7 @@ end
 
 --every candidate scored: the inputs, the relative ones over the best (0 for all if the best is 0: none of them hits the
 --enemies seen), through the curves
-function CompositionTM:score(CANDIDATES, CONSIDER)
+function CompositionTM:scoreUnits(CANDIDATES, CONSIDER)
 	local DEFS, BEST = self.ai.armygm.DEFS, self.BEST
 	for _, C in ipairs(CONSIDER) do
 		BEST[C.input] = 0
@@ -542,7 +542,7 @@ function CompositionTM:score(CANDIDATES, CONSIDER)
 		local RECORD = self:record(n)
 		RECORD.UNIT = DEFS[defId]
 		for k, C in ipairs(CONSIDER) do
-			local value = INPUTS[C.input](self, RECORD.UNIT)
+			local value = UNIT_INPUTS[C.input](self, RECORD.UNIT)
 			RECORD.VALUES[k] = value
 			BEST[C.input] = math.max(BEST[C.input], value)
 		end
@@ -598,7 +598,7 @@ function CompositionTM:unreached(rec, purpose, why)
 	end
 	LAB[purpose] = why
 	if why and DebugGM.LINES.composition then
-		local WEIGHTS = self.WEIGHTS
+		local PARTS = self.LAYER_PARTS
 		Spring.Echo(
 			string.format(
 				"[SGO composition] team=%d lab=%d name=%s frame=%d purpose=%s none %s targets=%d enemy=G:%.2f,A:%.2f,S:%.2f",
@@ -609,9 +609,9 @@ function CompositionTM:unreached(rec, purpose, why)
 				purpose,
 				why,
 				self.targetCount,
-				WEIGHTS.G,
-				WEIGHTS.A,
-				WEIGHTS.S
+				PARTS.G,
+				PARTS.A,
+				PARTS.S
 			)
 		)
 	end
@@ -626,16 +626,16 @@ end
 --"[SGO composition] team=0 frame=3000 who=900:armlab chose=armpw score=0.62 top=armpw:0.62,armham:0.40,...
 --why=dps:1.00>1.00,... purpose=army count=6 metal=54 enemy=G:1.00,A:0.00,S:0.00 towers=0 ms=0.120": the line of the
 --choice (Utility.ChoiceLine)
-function CompositionTM:writeLine(rec, purpose, RECORD, count, CONSIDER, ms)
-	local WEIGHTS = self.WEIGHTS
+function CompositionTM:unitLine(rec, purpose, RECORD, count, CONSIDER, ms)
+	local PARTS = self.LAYER_PARTS
 	local more = string.format(
 		"purpose=%s count=%d metal=%d enemy=G:%.2f,A:%.2f,S:%.2f towers=%d ms=%.3f",
 		purpose,
 		count,
 		RECORD.UNIT.metalCost,
-		WEIGHTS.G,
-		WEIGHTS.A,
-		WEIGHTS.S,
+		PARTS.G,
+		PARTS.A,
+		PARTS.S,
 		self.towerRange,
 		ms
 	)
