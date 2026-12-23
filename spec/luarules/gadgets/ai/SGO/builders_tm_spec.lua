@@ -2184,6 +2184,28 @@ describe("SGO BuildersTM and BuildersB", function()
 		assert.same({ "geo", "push", -20 }, { builder.job, builder.need, buildingstm.GEO_STATE[1] })
 	end)
 
+	it("the tower of a push arrived does not ask the balance, only for an enemy tower (order 95)", function()
+		statictm.VOTES[1] = { i = cell(4, 3), breach = 1, choke = 0 }
+		statictm.Vote = function()
+			return 1
+		end
+		statictm.voteLine = function() end
+		builderstm.mayDefend = function()
+			return true
+		end
+		local POS = world.grid.CELLS[cell(4, 3)].POS
+		world.ai.enemyam.MEMORY[802] = { UNIT = world.DEFS[ids.armwar], metal = 270, layer = "G", x = POS.x, z = POS.z }
+		assert.is_false((world.ai.controlam:SafeTo(builder.UNIT, 20, POS.x, POS.z)))
+		builder.pairPush = false
+		assert.is_false(builderstm:mexTower(builder, 1000, 700)) -- of no push it asks
+		world.threat[cell(4, 3)] = 85
+		assert.is_true(builderstm:pushTower(builder, 1000, 700))
+		assert.same({ true, nil }, { builder.waiting, builder.job })
+		world.threat = {}
+		assert.is_true(builderstm:pushTower(builder, 1000, 700))
+		assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
+	end)
+
 	describe("the tower of a group of extractors", function()
 		before_each(function()
 			statictm.byCost = function()

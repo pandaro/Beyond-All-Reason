@@ -121,7 +121,8 @@ end
 --the tower of the extractor or geothermal at x, z of the pair (BuildersTM:pairStart; order 57, pandaro, in place of the
 --group tower): only the LLT, from the cells that cover x, z, by the vote; only if the extractor is red and not covered, or the tower closes an open way
 --(breach or choke over 0); the push (pairPush, ahead of the line) always. Of a pair allowed, as LineTower: the builder
---may make it, safe, a free place in the cell: promised, its key, the tower and x, z; nil if none; a line towervote
+--may make it, safe (of the push only not under an enemy tower known: a builder that waits for the balance, already
+--weighed by the push, would hold it there; nor does a cell opened for it), a free place in the cell: promised, its key, the tower and x, z; nil if none; a line towervote
 function StaticTM:ExtractorTower(builder, x, z)
 	local builderstm = self.ai.builderstm
 	local defID = builderstm.DEFS.llt
@@ -137,13 +138,15 @@ function StaticTM:ExtractorTower(builder, x, z)
 	for n = 1, count do
 		local V = self.VOTES[n]
 		local POS = grid.CELLS[V.i].POS
-		local allowed = free or V.breach > 0 or V.choke > 0
-		if
-			allowed
-			and builderstm:mayDefend(builder, defID, POS.x, POS.z)
-			and self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
-		then
-			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, V.i, "G")
+		local may = (free or V.breach > 0 or V.choke > 0) and builderstm:mayDefend(builder, defID, POS.x, POS.z)
+		if may and builder.pairPush then
+			may = not self.ai.tactictm:towerAt(POS.x, POS.z)
+		elseif may then
+			may = self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
+		end
+		if may then
+			local push, UNIT = builder.pairPush, builder.UNIT
+			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, UNIT, V.i, "G", push)
 			if key then
 				self:voteLine(n, count, false, builder)
 				return key, defID, placeX, placeZ

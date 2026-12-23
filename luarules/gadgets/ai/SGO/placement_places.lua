@@ -234,11 +234,11 @@ function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z, layer, range)
 end
 
 --the same, inside the cell i (order 39, the towers of the front): the free place closest to its centre, of the cell
---opened for the role or opened now if it may; nil if none. With layer, as PlaceNear
-function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i, layer)
+--opened for the role or opened now if it may (canOpen, weighed too); nil if none. With layer, as PlaceNear
+function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i, layer, weighed)
 	local buildingstm, CELLS = self.ai.buildingstm, self.NEAR_CELLS
 	local CELL = buildingstm.OPEN:GetMarked(i)
-	if CELL and CELL.role ~= role or not CELL and not buildingstm:canOpen(i, role, defID, UNIT) then
+	if CELL and CELL.role ~= role or not CELL and not buildingstm:canOpen(i, role, defID, UNIT, weighed) then
 		return nil
 	end
 	if not CELL then

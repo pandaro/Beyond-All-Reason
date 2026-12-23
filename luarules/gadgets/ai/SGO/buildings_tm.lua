@@ -1233,11 +1233,11 @@ function BuildingsTM:lastOfLab(i) --the cell i is one of the last LAB_FREE free 
 end
 
 --not opened, not of another team, without threat for UNIT (an outpost, out of the base: its middle safe for it,
---ControlAM:SafeAt, asked last), on the network of the start for it, with a place; not before
+--ControlAM:SafeAt, asked last, but not with weighed: who asks looked at it, for a push), on the network of the start for it, with a place; not before
 --the door of a lab of ours nor one of the last free cells next to it (LAB_FREE), and for a lab with the cell before its
 --door in the map and free, and LAB_FREE free cells next to it: the way out of the units it makes; order 61, with a
 --place whose door opens on a way out (labExits)
-function BuildingsTM:canOpen(i, role, defID, UNIT)
+function BuildingsTM:canOpen(i, role, defID, UNIT, weighed)
 	if not self:isFreeCell(i) or self:beforeLab(i) or self:lastOfLab(i) then
 		return false
 	elseif role == "lab" then
@@ -1262,7 +1262,7 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 		return false
 	elseif role == "outpost" then
 		local POS = self.ai.gridgm.CELLS[i].POS
-		return (self.ai.controlam:SafeAt(UNIT, POS.x, POS.z))
+		return weighed or (self.ai.controlam:SafeAt(UNIT, POS.x, POS.z))
 	end
 	return role ~= "lab" or self:labOpens(i, defID)
 end
