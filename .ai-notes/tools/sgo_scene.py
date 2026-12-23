@@ -5,17 +5,21 @@ Uso: .ai-notes/tools/sgo_scene.py <infolog> [<infolog> ...]
 
 Legge la riga "[SGO scene] result" di sgo_scene_gadget.lua (metallo perso e ucciso, morti, vivi, quante unità nostre al
 più erano nel combattimento insieme, distanza media dal nemico più vicino sotto i 1200 elmos) e le righe della scatola
-nera di SGO: engage (squadre che hanno combattuto), fallen (morti in formazione), mission (unità per viaggio
-d'attacco), hunt (cacce sulla preda della scena), mission ed engage nella caccia (attacchi e inseguimenti sulla preda,
-l'unico nemico della scena), bomb (bombardamenti e come sono finiti). Nella scena metallo (costruzione su una metal
+nera di SGO: linefight (scontri di linea), fallen (morti dell'esercito), push (spinte e quante unità), hunt (cacce
+iniziate e quelle finite col nemico ucciso), airstrike (bombardamenti e come sono finiti), stepback (arretramenti dal
+tiro del nemico). Nella scena metallo (costruzione su una metal
 map) le righe "[SGO scene] economy" danno estrattori finiti ed entrata di metallo ai minuti 3 e 5 e gli spot della
 mappa, la riga "[SGO] metal map" di MapGM quelli tenuti (senza: non è una metal map per SGO, li tiene tutti).
 """
 
+import os
 import re
 import statistics
 import sys
 from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blackbox  # noqa: E402
 
 BB = re.compile(r"\[SGO bb\] (\d+) (-?\d+) (\w+) ?(.*)$")
 SCENE = re.compile(r"\[SGO scene\] (\w+) ?(.*)$")
@@ -39,7 +43,7 @@ def num(value, default=0.0):
 
 
 def read(path):
-    run = {"path": path, "result": None, "prey": set(), "bb": [], "economy": {}, "metal_map": None}
+    run = {"path": path, "result": None, "bb": [], "economy": {}, "metal_map": None}
     with open(path, errors="replace") as handle:
         for line in handle:
             match = BB.search(line)
@@ -51,8 +55,6 @@ def read(path):
                 kind, data = match.group(1), fields(match.group(2))
                 if kind == "result":
                     run["result"] = data
-                elif kind == "prey":
-                    run["prey"].add(data.get("id"))
                 elif kind == "economy":
                     run["economy"][int(num(data.get("minute")))] = data
                 continue
@@ -74,33 +76,29 @@ def numbers(run):
     }
     scene = R.get("scene", "?")
     ours = [(f, k, d) for f, t, k, d in run["bb"] if t == 0]
-    engage = [d for f, k, d in ours if k == "engage" and d.get("mission") != "scout"]
-    out["squadre ingaggiate"] = len({d.get("squad") for d in engage})
-    out["morti in formazione"] = sum(1 for f, k, d in ours if k == "fallen" and d.get("place") == "forming")
+    out["scontri di linea"] = sum(1 for f, k, d in ours if k == "linefight")
+    out["morti dell'esercito"] = sum(1 for f, k, d in ours if k == "fallen" and blackbox.in_army(d))
+    pushes = [num(d.get("units")) for f, k, d in ours if k == "push" and d.get("event") == "start"]
     if scene == "attacco":
-        attacks = [d for f, k, d in ours if k == "mission" and d.get("mission") == "attack"]
-        units = [num(d.get("units")) for d in attacks]
-        out["viaggi d'attacco"] = len(attacks)
-        out["unità al primo attacco"] = units[0] if units else 0
-        out["unità per attacco (max)"] = max(units) if units else 0
+        out["spinte"] = len(pushes)
+        out["unità alla prima spinta"] = pushes[0] if pushes else 0
+        out["unità per spinta (max)"] = max(pushes, default=0)
     if scene == "caccia":
-        # the prey is the only enemy of the scene: every attack and every chase of a garrison is on it
-        hunts = [d for f, k, d in ours if k == "hunt" and d.get("prey") in run["prey"]]
-        out["cacce sulla preda"] = len(hunts)
-        out["cacce scadute"] = sum(1 for d in hunts if d.get("how") == "timeout")
-        out["attacchi sulla preda"] = sum(1 for f, k, d in ours if k == "mission" and d.get("mission") == "attack")
-        out["inseguimenti"] = sum(1 for d in engage if d.get("place") == "chase")
+        # the prey is the only enemy of the scene: every hunt and every push is on it
+        hunts = [d for f, k, d in ours if k == "hunt"]
+        out["cacce"] = sum(1 for d in hunts if d.get("event") == "start")
+        out["cacce finite col nemico ucciso"] = sum(1 for d in hunts if d.get("event") == "end" and d.get("how") == "killed")
+        out["spinte"] = len(pushes)
     if scene == "bombe":
-        bombs = [d for f, k, d in ours if k == "bomb"]
-        out["bombardamenti"] = len(bombs)
-        out["bersaglio ucciso"] = sum(1 for d in bombs if d.get("killed") == "yes")
-        out["bombardieri persi"] = sum(num(d.get("lost")) for d in bombs)
+        strikes = [d for f, k, d in ours if k == "airstrike"]
+        ended = [d for d in strikes if d.get("event") == "end"]
+        out["bombardamenti"] = sum(1 for d in strikes if d.get("event") == "start")
+        out["bersaglio ucciso"] = sum(1 for d in ended if d.get("dead") == "yes")
+        out["bombardieri persi"] = sum(num(d.get("lost_bombers")) for d in ended)
     if scene in ("gittata", "gittata2"):
         out["distanza tenuta"] = num(R.get("keep"), -1)
     if scene == "gittata2":
-        military = [d for f, k, d in ours if k == "military"]
-        out["kiting (turni)"] = num(military[-1].get("kites")) if military else 0
-        out["arretramenti"] = num(military[-1].get("kite_backs")) if military else 0
+        out["arretramenti"] = sum(1 for f, k, d in ours if k == "stepback")
     if scene == "metallo":
         last = run["economy"][max(run["economy"])] if run["economy"] else {}
         out["spot della mappa"] = num(last.get("spots"))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""I numeri di tempo e di ordini di partite di SGO (ordine dello scheduler di SGO), da infolog o da uscite di
+"""I numeri di tempo di partite di SGO (ordine dello scheduler di SGO), da infolog o da uscite di
 run_engine_game.sh.
 
 Uso: tempi.py <file> ...            una riga per partita, poi mediana (min-max) di ogni colonna
@@ -8,8 +8,6 @@ Colonne:
 - tot_s: somma dei tempi di tutti i moduli e behaviour (riepilogo dei timer del framework), secondi per partita;
 - mil_s, tac_s: MilitaryTM e TacticTM, secondi; mil_max: la chiamata più lunga di MilitaryTM, ms;
 - sched_turns, sched_ms: i massimi delle righe «[SGO schedule]» (turni del calendario in un frame, ms in un frame);
-- orders, same: ordini a squadre intere e ordini uguali non dati di nuovo (ultima riga del riepilogo militare di ogni
-  squadra, sommata), se le righe ci sono;
 - outbox: avvisi dell'outbox; loader_err: righe «[AI Loader] error in».
 """
 
@@ -19,13 +17,10 @@ import sys
 
 TIMER = re.compile(r"\[Shard timer summary\] name=(\w+) kind=\w+ calls=\d+ min=[\d.]+ max=([\d.]+) avg=[\d.]+ sum=([\d.]+)")
 SCHED = re.compile(r"\[SGO schedule\] frame=\d+ turns_max=(\d+) ms_max=([\d.]+)")
-TEAM = re.compile(r"\[SGO (?:military\] team=(\d+) frame=\d+ summary|bb\] \d+ (\d+) military) ")
-ORDERS = re.compile(r" orders=(\d+)(?: same_orders=(\d+))?")
 
 
 def read(path):
 	tot, mods, sched_turns, sched_ms = 0.0, {}, 0, 0.0
-	last = {}
 	outbox = loader = 0
 	with open(path, errors="replace") as f:
 		for line in f:
@@ -45,13 +40,6 @@ def read(path):
 				outbox += 1
 			if "[AI Loader] error in" in line:
 				loader += 1
-			t = TEAM.search(line)
-			if t:
-				o = ORDERS.search(line)
-				if o:
-					last[t.group(1) or t.group(2)] = (int(o.group(1)), int(o.group(2) or 0))
-	orders = sum(v[0] for v in last.values()) if last else None
-	same = sum(v[1] for v in last.values()) if last else None
 	mil = mods.get("MilitaryTM", (0.0, 0.0))
 	return {
 		"tot_s": tot / 1000,
@@ -60,8 +48,6 @@ def read(path):
 		"mil_max": mil[1],
 		"sched_turns": sched_turns,
 		"sched_ms": sched_ms,
-		"orders": orders,
-		"same": same,
 		"outbox": outbox,
 		"loader_err": loader,
 	}

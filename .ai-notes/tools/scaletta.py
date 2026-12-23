@@ -2,9 +2,8 @@
 """La scaletta di costruzione di SGO (ordine SGO 4, §4 e B0): per ogni squadra SGO di ogni partita il frame del primo
 laboratorio, del primo e del quinto estrattore, della prima nano, della prima torre e del primo laboratorio di livello 2;
 gli edifici finiti per classe ai minuti 5, 10 e 15; il metallo prodotto al minuto 10 (riga team della scatola nera); per
-partita i tempi di TacticTM, BuildersTM, LabsTM, StaticTM (o PlacementTM), CompositionTM e BuildingsTM dal riepilogo dei
-timer del framework. Per la serie: mediana, minimo e massimo (le squadre di tutte le partite insieme per la scaletta, le
-partite per i tempi). Con due serie separate da --, per ogni numero «dentro» o «fuori» dall'intervallo della prima.
+partita i tempi di TacticTM, BuildersTM, LabsTM e StaticTM dal riepilogo dei timer del framework. Per la serie: mediana, minimo e massimo (le squadre di tutte le partite insieme per la scaletta, le
+partite per i tempi). Con due serie separate da --, ogni numero prima e dopo, senza giudizio.
 
 Uso: .ai-notes/tools/scaletta.py <infolog> ... [-- <infolog> ...]
 
@@ -26,7 +25,7 @@ import termometro  # noqa: E402
 BUILT = re.compile(r"\[SHARD-GAME\] built frame=(\d+) team=(\d+) ai=(\S+) class=(\w+) def=(\S+)")
 BUILDINGS = re.compile(r"\[SHARD-GAME\] buildings minute=(\d+) team=(\d+) ai=(\S+) ?(.*)$")
 CLASSES = ("lab", "lab2", "mex", "nano", "tower", "other")
-MODULES = ("TacticTM", "BuildersTM", "LabsTM", "StaticTM", "PlacementTM", "CompositionTM", "BuildingsTM")
+MODULES = ("TacticTM", "BuildersTM", "LabsTM", "StaticTM")
 MINUTES = (5, 10, 15)
 KEYS = [
     "frame primo laboratorio",
@@ -118,15 +117,6 @@ def triple(values):
     return termometro.triple(s)
 
 
-def inside(before, after):
-    b, a = termometro.stats(before), termometro.stats(after)
-    if b is None or a is None:
-        return "–"
-    if b[1] <= a[0] <= b[2]:
-        return "dentro"
-    return "sopra" if a[0] > b[2] else "sotto"
-
-
 def main(args):
     if not args:
         print(__doc__.strip(), file=sys.stderr)
@@ -150,12 +140,12 @@ def main(args):
     ladder2, times2, games2 = series(second)
     print("Scaletta di costruzione: %d partite prima, %d dopo" % (games, games2))
     print()
-    print("| numero | prima | dopo | giudizio |")
-    print("|---|---|---|---|")
+    print("| numero | prima | dopo |")
+    print("|---|---|---|")
     for key in KEYS:
-        print("| %s | %s | %s | %s |" % (key, triple(ladder[key][0]), triple(ladder2[key][0]), inside(ladder[key][0], ladder2[key][0])))
+        print("| %s | %s | %s |" % (key, triple(ladder[key][0]), triple(ladder2[key][0])))
     for key in sorted(set(times) | set(times2)):
-        print("| %s | %s | %s | %s |" % (key, triple(times.get(key, [])), triple(times2.get(key, [])), inside(times.get(key, []), times2.get(key, []))))
+        print("| %s | %s | %s |" % (key, triple(times.get(key, [])), triple(times2.get(key, []))))
     return 0
 
 

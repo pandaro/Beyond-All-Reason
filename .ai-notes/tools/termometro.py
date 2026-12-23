@@ -11,13 +11,13 @@ Uso: .ai-notes/tools/termometro.py <infolog> ...                      una serie
 Le partite sono quelle di run_engine_game.sh con DebugGM.BLACKBOX = true (righe «[SGO bb]», lette da blackbox.py).
 I numeri, sommati sulle squadre SGO della partita salvo dove è detto «medio» (media per squadra SGO):
 - metallo ucciso e perso ai minuti 10, 20, 30 (righe kill e lost di DamageAM);
-- unità morte in formazione (righe fallen);
+- unità dell'esercito morte (righe fallen, senza esploratori, feriti e unità di appoggio);
 - metallo prodotto e in esercito, medio, ai minuti 10, 20, 25, 30 (righe team);
 - metallo perso in costruttori (righe lost, classe builder) entro il minuto 20;
 - tempi di MilitaryTM e TacticTM (somma s, massimo ms, picchi) dal riepilogo dei timer del framework;
 - righe [AI Loader] error, [SGO order] e avvisi dell'outbox; esito.
 Una partita finita prima di un minuto non ha i numeri di quel minuto («–»).
-Con due serie le somme su tutta la partita (SUMS: morti in formazione, secondi di MilitaryTM e TacticTM) sono al minuto
+Con due serie le somme su tutta la partita (SUMS: morti dell'esercito, secondi di MilitaryTM e TacticTM) sono al minuto
 di partita giocata, perché le partite durano diversamente.
 """
 
@@ -39,7 +39,7 @@ KEYS = [
     "perso min 20",
     "ucciso min 30",
     "perso min 30",
-    "morti in formazione",
+    "morti dell'esercito",
     "metallo prodotto medio min 10",
     "metallo prodotto medio min 20",
     "metallo prodotto medio min 25",
@@ -60,7 +60,7 @@ KEYS = [
 ]
 # the sums of the whole game: with two series they are by minute played (the name of the row, what a unit counts)
 SUMS = {
-    "morti in formazione": ("morti in formazione al minuto", 1),
+    "morti dell'esercito": ("morti dell'esercito al minuto", 1),
     "MilitaryTM s": ("MilitaryTM ms al minuto", 1000),
     "TacticTM s": ("TacticTM ms al minuto", 1000),
 }
@@ -77,7 +77,7 @@ def numbers(path):
             continue
         out["ucciso min %d" % minute] = sum(game.metal(t, "kill", minute) for t in sgo)
         out["perso min %d" % minute] = sum(game.metal(t, "lost", minute) for t in sgo)
-    out["morti in formazione"] = sum(d.get("place") == "forming" for t in sgo for _, d in game.rows(t, "fallen"))
+    out["morti dell'esercito"] = sum(blackbox.in_army(d) for t in sgo for _, d in game.rows(t, "fallen"))
     for minute in (10, 20, 25, 30):
         produced, army = [], []
         for team in sgo:

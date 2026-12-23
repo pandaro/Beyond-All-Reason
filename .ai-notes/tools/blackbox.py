@@ -12,9 +12,9 @@ righe team).
 Per ogni team SGO: minuto della prima torre; mex, energia e costruttori persi entro il minuto 10 (e dove: base,
 zona nostra, fuori); intrusi entro il minuto 10 e quanti con risposta; mediana dei secondi di risposta; reddito di
 metallo al minuto 10 e 20 (metallo/s nel minuto prima) contro la media dei nemici; metallo ucciso/perso ai minuti
-10, 20, 30; feriti, riparati e non riparati (ultima riga military). Poi le cacce con i loro esiti (righe hunt), i mex
-nemici uccisi e il metallo dell'esercito morto fuori ingaggio, i morti in ritirata per tempo dalla ritirata e
-destinazione (righe fallen con back e since). Ultima riga: la partita intera.
+10, 20, 30 (il perso senza gli edifici che nessun nemico ha ucciso: riciclati da noi, estrattori sostituiti); feriti,
+riparati e non riparati (ultima riga military). Poi le cacce iniziate e come sono finite (righe hunt), i mex nemici uccisi
+e il metallo dell'esercito morto per posto, e quanto in uno scontro (righe fallen). Ultima riga: la partita intera.
 Gli scout e i radar (righe know, scout, fallen; T79): per minuto area vista, comandanti e lab visti, scout vivi, voluti e
 prodotti, perdita, radar e copertura; scout morti e il loro metallo, viaggi a una cella e aggressioni con i loro esiti.
 T81: l'aria per partita (righe air, lost, kill, aakill, radar).
@@ -62,6 +62,21 @@ def num(value, default=0):
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def recycled(data):
+    """a line lost of a building that no enemy killed: reclaimed by us, or an extractor replaced. By the field hit
+    (frames since the last hit; order 95), else, in the older logs, one that nobody ever hit"""
+    if data.get("class") in ("army", "builder"):
+        return False
+    if "hit" in data:
+        return not 0 <= num(data["hit"], -1) <= 30
+    return data.get("by") == "?"
+
+
+def in_army(data):
+    """a line fallen of a unit of the army: not a scout, one sent to the repair, one that goes with the army, or none"""
+    return data.get("place") not in ("scout", "wounded", "support", "none")
 
 
 class Game:
@@ -134,7 +149,7 @@ class Game:
         """class -> Counter of where"""
         out = {c: Counter() for c in LOST_CLASSES}
         for _, data in self.rows(team, "lost", minute):
-            if data.get("class") in out:
+            if data.get("class") in out and not recycled(data):
                 out[data["class"]][data.get("where", "?")] += 1
         return out
 
@@ -146,7 +161,8 @@ class Game:
         return len(seen), len(early), list(answered.values())
 
     def metal(self, team, kind, minute):
-        return sum(num(d.get("metal")) for _, d in self.rows(team, kind, minute))
+        rows = self.rows(team, kind, minute)
+        return sum(num(d.get("metal")) for _, d in rows if kind != "lost" or not recycled(d))
 
     def counts(self, team):
         rows = self.rows(team, "military")
@@ -183,68 +199,37 @@ def lost_text(lost):
 
 
 def hunt_steps(*games):
-    """T77: the hunts with how they ended"""
-    hunts, hunt_why = Counter(), Counter()
+    """T77: the hunts started, and how the ended ones ended"""
+    started, ended = 0, Counter()
     for game in games:
         for team in game.sgo:
             for _, d in game.rows(team, "hunt"):
-                hunts[d.get("how", "?")] += 1
-                hunt_why[d.get("why", "?")] += 1
-    out = []
-    total = sum(hunts.values())
-    out.append(
-        "Cacce: %d (%s)%s"
-        % (
-            total,
-            ", ".join("%s %d" % kv for kv in hunt_why.most_common()) or "-",
-            "; " + ", ".join("%s %d" % kv for kv in hunts.most_common()) if total else "",
-        )
-    )
-    out.append("")
-    return out
+                if d.get("event") == "start":
+                    started += 1
+                elif d.get("event") == "end":
+                    ended[d.get("how", "?")] += 1
+    how = ", ".join("%s %d" % kv for kv in ended.most_common()) or "-"
+    return ["Cacce iniziate: %d; finite: %d (%s)" % (started, sum(ended.values()), how), ""]
 
 
 def army_steps(*games):
-    """the enemy mex killed; the army metal dead out of an engagement, by state"""
+    """the enemy mex killed; the army metal dead, by place, and how much of it in a fight of the line"""
     out = []
     mex = sum(d.get("class") == "mex" for game in games for team in game.sgo for _, d in game.rows(team, "kill"))
     out.append("Mex nemici uccisi: %d" % mex)
-    fallen = [d for d in fallen_of(*games) if d.get("engaged") != "1"]
+    fallen = fallen_of(*games)
     metal = sum(num(d.get("metal")) for d in fallen)
-    if fallen:
+    if metal:
         by = defaultdict(float)
         for d in fallen:
             by[d.get("place", "?")] += num(d.get("metal"))
         out.append(
-            "Metallo dell'esercito morto fuori ingaggio: %d (%s)"
-            % (metal, ", ".join("%s %d (%.0f%%)" % (k, v, 100 * v / metal) for k, v in sorted(by.items(), key=lambda kv: -kv[1])))
-        )
-    out.append("")
-    return out
-
-
-def retreat_steps(*games):
-    """T80: the army units dead retreating (fallen place=retreating): by the seconds since the retreat started and by
-    where it went (back), with their metal"""
-    rows = [d for d in fallen_of(*games) if d.get("place") == "retreating"]
-    if not rows:
-        return []
-    total = sum(num(d.get("metal")) for d in rows) or 1
-
-    def band(d):
-        since = num(d.get("since"), -1)
-        if since < 0:
-            return "?"
-        return "entro 5 s" if since <= 150 else "5-20 s" if since <= 600 else "oltre 20 s"
-
-    out = []
-    for name, key in (("tempo dalla ritirata", band), ("verso", lambda d: d.get("back", "?"))):
-        by = defaultdict(float)
-        for d in rows:
-            by[key(d)] += num(d.get("metal"))
-        out.append(
-            "Morti in ritirata per %s: %s"
-            % (name, ", ".join("%s %d (%.0f%%)" % (k, v, 100 * v / total) for k, v in sorted(by.items(), key=lambda kv: -kv[1])))
+            "Metallo dell'esercito morto: %d (%s), di cui in uno scontro %d"
+            % (
+                metal,
+                ", ".join("%s %d (%.0f%%)" % (k, v, 100 * v / metal) for k, v in sorted(by.items(), key=lambda kv: -kv[1])),
+                sum(num(d.get("metal")) for d in fallen if d.get("engaged") == "1"),
+            )
         )
     out.append("")
     return out
@@ -264,7 +249,7 @@ def scout_steps(*games):
     """T79: the scouts and the radars. Per minute (mean of the teams of SGO, lines know): the part of the area reached
     from the base seen, commanders and labs of the enemies sighted (sight), scouts alive and wanted, radars and the part
     of the map they cover. Scouts produced by the minute (alive plus dead), scouts dead (fallen place=scout) and their
-    metal against the army metal dead out of engagement, the trips to a cell and how they ended, the aggressions and
+    metal against the army metal dead, the trips to a cell and how they ended, the aggressions and
     how they ended"""
     out = []
     teams = [(game, team) for game in games for team in game.sgo]
@@ -304,7 +289,7 @@ def scout_steps(*games):
             )
         )
     out.append("")
-    fallen = [d for game, team in teams for _, d in game.rows(team, "fallen") if d.get("engaged") != "1"]
+    fallen = [d for game, team in teams for _, d in game.rows(team, "fallen")]
     scouts = [d for d in fallen if d.get("place") == "scout"]
     metal = sum(num(d.get("metal")) for d in fallen)
     scout_metal = sum(num(d.get("metal")) for d in scouts)
@@ -312,7 +297,7 @@ def scout_steps(*games):
     cells = [d for d in trips if d.get("kind") == "cell"]
     aggress = [d for d in trips if d.get("kind") == "aggress"]
     out.append(
-        "Scout morti %d, metallo %d (%s del metallo dell'esercito morto fuori ingaggio, %d)"
+        "Scout morti %d, metallo %d (%s del metallo dell'esercito morto, %d)"
         % (len(scouts), scout_metal, fmt(100 * scout_metal / metal if metal else None, "%.0f%%"), metal)
     )
     out.append(
@@ -453,23 +438,14 @@ def page(game):
 
     out += hunt_steps(game)
     out += army_steps(game)
-    out += retreat_steps(game)
     out += scout_steps(game)
 
     # the counts of MilitaryTM, last line military of every team, summed
-    keys = ("wounded", "repaired", "unrepaired", "wounded_dead", "attached", "aa_attack")
-    keys += ("orders", "engagements", "joined", "avoided", "waited")
+    keys = ("wounded", "repaired", "unrepaired", "wounded_dead")
     summed = Counter()
-    most = 0
     for team in game.sgo:
-        counts = game.counts(team)
-        summed.update({k: v for k, v in counts.items() if k in keys})
-        most = max(most, counts.get("orders_turn_most", 0))
-    out.append(
-        "Contatori MilitaryTM (somma): "
-        + ", ".join("%s %d" % (k, summed[k]) for k in keys)
-        + "; ordini per squadra in un turno, al massimo %d" % most
-    )
+        summed.update({k: v for k, v in game.counts(team).items() if k in keys})
+    out.append("Contatori MilitaryTM (somma): " + ", ".join("%s %d" % (k, summed[k]) for k in keys))
     out.append("")
 
     # the whole game
@@ -521,6 +497,7 @@ def page(game):
 
 # SGO 4, A1: where the metal lost goes. Classes of a building or unit of ours by its name (the lines lost of every
 # game, old ones too: the field cat is newer), and of the unit that hit it last (the field by is newer)
+NO_LINE = "senza riga bdead"  # the bots that raise the wrecks are of the class builder too, and write no bdead
 PERSO_CLASSES = ("costruttori", "esercito", "edifici economici", "torrette", "laboratori", "comandante", "altro")
 COMMANDER = re.compile(r"^(arm|cor|leg)(de)?com(lvl\d+)?$")
 LAB = re.compile(r"^(arm|cor|leg)(lab|alab|vp|avp|ap|aap|sy|asy|hp|fhp|ahp|shltx|gant|gantuw|plat|amsub|apt3|jugg|veh|bot)$")
@@ -572,23 +549,18 @@ def lost_by_class(game, minute):
     out = Counter()
     for team in game.sgo:
         for _, data in game.rows(team, "lost", minute):
-            out[perso_class(data)] += num(data.get("metal"))
+            if not recycled(data):
+                out[perso_class(data)] += num(data.get("metal"))
     return out
 
 
 def army_split(game, minute):
-    """the army of ours dead (lines fallen) by that minute: in an engagement by mission, in formation, elsewhere by
-    the place of its squad"""
+    """the army of ours dead (lines fallen) by that minute: in a fight of the line or out of it, by place"""
     out = Counter()
     for team in game.sgo:
         for _, data in game.rows(team, "fallen", minute):
-            metal = num(data.get("metal"))
-            if data.get("engaged") == "1":
-                out["ingaggio: " + data.get("mission", "?")] += metal
-            elif data.get("place") == "forming":
-                out["formazione"] += metal
-            else:
-                out["fuori ingaggio: " + data.get("place", "?")] += metal
+            where = "in scontro: " if data.get("engaged") == "1" else "fuori: "
+            out[where + data.get("place", "?")] += num(data.get("metal"))
     return out
 
 
@@ -664,7 +636,7 @@ def perso(games):
     def part_band(g, team, frame, data):
         d = bdead(g, team, frame, data)
         if not d:
-            return None
+            return NO_LINE
         part = num(d.get("part"), -1)
         if part < 0:
             return "?"
@@ -675,7 +647,9 @@ def perso(games):
 
     def job(g, team, frame, data):
         d = bdead(g, team, frame, data)
-        return d and "%s/%s" % (d.get("job"), d.get("need"))
+        if not d:
+            return NO_LINE
+        return "in fuga" if d.get("fled") == "yes" else "%s/%s" % (d.get("job"), d.get("need"))
 
     table("dove per WhereFor (base, zona nostra, fuori)", lambda g, t, f, d: d.get("where", "?"))
     table("territorio per ControlAM (campo terr)", lambda g, t, f, d: d.get("terr"))
@@ -705,7 +679,7 @@ def main(paths):
             print("\n".join(air))
     if len(games) > 1:
         print()
-        print("\n".join(["## Tutte le partite", ""] + army_steps(*games) + retreat_steps(*games) + scout_steps(*games)))
+        print("\n".join(["## Tutte le partite", ""] + army_steps(*games) + scout_steps(*games)))
     return 0
 
 
