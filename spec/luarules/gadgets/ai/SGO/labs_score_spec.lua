@@ -492,44 +492,73 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			end
 		end
 
-		it(
-			"sees the energy up after the lab with the income over what is asked and what the idle labs ask, and the storage at 20%",
-			function()
-				open()
-				local NOW, drain = world.ai.economytm.NOW.energy, 0
-				world.ai.labstm.IdleDrain = function()
-					return drain
-				end
-				local function up(income, pull, level)
-					NOW.income, NOW.pull, NOW.level, NOW.storage = income, pull, level, 1000
-					managementtm:refresh(true)
-					return managementtm:EnergyUp()
-				end
-				assert.is_true(up(30, 30, 200))
-				assert.is_false(up(30, 30, 199)) -- the storage under 20%
-				drain = 20 -- a lab that builds nothing now asks 20 when it builds
-				assert.is_false(up(30, 20, 500))
-				assert.is_true(up(40, 20, 500))
-			end
-		)
-
-		it("sees the energy up with what the commander asks when it helps the lab, until it helps it", function()
+		-- order 95: the jobs by their scores, with the inputs of DATA
+		it("gives the jobs by weights and curves, the highest first", function()
 			open()
-			local NOW = world.ai.economytm.NOW.energy
-			local power ---@type number?
-			world.ai.labstm.AssistDrain = function(_, buildSpeed)
-				power = buildSpeed
-				return 15
-			end
 			SgoTeam.place(world, 10, "armcom", 5)
-			world.DEFS[ids.armcom].buildSpeed = 300
-			local commander = SgoTeam.behaviour(world, 10)
-			NOW.income, NOW.pull, NOW.level, NOW.storage = 40, 30, 500, 1000
-			managementtm:refresh(true)
-			assert.is_false(managementtm:EnergyUp()) -- 40 against 30 and 15
-			assert.are.equal(300, power)
-			commander.job = "assist" -- what it asks is in the pull
-			assert.is_true(managementtm:EnergyUp())
+			SgoTeam.place(world, 20, "armck", 5)
+			local commander = { id = 10, isCommander = true, UNIT = world.DEFS[ids.armcom] }
+			local builder = { id = 20, UNIT = world.DEFS[ids.armck] }
+			local far = false
+			world.ai.builderstm.FarFromBase = function()
+				return far
+			end
+			local function jobs(who, DATA)
+				for _, name in ipairs({
+					"labs",
+					"mexes",
+					"generators",
+					"openingNanos",
+					"nanoLeft",
+					"nanoThere",
+					"radars",
+					"towers",
+					"energyMissing",
+					"energyWanted",
+					"metalIncome",
+				}) do
+					managementtm.INPUTS[name] = function()
+						return DATA[name] or 0
+					end
+				end
+				world.frame = world.frame + 1
+				return table.concat((managementtm:OpeningJobs(who)), " ")
+			end
+			local function before(mexes, generators) -- the lab
+				return jobs(commander, { mexes = mexes, generators = generators })
+			end
+			assert.equal("startMex startEnergy lab", before(0, 0))
+			assert.equal("startMex startEnergy lab", before(1, 0))
+			assert.equal("startMex startEnergy lab", before(2, 0))
+			assert.equal("startEnergy lab", before(3, 0))
+			assert.equal("startEnergy lab", before(3, 1))
+			assert.equal("startMex startEnergy lab", before(2, 1)) -- the third is out of reach: the energy
+			assert.equal("startMex lab", before(2, 2))
+			assert.equal("lab", before(3, 2))
+			assert.equal("lab", jobs(builder, {}))
+
+			assert.equal("assistLab llt", jobs(commander, { labs = 1 }))
+			assert.equal("energyShort assistLab llt", jobs(commander, { labs = 1, energyWanted = 1 }))
+			assert.equal("energyStall assistLab llt", jobs(commander, { labs = 1, energyMissing = 1 }))
+			assert.equal("nano expand llt", jobs(builder, { labs = 1, metalIncome = 6.6 }))
+			assert.equal("expand nano llt", jobs(builder, { labs = 1, metalIncome = 4 }))
+			assert.equal("expand assistNano llt", jobs(builder, { labs = 1, metalIncome = 6.6, openingNanos = 1 }))
+			assert.equal(
+				"assistNano expand assistNano llt",
+				jobs(builder, { labs = 1, openingNanos = 1, nanoLeft = 1 })
+			)
+			local THERE = { labs = 1, openingNanos = 1, nanoThere = 1 }
+			assert.equal("baseRadar llt assistLab", jobs(commander, THERE))
+			assert.equal("baseRadar llt expand", jobs(builder, THERE))
+			THERE.radars, THERE.towers = 1, 1
+			assert.equal("assistLab", jobs(commander, THERE))
+
+			far = true -- with another builder in the base
+			assert.equal("expand nano llt", jobs(builder, { labs = 1, metalIncome = 6.6 }))
+			SgoTeam.fled(world, 10, true) -- in flight only the jobs of the base
+			SgoTeam.fled(world, 20, true)
+			assert.equal("nano llt", jobs(builder, { labs = 1, metalIncome = 6.6 }))
+			assert.equal("startEnergy lab", jobs(commander, {}))
 		end)
 
 		-- order 95: the factors, each a building of the team or an income
@@ -551,14 +580,14 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 						gives(name, 600 + n)
 					end
 				end
-				managementtm:LookOpening(nil)
+				managementtm:LookOpening()
 				assert.same({ missing, false }, { missing, managementtm:OpeningOver() })
 				assert.is_true(OPENING.MISSING[missing])
 				gives(missing, 600 + last)
-				managementtm:LookOpening(nil)
+				managementtm:LookOpening()
 				assert.same({ missing, true }, { missing, managementtm:OpeningOver() })
 				world.ai.economytm.NOW.energy.income = 10 -- over for good
-				managementtm:LookOpening(nil)
+				managementtm:LookOpening()
 				assert.is_true(managementtm:OpeningOver())
 			end
 		end)
@@ -569,10 +598,10 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			SgoTeam.place(world, 601, "armlab", 5).beingBuilt = true
 			SgoTeam.place(world, 602, "armnanotc", 5).beingBuilt = true
 			SgoTeam.place(world, 603, "armrl", 5)
-			managementtm:LookOpening(nil)
+			managementtm:LookOpening()
 			assert.same({ lab = true, energy = true, tower = true, nano = true }, OPENING.MISSING)
 			SgoTeam.place(world, 604, "armllt", 5).given = true
-			managementtm:LookOpening(nil)
+			managementtm:LookOpening()
 			assert.is_false(OPENING.MISSING.tower)
 		end)
 	end)

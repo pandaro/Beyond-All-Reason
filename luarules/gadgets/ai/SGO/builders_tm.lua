@@ -255,7 +255,7 @@ function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (bu
 end
 
 --built, or its job is over: the posts again (builders_posts.lua), then the next job; an advanced one just out may be a gift
---for an ally (LabsTM:GiftOut): given, no job. A builder of the labs out tells the opening; the helpers of
+--for an ally (LabsTM:GiftOut): given, no job. The helpers of
 --an expander of level 1 that made an extractor choose again
 function BuildersTM:Ready(builder)
 	local built = not builder.ready
@@ -278,15 +278,11 @@ function BuildersTM:Ready(builder)
 		builder:GiveTo(team)
 		return
 	end
-	local event = built and not builder.isCommander and not advanced and self.ai.managementtm:BuilderOut(builder)
 	if built and advanced and not builder.engineer then
 		self:T2BuilderOut(builder)
 	end
 	self:posts(builder)
 	self:assign(builder)
-	if event then
-		self:OpeningChanged()
-	end
 end
 
 function BuildersTM:Commander() --the BuildersB of the commander, nil if none
@@ -804,17 +800,13 @@ end
 --the build jobs of the opening, as intents of their own: what they build and how many may be under way
 local ENERGY_INTENT = { job = "energy", pending = 2 }
 local OPENING_INTENTS = {
-	energy = ENERGY_INTENT,
 	startEnergy = ENERGY_INTENT,
-	energyUntilUp = ENERGY_INTENT,
 	energyShort = ENERGY_INTENT,
 	energyStall = ENERGY_INTENT,
-	converter = { job = "converter", pending = 1 },
-	mstorage = { job = "mstorage", pending = 1 },
 	nano = { job = "buildpower", pending = 1 },
 }
 ---@type table<string, boolean> the jobs that help
-local ASSISTS = { assistLab = true, assistNano = true, assistRadar = true, assistLlt = true }
+local ASSISTS = { assistLab = true, assistNano = true }
 
 --the first job of the opening for the builder that it can do, taken: true if so. Of the ones before the job before,
 --if given
@@ -894,14 +886,6 @@ function JOBS.assistNano(self, builder)
 	return self:tryAssist(builder, self.DEFS.nano)
 end
 
-function JOBS.assistRadar(self, builder) --order 75
-	return self:tryAssist(builder, self.DEFS.radar)
-end
-
-function JOBS.assistLlt(self, builder) --order 75
-	return self:tryAssist(builder, self.DEFS.llt)
-end
-
 function JOBS.llt(self, builder)
 	return self:Doing("llt") == 0 and self:tryTower(builder)
 end
@@ -912,10 +896,6 @@ function JOBS.baseRadar(self, builder)
 		and self:Doing("baseRadar") == 0
 		and self:builds(builder, defID)
 		and self:tryPlace(builder, "radar", defID, "mix")
-end
-
-function JOBS.eco(self, builder)
-	return self:intentJob(builder, true)
 end
 
 --the job of the opening (see Openings), if the builder can do it now: true if so
@@ -1005,7 +985,7 @@ end
 function BuildersTM:intentJob(builder, noMex)
 	local INTENTS, count = self:toBuild()
 	local limit = self:limitOf(builder)
-	local far = limit ~= "eco" and self:farFromBase(builder)
+	local far = limit ~= "eco" and self:FarFromBase(builder)
 	--after the opening a builder of level 1 makes energy by its role (roleJob), not for the option
 	local noEnergy = self.ai.managementtm:OpeningOver() and not LotsGM.IsAdvanced(builder.UNIT)
 	for n = 1, count do
@@ -1031,7 +1011,7 @@ function BuildersTM:buildIntents() --how many intents to build have a score over
 end
 
 --the builder is beyond BASE_REACH from the middle of the base, and another builder is within it
-function BuildersTM:farFromBase(builder)
+function BuildersTM:FarFromBase(builder)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local x, _, z = spGetUnitPosition(builder.id)
 	local reach = BASE_REACH * BASE_REACH
@@ -1508,9 +1488,9 @@ function BuildersTM:sameRole(builder, other)
 	return other ~= nil and self:limitOf(other) == limit
 end
 
-function BuildersTM:builderOf(unitID) --the builder of ours that builds the unit, nil if none
+function BuildersTM:builderOf(unitID, skip) --the builder of ours, but skip, that builds the unit, nil if none
 	for _, other in ipairs(self.LIST) do
-		if other.buildingID == unitID then
+		if other.buildingID == unitID and other ~= skip then
 			return other
 		end
 	end
@@ -1966,16 +1946,14 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
 		builder:Bind(unitID)
 		self.ai.statictm:bigStarted(builder, unitID)
-		if builder.opening then
-			self.ai.managementtm:OpeningBuilt(builder.need)
-		elseif builder.job == "mex2" then
+		if builder.job == "mex2" then
 			self:T2MexStarted(builder)
 		end
 	end
 end
 
 --a building of ours finished, by its card in AlliesAM: made by us, or given unfinished or finished. A given one is there
---and is used (a lab is among the labs of the list), but it is no event of the opening
+--and is used (a lab is among the labs of the list). The opening looks at its factors before the builder takes its next job
 function BuildersTM:UnitBuilt(unit)
 	local unitID = unit:ID()
 	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
@@ -1984,22 +1962,10 @@ function BuildersTM:UnitBuilt(unit)
 	end
 	if not CARD.given then
 		self:labFinished(CARD.defId)
-		self:openingEvent(CARD.defId)
 	end
+	self.ai.managementtm:LookOpening()
 	self.ai.statictm:bigOver(unitID, "done")
 	self:freeBound(unitID)
-end
-
---the events of the opening: the nano turret, the radar (order 75: its helpers go to the tower) and the light laser
---tower
-function BuildersTM:openingEvent(defID)
-	if defID == self.DEFS.nano then
-		self.ai.managementtm:OpeningEvent("nano")
-	elseif defID == self.DEFS.radar then
-		self.ai.managementtm:OpeningEvent("radar")
-	elseif defID == self.DEFS.llt then
-		self.ai.managementtm:OpeningEvent("llt")
-	end
 end
 
 function BuildersTM:UnitDead(unit) --a building of ours that dies
@@ -2021,10 +1987,9 @@ function BuildersTM:freeBound(unitID)
 	end
 end
 
-function BuildersTM:labFinished(defID) --the first lab of ours finished: an event of the opening
+function BuildersTM:labFinished(defID) --the first lab of ours finished
 	if self:isLab(defID) and not self.labFrame then
 		self.labFrame = spGetGameFrame()
-		self.ai.managementtm:OpeningEvent("lab")
 	end
 end
 

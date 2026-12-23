@@ -1131,12 +1131,6 @@ local function newAI(world)
 		Labs = function()
 			return {}
 		end,
-		IdleDrain = function()
-			return 0
-		end,
-		AssistDrain = function()
-			return 0
-		end,
 		Scouts = function()
 			return 0
 		end,

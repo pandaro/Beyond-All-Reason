@@ -23,7 +23,6 @@ local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetFactoryCommands = Spring.GetFactoryCommands
-local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
 
 function LabsTM:Name()
 	return "LabsTM"
@@ -143,47 +142,6 @@ function LabsTM:Builders(kind) --the builders of the kind, alive or in a lab, an
 		end
 	end
 	return count
-end
-
---energy a second that the labs that are ready and build nothing now would ask when they build: the unit of their first
---batch, else the cheapest builder they make
-function LabsTM:IdleDrain()
-	local DEFS = self.ai.armygm.DEFS ---@type table<integer, table>
-	local drain = 0 ---@type number
-	for _, rec in pairs(self.LABS) do
-		if rec.ready and not spGetUnitIsBuilding(rec.id) then
-			local BATCH = rec.BATCHES[1]
-			local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, "builder")
-			local defId = BATCH and BATCH.defId or CANDIDATES and CANDIDATES[1]
-			local UNIT = defId and DEFS[defId] ---@type table?
-			if UNIT and UNIT.buildTime > 0 then
-				drain = drain + UNIT.energyCost * rec.UNIT.buildSpeed / UNIT.buildTime
-			end
-		end
-	end
-	return drain
-end
-
---energy a second that a builder of buildSpeed asks when it helps a lab: on the unit of the first batch of the ready lab
---with the lowest ID, else on the cheapest builder that it makes; 0 without a lab
-function LabsTM:AssistDrain(buildSpeed)
-	local first = nil ---@type table?
-	for _, rec in pairs(self.LABS) do
-		if rec.ready and (not first or rec.id < first.id) then
-			first = rec
-		end
-	end
-	if not first then
-		return 0
-	end
-	local BATCH = first.BATCHES[1]
-	local CANDIDATES = self.ai.lotsgm:Candidates(first.UNIT.defId, "builder")
-	local defId = BATCH and BATCH.defId or CANDIDATES and CANDIDATES[1]
-	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
-	if not UNIT or UNIT.buildTime <= 0 then
-		return 0
-	end
-	return UNIT.energyCost * buildSpeed / UNIT.buildTime
 end
 
 --the labs that had nothing to ask try again now and then: the intents change. Then the labs are looked at

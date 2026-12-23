@@ -448,30 +448,6 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 	end)
 
-	describe("the energy that the labs ask when they build", function()
-		it("is the one of the unit of their first batch, for the ones that build nothing now", function()
-			assert.are.equal(0, labstm:IdleDrain()) -- not ready
-			finishLab()
-			assert.are.equal(1600 * 100 / 3200, labstm:IdleDrain()) -- armck, by the build power of armlab
-			world.units[LAB_ID].building = 1001
-			assert.are.equal(0, labstm:IdleDrain())
-		end)
-
-		it("by a builder that helps is the one of its build power on the unit of the first batch", function()
-			assert.are.equal(0, labstm:AssistDrain(300)) -- no lab ready
-			labstm.nextBatch = function()
-				return "army"
-			end
-			labstm.Choose = function()
-				return ids.armpw, 2
-			end
-			finishLab()
-			assert.are.equal(540 * 300 / 1080, labstm:AssistDrain(300)) -- armpw, whether the lab builds or not
-			world.units[LAB_ID].building = 1001
-			assert.are.equal(540 * 300 / 1080, labstm:AssistDrain(300))
-		end)
-	end)
-
 	describe("the army alive", function()
 		it("is the metal of the units of the army, by unit and in all, in a lab or out, until they die", function()
 			finishLab()

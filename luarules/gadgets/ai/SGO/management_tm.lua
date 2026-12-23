@@ -193,13 +193,6 @@ local INPUT_ORDER = {
 	"metalHeld",
 	"metalSurplus",
 } ---@type string[]
---the executors of the opening, for its lines
-local EXECUTORS = { "commander", "builder1", "builder2" } ---@type string[]
---the slots of the builders of the labs in the opening: a builder out takes the lowest that no builder alive holds
-local SLOTS = { "builder1", "builder2" } ---@type string[]
---the events of the opening in the order they come, for its state
-local OPENING_EVENTS = { "start", "lab", "builder1", "energyUp", "builder2", "nano", "llt" } ---@type string[]
-
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -248,21 +241,15 @@ end
 
 function ManagementTM:UnitDead(unit)
 	local unitID = unit:ID()
-	self.OPENING.SLOT_OF[unitID] = nil
 	if unitID == self.reclaimId then --the T1 lab that a builder reclaimed is gone
 		self.reclaimId = nil
 		self.ai.labstm:t2Line("reclaimed", string.format("lab=%d", unitID))
 	end
 end
 
--- the opening (Openings): its steps on events, the executors in slots
+-- the opening (Openings): its factors, and its jobs by their scores
 
 ---@class SgoOpening
----@field STEPS table[]
----@field EVENTS table<string, boolean?>
----@field SLOT_OF table<integer, string?>
----@field builders integer
----@field DONE table<string, integer?>
 ---@field MISSING table<string, boolean?>
 ---@field over boolean
 ---@field pause string? the resource that stalls in the opening (watchPause)
@@ -289,11 +276,6 @@ local HAS = {
 function ManagementTM:initOpening()
 	---@type SgoOpening
 	self.OPENING = {
-		STEPS = Openings.STEPS,
-		EVENTS = { start = true }, --the ones that happened
-		SLOT_OF = {}, --unit ID of a builder of the lab alive -> builder1, builder2 (SLOTS)
-		builders = 0, --builders of the labs out so far
-		DONE = {}, --job -> the buildings of the opening started for it
 		MISSING = {}, --factor -> the team lacks it (LookOpening)
 		over = false,
 		pause = nil, --the resource that stalls, the lab waits (OpeningPause, order 75)
@@ -303,44 +285,40 @@ function ManagementTM:initOpening()
 		self.OPENING.MISSING[name] = true
 	end
 	self.JOBS = {} ---@type string[] what OpeningJobs gives
+	self.RECORDS = {} ---@type table[] the options of the opening, by their scores for the last builder that asked
+	for rank, OPTION in ipairs(Openings.OPTIONS) do
+		self.RECORDS[rank] = self:newRecord(OPTION, rank)
+	end
 	self:openingLine("start")
 end
 
-function ManagementTM:stepOf(who) --the step of the executor: the last one whose event happened; nil if none
-	local EVENTS, found = self.OPENING.EVENTS, nil ---@type table<string, boolean?>, table?
-	for _, STEP in ipairs(self.OPENING.STEPS) do
-		if STEP.who == who and EVENTS[STEP.on] then
-			found = STEP
-		end
-	end
-	return found
-end
-
---the jobs of the opening that a builder (a BuildersB) is to try now, in order, and how many; none: the utility
+--the jobs of the opening that a builder (a BuildersB) is to try now, the highest score first, and how many; none: the
+--utility. No job but the ones of the base for one that fled; one far from the base, with another builder there, makes
+--the ones of the base last (Openings.FAR)
 function ManagementTM:OpeningJobs(builder)
-	local OPENING, JOBS, count = self.OPENING, self.JOBS, 0
-	local who = OPENING.SLOT_OF[builder.id] or builder.isCommander and "commander" or nil
-	local STEP = not OPENING.over and who and self:stepOf(who)
-	if STEP and STEP.JOBS then
-		for _, job in ipairs(STEP.JOBS) do
-			if self:wantsJob(job) then
-				count = count + 1
-				JOBS[count] = job
-			end
+	local JOBS, RECORDS, count = self.JOBS, self.RECORDS, 0
+	if not self.OPENING.over and (builder.isCommander or not LotsGM.IsAdvanced(builder.UNIT)) then
+		self:refresh(false)
+		local who = builder.isCommander and "commander" or "builder"
+		local fled = self.ai.alliesam:Fled(builder.id)
+		local far = not fled and self.ai.builderstm:FarFromBase(builder)
+		for _, RECORD in ipairs(RECORDS) do
+			local OPTION = RECORD.OPTION
+			local weight = (OPTION.home or not fled) and OPTION.WEIGHT[who] or 0
+			weight = OPTION.home and far and weight * Openings.FAR or weight
+			RECORD.score = weight > 0
+					and Utility.Score(RECORD, OPTION.CONSIDERATIONS, weight, Chooser.ReadInput, self, builder)
+				or 0
+			count = count + (RECORD.score > 0 and 1 or 0)
+		end
+		self:sort(RECORDS)
+		for n = 1, count do
+			JOBS[n] = RECORDS[n].job
 		end
 	end
 	Toolbox.ClearTail(JOBS, count)
 	return JOBS, count
 end
-
-function ManagementTM:OpeningSlot(builder) --builder1, builder2 or commander in the opening; nil
-	if self.OPENING.over then
-		return nil
-	end
-	return self.OPENING.SLOT_OF[builder.id] or builder.isCommander and "commander" or nil
-end
-
-local WANTS = {} ---@type table<string, fun(self: table): boolean> job -> it is wanted now
 
 --the buildings of the kind of FactionLists, built and under way; of the nano turrets not the ones of the front (order 44:
 --frontNano, in cells of the role outpost)
@@ -349,133 +327,14 @@ local function countOf(self, kind)
 	return defID and self.ai.buildingstm:CountOf(defID, kind == "nano" and "outpost" or nil) or 0
 end
 
-function WANTS.startMex(self)
-	local buildingstm = self.ai.buildingstm
-	return buildingstm:Count("lab") == 0 and buildingstm:Count() < Openings.START_MEX
-end
-
-function WANTS.startEnergy(self)
-	return countOf(self, "solar") + countOf(self, "wind") + countOf(self, "tide") < Openings.START_ENERGY
-end
-
-function WANTS.lab(self)
-	return self.ai.buildingstm:Count("lab") == 0
-end
-
-function WANTS.energyUntilUp(self) --order 52: by the rule of the energy (EnergyWanted)
-	return not self.OPENING.EVENTS.energyUp and self:EnergyWanted()
-end
-
-function WANTS.energyShort(self) --order 52: the rule of the energy
-	return self:EnergyWanted()
-end
-
-function WANTS.converter(self)
-	return countOf(self, "converter") < Openings.CONVERTERS and self:Input("converterOver") == 1
-end
-
-function WANTS.mstorage(self)
-	return self.VALUES.mstorageDue == 1
-end
-
-function WANTS.nano(self)
-	return countOf(self, "nano") == 0
-end
-
-function WANTS.assistNano(self)
-	return self.OPENING.MISSING.nano
-end
-
-function WANTS.llt(self) --the tower lost is made again
-	return self.OPENING.MISSING.tower
-end
-
-function WANTS.baseRadar(self)
-	return (self.OPENING.DONE.baseRadar or 0) == 0
-end
-
-function WANTS.assistRadar(self) --order 75: until the radar is finished
-	return not self.OPENING.EVENTS.radar
-end
-
-function WANTS.assistLlt(self) --order 75
-	return self.OPENING.MISSING.tower
-end
-
---order 75: while the lab waits for the stall (OpeningPause); order 83 (pandaro: energy only when the energy is short,
---never because the metal is): only while the energy stalls, or its income is under Openings.ENERGY and the metal does
---not stall (order 95)
-function WANTS.energyStall(self)
-	local OPENING = self.OPENING
-	return OPENING.pause == "energy" or OPENING.MISSING.energy and OPENING.pause ~= "metal"
-end
-
-local function always()
-	return true
-end
-WANTS.assistLab, WANTS.expand, WANTS.eco = always, always, always
-
-function ManagementTM:wantsJob(job)
-	self:refresh(false)
-	local wants = WANTS[job]
-	return wants ~= nil and wants(self)
-end
-
---a builder of the labs is out: it takes the lowest slot free (SLOTS), each its event; a slot is free again when its
---builder dies, and the next one out takes its jobs. True if it took one: then BuildersTM gives it its job before the
---others look again (OpeningChanged)
-function ManagementTM:BuilderOut(builder)
-	local OPENING = self.OPENING
-	if OPENING.over or builder.isCommander or OPENING.SLOT_OF[builder.id] then
-		return false
-	end
-	local slot = self:freeSlot()
-	if not slot then
-		return false
-	end
-	OPENING.builders = OPENING.builders + 1
-	OPENING.SLOT_OF[builder.id] = slot
-	OPENING.EVENTS[slot] = true
-	self:openingLine(slot)
-	return true
-end
-
-function ManagementTM:freeSlot() --the lowest of SLOTS that no builder alive holds; nil if none
-	for _, slot in ipairs(SLOTS) do
-		local held = false
-		for _, other in pairs(self.OPENING.SLOT_OF) do
-			held = held or other == slot
-		end
-		if not held then
-			return slot
-		end
-	end
-	return nil
-end
-
---a building of the opening was started for the job
-function ManagementTM:OpeningBuilt(job)
-	local DONE = self.OPENING.DONE
-	DONE[job] = (DONE[job] or 0) + 1
-end
-
---an event of the opening (lab, energyUp, nano, radar, llt): the steps after it start, and the builders that help or wait look
---again, once with the factors (LookOpening)
-function ManagementTM:OpeningEvent(name)
-	local EVENTS = self.OPENING.EVENTS
-	local new = not EVENTS[name]
-	EVENTS[name] = true
-	self:LookOpening(new and name or nil)
-end
-
 function ManagementTM:OpeningOver()
 	return self.OPENING.over
 end
 
---the factors of the opening again (HAS), in the turn and at an event of the opening: with all of them it is over, for
---good, and the utility decides from now on; else, one more or one less, the builders that help or wait look again
-function ManagementTM:LookOpening(event)
-	local OPENING, changed, over = self.OPENING, event ~= nil, true
+--the factors of the opening again (HAS), in the turn and when a building of ours is finished: with all of them it is over,
+--for good, and the utility decides from now on; else, one more or one less, the builders that help or wait look again
+function ManagementTM:LookOpening()
+	local OPENING, changed, over = self.OPENING, false, true
 	if OPENING.over then
 		return
 	end
@@ -487,21 +346,16 @@ function ManagementTM:LookOpening(event)
 	end
 	if changed then
 		OPENING.over = over
-		self:openingLine(event or "factors")
+		self:openingLine("factors")
 		self.ai.builderstm:OpeningChanged()
 	end
 end
 
 --in the turn: the stall (watchPause), before the factors, as the energy that is missing waits while the metal stalls
---(energyStall); then the energy that grows again after the lab
+--(energyMissing)
 function ManagementTM:watchOpening()
 	self:watchPause()
-	self:LookOpening(nil)
-	local OPENING = self.OPENING
-	local up = OPENING.EVENTS.lab and not OPENING.EVENTS.energyUp
-	if up and not OPENING.over and self:EnergyUp() then
-		self:OpeningEvent("energyUp")
-	end
+	self:LookOpening()
 end
 
 --the storage of the resource does not last a turn of SGO: level < (expense - income) * the seconds of a turn
@@ -545,21 +399,6 @@ end
 --the resource that stalls in the opening (watchPause), nil if none: the lab waits (LabsTM:hold)
 function ManagementTM:OpeningPause()
 	return self.OPENING.pause
-end
-
---the energy income over what is asked, with what the labs that build nothing now ask when they build and what the
---commander asks when it helps the lab (its next job), is at least ENERGY_UP, and the energy storage is at least
---ENERGY_UP_LEVEL full
-function ManagementTM:EnergyUp()
-	local economytm, labstm = self.ai.economytm, self.ai.labstm ---@type table, table
-	local income = economytm:Now("energy", "income")
-	local asked = economytm:Now("energy", "pull") + labstm:IdleDrain()
-	local commander = self.ai.builderstm:Commander()
-	if commander and commander.job ~= "assist" then
-		asked = asked + labstm:AssistDrain(commander.UNIT.buildSpeed or 0)
-	end
-	local flow = asked > 0 and income / asked or income > 0 and 2 or 1
-	return flow >= Openings.ENERGY_UP and self.VALUES.energyLevel >= Openings.ENERGY_UP_LEVEL
 end
 
 -- the inputs: one small function each, a number
@@ -618,6 +457,67 @@ end
 
 function INPUTS.nanoRoom(self) --the nano turrets of the base that the metal income still wants (NANO_INCOME)
 	return self:Input("metalIncome") / NANO_INCOME - self:Input("nanos")
+end
+
+--the inputs of the opening (Openings.OPTIONS), worked out at every question, not once a frame: two builders that choose in
+--the same frame see what the first one was promised
+ManagementTM.GROUP_INPUTS = {
+	labs = true,
+	mexes = true,
+	generators = true,
+	openingNanos = true,
+	nanoLeft = true,
+	nanoThere = true,
+	radars = true,
+	towers = true,
+	energyMissing = true,
+}
+
+function INPUTS.labs(self) --the labs of ours, promised, under way and given too
+	local LIST = self.ai.alliesam:List(self.teamId, "factory") ---@type table[]
+	return math.max((self.ai.buildingstm:Count("lab")), #LIST)
+end
+
+function INPUTS.mexes(self) --the extractors, promised too
+	return (self.ai.buildingstm:Count())
+end
+
+function INPUTS.generators(self)
+	return countOf(self, "solar") + countOf(self, "wind") + countOf(self, "tide")
+end
+
+function INPUTS.openingNanos(self)
+	return countOf(self, "nano")
+end
+
+function INPUTS.nanoLeft(self, builder) --1 with a nano turret of ours under way that no builder but this one works on
+	local builderstm = self.ai.builderstm
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "UNFINISHED")) do
+		if CARD.defId == builderstm.DEFS.nano then
+			return builderstm:builderOf(CARD.id, builder) and 0 or 1
+		end
+	end
+	return 0
+end
+
+function INPUTS.nanoThere(self)
+	return self.OPENING.MISSING.nano and 0 or 1
+end
+
+function INPUTS.radars(self)
+	return countOf(self, "radar")
+end
+
+function INPUTS.towers(self) --a tower that fires at the ground is there, or its place is taken
+	return self.OPENING.MISSING.tower and countOf(self, "llt") or 1
+end
+
+--1 while the energy stalls (order 75, OpeningPause: the lab waits), or its income is under Openings.ENERGY and the metal
+--does not stall; order 83 (pandaro): energy only when the energy is short, never because the metal is
+function INPUTS.energyMissing(self)
+	local OPENING = self.OPENING
+	local missing = OPENING.pause == "energy" or OPENING.MISSING.energy and OPENING.pause ~= "metal"
+	return missing and 1 or 0
 end
 
 --the part of the energy income that the converters, of level 1 and 2, turn into metal, with one more of level 1; huge
@@ -1014,36 +914,30 @@ end
 
 -- the lines and the state
 
---"[SGO opening] team=1 frame=900 event=builder1 over=false missing=tower+nano commander=energyShort+assistNano
---builder1=nano+assistNano builder2=-": the factors that the team lacks and the program of every executor after an event
---or a change of the factors (- none: the utility)
+--"[SGO opening] team=1 frame=900 event=factors over=false missing=tower+nano": the factors that the team lacks, at the
+--start and at every change
 function ManagementTM:openingLine(event)
 	if not DebugGM.LINES.tacticStats then
 		return
 	end
-	local OPENING, PARTS, MISSING = self.OPENING, {}, {}
-	for _, name in ipairs(FACTORS) do
-		MISSING[#MISSING + 1] = OPENING.MISSING[name] and name or nil
-	end
-	for n, who in ipairs(EXECUTORS) do
-		local STEP = not OPENING.over and self:stepOf(who)
-		local program = "-"
-		if STEP and STEP.JOBS then
-			program = table.concat(STEP.JOBS, "+")
-		end
-		PARTS[n] = who .. "=" .. program
-	end
 	Spring.Echo(
 		string.format(
-			"[SGO opening] team=%d frame=%d event=%s over=%s missing=%s %s",
+			"[SGO opening] team=%d frame=%d event=%s over=%s missing=%s",
 			self.teamId,
 			spGetGameFrame(),
 			event,
-			tostring(OPENING.over),
-			#MISSING > 0 and table.concat(MISSING, "+") or "-",
-			table.concat(PARTS, " ")
+			tostring(self.OPENING.over),
+			self:missingText()
 		)
 	)
+end
+
+function ManagementTM:missingText() --"tower+nano", - with none missing
+	local NAMES, MISSING = {}, self.OPENING.MISSING
+	for _, name in ipairs(FACTORS) do
+		NAMES[#NAMES + 1] = MISSING[name] and name or nil
+	end
+	return #NAMES > 0 and table.concat(NAMES, "+") or "-"
 end
 
 function ManagementTM:jobLine(who, unitID, job) --what an executor of the opening does
@@ -1063,15 +957,9 @@ function ManagementTM:jobLine(who, unitID, job) --what an executor of the openin
 end
 
 function ManagementTM:OpeningLine(builder, job) --for BuildersTM: a builder of the opening took a job
-	self:jobLine(self:OpeningSlot(builder) or "-", builder.id, job)
+	self:jobLine(builder.isCommander and "commander" or "builder", builder.id, job)
 end
 
-function ManagementTM:StateText() --"over", or "at builder1", its last event: the opening, for the drawing of TacticTM
-	local OPENING, step = self.OPENING, "-"
-	for _, event in ipairs(OPENING_EVENTS) do
-		if OPENING.EVENTS[event] then
-			step = event
-		end
-	end
-	return OPENING.over and "over" or "at " .. step
+function ManagementTM:StateText() --"over", or "missing tower+nano": the opening, for the drawing of TacticTM
+	return self.OPENING.over and "over" or "missing " .. self:missingText()
 end

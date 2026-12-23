@@ -112,7 +112,7 @@ The files of a module, methods of its class:
 - `BuildersTM`: `builders_static.lua` (the jobs of a static builder), `builders_posts.lua` (the posts of the builders, who helps whom).
 - `MilitaryTM`: the files `military_*.lua`, [below](#the-files-of-the-army).
 
-Files that go with a level but are no module: `army_exceptions.lua` (unit data that `ArmyGM` reads wrong) and `faction_lists.lua` (the buildings of each side), with the primitives; `openings.lua` (the openings, as data), with `ManagementTM`; `order_queue.lua` (`OrderQueue`, every queue of commands to a unit, below), with the behaviours.
+Files that go with a level but are no module: `army_exceptions.lua` (unit data that `ArmyGM` reads wrong) and `faction_lists.lua` (the buildings of each side), with the primitives; `openings.lua` (the options of the opening, as data), with `ManagementTM`; `order_queue.lua` (`OrderQueue`, every queue of commands to a unit, below), with the behaviours.
 
 Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utility`, the engine of the scores, below), `chooser.lua` (`Chooser`, the base class of `ManagementTM` and `LabsTM`: the options, their inputs, their scores, the intents; an input of the other one is asked to it (`Input`), not worked out again), `trace.lua` (`Trace`, the trace of the jobs that failed), `schedule.lua` (the calendar), `boot.lua`, `ai.lua`, `modules.lua`, `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `UnitHandler` (of the framework), and the tools `DebugGM` and `Profile` (`profile.lua`). No decision of the game reads `DebugGM`: with `REGISTER_COMMAND` and `BLACKBOX` off the game is the same.
 
@@ -133,7 +133,7 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
   - `CommanderTM` and `LabsTM`: a lab of level 2 under way (`Input`: `t2Building`), for which the commander is home (`T2_YARD_HOME`);
   - `CommanderTM` and `MilitaryTM`: the middle of the army, the work near (`LINES`, `WorkNear`); if the commander is with the army (`WithArmy`), only for the line `push` of the black box;
   - `CommanderTM` and `StaticTM`: the open breach, the tower to make (`openBreach`, `AreaTower`, `RetreatTower`); how far the commander may work, if it follows a push (`MayWork`, `Pushing`);
-  - `LabsTM` and `ManagementTM`: each asks the other the inputs that are not its own (`Input`); the metal to spare, the economy for level 2 (`MetalSpare`, `T2Economy`); what the labs use, the T1 lab wanted (`IdleDrain`, `T1Want`, `Labs`);
+  - `LabsTM` and `ManagementTM`: each asks the other the inputs that are not its own (`Input`); the metal to spare, the economy for level 2 (`MetalSpare`, `T2Economy`); what the labs use, the T1 lab wanted (`T1Want`, `Labs`);
   - `LabsTM` and `MilitaryTM`: how many units, and of what kind (`ScoutWant`, `Force`, `RezWant`, `RezLack`, `AirWant`, `AAWant`, `Known`); what is already ordered (`Labs`, `Queued`, `Rez`, `Scouts`);
   - `MilitaryTM` and `TacticTM`: the line, the state of the army, the push and the hunts (`Line`, `army`, `PUSH`, `HUNTS`, `MayGo`); the force and how the fight goes (`LINES`, `SQUADS`, `Estimate`, `armyMetal`, `huntUnits`);
   - `PlacementTM` and `StaticTM`: if a tower has room at a place (`TowerRoom`); the place of a tower (`PlaceInCell`, `PlaceNear`, `PlaceInLab`, `NearBase`);
@@ -151,10 +151,10 @@ Perception:
 
 Decision:
 
-- The outcomes but the flight of a builder stay where they are (the events of the opening, the big towers, the strikes, the lots, the gifts): out of order 94.
+- The outcomes but the flight of a builder stay where they are (the big towers, the strikes, the lots, the gifts): out of order 94.
 - The advantage of `LabsTM` (`ArmyRatio` in `ControlAM`) and the one of the boldness (`Armies`, in `ControlAM` too) have two formulas: which one is right is out of order 94.
 - The air has no pair of its own, it is in `MilitaryTM` and `MilitaryB`: out of order 94 (the air is off).
-- The opening is a list of steps and events (`openings.lua`), not a role, and not every choice goes by weights and thresholds: out of order 94.
+- Not every choice goes by weights and thresholds: out of order 94 (the opening does, order 95).
 - The deciders read the engine themselves for some things of their own units (where a unit is, its health, if a building is finished, the units there when the AI starts), for the starts of the teams, and `LabsTM` for the units of an ally that may get a gift (`labs_t2.lua`): out of order 94.
 - Some accounts of more than one source stay in a decider and are read by another part: `MilitaryTM:RezWant`, `RezLack`, `ScoutWant`, `AirWant`, `AAWant`, `Known` and `Force` by `LabsTM`; `MilitaryTM:backPoints` by `StaticTM`; `TacticTM:FootPart` and `Middle` by `BuildingsTM`, `CommanderTM` and `StaticTM`. If they go out to level 2 is still to be decided: out of order 94.
 - `CommanderB` still chooses the target of the dgun, and when the commander may cloak (`CLOAK_INCOME`): choices left in a behaviour, out of order 94.
@@ -254,7 +254,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 2. **`ManagementTM`** (the economy) and **`LabsTM`** (the labs and their lots), team, are a utility AI each, of one engine (`Chooser`). Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
    - Options of `ManagementTM`: `mex`, `energy`, `storage`, `mstorage`, `converter`, `buildpower`. Of `LabsTM`: buildings (`lab`, `lab:t2`) and batches (`batch:builder`, `batch:army`, `batch:scout`, `batch:rez`).
    - The weights of the options (`WEIGHTS` in `management_tm.lua` and `labs_score.lua`) and the share of the army in the metal spent (`ARMY_SHARE` in `labs_score.lua`).
-   - The opening (`openings.lua`) is played on events by `ManagementTM`, and is over by four factors (order 95, `LookOpening`): a lab, a tower that fires at the ground and a nano turret finished (`AlliesAM:HasFinished`), and the energy income at `Openings.ENERGY`; then the utility decides alone.
+   - The opening (`openings.lua`): `OpeningJobs` gives a free builder, whoever it is, its jobs by their scores (`OPTIONS`: weights by who, commander or builder, and curves); it is over by four factors (order 95, `LookOpening`): a lab, a tower that fires at the ground and a nano turret finished (`AlliesAM:HasFinished`), and the energy income at `Openings.ENERGY`; then the utility decides alone.
    - With no lab at all (order 95) the lab of level 1 is made again (`LabsTM:T1Again`): by the commander at any step, before its other jobs, or by an eco builder; an advanced lab under way is waited for.
    - Level 2: one advanced lab, in a cell next to a nano turret as the lab of level 3 (`PlacementTM:T3Place`), an advanced builder (`labs_t2.lua`), then the advanced extractors, fusions and converters in cells of their own (`management_tm.lua`).
    - One big yard at a time (order 89): a building of `YARD_METAL` metal or more that is not a tower (a fusion, the lab of level 3), under way keeps the others waiting (`ManagementTM:YardFree`); one that a builder only goes to make, just the ones of its own kind; a second one with the metal and the energy stored over `SECOND_METAL` and `SECOND_ENERGY`. The limit counts the ones started, of any kind, and the ones taken of the same kind; the ones taken of different kinds may go over it once started. One that nobody works on is finished by the first builder of level 2 free (`BuildersTM:resumeYard`); a lab of level 1 or 2 that nobody works on, by the first builder free that may help there, before any other job (`BuildersTM:resumeLab`); a big tower that nobody works on, by the first builder that would vote one (`BuildersTM:resumeTower`). With an advanced fusion alive no more normal ones.

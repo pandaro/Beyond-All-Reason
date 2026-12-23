@@ -87,7 +87,7 @@ function TacticTM:DrawDebug()
 	end
 end
 
---"opening at builder1 | build mex 0.80 | advantage 1.20"
+--"opening missing tower+nano | build mex 0.80 | advantage 1.20"
 function TacticTM:stateText()
 	local managementtm, labstm = self.ai.managementtm, self.ai.labstm
 	local first, other = managementtm:firstBuild(), labstm:firstBuild()
