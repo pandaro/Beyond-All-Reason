@@ -923,7 +923,10 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("behind the army by FIGHT, 150 behind its row; again once it moved", function()
+			local commandertm = world.ai.commandertm
+			assert.same({ false, false }, { commandertm:WithArmy(10), commandertm:WithArmy(21) }) -- 21 is no commander
 			commander:Job()
+			assert.is_true(commandertm:WithArmy(10))
 			assert.same({ 750, 384, "commander:army" }, { fightAt(), select(2, fightAt()), commander.need })
 			local orders = #world.orders
 			commander:Job() -- the same place: no order

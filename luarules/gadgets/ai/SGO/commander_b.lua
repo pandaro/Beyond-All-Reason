@@ -1,6 +1,7 @@
 shard_include("builders_b")
 
---the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening.
+--the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening; what
+--it chooses, but its flight, is in CommanderTM (order 94).
 --Order 64 (pandaro): the commander is managed only here; the other modules give it no job, they answer its questions
 --(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
 --open breach of the vote of the towers: StaticTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
@@ -12,16 +13,16 @@ shard_include("builders_b")
 --enemy start in front, the cell of the lane within a cell of that line that it reaches with the highest
 --TacticTM:Middle, CommanderTM:laneCentre) the one with the shortest road from it; with none ahead, the one with the
 --shortest road (CommanderTM:Expand); without one, the towers of the line as before (frontNano, frontTower).
---Order 87 (pandaro: «put the limits back»): only the extractors before the middle (TacticTM:FootPart of the spot under 0.5, as commanderPoints; with none it stays here, the towers of the
---line). It leaves the expansion for the front, never to come back, at an enemy tower between
+--Order 87 (pandaro: «put the limits back»): only the extractors before the middle (TacticTM:FootPart of the
+--spot under 0.5, as commanderPoints; with none it stays here, the towers of the line). It leaves the expansion for the front, never to come back, at an enemy tower between
 --it and the advance (order 65, pandaro: the expanders all there no more): in Expand, the first extractor in that order
 --not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its road is
 --(PlacementTM:SafeRoad, static; towerAhead). Order 87: for home (4) and for the T2 of the extractors (3) as from any
 --other step
---2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there (its radius),
---the first it can do (armyJob): with the army arrived at the goal of the push the extractor of the spot, if no builder
---of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
---(armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlace. Never past the
+--2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there
+--(its radius), the first it can do (CommanderTM:armyJob): with the army arrived at the goal of the push the extractor
+--of the spot, if no builder of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
+--(CommanderTM:armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlace. Never past the
 --line (TacticTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
 --advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,
 --and safe at its place (BuildersTM:fleesAt); then its place and its jobs never farther from our base than the middle
@@ -32,8 +33,8 @@ shard_include("builders_b")
 --or to 2 if an enemy tower took it out of the expansion
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
---with the army back it makes an LLT on its line once a retreat (stepTower, order 88), behind the army at its place as
---always.
+--with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at
+--its place as always.
 --A point of the front line of the alliance as expander (CommanderTM:LinePoint, TacticTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50). Where (order 87, pandaro: the units are its defence; Flee),
 --by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
@@ -62,7 +63,6 @@ local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
 local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
 local spGetUnitDefID = Spring.GetUnitDefID
-local spGetGameFrame = Spring.GetGameFrame
 
 function CommanderB:Name()
 	return "CommanderB"
@@ -84,11 +84,7 @@ function CommanderB:Init()
 	self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = "", 0, 0, 0 ---@type string, number, number, number
 	self.DGUN_IN = {} ---@type table<integer, integer> enemy in the range of the dgun -> the look it was there (dgunNo)
 	self.dgunLook = 0 ---@type integer
-	self.armyX, self.armyZ = nil, nil ---@type number?, number? where its last FIGHT behind the army went (armyFight)
-	--order 60: the last vote with the army that gave no tower: its place and frame (armyTower)
-	self.voteNoX, self.voteNoZ, self.voteNoFrame = nil, nil, 0 ---@type number?, number?, integer
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
-	self.stepRetreat = 0 ---@type integer the retreat of the army (TacticTM.retreats) of its last LLT (stepTower)
 	--order 87, of the flight (Flee): where it stops, with no job (army, home; nil: at home with the jobs of the base),
 	--the cloak on, and no more cloak in this flight (the income or the energy ended it)
 	self.fleeStop = nil ---@type string?
@@ -164,84 +160,9 @@ function CommanderB:pushTurn(frame)
 	end
 end
 
---its job after the opening, out of home (BuildersTM:assign): true. Expander its extractor (CommanderTM:Expand), else
---the towers of the line as before (order 44: frontNano, frontTower); an enemy tower ahead (towerAhead): it waits for its turn, out of
---the expansion. Then the T1 lab without an eco (order 60); t2mex it follows the T2 of the extractors; home its jobs
---there (homeJob); front its jobs with the army (armyJob); else to the cell of its section of the line closest to it
---(TacticTM:ClosestFront) if it is not in it, where it waits
+--its job after the opening, out of home (BuildersTM:assign), the one CommanderTM:Job chooses: true
 function CommanderB:Job()
-	local builderstm, step = self.ai.builderstm, self.CARD.step
-	if step == 1 then
-		if self.ai.commandertm:Expand(self.id) then
-			return true
-		elseif self.CARD.towerAhead then
-			self:Wait()
-			self.need = "commander:tower"
-			return true
-		elseif builderstm:frontNano(self) then
-			return true
-		elseif builderstm:frontTower(self, true) or builderstm:frontTower(self, false) then
-			return true
-		end
-	elseif not builderstm:EcoAlive() and builderstm:tryT1Again(self) then --order 60: the T1 lab, without an eco
-		return true
-	elseif step == 3 and builderstm.t2Mex then
-		builderstm:follow(self, builderstm.t2Mex)
-		self.need = "commander:t2mex"
-		return true
-	elseif step == 4 then
-		return self:homeJob()
-	elseif self:stepTower() or self:armyJob() then
-		return true
-	end
-	self.armyX = nil
-	local x, _, z = spGetUnitPosition(self.id)
-	local frontX, frontZ = nil, nil ---@type number?, number?
-	if x then
-		frontX, frontZ = self.ai.tactictm:ClosestFront(x, z)
-	end
-	self:Wait()
-	local grid = self.ai.gridgm
-	if frontX and grid:RawPosToIndex(frontX, frontZ) ~= grid:RawPosToIndex(x, z) then
-		self:walkTo(frontX, frontZ, "place")
-	end
-	self.need = "commander:wait"
-	return true
-end
-
---home (step 4): a job of the eco in the base or it helps there (limitOf home), else it walks to the middle of the base
---and waits there; true
-function CommanderB:homeJob()
-	local builderstm = self.ai.builderstm
-	if builderstm:intentJob(self, true) or builderstm:tryHelp(self) then
-		return true
-	end
-	self.armyX = nil
-	self:Wait()
-	self.need = "commander:home"
-	local x, _, z = spGetUnitPosition(self.id)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if x and baseX and not builderstm:InBase(x, z) then
-		self:walkTo(baseX, baseZ, "place")
-	end
-	return true
-end
-
---order 68 (pandaro): at the front, the army back, an LLT once a retreat (order 88, the reviewer), the one of
---StaticTM:RetreatTower; true if taken
-function CommanderB:stepTower()
-	local tactictm = self.ai.tactictm
-	if tactictm.army ~= "back" or not spGetUnitPosition(self.id) or self.stepRetreat == tactictm.retreats then
-		return false
-	end
-	self.stepRetreat = tactictm.retreats
-	local key, defID, x, z = self.ai.statictm:RetreatTower(self)
-	if not key then
-		return false
-	end
-	self:Build("llt", key, defID, x, z)
-	self.need = "commander:steptower"
-	return true
+	return self.ai.commandertm:Job(self.id)
 end
 
 --order 64: a MOVE to x, z, not given again while it walks there (its job looked at again at every turn)
@@ -250,108 +171,6 @@ function CommanderB:walkTo(x, z, why)
 		self.walkX, self.walkZ = x, z
 		self:Move(x, z, why)
 	end
-end
-
---its job at the front (see the top): true if it has one, FIGHT at its place too; false without the army, or with the
---army in a push it does not follow
-function CommanderB:armyJob()
-	if self.ai.tactictm.army == "push" and not self.CARD.pushing then
-		return false
-	end
-	local x, z, radius, move = self.ai.commandertm:ArmyPlace(self.id)
-	if not x then
-		return false
-	end
-	local mexOrTower = self:armyMex(x, z, radius) or self:armyTower(x, z, radius, move)
-	if mexOrTower or self:lineNano(x, z, radius) or self:armyRadar(x, z, radius) then
-		self.armyX = nil
-		return true
-	end
-	self:Wait()
-	self.need = "commander:army"
-	local unitX, _, unitZ = spGetUnitPosition(self.id)
-	local moved = not self.armyX or Toolbox.DistanceSquared(x, z, self.armyX, self.armyZ) > move * move
-	if moved or unitX and self.ai.militarytm:WorkNear(self, unitX, unitZ) then
-		self.armyX, self.armyZ = x, z
-		self:Fight(x, z, self.CARD.pushing and self.ai.tactictm:armyWhy() or "place")
-	end
-	return true
-end
-
---order 64: the nano turret of the line (BuildersTM:frontNano) in the area, not following a push; true if taken
-function CommanderB:lineNano(x, z, radius)
-	return not self.CARD.pushing and self.ai.builderstm:frontNano(self, x, z, radius)
-end
-
---the extractor of the spot of the push, the army arrived (order 59): free, in the area, where it may work (MayWork), no
---builder of level 1 with the push (BuildersTM.pushExpanderID) nor in the area; true if taken
-function CommanderB:armyMex(x, z, radius)
-	local tactictm, buildingstm, builderstm = self.ai.tactictm, self.ai.buildingstm, self.ai.builderstm
-	local k, defID = tactictm.pushArrived and tactictm.pushSpot, builderstm.DEFS.mex
-	if not k or not defID or buildingstm.SPOT_STATE[k] ~= 0 or builderstm.pushExpanderID then
-		return false
-	end
-	local spotX, spotZ = buildingstm:SpotAt(k)
-	if Toolbox.DistanceSquared(x, z, spotX, spotZ) > radius * radius or not builderstm:builds(self, defID) then
-		return false
-	elseif not self.ai.commandertm:MayWork(self.id, spotX, spotZ) then
-		return false
-	end
-	for _, builder in ipairs(builderstm.LIST) do
-		local builderX, _, builderZ = spGetUnitPosition(builder.id)
-		local level1 = not builder.isCommander and not TacticTM.IsAdvanced(builder.UNIT) and builder.ready
-		if level1 and builderX and Toolbox.DistanceSquared(x, z, builderX, builderZ) <= radius * radius then
-			return false
-		end
-	end
-	local key, placeX, placeZ = buildingstm:TakeSpot(k, defID, self.id)
-	if not key then
-		return false
-	end
-	self:Build("mex", key, defID, placeX, placeZ)
-	self.need = "commander:mex"
-	return true
-end
-
---an LLT by the vote in the area within radius of x, z (StaticTM:AreaTower, order 59); true if taken. Order 60: a vote
---with no tower is not made again before the place moved more than move or HELP_RECHECK passed
-function CommanderB:armyTower(x, z, radius, move)
-	local frame = spGetGameFrame()
-	local noX, noZ = self.voteNoX, self.voteNoZ
-	local recent = frame - self.voteNoFrame < BuildersTM.HELP_RECHECK
-	if noX and recent and Toolbox.DistanceSquared(x, z, noX, noZ) <= move * move then
-		return false
-	end
-	self.voteNoX, self.voteNoZ, self.voteNoFrame = x, z, frame
-	local key, defID, placeX, placeZ = self.ai.statictm:AreaTower(self, x, z, radius)
-	if not key then
-		return false
-	end
-	self:Build("defence", key, defID, placeX, placeZ)
-	self.need = "commander:llt"
-	self.voteNoX = nil
-	return true
-end
-
---the radar of PlacementTM:RadarPlace in the area (order 59), where it may work (MayWork), with the economy of a radar
---(ManagementTM:RadarEconomy); true if taken
-function CommanderB:armyRadar(x, z, radius)
-	local builderstm = self.ai.builderstm
-	local defID = builderstm.DEFS.radar
-	if not defID or not builderstm:builds(self, defID) or not self.ai.managementtm:RadarEconomy() then
-		return false
-	end
-	local kind, placeX, placeZ, distance, value = self.ai.placementtm:RadarPlace(defID)
-	if not kind or Toolbox.DistanceSquared(x, z, placeX, placeZ) > radius * radius then
-		return false
-	elseif not self.ai.commandertm:MayWork(self.id, placeX, placeZ) then
-		return false
-	elseif not builderstm:tryOutpost(self, "radar", placeX, placeZ) then
-		return false
-	end
-	self.need = "commander:radar"
-	builderstm:radarLine(self, "commander", kind, distance, value)
-	return true
 end
 
 -- the flight (order 87, see the top)

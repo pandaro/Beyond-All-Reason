@@ -16,7 +16,7 @@
 --  energyStall: energy while the energy stalls (order 75, ManagementTM:OpeningPause; the lab waits meanwhile; order
 --  83: not while the metal stalls)
 --  expand: extractors anywhere; eco: the intents to build (BuildersTM:toBuild) but the extractors
---  After the opening the commander takes the spots of our half of the map (CommanderB:Job)
+--  After the opening the commander takes the spots of our half of the map (CommanderTM:Job)
 Openings = {
 	--TEMPORARY, all the numbers: a first tuning, to be measured
 	START_MEX = 3, --@tune 2 6 extractors of the start at most

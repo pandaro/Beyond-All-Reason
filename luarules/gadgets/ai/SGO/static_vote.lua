@@ -190,7 +190,7 @@ end
 -- the candidates
 
 --a candidate cell, d cells from the section (the least of two); order 59: see the top. Order 60: with an area
---(voteAreaX, voteAreaZ, voteAreaR: the commander with the army, CommanderB:armyTower) only a cell whose middle is in it
+--(voteAreaX, voteAreaZ, voteAreaR: the commander with the army, CommanderTM:armyTower) only a cell whose middle is in it
 function StaticTM:addCell(i, d)
 	local POS = self.ai.gridgm.CELLS[i].POS
 	local areaR = self.voteAreaR

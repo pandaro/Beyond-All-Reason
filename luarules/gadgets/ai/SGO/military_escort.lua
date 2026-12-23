@@ -23,7 +23,7 @@
 --line, just out of the range of every known mobile enemy of the ground (backPoints, looked at at every turn; with none
 --that reaches them, on the line), a point never past the height of the middle of our base. Nobody is called: its units
 --keep their places and fire at who comes in their range. The commander makes an LLT at the line once a retreat
---(CommanderB:stepTower). A line hold every 30 seconds (holdLine).
+--(CommanderTM:stepTower). A line hold every 30 seconds (holdLine).
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
 --(clearOfTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
@@ -1364,9 +1364,10 @@ end
 
 --the units that repair for the push now (the line push): the commander, the builders and the rez
 function MilitaryTM:pushRepairers()
-	local count, builderstm = 0, self.ai.builderstm
+	local count, builderstm, commandertm = 0, self.ai.builderstm, self.ai.commandertm
 	for _, builder in ipairs(builderstm and builderstm.LIST or NO_BUILDERS) do
-		count = count + ((builder.pushX or builder.armyX) and 1 or 0) --order 59: the commander behind the army
+		--order 59: the commander behind the army
+		count = count + ((builder.pushX or commandertm:WithArmy(builder.id)) and 1 or 0)
 	end
 	for _, support in ipairs(self.SUPPORTS) do
 		count = count + (support.pushX and 1 or 0)

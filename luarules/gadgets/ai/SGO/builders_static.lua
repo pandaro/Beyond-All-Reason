@@ -53,7 +53,7 @@ end
 --layer, TowerRoom) must still cover more than the cost, and be safe for the builder (safeTower). One under way at a
 --time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full over
 --FRONT_NANO_E. Order 64: with areaR, only a cell whose middle is within it of areaX, areaZ (the commander at the front,
---CommanderB:lineNano). A line frontnano. True if taken
+--CommanderTM:lineNano). A line frontnano. True if taken
 function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 	local defID = self.DEFS.nano
 	local x = spGetUnitPosition(builder.id)

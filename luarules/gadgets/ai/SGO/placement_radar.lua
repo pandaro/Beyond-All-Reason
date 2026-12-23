@@ -1,6 +1,6 @@
 --where the next radar goes, by what a radar is worth at each place: the middle of the base, an extractor of ours, the
 --place of the push. Methods of PlacementTM (placement_tm.lua). Who makes it, and when, is for BuildersTM
---(builders_static.lua) and CommanderB
+--(builders_static.lua) and CommanderTM
 
 local RADAR_KEY = "radar" --the category of ArmyGM of a radar, and its key in the lists of AlliesAM
 --the user (order 32): in the neutral territory we do not know a place not in radar nor in sight now and not seen in the

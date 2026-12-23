@@ -463,7 +463,7 @@ function BuildersTM:release(builder)
 end
 
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help.
---Order 64: the commander after the opening, out of home, only its own jobs (CommanderB:Job). Order 72 (pandaro): a
+--Order 64: the commander after the opening, out of home, only its own jobs (CommanderTM:Job). Order 72 (pandaro): a
 --builder of level 2 only the jobs of its post (roleJob: t2Job), no help, no job of the opening. With nothing, it waits: written once, and the turns look for
 --a job again
 function BuildersTM:assign(builder)
@@ -479,7 +479,7 @@ function BuildersTM:assign(builder)
 	elseif self.FACTION and self:pairJob(builder) then
 		return
 	elseif self.FACTION and builder.isCommander and not builder.home and self.ai.managementtm:OpeningOver() then
-		builder:Job() --order 64: the commander only by CommanderB, no intent of others
+		builder:Job() --order 64: the commander only by CommanderTM, no intent of others
 		self:pairStart(builder)
 		return
 	elseif self.FACTION and self:AntiairJob(builder) then --order 91: with a threat of the air, before the other jobs
@@ -552,7 +552,7 @@ end
 
 --the T1 lab made again (order 60, TacticTM:T1Again), in a cell of the labs: true if taken, a line t1lab of the black box.
 --By the eco of level 1 (ecoJob: after the T2, before the nano turrets), the eco of level 2 (t2Job), the commander
---without an eco (CommanderB:Job)
+--without an eco (CommanderTM:Job)
 function BuildersTM:tryT1Again(builder)
 	local defID, why = self.ai.tactictm:T1Again()
 	if not defID or not self:builds(builder, defID) or not self:tryPlace(builder, "lab", defID) then
