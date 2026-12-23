@@ -31,7 +31,8 @@ function MilitaryB:Init()
 	local engineUnit = self.unit:Internal()
 	self.id = engineUnit:ID() ---@type integer
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
-	--a unit of the army made for a lot of scouts is a scout: LabsTM knows it once the unit is in the lab
+	--a unit of the army made for a lot of scouts is a scout: its card says it once the unit is in the lab
+	--(AlliesAM:PurposeOfUnit, asked when it is finished)
 	self.isScout = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "scout" ---@type boolean
 	--a rez (or a layer of mines, LotsGM): a support that FIGHTs among the wrecks (military_rez.lua)
 	self.rez = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "rez" ---@type boolean

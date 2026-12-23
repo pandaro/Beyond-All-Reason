@@ -1,4 +1,4 @@
-Trace = {} --the trace of the jobs that failed: who decides a job reads it before it gives the job there again. Out of the three roles, as Utility
+Trace = {} --the trace of the jobs that failed: who decides a job reads it before it gives the job there again. Out of the six levels, as Utility
 
 --a trace is a table kind -> key -> the frame until which the failure holds. BuildingsTM has one (kind place): the
 --places where an order of a builder failed (dropped by the engine, refused, or the builder stuck). Only failures are

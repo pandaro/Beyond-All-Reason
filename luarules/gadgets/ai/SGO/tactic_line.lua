@@ -167,7 +167,7 @@ function TacticTM:Middle(i)
 end
 
 --p of Middle: how far the cell i is between us (0) and them (1); nil where Middle is 0 for want of the lengths (order 72,
---the black box: BuildersTM towerveto)
+--the black box: StaticTM towerveto)
 function TacticTM:FootPart(i)
 	local ours, enemy = self.FOOT_OURS[i], self.FOOT_ENEMY[i]
 	if not ours or not enemy then

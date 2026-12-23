@@ -47,7 +47,7 @@ local AIR_KINDS = { "fighter", "scout", "bomber" } ---@type string[] the kinds o
 
 function MilitaryTM:initBombs()
 	--the buildings of the enemy seen, every BOMB_LOOK_FRAMES: unit ID, x, z, health, value, explosion, and the ones
-	--within its explosion (BOOM_NEAR), in a row; reused
+	--within its explosion (BOOM.NEAR), in a row; reused
 	self.BOOM = { ID = {}, X = {}, Z = {}, HP = {}, VALUE = {}, DAMAGE = {}, RADIUS = {}, EDGE = {}, NAME = {} }
 	self.BOOM.CATEGORY, self.BOOM.NEAR, self.BOOM.CHAIN = {}, {}, {}
 	self.BOOM.HIT, self.BOOM.HIT_STAMP, self.BOOM.DEAD = {}, {}, {}

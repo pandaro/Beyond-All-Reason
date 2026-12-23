@@ -21,9 +21,9 @@ shard_include("schedule")
 --only. TeamCovers tells whether a place is in range of a tower of a team, InRadar in reach of a radar of the alliance. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for the cover (AddTurret, told at the end of a round, as when
---it came from the counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
+--it came from the counts), ControlAM, MilitaryTM and who flees (TurretNear); LAB_LIST the labs of the alliance, built or under way, with their footprint, that
 --who asks PathGM for a road gives it, and that StaticAM defends. The units of a team of SGO by purpose are in
---allies_purpose.lua
+--allies_purpose.lua; the flight of a builder of SGO is on its card too (SetFled, told by BuildersTM)
 AlliesAM = class(Players)
 
 local LAYERS = Toolbox.LAYERS ---@type string[]

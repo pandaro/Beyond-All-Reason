@@ -5,8 +5,8 @@ shard_include("debug_gm")
 shard_include("chooser")
 
 --what the team does with its economy (order 89, pandaro: "they are not tactical choices, they are merely economic ones"),
---as a utility AI (Chooser). Three roles: EconomyTM measures, ManagementTM chooses what, BuildersTM decides who and how
---(and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
+--as a utility AI (Chooser). The economy is split in three: EconomyTM measures, ManagementTM chooses what, BuildersTM decides who
+--and how (and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
 --turrets; the opening (Openings), all of it; which energy, and when a builder of level 1 makes it (RoleEnergy); the
 --order of the economy of level 2 (T2EcoJobs), the advanced fusion, the big yards (YardFree); the T1 lab
 --to reclaim (the old energy: NanosTM); and the economic part of the labs, that LabsTM decides (T2Economy, MetalSpare)

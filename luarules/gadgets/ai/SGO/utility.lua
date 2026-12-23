@@ -1,4 +1,4 @@
-Utility = {} --the engine of the scores of the choices: no state, no ai, no game, out of the three roles
+Utility = {} --the engine of the scores of the choices: no state, no ai, no game, out of the six levels
 
 --a choice scores its candidates, each a record with VALUES (the data of its considerations) and RESULTS (their curves),
 --and NAMES (the input of each) when its inputs are read by name. A consideration C has an input and a curve (from, to),

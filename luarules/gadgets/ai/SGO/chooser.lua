@@ -3,7 +3,7 @@ shard_include("debug_gm")
 
 --what the two deciders of the team that choose by a utility have in common (order 89): ManagementTM (the economy) and
 --LabsTM (the labs and their lots) are made from it. Not a module of its own. A class made from it has:
---OPTIONS: every option (a building, a lot of the labs, what the army does) has a name, a family (build with its job, what
+--OPTIONS: every option (a building, a lot of the labs) has a name, a family (build with its job, what
 --BuildersTM builds, and pending, how many may be under way at once, none if not given; batch with its type) and a few
 --CONSIDERATIONS, each a datum passed through a curve from 0 to 1 (Utility); its score is their
 --product by the weight of the option (WEIGHTS), and a consideration at 0 is a veto. The intents are the options by score

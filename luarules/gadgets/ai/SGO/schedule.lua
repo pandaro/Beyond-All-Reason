@@ -1,5 +1,5 @@
-Schedule = {} --the calendar of the modules of SGO: which method of which module runs in which frame; out of the three
---roles, as Toolbox and Utility
+Schedule = {} --the calendar of the modules of SGO: which method of which module runs in which frame; out of the six
+--levels, as Toolbox and Utility
 
 --SGO does not use the turns of the scheduler of the framework (its MScheduler is empty): every module gets Update in
 --every frame. Install gives to each module of the table of the periods (SGO.SCHEDULE, ai.lua) an Update that runs each

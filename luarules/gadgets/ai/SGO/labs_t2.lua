@@ -6,7 +6,7 @@ shard_include("openings")
 --extractors of ours (Openings.T2_FIRST_MEX), then another one (Openings.T2_LAB_QUEUE), then the utility. The advanced
 --builders do their own jobs (BuildersTM:t2Job), in cells of their own next to the base (decision 79: no fixed
 --layouts); the T1 labs are reclaimed when the metal is short while the advanced lab makes something
---(ManagementTM:LabToReclaim). A line "[SGO t2]" at every step, always written: they are few
+--(ManagementTM:LabToReclaim). A line "[SGO t2]" at every step (DebugGM.LINES.t2, on in the commit: they are few)
 --TEMPORARY, all the numbers
 --the advanced lab (t2Due; order 82, pandaro, 21 December 2026): due with a sum of four values at least T2_SUM, each
 --linear from 0 to 1 between its limits, plus T2_BASE: three of the economy (ManagementTM:T2Economy: the metal income,
@@ -518,8 +518,8 @@ function LabsTM:T3Labs()
 	return count, building
 end
 
---a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one not finished. No push (TacticTM: pushBlock,
---pushKeep) and the labs of level 2 wait (T2LabsHeld)
+--a lab of level 3 of ours is being built, or a builder is taking it (order 72, pandaro): T3Labs has one not finished. No
+--push (TacticTM: pushBlock, pushKeep) and the labs of level 2 wait (T2LabsHeld)
 function LabsTM:T3Building()
 	local _, building = self:T3Labs()
 	return building > 0

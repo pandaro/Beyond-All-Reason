@@ -9,7 +9,7 @@
 --distance from a spot of the area to the closest other, over the speed) plus the building of an extractor (its build
 --time over the build speed); rounded, at least 1. Nobody loses its post when N falls. Level 2: mex, eco, static (order 50, pandaro: one on mex); order 72
 --(pandaro: no helper of level 2) then again mex, eco, static..., so that every builder of level 2 has one. A builder of a
---post keeps it: it loses it dead, fled (home), or given to an ally; an expander only dead or given (fled, it expands
+--post keeps it: it loses it dead, fled (AlliesAM:Fled), or given to an ally; an expander only dead or given (fled, it expands
 --again when back). An empty post is taken by the helper of its level closest to where the one that held it left it; an
 --expander by the helper closest to a free and safe spot (PlacementTM:SafeSpots); else by the first out. An expander with
 --no extractor nor geothermal keeps its post and helps meanwhile: it looks at the extractors again when a builder
@@ -54,7 +54,7 @@ end
 
 --after the opening a builder of level 1 has a post or helps (see the top): eco, expansion, static, or helper. An eco
 --builder makes the jobs of the eco, never towers nor extractors; one of the expansion takes the next extractor
---(PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come back to
+--(PlacementTM:nextMex), the first tower of NEXT and the towers of StaticTM in our area, and does not come back to
 --the base for its jobs; a static the defences of the front and the rest of the role support of STAI (staticJob). The
 --commander works only where the team may (TacticTM:MayWork; order 43: CommanderTM)
 

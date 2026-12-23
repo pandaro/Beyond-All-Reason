@@ -2,7 +2,8 @@ shard_include("builders_b")
 
 --the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening; what
 --it chooses is in CommanderTM (order 94).
---Order 64 (pandaro): the commander is managed only here; the other modules give it no job, they answer its questions
+--Order 64 (pandaro): the commander is managed only here and in CommanderTM; the other modules give it no job, they answer
+--the questions of the two
 --(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
 --open breach of the vote of the towers: StaticTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
 --step, or of following the push, waits while a building of its own is under way, or the other one of its pair of

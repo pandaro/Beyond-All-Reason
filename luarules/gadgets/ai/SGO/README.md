@@ -55,12 +55,17 @@ How to read it:
 - **The wall is the hard rule.** Nothing in the levels 0 to 2 reads the levels 3 to 5. An order already given is a fact, so perception may hold it (the place promised to a builder on its way, `AlliesAM:Promise`, that `StaticAM` reads for the towers); what is chosen and not ordered yet is an intention, and stays below the wall.
 - In perception a module reads only upwards: the perceivers do not read one another. In level 2 a module may read the ones at its left: `EcoAM` (whose is every spot), then `ControlAM` (whose is the ground, the forces), then `StaticAM` (where the enemy comes in). The code follows this order, in what it reads and in the calendar.
 - **A notice is not a read.** A module that calls another one to say "this changed" or "do this" is right, whatever the levels.
-- A read made only for the black box does not count (`EnemyAM` and `DamageAM` ask `ControlAM` where a point is, `WhereFor`, only for their lines; so `WhereFor`, in level 2, may read `SignalsAM`).
-- The deciders may read one another, tactics and parts, in the two ways. The loops among them are known: `LabsTM` and `ManagementTM` ask each other their inputs, `TacticTM` and `LabsTM` read each other (below), `StaticTM` and `BuildersTM` read each other, `StaticTM` asks `PlacementTM` a place and `PlacementTM` asks it if a tower has room there (`TowerRoom`).
+- A read made only for the black box, a line of the log or a drawing does not count. They are:
+  - `EnemyAM` and `DamageAM` ask `ControlAM` where a point is (`WhereFor`), for the lines `intruder` and `lost`; so `WhereFor`, in level 2, may read `SignalsAM` (`BaseOf`, `NearBuilder`), and no choice may use `WhereFor`;
+  - `DamageAM` asks `ControlAM` whose the ground is (`TerritoryAt`, the line `lost`) and `EnemyAM` the blob of a tower (`BlobAt`, its field `known`);
+  - `EcoAM` has `SignalsAM` draw the cells taken (`DrawClaims`, in `DrawDebug`);
+  - the line `[SGO economy]` is written by `EconomyTM`, but `ManagementTM` asks for it (`WriteStats`) and passes what the deciders do, so `EconomyTM` reads none of them.
+- `DamageAM` also tells `AlliesAM` and `EnemyAM` a big damage (`AddEvent`), and `EnemyAM` a hit of ours (`BBResponse`, black box): notices, not reads.
+- The deciders may read one another, tactics and parts, in the two ways. The pairs that do are known, and listed in [Who calls whom](#who-calls-whom).
 - An account of more than one source that only one decider uses stays in that decider. When a second one asks for it, it goes out to level 2: it is not written again.
 - Only the behaviours give orders to the engine.
 
-The table is the **target** of order 94: the place that every module ends in. `A` → `B` is a module that goes into `B`, "not there yet" one still to be made. What is not so today is in [Where the code does not follow the levels yet](#where-the-code-does-not-follow-the-levels-yet).
+The table is the place of every module, as order 94 left it. What does not follow the levels is in [Where the code does not follow the levels yet](#where-the-code-does-not-follow-the-levels-yet).
 
 | Level | Module | Scope | What it holds, decides or does |
 | --- | --- | --- | --- |
@@ -101,7 +106,7 @@ The files of a module, methods of its class:
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the army of a team over the one of an enemy team: `ArmyRatio`, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
 - `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team).
-- `LabsTM`: `labs_score.lua` (the options, their weights and inputs, the intents, the lot a lab picks: `Pick`; the metal spent: `CountSpent`; its turn: `ChoiceTurn`), `labs_composition.lua` (which unit a lab makes for a lot of the army or of the scouts, and how many: `Choose`; which builder: `Builder`), `labs_roles.lua` (the kind of a lab, land, air or water: `LabKind`; the labs of a kind), `labs_choice.lua` (which lab the team builds: `FirstLab`, `NewLab`; when a builder is due: `BuildersDue`, `BuilderBatch`; the lots of a lab of planes: `AirBatch`), `labs_t2.lua` (the levels 2 and 3: the advanced lab, its first batches, the gifts to the allies, the T1 lab made again, the engineers, the lab of level 3). The last three have the inputs of the options that are theirs (`labRoleQuota`; `newLab`; `t2Labs`, `t2Due`, `t2Building`, `baseDanger`).
+- `LabsTM`: `labs_score.lua` (the options, their weights and inputs, the intents, the lot a lab picks: `Pick`; the metal spent: `CountSpent`; its turn: `ChoiceTurn`), `labs_composition.lua` (which unit a lab makes for a lot of the army or of the scouts, and how many: `Choose`; which builder: `Builder`), `labs_roles.lua` (the kind of a lab, land, air or water: `LabKind`; the labs of a kind), `labs_choice.lua` (which lab the team builds: `FirstLab`, `NewLab`; when a builder is due: `BuildersDue`, `BuilderBatch`; the lots of a lab of planes: `AirBatch`), `labs_t2.lua` (the levels 2 and 3: the advanced lab, its first batches, the gifts to the allies, the T1 lab made again, the engineers, the lab of level 3). The last three have the inputs of the options that are theirs (`labRoleQuota`; `newLab`; `t2Labs`, `t2Due`, `t2Building`, `baseDanger`). The option `batch:rez` and its input `rezLack` are added by `military_rez.lua` (`AddOption`, `AddInput`).
 - `StaticTM`: `static_vote.lua` (the vote), `static_big.lua` (one big at a time), `static_air.lua` (the antiair).
 - `PlacementTM`: `placement_places.lua`, `placement_spots.lua`, `placement_radar.lua` (where the next radar goes: `RadarPlace`, `RadarDistance`).
 - `BuildersTM`: `builders_static.lua` (the jobs of a static builder), `builders_posts.lua` (the posts of the builders, who helps whom).
@@ -114,17 +119,34 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
 ### Who calls whom
 
 - A choice goes down. `BuildersTM` takes the intents of `ManagementTM` and `LabsTM` and asks `PlacementTM` where; for an armed tower it asks `StaticTM`, that gives the place promised and the tower (`LineTower`, `ExtractorTower`, `BaseTower`, `Antiair`; the commander `AreaTower`, `RetreatTower`); `LabsTM` picks its lot (`Pick`) and its units (`Choose`, `Builder`). The behaviour gives the order.
-- `TacticTM` and `LabsTM` read each other: a lab of level 2 or 3 under way stops the pushes (`t2Building`, `T3Building`); the labs ask the gap of a hunt (`HuntGap`) and where the team may work (`MayWork`). The choices of `LabsTM` (`ChoiceTurn`: inputs, intents, the gift) have no entry in the calendar: the turn of `TacticTM` calls them, once the line is made, so that `BuildersTM` reads in its turn the intents of the same round; the entry of `LabsTM` (the labs that wait or try again) comes after the builders. `TacticTM:UnitBuilt` tells `LabsTM` the metal spent (`CountSpent`), before `BuildersTM` hears the event and may ask the intents.
-- An outcome goes up, to who owns the thing it speaks of: a unit, its card (level 1: the flight of a builder, `AlliesAM:SetFled`); a place, the register of the places (`BuildingsTM`); a push or a hunt, `TacticTM`. `BuildersTM` reports a build order that the engine dropped, or a builder that is stuck on its way (`BuildingsTM:Failed`, the place). It goes to a trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost. What the engine tells (a unit dead, a building finished) is read from the perceivers.
+- `TacticTM` and `LabsTM` read each other: a lab of level 2 under way, or one of level 3 under way or taken by a builder, stops the pushes (`t2Building`, `T3Building`); the labs ask the gap of a hunt (`HuntGap`) and where the team may work (`MayWork`, for `radarGaps`, that only the lines of the log read). The choices of `LabsTM` (`ChoiceTurn`: inputs, intents, the gift) have no entry in the calendar: the turn of `TacticTM` calls them, once the line is made, so that `BuildersTM` reads in its turn the intents of the same round; the entry of `LabsTM` (the labs that wait or try again) comes after the builders. `TacticTM:UnitBuilt` tells `LabsTM` the metal spent (`CountSpent`), before `BuildersTM` hears the event and may ask the intents.
+- An outcome goes up, to who owns the thing it speaks of: a unit, its card (level 1: the flight of a builder, `AlliesAM:SetFled`); a place, the register of the places (`BuildingsTM`); a push or a hunt, `TacticTM`. `BuildersTM` reports a build order that the engine dropped, or a builder that is stuck on its way (`BuildingsTM:Failed`, the place); `PlacementTM` a place for a nano turret that could not be taken. It goes to a trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost. What the engine tells (a unit dead, a building finished) is read from the perceivers.
+- The pairs of deciders that read each other, besides `TacticTM` and `LabsTM` (above):
+  - `BuildersTM` and `CommanderTM`: the step of the commander, for its post and role (`Step`); whom to follow, when to flee, what job to do (`leads`, `fleesAt`, `intentJob`);
+  - `BuildersTM` and `LabsTM`: which lab to build, which builder is a gift (`Intents`, `FirstLab`, `T3Due`, `GiftOut`); the builders alive and the side (`LIST`, `LegalBuilders`, `FACTION`);
+  - `BuildersTM` and `ManagementTM`: what to build (`Intents`, `RoleEnergy`, `OpeningJobs`, `T2EcoJobs`, `YardFree`); the energy that the commander asks, who has the eco of level 2, the big yards (`Commander`, `holder`, `LIST`);
+  - `BuildersTM` and `MilitaryTM`: the wrecks for an engineer, where to follow a push, the work near (`RezCell`, `PushRepair`, `WorkNear`); if a point is in the base, the builders to cover (`InBase`, `LIST`);
+  - `BuildersTM` and `PlacementTM`: where to build (`Mex`, `Place`, `PlaceNear`, `SafeRoad`, `RadarPlace`); the radars that a builder goes to make, the type of the builder (`LIST`, `FACTION`);
+  - `BuildersTM` and `StaticTM`: the tower, the balance at a point (`ExtractorTower`, `LineTower`, `BaseTower`, `Antiair`, `balanceParts`); who may make a tower, the ones already planned (`mayDefend`, `safeTower`, `Planned`);
+  - `BuildersTM` and `TacticTM`: where the team may work, the state of the push (`MayWork`, `InLane`, `PushBuilds`, `PUSH`); who builds for the push, what is planned there (`LIST`, `pushExpanderID`, `Planned`, `PairPending`);
+  - `BuildingsTM` and `TacticTM`: which spots are allowed by the line (`MexMayWork`, `BehindLine`, `InLane`); the spots that a push may take, and when they are taken (`PushSpots`, `PushGeos`, `SPOT_STATE`);
+  - `CommanderTM` and `MilitaryTM`: the middle of the army, the work near (`LINES`, `WorkNear`); if the commander is with the army (`WithArmy`), only for the line `push` of the black box;
+  - `CommanderTM` and `StaticTM`: the open breach, the tower to make (`openBreach`, `AreaTower`, `RetreatTower`); how far the commander may work, if it follows a push (`MayWork`, `Pushing`);
+  - `LabsTM` and `ManagementTM`: each asks the other the inputs that are not its own (`Input`); the metal to spare, the economy for level 2 (`MetalSpare`, `T2Economy`); what the labs use, the T1 lab wanted (`IdleDrain`, `T1Want`, `Labs`);
+  - `LabsTM` and `MilitaryTM`: how many units, and of what kind (`ScoutWant`, `Force`, `RezWant`, `RezLack`, `AirWant`, `AAWant`, `Known`); what is already ordered (`Labs`, `Queued`, `Rez`, `Scouts`);
+  - `MilitaryTM` and `TacticTM`: the line, the state of the army, the push and the hunts (`Line`, `army`, `PUSH`, `HUNTS`, `MayGo`); the force and how the fight goes (`LINES`, `SQUADS`, `Estimate`, `armyMetal`, `huntUnits`);
+  - `PlacementTM` and `StaticTM`: if a tower has room at a place (`TowerRoom`); the place of a tower (`PlaceInCell`, `PlaceNear`, `PlaceInLab`, `NearBase`);
+  - `StaticTM` and `TacticTM`: the cells that the vote may take, the push (`InLane`, `MayWork`, `LineCells`, `FootPart`, `PUSH`); the breaches and the chokes, where a push may go (`openBreach`, `laneChokes`).
 
 ### Where the code does not follow the levels yet
 
-One line for each thing, with the point of order 94 that takes it away.
+One line for each thing. Order 94 left them all as they are.
 
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
 - `DamageAM` asks `EnemyAM` which teams are enemies (`ENEMY_TEAMS`, set at `Init`), a perceiver that reads another: out of order 94.
+- `ScoutedAM:SafeSeenShare` runs a test that `MilitaryTM` gives it (which cells are safe for a scout, with the threshold of `MilitaryTM`): an argument of who asks, not a read of its state; left, out of order 94.
 
 Decision:
 
@@ -133,8 +155,9 @@ Decision:
 - The air has no pair of its own, it is in `MilitaryTM` and `MilitaryB`: out of order 94 (the air is off).
 - The opening is a list of steps and events (`openings.lua`), not a role, and not every choice goes by weights and thresholds: out of order 94.
 - A lab of level 3 holds the pushes from when a builder takes it, not from when it is under way (`T3Building`): out of order 94.
-- The deciders read the engine themselves for some things of their own units (where a unit is, its health, if a building is finished) and for the starts of the teams: out of order 94.
-- Some accounts of more than one source stay in a decider and are read by another part (`StaticTM:balanceParts` by `BuildersTM`, `MilitaryTM:RezWant`, `RezLack`, `ScoutWant`, `AirWant` and `Force` by `LabsTM`): out of order 94, but for the ones named above.
+- The deciders read the engine themselves for some things of their own units (where a unit is, its health, if a building is finished, the units there when the AI starts), for the starts of the teams and which are dead, and `LabsTM` for the units of an ally that may get a gift (`labs_t2.lua`): out of order 94.
+- Some accounts of more than one source stay in a decider and are read by another part: `StaticTM:balanceParts` by `BuildersTM`; `MilitaryTM:RezWant`, `RezLack`, `ScoutWant`, `AirWant`, `AAWant`, `Known` and `Force` by `LabsTM`; `MilitaryTM:backPoints` by `StaticTM`; `PlacementTM:SafeRoad` by `BuildersTM`, `CommanderTM` and `BuildersB`; `TacticTM:FootPart` and `Middle` by `BuildingsTM`, `CommanderTM` and `StaticTM`. If they go out to level 2 is still to be decided: out of order 94.
+- `CommanderB` still chooses the target of the dgun, and when the commander may cloak (`CLOAK_INCOME`): choices left in a behaviour, out of order 94.
 
 ### The files of the army
 
@@ -195,18 +218,18 @@ The army has two turns. `MilitaryTM:Plan` does the army (the lines, wounded, sup
 - `id`, `team`, `defId`, `UNIT` (of `ArmyGM`), `finished`, `given` (it came from another team), `dead`;
 - for a building, `x`, `z`, its cell `INDEX` and its footprint `halfX`, `halfZ`, read from the engine once, when it comes. A mobile unit has no place in its card: who wants it asks the engine;
 - for a unit that a lab of a team of SGO makes, `purpose` (what it was ordered for) and `purposeTeam`, told by `LabsTM` (`SetPurpose`, `PurposeGone`);
-- for a builder of a team of SGO in flight, `fled`, from where `fledX`, `fledZ` and since when `fledFrame`, told by `BuildersTM` (`SetFled`, `FledOver`): the order is given, so it is a fact.
+- for a builder of a team of SGO in flight, `fled`, from where `fledX`, `fledZ` and since when `fledFrame`, told by `BuildersTM` (`SetFled`, `FledOver`; `BuildersB` calls `FledOver` too when it starts): the order is given, so it is a fact.
 
 The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `UnitDead`. An ally module hears the events of every unit of the game, of humans and other AIs too. The count of one team a step makes the register right without them: a unit counted with no card gets one, a card whose unit no count of the round found goes. The count also makes the metal of the allies by cell (`ALLY`, `OWN`). An ID that the engine gives again after a death gets a new card.
 
-The modules hear an event after `AlliesAM`, so the card is already right. A dead unit leaves the lists at once; its card stays readable, with `dead` true, until the next turn of `AlliesAM`.
+The modules after `AlliesAM` in `modules.lua` (all the ones that hear these events but `EnemyAM`) hear an event after it, so the card is already right. A dead unit leaves the lists at once; its card stays readable, with `dead` true, until the next turn of `AlliesAM`.
 
 | Reading | What |
 | --- | --- |
 | `Unit(id)` | the card of the unit, nil if none |
 | `List(team, key)` | the cards of the team with the key: a `category` of `ArmyGM`, or `BUILDING`, `ARMED`, `RADAR`, `UNFINISHED` |
 | `BuildingOn(x, z, halfX, halfZ, skipTeam)` | a building of another team whose footprint overlaps |
-| `InRadar(x, z)`, `Radars` | a radar of the alliance, built or under way, reaches the place (`LabsTM`, for the places out of radar); how many there are |
+| `InRadar(x, z)`, `Radars` | a radar of the alliance, built or under way, reaches the place (`LabsTM`, for the places out of radar; `MilitaryTM`, for a line of the black box); how many there are |
 | `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends; with the tower that shoots it goes to make (`StaticAM`) |
 | `Fled`, `FledFrom` | a builder of a team of SGO is in flight; from where, and since when |
 | `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (who asks `PathGM` for a road gives it this list; `StaticAM` defends the ones of the teams of SGO) |
@@ -214,7 +237,7 @@ The modules hear an event after `AlliesAM`, so the card is already right. A dead
 
 The lists belong to the register: read them, do not keep them or write to them. They have no order.
 
-The modules of a team no longer keep a copy of these units: `PlacementTM` has no towers nor buildings of its own, `TacticTM` no radars, `MilitaryTM` no nano turrets, `BuildersTM` no labs nor constructions, `EcoAM` no extractors, `PathGM` no labs nor teams. A place of ours already taken by another team of the alliance, or by an enemy building that `EnemyAM` sees, is not proposed (`BuildingsTM:TakenBy`). What a module still keeps is its own state: the job of a builder (`BuildersTM.BUILDERS`), the batches of a lab and the spending of the team (`LabsTM`; `TacticTM` reads from the card whether the team built the unit), the places of the cells (`BuildingsTM`).
+The modules of a team no longer keep a copy of these units: `PlacementTM` has no towers nor buildings of its own, `TacticTM` no radars, `MilitaryTM` no nano turrets, `BuildersTM` no labs nor constructions, `EcoAM` no extractors, `PathGM` no labs nor teams. A place of ours already taken by another team of the alliance, or by an enemy building that `EnemyAM` sees, is not proposed (`BuildingsTM:TakenBy`). What a module still keeps is its own state: the job of a builder (`BuildersTM.BUILDERS`), the behaviours of the nano turrets finished (`NanosTM`), the batches of a lab and the spending of the team (`LabsTM`; `TacticTM` reads from the card whether the team built the unit), the places of the cells (`BuildingsTM`).
 
 ### Where a point is, for a team
 
@@ -222,7 +245,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 
 ### The cells not seen
 
-`ScoutedAM` looks at every cell once in `SWEEP_FRAMES` frames, whatever the cadence of its turns, and keeps the frame it was last seen (`Age`). At the end of a sweep, `Unscouted()` is the part of the cells not seen for `UNSCOUTED_AGE` frames. It is the input `unscouted` of `LabsTM`. `Covered()` is the part of the cells in our sight or radar now, counted at every call: `TacticTM` asks it once a minute for the boldness.
+`ScoutedAM` looks at every cell once in `SWEEP_FRAMES` frames, whatever the cadence of its turns, and keeps the frame it was last seen (`Age`). At the end of a sweep, `Unscouted()` is the part of the cells not seen for `UNSCOUTED_AGE` frames. It is the input `unscouted` of `LabsTM`. `Covered()` is the part of the cells in our sight or radar now, counted at every call: `ControlAM` asks it at most once a minute for each team, for the boldness (`MakeBold`, when `TacticTM` calls it).
 
 ## The path of a decision
 

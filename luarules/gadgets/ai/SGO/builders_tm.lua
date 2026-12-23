@@ -138,7 +138,7 @@ function BuildersTM:Init()
 	self.TO_BUILD = {} ---@type table[] what toBuild gives
 	self:initPosts() --builders_posts.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
-	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
+	self.version = 0 ---@type integer another number when a builder comes out or dies (nobody reads it now)
 	self.nextStats = Toolbox.MINUTE ---@type integer the next lines [SGO builders]
 	---@type table<string, number>
 	self.counts = {

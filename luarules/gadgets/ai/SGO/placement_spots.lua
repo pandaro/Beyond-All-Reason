@@ -1,6 +1,6 @@
---where a builder of BuildersTM builds when its job says what and not where: the spot of an extractor, the place near the
---middle of the base, the tower of the base, the middle of the nano turrets. BuildersTM gives the builder (its BuildersB)
---and makes it build there; PlacementTM chooses and promises the place (BuildingsTM)
+--where a builder of BuildersTM builds when its job says what and not where: the spot of an extractor (and if it and its
+--road are safe: SafeSpots, SafeRoad), the place near the middle of the base, the middle of the nano turrets. BuildersTM
+--gives the builder (its BuildersB) and makes it build there; PlacementTM chooses and promises the place (BuildingsTM)
 
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
 local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of ArmyGM
