@@ -4,7 +4,7 @@ shard_include("toolbox")
 --team, made with its behaviour: the step it is at and the change to another one (NextStep), and the point it gives to the
 --front line (LinePoint); the extractor of its expansion (Expand); whether it follows the push (MayPush, order 64), its
 --place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job); where it flees (Flee;
---when, BuildersTM:fleesAt, as every builder). It hears no event, and its one turn is the look of the dgun (LookDgun);
+--when, BuildersTM:fleesAt, as every builder, its own metal with ours). It hears no event, and its one turn is the look of the dgun (LookDgun);
 --for the rest it answers who asks, CommanderB first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide), told what and
 --where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
@@ -297,7 +297,9 @@ function CommanderTM:SetPush(id, frame, follows, why) --it follows the push or l
 end
 
 --it may follow the push (see the top of commander_b.lua): true; else false and why: nopush, estimate, t2, place, unsafe
+--(order 95: it begins with ours SAFE_ENTER times the enemies at its place, it goes on until it would flee there)
 function CommanderTM:MayPush(id)
+	local CARD, builderstm = self.CARDS[id], self.ai.builderstm
 	local k, ahead = self.ai.tactictm:PushAdvantage()
 	if not k then
 		return false, "nopush"
@@ -310,7 +312,9 @@ function CommanderTM:MayPush(id)
 	local health, most = spGetUnitHealth(id)
 	if not x or not health or most <= 0 then
 		return false, "place"
-	elseif self.ai.builderstm:fleesAt(self.CARDS[id].B, x, z, health / most) then
+	end
+	local ratio = builderstm:stayRatio(CARD.B, x, z, health / most)
+	if ratio and ratio < (CARD.pushing and 1 or ControlAM.SAFE_ENTER) then
 		return false, "unsafe"
 	end
 	return true, nil

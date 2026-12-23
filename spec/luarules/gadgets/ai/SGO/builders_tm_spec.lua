@@ -762,14 +762,16 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it(
-			"send a builder under FLEE_LEAST of its health to guard our turret closer than the base, else home",
+			"send a builder where the enemies are stronger to guard our turret closer than the base, else home",
 			function()
 				local alliesam = world.ai.alliesam
 				world.env.DebugGM.BLACKBOX = true
 				energyFine()
 				builder:OwnerBuilt()
 				world.units[20].x, world.units[20].z = 1500, 1500
-				world.units[20].health = 19 -- no enemy: under 20%
+				local LIST = world.ai.enemyam.LIST
+				local WAR = { UNIT = world.DEFS[ids.armwar], x = 1700, z = 1500 }
+				LIST[1] = WAR
 				SgoTeam.place(world, 500, "armllt", 1, 1300, 1300)
 				world.turrets[1] = { id = 500, x = 1300, z = 1300, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
 				builderstm:flee(world.frame)
@@ -785,15 +787,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				builderstm:flee(world.frame)
 				assert.is_nil(builder.turretID)
 				assert.equal("home", builderstm:limitOf(builder))
-				world.units[20].health = 100
+				LIST[1] = nil
 				builderstm:flee(world.frame)
 				assert.is_false(alliesam:Fled(20))
 				-- no turret closer than the base: home
 				world.turrets[1] = { id = 500, x = 3000, z = 3000, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
-				world.units[20].health = 50 -- no enemy: it stays
+				world.units[20].health = 10 -- no enemy: it stays
 				builderstm:flee(world.frame)
 				assert.is_false(alliesam:Fled(20))
-				world.units[20].health = 15
+				LIST[1] = WAR
 				builderstm:flee(world.frame)
 				assert.same({ true, "home" }, { alliesam:Fled(20), builder.fleeTo })
 				builder:OwnerDead()
@@ -887,7 +889,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.ai.enemyam.STATICS[801] = { UNIT = world.DEFS[ids.armllt], POS = { x = 1000, z = 750 } }
 			world.threat[under] = 85
 			builder:OwnerBuilt()
-			world.units[20].x, world.units[20].z, world.units[20].health = 1000, 650, 50
+			world.units[20].x, world.units[20].z, world.units[20].health = 1000, 650, 100 -- whole too
 			builderstm:flee(world.frame)
 			assert.is_true(alliesam:Fled(20))
 			world.units[20].x, world.units[20].z, world.units[20].health = 384, 384, 100
@@ -935,8 +937,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(world.ai.alliesam:Fled(20))
 		end)
 
-		-- order 50 (pandaro): it flees if ours / the enemy * 0.9 + its health < 1, under 20% of its health anyway
-		it("flee by ours over the enemy, 0, 0.5, 1, 2, and the health, 1, 0.6, 0.4, 0.1; with no enemy", function()
+		-- order 95: whatever its health
+		it("flee with ours under the enemy, 0, 0.5, not 1, 2, at any health; not with no enemy", function()
 			builder:OwnerBuilt()
 			local GOT = {}
 			for _, ratio in ipairs({ 0, 0.5, 1, 2 }) do
@@ -947,17 +949,64 @@ describe("SGO BuildersTM and BuildersB", function()
 					GOT[#GOT + 1] = builderstm:fleesAt(builder, 384, 384, health) and 1 or 0
 				end
 			end
-			assert.same({ 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1 }, GOT)
+			assert.same({ 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 }, GOT)
 			world.ai.controlam.RatioAt = function()
 				return nil
 			end
-			local flees, ratio = builderstm:fleesAt(builder, 384, 384, 0.3)
+			local flees, ratio = builderstm:fleesAt(builder, 384, 384, 0.1)
 			assert.same({ false, nil }, { flees, ratio })
-			assert.is_true((builderstm:fleesAt(builder, 384, 384, 0.1)))
-			world.ai.controlam.RatioAt = function()
-				return 2 -- under 20%
+		end)
+
+		it("flee whole before the hits: from an enemy 2 seconds from its range, not farther (order 95)", function()
+			local LIST = world.ai.enemyam.LIST
+			local reach = (325 + 45 * 2) * 1.2 -- armwar: its range, its speed, and what fades past it
+			builder:OwnerBuilt()
+			world.units[20].x, world.units[20].z = 900, 600
+			LIST[1] = { UNIT = world.DEFS[ids.armwar], x = 900 + reach + 2, z = 600 }
+			builderstm:flee(world.frame)
+			assert.is_false(world.ai.alliesam:Fled(20))
+			LIST[1].x = 900 + reach - 2
+			builderstm:flee(world.frame)
+			assert.is_true(world.ai.alliesam:Fled(20))
+		end)
+
+		it("do not flee within FLEE_HOME, 500, of the middle of the base; the commander does (order 95)", function()
+			local alliesam = world.ai.alliesam
+			buildingstm.BaseCentre = function()
+				return 300, 600
 			end
-			assert.is_true((builderstm:fleesAt(builder, 384, 384, 0.19)))
+			builder:OwnerBuilt()
+			commander:OwnerBuilt()
+			world.units[10].x, world.units[10].z = 300, 600
+			world.units[20].x, world.units[20].z = 300 + 499, 600
+			for n = 1, 11 do
+				world.ai.enemyam.LIST[n] = { UNIT = world.DEFS[ids.armwar], x = 550, z = 600 }
+			end
+			builderstm:flee(world.frame)
+			assert.same({ false, true }, { alliesam:Fled(20), alliesam:Fled(10) })
+			world.units[20].x = 300 + 501
+			builderstm:flee(world.frame)
+			assert.is_true(alliesam:Fled(20))
+		end)
+
+		it("take no job of the base, and help nobody, where they would flee (order 95)", function()
+			local x, z = world.units[20].x, world.units[20].z
+			local FIELDS = world.ai.armygm.UNITS.armsolar
+			local flees = true
+			builderstm.fleesAt = function(_, unit, _, _, health)
+				assert.same({ builder, 1 }, { unit, health })
+				return flees
+			end
+			eco20()
+			local before = buildingstm:Count()
+			assert.is_false(builderstm:tryPlace(builder, "solar", ids.armsolar))
+			assert.is_false(builderstm:mayHelp(builder, x, z, 384, 384, FIELDS))
+			assert.same({ before, nil, 0 }, { buildingstm:Count(), builder.key, #world.orders })
+			local _, pending = buildingstm:CountOf(ids.armsolar)
+			assert.equal(0, pending) -- the place is free again
+			flees = false
+			assert.is_true(builderstm:mayHelp(builder, x, z, 384, 384, FIELDS))
+			assert.is_true(builderstm:tryPlace(builder, "solar", ids.armsolar))
 		end)
 
 		it("go to build by the road with no threat when the shortest one crosses a threat (order 31)", function()

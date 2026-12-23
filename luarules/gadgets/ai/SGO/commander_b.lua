@@ -26,7 +26,7 @@ shard_include("builders_b")
 --(CommanderTM:armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlace. Never past the
 --line (TacticTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
 --advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,
---and safe at its place (BuildersTM:fleesAt); then its place and its jobs never farther from our base than the middle
+--and safe at its place (BuildersTM:stayRatio); then its place and its jobs never farther from our base than the middle
 --of the army (ArmyPlace, MayWork). Out of a push it does not follow: it waits at the cell of its section of the line
 --closest to it
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers
@@ -38,7 +38,7 @@ shard_include("builders_b")
 --its place as always.
 --Order 95: with no lab of ours at all it makes the T1 lab again, at any step, before the jobs of the step.
 --A point of the front line of the alliance as expander (CommanderTM:LinePoint, TacticTM:makeLine).
---It flees when every builder does (BuildersTM:flee, order 50). Where (CommanderTM:Flee; order 87, pandaro: the units are
+--It flees when every builder does (BuildersTM:flee, order 50), its own metal with ours by its health (order 95). Where (CommanderTM:Flee; order 87, pandaro: the units are
 --its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
 --ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;
 --with the army behind it it goes into the middle of the army, and stops there; with none, home. In the army, with no

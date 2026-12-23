@@ -56,10 +56,8 @@ local BASE_JOBS = {
 	t2lab = true,
 }
 
---order 50 (pandaro): a builder flees if r * FLEE_SAFETY + its health < 1, r ours over the enemy that may fire where it is
---(ControlAM:RatioAt), its health a part of the most; and under FLEE_LEAST of its health anyway (flee)
-local FLEE_SAFETY = 0.9 --@tune 0.5 1
-local FLEE_LEAST = 0.2 --@tune 0.1 0.4
+--order 95: elmos from the middle of the base within which a builder does not flee: it is already where it would go
+local FLEE_HOME = 500 --@tune 250 1000
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
 BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander looks again for a tower after it (CommanderTM)
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
@@ -136,6 +134,7 @@ function BuildersTM:Init()
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
 	self.TO_BUILD = {} ---@type table[] what toBuild gives
+	self.homeX, self.homeZ = nil, nil ---@type number?, number? the middle of our base at the last turn (fleesAt)
 	self.homeFired = false ---@type boolean at the last turn, an enemy tower covers the middle of our base (stayRatio)
 	self:initPosts() --builders_posts.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
@@ -1168,7 +1167,7 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 	elseif not key then
 		key, x, z = placementtm:Place(kind, defID, builder.id, builder.UNIT)
 	end
-	if not key then
+	if not key or self:dropUnsafe(builder, key, x, z) then
 		return false
 	end
 	if eco and DebugGM.BLACKBOX then
@@ -1181,6 +1180,16 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "ecoplace", text)
 	end
 	builder:Build(kind, key, defID, x, z)
+	return true
+end
+
+--a place of the base promised to the builder where it would flee (fleesAt, whole) is let go: true if so (order 95: it
+--would flee, come back and be sent there again)
+function BuildersTM:dropUnsafe(builder, key, x, z)
+	if not self:fleesAt(builder, x, z, 1) then
+		return false
+	end
+	self.ai.buildingstm:Release(key, builder.id)
 	return true
 end
 
@@ -1292,7 +1301,7 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 			return true
 		end
 	end
-	if not key then
+	if not key or self:dropUnsafe(builder, key, placeX, placeZ) then
 		return false
 	end
 	builder:Build("nano", key, defID, placeX, placeZ)
@@ -1525,7 +1534,7 @@ end
 --the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only where it may work
 --(TacticTM:MayWork); an eco
 --builder only what is of ECO_HELP, wherever (order 14), one of the expansion or a static only out of the base
---(limitOf); they help only a builder of their role (sameRole, order 39)
+--(limitOf); they help only a builder of their role (sameRole, order 39). Not where it would flee (fleesAt, order 95)
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 	if builder.isCommander and not self.ai.tactictm:MayWork(targetX, targetZ) then
 		return false
@@ -1541,6 +1550,7 @@ function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
+		and not self:fleesAt(builder, targetX, targetZ, 1)
 end
 
 --the lab of ours, finished, that makes something, closest to x, z, that the builder may help; nil if none
@@ -1619,27 +1629,38 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---ours over the enemies seen that may fire at the builder at x, z (ControlAM:RatioAt: the commander not counted, order
---51), nil with none: what makes it flee there, and stay in flight. The enemy towers only in a cell that they cover, as
+--ours over the enemies seen that may fire at the builder at x, z soon (ControlAM:RatioAt), nil with none: what makes it
+--flee there, and stay in flight. The commander counts itself (ownMetal), with the part health of its health. The enemy towers only in a cell that they cover, as
 --for its road (SafeRoad passes close to them), and not when one covers the middle of our base too: no shelter from it
-function BuildersTM:stayRatio(builder, x, z)
+function BuildersTM:stayRatio(builder, x, z, health)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	local covered = i and not self.homeFired and self.ai.enemyam:ThreatParts(builder.UNIT, i) > 0
-	return self.ai.controlam:RatioAt(x, z, covered and "seen" or "mobile")
+	local which, own = covered and "seen" or "mobile", self:ownMetal(builder, health)
+	return self.ai.controlam:RatioAt(x, z, which, nil, own)
+end
+
+function BuildersTM:ownMetal(builder, health) --what the commander is worth in a fight, by its health; 0 of a builder
+	return builder.isCommander and (builder.UNIT.metalCost or 0) * health or 0
 end
 
 function BuildersTM:homeUnderFire() --an enemy tower known covers the middle of our base, for the builder of the faction
-	local x, z = self.ai.buildingstm:BaseCentre()
+	local x, z = self.homeX, self.homeZ
 	return x ~= nil and self.ai.tactictm:towerAt(x, z)
 end
 
---the builder with the part health of its health flees at x, z (see FLEE_SAFETY); and the ratio (stayRatio)
+--the builder flees at x, z (order 95): ours over the enemies there (stayRatio) is under 1, whatever its health (the part
+--health; only the commander is worth less hit); never within FLEE_HOME of the middle of the base, but the commander.
+--And the ratio
 function BuildersTM:fleesAt(builder, x, z, health)
-	local ratio = self:stayRatio(builder, x, z)
-	return health < FLEE_LEAST or ratio ~= nil and ratio * FLEE_SAFETY + health < 1, ratio
+	local homeX, homeZ = self.homeX, self.homeZ
+	if homeX and not builder.isCommander and Toolbox.DistanceSquared(x, z, homeX, homeZ) <= FLEE_HOME * FLEE_HOME then
+		return false, nil
+	end
+	local ratio = self:stayRatio(builder, x, z, health)
+	return ratio ~= nil and ratio < 1, ratio
 end
 
---every builder, the commander too (order 50, pandaro), flees by fleesAt where it is: it leaves its job, given up
+--every builder, the commander too (order 50, pandaro), flees by fleesAt where it is, before the hits: it leaves its job, given up
 --(release: its place is free for another): to the closest turret of the alliance that it reaches, closer than the
 --middle of the base, which it guards (Guard: it repairs it); else home: a job of the base or
 --it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. The commander
@@ -1656,6 +1677,7 @@ end
 --or to the middle of the base, -1 to the army
 function BuildersTM:flee(frame)
 	local alliesam, controlam, enter = self.ai.alliesam, self.ai.controlam, ControlAM.SAFE_ENTER
+	self.homeX, self.homeZ = self.ai.buildingstm:BaseCentre()
 	self.homeFired = self:homeUnderFire()
 	for _, builder in ipairs(self.LIST) do
 		local health, most = spGetUnitHealth(builder.id)
@@ -1667,9 +1689,9 @@ function BuildersTM:flee(frame)
 			if not fled and x then
 				flees, ratio = self:fleesAt(builder, x, z, part)
 			elseif fled and part >= 1 and x then
-				local here = self:stayRatio(builder, x, z)
+				local here = self:stayRatio(builder, x, z, part)
 				local fledX, fledZ = alliesam:FledFrom(builder.id)
-				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile") or nil
+				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile", nil, self:ownMetal(builder, part)) or nil
 				back = (not here or here >= enter) and (not ratio or ratio >= enter)
 			end
 			if flees then

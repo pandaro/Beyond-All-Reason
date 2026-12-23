@@ -45,6 +45,7 @@ local UNITS = {
 		name = "armcom",
 		category = "commander",
 		mtype = "amp",
+		metalCost = 2700,
 		speed = 40,
 		xsize = 4,
 		zsize = 4,

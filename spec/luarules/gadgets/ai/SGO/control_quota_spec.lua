@@ -330,6 +330,32 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.same({ true }, safe())
 		end)
 
+		it("counts the metal of a commander that goes there with ours", function()
+			enemy(1000, 1000, 300)
+			UNIT.category, UNIT.metalCost = "commander", 1100
+			assert.same({ false, "mobile" }, safe())
+			UNIT.metalCost = 1200
+			assert.same({ true }, safe())
+			UNIT.category = "con"
+			assert.same({ false, "mobile" }, safe())
+			UNIT.category, UNIT.metalCost = nil, nil
+		end)
+
+		it("counts both sides where they may be in FLEE_AHEAD seconds, not for the road nor for the votes", function()
+			enemy(1000 + 390, 200, 300)
+			UNIT.buildDistance = 0
+			assert.same({ true }, safe())
+			enemyam.LIST[1].UNIT.speed = 50 -- 2 seconds: 400
+			assert.same({ false, "mobile" }, safe())
+			assert.equal(0, control:RatioAt(1000, 100))
+			local foes, near = control:MetalAt(1000, 100), control:MetalAt(1390 - 300, 100)
+			assert.same({ true, 200 }, { foes < 200, near }) -- as it is now: past its range at 390
+			army(31, OURS, 1000 - 390, 200, { speed = 50 }) -- the same of ours: even
+			world.frame = world.frame + 1
+			assert.near(1, control:RatioAt(1000, 100), 1e-9)
+			UNIT.buildDistance = 100
+		end)
+
 		it("counts a dot of the radar within the range EnemyAM.UNKNOWN_RANGE", function()
 			table.insert(enemyam.LIST, { x = 1590, z = 100 }) -- 500 and 100: 600
 			assert.same({ false, "mobile" }, safe())

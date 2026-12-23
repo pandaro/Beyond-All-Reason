@@ -742,23 +742,24 @@ describe("SGO BuildingsTM", function()
 		-- order 95: the extractor, the advanced one, the geothermal, the tower and the radar ask the same
 		it("say the same of a place as the geothermal, the upgrades, the cell of an outpost", function()
 			local X, Z = 1000, 700
+			local CON = world.ai.armygm.UNITS.armck -- a commander counts its own metal
 			local WAR, i = world.ai.armygm.UNITS.armwar, world.grid:RawPosToIndex(1000, 700)
 			local SPOT = { x = X, y = 10, z = Z }
 			buildingstm.GEOS, buildingstm.GEO_STATE = { SPOT }, { 0 }
 			local ALL = world.ai.alliesam.ALL
 			local function answers()
 				local GOT = { false, false, false, false }
-				for n = 1, buildingstm:Spots(COMMANDER, 384, 384, OUT) do
+				for n = 1, buildingstm:Spots(CON, 384, 384, OUT) do
 					GOT[1] = GOT[1] or OUT[n] == 3
 				end
-				GOT[2] = buildingstm:FreeGeo(COMMANDER, 384, 384) == 1
+				GOT[2] = buildingstm:FreeGeo(CON, 384, 384) == 1
 				local POS = world.grid.CELLS[i].POS
 				SPOT.x, SPOT.z = X, Z
-				GOT[3] = buildingstm:canOpen(i, "outpost", ids.armllt, COMMANDER)
-				GOT[4] = (world.ai.controlam:SafeTo(COMMANDER, 60, POS.x, POS.z))
+				GOT[3] = buildingstm:canOpen(i, "outpost", ids.armllt, CON)
+				GOT[4] = (world.ai.controlam:SafeTo(CON, 60, POS.x, POS.z))
 				return GOT
 			end
-			SgoTeam.place(world, 60, "armcom", 1, 384, 384)
+			SgoTeam.place(world, 60, "armck", 1, 384, 384)
 			assert.same({ true, true, true, true }, answers())
 			world.enemies[1], world.mobileThreat[i] = { UNIT = WAR, x = X, z = Z }, 270
 			assert.same({ false, false, false, false }, answers())
@@ -770,7 +771,7 @@ describe("SGO BuildingsTM", function()
 			world.threat[i] = 85
 			assert.same({ false, false, false, false }, answers())
 			world.threat[i], world.threat[world.grid:RawPosToIndex(700, 550)] = nil, 85 -- on the road
-			assert.is_nil(buildingstm:FreeGeo(COMMANDER, 384, 384))
+			assert.is_nil(buildingstm:FreeGeo(CON, 384, 384))
 		end)
 
 		it("are within the reach given", function()

@@ -39,6 +39,8 @@ shard_include("debug_gm")
 --teams of the alliance there if who asks wants them; who asks keeps the result
 
 local QUOTA_FOOT = "bot"
+--order 95: the seconds ahead a builder looks (RatioAt): in them who moves comes closer. One turn of BuildersTM at least
+local FLEE_AHEAD = 2 --@tune 0 6
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
 --the ratio of the armies (ArmyRatio): the metal added to both, so that it is about 1 while both are small
 local ADVANTAGE_EVEN = 300 --@tune 150 600
@@ -63,11 +65,13 @@ local function reachPart(range, distance)
 end
 ControlAM.ReachPart = reachPart
 
---the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, FOES_*, oursCount, foesCount; of the enemies the first
+--the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, OURS_V (the speed, elmos a second, 0 of a tower and of
+--a dot of the radar), FOES_*, oursCount, foesCount; of the enemies the first
 --foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
+	B.OURS_V, B.FOES_V = {}, {} ---@type number[], number[]
 	B.oursCount, B.foesCount = 0, 0 ---@type integer, integer
 	B.foesMobile, B.foesMoving = 0, 0 ---@type integer, integer
 	return B
@@ -82,6 +86,7 @@ end
 function ControlAM.BalanceUnits(ai, B)
 	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
 	local FX, FZ, FM, FR, foes = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, 0
+	local OV, FV = B.OURS_V, B.FOES_V
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		local range = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT)) and UNIT.RANGE.G or 0
@@ -91,6 +96,7 @@ function ControlAM.BalanceUnits(ai, B)
 			FX[foes], FZ[foes] = ENEMY.x, ENEMY.z
 			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
 			FR[foes] = UNIT and range or ai.enemyam.UNKNOWN_RANGE
+			FV[foes] = UNIT and UNIT.speed or 0
 		end
 	end
 	B.foesMobile = foes
@@ -99,6 +105,7 @@ function ControlAM.BalanceUnits(ai, B)
 		if range > 0 then
 			foes = foes + 1
 			FX[foes], FZ[foes], FM[foes], FR[foes] = GONE.x, GONE.z, GONE.metal, range
+			FV[foes] = GONE.UNIT.speed or 0
 		end
 	end
 	B.foesMoving = foes
@@ -107,6 +114,7 @@ function ControlAM.BalanceUnits(ai, B)
 		if UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0 then
 			foes = foes + 1
 			FX[foes], FZ[foes], FM[foes], FR[foes] = POS.x, POS.z, UNIT.metalCost, UNIT.RANGE.G
+			FV[foes] = 0
 		end
 	end
 	for _, CARD in ipairs(ai.alliesam.ALL) do
@@ -123,16 +131,18 @@ function ControlAM.BalanceUnits(ai, B)
 		if x then
 			ours = ours + 1
 			OX[ours], OZ[ours], OM[ours], OR[ours] = x, z, UNIT.metalCost, UNIT.RANGE.G
+			OV[ours] = not UNIT.isImmobile and UNIT.speed or 0
 		end
 	end
 	B.oursCount, B.foesCount = ours, foes
 end
 
---the metal of the units first to last that may fire at x, z, with their range longer by margin
-local function metalAt(XS, ZS, MS, RS, first, last, x, z, margin)
+--the metal of the units first to last that may fire at x, z, with their range longer by margin and by where they may be
+--in ahead seconds
+local function metalAt(XS, ZS, MS, RS, VS, first, last, x, z, margin, ahead)
 	local metal = 0
 	for n = first, last do
-		metal = metal + MS[n] * reachPart(RS[n] + margin, (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2)
+		metal = metal + MS[n] * reachPart(RS[n] + margin + VS[n] * ahead, (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2)
 	end
 	return metal
 end
@@ -148,30 +158,31 @@ end
 
 --the metal of the enemies known that may fire at x, z (order 50); which: nil all of them; "seen" not the ones
 --remembered; "moving" not the towers; "mobile" neither
-local function foesAt(B, x, z, which, margin)
+local function foesAt(B, x, z, which, margin, ahead)
 	local seen = which == "seen"
 	local last = (seen or which == "mobile") and B.foesMobile or which == "moving" and B.foesMoving or B.foesCount
-	local X, Z, M, R = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R
-	local metal = metalAt(X, Z, M, R, 1, last, x, z, margin)
-	return metal + (seen and metalAt(X, Z, M, R, B.foesMoving + 1, B.foesCount, x, z, margin) or 0)
+	local X, Z, M, R, V = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, B.FOES_V
+	local metal = metalAt(X, Z, M, R, V, 1, last, x, z, margin, ahead)
+	return metal + (seen and metalAt(X, Z, M, R, V, B.foesMoving + 1, B.foesCount, x, z, margin, ahead) or 0)
 end
 
-local function oursAt(B, x, z) --and of the alliance
-	return metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 1, B.oursCount, x, z, 0)
+local function oursAt(B, x, z, ahead) --and of the alliance
+	return metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, B.OURS_V, 1, B.oursCount, x, z, 0, ahead)
 end
 
 --who may fire at x, z: the metal of the enemies (which: see foesAt) and of ours
 function ControlAM:MetalAt(x, z, which)
 	local B = self:balance()
-	return foesAt(B, x, z, which, 0), oursAt(B, x, z)
+	return foesAt(B, x, z, which, 0, 0), oursAt(B, x, z, 0)
 end
 
 --ours over the enemies (which: see foesAt) that may fire at x, z, nil with no enemy; with margin, elmos, the range of
---the enemies is longer by it: for one that may stand anywhere so far from x, z
-function ControlAM:RatioAt(x, z, which, margin)
+--the enemies is longer by it: for one that may stand anywhere so far from x, z. Both sides as they may be in FLEE_AHEAD
+--seconds, for one that leaves before the hits (order 95). own: the metal that who asks brings there (the commander)
+function ControlAM:RatioAt(x, z, which, margin, own)
 	local B = self:balance()
-	local foes = foesAt(B, x, z, which, margin or 0)
-	return foes > 0 and oursAt(B, x, z) / foes or nil
+	local foes = foesAt(B, x, z, which, margin or 0, FLEE_AHEAD)
+	return foes > 0 and (oursAt(B, x, z, FLEE_AHEAD) + (own or 0)) / foes or nil
 end
 
 -- the armies

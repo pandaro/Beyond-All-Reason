@@ -17,7 +17,8 @@ end
 
 --a builder of type UNIT may work at x, z: true; else false and what is in the way: tower, mobile, road (out of the
 --map). The range of the enemies is longer by its build distance: it may stand so far from x, z. With towers a place
---that a tower covers is good, if the mobile enemies are not too many (CommanderTM:Expand, to tell that it is there)
+--that a tower covers is good, if the mobile enemies are not too many (CommanderTM:Expand, to tell that it is there).
+--A commander fights: its own metal counts with ours there (order 95), as when it flees (BuildersTM:stayRatio)
 function ControlAM:SafeAt(UNIT, x, z, towers)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
@@ -27,12 +28,12 @@ function ControlAM:SafeAt(UNIT, x, z, towers)
 	if covered and not towers then
 		return false, "tower"
 	end
-	local margin = UNIT.buildDistance or 0
-	local ratio = self:RatioAt(x, z, covered and "moving" or nil, margin)
+	local margin, own = UNIT.buildDistance or 0, UNIT.category == "commander" and UNIT.metalCost or 0
+	local ratio = self:RatioAt(x, z, covered and "moving" or nil, margin, own)
 	if not ratio or ratio >= SAFE_ENTER then
 		return true
 	end
-	ratio = self:RatioAt(x, z, "moving", margin)
+	ratio = self:RatioAt(x, z, "moving", margin, own)
 	return false, ratio and ratio < SAFE_ENTER and "mobile" or "tower"
 end
 
@@ -99,14 +100,14 @@ function ControlAM:roadThreat(UNIT, x, z, count)
 	return found
 end
 
---ours are under SAFE_ENTER times the mobile enemies, the ones remembered too, at the centre of the cell i; worked out
---once a frame
+--ours are under SAFE_ENTER times the mobile enemies, the ones remembered too, at the centre of the cell i, where they are
+--now (MetalAt: the second road passes close to them too); worked out once a frame
 function ControlAM:cellUnsafe(i)
 	local frame = self.game:Frame()
 	if self.UNSAFE_FRAME[i] ~= frame then
 		local POS = self.ai.gridgm.CELLS[i].POS
-		local ratio = self:RatioAt(POS.x, POS.z, "moving")
-		self.UNSAFE_FRAME[i], self.UNSAFE[i] = frame, ratio ~= nil and ratio < SAFE_ENTER
+		local foes, ours = self:MetalAt(POS.x, POS.z, "moving")
+		self.UNSAFE_FRAME[i], self.UNSAFE[i] = frame, foes > 0 and ours < SAFE_ENTER * foes
 	end
 	return self.UNSAFE[i]
 end
