@@ -19,6 +19,7 @@ shard_include("buildings_tm")
 shard_include("economy_tm")
 shard_include("placement_tm")
 shard_include("management_tm")
+shard_include("nanos_tm")
 shard_include("tactic_tm")
 shard_include("composition_tm")
 shard_include("static_tm")
@@ -54,6 +55,7 @@ return {
 	EconomyTM,
 	PlacementTM,
 	ManagementTM,
+	NanosTM,
 	TacticTM,
 	CompositionTM,
 	StaticTM,

@@ -8,7 +8,7 @@ local SECOND = 30
 describe("SGO the level 2", function()
 	local world ---@type table
 	local ids ---@type table<string, integer>
-	local tactictm, managementtm ---@type table, table
+	local tactictm, managementtm, nanostm ---@type table, table, table
 	local builderstm ---@type table
 	local buildingstm ---@type table
 	local labstm ---@type table
@@ -35,7 +35,7 @@ describe("SGO the level 2", function()
 		end
 		SgoTeam.load(world)
 		labstm = SgoTeam.loadLabs(world)
-		tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
+		tactictm, managementtm, nanostm = world.ai.tactictm, world.ai.managementtm, world.ai.nanostm
 		builderstm, buildingstm = world.ai.builderstm, world.ai.buildingstm
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
 		SgoTeam.behaviour(world, 10)
@@ -1114,7 +1114,7 @@ describe("SGO the level 2", function()
 			NANO.Back = function(self)
 				self.reclaimID, ORDERS[id] = nil, "back"
 			end
-			managementtm:NanoAdd(NANO)
+			nanostm:NanoAdd(NANO)
 			return NANO
 		end
 
@@ -1128,16 +1128,16 @@ describe("SGO the level 2", function()
 			for _, CHANGE in ipairs({ { "fusions", 1 }, { "metalLevel", 0.6 }, { "energyLevel", 0.7 } }) do
 				local before = VALUES[CHANGE[1]]
 				VALUES[CHANGE[1]] = CHANGE[2]
-				managementtm:watchNanos()
+				nanostm:Watch()
 				assert.is_nil(ORDERS[N.id])
 				VALUES[CHANGE[1]] = before
 			end
-			managementtm:watchNanos()
+			nanostm:Watch()
 			assert.are.equal(solar, ORDERS[N.id])
 			assert.are.equal(1, #lines("nanoreclaim event=start nanos=1 bp=10 total=10"))
 			assert.are.equal(1, #lines("nanoreclaim event=target unit=" .. N.id .. " building=" .. solar))
 			VALUES.metalLevel = 0.6 -- over: back
-			managementtm:watchNanos()
+			nanostm:Watch()
 			assert.are.equal("back", ORDERS[N.id])
 			assert.are.equal(1, #lines("nanoreclaim event=back unit=" .. N.id))
 		end)
@@ -1146,13 +1146,13 @@ describe("SGO the level 2", function()
 			for k = 1, 10 do
 				nano(200 + 40 * k, 200)
 			end
-			assert.are.same({ 1, 10, 100 }, { managementtm:chooseNanos() })
-			assert.is_true(managementtm.NANO_LIST[1].chosen)
-			assert.are.equal(nextID - 9, managementtm.NANO_LIST[1].id) -- the closest
+			assert.are.same({ 1, 10, 100 }, { nanostm:chooseNanos() })
+			assert.is_true(nanostm.NANO_LIST[1].chosen)
+			assert.are.equal(nextID - 9, nanostm.NANO_LIST[1].id) -- the closest
 			for k = 1, 15 do
 				nano(200 + 40 * k, 400)
 			end
-			assert.are.same({ 3, 30, 250 }, { managementtm:chooseNanos() })
+			assert.are.same({ 3, 30, 250 }, { nanostm:chooseNanos() })
 		end)
 
 		it("reclaim only the energy of level 1 in their reach, the closest first", function()
@@ -1164,22 +1164,22 @@ describe("SGO the level 2", function()
 			building("armwin", 800, 300) -- out of reach
 			local far = building("armsolar", 600, 300)
 			local near = building("armsolar", 450, 300)
-			managementtm:watchNanos()
+			nanostm:Watch()
 			assert.are.equal(near, ORDERS[N.id])
 			SgoTeam.dead(world, near)
 			N.reclaimID = nil -- idle: back to its patrol
-			managementtm:watchNanos()
+			nanostm:Watch()
 			assert.are.equal(far, ORDERS[N.id])
 		end)
 
 		it("leave their building to the others when they die", function()
 			local first, second = nano(300, 300), nano(600, 300)
 			local solar = building("armsolar", 450, 300)
-			managementtm:watchNanos()
+			nanostm:Watch()
 			assert.are.equal(solar, ORDERS[first.id]) -- the closest to the lab, the only one chosen
-			managementtm:NanoRemove(first)
+			nanostm:NanoRemove(first)
 			assert.is_nil(first.reclaimID)
-			managementtm:watchNanos()
+			nanostm:Watch()
 			assert.are.equal(solar, ORDERS[second.id])
 		end)
 
@@ -1190,19 +1190,19 @@ describe("SGO the level 2", function()
 			local first = SgoTeam.behaviour(world, 950, "NanosB")
 			first.UNIT = other.UNIT
 			first:OwnerBuilt()
-			managementtm:watchNanos()
+			nanostm:Watch()
 			assert.are.equal(solar, first.reclaimID)
 			first:OwnerIdle()
 			assert.is_nil(first.reclaimID)
-			managementtm.chooseNanos = function() -- the other one is chosen now
+			nanostm.chooseNanos = function() -- the other one is chosen now
 				first.chosen, other.chosen = false, true
 				return 1, 10, 20
 			end
-			managementtm:watchNanos()
+			nanostm:Watch()
 			assert.are.equal(solar, ORDERS[other.id])
 			first.reclaimID = solar
-			managementtm:NanoFree(first)
-			assert.are.equal(other.id, managementtm.NANO_TAKEN[solar])
+			nanostm:NanoFree(first)
+			assert.are.equal(other.id, nanostm.NANO_TAKEN[solar])
 		end)
 	end)
 end)

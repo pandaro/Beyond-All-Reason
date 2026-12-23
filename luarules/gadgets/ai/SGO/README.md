@@ -86,12 +86,12 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 4 | `CommanderTM` | team | the choices of the commander: its steps after the opening, a card for each commander, the point it gives to the front line, the extractor of its expansion, whether it follows a push, its place with the army, where it may work, its job at each step and where it flees. `CommanderB` asks it and gives the orders. No turn of its own |
 | 4 | `LabsTM` | team | which lab, when, and what it makes; the lots, the level 2; the batches of the labs |
 | 4 | `CompositionTM` → `LabsTM` | team | which unit a lab makes and how many, which builder |
-| 4 | `NanosTM` (not there yet) | team | which nano turrets reclaim, and what |
+| 4 | `NanosTM` | team | which nano turrets reclaim, and what (the old energy of level 1). `NanosB` gives the orders. No turn of its own: `ManagementTM` calls it at the end of its turn (`Watch`) |
 | 4 | `MilitaryTM` | team | the army: who goes and where it stands: the squads, the posts, the places on the line, on an arc, of the line that goes back, of who waits; who is called to a fight, who goes to which hunt; the wounded, the supports, the scouts, the air. It asks `TacticTM` the state and the target of the army and tells it what happens |
 | 4 | `StaticTM` | team | the armed towers (order 91): whether to make one, which one and in what cell, for who builds and asks (a static, an expander, the builder of a push, the commander): the vote of the towers of the ground, one big at a time, the antiair towers (from the first plane, or lab of planes, of the enemy seen: in the base, and a range behind the line). The radars and the nano turrets of the front are not here |
 | 4 | `PlacementTM` | team | where: the metal spot, the place near what, the exact place in a cell, the next radar |
 | 4 | `BuildingsTM` | team | of the family of `PlacementTM`: the register of the places: the cells opened for a role, which places are free, promised or taken, where an order failed, the extractors on the spots; it answers questions ("the free places of this kind in this cell"). The buildings that exist are the cards of `AlliesAM` |
-| 4 | `ManagementTM` | team | what the team does with its economy (order 89): extractors, energy (which, when), storages, converters, nano turrets (`Intents`), the order of the economy of level 2 (`T2EcoJobs`), the opening, the T1 lab and the old energy to reclaim; the economic part of the labs of level 2 and of a spare lab |
+| 4 | `ManagementTM` | team | what the team does with its economy (order 89): extractors, energy (which, when), storages, converters, nano turrets (`Intents`), the order of the economy of level 2 (`T2EcoJobs`), the opening, the T1 lab to reclaim; the economic part of the labs of level 2 and of a spare lab |
 | 5 | `BuildersB`, `CommanderB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | a builder, the commander (a `BuildersB` with waits, cloak and dgun of its own), a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it. `MilitaryB` (order 90) is the one place that gives an order to a unit of the army, with its timeout, and the last look at the line (`Gate`); it reads the engine for its unit |
 
 The files of a module, methods of its class:
@@ -127,7 +127,6 @@ Perception:
 
 Decision:
 
-- `ManagementTM` chooses which nano turrets reclaim, and what; `NanosTM` is not there: point 7.
 - `CompositionTM` is a module of its own, not a part of `LabsTM`: point 7.
 - `RadarEconomy` and `T3Economy` have one source, `EconomyTM`, and are in `ManagementTM`: point 7.
 - Five things only of the towers are in `PlacementTM` (`TowerRoom`, `groundCovered`, `IsTower`, `PlaceWithin`, `roomRefused`): point 7.
