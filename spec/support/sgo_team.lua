@@ -412,6 +412,7 @@ local function withCards(world, alliesam)
 		"FledFrom",
 		"Planned",
 		"Covered",
+		"CellDefence",
 	}) do
 		alliesam[name] = world.env.AlliesAM[name]
 	end

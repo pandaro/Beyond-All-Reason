@@ -553,11 +553,11 @@ function TacticTM:makeLine()
 	end
 end
 
---the cells of the section with no defence of the ground (StaticTM:CellDefence)
+--the cells of the section with no defence of the ground (AlliesAM:CellDefence)
 function TacticTM:uncoveredCells()
-	local statictm, uncovered = self.ai.statictm, 0
+	local alliesam, uncovered = self.ai.alliesam, 0
 	for n = 1, self.frontCount do
-		uncovered = uncovered + (statictm:CellDefence(self.FRONT_CELLS[n]) > 0 and 0 or 1)
+		uncovered = uncovered + (alliesam:CellDefence(self.teamId, self.FRONT_CELLS[n]) > 0 and 0 or 1)
 	end
 	return uncovered
 end

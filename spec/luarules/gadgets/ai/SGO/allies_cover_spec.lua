@@ -134,6 +134,28 @@ describe("SGO AlliesAM, the cover", function()
 		assert.same({ false, true, false }, covered())
 	end)
 
+	it("CellDefence: the towers there of the alliance, the ones under way or promised of the team only", function()
+		local turret, POS = world.ids.turret, world.grid.CELLS[LAND].POS
+		world.DEFS[turret].category = "turret"
+		local far = world.grid:GridToIndex(4, 3) -- out of the range of 500
+		local function defence()
+			return { alliesam:CellDefence(1, LAND), alliesam:CellDefence(2, LAND), alliesam:CellDefence(2, far) }
+		end
+		assert.same({ 0, 0, 0 }, defence())
+		alliesam:Promise(2, 50, POS.x, POS.z, 16, 16, 300, nil, turret) -- a job that is not of a tower: it counts
+		alliesam:Promise(1, 51, POS.x, POS.z, 16, 16, 300, nil, world.ids.mex)
+		assert.same({ 0, 300, 0 }, defence())
+		alliesam:Unpromise(50)
+		world:place(10, "turret", 2, LAND).nanoframe = true
+		alliesam:UnitCreated(world:engineUnit(10), turret, 2)
+		assert.same({ 0, 300, 0 }, defence())
+		world.units[10].nanoframe = nil
+		alliesam:UnitBuilt(world:engineUnit(10), turret, 2)
+		round()
+		round()
+		assert.same({ 300, 300, 0 }, defence())
+	end)
+
 	it("draws only when asked, at the end of every round", function()
 		world:place(10, "torpedoes", 1, LAND)
 		round()

@@ -137,7 +137,7 @@ end
 
 --a pair urgent for the first tower of a static: it covers the open breach, or a cell of the section with no defence
 function StaticTM:urgent(V)
-	return V.breach > 0 or self.VOTE_D[V.i] == 0 and self:CellDefence(V.i) == 0
+	return V.breach > 0 or self.VOTE_D[V.i] == 0 and self.ai.alliesam:CellDefence(self.teamId, V.i) == 0
 end
 
 --the tower of the extractor or geothermal at x, z of the pair (BuildersTM:pairStart; order 57, pandaro, in place of the

@@ -65,7 +65,6 @@ local W_LAST = 1 --@tune 0 8
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
-local UNFINISHED_KEY = "UNFINISHED" --the key of AlliesAM of the units being built
 StaticTM.TOWER_INCOME = TOWER_INCOME --for the nano turret of the towers (BuildersTM:frontNano)
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -664,32 +663,4 @@ function StaticTM:lookLine(frame)
 	for key in pairs(TRY) do
 		TRY[key] = 0
 	end
-end
-
--- the defence of a cell
-
-local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground at x, z if it reaches POS, else 0
-	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= "turret" then
-		return 0
-	end
-	local range = UNIT.RANGE.G
-	return range > 0 and (x - POS.x) ^ 2 + (z - POS.z) ^ 2 <= range * range and UNIT.metalCost or 0
-end
-
---the defence of the ground of the cell i (order 39): the cover of the towers of the alliance (AlliesAM), and the metal of
---our towers of the ground under way, or that a builder of ours goes to make, that reach its centre (so that two statics
---do not pick the same hole)
-function StaticTM:CellDefence(i)
-	local POS = self.ai.gridgm.CELLS[i].POS
-	local defence = self.ai.alliesam.COVER.G:Get(i)
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
-		defence = defence + reaching(CARD.UNIT, CARD.x, CARD.z, POS)
-	end
-	local DEFS = self.ai.armygm.DEFS
-	for _, other in ipairs(self.ai.builderstm.LIST) do
-		if other.defID and not other.buildingID then
-			defence = defence + reaching(DEFS[other.defID], other.x, other.z, POS)
-		end
-	end
-	return defence
 end

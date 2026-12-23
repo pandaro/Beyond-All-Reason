@@ -3158,8 +3158,8 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.is_true(builderstm:frontTower(builder, true))
 					assert.same({ ids.armllt, cell(3, 3), "static:hole" }, placed())
 					-- the tower that the builder goes to make covers its cell: the next hole
-					assert.equal(85, statictm:CellDefence(cell(3, 3)))
-					builder.job = nil
+					assert.equal(85, world.ai.alliesam:CellDefence(SgoTeam.TEAM, cell(3, 3)))
+					builder:Clear()
 					world.cover[cell(3, 3)] = 100
 					builder.defID, builder.x = nil, nil
 					income = 22

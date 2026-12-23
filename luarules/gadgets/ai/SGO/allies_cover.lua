@@ -2,7 +2,7 @@ shard_include("toolbox")
 shard_include("debug_gm")
 
 --what our turrets cover, of AIs and humans, methods of AlliesAM: compareTurrets tells which come and go; and whether a
---point is covered, or will be (Covered)
+--point is covered, or will be (Covered), and the defence of a cell (CellDefence)
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
@@ -40,6 +40,32 @@ function AlliesAM:Covered(teamId, layer, x, z, allied)
 		end
 	end
 	return false
+end
+
+local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground at x, z if it reaches POS, else 0
+	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= "turret" then
+		return 0
+	end
+	local range = UNIT.RANGE.G
+	return range > 0 and (x - POS.x) ^ 2 + (z - POS.z) ^ 2 <= range * range and UNIT.metalCost or 0
+end
+
+--the defence of the ground of the cell i for the team (order 39): the cover of the towers of the alliance (COVER), and
+--the metal of the towers of the ground of the team under way, or that a builder of it goes to make (whatever its job),
+--that reach its centre (so that two statics do not pick the same hole)
+function AlliesAM:CellDefence(teamId, i)
+	local POS = self.ai.gridgm.CELLS[i].POS
+	local defence = self.COVER.G:Get(i)
+	for _, CARD in ipairs(self:List(teamId, "UNFINISHED")) do
+		defence = defence + reaching(CARD.UNIT, CARD.x, CARD.z, POS)
+	end
+	local DEFS = self.ai.armygm.DEFS
+	for _, PROMISE in pairs(self.PROMISE_OF) do
+		if PROMISE.team == teamId then
+			defence = defence + reaching(DEFS[PROMISE.defID], PROMISE.x, PROMISE.z, POS)
+		end
+	end
+	return defence
 end
 
 -- debug drawing
