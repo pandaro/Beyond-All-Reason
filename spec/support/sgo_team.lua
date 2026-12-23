@@ -873,6 +873,12 @@ local function newAI(world)
 		TurretNear = function(self, ...)
 			return world.env.AlliesAM.TurretNear(self, ...)
 		end,
+		InRadar = function(self, ...)
+			return world.env.AlliesAM.InRadar(self, ...)
+		end,
+		Radars = function(self)
+			return world.env.AlliesAM.Radars(self)
+		end,
 		ai = ai, -- for the ones of AlliesAM that read MapGM or ArmyGM
 		PURPOSES = {}, -- the units by purpose (withPurposes)
 		entered = function(_, unitID)

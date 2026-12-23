@@ -14,7 +14,6 @@ local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab is left for another whose
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
-local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
 --given), batch (type: the purpose of LotsGM; which unit is for LabsTM)
 local OPTIONS = {
@@ -309,36 +308,8 @@ function INPUTS.unscouted(self) --the part of the cells not seen for a while, at
 	return self.ai.scoutedam:Unscouted()
 end
 
---a radar of the alliance (order 43), built or under way (the buildings of every team of the alliance with RADAR in the
---register of AlliesAM, with a reach of RADAR_LEAST or more), reaches x, z
-function TacticTM:InRadar(x, z)
-	local alliesam = self.ai.alliesam
-	for _, team in ipairs(alliesam.TEAMS) do
-		for _, CARD in ipairs(alliesam:List(team, "RADAR")) do
-			local reach = CARD.UNIT.radarDistance
-			if reach >= RADAR_LEAST and CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
-				return true
-			end
-		end
-	end
-	return false
-end
-
---the radars of the alliance, built or under way, that count for InRadar
-function TacticTM:Radars()
-	local alliesam, count = self.ai.alliesam, 0
-	for _, team in ipairs(alliesam.TEAMS) do
-		for _, CARD in ipairs(alliesam:List(team, "RADAR")) do
-			if CARD.UNIT.radarDistance >= RADAR_LEAST then
-				count = count + 1
-			end
-		end
-	end
-	return count
-end
-
 local function addGap(self, x, z) --only where the team may work (TacticTM:MayWork, order 43)
-	if self:MayWork(x, z) and not self:InRadar(x, z) then
+	if self:MayWork(x, z) and not self.ai.alliesam:InRadar(x, z) then
 		local GAPS, n = self.GAPS, self.gapCount + 1
 		GAPS[2 * n - 1], GAPS[2 * n], self.gapCount = x, z, n
 	end

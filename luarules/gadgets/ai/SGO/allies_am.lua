@@ -18,7 +18,7 @@ shard_include("schedule")
 --modules of a team hear of the death after this one.
 --
 --The cards are read by unit (Unit), and by team and key (List); the lists are the register's own, read
---only. TeamCovers tells whether a place is in range of a tower of a team. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
+--only. TeamCovers tells whether a place is in range of a tower of a team, InRadar in reach of a radar of the alliance. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for the cover (AddTurret, told at the end of a round, as when
 --it came from the counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
@@ -31,6 +31,8 @@ local KINDS = { "ARMED", "UNARMED", "TURRETS", "BUILDINGS" } --mobile armed and 
 local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
 local SQUARE = 8 --elmos of a square of the footprint
 local EMPTY = {} --the list of a key that no unit has
+--TEMPORARY, to be measured
+local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of the alliance is a radar for the cover of the extractors
 
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
@@ -412,6 +414,33 @@ function AlliesAM:TeamCovers(teamId, layer, x, z, finished)
 		end
 	end
 	return false
+end
+
+--a radar of the alliance (order 43), built or under way (the buildings of every team of the alliance with RADAR, with a
+--reach of RADAR_LEAST or more), reaches x, z
+function AlliesAM:InRadar(x, z)
+	for _, team in ipairs(self.TEAMS) do
+		for _, CARD in ipairs(self:List(team, "RADAR")) do
+			local reach = CARD.UNIT.radarDistance
+			if reach >= RADAR_LEAST and CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--the radars of the alliance, built or under way, that count for InRadar
+function AlliesAM:Radars()
+	local count = 0
+	for _, team in ipairs(self.TEAMS) do
+		for _, CARD in ipairs(self:List(team, "RADAR")) do
+			if CARD.UNIT.radarDistance >= RADAR_LEAST then
+				count = count + 1
+			end
+		end
+	end
+	return count
 end
 
 --the closest armed building of the alliance (TURRET_LIST) within reach elmos of x, z that a unit of the network mtype

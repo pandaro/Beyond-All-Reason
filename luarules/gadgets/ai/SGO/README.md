@@ -73,7 +73,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 0 | `PlacesGM` | global | where a building of a role may stand in a cell |
 | 0 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army, engineer); the kind of a unit (its mobility and its level) and of a scout (ground, air, radar); if a unit is of level 2, if a lab is of level 3 |
 | 1 | `EnemyAM` | ally | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen); where they shoot, in metal, by layer; the enemies in lumps (the blobs) and the speed of a lump; the intruders of each team, only for the black box |
-| 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); what our turrets cover, in metal, by layer; the purpose of each unit that a lab of a team of SGO makes, and the counts by purpose (`LabsTM` tells it); at the end of the order, the flight of a builder too |
+| 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); what our turrets cover, in metal, by layer; what the radars of the alliance reach (`InRadar`); the purpose of each unit that a lab of a team of SGO makes, and the counts by purpose (`LabsTM` tells it); at the end of the order, the flight of a builder too |
 | 1 | `DamageAM` | ally | where our units are hit |
 | 1 | `ScoutedAM` | ally | when every cell was last seen, and the part of the map not seen for a while |
 | 1 | `EconomyTM` | team | how the economy of the team goes: now, history, trends; if it lets a radar or a lab of level 3 be made (`RadarEconomy`, `T3Economy`: thresholds on its own numbers) |
@@ -206,6 +206,7 @@ The modules hear an event after `AlliesAM`, so the card is already right. A dead
 | `Unit(id)` | the card of the unit, nil if none |
 | `List(team, key)` | the cards of the team with the key: a `category` of `ArmyGM`, or `BUILDING`, `ARMED`, `RADAR`, `UNFINISHED` |
 | `BuildingOn(x, z, halfX, halfZ, skipTeam)` | a building of another team whose footprint overlaps |
+| `InRadar(x, z)`, `Radars` | a radar of the alliance, built or under way, reaches the place (`TacticTM`, for the next radar); how many there are |
 | `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends; with the tower that shoots it goes to make (`StaticAM`) |
 | `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (who asks `PathGM` for a road gives it this list; `StaticAM` defends the ones of the teams of SGO) |
 | `PurposeOfUnit`, `Alive`, `Scouts`, `Fighters`, `Builders`, `Rez`, `ArmyMetal`, `ArmyByUnit`, `AntiairMetal`, `AirMetal` | the units of a team by purpose, alive or in a lab (the ones ordered to a lab are of `LabsTM`) |

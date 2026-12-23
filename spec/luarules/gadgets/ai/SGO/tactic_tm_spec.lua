@@ -905,14 +905,14 @@ describe("SGO TacticTM and ManagementTM", function()
 				return x < 768 -- not the entry at 896, 128
 			end
 			turnAt(0)
-			assert.same({ 1, 0 }, { tactictm.VALUES.radarGaps, tactictm:Radars() })
+			assert.same({ 1, 0 }, { tactictm.VALUES.radarGaps, world.ai.alliesam:Radars() })
 			assert.same({ 128, 640 }, tactictm.GAPS)
 			local ALLY = SgoTeam.TEAM + 1
 			world.ai.alliesam.TEAMS = { SgoTeam.TEAM, ALLY }
 			SgoTeam.place(world, 70, "armrad", 1, 900, 200, ALLY) -- of an ally, under way: it counts
 			world.units[70].beingBuilt = true
-			assert.is_true(tactictm:InRadar(128, 640))
-			assert.equal(1, tactictm:Radars())
+			assert.is_true(world.ai.alliesam:InRadar(128, 640))
+			assert.equal(1, world.ai.alliesam:Radars())
 		end)
 	end)
 
