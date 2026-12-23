@@ -4,8 +4,12 @@ shard_include("debug_gm")
 shard_include("faction_lists")
 shard_include("places_gm")
 
---where the team builds: the cells it opens for a role, the places of each cell in a row, which places are taken or
---promised to a builder, and the extractors on the metal spots
+--the register of the places of the team, of the family of PlacementTM (a decider, not a perceiver): the cells it opens for
+--a role, the places of each cell in a row, the metal and geo spots, whether each place is free, promised to a builder or
+--taken by a building of ours (one number for the three: SPOT_STATE, GEO_STATE, STATE), and where an order failed. It
+--answers which spots a builder may take (Spots, ClosestSpot, PushSpots, PushGeos, FreeGeo); the place in a cell is chosen by
+--PlacementTM. The buildings that exist, of the whole alliance, are the cards of AlliesAM. The front line is read from TacticTM, the
+--cells taken by a team of the alliance are in SignalsAM (Claim)
 BuildingsTM = class(Module)
 
 --the cells of GridGM opened for a role are blocks of PlacesGM: the corridor, the squares and the facing are its

@@ -127,7 +127,6 @@ Perception:
 
 Decision:
 
-- `BuildingsTM` is still written as a perceiver, not as the register of the places in the family of `PlacementTM`: point 6.
 - `CommanderB`, a behaviour, chooses the steps of the commander (expander, front, extractors of level 2, home) and its flight; `CommanderTM` is not there: point 7.
 - `ManagementTM` chooses which nano turrets reclaim, and what; `NanosTM` is not there: point 7.
 - `CompositionTM` is a module of its own, not a part of `LabsTM`: point 7.
@@ -237,7 +236,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
    - The opening (`openings.lua`) is played on events by `ManagementTM`, then the utility decides alone.
    - Level 2: one advanced lab, an advanced builder (`tactic_t2.lua`), then the advanced extractors, fusions and converters in cells of their own (`management_tm.lua`).
    - One big yard at a time (order 89): a building of `YARD_METAL` metal or more that is not a tower (a fusion, the lab of level 3), under way or with a builder that goes to it, keeps the others waiting (`ManagementTM:YardFree`); a second one with the metal and the energy stored over `SECOND_METAL` and `SECOND_ENERGY`, never a third. One that nobody works on is finished by the first builder of level 2 free (`BuildersTM:resumeYard`). With an advanced fusion alive no more normal ones.
-3. **`PlacementTM`** chooses the place of a building from the free places that `BuildingsTM` gives; `EconomyTM` and `BuildingsTM` give the facts.
+3. **`PlacementTM`** chooses the place of a building from the free ones of `BuildingsTM`, the register of the places of the same family; `EconomyTM` gives the facts of the economy.
 4. **The builders, the labs and the army** take it from there. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. The units of the army take a post in the lines as they come out of their lab (`military_escort.lua`).
 
 Most choices of a decider go through one engine, `Utility` (`utility.lua`): the options of `ManagementTM` and `TacticTM`, the units of `CompositionTM`, the kind of a lab. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). These choices write one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result). The vote of the towers (`static_vote.lua`) and the vote of the targets of a push (`tactic_push.lua`) have a formula of their own and use only `Sort`; so does `PlacementTM` for the places. The scouts, the strike of the bombers and the next radar have scores of their own.
