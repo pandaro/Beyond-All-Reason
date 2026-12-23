@@ -494,11 +494,14 @@ function LabsTM:chain(rec, batch)
 	end
 end
 
--- the events: the units that go in the labs and come out, the ones that die
+-- the events: the units that go in the labs and come out, the ones that die; the advanced buildings (labs_t2.lua)
 
 function LabsTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	if teamId ~= self.teamId then
 		return
+	end
+	if self:isBuilding(unitDefId) then
+		self:t2Created(unitDefId)
 	end
 	local unitID = unit:ID()
 	local rec = builderId and self.LABS[builderId]
@@ -517,6 +520,11 @@ function LabsTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		self:entered(rec, batch, unitID)
 	end
 	self:tick()
+end
+
+function LabsTM:isBuilding(unitDefId)
+	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
+	return UNIT ~= nil and UNIT.isImmobile
 end
 
 function LabsTM:entering(rec) --the batch of a unit that the lab starts: the oldest that has units to come; nil if none
@@ -552,7 +560,10 @@ function LabsTM:started(rec) --the first unit of a batch ordered to an empty lab
 	counts.stallMax = math.max(counts.stallMax, frames)
 end
 
-function LabsTM:UnitBuilt(unit)
+function LabsTM:UnitBuilt(unit, unitDefId, teamId)
+	if teamId == self.teamId and self:isBuilding(unitDefId) then
+		self:t2Built(unitDefId)
+	end
 	local unitID = unit:ID()
 	local batch = self.MADE[unitID]
 	if batch then

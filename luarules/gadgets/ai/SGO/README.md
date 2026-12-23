@@ -128,7 +128,6 @@ Perception:
 
 Decision:
 
-- `TacticTM` tells `LabsTM` the buildings of level 2 started and finished: point 8.
 - The flight of a builder, and from where, is kept by `BuildersTM` on its behaviour, not on the card of the unit: point 9.
 - The other outcomes stay where they are (the events of the opening, the big towers, the strikes, the lots, the gifts): out of order 94.
 - The advantage of `LabsTM` (`ArmyRatio` in `ControlAM`) and the one of the boldness (`Armies`, in `ControlAM` too) have two formulas: which one is right is out of order 94.

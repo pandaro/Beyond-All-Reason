@@ -43,14 +43,6 @@ end
 
 -- the events: the units finished
 
-function TacticTM:UnitCreated(_, unitDefId, teamId)
-	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
-	if teamId ~= self.teamId or not UNIT or not UNIT.isImmobile then
-		return
-	end
-	self.ai.labstm:t2Created(unitDefId)
-end
-
 --a unit of ours finished, built or given (AIBase:UnitGiven tells a unit given as created, and built if it is
 --finished): it is there; what it cost is spent only if the team built it, as its card says (not given)
 function TacticTM:UnitBuilt(unit, unitDefId, teamId)
@@ -58,21 +50,13 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 		return
 	end
 	local unitID = unit:ID()
-	self:unitArrived(unitID, unitDefId)
+	local UNIT = DebugGM.BLACKBOX and self.ai.armygm.DEFS[unitDefId] ---@type table?
+	if UNIT and UNIT.isImmobile and StaticTM.IsTower(UNIT) then
+		self:bbTower(unitID, UNIT)
+	end
 	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
 	if not (CARD and CARD.given) then
 		self.ai.labstm:CountSpent(unitDefId) --before BuildersTM hears the event (CountSpent)
-	end
-end
-
---a unit of ours finished, built or given: the level 2, the black box
-function TacticTM:unitArrived(unitID, unitDefId)
-	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
-	if UNIT and UNIT.isImmobile then
-		self.ai.labstm:t2Built(unitDefId)
-		if DebugGM.BLACKBOX and StaticTM.IsTower(UNIT) then
-			self:bbTower(unitID, UNIT)
-		end
 	end
 end
 
