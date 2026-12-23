@@ -14,8 +14,14 @@ function AlliesAM:initPurposes()
 	end
 end
 
---the counts of the team from 0: LabsTM asks it when it starts (this module lives longer than the AI of a team)
+--the counts of the team from 0, and no card with a purpose of it: LabsTM asks it when it starts (this module lives
+--longer than the AI of a team)
 function AlliesAM:ClearPurposes(teamId)
+	for _, CARD in ipairs(self.ALL) do
+		if CARD.purposeTeam == teamId then
+			CARD.purpose, CARD.purposeTeam = nil, nil
+		end
+	end
 	self.PURPOSES[teamId] = {
 		COUNT = {}, ---@type table<string, number?> purpose -> its units
 		METAL = {}, ---@type table<string, number?> purpose -> their metal
@@ -29,10 +35,14 @@ function AlliesAM:ClearPurposes(teamId)
 end
 
 --the unit of the team has the purpose (told by its LabsTM), on its card: made here if the unit is there before its
---event. Told twice, it counts twice
+--event. Told again (an AI that starts late hears the events of the units that its LabsTM found), it counts once, for the
+--last purpose and team
 function AlliesAM:SetPurpose(teamId, unitID, defId, purpose)
 	local CARD = self:entered(unitID, defId, teamId, false)
 	if CARD then
+		if CARD.purpose then
+			self:countPurpose(CARD, -1)
+		end
 		CARD.purpose, CARD.purposeTeam = purpose, teamId
 		self:countPurpose(CARD, 1)
 	end

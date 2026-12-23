@@ -468,6 +468,7 @@ describe("SGO LabsTM and LabsB", function()
 		it("are told by LabsTM: the ones there when it starts, the ones of its labs, the dead", function()
 			SgoTeam.place(world, 20, "armck", cell(3, 3)) -- there when LabsTM starts
 			labstm:seed()
+			SgoTeam.created(world, 20) -- its event, that the framework gives again to an AI that starts late
 			finishLab()
 			local first = produce("armpw")
 			produce("armwar", true)

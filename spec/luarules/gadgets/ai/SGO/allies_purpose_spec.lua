@@ -141,9 +141,37 @@ describe("SGO AlliesAM: the units by purpose", function()
 		created(11, "tank", 2, "army")
 		alliesam:ClearPurposes(1)
 		assert.same({ 0, 0 }, { alliesam:ArmyMetal(1, ids.tank) })
+		assert.is_nil(alliesam:PurposeOfUnit(1, 10))
 		alliesam:SetPurpose(1, 10, ids.tank, "army") -- the seed of LabsTM
+		alliesam:SetPurpose(1, 10, ids.tank, "army") -- its event, heard again
 		assert.same({ 100, 100 }, { alliesam:ArmyMetal(1, ids.tank) })
 		assert.same({ 100, 100 }, { alliesam:ArmyMetal(2, ids.tank) })
+	end)
+
+	it("counts once a unit told twice: by the seed of LabsTM, then by its event when the AI starts late", function()
+		created(10, "bot2", 1, "army")
+		created(11, "airscout", 1, "scout")
+		created(12, "armck", 1, "builder")
+		created(13, "armck", 1, "rez")
+		for unitID, purpose in pairs({ [10] = "army", [11] = "scout", [12] = "builder", [13] = "rez" }) do
+			alliesam:SetPurpose(1, unitID, alliesam:Unit(unitID).defId, purpose)
+		end
+		assert.same({ 1, 250 }, { alliesam:Alive(1, "army") })
+		assert.same({ 250, 250 }, { alliesam:ArmyMetal(1, ids.bot2) })
+		assert.same({ 1, 1 }, { (alliesam:Alive(1, "scout")), alliesam:Scouts(1, "air") })
+		assert.same({ 1, 1 }, { alliesam:Builders(1, "bot1"), alliesam:Rez(1, "bot") })
+		dead(10)
+		assert.same({ 0, 0 }, { alliesam:Alive(1, "army") })
+		assert.same({ 0, 0 }, { alliesam:ArmyMetal(1, ids.bot2) })
+	end)
+
+	it("counts a unit told with another purpose, or by another team, only for the last", function()
+		created(10, "bot2", 1, "scout")
+		alliesam:SetPurpose(1, 10, ids.bot2, "army")
+		assert.same({ 0, 1 }, { (alliesam:Alive(1, "scout")), (alliesam:Alive(1, "army")) })
+		alliesam:counted(10, ids.bot2, 2) -- it went to the other team with no event
+		alliesam:SetPurpose(2, 10, ids.bot2, "army")
+		assert.same({ 0, 1 }, { (alliesam:Alive(1, "army")), (alliesam:Alive(2, "army")) })
 	end)
 
 	it("does not change with a card that goes with no event: only LabsTM tells", function()
