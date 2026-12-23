@@ -33,7 +33,7 @@ function BuildersB:Init()
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
 	self.ai.alliesam:FledOver(self.id) --not in flight (BuildersTM:flee): the card lives longer than the AI of the team
 	self.why = "lab" ---@type string? who gave its last order (order 88, military_over.lua)
-	self.fleeTo = nil ---@type string? where: turret, home; the commander army, call, home (CommanderTM:Flee)
+	self.fleeTo = nil ---@type string? where: nano, home; the commander army, call, home (CommanderTM:Flee)
 	self.fleeJob = nil ---@type string? the job it left
 	self.post = nil ---@type string? its post: eco, expansion, static, of level 2 mex; nil a helper (builders_posts.lua)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
@@ -76,16 +76,21 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.antiair = false ---@type boolean what it builds is a tower of the air (BuildersTM:AntiairJob): an eco keeps it
 	self.assistLab = false ---@type boolean the building it helps is a lab
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
-	self.turretID = nil ---@type integer? the turret of ours that it fled to and guards (BuildersTM:flee)
+	self.shelterID = nil ---@type integer? the nano turret of ours that it fled to and guards (BuildersTM:shelter)
 	self.leaderID = nil ---@type integer? the builder that it follows (Follow)
 	self.rezCell = nil ---@type integer? the cell of wrecks of an engineer (ReclaimArea)
 	self.waiting = false
 end
 
-function BuildersB:Move(x, z, why) --it walks to x, z: no job; why: who sends it (military_over.lua)
+--it walks to x, z: no job; why: who sends it (military_over.lua). In flight by the road with the least threat (order)
+function BuildersB:Move(x, z, why)
 	self.why = why
 	local MOVE = self.MOVE_PARAMS
 	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
+	if self.ai.alliesam:Fled(self.id) then
+		self:order(CMD.MOVE, MOVE, x, z)
+		return
+	end
 	self.game:GiveOrder(self.id, CMD.MOVE, MOVE, 0, "1-1")
 	self.orderFrame = spGetGameFrame()
 end
@@ -162,11 +167,11 @@ function BuildersB:GoOn() --its own building stopped: the order again, by a guar
 	self.lastOrder = "go on " .. self.buildingID
 end
 
---fled to the turret of ours unitID (BuildersTM:flee): it guards it, so it walks there and repairs it when damaged; the
---order does not end while the turret is there
+--fled to the nano turret of ours unitID (BuildersTM:leave): it guards it, so it walks there and repairs it when damaged,
+--and is repaired by it; the order does not end while the nano turret is there
 function BuildersB:Guard(unitID)
 	self:Clear()
-	self.turretID, self.why = unitID, "flee"
+	self.shelterID, self.why = unitID, "flee"
 	self.GUARD_PARAMS[1] = unitID
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
@@ -209,7 +214,8 @@ function BuildersB:Bind(buildingID) --its building is there: the place is no mor
 end
 
 --a builder in a block of ours that goes to another cell leaves it first, to the corridor. To build, it goes by the road
---with no threat of ControlAM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first. The
+--with no threat of ControlAM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first;
+--in flight (order 95) wherever it goes, and when no road is without threat by the one with the least. The
 --frame it arrives, by all the turns, and where it is now (order 57: BuildersTM:stuck). Refused by the outbox: counted
 function BuildersB:order(cmdID, params, toX, toZ)
 	local x, _, z = spGetUnitPosition(self.id)
@@ -224,7 +230,11 @@ function BuildersB:order(cmdID, params, toX, toZ)
 			pathgm:NearestFree(self.UNIT.mtype, self.ai.alliesam.LAB_LIST, corridorX, corridorZ, nil, reach, half)
 	end
 	local controlam = self.ai.controlam
-	local road = x and cmdID < 0 and controlam:SafeRoad(self.UNIT, x, z, toX, toZ) or 0
+	local flees, road = self.ai.alliesam:Fled(self.id), 0
+	if x and (cmdID < 0 or flees) then
+		local safe, _, least = controlam:SafeRoad(self.UNIT, x, z, toX, toZ)
+		road = safe or flees and least or 0
+	end
 	local frame = spGetGameFrame()
 	self.stuckX, self.stuckZ, self.stuckFrame = x or toX, z or toZ, frame
 	local length, lastX, lastZ = 0, x or toX, z or toZ

@@ -21,7 +21,7 @@ shard_include("schedule")
 --only. TeamCovers tells whether a place is in range of a tower of a team, InRadar in reach of a radar of the alliance. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for the cover (AddTurret, told at the end of a round, as when
---it came from the counts), ControlAM, MilitaryTM and who flees (TurretNear); LAB_LIST the labs of the alliance, built or under way, with their footprint, that
+--it came from the counts), ControlAM and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
 --who asks PathGM for a road gives it, and that StaticAM defends. The units of a team of SGO by purpose are in
 --allies_purpose.lua; the flight of a builder of SGO is on its card too (SetFled, told by BuildersTM)
 AlliesAM = class(Players)
@@ -442,20 +442,6 @@ function AlliesAM:Radars()
 		end
 	end
 	return count
-end
-
---the closest armed building of the alliance (TURRET_LIST) within reach elmos of x, z that a unit of the network mtype
---reaches from there: its card, nil if none. For a builder that flees (BuildersTM:leave)
-function AlliesAM:TurretNear(mtype, x, z, reach)
-	local mapgm, best, closest = self.ai.mapgm, nil, reach * reach ---@type table, table?, number
-	for _, TURRET in ipairs(self.TURRET_LIST) do
-		local turretX, turretZ = TURRET.x, TURRET.z
-		local distance = Toolbox.DistanceSquared(x, z, turretX, turretZ)
-		if distance <= closest and mapgm:Reachable(mtype, x, z, turretX, turretZ) then
-			best, closest = TURRET, distance
-		end
-	end
-	return best
 end
 
 --the first thing of the list that overlaps, of a team other than skipTeam and, with by, that arrives by then (the

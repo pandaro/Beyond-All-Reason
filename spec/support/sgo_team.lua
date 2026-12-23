@@ -894,9 +894,6 @@ local function newAI(world)
 		TeamCovers = function(self, ...)
 			return world.env.AlliesAM.TeamCovers(self, ...)
 		end,
-		TurretNear = function(self, ...)
-			return world.env.AlliesAM.TurretNear(self, ...)
-		end,
 		InRadar = function(self, ...)
 			return world.env.AlliesAM.InRadar(self, ...)
 		end,

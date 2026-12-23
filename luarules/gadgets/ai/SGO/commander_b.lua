@@ -41,7 +41,8 @@ shard_include("builders_b")
 --It flees when every builder does (BuildersTM:flee, order 50), its own metal with ours by its health (order 95). Where (CommanderTM:Flee; order 87, pandaro: the units are
 --its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
 --ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;
---with the army behind it it goes into the middle of the army, and stops there; with none, home. In the army, with no
+--with the army behind it it goes into the middle of the army, and stops there; with none, home. By the road with the
+--least threat (BuildersB:order, order 95). In the army, with no
 --known enemy that may fire where it stands (ControlAM:RatioAt nil) and its health not full, home to be repaired
 --(CommanderTM:fleeArmy).
 --Stopped, in the army or at home, it hides (fleeTurn, order 87, pandaro): cloaked till the flight is over, only with an

@@ -1661,9 +1661,10 @@ function BuildersTM:fleesAt(builder, x, z, health)
 end
 
 --every builder, the commander too (order 50, pandaro), flees by fleesAt where it is, before the hits: it leaves its job, given up
---(release: its place is free for another): to the closest turret of the alliance that it reaches, closer than the
---middle of the base, which it guards (Guard: it repairs it); else home: a job of the base or
---it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. The commander
+--(release: its place is free for another): to the closest nano turret of ours, closer than the middle of the base and
+--safe (shelter; order 95: not to a tower, that draws the fire), which it guards (Guard); else home: a job of the base or
+--it helps there (limitOf), else it walks to the middle of the base; by the road with the least threat (BuildersB:order).
+--Its nano turret gone, it goes home. The commander
 --(order 87, pandaro): to the army, or home (CommanderTM:Flee). With its health full
 --it is back (order 87, pandaro: only where we are at least as strong; order 95), if both hold, or no enemy may fire
 --there: where it is, stayRatio, the count of its flight, is SAFE_ENTER of ControlAM or more; so are, at the place it
@@ -1673,8 +1674,8 @@ end
 --The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd): who asks if a builder
 --fled asks AlliesAM:Fled.
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy);
---when it leaves with what fires there (danger: tower, mobile or none; - if not known) and how far it goes: to its turret
---or to the middle of the base, -1 to the army
+--when it leaves with what fires there (danger: tower, mobile or none; - if not known) and how far it goes: to its
+--nano turret or to the middle of the base, -1 to the army
 function BuildersTM:flee(frame)
 	local alliesam, controlam, enter = self.ai.alliesam, self.ai.controlam, ControlAM.SAFE_ENTER
 	self.homeX, self.homeZ = self.ai.buildingstm:BaseCentre()
@@ -1706,7 +1707,7 @@ function BuildersTM:flee(frame)
 				self:release(builder)
 				builder:Wait()
 			elseif
-				builder.turretID
+				builder.shelterID
 				and frame - builder.orderFrame > ORDER_GRACE
 				and not spGetUnitCurrentCommand(builder.id)
 			then
@@ -1727,16 +1728,15 @@ function BuildersTM:leave(builder, part, frame)
 	self.counts.home = self.counts.home + 1
 	self:release(builder)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	local TURRET ---@type table?
+	local NANO ---@type table?
 	if builder.isCommander then
 		builder.fleeTo = builder:Flee()
 	elseif x and baseX then
-		local reach = Toolbox.Distance(x, z, baseX, baseZ)
-		TURRET = self.ai.alliesam:TurretNear(builder.UNIT.mtype, x, z, reach)
+		NANO = self:shelter(builder, x, z, Toolbox.Distance(x, z, baseX, baseZ))
 	end
-	if TURRET then
-		builder.fleeTo = "turret"
-		builder:Guard(TURRET.id)
+	if NANO then
+		builder.fleeTo = "nano"
+		builder:Guard(NANO.id)
 	elseif not builder.isCommander then
 		builder.fleeTo = "home"
 		self:goHome(builder)
@@ -1749,8 +1749,8 @@ function BuildersTM:leave(builder, part, frame)
 			local static, mobile = self.ai.enemyam:ThreatParts(builder.UNIT, cell)
 			danger = static > 0 and "tower" or mobile > 0 and "mobile" or "none"
 		end
-		if TURRET then
-			far = Toolbox.Distance(x, z, TURRET.x, TURRET.z)
+		if NANO then
+			far = Toolbox.Distance(x, z, NANO.x, NANO.z)
 		elseif x and baseX and builder.fleeTo ~= "army" then
 			far = Toolbox.Distance(x, z, baseX, baseZ)
 		end

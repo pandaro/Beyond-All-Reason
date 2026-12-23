@@ -762,7 +762,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it(
-			"send a builder where the enemies are stronger to guard our turret closer than the base, else home",
+			"send a builder where the enemies are stronger to guard our nano turret closer than the base, else home",
 			function()
 				local alliesam = world.ai.alliesam
 				world.env.DebugGM.BLACKBOX = true
@@ -770,28 +770,30 @@ describe("SGO BuildersTM and BuildersB", function()
 				builder:OwnerBuilt()
 				world.units[20].x, world.units[20].z = 1500, 1500
 				local LIST = world.ai.enemyam.LIST
-				local WAR = { UNIT = world.DEFS[ids.armwar], x = 1700, z = 1500 }
+				local WAR = { UNIT = world.DEFS[ids.armwar], x = 1900, z = 1500 }
 				LIST[1] = WAR
-				SgoTeam.place(world, 500, "armllt", 1, 1300, 1300)
-				world.turrets[1] = { id = 500, x = 1300, z = 1300, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
+				SgoTeam.place(world, 500, "armnanotc", 1, 1300, 1300)
+				-- a tower closer: not a shelter
+				world.turrets[1] = { id = 501, x = 1400, z = 1400, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
 				builderstm:flee(world.frame)
 				assert.same(
-					{ true, "turret", 500, CMD.GUARD },
-					{ alliesam:Fled(20), builder.fleeTo, builder.turretID, (orderOf(20)) }
+					{ true, "nano", 500, CMD.GUARD },
+					{ alliesam:Fled(20), builder.fleeTo, builder.shelterID, (orderOf(20)) }
 				)
 				assert.same({ 1500, 1500, world.frame }, { alliesam:FledFrom(20) })
 				assert.is_nil(builder.job)
-				-- the turret gone, the order over: home
+				-- the nano turret gone, the order over: home
+				world.units[500] = nil
 				world.frame = world.frame + ORDER_GRACE + 1
 				world.units[20].cmd = nil
 				builderstm:flee(world.frame)
-				assert.is_nil(builder.turretID)
+				assert.is_nil(builder.shelterID)
 				assert.equal("home", builderstm:limitOf(builder))
 				LIST[1] = nil
 				builderstm:flee(world.frame)
 				assert.is_false(alliesam:Fled(20))
-				-- no turret closer than the base: home
-				world.turrets[1] = { id = 500, x = 3000, z = 3000, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
+				-- no nano turret closer than the base: home
+				SgoTeam.place(world, 500, "armnanotc", 1, 4000, 4000)
 				world.units[20].health = 10 -- no enemy: it stays
 				builderstm:flee(world.frame)
 				assert.is_false(alliesam:Fled(20))
@@ -906,7 +908,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			energyFine()
 			builder:OwnerBuilt()
 			world.units[20].x, world.units[20].z, world.units[20].health = 900, 600, 15
-			world.turrets[1] = { id = 500, x = 900, z = 400, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
+			SgoTeam.place(world, 500, "armnanotc", 1, 900, 400)
 			local baseX, baseZ = buildingstm:BaseCentre()
 			local home = math.floor(math.sqrt((900 - baseX) ^ 2 + (600 - baseZ) ^ 2))
 			local static, mobile = 0, 0
@@ -926,7 +928,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.equal("danger=none far=200", leaves())
 			mobile = 10
 			assert.equal("danger=mobile far=200", leaves())
-			static, world.turrets[1] = 10, nil
+			static, world.units[500] = 10, nil
 			assert.equal("danger=tower far=" .. home, leaves())
 		end)
 
@@ -1018,6 +1020,49 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.threat = {}
 			builder:Build("mex", -1, ids.armmex, 128, 128)
 			assert.same({ -ids.armmex, 128, 128 }, { orderOf(20, 1) })
+		end)
+
+		it("flee to the closest nano turret finished where no enemy is stronger (order 95)", function()
+			local LIST = world.ai.enemyam.LIST
+			local function shelter()
+				local CARD = builderstm:shelter(builder, 900, 600, 600)
+				return CARD and CARD.id
+			end
+			assert.is_nil(shelter())
+			SgoTeam.place(world, 500, "armnanotc", 1, 900, 400)
+			SgoTeam.place(world, 501, "armnanotc", 1, 600, 600)
+			assert.equal(500, shelter())
+			world.units[500].beingBuilt = true
+			assert.equal(501, shelter())
+			world.units[500].beingBuilt = nil
+			LIST[1] = { UNIT = { metalCost = 100, mtype = "bot", RANGE = { G = 200 } }, x = 1000, z = 400 }
+			assert.equal(501, shelter()) -- the first under fire
+			LIST[1].x = 750
+			LIST[1].z = 500
+			assert.is_nil(shelter()) -- both
+			LIST[1] = nil
+			world.unreachable["900 400"], world.unreachable["600 600"] = true, true
+			assert.is_nil(shelter())
+		end)
+
+		it("in flight go by the road with the least threat, with none without (order 95)", function()
+			for i = 1, world.grid.gridArea do
+				world.threat[i] = 10
+			end
+			world.costPaths["128 128"] = { 128, 640 }
+			builder:Move(128, 128, "return") -- not in flight: as it was
+			assert.same({ CMD.MOVE, 128, 128 }, { orderOf(20, 1) })
+			SgoTeam.fled(world, 20, true)
+			builder:Move(128, 128, "flee")
+			assert.same({ CMD.MOVE, 128, 640 }, { orderOf(20, 1) })
+			assert.same({ CMD.MOVE, 128, 128 }, { orderOf(20, 2) })
+			SgoTeam.place(world, 500, "armnanotc", 1, 128, 128)
+			builder:Guard(500)
+			assert.same({ CMD.MOVE, 128, 640 }, { orderOf(20, 1) })
+			assert.same({ CMD.GUARD, 500 }, { orderOf(20, 2) })
+			world.threat = {}
+			builder:Move(128, 128, "flee")
+			assert.same({ CMD.MOVE, 128, 128 }, { orderOf(20, 1) })
 		end)
 
 		it("keep a builder of the expansion from the intents of the base", function()

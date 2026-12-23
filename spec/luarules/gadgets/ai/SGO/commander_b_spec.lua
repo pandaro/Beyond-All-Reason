@@ -611,6 +611,20 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ { 300, 140 }, 0 }, { given(CMD.MOVE), assigned })
 			end)
 
+			it("to the army by the road with the least threat (order 95)", function()
+				ARMY.x = 300
+				world.threat[cell(1, 2)], world.threat[cell(2, 2)] = 1, 1
+				world.threat[cell(2, 1)] = 1
+				world.costPaths["300 384"] = { 384, 128 }
+				world.units[10].x = 600
+				enemies(4)
+				assert.is_true(flee(90))
+				local order = world.orders[#world.orders]
+				assert.same({ CMD.MOVE, CMD.MOVE }, order.commands)
+				assert.same({ 384, 300 }, { order.params[1][1], order.params[2][1] })
+				assert.equal(300, commander.walkX)
+			end)
+
 			it("stopped in the army with no enemy that may fire there, not whole: home", function()
 				ARMY.x = 300
 				enemies(4)

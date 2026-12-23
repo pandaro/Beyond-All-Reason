@@ -93,7 +93,7 @@ describe("SGO PlacementTM", function()
 			assert.equal(2, controlam:SafeRoad(UNIT, x, z, 900, 650))
 			assert.same({ 900, 128, 900, 650 }, controlam.ROAD)
 			threatAt(900, 128)
-			assert.is_nil(controlam:SafeRoad(UNIT, x, z, 900, 650))
+			assert.same({ nil, "static", 2 }, { controlam:SafeRoad(UNIT, x, z, 900, 650) }) -- its turns, for who flees
 			-- the cell where it stands does not count
 			world.threat = {}
 			threatAt(x, z)
@@ -105,7 +105,7 @@ describe("SGO PlacementTM", function()
 			local WAR = world.ai.armygm.UNITS.armwar
 			local x, z = world.units[20].x, world.units[20].z
 			world.enemies[1] = { UNIT = WAR, x = (x + 900) / 2, z = (z + 650) / 2 }
-			assert.same({ nil, "mobile" }, { controlam:SafeRoad(UNIT, x, z, 900, 650) })
+			assert.same({ nil, "mobile", 1 }, { controlam:SafeRoad(UNIT, x, z, 900, 650) })
 			for n = 1, 2 do
 				SgoTeam.place(world, 40 + n, "armwar", 1, (x + 900) / 2, (z + 650) / 2)
 				world.ai.alliesam.ALL[n] = world.ai.alliesam:Unit(40 + n)

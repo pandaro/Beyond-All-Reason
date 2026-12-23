@@ -57,7 +57,8 @@ end
 --more (EnemyAM:RoadCosts), if that one crosses none. In ROAD x and z of its turns (PathGM, turnsOnly), the last at
 --toX, toZ: how many; 0 when the shortest road crosses no threat (or there is none: the order goes as before); nil when
 --that second road crosses a threat too (it is the cheapest by those costs: a longer one with no threat may be there),
---and the threat of the last road (roadThreat: static, an enemy tower, or mobile; order 50)
+--and the threat of the last road (roadThreat: static, an enemy tower, or mobile; order 50), and how many turns it has:
+--the road with the least threat, for one that flees (BuildersB:order)
 function ControlAM:SafeRoad(UNIT, x, z, toX, toZ)
 	local pathgm, ROAD, LAB_LIST = self.ai.pathgm, self.ROAD, self.ai.alliesam.LAB_LIST
 	local count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, nil, true)
@@ -70,7 +71,7 @@ function ControlAM:SafeRoad(UNIT, x, z, toX, toZ)
 	if count > 0 and not threat then
 		return count
 	end
-	return nil, threat or first
+	return nil, threat or first, count
 end
 
 --a cell with threat for UNIT on the count turns of ROAD from x, z, but the cell of x, z: looked at every half cell.
