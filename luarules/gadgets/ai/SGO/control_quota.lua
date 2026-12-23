@@ -24,7 +24,7 @@ shard_include("debug_gm")
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
 --The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
 --made again only when it is asked (MakeBold), the formula and its signals at the top of tactic_push.lua.
---Outweighs: our army that arrives first against the enemies at a place.
+--Outweighs: our army that arrives first against the enemies at a place, for who sends a builder there.
 --Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer; who asks keeps the result
 
 local QUOTA_FOOT = "bot"

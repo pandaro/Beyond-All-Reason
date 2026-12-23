@@ -177,16 +177,16 @@ function BuildersTM:AntiairJob(builder)
 end
 
 --order 43 (pandaro): the place x, z of a tower is safe for the builder as a spot is: no enemy tower covers it
---(EnemyAM, static), its mobile enemies outweighed by our army (EnemyAM:Outweighs), and a safe road (SafeRoad)
+--(EnemyAM, static), its mobile enemies outweighed by our army (ControlAM:Outweighs), and a safe road (SafeRoad)
 function BuildersTM:safeTower(builder, x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not i or not builderX then
 		return false
 	end
-	local teamId, enemyam = self.teamId, self.ai.enemyam
-	local static, mobile = enemyam:ThreatParts(builder.UNIT, i)
-	if static > 0 or mobile > 0 and not enemyam:Outweighs(teamId, builder.UNIT, builderX, builderZ, x, z) then
+	local teamId, controlam = self.teamId, self.ai.controlam
+	local static, mobile = self.ai.enemyam:ThreatParts(builder.UNIT, i)
+	if static > 0 or mobile > 0 and not controlam:Outweighs(teamId, builder.UNIT, builderX, builderZ, x, z) then
 		return false
 	end
 	return self.ai.placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) ~= nil

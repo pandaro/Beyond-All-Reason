@@ -16,8 +16,6 @@ local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 --added to a step of a road into a cell with only mobile enemies that shoot there (RoadCosts; a straight step is 12)
 local AVOID_COST = 60 --@tune 24 240
 EnemyAM.AVOID_COST = AVOID_COST
---order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
-local DOT_REACH = 600 --@tune 300 1200
 
 function EnemyAM:initThreat()
 	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events
@@ -74,57 +72,6 @@ function EnemyAM:RoadCosts(UNIT)
 		COSTS:Set(i, static >= 1 and math.floor(static) or MOBILE[layer]:Get(i) > 0 and AVOID_COST or 0)
 	end
 	return COSTS
-end
-
-local function toSegment(px, pz, ax, az, bx, bz) --the distance squared from p to the segment a - b
-	local dx, dz = bx - ax, bz - az
-	local length = dx * dx + dz * dz
-	local s = length > 0 and math.max(0, math.min(1, ((px - ax) * dx + (pz - az) * dz) / length)) or 0 ---@type number
-	return (px - ax - s * dx) ^ 2 + (pz - az - s * dz) ^ 2
-end
-
---order 43 (pandaro): the enemy at a place is weighed against our units that arrive there first. A builder of type UNIT
---of the team at x, z going to toX, toZ: the metal of the mobile enemies whose range on the ground (DOT_REACH
---for a dot of the radar) reaches the place or the straight road to it, against the metal of the army of the ground of the
---team (finished, mobile, armed on the ground, not builders) that arrives at the place, in a straight line at its speed,
---before the builder. True if ours is more
-local function outweighs(self, teamId, UNIT, x, z, toX, toZ)
-	local enemy = 0
-	for _, ENEMY in ipairs(self.LIST) do
-		local reach = ENEMY.UNIT and ENEMY.UNIT.RANGE.G or DOT_REACH
-		if ENEMY.x and reach > 0 and toSegment(ENEMY.x, ENEMY.z, x, z, toX, toZ) <= reach * reach then
-			enemy = enemy + (ENEMY.UNIT and ENEMY.UNIT.metalCost or self:DotMetal(ENEMY))
-		end
-	end
-	if enemy <= 0 then
-		return true
-	end
-	local time, ours = Toolbox.Distance(x, z, toX, toZ) / math.max(UNIT.speed or 0, 1), 0
-	for _, CARD in ipairs(self.ai.alliesam.ALL) do
-		local ARMY = CARD.UNIT
-		if CARD.team == teamId and CARD.finished and not ARMY.isImmobile and not ARMY.isBuilder then
-			local unitX, _, unitZ = nil, nil, nil
-			if ARMY.RANGE.G > 0 and ARMY.mtype ~= "air" and (ARMY.speed or 0) > 0 then
-				unitX, _, unitZ = Spring.GetUnitPosition(CARD.id)
-			end
-			if unitX and Toolbox.Distance(unitX, unitZ, toX, toZ) / ARMY.speed < time then
-				ours = ours + ARMY.metalCost
-			end
-		end
-	end
-	return ours > enemy
-end
-
---TEMPORARY (order 94, 3A): the account is going to ControlAM; until then its value is held against this one, that counts
-function EnemyAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
-	local old = outweighs(self, teamId, UNIT, x, z, toX, toZ)
-	if DebugGM.LINES.probe then
-		local new = self.ai.controlam:Outweighs(teamId, UNIT, x, z, toX, toZ)
-		local same = old == new
-		local detail = not same and string.format("old=%s new=%s", tostring(old), tostring(new)) or nil
-		DebugGM.Probe("outweighs", teamId, same, detail)
-	end
-	return old
 end
 
 -- THREAT_STATIC: only the events change it (addStatic, removeStatic)

@@ -295,7 +295,7 @@ end
 
 -- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), the real one,
 -- on CONTROL, a made-up ControlAM of ally
-local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder", "Outweighs" }
+local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder" }
 function SgoAlly.withPlaces(world, ally, CONTROL)
 	if not world.env.ControlAM then
 		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")

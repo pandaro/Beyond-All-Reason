@@ -705,12 +705,12 @@ local function withCovered(world, ai, SCOUTED)
 	return SCOUTED
 end
 
--- EnemyAM made up, ENEMIES, with the real Outweighs on its lists and the made-up AlliesAM
-local function withOutweighs(world, ai, ENEMIES)
+-- EnemyAM made up, ENEMIES, of ai; the real one is loaded too, for its functions that need no object (Gunship)
+local function withEnemies(world, ai, ENEMIES)
 	if not world.env.EnemyAM then
 		world.env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
 	end
-	ENEMIES.ai, ENEMIES.Outweighs = ai, world.env.EnemyAM.Outweighs
+	ENEMIES.ai = ai
 	return ENEMIES
 end
 
@@ -929,7 +929,7 @@ local function newAI(world)
 		end,
 	})
 	-- the enemies seen: world.enemies (ENEMY: UNIT or metal, layer, INDEX) and world.statics (unit ID -> BUILDING)
-	ai.enemyam = withOutweighs(world, ai, {
+	ai.enemyam = withEnemies(world, ai, {
 		UNKNOWN_RANGE = 600,
 		Blobs = function(_, kind) -- world.blobs: kind -> the blobs
 			return world.blobs[kind] or {}

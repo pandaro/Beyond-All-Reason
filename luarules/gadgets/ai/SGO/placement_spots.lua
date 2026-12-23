@@ -181,7 +181,7 @@ function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
 end
 
 --a cell with threat for UNIT on the count turns of SAFE_ROAD from x, z, but the cell of x, z: looked at every half cell.
---Order 43: a cell with only mobile threat does not count if our army outweighs the enemies (EnemyAM:Outweighs), asked
+--Order 43: a cell with only mobile threat does not count if our army outweighs the enemies (ControlAM:Outweighs), asked
 --once.
 --Order 50: static at the first cell with the threat of an enemy tower, else mobile if a cell has the other, else false
 function PlacementTM:roadThreat(UNIT, x, z, count)
@@ -204,7 +204,7 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 				return "static"
 			elseif mobile > 0 then
 				if weighed == nil then
-					weighed = enemyam:Outweighs(self.teamId, UNIT, x, z, toX, toZ)
+					weighed = self.ai.controlam:Outweighs(self.teamId, UNIT, x, z, toX, toZ)
 				end
 				found = not weighed and "mobile" or found
 			end
