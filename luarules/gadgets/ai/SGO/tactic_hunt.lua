@@ -22,10 +22,10 @@
 --hunters stand on the point of their base closest to the last sight), and they fight what comes as every line.
 --Who is in a hunt stays in it (pandaro: who is called on a point stays there). It ends
 --(order 84, pandaro: only with the enemy dead or out of our territory) when all the units marked of the prey are dead
---(killed: huntMark), or it is no more past the line (home); the reviewer: lost, when where it was last is in our sight or
---on our radar and empty (gone; it takes it again if it comes back), a fact, not a time; or lost with nobody in the hunt
---(unseen: no radar is made for it); then the post goes and its units go back to the front. A blob gone
---with another one on the cell where it was last, not hunted, is the same group under another name (order 54ter): the hunt
+--(killed: huntMark), or it is no more past the line, nor hitting our things (home, huntWanted); the reviewer: lost, when
+--where it was last is in our sight or on our radar and empty (gone; it takes it again if it comes back), a fact, not a
+--time; or lost with nobody in the hunt (unseen: no radar is made for it); then the post goes and its units go back to the
+--front. A blob gone with another one on the cell where it was last, not hunted, is the same group under another name (order 54ter): the hunt
 --follows it. Order 68: the blob lost, a radar that reaches where it was last if none does (order 84: at every turn, not
 --once; huntRadar).
 --Order 87 (pandaro: the units are the defence of the commander): the commander that flees with the army ahead of it calls
@@ -72,9 +72,12 @@ function TacticTM:huntCalled(blobId) --a commander that flees calls the army on 
 	return false
 end
 
---the blob is one to hunt: past our line, or called (order 87); as TacticTM:BehindLine, nil or false if not
-function TacticTM:huntWanted(BLOB)
-	return self:BehindLine(BLOB.POS.x, BLOB.POS.z) or self:huntCalled(BLOB.id)
+--the blob is one to hunt: past our line, or called (order 87), or already hunted (HUNT, nil: not) and still hitting our
+--things (EnemyAM:HitsOurs): the line that falls back behind it, with what it destroyed, does not send it home
+function TacticTM:huntWanted(BLOB, HUNT)
+	return self:BehindLine(BLOB.POS.x, BLOB.POS.z)
+		or self:huntCalled(BLOB.id)
+		or HUNT ~= nil and self.ai.enemyam:HitsOurs(BLOB)
 end
 
 --the hunt goes to BLOB (its own, or the one with a new name, huntNext): the call follows it (order 87); its place, and
@@ -87,8 +90,8 @@ function TacticTM:huntBlob(HUNT, BLOB)
 	end
 	local x, z = BLOB.POS.x, BLOB.POS.z
 	HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.x, HUNT.z = BLOB.id, x, z, x, z
-	HUNT.passed = self:huntWanted(BLOB)
-	HUNT.called = HUNT.passed and not self:BehindLine(x, z)
+	HUNT.passed = self:huntWanted(BLOB, HUNT)
+	HUNT.called = not self:BehindLine(x, z) and self:huntCalled(BLOB.id)
 	HUNT.hits = DebugGM.BLACKBOX and self.ai.enemyam:HitsOurs(BLOB) --for the line event=end only
 end
 
@@ -157,7 +160,7 @@ function TacticTM:huntLacks()
 	end
 	for _, BLOB in ipairs(enemyam:Blobs("G")) do
 		local metal, count = signalsam:Hunters(BLOB.id)
-		if self:huntForce(BLOB, metal, count) < HUNT_TIMES and self:huntWanted(BLOB) then
+		if self:huntForce(BLOB, metal, count) < HUNT_TIMES and self:huntWanted(BLOB, self:huntOf(BLOB.id)) then
 			LACK[BLOB.id] = true
 		end
 	end

@@ -496,6 +496,29 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=home x=384 z=700 passed=no units=2 frames=100"))
 		end)
 
+		it("not home while it hits our things, the line back behind it; home once it stops", function()
+			local BLOB = blob(7, 2, 2, 20)
+			BLOB.hitsOurs = true
+			hunt()
+			tactictm.BehindLine = function(_, _, z) -- the extractor of the line is dead: the line is behind the blob
+				return z < 300
+			end
+			hunt(110)
+			local HUNT = tactictm.HUNTS[1]
+			assert.same({ 1, 7, true, false }, { #tactictm.HUNTS, HUNT.blobId, HUNT.passed, HUNT.called })
+			assert.same({ -3, -3, 0, 0 }, posts())
+			BLOB.KNOWN.count = 2 -- it grows: more go all the same
+			hunt(120)
+			assert.same({ -3, -3, -3, -3 }, posts())
+			BLOB.hitsOurs = false
+			hunt(130)
+			assert.equal(0, #tactictm.HUNTS)
+			assert.equal(1, #M.lines("hunt event=end .* how=home .* passed=no"))
+			BLOB.hitsOurs = true -- ahead of the line, not hunted: the line of the army does for it
+			hunt(140)
+			assert.equal(0, #tactictm.HUNTS)
+		end)
+
 		-- order 93: MilitaryTM says what the line killed and lost, TacticTM keeps it in the hunt
 		it("counts once what its lines killed and lost: one with no unit left, then the one at the end", function()
 			local BLOB = blob(7, 2, 2, 20)
@@ -1008,9 +1031,11 @@ describe("SGO military_hunt", function()
 					z = 384,
 				}
 				BLOB.hitsOurs = true
-				BLOB.POS.z = 700 -- back over the line
+				tactictm.Line = function()
+					return {}, {}, 0
+				end
 				hunt(130)
-				assert.equal(1, #M.lines("hunt event=end .* how=home .* blob=7 left=1 dead=1 hits=yes$"))
+				assert.equal(1, #M.lines("hunt event=end .* how=noline .* blob=7 left=1 dead=1 hits=yes$"))
 				militarytm:HuntDead(list[1]) -- its hunt is over: only the line
 				assert.equal(2, #M.lines("huntdead"))
 			end
