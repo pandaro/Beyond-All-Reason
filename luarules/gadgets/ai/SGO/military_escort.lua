@@ -382,7 +382,7 @@ function MilitaryTM:lineEnemy(LINE)
 		local lane = self:lineOurs(BLOB) --out of the lane: not ours (order 43)
 		for n = 1, lane and LINE.count or 0 do
 			local unitX = MEMBERS[n].lineAtX
-			if unitX and self:inFight(BLOB, unitX, MEMBERS[n].lineAtZ, reach) then
+			if unitX and ControlAM.InFight(BLOB, unitX, MEMBERS[n].lineAtZ, reach) then
 				found = true
 				break
 			end
@@ -940,7 +940,7 @@ function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 		local ahead = Toolbox.Distance(LINE.x, LINE.z, T.x, T.z) - Toolbox.Distance(unitX, unitZ, T.x, T.z)
 		wait = ahead > (behaviour.waitX and 0 or GATHER_REACH)
 		for _, BLOB in ipairs(wait and self.ai.enemyam:Blobs("G") or NO_BUILDERS) do
-			wait = wait and not self:inFight(BLOB, unitX, unitZ, LINE.reach)
+			wait = wait and not ControlAM.InFight(BLOB, unitX, unitZ, LINE.reach)
 		end
 	elseif LINE and tactictm.returning then
 		local ahead = (LINE.x - unitX) * wayX + (LINE.z - unitZ) * wayZ

@@ -335,7 +335,7 @@ describe("SGO tactic_push, the targets", function()
 				LINE = { x = 400, z = 400, force = 300, MEMBERS = {}, count = 0, hitFrame = 0, hitRange = 0 }
 				estimate = 2
 				M.militarytm.Estimate = function(self)
-					self.FIGHT = self.FIGHT or self:newFight()
+					self.FIGHT = self.FIGHT or world.env.ControlAM.NewFight()
 					self.FIGHT.radius, self.FIGHT.ours, self.FIGHT.enemy = 0, 300, 300 / estimate
 					return estimate
 				end

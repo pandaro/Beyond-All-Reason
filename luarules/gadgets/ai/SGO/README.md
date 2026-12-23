@@ -99,7 +99,7 @@ The files of a module, methods of its class:
 - `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team and a list of events).
 - `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`; the hunters of the alliance on each).
 - `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went).
-- `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`).
+- `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
 - `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order; `buildings_line.lua` (the front line of the alliance, the section and the lane of each team) is of `BuildingsTM` today, of `TacticTM` at the end.
 - `StaticTM`: `static_vote.lua` (the vote), `static_big.lua` (one big at a time), `static_air.lua` (the antiair).
@@ -123,7 +123,7 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- The estimate of a fight (`MilitaryTM:Estimate`) and the boldness (`TacticTM:boldNow`) cross more than one perceiver, are read by more than one decider and are not in `ControlAM`: point 3. The two are in `ControlAM` too (`Estimate`; `MakeBold`, `BoldFor`, `BoldNow`, one for each team), and a probe holds the old against the new (`DebugGM.LINES.probe`); the old ones count.
+- The boldness (`TacticTM:boldNow`) crosses more than one perceiver, is read by more than one decider and is a count of `TacticTM`: point 3. The same count is in `ControlAM` too (`MakeBold`, `BoldFor`, `BoldNow`, one for each team), and a probe holds the old against the new (`DebugGM.LINES.probe`); the old one counts.
 - `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, `LabCells`), an intention: point 4.
 - `AlliesAM` holds the point of the push and the commander that expands (`PushAt`, `CommanderAt`), intentions: point 4.
 - `EnemyAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.
@@ -164,7 +164,7 @@ The files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_air.lua` | the air of the team (order 77): the planes alone, hidden or line mode, the rally point, what the lab of planes makes, the patrol of the line of the fighters; the antiair of the enemy, the stop of the air |
 | `military_bomb.lua` | the strike of the hidden mode (order 77): the whole group from the rally point against the building worth the most, explosions included |
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
-| `military_engage.lua` | the contact of a squad, the estimate of a fight, a squad that forms and is attacked |
+| `military_engage.lua` | the contact of a squad, its fight (its circle, what it asks `ControlAM:Estimate`, the metal it needs), a squad that forms and is attacked |
 | `military_squads.lua` | the squads: members, a squad that forms and its rally point, its order, one to each unit |
 | `military_supports.lua` | the supports: which units, waiting at the rally point, the rez on wrecks |
 | `military_escort.lua` | the lines: the posts, the places on the line, of the push, of the line that goes back, of who waits; who is called to a fight |
@@ -276,7 +276,7 @@ A target that a scout gave up (`aggress`) or that the bombers did not kill (`bom
 
 ### The estimate
 
-`MilitaryTM:Estimate` says how many times our metal is worth the enemy's in a fight at a point, in the layer of the squad there: the metal of the squad and of our turrets within its circle that hit that layer, over the metal of the enemy blobs within the circle (their radius too, and for the buildings of a blob their longest range) that hits it: the units seen (`KNOWN.THREAT`) and the dots of the radar that may hit it (`GUESS.THREAT`, `Toolbox.DotHits`). A mobile blob in the fight counts whole. The target counts wherever it is. `ENTER` is the estimate that a fight wants, `EXIT` the one under which a squad gathers or the army goes back, after `MIN_ENGAGE`; the need of a fight is `ratio × their metal − our turrets` (`NeedOfFight`).
+`ControlAM:Estimate` says how many times our metal is worth the enemy's in a fight at a point; it knows no squad, and `MilitaryTM:Estimate` gives it the force of the squad, its circle and its layer there. It is the metal of the squad and of our turrets within its circle that hit that layer, over the metal of the enemy blobs within the circle (their radius too, and for the buildings of a blob their longest range) that hits it: the units seen (`KNOWN.THREAT`) and the dots of the radar that may hit it (`GUESS.THREAT`, `Toolbox.DotHits`). A mobile blob in the fight counts whole. The target counts wherever it is. `ENTER` is the estimate that a fight wants, `EXIT` the one under which a squad gathers or the army goes back, after `MIN_ENGAGE`; the need of a fight is `ratio × their metal − our turrets` (`NeedOfFight`).
 
 It is not calibrated: the thresholds are to be tuned with the suite.
 

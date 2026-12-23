@@ -1,4 +1,4 @@
---the estimate of a fight, and the contact of the squads of MilitaryTM. The estimate (Estimate): the metal of the squad and
+--the fights and the contact of the squads of MilitaryTM. The estimate (Estimate, by ControlAM): the metal of the squad and
 --of our turrets within its circle that hit its layer, over the metal of the enemy blobs within it that hits that layer,
 --seen or dots of the radar; a mobile blob there counts whole. The circle of a squad (Circle) is where it fights: the
 --farthest that one of its armed units reaches with its range, its sight or its radar (ArmyGM), and at least the range of
@@ -31,27 +31,6 @@ local mathMax = math.max
 
 -- the estimate
 
---the fight of a squad, in metal, used again
-function MilitaryTM:newFight()
-	local FIGHT = {
-		ours = 0, --the squad and our turrets
-		squad = 0, --the squad
-		turrets = 0, --our turrets in it that hit the layer of the squad
-		enemy = 0, --what of the enemy blobs in it hits that layer
-		radius = 0, --its circle (Circle)
-		blobs = 0, --how many blobs of the enemy
-		known = 0, --how many of them with units seen
-		estimate = 1, --ours over enemy, huge with no enemy
-	}
-	self.FIGHT = FIGHT
-	return FIGHT
-end
-
-local function ratioOf(FIGHT) --ours over enemy, huge with no enemy
-	FIGHT.estimate = FIGHT.enemy > 0 and FIGHT.ours / FIGHT.enemy or math.huge
-	return FIGHT.estimate
-end
-
 --the circle of the squad, where it fights: the farthest that one of its units reaches (ArmyGM, engage: the range, the
 --sight or the radar of an armed unit), and the range of the enemy that hit it within QUIET_FRAMES (Damaged)
 function MilitaryTM:Circle(SQUAD)
@@ -78,26 +57,6 @@ function MilitaryTM:hitFrom(SQUAD, ATTACKER, frame)
 	SQUAD.hitRange, SQUAD.hitFrame = range, frame
 end
 
---the metal of the turrets of our alliance (AlliesAM, their places in its register) within the circle of the fight of
---x, z that hit layer
-function MilitaryTM:addTurrets(FIGHT, x, z, layer)
-	local radius, metal = FIGHT.radius * FIGHT.radius, 0
-	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
-		if Toolbox.DistanceSquared(x, z, TURRET.x, TURRET.z) <= radius then
-			metal = metal + TURRET.UNIT.THREAT[layer]
-		end
-	end
-	FIGHT.turrets = metal
-end
-
---the blob is in the fight at x, z: within circle of it (Circle), the radius of the blob too, and, of a blob with
---buildings, their longest range on layer (EnemyAM, KNOWN.RANGE: decision 85, a turret that reaches us is in the fight;
---nil: G); the range of the mobile blobs does not count
-function MilitaryTM:inFight(BLOB, x, z, circle, layer)
-	local reach = circle + BLOB.radius + BLOB.KNOWN.RANGE[layer or "G"]
-	return Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
-end
-
 --the mobile blob comes toward x, z and is within circle of it (its radius too) in ARRIVE_FRAMES, at the velocity of its
 --centre
 function MilitaryTM:arriving(BLOB, x, z, circle)
@@ -114,79 +73,18 @@ function MilitaryTM:arriving(BLOB, x, z, circle)
 	return dx * dx + dz * dz <= reach * reach
 end
 
---the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer, the
---units seen (EnemyAM, KNOWN.THREAT) and the dots of the radar (GUESS.THREAT)
-function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, layer)
-	local enemyam, circle = self.ai.enemyam, FIGHT.radius
-	local blobs, known, metal = 0, 0, 0
-	for k = 1, #KINDS do
-		local BLOBS = enemyam:Blobs(KINDS[k])
-		for n = 1, #BLOBS do
-			local BLOB = BLOBS[n]
-			if BLOB == TARGET or self:inFight(BLOB, x, z, circle, layer) then
-				blobs = blobs + 1
-				known = known + (BLOB.KNOWN.count > 0 and 1 or 0)
-				metal = metal + BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
-			end
-		end
-	end
-	FIGHT.blobs, FIGHT.known, FIGHT.enemy = blobs, known, metal
-end
-
---TEMPORARY (order 94, 3A): the estimate is going to ControlAM; until then its value, and its fight, are held against
---the ones here, that count
-local FIELDS = { "estimate", "ours", "squad", "turrets", "enemy", "radius", "blobs", "known" }
-
-local function shown(value) --in the text of a difference: huge as 99
-	return math.min(value, 99)
-end
-
-local function probeText(old, new, FIGHT, PROBE) --"value=2.000/3.000 enemy=324.000/216.000": what differs, old/new
-	local PARTS = { string.format("value=%.3f/%.3f", shown(old), shown(new)) }
-	for _, field in ipairs(FIELDS) do
-		local a, b = FIGHT[field], PROBE[field]
-		if a ~= b then
-			if field == "estimate" then
-				a, b = shown(a), shown(b)
-			end
-			PARTS[#PARTS + 1] = string.format("%s=%.3f/%.3f", field, a, b)
-		end
-	end
-	return table.concat(PARTS, " ")
-end
-
-function MilitaryTM:probeEstimate(SQUAD, x, z, TARGET, layer, old) --self.FIGHT is the fight just estimated, not touched
-	local FIGHT, PROBE = self.FIGHT, self.PROBE_FIGHT or ControlAM.NewFight()
-	self.PROBE_FIGHT = PROBE
-	local new = self.ai.controlam:Estimate(PROBE, SQUAD.force, FIGHT.radius, layer, x, z, TARGET)
-	local same = old == new
-	for n = 1, #FIELDS do
-		same = same and FIGHT[FIELDS[n]] == PROBE[FIELDS[n]]
-	end
-	DebugGM.Probe("estimate", self.teamId, same, not same and probeText(old, new, FIGHT, PROBE) or nil)
-end
-
---the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is), in the layer of the squad there:
---the metal of the squad and of our turrets within the circle of the squad (Circle) that hit that layer, over the metal of
---the enemy blobs within it that hits it; huge if none. In self.FIGHT, used again: read it before the next one
+--the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is), by ControlAM:Estimate, that knows no
+--squad: its force, its circle (Circle) and its layer there. In self.FIGHT, used again: read it before the next one
 function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
-	local FIGHT = self.FIGHT or self:newFight()
-	local layer = self:layerAt(SQUAD, x, z)
-	FIGHT.radius, FIGHT.squad = self:Circle(SQUAD), SQUAD.force
-	self:addTurrets(FIGHT, x, z, layer)
-	self:addEnemies(FIGHT, x, z, TARGET, layer)
-	FIGHT.ours = FIGHT.squad + FIGHT.turrets
-	local estimate = ratioOf(FIGHT)
-	if DebugGM.LINES.probe then
-		self:probeEstimate(SQUAD, x, z, TARGET, layer, estimate)
-	end
-	return estimate
+	local FIGHT = self.FIGHT or ControlAM.NewFight()
+	self.FIGHT = FIGHT
+	return self.ai.controlam:Estimate(FIGHT, SQUAD.force, self:Circle(SQUAD), self:layerAt(SQUAD, x, z), x, z, TARGET)
 end
 
 --the metal that a squad needs to estimate ratio (ENTER if nil) in the fight just estimated (self.FIGHT): ratio times
 --the metal of the enemy, less our turrets; 0 at least
 function MilitaryTM:NeedOfFight(ratio)
-	local FIGHT = self.FIGHT or self:newFight()
+	local FIGHT = self.FIGHT or ControlAM.NewFight()
 	return mathMax(0, (ratio or ENTER) * FIGHT.enemy - FIGHT.turrets)
 end
 
@@ -255,7 +153,7 @@ function MilitaryTM:fightEnemy(SQUAD)
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(enemyam:Blobs(kind)) do
 			local hurts = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer] > 0
-			if hurts and self:inFight(BLOB, x, z, circle, layer) then
+			if hurts and ControlAM.InFight(BLOB, x, z, circle, layer) then
 				local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 				if distance < closest then
 					BEST, closest = BLOB, distance

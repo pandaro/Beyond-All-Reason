@@ -520,7 +520,7 @@ function TacticTM:pushEstimate(LINE, x, z)
 		for _, BLOB in ipairs(self.ai.enemyam:Blobs(kind)) do
 			local threat = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
 			local closer = threat > 0 and Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z) < far
-			if closer and not militarytm:inFight(BLOB, x, z, FIGHT.radius, layer) then
+			if closer and not ControlAM.InFight(BLOB, x, z, FIGHT.radius, layer) then
 				more = more + threat
 				blobs = blobs + 1
 			end
@@ -1107,7 +1107,7 @@ end
 function TacticTM:towerMetal(x, z)
 	local metal = 0
 	for _, BLOB in ipairs(self.ai.enemyam:Blobs("STATIC")) do
-		if BLOB.KNOWN.THREAT.G > 0 and self.ai.militarytm:inFight(BLOB, x, z, 0, "G") then
+		if BLOB.KNOWN.THREAT.G > 0 and ControlAM.InFight(BLOB, x, z, 0, "G") then
 			metal = metal + BLOB.KNOWN.THREAT.G
 		end
 	end
@@ -1120,7 +1120,7 @@ end
 function TacticTM:pushPoint(x, z)
 	local bestX, bestZ, closest = x, z, HUGE
 	for _, BLOB in ipairs(self.ai.enemyam:Blobs("STATIC")) do
-		if BLOB.KNOWN.THREAT.G > 0 and self.ai.militarytm:inFight(BLOB, x, z, 0, "G") then
+		if BLOB.KNOWN.THREAT.G > 0 and ControlAM.InFight(BLOB, x, z, 0, "G") then
 			local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 			if distance < closest then
 				bestX, bestZ, closest = BLOB.POS.x, BLOB.POS.z, distance
