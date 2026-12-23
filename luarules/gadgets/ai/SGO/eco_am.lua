@@ -150,15 +150,6 @@ function EcoAM:Owner(i) --the team that took the cell i, nil if none
 	return self.CLAIM[i]
 end
 
-function EcoAM:LabCells(LIST) --the cells taken for a lab by the teams, at the end of LIST
-	for _, i in ipairs(self.CLAIMED) do
-		if self.CLAIM_ROLE[i] == "lab" then
-			LIST[#LIST + 1] = i
-		end
-	end
-	return LIST
-end
-
 function EcoAM:SpotState(spot) --who has a spot of MapGM: free, ours (a team of SGO), ally or enemy. CAUTION: free on a metal map
 	local SPOT = self.SPOT_OF[spot]
 	return SPOT and SPOT.state or "free"
@@ -189,7 +180,7 @@ function EcoAM:resetTeams()
 	self.TEAMS = {} ---@type table<integer, any> team -> TEAM
 	self.TEAM_LIST = {} ---@type table[] the same in a row
 	self.CLAIM = {} ---@type table<integer, integer?> index -> the team that took it (Claim)
-	self.CLAIM_ROLE = {} ---@type table<integer, string?> index -> its role
+	self.CLAIM_ROLE = {} ---@type table<integer, string?> index -> its role, for the drawing
 	self.CLAIMED = {} ---@type integer[] the cells taken, in order
 end
 

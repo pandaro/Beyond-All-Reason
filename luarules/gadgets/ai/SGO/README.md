@@ -123,10 +123,9 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, `LabCells`, and what it forgets when a team dies), an intention; `BuildingsTM` and `StaticAM` read them: point 4.
+- `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, and what it forgets when a team dies), an intention; `BuildingsTM` reads them: point 4.
 - `AlliesAM` holds the point of the push and the commander that expands (`PushAt`, `CommanderAt`), intentions: point 4.
 - `EnemyAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.
-- `StaticAM` defends the cells taken for a lab, not the labs that are there: point 4 (the one choice of the game that order 94 changes).
 - `ControlAM` holds the base and the builders of a team, that `MilitaryTM` and `BuildersTM` tell it (`TeamBase`, `TeamBuilder`); only `WhereFor` reads them, for the black box: point 4.
 - `DamageAM` asks `EnemyAM` which teams are enemies (`ENEMY_TEAMS`, set at `Init`), a perceiver that reads another: out of order 94.
 
@@ -218,7 +217,7 @@ The modules hear an event after `AlliesAM`, so the card is already right. A dead
 | `List(team, key)` | the cards of the team with the key: a `category` of `ArmyGM`, or `BUILDING`, `ARMED`, `RADAR`, `UNFINISHED` |
 | `BuildingOn(x, z, halfX, halfZ, skipTeam)` | a building of another team whose footprint overlaps |
 | `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends; with the tower that shoots it goes to make (`StaticAM`) |
-| `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (who asks `PathGM` for a road gives it this list) |
+| `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (who asks `PathGM` for a road gives it this list; `StaticAM` defends the ones of the teams of SGO) |
 
 The lists belong to the register: read them, do not keep them or write to them. They have no order.
 

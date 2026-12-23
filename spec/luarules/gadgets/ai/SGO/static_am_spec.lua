@@ -80,6 +80,7 @@ describe("SGO StaticAM", function()
 			TEAMS = { OURS, 2 },
 			STARTS = {},
 			DEAD = {},
+			LAB_LIST = {}, -- the cards of the labs: team, INDEX, finished
 			PROMISE_OF = {}, -- builder unit ID -> its promise
 			List = function(_, team)
 				return towers[team] or {}
@@ -97,9 +98,7 @@ describe("SGO StaticAM", function()
 				local POS = world.starts[teamId]
 				return POS and world.grid:PosToIndex(POS)
 			end,
-			LabCells = function(_, LIST)
-				return LIST
-			end,
+			TEAMS = { [OURS] = true }, -- team 2 is not of SGO
 		}
 		ally.zonesgm = {
 			Zones = function()
@@ -387,6 +386,43 @@ describe("SGO StaticAM", function()
 			points[1] = { kind = "group", COUNT = { ours = 1 }, INDEX = cell(11, 1), ENTRY = { bot = cell(11, 1) } }
 			static:Update()
 			assert.same({}, static:Entries()) -- none away, and no enemy start
+		end)
+
+		it("are not in the zone of a lab of a team of SGO, built or under way, as long as the lab is there", function()
+			map({ "............" })
+			for X = 1, 12 do
+				zones[cell(X, 1)] = X <= 6 and 1 or 2
+			end
+			local LABS = world.ally.alliesam.LAB_LIST
+			seen(5, 1)
+			seen(9, 1)
+			seen(9, 1)
+			LABS[1] = { team = OURS, INDEX = cell(2, 1), finished = false }
+			static:Update()
+			assert.same({ { kind = "eco", INDEX = cell(2, 1) } }, static.TARGETS)
+			assert.same({ cell(9, 1) }, static:Entries())
+			LABS[1].finished = true
+			LABS[2] = { team = OURS, INDEX = cell(11, 1), finished = true }
+			static:Update()
+			assert.same({ { kind = "eco", INDEX = cell(2, 1) }, { kind = "eco", INDEX = cell(11, 1) } }, static.TARGETS)
+			assert.same({}, static:Entries())
+			LABS[2] = nil -- dead
+			static:Update()
+			assert.same({ { kind = "eco", INDEX = cell(2, 1) } }, static.TARGETS)
+			assert.same({ cell(9, 1) }, static:Entries())
+			LABS[1] = nil
+			static:Update()
+			assert.same({}, static.TARGETS)
+			assert.same({ cell(5, 1), cell(9, 1) }, static:Entries())
+		end)
+
+		it("do not mind the lab of a team that is not of SGO, nor one with no place", function()
+			map({ "............" })
+			local LABS = world.ally.alliesam.LAB_LIST
+			LABS[1] = { team = 2, INDEX = cell(2, 1), finished = true }
+			LABS[2] = { team = OURS, finished = false }
+			static:Update()
+			assert.same({}, static.TARGETS)
 		end)
 
 		it("are chosen again only when the traffic changed by more than ENTRY_CHANGE, or the territory", function()

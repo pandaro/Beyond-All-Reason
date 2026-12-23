@@ -22,7 +22,7 @@ shard_include("schedule")
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for the cover (AddTurret, told at the end of a round, as when
 --it came from the counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
---who asks PathGM for a road gives it
+--who asks PathGM for a road gives it, and that StaticAM defends
 AlliesAM = class(Players)
 
 local LAYERS = Toolbox.LAYERS ---@type string[]

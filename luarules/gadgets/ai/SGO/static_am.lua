@@ -63,7 +63,6 @@ function StaticAM:Init()
 	self.ENTRY_CELLS, self.NEXT_ENTRIES = {}, {} ---@type integer[], integer[]
 	self.TARGET_CELLS, self.NEXT_TARGETS = {}, {} ---@type integer[], integer[]
 	self.TARGET_KINDS, self.NEXT_KINDS = {}, {} ---@type string[], string[] base, group or eco
-	self.LAB_CELLS = {} ---@type integer[] of EcoAM:LabCells
 	self.TARGETS = {} ---@type table[] kind and INDEX
 	self.TARGET_ZONES, self.NEXT_ZONES = {}, {} ---@type table<integer, boolean?>, table<integer, boolean?> with a target
 	self.entryTotal = nil ---@type number? the traffic at the last choice of the entries, nil to choose again
@@ -412,8 +411,8 @@ function StaticAM:isOutside(i)
 	return state == "neutral" or state == "enemy"
 end
 
--- the targets: the starts of the teams of the alliance, the groups of spots where we have a spot, the cells of the labs
--- of EcoAM
+-- the targets: the starts of the teams of the alliance, the groups of spots where we have a spot, the labs that are
+-- there, built or under way, of the teams of SGO: not the ones of the humans and of the other AIs
 
 function StaticAM:lookTargets(GROUND)
 	local CELLS, KINDS = self.NEXT_TARGETS, self.NEXT_KINDS
@@ -430,9 +429,10 @@ function StaticAM:lookTargets(GROUND)
 			self:addTarget(POINT.ENTRY[MTYPE], "group")
 		end
 	end
-	Toolbox.ClearTail(self.LAB_CELLS, 0)
-	for _, i in ipairs(ecoam:LabCells(self.LAB_CELLS)) do
-		self:addTarget(control:NearNetwork(GROUND, i), "eco")
+	for _, CARD in ipairs(self.ai.alliesam.LAB_LIST) do
+		if CARD.INDEX and ecoam.TEAMS[CARD.team] then --no cell: the engine gave no place for it
+			self:addTarget(control:NearNetwork(GROUND, CARD.INDEX), "eco")
+		end
 	end
 	if sameList(CELLS, self.TARGET_CELLS) and sameList(KINDS, self.TARGET_KINDS) then
 		return
