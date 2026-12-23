@@ -5,8 +5,9 @@ Uso: .ai-notes/tools/sgo_scene.py <infolog> [<infolog> ...]
 
 Legge la riga "[SGO scene] result" di sgo_scene_gadget.lua (metallo perso e ucciso, morti, vivi, quante unità nostre al
 più erano nel combattimento insieme, distanza media dal nemico più vicino sotto i 1200 elmos) e le righe della scatola
-nera di SGO: linefight (scontri di linea), fallen (morti dell'esercito), push (spinte e quante unità), hunt (cacce
-iniziate e quelle finite col nemico ucciso), airstrike (bombardamenti e come sono finiti), stepback (arretramenti dal
+nera di SGO: linefight (scontri di linea), fallen (morti dell'esercito), push (spinte e quante unità), leak (gruppi
+entrati, a quanti è andato qualcuno, quelli uccisi; nei log vecchi hunt), airstrike (bombardamenti e come sono finiti),
+stepback (arretramenti dal
 tiro del nemico). Nella scena metallo (costruzione su una metal
 map) le righe "[SGO scene] economy" danno estrattori finiti ed entrata di metallo ai minuti 3 e 5 e gli spot della
 mappa, la riga "[SGO] metal map" di MapGM quelli tenuti (senza: non è una metal map per SGO, li tiene tutti).
@@ -84,10 +85,10 @@ def numbers(run):
         out["unità alla prima spinta"] = pushes[0] if pushes else 0
         out["unità per spinta (max)"] = max(pushes, default=0)
     if scene == "caccia":
-        # the prey is the only enemy of the scene: every hunt and every push is on it
-        hunts = [d for f, k, d in ours if k == "hunt"]
-        out["cacce"] = sum(1 for d in hunts if d.get("event") == "start")
-        out["cacce finite col nemico ucciso"] = sum(1 for d in hunts if d.get("event") == "end" and d.get("how") == "killed")
+        # the prey is the only enemy of the scene: every leak and every push is on it
+        leaks = [d for f, k, d in ours if k in blackbox.LEAK_KINDS]
+        out["gruppi entrati"], out["entrati con qualcuno"] = blackbox.leak_counts(leaks)
+        out["entrati uccisi"] = sum(1 for d in leaks if d.get("event") == "end" and d.get("how") == "killed")
         out["spinte"] = len(pushes)
     if scene == "bombe":
         strikes = [d for f, k, d in ours if k == "airstrike"]

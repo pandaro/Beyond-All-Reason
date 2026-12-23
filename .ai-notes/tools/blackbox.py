@@ -5,7 +5,7 @@ Uso: .ai-notes/tools/blackbox.py <infolog> [<infolog> ...]
 
 Le righe le scrive SGO con DebugGM.BLACKBOX = true (luarules/gadgets/ai/SGO/debug_gm.lua):
 "[SGO bb] <frame> <team> <tipo> chiave=valore ..."; qui si leggono i tipi hit, lost, kill, aakill, intruder, response,
-tower, military, fallen, hunt, know, scout, air, radar, bdead, team. L'esito viene dalla riga "[SHARD-GAME] GAME OVER"
+tower, military, fallen, leak (hunt nei log vecchi), know, scout, air, radar, bdead, team. L'esito viene dalla riga "[SHARD-GAME] GAME OVER"
 di engine_game_gadget.lua, se c'è; senza, la partita è "aperta" e conta quanti team sono vivi per parte (dead= delle
 righe team).
 
@@ -13,7 +13,8 @@ Per ogni team SGO: minuto della prima torre; mex, energia e costruttori persi en
 zona nostra, fuori); intrusi entro il minuto 10 e quanti con risposta; mediana dei secondi di risposta; reddito di
 metallo al minuto 10 e 20 (metallo/s nel minuto prima) contro la media dei nemici; metallo ucciso/perso ai minuti
 10, 20, 30 (il perso senza gli edifici che nessun nemico ha ucciso: riciclati da noi, estrattori sostituiti); feriti,
-riparati e non riparati (ultima riga military). Poi le cacce iniziate e come sono finite (righe hunt), i mex nemici uccisi
+riparati e non riparati (ultima riga military). Poi i gruppi nemici entrati nella nostra terra, a quanti è andato
+qualcuno e come sono finiti (righe leak; nei log vecchi hunt, le cacce iniziate), i mex nemici uccisi
 e il metallo dell'esercito morto per posto, e quanto in uno scontro (righe fallen). Ultima riga: la partita intera.
 Gli scout e i radar (righe know, scout, fallen; T79): per minuto area vista, comandanti e lab visti, scout vivi, voluti e
 prodotti, perdita, radar e copertura; scout morti e il loro metallo, viaggi a una cella e aggressioni con i loro esiti.
@@ -40,6 +41,7 @@ WHERES = ("base", "zone", "out")
 FIGHTERS = set("armfig corveng legfig armsfig corsfig armhawk corvamp legvenator legionnaire".split())
 BOMBERS = set("armthund corshad armsb corsb legkam legspbomber armpnix corhurc armliche legphoenix legnap".split())
 GUNSHIPS = set("armkam corcut armsaber legmos armbrawl corape armblade corcrwh legfort".split())
+LEAK_KINDS = ("leak", "hunt")  # the kind of the lines, and the one of the old logs
 AIR_SCOUTS = set("armpeep corfink armsehak corhunt legspradarsonarplane armawac corawac legwhisper".split())
 PLANES = FIGHTERS | BOMBERS | GUNSHIPS | AIR_SCOUTS
 ANTIAIR = set(
@@ -198,18 +200,26 @@ def lost_text(lost):
     return " · ".join(parts)
 
 
-def hunt_steps(*games):
-    """T77: the hunts started, and how the ended ones ended"""
-    started, ended = 0, Counter()
+def leak_counts(rows):
+    """of the rows leak (hunt in the old logs) of a team: the leaks, and the ones that at least one unit went to. An old
+    log has no event=go nor none: there a hunt started only with units, so every start counts"""
+    started = sum(d.get("event") == "start" for d in rows)
+    told = any(d.get("event") in ("go", "none") for d in rows)
+    return started, len({d.get("key") for d in rows if d.get("event") == "go"}) if told else started
+
+
+def leak_steps(*games):
+    """T77: the leaks, how many had at least one unit sent, and how the ended ones ended"""
+    started, answered, ended = 0, 0, Counter()
     for game in games:
         for team in game.sgo:
-            for _, d in game.rows(team, "hunt"):
-                if d.get("event") == "start":
-                    started += 1
-                elif d.get("event") == "end":
-                    ended[d.get("how", "?")] += 1
+            rows = [d for kind in LEAK_KINDS for _, d in game.rows(team, kind)]
+            starts, gone = leak_counts(rows)
+            started, answered = started + starts, answered + gone
+            ended.update(d.get("how", "?") for d in rows if d.get("event") == "end")
     how = ", ".join("%s %d" % kv for kv in ended.most_common()) or "-"
-    return ["Cacce iniziate: %d; finite: %d (%s)" % (started, sum(ended.values()), how), ""]
+    text = "Gruppi nemici entrati: %d, con almeno un'unità andata %d, senza nessuno %d; finiti: %d (%s)"
+    return [text % (started, answered, started - answered, sum(ended.values()), how), ""]
 
 
 def army_steps(*games):
@@ -436,7 +446,7 @@ def page(game):
             lost_all[cl].update(lost[cl])
     out.append("")
 
-    out += hunt_steps(game)
+    out += leak_steps(game)
     out += army_steps(game)
     out += scout_steps(game)
 
