@@ -388,7 +388,8 @@ function AlliesAM:compareTurrets()
 end
 
 --the card of a unit of the alliance (UNITS: id, team, defId, UNIT, finished, given; x, z, INDEX, halfX, halfZ of a
---building; purpose, purposeTeam: SetPurpose), nil if none; a dead one until the next turn of the module (dead true). Read only
+--building; purpose, purposeTeam: SetPurpose; fled, fledX, fledZ, fledFrame: SetFled), nil if none; a dead one until the
+--next turn of the module (dead true). Read only
 function AlliesAM:Unit(unitID)
 	return self.UNITS[unitID]
 end
@@ -507,6 +508,36 @@ function AlliesAM:Unpromise(builderID)
 		unlink(self.PROMISES[PROMISE.INDEX], PROMISE, "cellSlot")
 		self.PROMISE_OF[builderID] = nil
 	end
+end
+
+--a builder of the team flees from x, z since the frame, until FledOver (told by its BuildersTM, that chooses it): the
+--order is given, so it is a fact of the unit, on its card: made here if the unit is there before its event. The card
+--goes with the unit, and the flight with it: a builder given to another team does not flee
+function AlliesAM:SetFled(teamId, unitID, defId, x, z, frame)
+	local CARD = self:entered(unitID, defId, teamId, false)
+	if CARD then
+		CARD.fled, CARD.fledX, CARD.fledZ, CARD.fledFrame = true, x, z, frame
+	end
+end
+
+function AlliesAM:FledOver(unitID)
+	local CARD = self:Unit(unitID)
+	if CARD then
+		CARD.fled, CARD.fledX, CARD.fledZ, CARD.fledFrame = nil, nil, nil, nil
+	end
+end
+
+function AlliesAM:Fled(unitID) --the unit is in flight; a dead one too, while its card can be read
+	local CARD = self:Unit(unitID)
+	return CARD ~= nil and CARD.fled == true
+end
+
+function AlliesAM:FledFrom(unitID) --x, z, frame: from where the unit fled, and when; nil if it did not
+	local CARD = self:Unit(unitID)
+	if CARD then
+		return CARD.fledX, CARD.fledZ, CARD.fledFrame
+	end
+	return nil
 end
 
 --in CELLS (cell -> a list of things with team, x, z, halfX, halfZ), the first thing of a team other than skipTeam that

@@ -388,8 +388,9 @@ local function cardOf(world, unitID)
 	return CARD
 end
 
--- the units by purpose of AlliesAM (allies_purpose.lua), the real ones, on the cards of the fake alliesam
-local function withPurposes(world, alliesam)
+-- the units by purpose (allies_purpose.lua) and the flight of a builder of AlliesAM, the real ones, on the cards of the
+-- fake alliesam
+local function withCards(world, alliesam)
 	for _, name in ipairs({
 		"ClearPurposes",
 		"SetPurpose",
@@ -405,6 +406,10 @@ local function withPurposes(world, alliesam)
 		"ArmyByUnit",
 		"AntiairMetal",
 		"AirMetal",
+		"SetFled",
+		"FledOver",
+		"Fled",
+		"FledFrom",
 	}) do
 		alliesam[name] = world.env.AlliesAM[name]
 	end
@@ -880,7 +885,7 @@ local function newAI(world)
 			return world.env.AlliesAM.Radars(self)
 		end,
 		ai = ai, -- for the ones of AlliesAM that read MapGM or ArmyGM
-		PURPOSES = {}, -- the units by purpose (withPurposes)
+		PURPOSES = {}, -- the units by purpose (withCards)
 		entered = function(_, unitID)
 			return cardOf(world, unitID)
 		end,
@@ -921,7 +926,7 @@ local function newAI(world)
 			return nil
 		end,
 	}
-	withPurposes(world, ai.alliesam)
+	withCards(world, ai.alliesam)
 	ai.scoutedam = withCovered(world, ai, {
 		Age = function()
 			return 0

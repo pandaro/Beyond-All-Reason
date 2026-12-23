@@ -428,6 +428,55 @@ describe("SGO AlliesAM", function()
 			assert.is_nil(alliesam:PromiseOn(POS.x, POS.z, 16, 16, 1))
 		end)
 
+		describe("the flight of a builder", function()
+			local function fled(unitID)
+				return { alliesam:Fled(unitID), { alliesam:FledFrom(unitID) } }
+			end
+
+			before_each(function()
+				world:place(50, "con", 2, LAND)
+				alliesam:UnitCreated(world:engineUnit(50), world.ids.con, 2)
+			end)
+
+			it("on its card, until it is over", function()
+				assert.same({ false, {} }, fled(50))
+				alliesam:SetFled(2, 50, world.ids.con, 300, 400, 90)
+				assert.same({ true, { 300, 400, 90 } }, fled(50))
+				alliesam:FledOver(50)
+				assert.same({ false, {} }, fled(50))
+				alliesam:FledOver(99) -- no card: nothing
+				assert.same({ false, {} }, fled(99))
+			end)
+
+			it("read from the card of a dead one until the next turn, then gone with it", function()
+				alliesam:SetFled(2, 50, world.ids.con, 300, 400, 90)
+				alliesam:UnitDead(world:engineUnit(50))
+				world.units[50] = nil
+				assert.is_true(alliesam:Unit(50).dead)
+				assert.same({ true, { 300, 400, 90 } }, fled(50))
+				world:turn(alliesam)
+				assert.is_nil(alliesam:Unit(50))
+				assert.same({ false, {} }, fled(50))
+			end)
+
+			it("not of the team that the builder is given to", function()
+				alliesam:SetFled(2, 50, world.ids.con, 300, 400, 90)
+				alliesam:UnitDead(world:engineUnit(50))
+				world.units[50].team = 1
+				alliesam:UnitGiven(world:engineUnit(50), world.ids.con, 1, 2)
+				assert.same({ 1, false }, { alliesam:Unit(50).team, alliesam:Unit(50).dead })
+				assert.same({ false, {} }, fled(50))
+			end)
+
+			it("makes the card of a unit that has none", function()
+				world:place(51, "con", 2, LAND)
+				assert.is_nil(alliesam:Unit(51))
+				alliesam:SetFled(2, 51, world.ids.con, 300, 400, 90)
+				assert.equal(2, alliesam:Unit(51).team)
+				assert.same({ true, { 300, 400, 90 } }, fled(51))
+			end)
+		end)
+
 		it("keeps one list of the labs, that who asks PathGM for a road gives it as it is", function()
 			local LIST = alliesam.LAB_LIST
 			world:place(10, "lab", 2, LAND).nanoframe = true

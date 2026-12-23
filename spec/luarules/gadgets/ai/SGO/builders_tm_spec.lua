@@ -757,6 +757,14 @@ describe("SGO BuildersTM and BuildersB", function()
 		it(
 			"send a builder under FLEE_LEAST of its health to guard our turret closer than the base, else home",
 			function()
+				local alliesam = world.ai.alliesam
+				local function sameOnCard() -- the flight on the card as on the behaviour
+					local x, z, frame = alliesam:FledFrom(20)
+					assert.equal(builder.home, alliesam:Fled(20))
+					if builder.home then
+						assert.same({ builder.fleeX, builder.fleeZ, builder.fleeFrame }, { x, z, frame })
+					end
+				end
 				world.env.DebugGM.BLACKBOX = true
 				energyFine()
 				builder:OwnerBuilt()
@@ -769,6 +777,8 @@ describe("SGO BuildersTM and BuildersB", function()
 					{ true, "turret", 500, CMD.GUARD },
 					{ builder.home, builder.fleeTo, builder.turretID, (orderOf(20)) }
 				)
+				sameOnCard()
+				assert.same({ 1500, 1500, world.frame }, { alliesam:FledFrom(20) })
 				assert.is_nil(builder.job)
 				-- the turret gone, the order over: home
 				world.frame = world.frame + ORDER_GRACE + 1
@@ -779,6 +789,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.units[20].health = 100
 				builderstm:flee(world.frame)
 				assert.is_false(builder.home)
+				sameOnCard()
 				-- no turret closer than the base: home
 				world.turrets[1] = { id = 500, x = 3000, z = 3000, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
 				world.units[20].health = 50 -- no enemy: it stays
@@ -787,14 +798,24 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.units[20].health = 15
 				builderstm:flee(world.frame)
 				assert.same({ true, "home" }, { builder.home, builder.fleeTo })
+				sameOnCard()
 				builder:OwnerDead()
+				sameOnCard()
 				local events = {}
 				for _, line in ipairs(world.echoes) do
 					events[#events + 1] = line:match("bflee unit=20 .*event=(%a+)")
+					assert.is_nil(line:match("probe%] DIFF"))
 				end
 				assert.same({ "leave", "back", "leave", "dead" }, events)
 			end
 		)
+
+		it("does not flee when its behaviour is made again on a card still in flight (the AI started again)", function()
+			world.ai.alliesam:SetFled(SgoTeam.TEAM, 20, ids.armck, 1500, 1500, 0)
+			assert.is_true(world.ai.alliesam:Fled(20))
+			local again = SgoTeam.behaviour(world, 20)
+			assert.same({ false, false }, { again.home, world.ai.alliesam:Fled(20) })
+		end)
 
 		-- order 50 (pandaro): it flees if ours / the enemy * 0.9 + its health < 1, under 20% of its health anyway
 		it("flee by ours over the enemy, 0, 0.5, 1, 2, and the health, 1, 0.6, 0.4, 0.1; with no enemy", function()
