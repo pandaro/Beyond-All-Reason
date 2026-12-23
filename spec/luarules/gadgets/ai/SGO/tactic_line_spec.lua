@@ -265,6 +265,7 @@ describe("SGO TacticTM", function()
 				return count
 			end
 			assert.equal(1, lines())
+			assert.truthy(world.echoes[#world.echoes]:find(" bold=%d%.%d%d ahead=%-?%d+ army=line$"))
 			world.env.DebugGM.BLACKBOX = false
 			assert.equal(0, lines())
 		end)

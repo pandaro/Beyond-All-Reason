@@ -619,7 +619,8 @@ function BuildingsTM:Retake(key, defID, builderID)
 end
 
 --order 74, the black box: a spot taken past the line by the boldness: "[SGO bb] <frame> <team> mexbold spot=12 p=0.62
---line=0.55 bold=0.40": p of the spot and of the line there (FootPart), the boldness of the team (BoldReach)
+--line=0.55 bold=0.40 ahead=300 army=line": p of the spot and of the line there (FootPart), the boldness of the team
+--(BoldReach), how far ahead of the line the spot is and the state of the army
 function BuildingsTM:boldLine(spot, k)
 	local tactictm = self.ai.tactictm
 	if not DebugGM.BLACKBOX or not tactictm:BoldReach(spot.x, spot.z) then
@@ -634,11 +635,13 @@ function BuildingsTM:boldLine(spot, k)
 		self.teamId,
 		"mexbold",
 		string.format(
-			"spot=%d p=%.2f line=%.2f bold=%.2f",
+			"spot=%d p=%.2f line=%.2f bold=%.2f ahead=%d army=%s",
 			k,
 			pHere or -1,
 			pLine or -1,
-			self.ai.controlam:BoldNow(self.teamId)
+			self.ai.controlam:BoldNow(self.teamId),
+			tactictm:Ahead(spot.x, spot.z) or 0,
+			tostring(tactictm.army)
 		)
 	)
 end

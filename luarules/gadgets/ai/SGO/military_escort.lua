@@ -208,6 +208,29 @@ function MilitaryTM:postOf(behaviour, x, z)
 	end
 end
 
+--where a unit is, for the line fallen: scout, wounded, support; with no post forming (in a squad) or none; at its post
+--building, join (it waits on the line) or hunt; of the army push or back, and on the line way (from the lab, never in
+--line yet), gather, return (from a push) or line
+function MilitaryTM:placeOf(behaviour)
+	local post, tactictm = behaviour.post, self.ai.tactictm
+	if behaviour.isScout then
+		return "scout"
+	elseif behaviour.wounded then
+		return "wounded"
+	elseif behaviour.support then
+		return "support"
+	elseif not post then
+		return behaviour.squad and "forming" or "none"
+	elseif post ~= FRONT_KEY then
+		return post == BUILDING_KEY and "building" or post == JOIN_KEY and "join" or "hunt"
+	elseif tactictm.army ~= "line" then
+		return tactictm.army
+	elseif not behaviour.inLine then
+		return "way"
+	end
+	return tactictm.gatherX and "gather" or tactictm.returning and "return" or "line"
+end
+
 --the unit goes to its post (postOf); true if it has one
 function MilitaryTM:lineUnit(behaviour)
 	local x, z = behaviour:Position()
@@ -256,6 +279,11 @@ local function newLine(anchor)
 		orderFrame = 0, --its last orders
 		gap = 0, --the most frames without orders with a contact
 		called = 0, --the most units called
+		asked = 0, --the black box, summed over the turns of the fight: the units chosen for a target (arcPlaces), and
+		refusedLine = 0, --the ones with a place beyond the line
+		refusedFar = 0, --farther from the target of the push than the army
+		refusedStep = 0, --that step back, and keep the order they have
+		refusedBack = 0, --of the army back, that calls nobody
 		blobMetal = 0,
 		fightFrame = 0,
 		contactFrame = 0,
@@ -450,6 +478,7 @@ function MilitaryTM:turnLine(LINE, frame)
 		LINE.fighting, LINE.blob, LINE.blobMetal, LINE.fightFrame = true, BLOB.id, BLOB.metal, frame
 		LINE.contactFrame, LINE.units, LINE.killed, LINE.lost, LINE.fallen = frame, LINE.count, 0, 0, 0
 		LINE.far, LINE.fightId, LINE.orders, LINE.targets, LINE.gap, LINE.called = 0, self.fightSerial, 0, 0, 0, 0
+		LINE.asked, LINE.refusedLine, LINE.refusedFar, LINE.refusedStep, LINE.refusedBack = 0, 0, 0, 0, 0
 		LINE.orderFrame = frame
 		for id in pairs(LINE.SEEN) do
 			LINE.SEEN[id] = nil
@@ -482,6 +511,9 @@ function MilitaryTM:lineFight(LINE, frame)
 	local back = LINE.anchor == FRONT_KEY and self.ai.tactictm.army == "back"
 	for t = 1, back and 0 or self.lineTargetCount do
 		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
+	end
+	if back and self.lineTargetCount > 0 and DebugGM.BLACKBOX then
+		LINE.refusedBack = (LINE.refusedBack or 0) + LINE.count
 	end
 	for n = 1, LINE.count do
 		called = called + (MEMBERS[n].called == LINE.fightId and 1 or 0)
@@ -566,6 +598,12 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
 	local frame = spGetGameFrame()
 	local hunt, tactictm = LINE.anchor < JOIN_KEY, self.ai.tactictm --of a hunt (order 84)
+	--the black box: in the push the target is what refuses a place (TacticTM:MayGo), else the line
+	local pushing = LINE.anchor == FRONT_KEY and tactictm.army == "push" and tactictm.PUSH
+	local outOf = pushing and "refusedFar" or "refusedLine"
+	if DebugGM.BLACKBOX then
+		LINE.asked = (LINE.asked or 0) + take
+	end
 	while first <= take do
 		local base = FREE[first].fightRadius
 		radius = mathMax(base, radius) --after a full arc of the same range: one LINE_SPACING farther
@@ -587,6 +625,9 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 			local _, _, may = tactictm:MayGo(behaviour, x, z, LINE)
 			if not may then
 				behaviour.called, behaviour.fightX = nil, nil
+				if DebugGM.BLACKBOX then
+					LINE[outOf] = (LINE[outOf] or 0) + 1
+				end
 			elseif unitX and not stepping and moved then
 				local command = hunt and CMD.MOVE or CMD.FIGHT
 				local timeout = behaviour:TimeoutTo(unitX, unitZ, x, z)
@@ -594,6 +635,8 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
 				behaviour.lineX = nil --back to its place after the fight
 				ordered = ordered + 1
+			elseif unitX and moved and DebugGM.BLACKBOX then --it steps back
+				LINE.refusedStep = (LINE.refusedStep or 0) + 1
 			end
 		end
 		radius = last < take and FREE[last + 1].fightRadius == base and radius + LINE_SPACING or 0
@@ -1259,7 +1302,8 @@ end
 
 --the fight of the line is over (how: over, its blob still there; gone, its blob is not; dead, no unit left; left, its
 --group retreated): its line
---linefight in the black box
+--linefight in the black box, with at its end " asked=40 refused=line:4,far:0,step:2,back:0": of the units chosen for
+--its targets the ones with no order, by why (newLine), summed over the turns of the fight, not units apart
 function MilitaryTM:endLineFight(LINE, how, frame)
 	local tactictm = self.ai.tactictm
 	LINE.fighting = false
@@ -1268,7 +1312,7 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 	end
 	local text = string.format(
 		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d orders=%d targets=%d gap=%d called=%d line=%d"
-			.. " army=%s",
+			.. " army=%s asked=%d refused=line:%d,far:%d,step:%d,back:%d",
 		LINE.anchor == FRONT_KEY and tactictm.PUSH and tactictm:pushPost() or LINE.anchor, --its target while the army pushes
 		LINE.units,
 		LINE.blobMetal,
@@ -1282,7 +1326,12 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 		LINE.gap,
 		LINE.called,
 		LINE.count,
-		tactictm.army
+		tactictm.army,
+		LINE.asked or 0,
+		LINE.refusedLine or 0,
+		LINE.refusedFar or 0,
+		LINE.refusedStep or 0,
+		LINE.refusedBack or 0
 	)
 	DebugGM.BB(frame, self.teamId, "linefight", text)
 end

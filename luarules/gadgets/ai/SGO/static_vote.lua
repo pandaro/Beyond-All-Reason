@@ -87,8 +87,9 @@ function StaticTM:initVote() --tables used again by every vote
 	self.VOTE_BLOCKED, self.VOTE_BIG = {}, {} ---@type table<integer, boolean>, table<integer, boolean> by tower, of a Vote
 	self.lookFrame = 0 ---@type integer the frame of the last line towerlook
 	--the sums of the calls of LineTower since the last line towertry, with the black box (order 45)
-	--strong (order 46): the cells left by the balance
+	--strong (order 46): the cells left by the balance; tower, mobile, road: why unsafe (BuildersTM:safeTower)
 	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
+	self.TOWER_TRY.tower, self.TOWER_TRY.mobile, self.TOWER_TRY.road = 0, 0, 0
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
 	self.voteBold = 0 ---@type number the boldness of the team at the last Vote (ControlAM:BoldNow)
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
@@ -641,8 +642,9 @@ end
 
 --"[SGO bb] <frame> <team> towerlook path=1 breach=4 chokes=3 open=2" a minute: a path of StaticAM to the base, the cells
 --of the open breach (0 if closed), the chokes of the land in our lane and the ones not covered. With it the line
---"[SGO bb] <frame> <team> towertry calls=12 made=3 strong=2 reach=4 unsafe=2 room=5 noplace=1": the sums of LineTower
---in the minute, then zero (order 45; strong by cell, order 46)
+--"[SGO bb] <frame> <team> towertry calls=12 made=3 strong=2 reach=4 unsafe=2 room=5 noplace=1 tower=1
+--mobile=0 road=1": the sums of LineTower in the minute, then zero (order 45; strong by cell, order 46); the last three
+--say why unsafe, and make it
 function StaticTM:lookLine(frame)
 	if not DebugGM.BLACKBOX or frame < self.lookFrame + Toolbox.MINUTE then
 		return
@@ -660,14 +662,17 @@ function StaticTM:lookLine(frame)
 	DebugGM.BB(frame, self.teamId, "towerlook", text)
 	local TRY = self.TOWER_TRY
 	text = string.format(
-		"calls=%d made=%d strong=%d reach=%d unsafe=%d room=%d noplace=%d",
+		"calls=%d made=%d strong=%d reach=%d unsafe=%d room=%d noplace=%d tower=%d mobile=%d road=%d",
 		TRY.calls,
 		TRY.made,
 		TRY.strong,
 		TRY.reach,
 		TRY.unsafe,
 		TRY.room,
-		TRY.noplace
+		TRY.noplace,
+		TRY.tower,
+		TRY.mobile,
+		TRY.road
 	)
 	DebugGM.BB(frame, self.teamId, "towertry", text)
 	for key in pairs(TRY) do

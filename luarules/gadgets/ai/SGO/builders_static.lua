@@ -177,19 +177,24 @@ function BuildersTM:AntiairJob(builder)
 end
 
 --order 43 (pandaro): the place x, z of a tower is safe for the builder as a spot is: no enemy tower covers it
---(EnemyAM, static), its mobile enemies outweighed by our army (ControlAM:Outweighs), and a safe road (SafeRoad)
+--(EnemyAM, static), its mobile enemies outweighed by our army (ControlAM:Outweighs), and a safe road (SafeRoad). If
+--not, what is in the way: tower, mobile, road (the line towertry)
 function BuildersTM:safeTower(builder, x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not i or not builderX then
-		return false
+		return false, "road"
 	end
 	local teamId, controlam = self.teamId, self.ai.controlam
 	local static, mobile = self.ai.enemyam:ThreatParts(builder.UNIT, i)
-	if static > 0 or mobile > 0 and not controlam:Outweighs(teamId, builder.UNIT, builderX, builderZ, x, z) then
-		return false
+	if static > 0 then
+		return false, "tower"
+	elseif mobile > 0 and not controlam:Outweighs(teamId, builder.UNIT, builderX, builderZ, x, z) then
+		return false, "mobile"
+	elseif self.ai.placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) == nil then
+		return false, "road"
 	end
-	return self.ai.placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) ~= nil
+	return true
 end
 
 --the radar of the static (order 58): the place of PlacementTM:RadarPlace, if it reaches it; the radar of the base in a

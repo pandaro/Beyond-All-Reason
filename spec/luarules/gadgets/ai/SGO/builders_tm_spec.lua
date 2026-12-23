@@ -799,6 +799,35 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		)
 
+		it("says in the line bflee what fires where it leaves, and how far it goes (order 95)", function()
+			world.env.DebugGM.BLACKBOX = true
+			energyFine()
+			builder:OwnerBuilt()
+			world.units[20].x, world.units[20].z, world.units[20].health = 900, 600, 15
+			world.turrets[1] = { id = 500, x = 900, z = 400, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
+			local baseX, baseZ = buildingstm:BaseCentre()
+			local home = math.floor(math.sqrt((900 - baseX) ^ 2 + (600 - baseZ) ^ 2))
+			local static, mobile = 0, 0
+			world.ai.enemyam.ThreatParts = function()
+				return static, mobile
+			end
+			local function leaves() -- the end of its line when it leaves
+				local first = #world.echoes + 1
+				builderstm:leave(builder, 0.15, world.frame)
+				for n = first, #world.echoes do
+					local tail = world.echoes[n]:match(" bflee unit=20 .*event=leave .*(danger=.*)$")
+					if tail then
+						return tail
+					end
+				end
+			end
+			assert.equal("danger=none far=200", leaves())
+			mobile = 10
+			assert.equal("danger=mobile far=200", leaves())
+			static, world.turrets[1] = 10, nil
+			assert.equal("danger=tower far=" .. home, leaves())
+		end)
+
 		it("does not flee when its behaviour is made again on a card still in flight (the AI started again)", function()
 			world.ai.alliesam:SetFled(SgoTeam.TEAM, 20, ids.armck, 1500, 1500, 0)
 			assert.is_true(world.ai.alliesam:Fled(20))
@@ -923,7 +952,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local diagonal = math.sqrt(world.grid.elmoMapSizeX ^ 2 + world.grid.elmoMapSizeZ ^ 2)
 			commander:OwnerDead()
 			local line = string.format(
-				"[SGO bb] 77 %d bdead unit=10 def=armcom job=%s need=%s role=expansion base=%d part=%.3f step=1",
+				"[SGO bb] 77 %d bdead unit=10 def=armcom job=%s need=%s role=expansion base=%d part=%.3f step=1 fled=no",
 				SgoTeam.TEAM,
 				job,
 				need,
@@ -932,6 +961,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			)
 			assert.equal("mex", job)
 			assert.same({ line }, world.echoes)
+		end)
+
+		it("say in the line bdead that it fled (order 95)", function()
+			world.env.DebugGM.BLACKBOX = true
+			SgoTeam.fled(world, 10, true)
+			commander:OwnerDead()
+			assert.truthy(world.echoes[#world.echoes]:find(" bdead unit=10 .* step=1 fled=yes$"))
 		end)
 
 		it("of another building of the builder do not bind it", function()
@@ -2883,8 +2919,35 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal(world.grid.gridArea, count) -- every cell of the map is a candidate here
 				builderstm.safeTower = nil
 				statictm:lookLine(1800)
-				local text = "towertry calls=1 made=0 strong=0 reach=0 unsafe=%d room=0 noplace=0"
-				assert.truthy(string.find(world.echoes[#world.echoes], string.format(text, count), 1, true))
+				local text =
+					"towertry calls=1 made=0 strong=0 reach=0 unsafe=%d room=0 noplace=0 tower=%d mobile=0 road=0"
+				assert.truthy(string.find(world.echoes[#world.echoes], string.format(text, count, count), 1, true))
+			end)
+
+			it("why a place is not safe: a tower, the mobile enemies, the road (order 95)", function()
+				local static, mobile, outweighs = 0, 0, false
+				world.ai.enemyam.ThreatParts = function()
+					return static, mobile
+				end
+				world.ai.controlam.Outweighs = function()
+					return outweighs
+				end
+				local road = 1 ---@type number?
+				world.ai.placementtm.SafeRoad = function()
+					return road
+				end
+				local POS = world.grid.CELLS[cell(2, 2)].POS
+				local function safe()
+					return { builderstm:safeTower(builder, POS.x, POS.z) }
+				end
+				assert.same({ true }, safe())
+				mobile = 10
+				assert.same({ false, "mobile" }, safe())
+				outweighs, road = true, nil
+				assert.same({ false, "road" }, safe())
+				static = 10
+				assert.same({ false, "tower" }, safe())
+				assert.same({ false, "road" }, { builderstm:safeTower(builder, -500, -500) }) -- out of the map
 			end)
 
 			it("the line towertry (order 45): the sums of frontTower in the minute, by reason, then zero", function()

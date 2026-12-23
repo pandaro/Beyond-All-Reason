@@ -223,29 +223,22 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 	self:leave(behaviour)
 end
 
---the line fallen of the black box: the unit, its metal, where it was (forming in a squad, or scout, support, wounded),
---the units of its squad, how far from the base centre, and its squad (mission, engaged, back and since: of the squads
---that went out, no more: order 90)
+--the line fallen of the black box: the unit, its metal, where it was (placeOf), the units of its squad, if its line was
+--in a fight (engaged), how far from the base centre, its squad, and if it was called to that fight
 function MilitaryTM:fallen(behaviour)
-	local SQUAD, place = behaviour.squad, "none"
-	if behaviour.isScout then
-		place = "scout"
-	elseif behaviour.wounded then
-		place = "wounded"
-	elseif behaviour.support then
-		place = "support"
-	elseif SQUAD then
-		place = "forming"
-	end
+	local SQUAD, LINE = behaviour.squad, behaviour.post and self.LINES[behaviour.post]
+	local engaged = LINE and LINE.fighting
 	local x, z = behaviour:Position()
 	local text = string.format(
-		"def=%s metal=%d place=%s units=%d mission=- engaged=0 base=%d back=- since=-1 squad=%d",
+		"def=%s metal=%d place=%s units=%d engaged=%d base=%d squad=%d called=%d",
 		behaviour.UNIT.name or "?",
 		behaviour.UNIT.metalCost,
-		place,
+		self:placeOf(behaviour),
 		SQUAD and #SQUAD.MEMBERS or 0,
+		engaged and 1 or 0,
 		x and mathFloor(self:BaseDistance(x, z)) or -1,
-		SQUAD and SQUAD.id or 0
+		SQUAD and SQUAD.id or 0,
+		engaged and behaviour.called == LINE.fightId and 1 or 0
 	)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "fallen", text)
 end

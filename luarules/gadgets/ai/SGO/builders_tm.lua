@@ -415,9 +415,10 @@ function BuildersTM:IdleLine(builder, reason)
 end
 
 --a builder of ours is dead: the line bdead of the black box, with its job and need then, its role, and how far it was
---from the base centre, in elmos and in parts of the diagonal of the map (-1 without a base centre)
+--from the base centre, in elmos and in parts of the diagonal of the map (-1 without a base centre), and if it fled
 function BuildersTM:BBDead(builder)
-	if self.ai.alliesam:Fled(builder.id) then
+	local fled = self.ai.alliesam:Fled(builder.id) --before FleeEnd, that takes the flight away
+	if fled then
 		self:FleeEnd(builder, "dead", spGetGameFrame())
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -429,7 +430,7 @@ function BuildersTM:BBDead(builder)
 	local gridgm = self.ai.gridgm
 	local diagonal = math.sqrt(gridgm.elmoMapSizeX ^ 2 + gridgm.elmoMapSizeZ ^ 2)
 	local text = string.format(
-		"unit=%d def=%s job=%s need=%s role=%s base=%d part=%.3f step=%d",
+		"unit=%d def=%s job=%s need=%s role=%s base=%d part=%.3f step=%d fled=%s",
 		builder.id,
 		builder.UNIT.name,
 		tostring(builder.job),
@@ -437,7 +438,8 @@ function BuildersTM:BBDead(builder)
 		self:BuilderRole(builder),
 		base,
 		base < 0 and -1 or base / diagonal,
-		self.ai.commandertm:Step(builder.id) or 0 --of the commander
+		self.ai.commandertm:Step(builder.id) or 0, --of the commander
+		fled and "yes" or "no"
 	)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "bdead", text)
 end
@@ -1622,7 +1624,9 @@ end
 --more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again.
 --The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd): who asks if a builder
 --fled asks AlliesAM:Fled.
---A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy)
+--A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy);
+--when it leaves with what fires there (danger: tower, mobile or none; - if not known) and how far it goes: to its turret
+--or to the middle of the base, -1 to the army
 function BuildersTM:flee(frame)
 	self.ai.statictm:balanceUnits()
 	local alliesam = self.ai.alliesam
@@ -1688,14 +1692,27 @@ function BuildersTM:leave(builder, part, frame)
 	end
 	self:posts(nil)
 	if DebugGM.BLACKBOX then
+		local cell = x and self.ai.gridgm:RawPosToIndex(x, z)
+		local danger, far = "-", -1
+		if cell then
+			local static, mobile = self.ai.enemyam:ThreatParts(builder.UNIT, cell)
+			danger = static > 0 and "tower" or mobile > 0 and "mobile" or "none"
+		end
+		if TURRET then
+			far = Toolbox.Distance(x, z, TURRET.x, TURRET.z)
+		elseif x and baseX and builder.fleeTo ~= "army" then
+			far = Toolbox.Distance(x, z, baseX, baseZ)
+		end
 		local text = string.format(
-			"unit=%d def=%s event=leave health=%.2f to=%s job=%s ratio=%.2f",
+			"unit=%d def=%s event=leave health=%.2f to=%s job=%s ratio=%.2f danger=%s far=%d",
 			builder.id,
 			builder.UNIT.name,
 			part,
 			builder.fleeTo,
 			tostring(job),
-			builder.fleeRatio or -1
+			builder.fleeRatio or -1,
+			danger,
+			far
 		)
 		DebugGM.BB(frame, self.teamId, "bflee", text)
 	end

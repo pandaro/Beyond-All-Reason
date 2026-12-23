@@ -63,7 +63,8 @@ end
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
 --safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
 --x, z; nil if none. A line towervote. With the
---black box, the sums of the line towertry: reach and unsafe by cell, room and noplace by pair (order 45)
+--black box, the sums of the line towertry: reach and unsafe by cell (and why unsafe: safeTower), room and noplace by
+--pair (order 45)
 function StaticTM:LineTower(builder, urgent)
 	local count = self:Vote(builder)
 	local placementtm, grid, LEFT, TRY = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT, self.TOWER_TRY
@@ -80,10 +81,14 @@ function StaticTM:LineTower(builder, urgent)
 		local i, defID = V.i, V.defID
 		local POS = grid.CELLS[i].POS
 		if not LEFT[i] and (not urgent or self:urgent(V)) then
-			local why = nil ---@type string?
-			if not builderstm:mayDefend(builder, defID, POS.x, POS.z) then
+			local why, safe, cause = nil, nil, nil ---@type string?, boolean?, string?
+			local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
+			if may then
+				safe, cause = builderstm:safeTower(builder, POS.x, POS.z)
+			end
+			if not may then
 				LEFT[i], why = true, "reach"
-			elseif not builderstm:safeTower(builder, POS.x, POS.z) then
+			elseif not safe then
 				LEFT[i], why = true, "unsafe"
 			else
 				self.roomRefused = 0
@@ -99,6 +104,9 @@ function StaticTM:LineTower(builder, urgent)
 			end
 			if bb then
 				TRY[why] = TRY[why] + 1
+				if cause then
+					TRY[cause] = TRY[cause] + 1
+				end
 			end
 		end
 	end

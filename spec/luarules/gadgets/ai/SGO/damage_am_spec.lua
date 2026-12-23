@@ -258,7 +258,7 @@ describe("SGO DamageAM", function()
 			assert.equal(
 				string.format(
 					"[SGO bb] 50 1 lost def=mex class=mex x=%d z=%d where=base attacker=tank metal=50 unit=10 cat=mex"
-						.. " terr=ours by=unit known=-", -- known: only for a building that hit (order 23)
+						.. " terr=ours by=unit known=- hit=50", -- known: only for a building that hit (order 23)
 					POS.x,
 					POS.z
 				),
@@ -291,7 +291,7 @@ describe("SGO DamageAM", function()
 			local WHAT = {}
 			for _, line in ipairs(world.echoes) do
 				local unit, cat, terr, by, known =
-					line:match(" lost .* unit=(%d+) cat=(%a+) terr=(%a+) by=(%S+) known=(%S+)$")
+					line:match(" lost .* unit=(%d+) cat=(%a+) terr=(%a+) by=(%S+) known=(%S+) hit=%-?%d+$")
 				if unit then
 					WHAT[#WHAT + 1] = table.concat({ unit, cat, terr, by, known }, " ")
 				end
@@ -303,6 +303,19 @@ describe("SGO DamageAM", function()
 				"12 attack contested unit -",
 				"13 commander contested ? -",
 			}, WHAT)
+		end)
+
+		it("tells in the line lost the frames since its last hit, -1 if never hit (order 95)", function()
+			world:place(10, "mex", 1, LAND)
+			world:place(11, "mex", 1, LAND)
+			hit(10, 10)
+			world.frame = 30 -- within BB_HIT_FRAMES: no line hit, but a hit
+			hit(10, 10)
+			world.frame = 230
+			dead(10)
+			dead(11)
+			assert.truthy(world.echoes[2]:find(" lost .* unit=10 .* hit=200$"))
+			assert.truthy(world.echoes[3]:find(" lost .* unit=11 .* hit=%-1$"))
 		end)
 
 		it("writes nothing of a unit under construction, of another team, or with the black box off", function()
