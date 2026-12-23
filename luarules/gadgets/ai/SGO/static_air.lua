@@ -48,7 +48,10 @@ function StaticTM:Antiair(builder)
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
 	local key, placeX, placeZ = self:PlaceWithin("outpost", defID, builder, toX, toZ, range, "A")
-	if key and self.ai.tactictm:BehindLine(placeX, placeZ) == false then --ahead of the line
+	--ahead of the line, or where the builder would flee (order 95, as BuildersTM:dropUnsafe: else it flees, comes back
+	--and is sent there again)
+	local ahead = key and self.ai.tactictm:BehindLine(placeX, placeZ) == false
+	if key and (ahead or self.ai.builderstm:fleesAt(builder, placeX, placeZ, 1)) then
 		self.ai.buildingstm:Release(key, builder.id)
 		key = nil
 	end

@@ -3142,6 +3142,33 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(statictm:Antiair(builder))
 			end)
 
+			it(
+				"none where the builder would flee, in a cell open already too: the point left a minute (order 95)",
+				function()
+					world.airThreat, inBase = 50, false
+					world.ai.tactictm.Line = function()
+						return { 1200 }, { 900 }, 1
+					end
+					SgoTeam.place(world, 80, "armllt", 1, 936, 600) -- its cell is of the outposts
+					local where, key, _, x, z = statictm:Antiair(builder)
+					assert.equal("line", where)
+					buildingstm:Release(key, 20)
+					local TOWER = { category = "turret", metalCost = 5000, RANGE = { G = 300 } }
+					world.ai.enemyam.STATICS[801] = { UNIT = TOWER, POS = { x = x, z = z } }
+					world.threat[world.grid:RawPosToIndex(x, z)] = 85
+					builderstm:flee(world.frame) -- the base looked at
+					assert.same({ false, true }, { builderstm.homeFired, (builderstm:fleesAt(builder, x, z, 1)) })
+					local orders = #world.orders
+					assert.is_false(builderstm:AntiairJob(builder))
+					world.ai.enemyam.STATICS[801], world.threat = nil, {}
+					assert.is_false(builderstm:AntiairJob(builder))
+					assert.equal(orders, #world.orders)
+					world.frame = world.frame + 1800
+					assert.is_true(builderstm:AntiairJob(builder))
+					assert.same({ key, x, z }, { builder.key, builder.x, builder.z }) -- the place was free
+				end
+			)
+
 			it("an eco keeps it (order 14bis: it leaves the other towers)", function()
 				world.airThreat = 50
 				eco20()
