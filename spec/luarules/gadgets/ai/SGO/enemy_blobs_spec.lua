@@ -216,6 +216,38 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.same({ { 1, 1 } }, cells("G")[1])
 		end)
 
+		it("tells the blob of who hit a building or a builder of ours, for HIT_FRAMES (order 95)", function()
+			seen(10, "tank", 1)
+			seen(11, "tank", 9)
+			round()
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
+			enemyam:Struck(10, true)
+			enemyam:Struck(99, true) -- not known
+			round()
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 9)))
+			world.frame = world.frame + 299
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
+			world.frame = world.frame + 1
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
+			round()
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
+			enemyam:Struck(10, false) -- too late: a hit on the army alone starts nothing
+			round()
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
+			enemyam:Struck(10, true)
+			world.frame = world.frame + 200
+			enemyam:Struck(10, false) -- it turns on the army: still one
+			world.frame = world.frame + 200
+			round()
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
+			seen(10, "tank", 4) -- it goes away, and fires at who follows
+			enemyam:Struck(10, false)
+			world.frame = world.frame + 100
+			round()
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 4)))
+		end)
+
 		it("has two units of the memory in cells next to each other, guessed, with their metal (order 85)", function()
 			seen(10, "tank", 3)
 			seen(11, "tank", 4)

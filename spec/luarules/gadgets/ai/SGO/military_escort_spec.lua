@@ -838,10 +838,119 @@ describe("SGO military_escort", function()
 			assert.same({ 4, 0, 0, 1, 0 }, refused("push", near))
 			LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = 4, 0, 0, 0
 			militarytm:endLineFight(LINE, "over", 260)
-			assert.equal(1, #M.lines("linefight .* army=push asked=4 refused=line:0,far:0,step:1,back:0$"))
+			local refusals = "refused=line:0,far:0,step:1,back:0,weak:0,tower:0 out=0$"
+			assert.equal(1, #M.lines("linefight .* army=push asked=4 " .. refusals))
 			world.env.DebugGM.BLACKBOX = false
 			assert.same({ 0, 0, 0, 0, 0 }, refused("line"))
 			assert.same({ 0, 0, 0, 0, 0 }, refused("back"))
+		end)
+
+		-- order 95: on who hits a building or a builder of ours a called unit goes out of the line; the way +z, the line at 500
+		describe("called on who hits our things", function()
+			local HITTER ---@type table
+
+			local function turn(frame) -- the counts of a turn: how many ordered beyond the line, and out, line, weak, tower
+				world.orders = {}
+				LINE.refusedLine, LINE.refusedWeak, LINE.refusedTower, LINE.out = 0, 0, 0, 0
+				militarytm:lineFight(LINE, frame)
+				local beyond = 0
+				for _, ORDER in ipairs(world.orders) do
+					beyond = beyond + (ORDER.params[1][3] > 650 and 1 or 0)
+				end
+				return { beyond, LINE.out, LINE.refusedLine, LINE.refusedWeak, LINE.refusedTower }
+			end
+
+			before_each(function()
+				tactictm.wayX, tactictm.wayZ = 0, 1
+				tactictm.Ahead = function(_, _, z)
+					return z - 500
+				end
+				HITTER = M.newBlob(30, 600, 800, 216) -- as much as the four
+				HITTER.hitsOurs = true
+				world.blobs.G[1] = HITTER
+				militarytm:endLineFight(LINE, "over", 110)
+				LINE.fighting, LINE.fightId, LINE.SEEN = true, 99, {}
+				militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = HITTER, 1
+			end)
+
+			it("the army on the line, at least even: to its range, through the gate, once", function()
+				assert.same({ 4, 4, 0, 0, 0 }, turn(200))
+				for n = 1, 4 do
+					assert.is_true(near(list[n], HITTER, 144))
+				end
+				assert.equal(0, #M.lines(" gate "))
+				assert.same({ 0, 4, 0, 0, 0 }, turn(210))
+			end)
+
+			it("nobody goes out on who hits nothing of ours, nor under even; who is out comes back", function()
+				HITTER.hitsOurs = false
+				assert.same({ 0, 0, 4, 0, 0 }, turn(200))
+				HITTER.hitsOurs, HITTER.KNOWN.THREAT.G = true, 217
+				assert.same({ 0, 0, 0, 4, 0 }, turn(210))
+				HITTER.KNOWN.THREAT.G = 216
+				assert.same({ 4, 4, 0, 0, 0 }, turn(220))
+				HITTER.KNOWN.THREAT.G = 217
+				assert.same({ 0, 0, 0, 4, 0 }, turn(230))
+				assert.equal(4, #M.ordersOf(SgoTeam.CMD.MOVE))
+			end)
+
+			it("only the ones there count", function()
+				M.moveTo(list, 600, -3000, 1, 1)
+				militarytm:lineCentre(LINE)
+				assert.same({ 0, 0, 0, 4, 0 }, turn(200))
+			end)
+
+			it("not while it gathers, comes back from a push or is back", function()
+				tactictm.gatherX, tactictm.gatherZ = 600, 500
+				assert.same({ 0, 0, 4, 0, 0 }, turn(200))
+				tactictm.gatherX, tactictm.returning = nil, true
+				assert.same({ 0, 0, 4, 0, 0 }, turn(210))
+				tactictm.returning, tactictm.army = false, "back"
+				assert.same({ 0, 0, 0, 0, 0 }, turn(220))
+			end)
+
+			it("not to a place under an enemy tower", function()
+				world.ai.controlam.MetalAt = function(_, _, _, which) -- of the towers 10
+					return which == "moving" and 5 or 15, 0
+				end
+				assert.same({ 0, 0, 0, 0, 4 }, turn(200))
+			end)
+
+			it("who a target before took and gave no place is free for it", function()
+				local IDLE = M.newBlob(31, 600, 700, 1000)
+				militarytm.LINE_TARGETS[1], militarytm.LINE_TARGETS[2], militarytm.lineTargetCount = IDLE, HITTER, 2
+				world.blobs.G[1] = HITTER
+				IDLE.POS.z = 1000
+				assert.same({ 4, 4, 4, 0, 0 }, turn(200))
+			end)
+
+			it("a closer target that gives no place: no order again at the next turn", function()
+				local IDLE = M.newBlob(31, 600, 1000, 1000)
+				militarytm.LINE_TARGETS[1], militarytm.LINE_TARGETS[2], militarytm.lineTargetCount = IDLE, HITTER, 2
+				world.blobs.G[1] = HITTER
+				turn(200)
+				assert.same({ 0, 4, 4, 0, 0 }, turn(230))
+				assert.equal(0, #world.orders)
+			end)
+
+			it("who is out for one that stops comes back, though another lets units out", function()
+				turn(200)
+				local OTHER = M.newBlob(32, 640, 800, 1)
+				HITTER.hitsOurs, HITTER.KNOWN.THREAT.G, OTHER.hitsOurs = false, 1, true
+				world.blobs.G = { HITTER, OTHER }
+				militarytm.LINE_TARGETS[1], militarytm.LINE_TARGETS[2], militarytm.lineTargetCount = HITTER, OTHER, 2
+				turn(230)
+				assert.equal(3, #M.ordersOf(SgoTeam.CMD.MOVE))
+			end)
+
+			it("the hitter needs one, the others out stay; it stops: all come back", function()
+				turn(200)
+				HITTER.KNOWN.THREAT.G = 1
+				assert.same({ 0, 1, 0, 0, 0 }, turn(210))
+				HITTER.hitsOurs = false
+				turn(220)
+				assert.equal(4, #M.ordersOf(SgoTeam.CMD.MOVE))
+			end)
 		end)
 
 		it("writes the orders in the line linefight", function()

@@ -60,7 +60,7 @@ How to read it:
   - `DamageAM` asks `ControlAM` whose the ground is (`TerritoryAt`, the line `lost`) and `EnemyAM` the blob of a tower (`BlobAt`, its field `known`);
   - `EcoAM` has `SignalsAM` draw the cells taken (`DrawClaims`, in `DrawDebug`);
   - the line `[SGO economy]` is written by `EconomyTM`, but `ManagementTM` asks for it (`WriteStats`) and passes what the deciders do, so `EconomyTM` reads none of them.
-- `DamageAM` also tells `AlliesAM` and `EnemyAM` a big damage (`AddEvent`), and `EnemyAM` a hit of ours (`BBResponse`, black box): notices, not reads.
+- `DamageAM` also tells `AlliesAM` and `EnemyAM` a big damage (`AddEvent`), and `EnemyAM` who hits a building or a builder of ours, and whether it still hits the army (`Struck`), and a hit of ours (`BBResponse`, black box): notices, not reads.
 - The deciders may read one another, tactics and parts, in the two ways. The pairs that do are known, and listed in [Who calls whom](#who-calls-whom).
 - An account of more than one source that only one decider uses stays in that decider. When a second one asks for it, it goes out to level 2: it is not written again.
 - Only the behaviours give orders to the engine.
@@ -272,7 +272,7 @@ The decisions have no turn of their own: they are taken at a point of the turn o
 
 ### The line, the push, the hunt
 
-A unit of the army takes a post on the line of the team as soon as it is out of its lab (`military_escort.lua`): with no line, at our building closest to the enemy. The army has three states (`TacticTM.army`): `line`, `push` (out of the line to a target by the vote, `tactic_push.lua`) and `back`. The units of the line hunt every enemy group past the line (`tactic_hunt.lua`, `military_hunt.lua`, order 54). Out of the line only in a push (order 90, `TacticTM:MayGo`, asked last by `MilitaryB:Gate`). A building ordered beyond the line calls a push there (`tactic_call.lua`).
+A unit of the army takes a post on the line of the team as soon as it is out of its lab (`military_escort.lua`): with no line, at our building closest to the enemy. The army has three states (`TacticTM.army`): `line`, `push` (out of the line to a target by the vote, `tactic_push.lua`) and `back`. The units of the line hunt every enemy group past the line (`tactic_hunt.lua`, `military_hunt.lua`, order 54). Out of the line only in a push (order 90, `TacticTM:MayGo`, asked last by `MilitaryB:Gate`), or called on an enemy that hits a building or a builder of ours (`EnemyAM:HitsOurs`): up to its range, if the alliance is at least even there (`TacticTM:MayCallOut`, `EvenThere`). A building ordered beyond the line calls a push there (`tactic_call.lua`).
 
 A unit with no post (the opening, before there is a front) stays at the rally point, under a turret of ours near the door of the lab (`coveredRally`), and FIGHTs an enemy in contact; attacked under `EXIT` its squad gathers at the closest place covered by a turret of ours that is farther from the enemy.
 

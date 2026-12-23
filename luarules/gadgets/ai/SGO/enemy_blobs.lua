@@ -130,6 +130,7 @@ local function resetBlob(BLOB)
 	BLOB.POS.x, BLOB.POS.z = 0, 0 --the centre by the metal
 	BLOB.VELOCITY.x, BLOB.VELOCITY.z = 0, 0 --elmos a second, 0 for a new blob and for the immobile ones
 	BLOB.speed = 0
+	BLOB.struckFrame = nil --the last hit of one of its units on a building or a builder of ours (HitsOurs), nil if none
 	BLOB.keptVelocity = false --it joined or split: VELOCITY is the one of the time before
 	BLOB.OLD, BLOB.parent, BLOB.joined = nil, nil, nil --only while the blobs are made: see link
 	BLOB.child, BLOB.split = nil, nil
@@ -173,6 +174,9 @@ function EnemyAM:makeMobiles(layer)
 	self:regions(KIND)
 	for _, ENEMY in ipairs(self.FOUND) do
 		local BLOB = KIND.OWNER[ENEMY.INDEX]
+		if ENEMY.struckFrame then
+			BLOB.struckFrame = math.max(BLOB.struckFrame or 0, ENEMY.struckFrame)
+		end
 		if ENEMY.memory then
 			self:addGuess(BLOB, ENEMY, ENEMY.metal)
 		elseif ENEMY.UNIT then

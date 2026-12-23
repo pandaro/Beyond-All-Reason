@@ -34,8 +34,9 @@ shard_include("utility")
 --the team alone. The units with no post (the opening) gather or fight, by the squad alone: formLeaves.
 --Who may pass the line (order 90, MayGo). Pandaro: "no unit but a scout that goes to scout may go out of the line, for no
 --reason. In the push the army goes beyond the line: only then. That is the way to advance, one does not go out for
---anything else". For the army, all that goes by MilitaryB, the rez too; not the builders and the commander (by the
---boldness), nor the planes (the reviewer: the line is on the ground).
+--anything else". Order 95 (pandaro): but who is called on who hits a building or a builder of ours, to its range, if the
+--alliance is even there (MayCallOut, EvenThere). For the army, all that goes by MilitaryB, the rez too; not the builders
+--and the commander (by the boldness), nor the planes (the reviewer: the line is on the ground).
 --The black box: a line frontline at every change of state; a line push at every step of a push: gather, cancel, start,
 --arrive, hold (once a minute), done, recall, t2, t3, leave, exit, dead, nobuilder (order 67: with the cell and the kinds
 --of the target, and end= at its end); a line pushvote at every choice of the target, a line boldness once a minute
@@ -96,6 +97,7 @@ shard_include("utility")
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42); of the metal of the army on the line for a gather (order 88)
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it stays
 local START_ESTIMATE = 1 --the estimate over which the army fights (order 59); a push starts over StartAt (order 75)
+local CALL_EVEN = 1 --@tune 0.8 2 ours, with the allies, over theirs from which a called unit goes out of the line
 local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
 local FRONT_KEY = 0 --the post of the army (military_escort.lua)
 
@@ -1558,7 +1560,7 @@ end
 
 --the unit may go beyond the line to x, z: a plane; a scout that scouts (not one in a hunt); the army that pushes, of one
 --unit too; a rez behind it (rezBehind); who comes back from a push, only to a point no farther ahead than where it is
---(waitPlace: all together). Never a wounded unit
+--(waitPlace: all together); a called unit, only to the place given beyond the line (arcPlaces). Never a wounded unit
 function TacticTM:mayPass(behaviour, x, z)
 	local push = self.army == "push"
 	if behaviour.UNIT.mtype == "air" or behaviour.isScout and not behaviour.hunt then
@@ -1567,6 +1569,8 @@ function TacticTM:mayPass(behaviour, x, z)
 		return false
 	elseif push then
 		return behaviour.post == FRONT_KEY or behaviour.rez and behaviour.pushX ~= nil
+	elseif x == behaviour.outX and z == behaviour.outZ then
+		return true
 	elseif not self.returning or behaviour.post ~= FRONT_KEY then
 		return false
 	end
@@ -1575,10 +1579,27 @@ function TacticTM:mayPass(behaviour, x, z)
 	return unitX ~= nil and (x - unitX) * self.wayX + (z - unitZ) * self.wayZ <= 1
 end
 
+--the units of LINE called on BLOB may go out of the line to it (order 95): the army on the line, not while it gathers or
+--comes back from a push, and only on who hits a building or a builder of ours (EnemyAM:HitsOurs); if the alliance is even
+--there too (EvenThere)
+function TacticTM:MayCallOut(LINE, BLOB)
+	return LINE.anchor == FRONT_KEY
+		and self.army == "line"
+		and not self.gatherX
+		and not self.returning
+		and self.ai.enemyam:HitsOurs(BLOB)
+end
+
+--the alliance is even in the fight just estimated with the allies (MilitaryTM.FIGHT), with metal the force of ours there
+function TacticTM:EvenThere(metal)
+	local FIGHT = self.ai.militarytm.FIGHT
+	return metal + FIGHT.turrets + FIGHT.allies >= CALL_EVEN * FIGHT.enemy
+end
+
 --where the unit may go that wants to go to x, z: there, and true; beyond the line (TacticTM:Beyond), if it may not
 --pass (mayPass), the same point brought back onto the line along its way, and false. Nobody (nil: the post of a hunt)
---never passes. LINE: x, z is a place of its line on the arc of a fight: beyond the line only in the push, and there (1b,
---the reviewer: who runs away is not followed) no farther from the target of the push than the middle of the army, or
+--never passes. LINE: x, z is a place of its line on the arc of a fight: beyond the line only in the push (else see
+--MayCallOut), and there (1b, the reviewer: who runs away is not followed) no farther from the target of the push than the middle of the army, or
 --than the reach of the line. The last who asks is MilitaryB, before it gives an order (gate)
 function TacticTM:MayGo(behaviour, x, z, LINE)
 	local T = LINE and LINE.anchor == FRONT_KEY and self.army == "push" and self.PUSH

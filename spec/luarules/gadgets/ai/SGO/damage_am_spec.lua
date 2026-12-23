@@ -102,6 +102,31 @@ describe("SGO DamageAM", function()
 		assert.same({}, damageam.DAMAGE.LIST)
 	end)
 
+	it("tells EnemyAM who hits a building or a builder of ours, not a unit of the army (order 95)", function()
+		local struck, enemyam = {}, damageam.ai.enemyam
+		damageam.ai.enemyam = {
+			UnknownHit = function() end,
+			Struck = function(_, id, thing)
+				struck[#struck + 1] = { id, thing and true or false }
+			end,
+		}
+		local CON = damageam.ai.armygm.DEFS[world.ids.con]
+		local category = CON.category
+		CON.isBuilder = true
+		world:place(10, "tank", 1, LAND)
+		world:place(11, "con", 1, LAND)
+		world:place(12, "mex", 2, LAND)
+		hit(10, 50)
+		hit(11, 50, 1, GUN, true) -- a paralysis
+		assert.same({ { 1, false } }, struck)
+		hit(11, 50)
+		hit(12, 50)
+		CON.category = "rez"
+		hit(11, 50)
+		assert.same({ { 1, false }, { 1, true }, { 1, true }, { 1, false } }, struck)
+		damageam.ai.enemyam, CON.isBuilder, CON.category = enemyam, nil, category
+	end)
+
 	it("fades by a tenth every 300 frames, rounded down", function()
 		world:place(10, "tank", 1, LAND)
 		world.frame = 100

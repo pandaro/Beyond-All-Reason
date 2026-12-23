@@ -114,6 +114,14 @@ describe("SGO tactic_push", function()
 			assert.is_true(may({ UNIT = { mtype = "air" } }, 640, 900))
 		end)
 
+		it("lets a called unit pass to the place given beyond the line, and only there (order 95)", function()
+			unit.post, unit.outX, unit.outZ = 0, 640, 900
+			assert.same({ 640, 900 }, { orderTo(unit, 640, 900, "fight") })
+			assert.same({ 640, 500 }, { orderTo(unit, 640, 901, "fight") })
+			unit.wounded = true
+			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "fight") })
+		end)
+
 		it("coming back from a push nobody goes farther ahead than where it is", function()
 			tactictm.returning, unit.post = true, 0
 			M.moveTo(list, 600, 900, 1, 1)

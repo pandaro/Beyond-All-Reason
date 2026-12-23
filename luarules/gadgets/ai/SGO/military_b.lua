@@ -57,6 +57,8 @@ function MilitaryB:Init()
 	self.huntDistance = 0 ---@type number of a hunt: distance squared from it (military_hunt.lua)
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
+	---@type number?, number? the place beyond the line of its last FIGHT, that the gate lets pass (TacticTM:MayCallOut)
+	self.outX, self.outZ = nil, nil
 	self.stepUntil = 0 ---@type integer the timeout of its step back out of the range of who hits it (order 61)
 	self.why = "lab" ---@type string who gave its last order (order 88, military_over.lua)
 	self.gateWhy = nil ---@type string? the why of its last order, if the gate corrected it (order 90)

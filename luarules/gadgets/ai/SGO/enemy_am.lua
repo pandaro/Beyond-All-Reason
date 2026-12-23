@@ -1084,6 +1084,29 @@ function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	end
 end
 
+--a building or a builder of ours, the commander too, hit by the enemy attackerID (DamageAM, after UnknownHit): its frame
+--and place. A hit on the army (not thing) only keeps it, while the enemy is within a cell of that place: who turns on
+--the units that come is still one, who goes away is not
+function EnemyAM:Struck(attackerID, thing)
+	local ENEMY, frame = self.ENEMIES[attackerID], self.game:Frame()
+	local x, _, z = spGetUnitPosition(attackerID)
+	if not ENEMY or not x then
+		return
+	elseif thing then
+		ENEMY.struckFrame, ENEMY.struckX, ENEMY.struckZ = frame, x, z
+	elseif ENEMY.struckFrame and frame - ENEMY.struckFrame < HIT_FRAMES then
+		local cell = self.ai.gridgm.gridSize
+		if Toolbox.DistanceSquared(x, z, ENEMY.struckX, ENEMY.struckZ) <= cell * cell then
+			ENEMY.struckFrame = frame
+		end
+	end
+end
+
+--one of the blob hit a building or a builder of ours within HIT_FRAMES
+function EnemyAM:HitsOurs(BLOB)
+	return BLOB.struckFrame ~= nil and self.game:Frame() - BLOB.struckFrame < HIT_FRAMES
+end
+
 --an enemy that hit us out of the los and the radar, of team and type UNIT: one with the same ID, where it is now. A
 --building is a building seen (addStatic), until it dies; a mobile unit is in the set hit, in that place, until
 --HIT_FRAMES after its last hit (countMobile), and it moves to the place of a later hit. Once it is in the los or on

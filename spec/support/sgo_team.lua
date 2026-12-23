@@ -1754,6 +1754,9 @@ function SgoTeam.military()
 	-- are of the real SignalsAM, that asks BlobByID here
 	local enemyam = world.ai.enemyam
 	enemyam.ai, enemyam.Speed = world.ai, world.env.EnemyAM.Speed
+	function enemyam:HitsOurs(BLOB) -- BLOB.hitsOurs, written by the spec
+		return BLOB.hitsOurs == true
+	end
 	function enemyam:Blobs(kind)
 		return world.blobs[kind]
 	end
