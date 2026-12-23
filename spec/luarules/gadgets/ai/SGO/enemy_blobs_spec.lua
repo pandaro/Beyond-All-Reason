@@ -248,6 +248,28 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.is_false(enemyam:HitsOurs(blobAt("G", 4)))
 		end)
 
+		it("tells it of one lost out of sight too, and seen again, for HIT_FRAMES (order 95)", function()
+			seen(10, "tank", 1)
+			round()
+			enemyam:Struck(10, true)
+			world.frame = world.frame + 30
+			enemyam:UnitLeftLos(10) -- the building that saw it is gone
+			round()
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
+			world.frame = world.frame + 170
+			seen(10, "tank", 1)
+			round()
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
+			enemyam:Struck(10, false) -- it turns on the army: still one
+			world.frame = world.frame + 200
+			round()
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
+			enemyam:UnitLeftLos(10)
+			world.frame = world.frame + 100
+			round()
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
+		end)
+
 		it("has two units of the memory in cells next to each other, guessed, with their metal (order 85)", function()
 			seen(10, "tank", 3)
 			seen(11, "tank", 4)

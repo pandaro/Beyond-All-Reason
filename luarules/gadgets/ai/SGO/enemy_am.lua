@@ -131,13 +131,16 @@ end
 --in los, radar (its type is not known: no UNIT), ghost (seen in los, and on radar since) or hit (it hit us out of the los
 --and the radar: where it hit from, HitAt); team: its team, kept from the first put
 function EnemyAM:put(unitID, set, UNIT, team)
-	local ENEMY = self.ENEMIES[unitID]
+	local ENEMY, GONE = self.ENEMIES[unitID], self.MEMORY[unitID]
 	self:unpile(unitID)
 	self.sightFrame, self.antiairFrame = -1, -1 --InSight and Antiair are read again
 	if not ENEMY then
 		ENEMY = { id = unitID, team = team, place = #self.LIST + 1, army = 0 } --place in LIST; army: its metal in armyMetal
 		self.ENEMIES[unitID] = ENEMY
 		self.LIST[ENEMY.place] = ENEMY
+		if GONE then --who hit our things is still one when found again
+			ENEMY.struckFrame, ENEMY.struckX, ENEMY.struckZ = GONE.struckFrame, GONE.struckX, GONE.struckZ
+		end
 	end
 	ENEMY.set = set
 	ENEMY.UNIT = UNIT
@@ -429,7 +432,7 @@ end
 
 function EnemyAM:memory()
 	--unit ID -> GONE: id, UNIT, metal, INDEX (nil out of the map), x, z, layer and afloat of its last place; memory true;
-	--out: its last place was seen empty (lookMemory)
+	--out: its last place was seen empty (lookMemory); struckFrame, struckX, struckZ: its last hit on our things (Struck)
 	self.MEMORY = {} ---@type table<integer, table?>
 	self.MEMORY_CELLS = self.ai.gridgm:NewLayer(resetMemory) --IDS: the units of the memory last seen in the cell
 	self.pileCount, self.pileMetal = 0, 0 ---@type integer, number of the memory, as PileMetal gives them
@@ -458,6 +461,7 @@ function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell i
 	local x, z = self:lastPlace(ENEMY)
 	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
 	local GONE = { id = unitID, UNIT = UNIT, metal = UNIT.metalCost, INDEX = i, x = x, z = z, memory = true }
+	GONE.struckFrame, GONE.struckX, GONE.struckZ = ENEMY.struckFrame, ENEMY.struckX, ENEMY.struckZ
 	self.MEMORY[unitID] = GONE
 	self.pileCount, self.pileMetal = self.pileCount + 1, self.pileMetal + UNIT.metalCost
 	if not i then
