@@ -73,7 +73,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 0 | `PlacesGM` | global | where a building of a role may stand in a cell |
 | 0 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army, engineer); the kind of a unit (its mobility and its level) and of a scout (ground, air, radar) |
 | 1 | `EnemyAM` | ally | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen); where they shoot, in metal, by layer; the enemies in lumps (the blobs) and the speed of a lump; the intruders of each team, only for the black box |
-| 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); what our turrets cover, in metal, by layer; at the end of the order, the purpose of a unit and the flight of a builder too |
+| 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); what our turrets cover, in metal, by layer; the purpose of each unit that a lab of a team of SGO makes, and the counts by purpose (`LabsTM` tells it); at the end of the order, the flight of a builder too |
 | 1 | `DamageAM` | ally | where our units are hit |
 | 1 | `ScoutedAM` | ally | when every cell was last seen, and the part of the map not seen for a while |
 | 1 | `EconomyTM` | team | how the economy of the team goes: now, history, trends; if it lets a radar or a lab of level 3 be made (`RadarEconomy`, `T3Economy`: thresholds on its own numbers) |
@@ -97,7 +97,7 @@ The files of a module, methods of its class:
 
 - `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team and a list of events).
 - `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`).
-- `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went).
+- `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went), `allies_purpose.lua` (the units of a team of SGO by purpose, alive or in a lab: how many, their metal, by type).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
 - `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order.
@@ -127,7 +127,7 @@ Perception:
 
 Decision:
 
-- The purpose of a unit that came out of a lab, and the counts by purpose, are in `LabsTM`, not on the card of the unit: point 7.
+- The purpose of a unit that came out of a lab, and the counts by purpose, are read from `LabsTM`: point 7. They are on the card of the unit in `AlliesAM` too, and a probe holds the two against each other (`DebugGM.LINES.probe`); the old ones count.
 - The advantage of `TacticTM` (`INPUTS.advantage`) is not in `ControlAM`, as it reads the army from the register of `LabsTM`: point 7.
 - `TacticTM` chooses the labs, the level 2 and the lots (`tactic_labs.lua`, `tactic_t2.lua`, `tactic_roles.lua`, `Pick`, `Intents`), and to whom a builder is given: point 8.
 - The flight of a builder, and from where, is kept by `BuildersTM` on its behaviour, not on the card of the unit: point 9.
@@ -196,7 +196,8 @@ The army has two turns. `MilitaryTM:Plan` does the army (the lines, wounded, sup
 `AlliesAM` is the one perceiver of the units of the alliance. It has a card for every unit of every team of the ally team, SGO or not:
 
 - `id`, `team`, `defId`, `UNIT` (of `ArmyGM`), `finished`, `given` (it came from another team), `dead`;
-- for a building, `x`, `z`, its cell `INDEX` and its footprint `halfX`, `halfZ`, read from the engine once, when it comes. A mobile unit has no place in its card: who wants it asks the engine.
+- for a building, `x`, `z`, its cell `INDEX` and its footprint `halfX`, `halfZ`, read from the engine once, when it comes. A mobile unit has no place in its card: who wants it asks the engine;
+- for a unit that a lab of a team of SGO makes, `purpose` (what it was ordered for) and `purposeTeam`, told by `LabsTM` (`SetPurpose`, `PurposeGone`).
 
 The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `UnitDead`. An ally module hears the events of every unit of the game, of humans and other AIs too. The count of one team a step makes the register right without them: a unit counted with no card gets one, a card whose unit no count of the round found goes. The count also makes the metal of the allies by cell (`ALLY`, `OWN`). An ID that the engine gives again after a death gets a new card.
 
@@ -209,6 +210,7 @@ The modules hear an event after `AlliesAM`, so the card is already right. A dead
 | `BuildingOn(x, z, halfX, halfZ, skipTeam)` | a building of another team whose footprint overlaps |
 | `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends; with the tower that shoots it goes to make (`StaticAM`) |
 | `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (who asks `PathGM` for a road gives it this list; `StaticAM` defends the ones of the teams of SGO) |
+| `PurposeOfUnit`, `Alive`, `Scouts`, `Fighters`, `Builders`, `Rez`, `ArmyMetal`, `AntiairMetal`, `AirMetal` | the units of a team by purpose, alive or in a lab (the ones ordered to a lab are of `LabsTM`) |
 
 The lists belong to the register: read them, do not keep them or write to them. They have no order.
 
@@ -352,6 +354,7 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `zonesStats` | `[SGO zones]` | zones, necks, chokes and anchors when made | no |
 | `event` | `[SGO event]` | every event of the players | no |
 | `schedule` | `[SGO schedule]` | the most turns and milliseconds of the calendar in one frame, every minute ([The pace](#the-pace)) | yes |
+| `probe` | `[SGO probe]` | temporary (order 94): an account that changes module, the old value against the new; calls and differences every minute, the first five differences of each account | yes |
 | `mark` | none | not a line: a marker `SGO <team>` on the map where the commander of a team of SGO starts, for this client | yes |
 | `front` | none | not a line: markers on the map for the front, the lanes and the push of a team of SGO, for this client; to be removed | yes |
 

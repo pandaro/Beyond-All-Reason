@@ -483,6 +483,45 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 	end)
 
+	-- TEMPORARY (order 94, 7)
+	describe("the units by purpose of AlliesAM", function()
+		it("are the same in every reader, and the probe writes the ones that are not", function()
+			SgoTeam.place(world, 20, "armck", cell(3, 3)) -- there when LabsTM starts
+			labstm:seed()
+			finishLab()
+			local first = produce("armpw")
+			produce("armwar", true)
+			local builder = produce("armck", true)
+			local function readAll()
+				labstm:Alive("army")
+				labstm:Scouts("ground")
+				labstm:Fighters("bot1")
+				labstm:Builders("bot1")
+				labstm:Rez("bot")
+				labstm:ArmyMetal(ids.armpw)
+				labstm:AntiairMetal()
+				labstm:AirMetal()
+				labstm:PurposeOfUnit(first)
+				labstm:PurposeOfUnit(builder)
+			end
+			readAll()
+			local alliesam = world.ai.alliesam
+			assert.same({ 2, 324 }, { alliesam:Alive(SgoTeam.TEAM, "army") })
+			assert.equal(2, (alliesam:Alive(SgoTeam.TEAM, "builder")))
+			SgoTeam.dead(world, first)
+			SgoTeam.dead(world, builder)
+			readAll()
+			assert.same({ 1, 270 }, { alliesam:Alive(SgoTeam.TEAM, "army") })
+			assert.equal(0, #lines("%[SGO probe%]"))
+			labstm.armyMetal = 7
+			assert.same({ 0, 7 }, { labstm:ArmyMetal(ids.armpw) }) -- the old one counts
+			assert.matches(
+				"%[SGO probe%] DIFF name=ArmyMetal team=1 frame=0 of=%d+ old=0,7 new=0,270",
+				lines("%[SGO probe%]")[1]
+			)
+		end)
+	end)
+
 	describe("an idle lab", function()
 		it("sooner than the order takes to arrive is the one before it, and does not ask again", function()
 			finishLab()

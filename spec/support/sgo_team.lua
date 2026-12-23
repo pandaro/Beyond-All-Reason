@@ -388,6 +388,27 @@ local function cardOf(world, unitID)
 	return CARD
 end
 
+-- the units by purpose of AlliesAM (allies_purpose.lua), the real ones, on the cards of the fake alliesam
+local function withPurposes(world, alliesam)
+	for _, name in ipairs({
+		"ClearPurposes",
+		"SetPurpose",
+		"PurposeGone",
+		"countPurpose",
+		"PurposeOfUnit",
+		"Alive",
+		"Scouts",
+		"Fighters",
+		"Builders",
+		"Rez",
+		"ArmyMetal",
+		"AntiairMetal",
+		"AirMetal",
+	}) do
+		alliesam[name] = world.env.AlliesAM[name]
+	end
+end
+
 -- the cards of the units of world.units of the team with the key, by ID; not the dead ones
 local function registerList(world, teamId, key)
 	local IDS, LIST = {}, {}
@@ -848,7 +869,11 @@ local function newAI(world)
 		TurretNear = function(self, ...)
 			return world.env.AlliesAM.TurretNear(self, ...)
 		end,
-		ai = ai, -- for the ones of AlliesAM that read MapGM
+		ai = ai, -- for the ones of AlliesAM that read MapGM or ArmyGM
+		PURPOSES = {}, -- the units by purpose (withPurposes)
+		entered = function(_, unitID)
+			return cardOf(world, unitID)
+		end,
 		-- the card of a building of world.units of the alliance (not of the enemy team, nor of skipTeam) under the
 		-- footprint, as it faces (world.units[id].facing)
 		BuildingOn = function(_, x, z, halfX, halfZ, skipTeam)
@@ -886,6 +911,7 @@ local function newAI(world)
 			return nil
 		end,
 	}
+	withPurposes(world, ai.alliesam)
 	ai.scoutedam = withCovered(world, ai, {
 		Age = function()
 			return 0

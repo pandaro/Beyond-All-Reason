@@ -1,0 +1,149 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
+
+local LAND = SgoAlly.LAND
+
+describe("SGO AlliesAM: the units by purpose", function()
+	local alliesam ---@type table
+	local world ---@type table
+	local ids ---@type table<string, integer>
+
+	before_each(function()
+		alliesam, world = SgoAlly.new("allies_am", "AlliesAM")
+		world.env.VFS.Include("luarules/gadgets/ai/SGO/lots_gm.lua")
+		ids = world.ids
+	end)
+
+	-- the unit goes in a lab of the team: AlliesAM hears it first, then LabsTM of the team tells the purpose
+	local function created(unitID, name, team, purpose)
+		world:place(unitID, name, team, LAND).nanoframe = true
+		alliesam:UnitCreated(world:engineUnit(unitID), ids[name], team)
+		if purpose then
+			alliesam:SetPurpose(team, unitID, ids[name], purpose)
+		end
+	end
+
+	-- the unit is dead: AlliesAM hears it first, then every team of SGO
+	local function dead(unitID)
+		alliesam:UnitDead(world:engineUnit(unitID))
+		alliesam:PurposeGone(1, unitID)
+		alliesam:PurposeGone(2, unitID)
+		world.units[unitID] = nil
+	end
+
+	it("has the purpose on the card, until its team tells it is dead", function()
+		created(10, "tank", 1, "army")
+		created(11, "con", 1)
+		local CARD = alliesam:Unit(10)
+		assert.same({ "army", 1 }, { CARD.purpose, CARD.purposeTeam })
+		assert.equal("army", alliesam:PurposeOfUnit(1, 10))
+		assert.is_nil(alliesam:PurposeOfUnit(2, 10))
+		assert.is_nil(alliesam:PurposeOfUnit(1, 11))
+		assert.is_nil(alliesam:PurposeOfUnit(1, 99))
+		alliesam:UnitDead(world:engineUnit(10))
+		assert.equal("army", alliesam:PurposeOfUnit(1, 10)) -- LabsTM did not hear of it yet
+		assert.same({ 1, 100 }, { alliesam:Alive(1, "army") })
+		alliesam:PurposeGone(2, 10) -- it dies for every AI: not of this team
+		assert.same({ 1, 100 }, { alliesam:Alive(1, "army") })
+		alliesam:PurposeGone(1, 10)
+		assert.is_nil(alliesam:PurposeOfUnit(1, 10))
+		assert.same({ 0, 0 }, { alliesam:Alive(1, "army") })
+		alliesam:PurposeGone(1, 10) -- once
+		assert.same({ 0, 0 }, { alliesam:Alive(1, "army") })
+	end)
+
+	it("counts the builders and the units that fight by kind, the rez by network, each team apart", function()
+		created(10, "armck", 1, "builder")
+		created(11, "bot2", 1, "army")
+		created(12, "armck", 1, "rez")
+		created(13, "armck", 2, "builder")
+		assert.same({ 1, 110 }, { alliesam:Alive(1, "builder") })
+		assert.same({ 1, 0 }, { alliesam:Builders(1, "bot1"), alliesam:Builders(1, "bot2") })
+		assert.same({ 0, 1 }, { alliesam:Fighters(1, "bot1"), alliesam:Fighters(1, "bot2") })
+		assert.same({ 1, 0 }, { alliesam:Rez(1, "bot"), alliesam:Rez(1, "veh") })
+		assert.same({ 1, 0, 0 }, {
+			alliesam:Builders(2, "bot1"),
+			alliesam:Fighters(2, "bot2"),
+			alliesam:Rez(2, "bot"),
+		})
+		dead(10)
+		dead(11)
+		dead(12)
+		assert.same({ 0, 0, 0, 1 }, {
+			alliesam:Builders(1, "bot1"),
+			alliesam:Fighters(1, "bot2"),
+			alliesam:Rez(1, "bot"),
+			alliesam:Builders(2, "bot1"),
+		})
+	end)
+
+	it("counts a unit of the army made for a lot of scouts as a scout, and not as army", function()
+		created(10, "bot2", 1, "scout")
+		created(11, "airscout", 1, "scout")
+		assert.same({ 2, 280 }, { alliesam:Alive(1, "scout") })
+		assert.same(
+			{ 1, 1, 0 },
+			{ alliesam:Scouts(1, "ground"), alliesam:Scouts(1, "air"), alliesam:Scouts(1, "radar") }
+		)
+		assert.equal(1, alliesam:Fighters(1, "bot2"))
+		assert.same({ 0, 0 }, { alliesam:ArmyMetal(1, ids.bot2) })
+		dead(10)
+		assert.same({ 0, 1 }, { alliesam:Scouts(1, "ground"), alliesam:Scouts(1, "air") })
+	end)
+
+	it("has the metal of the army by unit and in all, of its antiair and of its planes", function()
+		created(10, "bot2", 1, "army")
+		created(11, "bot2", 1, "army")
+		created(12, "bomber", 1, "army")
+		created(13, "gunship", 1, "army")
+		world.DEFS[ids.bomber].DPS = { G = 10 }
+		assert.same({ 500, 790 }, { alliesam:ArmyMetal(1, ids.bot2) })
+		assert.same({ 0, 790 }, { alliesam:ArmyMetal(1, ids.tank) })
+		assert.same({ 290, 140 }, { alliesam:AirMetal(1) })
+		assert.same({ 0, 790 }, { alliesam:AntiairMetal(1) })
+		world.DEFS[ids.bot2].category = "antiair"
+		assert.same({ 500, 790 }, { alliesam:AntiairMetal(1) })
+		dead(11)
+		assert.same({ 250, 540 }, { alliesam:ArmyMetal(1, ids.bot2) })
+	end)
+
+	it("makes the card of a unit that is there before its event, and the event finds it", function()
+		world:place(10, "tank", 1, LAND)
+		alliesam:SetPurpose(1, 10, ids.tank, "army")
+		local CARD = alliesam:Unit(10)
+		assert.same({ "army", true }, { CARD.purpose, CARD.finished })
+		alliesam:UnitCreated(world:engineUnit(10), ids.tank, 1)
+		assert.equal(CARD, alliesam:Unit(10))
+		assert.equal("army", alliesam:PurposeOfUnit(1, 10))
+	end)
+
+	it("goes with the unit to another team of SGO: dead for the first, new for the second", function()
+		created(10, "tank", 1, "army")
+		alliesam:UnitDead(world:engineUnit(10)) -- UnitTaken
+		alliesam:PurposeGone(1, 10)
+		alliesam:PurposeGone(2, 10)
+		world.units[10].team = 2
+		alliesam:UnitGiven(world:engineUnit(10), ids.tank, 2)
+		alliesam:SetPurpose(2, 10, ids.tank, "army")
+		assert.same({ 0, 1 }, { (alliesam:Alive(1, "army")), (alliesam:Alive(2, "army")) })
+		assert.is_nil(alliesam:PurposeOfUnit(1, 10))
+		assert.equal("army", alliesam:PurposeOfUnit(2, 10))
+	end)
+
+	it("starts again from 0 for a team whose AI starts again, and not for the others", function()
+		created(10, "tank", 1, "army")
+		created(11, "tank", 2, "army")
+		alliesam:ClearPurposes(1)
+		assert.same({ 0, 0 }, { alliesam:ArmyMetal(1, ids.tank) })
+		alliesam:SetPurpose(1, 10, ids.tank, "army") -- the seed of LabsTM
+		assert.same({ 100, 100 }, { alliesam:ArmyMetal(1, ids.tank) })
+		assert.same({ 100, 100 }, { alliesam:ArmyMetal(2, ids.tank) })
+	end)
+
+	it("does not change with a card that goes with no event: only LabsTM tells", function()
+		created(10, "tank", 1, "army")
+		alliesam:remove(alliesam:Unit(10))
+		assert.same({ 1, 100 }, { alliesam:Alive(1, "army") })
+	end)
+end)

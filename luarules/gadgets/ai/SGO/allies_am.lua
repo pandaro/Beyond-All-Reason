@@ -22,7 +22,8 @@ shard_include("schedule")
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for the cover (AddTurret, told at the end of a round, as when
 --it came from the counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
---who asks PathGM for a road gives it, and that StaticAM defends
+--who asks PathGM for a road gives it, and that StaticAM defends. The units of a team of SGO by purpose are in
+--allies_purpose.lua
 AlliesAM = class(Players)
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
@@ -76,6 +77,7 @@ function AlliesAM:Init()
 	self:register()
 	self:initPlayers(self.TEAMS)
 	self:initCover()
+	self:initPurposes()
 end
 
 function AlliesAM:Update() --the dead of the last turn forgotten, then the steps owed since it
@@ -384,7 +386,7 @@ function AlliesAM:compareTurrets()
 end
 
 --the card of a unit of the alliance (UNITS: id, team, defId, UNIT, finished, given; x, z, INDEX, halfX, halfZ of a
---building), nil if none; a dead one until the next turn of the module (dead true). Read only
+--building; purpose, purposeTeam: SetPurpose), nil if none; a dead one until the next turn of the module (dead true). Read only
 function AlliesAM:Unit(unitID)
 	return self.UNITS[unitID]
 end
@@ -598,3 +600,4 @@ function AlliesAM:drawUnits() --the metal of the units, by cell
 end
 
 shard_include("allies_cover")
+shard_include("allies_purpose")

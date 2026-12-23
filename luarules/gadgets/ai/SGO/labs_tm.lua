@@ -78,6 +78,7 @@ function LabsTM:Init()
 		self.ORDERED[purpose], self.OUT[purpose] = 0, 0
 	end
 	self:initComposition()
+	self.ai.alliesam:ClearPurposes(self.teamId)
 	self:seed()
 end
 
@@ -92,7 +93,9 @@ function LabsTM:seed() --the units of the team that are there when the AI starts
 	end
 end
 
---the unit of the purpose is there (change 1) or not any more (-1): its purpose and its kind
+--the unit of the purpose is there (change 1) or not any more (-1): its purpose and its kind. TEMPORARY (order 94, 7):
+--the counts are going to AlliesAM, that is told here; until then the ones of this module count, and probe holds the two
+--against each other in every reader
 function LabsTM:count(unitID, defId, purpose, change)
 	local kind = change > 0 and LotsGM.KindOfUnit(self.ai.armygm.DEFS[defId]) or self.KIND_OF[unitID]
 	defId = defId or self.DEF_OF[unitID]
@@ -117,10 +120,41 @@ function LabsTM:count(unitID, defId, purpose, change)
 		self.ARMY_METAL[defId] = (self.ARMY_METAL[defId] or 0) + change * UNIT.metalCost
 		self.armyMetal = self.armyMetal + change * UNIT.metalCost
 	end
+	if change > 0 then
+		self.ai.alliesam:SetPurpose(self.teamId, unitID, defId, purpose)
+	else
+		self.ai.alliesam:PurposeGone(self.teamId, unitID)
+	end
+	self:probe("Alive", purpose, self.COUNT[purpose], self.METAL[purpose])
+end
+
+--TEMPORARY (order 94, 7): old and oldSecond, what a reader of this module gives for the argument, against the reader of
+--the same name of AlliesAM
+function LabsTM:probe(reader, argument, old, oldSecond)
+	if not DebugGM.LINES.probe then
+		return
+	end
+	local alliesam = self.ai.alliesam
+	local new, newSecond = alliesam[reader](alliesam, self.teamId, argument)
+	local same = old == new and oldSecond == newSecond
+	local detail = nil ---@type string?
+	if not same then
+		local text = "of=%s old=%s,%s new=%s,%s"
+		detail = string.format(
+			text,
+			tostring(argument),
+			tostring(old),
+			tostring(oldSecond),
+			tostring(new),
+			tostring(newSecond)
+		)
+	end
+	DebugGM.Probe(reader, self.teamId, same, detail)
 end
 
 --the metal of the army of the team, alive or in a lab: of the units of defId, and of all of them
 function LabsTM:ArmyMetal(defId)
+	self:probe("ArmyMetal", defId, self.ARMY_METAL[defId] or 0, self.armyMetal)
 	return self.ARMY_METAL[defId] or 0, self.armyMetal
 end
 
@@ -133,6 +167,7 @@ function LabsTM:AntiairMetal()
 			metal = metal + part
 		end
 	end
+	self:probe("AntiairMetal", nil, metal, self.armyMetal)
 	return metal, self.armyMetal
 end
 
@@ -148,10 +183,12 @@ function LabsTM:AirMetal()
 			end
 		end
 	end
+	self:probe("AirMetal", nil, air, bombers)
 	return air, bombers
 end
 
 function LabsTM:Scouts(kind) --the scouts of the kind, alive, in a lab or ordered
+	self:probe("Scouts", kind, self.SCOUT_KINDS[kind])
 	return self.SCOUT_KINDS[kind] + self.SCOUT_QUEUED[kind]
 end
 
@@ -172,10 +209,12 @@ end
 --the purpose of a unit of the team, alive or in a lab: of its batch (a unit of the army made for a lot of scouts is a
 --scout), else of LotsGM; nil if none
 function LabsTM:PurposeOfUnit(unitID)
+	self:probe("PurposeOfUnit", unitID, self.OF[unitID])
 	return self.OF[unitID]
 end
 
 function LabsTM:Alive(purpose) --the units of the purpose, alive or in a lab
+	self:probe("Alive", purpose, self.COUNT[purpose] or 0, self.METAL[purpose] or 0)
 	return self.COUNT[purpose] or 0
 end
 
@@ -197,11 +236,13 @@ function LabsTM:KindOf(rec)
 end
 
 function LabsTM:Fighters(kind) --the units that fight of the kind, alive or in a lab
+	self:probe("Fighters", kind, self.FIGHTERS[kind] or 0)
 	return self.FIGHTERS[kind] or 0
 end
 
 function LabsTM:Rez(mtype) --the rez of the mtype (ArmyGM), alive or in a lab, and the ones ordered to the labs
 	local count, DEFS = self.REZ[mtype] or 0, self.ai.armygm.DEFS
+	self:probe("Rez", mtype, count)
 	for _, rec in pairs(self.LABS) do
 		for _, batch in ipairs(rec.BATCHES) do
 			if batch.type == "rez" and DEFS[batch.defId].mtype == mtype then
@@ -214,6 +255,7 @@ end
 
 function LabsTM:Builders(kind) --the builders of the kind, alive or in a lab, and the ones ordered to the labs
 	local count, DEFS = self.BUILDERS[kind] or 0, self.ai.armygm.DEFS
+	self:probe("Builders", kind, count)
 	for _, rec in pairs(self.LABS) do
 		for _, batch in ipairs(rec.BATCHES) do
 			if batch.type == "builder" and LotsGM.KindOfUnit(DEFS[batch.defId]) == kind then
