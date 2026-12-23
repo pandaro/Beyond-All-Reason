@@ -317,7 +317,7 @@ describe("SGO the level 2", function()
 			assert.are.equal(1, labstm.VALUES.t2Building)
 		end)
 
-		it("makes the T1 labs wait while the metal stored is under 75%, then they go on", function()
+		it("makes the T1 labs wait while the metal stored is under 10%, then they go on", function()
 			labstm.Pick = function() -- no intent for the lab
 				return nil
 			end
@@ -327,24 +327,28 @@ describe("SGO the level 2", function()
 			assert.are.equal(0, waitsTo(T1.id))
 			local T2 = underWay()
 			economy(0.5, 1, 34, 800)
+			labstm:Update() -- the metal is there: they work
+			assert.are.equal(0, waitsTo(T1.id))
+			assert.are.equal(0, #lines("event=hold"))
+			economy(0.06, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(1, waitsTo(T1.id))
-			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=1 labs=1 metal_level=0%.50"))
+			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=1 labs=1 metal_level=0%.06"))
 			world.units[T1.id].queue = { { id = CMD.WAIT } }
 			world.frame = world.frame + 300
 			labstm:Update() -- the WAIT stays: decision 62 does not take it away
 			assert.are.equal(1, waitsTo(T1.id))
-			economy(0.8, 1, 34, 800)
+			economy(0.5, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(2, waitsTo(T1.id))
-			assert.are.equal(1, #lines("event=release level=1 labs=1 metal_level=0%.80 seconds=%d+"))
+			assert.are.equal(1, #lines("event=release level=1 labs=1 metal_level=0%.50 seconds=%d+"))
 			world.units[T1.id].queue = {}
-			economy(0.5, 1, 34, 800)
+			economy(0.06, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(3, waitsTo(T1.id))
 			SgoTeam.finished(world, T2)
 			world.units[T1.id].queue = { { id = CMD.WAIT } }
-			economy(0.5, 1, 34, 800)
+			economy(0.06, 1, 34, 800)
 			labstm:Update() -- finished: they go on
 			assert.are.equal(4, waitsTo(T1.id))
 			assert.are.equal(2, #lines("event=release"))

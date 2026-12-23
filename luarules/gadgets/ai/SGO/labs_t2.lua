@@ -15,12 +15,12 @@ shard_include("openings")
 --stored over the storage: 28 of income with the storage empty, not 32); with the army at 0.66 (ours at minute 10 in
 --the base of order 81) it wants 35 of income with the storage empty, or 30 at half. While it is under way, no push
 --starts (t2Building: pushBlock) and the T1 labs wait while the metal stored is under T1_HOLD_LEVEL of the storage
---(T1LabsHeld, hold)
+--(T1LabsHeld, hold): there the metal is what limits the advanced lab, over it the build power is
 local T2_ARMY_LOW = 0.5 --@tune 0.25 0.75
 local T2_ARMY_HIGH = 1 --@tune 0.75 1.5
 local T2_BASE = 0.1 --@tune 0 0.25 added to each of the four
 local T2_SUM = 2.7 --@tune 2 3.5
-local T1_HOLD_LEVEL = 0.75 --@tune 0.5 0.9
+local T1_HOLD_LEVEL = 0.1 --@tune 0.05 0.25
 local BASE_SAFE = 100 --@tune 50 200 the threat on the base under which it is not in danger at all (baseDanger)
 local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: a veto all the same
 local GIFT_GRACE = 90 --@tune 45 180 frames for a builder given to an ally to leave the team: later the gift failed, and it is ours
