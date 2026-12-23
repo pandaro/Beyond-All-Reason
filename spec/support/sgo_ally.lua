@@ -98,6 +98,7 @@ local UNITS = {
 	},
 	airscout = { LAYER = "A", mtype = "air", category = "airscout", metalCost = 30, maxRange = 0, RANGE = NO_RANGE },
 	aircon = { LAYER = "A", mtype = "air", category = "builder", metalCost = 110, maxRange = 0, RANGE = NO_RANGE },
+	drone = { LAYER = "A", mtype = "air", category = "drone", metalCost = 20 }, -- armed on the ground, no threat of the air
 }
 
 -- the index of a name is its unit def ID
@@ -115,7 +116,7 @@ NAMES[#NAMES + 1] = "fusion"
 for _, name in ipairs({ "tank2", "bot2", "plane2", "ship2" }) do
 	NAMES[#NAMES + 1] = name
 end
-for _, name in ipairs({ "gunship", "bomber", "airscout", "aircon" }) do
+for _, name in ipairs({ "gunship", "bomber", "airscout", "aircon", "drone" }) do
 	NAMES[#NAMES + 1] = name
 end
 

@@ -164,6 +164,11 @@ function EnemyAM:drop(unitID, pile)
 	self.ENEMIES[unitID] = nil
 end
 
+--a plane for the threat of the air: not a drone, that lives by its carrier and calls for no antiair
+local function isPlane(UNIT)
+	return UNIT.mtype == "air" and UNIT.category ~= "object" and UNIT.category ~= "drone"
+end
+
 function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	if not self:isEnemy(unitID, unitTeam) then
 		return
@@ -182,8 +187,10 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 			self:airSeen("lab")
 		end
 	else
-		if UNIT.mtype == "air" and UNIT.category ~= "object" then
-			self:airSeen("plane")
+		if UNIT.mtype == "air" then
+			if isPlane(UNIT) then
+				self:airSeen("plane")
+			end
 		elseif UNIT.category ~= "object" and (UNIT.maxRange or 0) > 0 and UNIT.metalCost > 0 then
 			self.leastArmed = math.min(self.leastArmed, UNIT.metalCost)
 		end
@@ -194,8 +201,8 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	self:intruder(unitID, UNIT)
 end
 
---order 77: the first plane or lab of planes (finished or under way) of the enemy seen, not a dot of the radar, is the
---threat of the air (AirThreat)
+--order 77: the first plane (isPlane: not a drone) or lab of planes (finished or under way) of the enemy seen, not a dot
+--of the radar, is the threat of the air (AirThreat)
 function EnemyAM:airSeen(kind)
 	if not self.threatFrame then
 		self.threatFrame, self.threatWhy = self.game:Frame(), kind
@@ -259,12 +266,13 @@ end
 
 --order 63: the threat of the air, as the mobile antiair measures it (MilitaryTM:AAWant): the metal of the gunships
 --of the enemy seen at the last turn, in the los or a ghost on the radar, alive. A gunship: a plane with a weapon that
---hits the ground (gunships and bombers; not fighters, scouts, builders, transports), read from the units
+--hits the ground (gunships and bombers; not fighters, scouts, builders, transports, drones), read from the units
 function EnemyAM:GunshipMetal()
 	return self.gunshipMetal
 end
 
-function EnemyAM.Gunship(UNIT) --a plane with a weapon that hits the ground, not a fighter
+--a plane with a weapon that hits the ground, not a fighter; a drone too, that fires at who is there (ControlAM.BalanceUnits)
+function EnemyAM.Gunship(UNIT)
 	return UNIT.mtype == "air" and UNIT.category ~= "fighter" and (UNIT.DPS and UNIT.DPS.G or 0) > 0
 end
 
@@ -936,7 +944,7 @@ function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
 	local kind = UNIT.maxRange > 0 and "ARMED" or "UNARMED"
 	ENEMY.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.ENEMY_MOBILE[kind][ENEMY.layer]:Add(i, UNIT.metalCost)
-	if EnemyAM.Gunship(UNIT) then
+	if isPlane(UNIT) and EnemyAM.Gunship(UNIT) then
 		self.gunshipMetal = self.gunshipMetal + UNIT.metalCost
 	end
 	if kind == "ARMED" and UNIT.category ~= "commander" then
