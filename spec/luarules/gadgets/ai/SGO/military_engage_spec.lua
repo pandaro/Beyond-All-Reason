@@ -166,6 +166,8 @@ describe("SGO military_engage", function()
 			assert.equal(SIGHT, militarytm:contactReach(SQUAD))
 			world.DEFS[world.ids.armpw].maxRange = 600
 			assert.equal(600, militarytm:contactReach(SQUAD))
+			world.DEFS[world.ids.armpw].artillery = true -- it makes no contact wider
+			assert.equal(SIGHT, militarytm:contactReach(SQUAD))
 		end)
 	end)
 

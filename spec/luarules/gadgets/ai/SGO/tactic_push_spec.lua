@@ -192,6 +192,16 @@ describe("SGO tactic_push", function()
 			assert.is_false(may(unit, 600, 1910, LINE))
 			assert.is_true(may(unit, 600, 3000)) -- its place is not of an arc
 		end)
+
+		-- order 95, 26: its range is not in the reach of the line
+		it("in the push an artillery from its own range", function()
+			tactictm.army = "push"
+			LINE.z = 1500
+			assert.is_false(may(unit, 600, 540, LINE)) -- 960 from the target
+			unit.UNIT = setmetatable({ maxRange = 1200, artillery = true }, { __index = unit.UNIT })
+			assert.is_true(may(unit, 600, 540, LINE))
+			assert.is_false(may(unit, 600, 290, LINE))
+		end)
 	end)
 
 	it("a rez takes no wrecks beyond the line; a builder does", function()

@@ -377,8 +377,8 @@ function MilitaryTM:lineCentre(LINE)
 			sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
 		end
 		local UNIT = behaviour.UNIT
-		reach = mathMax(reach, UNIT.maxRange or 0, UNIT.sightDistance or 0)
-		range = mathMax(range, UNIT.maxRange or 0)
+		reach = mathMax(reach, MilitaryTM.ArmyRange(UNIT), UNIT.sightDistance or 0)
+		range = mathMax(range, MilitaryTM.ArmyRange(UNIT))
 	end
 	if placed == 0 then
 		return false
@@ -568,11 +568,13 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	if metal < need then
 		take = free
 	end
-	--of the taken only the ones there, as the allies (ControlAM:Estimate): who is far on the line is not there yet
-	local there, near = 0, hits and self.FIGHT.radius + BLOB.radius or 0
+	--of the taken only the ones there, as the allies (ControlAM:Estimate): who is far on the line is not there yet; an
+	--artillery, whose range is not in the circle, is there from its own range
+	local there = 0
 	for n = 1, take do
 		local behaviour = FREE[n]
 		local x, z = behaviour.lineAtX, behaviour.lineAtZ
+		local near = hits and mathMax(self.FIGHT.radius, behaviour.UNIT.maxRange or 0) + BLOB.radius or 0
 		behaviour.fightPass = pass
 		if hits and x and Toolbox.DistanceSquared(x, z, targetX, targetZ) <= near * near then
 			there = there + MilitaryTM.FightMetal(behaviour.UNIT)
@@ -744,8 +746,8 @@ end
 --metal of our towers of the ground finished (AlliesAM.TURRET_LIST) that may fire at the point (ControlAM.ReachPart, as
 --the balance); builder: the gaussian of the distance of the most advanced builder (advancedBuilder) times its
 --buildpower / 100 (pandaro: 0.8 a builder of level 1, 2.1 one of level 2). The width of the gaussians: range, the
---longest of the line. In LINE_W summed along the line; the sum of all of them. With front, the numbers of the line
---spread
+--longest of the line, but the artillery. In LINE_W summed along the line; the sum of all of them. With front, the numbers of
+--the line spread
 function MilitaryTM:lineWeights(XS, ZS, points, range, front)
 	local W, ENEMY, all = self.LINE_W, self.LINE_ENEMY, 0
 	local spread = 2 * range * range
@@ -973,7 +975,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	local range, metal = 0, 0
 	for n = 1, count do
-		range = mathMax(range, MEMBERS[n].UNIT.maxRange or 0)
+		range = mathMax(range, MilitaryTM.ArmyRange(MEMBERS[n].UNIT))
 		metal = metal + (MEMBERS[n].UNIT.metalCost or 0)
 	end
 	local total = points
@@ -1398,9 +1400,9 @@ function MilitaryTM:PushRepair()
 end
 
 --behind the army (order 59, in every state): the middle of its units, moved toward the middle of the base by the
---longest range on the ground of its units (to the middle of the base at most); the radius: the distance from the place
---to the unit of the army farthest from it. With the distance a place moves before its order is given again
---(LINE_MOVE); nil without units. Once a frame
+--longest range on the ground of its units, but the artillery (to the middle of the base at most); the radius: the
+--distance from the place to the unit of the army farthest from it. With the distance a place moves before its order is
+--given again (LINE_MOVE); nil without units. Once a frame
 function MilitaryTM:Behind()
 	local frame = spGetGameFrame()
 	if self.repairFrame == frame then
@@ -1414,7 +1416,7 @@ function MilitaryTM:Behind()
 		local unitX, unitZ = MEMBER:Position()
 		if unitX then
 			count, x, z = count + 1, x + unitX, z + unitZ
-			range = math.max(range, MEMBER.UNIT.RANGE.G or 0)
+			range = math.max(range, MEMBER.UNIT.artillery and 0 or MEMBER.UNIT.RANGE.G or 0)
 		end
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()

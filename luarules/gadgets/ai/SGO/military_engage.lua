@@ -3,7 +3,8 @@
 --blobs within its circle that hits that layer, seen or dots of the radar; a mobile blob there counts whole. The armies of
 --our allies there count only for who asks it (TacticTM: the army goes back, or on the line again). The circle of a squad
 --(Circle) is where it fights: the
---farthest that one of its armed units reaches with its range, its sight or its radar (ArmyGM), and at least the range of
+--farthest that one of its armed units reaches with its range (but the one of an artillery), its sight or its radar
+--(ArmyGM), and at least the range of
 --the enemy that hit it last, within QUIET_FRAMES: an attacker not seen is an enemy where it hit from (EnemyAM:HitAt), and
 --so in the fight. A squad for it is whoever has MEMBERS, UNIT, force, hitFrame and hitRange: a line of the army
 --(military_escort.lua) and a scout alone too (military_scout.lua).
@@ -33,8 +34,9 @@ local mathMax = math.max
 
 -- the estimate
 
---the circle of the squad, where it fights: the farthest that one of its units reaches (ArmyGM, engage: the range, the
---sight or the radar of an armed unit), and the range of the enemy that hit it within QUIET_FRAMES (Damaged)
+--the circle of the squad, where it fights: the farthest that one of its units reaches (ArmyGM, engage: the range, but
+--of an artillery, the sight or the radar of an armed unit), and the range of the enemy that hit it within
+--QUIET_FRAMES (Damaged)
 function MilitaryTM:Circle(SQUAD)
 	local MEMBERS, circle = SQUAD.MEMBERS, 0
 	if spGetGameFrame() - SQUAD.hitFrame < QUIET_FRAMES then
@@ -82,6 +84,12 @@ function MilitaryTM.FightMetal(UNIT)
 	return UNIT.category ~= "antiair" and UNIT.metalCost or 0
 end
 
+--the range of a unit of ours where the longest one makes wider a contact, a line or its weights: none of an artillery
+--(UNIT.artillery of ArmyGM), that fires from behind. Its own place and fight are by its maxRange
+function MilitaryTM.ArmyRange(UNIT)
+	return UNIT.artillery and 0 or UNIT.maxRange or 0
+end
+
 --the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is), by ControlAM:Estimate, that knows no
 --squad: its force but the antiair (FightMetal), its circle (Circle) and its layer there; allies: with the
 --armies of the other teams of the alliance there. In self.FIGHT, used again: read it before the next one
@@ -111,12 +119,12 @@ function MilitaryTM:inContact(SQUAD, frame)
 	return SQUAD.contactFrame > 0 and frame - SQUAD.contactFrame < QUIET_FRAMES
 end
 
---the reach of a contact of the squad: the longest range or sight of its units
+--the reach of a contact of the squad: the longest range (ArmyRange) or sight of its units
 function MilitaryTM:contactReach(SQUAD)
 	local MEMBERS, reach = SQUAD.MEMBERS, 0
 	for n = 1, #MEMBERS do
 		local UNIT = MEMBERS[n].UNIT
-		reach = mathMax(reach, UNIT.maxRange or 0, UNIT.sightDistance or 0)
+		reach = mathMax(reach, MilitaryTM.ArmyRange(UNIT), UNIT.sightDistance or 0)
 	end
 	return reach
 end

@@ -769,6 +769,8 @@ describe("SGO ArmyGM", function()
 			FOUND[#FOUND + 1] = UNIT.artillery and name or nil
 		end
 		assert.same({ "armfar" }, FOUND)
+		--where it fights: of an artillery its sight, of the others the range too
+		assert.same({ UNITS.armfar.sightDistance, 899 }, { UNITS.armfar.engage, UNITS.armnear.engage })
 	end)
 
 	it("marks as raider the army of the ground fast and cheap for its level and mtype, that hits the ground", function()

@@ -265,6 +265,33 @@ describe("SGO military_escort", function()
 			assert.is_nil(militarytm:lineEnemy(LINE))
 		end)
 
+		-- order 95, 26: an artillery widens neither the contact, nor the weights, nor the place behind the army; its place in
+		-- a fight is at its own range, behind the others
+		it("no wider with an artillery, that has its place in a fight behind the others", function()
+			local LINE = frontLine(4)
+			LINE.force = 216
+			M.moveTo(list, 500, 500)
+			militarytm:lineCentre(LINE)
+			local reach, range = LINE.reach, LINE.range
+			local behindX, behindZ = militarytm:Behind()
+			local FAR = setmetatable(
+				{ maxRange = 900, artillery = true, RANGE = { G = 900 } },
+				{ __index = list[1].UNIT }
+			)
+			local gun = LINE.MEMBERS[4]
+			gun.UNIT = FAR
+			world.frame = world.frame + 1
+			militarytm:lineCentre(LINE)
+			assert.same({ reach, range }, { LINE.reach, LINE.range })
+			local gunBehindX, gunBehindZ = militarytm:Behind()
+			assert.same({ behindX, behindZ }, { gunBehindX, gunBehindZ })
+			local BLOB = M.newBlob(9, 700, 500, 1000)
+			world.blobs.G[1] = BLOB
+			militarytm:lineEnemy(LINE)
+			militarytm:lineFight(LINE, world.frame)
+			assert.same({ 720, 144 }, { gun.fightRadius, LINE.MEMBERS[1].fightRadius })
+		end)
+
 		it("the blobs it fights by their distance, the closest first; nothing written in them (order 93)", function()
 			local LINE = frontLine(4)
 			M.moveTo(list, 500, 500)
@@ -903,6 +930,18 @@ describe("SGO military_escort", function()
 				M.moveTo(list, 600, -3000, 1, 1)
 				militarytm:lineCentre(LINE)
 				assert.same({ 0, 0, 0, 4, 0 }, turn(200))
+			end)
+
+			-- order 95, 26: at its place, out of the circle, it fires
+			it("an artillery is there from its own range: the others do not come back", function()
+				list[4].UNIT = setmetatable({ maxRange = 1200, artillery = true }, { __index = list[4].UNIT })
+				militarytm:lineCentre(LINE)
+				turn(200)
+				assert.equal(3, LINE.out)
+				M.moveTo({ list[4] }, list[4].fightX, list[4].fightZ)
+				militarytm:lineCentre(LINE)
+				turn(260)
+				assert.same({ 3, 0 }, { LINE.out, LINE.refusedWeak })
 			end)
 
 			it("not while it gathers, comes back from a push or is back", function()
