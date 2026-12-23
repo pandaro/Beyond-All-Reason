@@ -14,7 +14,10 @@ local spGetGameFrame = Spring.GetGameFrame
 --lets it; an urgent tower, if not looked at already; the tower of the line with the best vote. The antiair is not here:
 --every builder makes it (AntiairJob, order 91). A line staticjob. True if taken
 function BuildersTM:staticJob(builder)
-	if self:frontNano(builder) then
+	local start = self:clock()
+	local nano = self:frontNano(builder)
+	self:lap("nano", start)
+	if nano then
 		self:staticLine(builder, "frontnano")
 		return true
 	end
@@ -162,7 +165,9 @@ end
 
 --the tower of StaticTM:ExtractorTower made by the builder, its need pairTower: true if taken
 function BuildersTM:mexTower(builder, x, z)
+	local start = self:clock()
 	local key, defID, placeX, placeZ = self.ai.statictm:ExtractorTower(builder, x, z)
+	self:lap("pair", start)
 	if not key then
 		return false
 	end
@@ -173,7 +178,10 @@ end
 
 --the big tower left alone (resumeTower), else the tower of StaticTM:LineTower, made by the builder: true if taken
 function BuildersTM:frontTower(builder, urgent)
-	if self:resumeTower(builder) then
+	local start = self:clock()
+	local resumed = self:resumeTower(builder)
+	self:lap("resume", start)
+	if resumed then
 		return true
 	end
 	local key, defID, x, z = self.ai.statictm:LineTower(builder, urgent)

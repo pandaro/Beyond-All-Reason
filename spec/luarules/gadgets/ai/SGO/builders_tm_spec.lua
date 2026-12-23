@@ -4229,4 +4229,99 @@ describe("SGO BuildersTM and BuildersB", function()
 			)
 		end)
 	end)
+
+	describe("the stopwatch of the turn (order 95)", function()
+		local KEYS = { "flee", "posts", "push", "commander", "loop", "assign", "mex", "pair", "resume", "nano" }
+
+		-- a new game of 63 turns, a little over a minute, with a builder that looks for a job and one that expands: the
+		-- orders, the readings of the clock, a millisecond more at every one, and the lines buildms
+		local function play(blackbox)
+			world = SgoTeam.new(SPOTS)
+			local reads = 0
+			world.env.Spring.GetTimerMicros = function()
+				reads = reads + 1
+				return reads
+			end
+			world.env.Spring.DiffTimers = function(now, start)
+				return now - start
+			end
+			world.energy = 500
+			ids = world.ids
+			buildingstm, builderstm = SgoTeam.load(world)
+			hasLab()
+			world.env.DebugGM.BLACKBOX = blackbox
+			SgoTeam.place(world, 10, "armcom", cell(2, 2))
+			SgoTeam.behaviour(world, 10)
+			for unitID, post in pairs({ [20] = "static", [21] = "expansion" }) do
+				SgoTeam.place(world, unitID, "armck", cell(3, 3))
+				local unit = SgoTeam.behaviour(world, unitID)
+				unit.ready, unit.waiting, unit.post = true, true, post
+			end
+			reads = 0
+			for n = 1, 63 do
+				world.frame = n * 30
+				builderstm:Update()
+			end
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				LINES[#LINES + 1] = line:find(" buildms ", 1, true) and line or nil
+			end
+			return world.orders, reads, LINES
+		end
+
+		it("writes a line buildms a minute with the sums, then they start from zero", function()
+			local _, _, LINES = play(true)
+			assert.equal(1, #LINES)
+			local FIELDS = {}
+			for key, value in LINES[1]:gmatch("(%w+)=(%d+%.?%d*)") do
+				FIELDS[key] = tonumber(value)
+			end
+			assert.equal(60, FIELDS.turns)
+			assert.is_true(FIELDS.tries > 0 and FIELDS.assign >= FIELDS.tries)
+			assert.is_true(FIELDS.loop >= FIELDS.assign)
+			assert.is_true(FIELDS.max > 0 and FIELDS.max < FIELDS.turn)
+			local parts = 0
+			for n, key in ipairs(KEYS) do
+				parts = parts + (n <= 5 and FIELDS[key] or 0)
+				assert.is_not_nil(FIELDS[key], key)
+			end
+			assert.is_true(parts > 0 and parts <= FIELDS.turn)
+			assert.equal(3, builderstm.TURN_MS.turns) -- of the 3 turns after the line
+			assert.is_true(builderstm.TURN_MS.turn < FIELDS.turn)
+		end)
+
+		it("sums the spot, the tower of an extractor, the big tower and the nano turret, whoever asks", function()
+			play(true)
+			builder = builderstm.BUILDERS[20]
+			local SUM = builderstm.TURN_MS
+			local ASKS = {
+				mex = function()
+					builderstm:tryMex(builder)
+				end,
+				pair = function()
+					builderstm:mexTower(builder, 1000, 700)
+				end,
+				resume = function()
+					builderstm:frontTower(builder, true)
+				end,
+				nano = function()
+					builderstm:staticJob(builder)
+				end,
+			}
+			for key, ask in pairs(ASKS) do
+				SUM[key] = 0
+				ask()
+				assert.is_true(SUM[key] > 0, key)
+			end
+		end)
+
+		it("is not read with the black box off, and the orders are the same", function()
+			local OFF, read, NONE = play(false)
+			assert.same({ 0, 0 }, { read, #NONE })
+			assert.is_true(#OFF > 0)
+			local ON, reads = play(true)
+			assert.is_true(reads > 0)
+			assert.same(OFF, ON)
+		end)
+	end)
 end)

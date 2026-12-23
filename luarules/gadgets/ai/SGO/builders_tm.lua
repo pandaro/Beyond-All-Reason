@@ -108,6 +108,7 @@ local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
 local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
 local spGetFeaturesInRectangle = Spring.GetFeaturesInRectangle
 local spGetFeatureDefID = Spring.GetFeatureDefID
+local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 local NO_LIST = {} --no builder (pushExpander out of a push)
 
 function BuildersTM:Name()
@@ -145,6 +146,11 @@ function BuildersTM:Init()
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (nobody reads it now)
 	self.nextStats = Toolbox.MINUTE ---@type integer the next lines [SGO builders]
+	self.turnFrame = 0 ---@type integer the frame of the last line buildms
+	--the sums of the turns since then, with the black box (turnLine): how many, the retries; the rest in milliseconds
+	self.TURN_MS = { turns = 0, tries = 0, turn = 0, max = 0 } ---@type table<string, number>
+	self.TURN_MS.flee, self.TURN_MS.posts, self.TURN_MS.push, self.TURN_MS.commander, self.TURN_MS.loop = 0, 0, 0, 0, 0
+	self.TURN_MS.assign, self.TURN_MS.mex, self.TURN_MS.pair, self.TURN_MS.resume, self.TURN_MS.nano = 0, 0, 0, 0, 0
 	---@type table<string, number>
 	self.counts = {
 		idle = 0,
@@ -1075,7 +1081,9 @@ function BuildersTM:tryMex2(builder)
 	if not defID or not x or not self:builds(builder, defID) then
 		return false
 	end
+	local start = self:clock()
 	local key, spotX, spotZ, empty = self.ai.placementtm:Mex2(builder, defID, x, z)
+	self:lap("mex", start)
 	if not key then
 		return false
 	end
@@ -1413,7 +1421,9 @@ function BuildersTM:tryMex(builder, centreX, centreZ, reach)
 	if not self:builds(builder, self.DEFS.mex or 0) then
 		return false
 	end
+	local start = self:clock()
 	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, self.DEFS.mex, centreX, centreZ, reach)
+	self:lap("mex", start)
 	if not key then
 		return false
 	end
@@ -1555,15 +1565,20 @@ end
 -- the turn: the orders that failed, the builders without a job or that help, the stats
 
 function BuildersTM:Update()
-	local frame = spGetGameFrame()
+	local frame, start = spGetGameFrame(), self:clock()
 	self:flee(frame)
+	local mark = self:lap("flee", start)
 	self:postsTurn(frame)
+	mark = self:lap("posts", mark)
 	self:pushRepair()
+	mark = self:lap("push", mark)
 	local commander = self:Commander()
 	if commander then
 		commander:Turn(frame) --CommanderB
 	end
+	self:lap("commander", mark)
 	self.ai.statictm:lookLine(frame)
+	mark = self:clock()
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
 	local LIST, last = self.LIST, self.retryLast
@@ -1575,7 +1590,9 @@ function BuildersTM:Update()
 		if builder.ready and builder.waiting then
 			if retries < allowed then
 				retries, self.retryLast = retries + 1, place
+				local try = self:clock()
 				self:assign(builder)
+				self:tried(try)
 			end
 		elseif builder.ready and self:ecoDrop(builder) then
 			retries = retries + 1
@@ -1584,19 +1601,90 @@ function BuildersTM:Update()
 			local due = frame - builder.checkFrame > recheck and retries < allowed
 			if builder.helping and due then
 				retries, self.retryLast = retries + 1, place
+				local try = self:clock()
 				self:recheck(builder, frame)
+				self:tried(try)
 			elseif due and builder.job == "follow" and self:limitOf(builder) == "eco" then
 				retries, self.retryLast = retries + 1, place
+				local try = self:clock()
 				self:ecoRecheck(builder, frame)
+				self:tried(try)
 			end
 			if builder.job and frame - builder.orderFrame > ORDER_GRACE then
 				self:check(builder)
 			end
 		end
 	end
+	self:lap("loop", mark)
 	if DebugGM.LINES.buildersStats and frame >= self.nextStats then
 		self.nextStats = self.nextStats + Toolbox.MINUTE
 		self:writeStats(frame)
+	end
+	self:turnLine(frame, start)
+end
+
+--the stopwatch of the turn: the clock now, nil with the black box off. Never read by a choice
+function BuildersTM:clock()
+	return DebugGM.BLACKBOX and spGetTimerMicros() or nil
+end
+
+--the milliseconds since start summed in key of the line buildms, and the clock now; nil with no start
+function BuildersTM:lap(key, start)
+	if not start then
+		return nil
+	end
+	local now, SUM = spGetTimerMicros(), self.TURN_MS
+	SUM[key] = SUM[key] + spDiffTimers(now, start, true, true)
+	return now
+end
+
+function BuildersTM:tried(start) --a builder looked for a job in the turn, since start
+	if self:lap("assign", start) then
+		self.TURN_MS.tries = self.TURN_MS.tries + 1
+	end
+end
+
+--the end of a turn begun at start. Once a minute "[SGO bb] <frame> <team> buildms turns=32 tries=41 turn=90.2 max=11.2
+--flee=3.1 posts=0.4 push=0.6 commander=5.0 loop=60.2 assign=55.0 mex=20.1 pair=1.0 resume=0.5 nano=2.0", the sums of
+--the minute, then zero: the turns, the retries, the milliseconds of the turns and of the longest. flee, posts, push,
+--commander and loop are parts of turn, one after the other; assign, the retries, is inside loop (not ecoDrop). The others
+--are of a function whoever asks it, also out of the loop and out of the turn (the events): mex PlacementTM:Mex and Mex2,
+--pair StaticTM:ExtractorTower, resume resumeTower, nano frontNano for a static (not for the commander). As the ms of the
+--line towertry (LineTower), they are not to be taken from assign: what is missing is looked for on the whole of the
+--engine, the line Shard timer summary; that less turn is the events
+function BuildersTM:turnLine(frame, start)
+	if not start then
+		return
+	end
+	local SUM = self.TURN_MS
+	local before = SUM.turn
+	self:lap("turn", start)
+	SUM.turns, SUM.max = SUM.turns + 1, math.max(SUM.max, SUM.turn - before)
+	if frame < self.turnFrame + Toolbox.MINUTE then
+		return
+	end
+	self.turnFrame = frame
+	local text = string.format(
+		"turns=%d tries=%d turn=%.1f max=%.1f flee=%.1f posts=%.1f push=%.1f commander=%.1f loop=%.1f assign=%.1f"
+			.. " mex=%.1f pair=%.1f resume=%.1f nano=%.1f",
+		SUM.turns,
+		SUM.tries,
+		SUM.turn,
+		SUM.max,
+		SUM.flee,
+		SUM.posts,
+		SUM.push,
+		SUM.commander,
+		SUM.loop,
+		SUM.assign,
+		SUM.mex,
+		SUM.pair,
+		SUM.resume,
+		SUM.nano
+	)
+	DebugGM.BB(frame, self.teamId, "buildms", text)
+	for key in pairs(SUM) do
+		SUM[key] = 0
 	end
 end
 
