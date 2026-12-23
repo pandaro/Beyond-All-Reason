@@ -20,7 +20,7 @@
 --its helpers / its own buildpower); of two as high the one with less help, then static, extractors, eco. An expander of
 --level 1 only when every other with a need over 0 has helpers with its own buildpower at least (half of its time is
 --the road). The needs, 0 to 1: static, the enemy over the enemy and ours that may fire at it (ControlAM:MetalAt, order 50);
---extractors, the ones to upgrade over the spots of the area, up to 1; eco, the energy missing from the storage or the
+--extractors, the ones to upgrade over our finished ones; eco, the energy missing from the storage or the
 --metal stored, the higher (energy short, or nobody spends the metal).
 --A helper changes only when the one it follows dies, flees or has no job (leads), when it takes a post, or when the
 --builder of level 2 of the static or the eco comes out (the helpers of the one of level 1 go to it, once); behind an
@@ -409,8 +409,8 @@ function BuildersTM:needOf(kind, leader)
 		return foes > 0 and foes / (foes + ours) or 0
 	elseif kind == "mex" then
 		local defID = self.DEFS.mex2
-		local upgrades = defID and self.ai.buildingstm:UpgradeCount(defID) or 0
-		return math.min(upgrades / math.max(self.ai.tactictm.areaSpots, 1), 1)
+		local total, pending = self.ai.buildingstm:Count() --ours finished: total - pending
+		return defID and total > pending and self.ai.buildingstm:UpgradeCount(defID) / (total - pending) or 0
 	end
 	local economytm = self.ai.economytm
 	local short, still = 1 - economytm:Part("energy", 1), economytm:Part("metal", 0)

@@ -462,10 +462,15 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			assert.equal(0.75, builderstm:needOf("eco")) -- energy short, metal spent
 		end)
 
-		it("of the extractors: the ones to upgrade over the spots of the area, up to 1", function()
-			upgrades = 2
-			assert.equal(0.5, builderstm:needOf("mex"))
-			upgrades = 9
+		it("of the extractors: the ones to upgrade over our finished ones, 0 without one", function()
+			local mexes = 0
+			world.ai.buildingstm.Count = function() -- two of them promised or under way
+				return mexes + 2, 2
+			end
+			assert.equal(0, builderstm:needOf("mex"))
+			upgrades, mexes = 2, 8
+			assert.equal(0.25, builderstm:needOf("mex"))
+			upgrades = 8
 			assert.equal(1, builderstm:needOf("mex"))
 		end)
 
