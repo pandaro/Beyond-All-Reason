@@ -245,7 +245,8 @@ function CommanderTM:t2MexLeader(CARD, frame)
 		return nil, "none"
 	end
 	if frame >= CARD.breachNext then
-		CARD.breachNext, CARD.breachOpen = frame + BuildersTM.HELP_RECHECK, self.ai.statictm:openBreach() > 0
+		CARD.breachNext, CARD.breachOpen =
+			frame + BuildersTM.HELP_RECHECK, self.ai.staticam:OpenBreach(self.teamId).count > 0
 	end
 	if CARD.breachOpen then
 		return nil, "breach"

@@ -13,6 +13,7 @@ describe("SGO StaticAM", function()
 	local points ---@type table[] the POINTS of ControlAM
 	local lines ---@type table[] what DrawLine drew
 	local zones ---@type table<integer, integer?> cell -> its zone of ZonesGM; none without zones
+	local lanes ---@type table<integer, table<integer, integer?>> team -> cell -> its LaneCode, 1 if none
 	local towers ---@type table<integer, table[]> team -> the cards of its towers in AlliesAM (x, z, UNIT, finished)
 
 	local function cell(X, Z)
@@ -56,6 +57,7 @@ describe("SGO StaticAM", function()
 	local function map(ROWS)
 		static, world = SgoAlly.new("static_am", "StaticAM", #ROWS[1], #ROWS)
 		territory, points, lines, zones, towers = {}, {}, {}, {}, {}
+		lanes = { [OURS] = {}, [2] = {} }
 		static.map.DrawLine = function(_, from, to, colour, label)
 			lines[#lines + 1] = { from, to, colour, label }
 		end
@@ -72,6 +74,9 @@ describe("SGO StaticAM", function()
 			end,
 			NearNetwork = function(_, GROUND, i)
 				return GROUND.NETWORKS:Get(i) > 0 and i or nil
+			end,
+			LaneCode = function(_, team, i)
+				return lanes[team][i] or 1
 			end,
 		}
 		ally.alliesam = {
@@ -112,6 +117,11 @@ describe("SGO StaticAM", function()
 			end,
 		}
 		SgoAlly.add(world, "path_gm", "PathGM")
+		world.env.VFS.Include("luarules/gadgets/ai/SGO/allies_am.lua")
+		for _, name in ipairs({ "TeamCovers", "Planned", "Covered" }) do -- the real ones, on towers and PROMISE_OF
+			ally.alliesam[name] = world.env.AlliesAM[name]
+		end
+		ally.alliesam.ai = ally
 	end
 
 	local nextID = 0
@@ -600,6 +610,78 @@ describe("SGO StaticAM", function()
 			seen(16, 3) -- another entry
 			turn()
 			assert.equal(3, static.freeSearches)
+		end)
+	end)
+
+	-- what is open in the lane of a team (static_open.lua)
+	describe("the open breach", function()
+		-- a row, the entry at 1, the base of the team 1 at 16: out of the base the cells to 10
+		local X_BASE = 11
+		local PROMISED = 1408 -- elmos: the middle of the cell 6
+
+		before_each(function()
+			map({ "................" })
+			world.starts[OURS] = position(16, 1)
+			seen(1, 1)
+			static:Update()
+		end)
+
+		local function lane(team, from, to) -- the lane of the team: only these cells
+			for X = 1, 16 do
+				lanes[team][cell(X, 1)] = X >= from and X <= to and 1 or 0
+			end
+		end
+
+		it("the free path out of the bases, only in the lane of the team; two teams, two answers", function()
+			assert.is_true(static:InBases(position(X_BASE, 1).x, 128))
+			assert.is_false(static:InBases(position(X_BASE - 1, 1).x, 128))
+			local OPEN = static:OpenBreach(OURS)
+			assert.same({ X_BASE - 1, 1, true }, { OPEN.count, OPEN.paths, OPEN.free })
+			lane(OURS, 3, 5)
+			lane(2, 9, 16)
+			OPEN = static:OpenBreach(OURS)
+			local ALLY = static:OpenBreach(2)
+			assert.same({ 3, position(3, 1).x, position(5, 1).x }, { OPEN.count, OPEN.X[1], OPEN.X[3] })
+			assert.same({ 2, position(9, 1).x, position(10, 1).x }, { ALLY.count, ALLY.X[1], ALLY.X[2] })
+			assert.equal(128, OPEN.Z[1])
+			assert.is_true(OPEN == static:OpenBreach(OURS)) -- the same table at every call
+			assert.is_false(OPEN == ALLY)
+			lane(2, 12, 16) -- in the base alone
+			ALLY = static:OpenBreach(2)
+			assert.same({ 0, 0, true }, { ALLY.count, ALLY.paths, ALLY.free })
+		end)
+
+		it("a path with a cell of the lane covered now is closed, the others not; a cell of two paths once", function()
+			local turret ---@type integer
+			for defID, UNIT in ipairs(world.DEFS) do
+				turret = UNIT.RANGE.G == 300 and defID or turret
+			end
+			static.TARGETS[2] = { kind = "base", INDEX = cell(8, 1) } -- of an ally: the same first cells
+			static.TARGETS[3] = { kind = "group", INDEX = cell(4, 1) }
+			static.FREE[cell(8, 1)] = { cell(1, 1), cell(2, 1), cell(3, 1) }
+			static.FREE[cell(4, 1)] = { cell(4, 1) }
+			local OPEN = static:OpenBreach(OURS)
+			assert.same({ X_BASE - 1, 1 }, { OPEN.count, OPEN.paths }) -- the second has no cell of its own
+			local PROMISES = world.ally.alliesam.PROMISE_OF
+			PROMISES[50] = { team = 2, tower = turret, defID = turret, x = PROMISED, z = 128 }
+			assert.equal(X_BASE - 1, static:OpenBreach(OURS).count) -- of the other AI: it does not count here
+			PROMISES[50].team = OURS
+			OPEN = static:OpenBreach(OURS)
+			assert.same({ 3, 1, true }, { OPEN.count, OPEN.paths, OPEN.free }) -- the path of the ally only
+			assert.same({ position(3, 1).x, 1 }, { OPEN.X[3], OPEN.PATH[3] })
+			lanes[OURS][cell(5, 1)], lanes[OURS][cell(6, 1)], lanes[OURS][cell(7, 1)] = 0, 0, 0
+			assert.equal(X_BASE - 4, static:OpenBreach(OURS).count) -- covered out of the lane alone: open
+			PROMISES[50] = nil
+			towers[2] = { { x = position(2, 1).x, z = 128, UNIT = world.DEFS[turret], finished = false } } -- of an ally
+			OPEN = static:OpenBreach(OURS)
+			assert.same({ 0, 0, true }, { OPEN.count, OPEN.paths, OPEN.free })
+		end)
+
+		it("no free path: none, and free is false", function()
+			towers[2] = { { x = PROMISED, z = 128, UNIT = { RANGE = { G = 300 } }, finished = true } }
+			static:Update()
+			local OPEN = static:OpenBreach(OURS)
+			assert.same({ 0, 0, false }, { OPEN.count, OPEN.paths, OPEN.free })
 		end)
 	end)
 

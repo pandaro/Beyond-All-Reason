@@ -8,6 +8,7 @@ describe("SGO tactic_push, the targets", function()
 	local M ---@type table the military world of SgoTeam
 	local world, tactictm, buildingstm, builderstm ---@type table, table, table, table
 	local statictm ---@type table
+	local BREACH ---@type table the open breach (StaticAM:OpenBreach)
 	local SPOTS ---@type table<integer, number[]> spot key -> x, z
 	local PUSHABLE ---@type integer[] the spots of a push (BuildingsTM:PushSpots)
 	local nextID = 500
@@ -91,11 +92,11 @@ describe("SGO tactic_push, the targets", function()
 			return 0
 		end
 		statictm = world.ai.statictm
-		statictm.BREACH_X, statictm.BREACH_Z, statictm.breachCount = {}, {}, 0
-		statictm.CHOKE_X, statictm.CHOKE_Z, statictm.CHOKE_W, statictm.chokeCount = {}, {}, {}, 0
-		statictm.openBreach = function(self)
-			return self.breachCount
+		BREACH = { X = {}, Z = {}, count = 0 }
+		world.ai.staticam.OpenBreach = function()
+			return BREACH
 		end
+		statictm.CHOKE_X, statictm.CHOKE_Z, statictm.CHOKE_W, statictm.chokeCount = {}, {}, {}, 0
 		statictm.laneChokes = function() end
 		world.unseen = {}
 	end)
@@ -140,8 +141,8 @@ describe("SGO tactic_push, the targets", function()
 		end)
 
 		it("the open breach, an open choke (its neck the point), the wrecks", function()
-			statictm.BREACH_X[1], statictm.BREACH_Z[1], statictm.breachCount = centre(2, 3)
-			statictm.breachCount = 1
+			BREACH.X[1], BREACH.Z[1] = centre(2, 3)
+			BREACH.count = 1
 			statictm.CHOKE_X[1], statictm.CHOKE_Z[1], statictm.CHOKE_W[1], statictm.chokeCount = 800, 700, 300, 1
 			world.wrecks = { [cell(1, 3)] = { 0, 120 } }
 			local OUT = candidates()

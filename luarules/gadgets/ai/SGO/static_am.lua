@@ -86,6 +86,7 @@ function StaticAM:Init()
 	self.freeStale = true ---@type boolean the free paths are to make again
 	self.freeSearches = 0 ---@type integer
 	self:initReach()
+	self:initOpen()
 end
 
 function StaticAM:Update()
@@ -753,3 +754,4 @@ function StaticAM:drawWeak() --the chokes that paths go through
 end
 
 shard_include("static_reach")
+shard_include("static_open")

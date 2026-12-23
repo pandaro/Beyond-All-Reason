@@ -3444,7 +3444,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.is_true(builderstm:frontTower(builder, true))
 					assert.equal("static:hole", builder.need)
 					assert.truthy(string.find(world.echoes[#world.echoes], "breach=1 choke", 1, true))
-					assert.equal(3, statictm.breachCount)
+					assert.equal(3, statictm.BREACH.count)
 					statictm:lookLine(1800) -- the tower promised covers it now
 					assert.truthy(
 						string.find(
@@ -3457,7 +3457,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					builder.job, builder.defID, builder.x = nil, nil, nil
 					SgoTeam.place(world, 904, "armllt", 1, 896, 128) -- covers the first cell: closed
 					assert.is_false(builderstm:frontTower(builder, true))
-					assert.equal(0, statictm.breachCount)
+					assert.equal(0, statictm.BREACH.count)
 					world.breaches[cell(2, 2)] = nil
 					statictm:lookLine(3600)
 					assert.truthy(string.find(world.echoes[#world.echoes - 1], "towerlook path=0 breach=0", 1, true))
@@ -3471,18 +3471,23 @@ describe("SGO BuildersTM and BuildersB", function()
 					world.inBases = function(x)
 						return x > 900 -- the base of the ally at the east
 					end
-					world.ai.tactictm.InLane = function(_, _, z)
-						return z < 512 -- our lane: the first two rows
+					world.lanes = {}
+					for X = 1, 4 do
+						world.lanes[cell(X, 3)] = 0 -- our lane: the first two rows
+					end
+					local staticam = world.ai.staticam
+					local function breach()
+						return staticam:OpenBreach(SgoTeam.TEAM)
 					end
 					world.breaches[cell(4, 3)] = { cell(1, 1), cell(2, 2), cell(3, 3), cell(4, 3) } -- to the ally
 					world.breaches[cell(4, 1)] = { cell(1, 1), cell(2, 1), cell(3, 1), cell(4, 1) } -- to us
-					assert.equal(5, statictm:openBreach()) -- 1, 1 once, 2, 2, 2, 1, 3, 1, 4, 1; not 3, 3
+					assert.equal(5, breach().count) -- 1, 1 once, 2, 2, 2, 1, 3, 1, 4, 1; not 3, 3
 					SgoTeam.place(world, 904, "armllt", 1, 1152, 128) -- covers 4, 1 only: the path to us is closed
-					assert.equal(2, statictm:openBreach())
-					assert.same({ 128, 384 }, { statictm.BREACH_X[1], statictm.BREACH_X[2] })
-					assert.is_true(statictm.breachPath)
+					assert.equal(2, breach().count)
+					assert.same({ 128, 384 }, { breach().X[1], breach().X[2] })
+					assert.is_true(breach().free)
 					world.breaches = {}
-					assert.same({ 0, false }, { statictm:openBreach(), statictm.breachPath })
+					assert.same({ 0, false }, { breach().count, breach().free })
 				end
 			)
 

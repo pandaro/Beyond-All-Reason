@@ -762,6 +762,19 @@ local function withCovered(world, ai, SCOUTED)
 	return SCOUTED
 end
 
+-- what is open in the lane of a team (static_open.lua), the real one, on STATIC, a made-up StaticAM of ai
+local function withOpen(world, ai, STATIC)
+	if not world.env.StaticAM then
+		world.env.VFS.Include(ROOT .. "SGO/static_am.lua")
+	end
+	for _, name in ipairs({ "initOpen", "OpenBreach", "breachPart" }) do
+		STATIC[name] = world.env.StaticAM[name]
+	end
+	STATIC.ai = ai
+	STATIC:initOpen()
+	return STATIC
+end
+
 -- EnemyAM made up, ENEMIES, of ai; the real one is loaded too, for its functions that need no object (Gunship)
 local function withEnemies(world, ai, ENEMIES)
 	if not world.env.EnemyAM then
@@ -812,7 +825,7 @@ local function newAI(world)
 	}
 	-- StaticAM: world.breaches (base target cell -> the cells of its path, free too);
 	-- world.inBases (x, z -> in a base of the alliance, none without it)
-	ai.staticam = {
+	ai.staticam = withOpen(world, ai, {
 		Targets = function()
 			local TARGETS = {}
 			for i in pairs(world.breaches) do
@@ -844,7 +857,7 @@ local function newAI(world)
 		Reached = function(_, i)
 			return world.reached[i] ~= false
 		end,
-	}
+	})
 	ai.controlam = {
 		VERSION = { G = 0 },
 		IsHostile = function()

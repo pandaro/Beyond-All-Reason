@@ -212,8 +212,8 @@ describe("SGO CommanderB (order 49)", function()
 				local t2 = out(41, "armack")
 				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
 				builderstm.t2Mex = t2
-				statictm.openBreach = function()
-					return 0
+				world.ai.staticam.OpenBreach = function()
+					return { count = 0 }
 				end
 				assert.same({ 3, 41 }, { turn() })
 				assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=1 why=t2mex"))
@@ -258,8 +258,8 @@ describe("SGO CommanderB (order 49)", function()
 			it("home from the T2 of the extractors: after, to it if it still leads, else to the expansion", function()
 				local t2 = out(41, "armack")
 				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
-				statictm.openBreach = function()
-					return 0
+				world.ai.staticam.OpenBreach = function()
+					return { count = 0 }
 				end
 				for _, step in ipairs({ 3, 1 }) do
 					commander.CARD.step, yard, builderstm.t2Mex = 3, 1, t2
@@ -1023,8 +1023,8 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.frontNano = function()
 				return false
 			end
-			statictm.openBreach = function()
-				return 0
+			world.ai.staticam.OpenBreach = function()
+				return { count = 0 }
 			end
 			commander.CARD.step = 2
 			world.orders = {}
@@ -1318,8 +1318,8 @@ describe("SGO CommanderB (order 49)", function()
 			t2.ready, t2.waiting, t2.job, t2.post = true, false, "mex2", "mex"
 			builderstm.t2Mex = t2
 			local open = 1
-			statictm.openBreach = function()
-				return open
+			world.ai.staticam.OpenBreach = function()
+				return { count = open }
 			end
 			assert.equal(2, turn())
 			open = 0

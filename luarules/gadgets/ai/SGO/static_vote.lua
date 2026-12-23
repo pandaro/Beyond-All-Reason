@@ -38,7 +38,7 @@
 --The breach (order 54, pandaro: the bases must never be reached at cost 0): the free paths of StaticAM from the entries
 --to the bases of every team of the alliance (FreePath: no cell covered out of the bases), in their part out of the bases
 --(StaticAM:InBases) and in our lane; a path with a cell of that part covered now (AlliesAM:Covered: a tower promised since)
---is closed. The cells of the open breach are the ones of those parts. Of two as voted (order 46) the dearer first if
+--is closed. The cells of the open breach are the ones of those parts (StaticAM:OpenBreach). Of two as voted (order 46) the dearer first if
 --the income holds them, else the cheaper; then the cell closer to the builder.
 --Who may fire there (order 50, pandaro): a unit or a tower is worth its whole metal at a point
 --within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
@@ -77,10 +77,7 @@ function StaticTM:initVote() --tables used again by every vote
 	self.VOTE_CELLS = {} ---@type integer[] the candidate cells
 	self.VOTES = {} ---@type table[] the pairs voted, the best first: i, defID, score, cost, distance, the items
 	self.voteCount = 0 ---@type integer
-	self.BREACH_X, self.BREACH_Z = {}, {} ---@type number[], number[] the centres of the cells of the open breach
-	self.breachCount = 0 ---@type integer
-	self.breachPath = false ---@type boolean StaticAM gave a free path to a base of the alliance
-	self.BREACH_SEEN = {} ---@type table<integer, boolean?> the cells of the open breach
+	self.BREACH = nil ---@type table the open breach of the last Vote (StaticAM:OpenBreach)
 	self.CHOKE_X, self.CHOKE_Z, self.CHOKE_W = {}, {}, {} ---@type number[], number[], number[] the chokes not covered
 	self.chokeCount, self.chokesInLane = 0, 0 ---@type integer, integer not covered, and all of our lane
 	self.VOTE_LEFT = {} ---@type table<integer, boolean?> the cells left by the last LineTower
@@ -99,8 +96,6 @@ function StaticTM:initVote() --tables used again by every vote
 	--the cells of the section not covered with traffic: centre and share of the most (order 54, treadCells)
 	self.TREAD_X, self.TREAD_Z, self.TREAD_V = {}, {}, {} ---@type number[], number[], number[]
 	self.treadCount = 0 ---@type integer
-	self.BREACH_P = {} ---@type integer[] the free path of every cell of the open breach (last)
-	self.breachPaths = 0 ---@type integer the open free paths
 	self.PATH_HIT = {} ---@type integer[] free path -> the stamp of the last pair that covers it (lastItem)
 	self.hitStamp = 0 ---@type integer
 	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (redExtractors)
@@ -110,49 +105,6 @@ function StaticTM:initVote() --tables used again by every vote
 end
 
 -- what is open
-
---the open breach in BREACH_X, BREACH_Z (see the top): how many cells, 0 if it is closed or there is no free path
-function StaticTM:openBreach()
-	self.breachCount, self.breachPath, self.breachPaths = 0, false, 0
-	local staticam, SEEN = self.ai.staticam, self.BREACH_SEEN
-	for i in pairs(SEEN) do
-		SEEN[i] = nil
-	end
-	for _, TARGET in ipairs(staticam:Targets()) do
-		local CELLS = TARGET.kind == "base" and staticam:FreePath(TARGET.INDEX)
-		if CELLS then
-			self.breachPath = true
-			self:breachPart(CELLS)
-		end
-	end
-	return self.breachCount
-end
-
---the part of a free path out of the bases and in our lane in BREACH_X, BREACH_Z, each cell once; none if a cell of it
---is covered now
-function StaticTM:breachPart(CELLS)
-	local staticam, tactictm, grid, SEEN = self.ai.staticam, self.ai.tactictm, self.ai.gridgm, self.BREACH_SEEN
-	local XS, ZS, first, count = self.BREACH_X, self.BREACH_Z, self.breachCount, self.breachCount
-	local path = self.breachPaths + 1
-	for _, i in ipairs(CELLS) do
-		local POS = grid.CELLS[i].POS
-		if not staticam:InBases(POS.x, POS.z) and tactictm:InLane(POS.x, POS.z) then
-			if self.ai.alliesam:Covered(self.teamId, "G", POS.x, POS.z, true) then
-				for n = first + 1, count do
-					SEEN[grid:RawPosToIndex(XS[n], ZS[n])] = nil
-				end
-				return
-			end
-			if not SEEN[i] then
-				SEEN[i] = true
-				count = count + 1
-				XS[count], ZS[count], self.BREACH_P[count] = POS.x, POS.z, path
-			end
-		end
-	end
-	self.breachPaths = count > first and path or self.breachPaths
-	self.breachCount = count
-end
 
 --the chokes of the land with their neck in our lane, the ones not covered (AlliesAM:Covered) and open (order 57: its cell
 --reached, StaticAM:Reached) in CHOKE_X, CHOKE_Z, CHOKE_W
@@ -257,8 +209,9 @@ function StaticTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOTE_
 			end
 		end
 	end
-	for k = 1, self.breachCount do
-		self:addReaching(self.BREACH_X[k], self.BREACH_Z[k], longest, CELLS, count)
+	local BREACH = self.BREACH
+	for k = 1, BREACH.count do
+		self:addReaching(BREACH.X[k], BREACH.Z[k], longest, CELLS, count)
 	end
 	for k = 1, self.chokeCount do
 		self:addReaching(self.CHOKE_X[k], self.CHOKE_Z[k], longest, CELLS, count)
@@ -347,14 +300,15 @@ end
 
 --the open ways a tower of range at x, z closes over the open ways of our lane (see the top, last); 0 with none
 function StaticTM:lastItem(x, z, range)
-	local open = self.breachPaths + self.chokeCount
+	local BREACH = self.BREACH
+	local open = BREACH.paths + self.chokeCount
 	if open == 0 then
 		return 0
 	end
 	self.hitStamp = self.hitStamp % Toolbox.MAX_VERSION + 1
 	local stamp, HIT, closed = self.hitStamp, self.PATH_HIT, 0
-	local XS, ZS, PS = self.BREACH_X, self.BREACH_Z, self.BREACH_P
-	for k = 1, self.breachCount do
+	local XS, ZS, PS = BREACH.X, BREACH.Z, BREACH.PATH
+	for k = 1, BREACH.count do
 		if HIT[PS[k]] ~= stamp and (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
 			HIT[PS[k]], closed = stamp, closed + 1
 		end
@@ -369,8 +323,8 @@ function StaticTM:lastItem(x, z, range)
 end
 
 function StaticTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
-	local XS, ZS = self.BREACH_X, self.BREACH_Z
-	for k = 1, self.breachCount do
+	local XS, ZS = self.BREACH.X, self.BREACH.Z
+	for k = 1, self.BREACH.count do
 		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
 			return 1
 		end
@@ -443,7 +397,7 @@ function StaticTM:Vote(builder, onlyDefID)
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
 	end
-	self:openBreach()
+	self.BREACH = self.ai.staticam:OpenBreach(self.teamId)
 	self:laneChokes()
 	self:treadCells()
 	self:redExtractors()
@@ -630,12 +584,12 @@ function StaticTM:lookLine(frame)
 		return
 	end
 	self.lookFrame = frame
-	self:openBreach()
+	local BREACH = self.ai.staticam:OpenBreach(self.teamId)
 	self:laneChokes()
 	local text = string.format(
 		"path=%d breach=%d chokes=%d open=%d",
-		self.breachPath and 1 or 0,
-		self.breachCount,
+		BREACH.free and 1 or 0,
+		BREACH.count,
 		self.chokesInLane,
 		self.chokeCount
 	)

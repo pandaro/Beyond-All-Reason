@@ -47,7 +47,7 @@ shard_include("utility")
 --  mex, geo: a free spot (BuildingsTM:PushSpots, PushGeos), done once our extractor and a tower are finished there;
 --  emex: an extractor or geothermal of the enemy known (EnemyAM.STATICS), destroyed first, then its spot as a free one
 --  if it is a spot of a push;
---  breach: a cell of the open breach (StaticTM:openBreach), done once a tower of ours finished covers it;
+--  breach: a cell of the open breach (StaticAM:OpenBreach), done once a tower of ours finished covers it;
 --  choke: an open choke of our lane (StaticTM:laneChokes) with its neck in the cell, done once towers of ours finished
 --  cover it for its whole width (their ranges, 2 * range each, at least its width);
 --  eco, lab, nano, radar, jammer, tower: the enemy buildings known there (EnemyAM.STATICS), done once all destroyed;
@@ -252,11 +252,12 @@ function TacticTM:pushCandidates()
 	return self.pushTargetCount
 end
 
---the cells of the open breach and the open chokes of our lane as candidates (StaticTM, see the top)
+--the cells of the open breach and the open chokes of our lane as candidates (StaticAM, StaticTM; see the top)
 function TacticTM:breachCandidates(UNIT, baseX, baseZ)
 	local statictm, grid = self.ai.statictm, self.ai.gridgm
-	for n = 1, statictm:openBreach() do
-		local i = grid:RawPosToIndex(statictm.BREACH_X[n], statictm.BREACH_Z[n])
+	local BREACH = self.ai.staticam:OpenBreach(self.teamId)
+	for n = 1, BREACH.count do
+		local i = grid:RawPosToIndex(BREACH.X[n], BREACH.Z[n])
 		if i and self:pushCell(i, UNIT, baseX, baseZ) then
 			local T = self:pushTargetAt(i)
 			T.breach = 1
