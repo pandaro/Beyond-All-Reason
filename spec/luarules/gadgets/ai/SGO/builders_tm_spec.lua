@@ -1811,6 +1811,35 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("llt", first.need)
 		end)
 
+		-- order 95, after the close: a factor without a place does not keep the opening open
+		it("is over without a place for the lab; the commander makes the lab first once there is one", function()
+			start({})
+			world.ai.labstm.T1Again = function()
+				return ids.armlab, "nolab"
+			end
+			local tryPlace, room = builderstm.tryPlace, false
+			builderstm.tryPlace = function(self, who, kind, ...)
+				return (room or kind ~= "lab") and tryPlace(self, who, kind, ...)
+			end
+			commander:OwnerBuilt()
+			done(10)
+			done(10) -- the two energy buildings: then the lab, refused
+			local first = world.frame
+			assert.are.equal(first, managementtm.OPENING.REFUSED.lab)
+			for second = 10, 50, 10 do
+				needsAt(first + second * 30)
+				builderstm:Ready(commander)
+				assert.is_false(managementtm:OpeningOver())
+			end
+			needsAt(first + 60 * 30)
+			builderstm:Ready(commander) -- refused again
+			needsAt(world.frame + 57)
+			assert.is_true(managementtm:OpeningOver())
+			room = true
+			builderstm:Ready(commander)
+			assert.are.same({ -ids.armlab, "t1lab" }, { (jobOf(10)), commander.need })
+		end)
+
 		-- order 95: the opening goes by its factors
 		it("goes on when the nano dies while it is built: the first builder makes it again", function()
 			start()

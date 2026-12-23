@@ -250,6 +250,8 @@ end
 
 ---@class SgoOpening
 ---@field MISSING table<string, boolean?>
+---@field REFUSED table<string, integer?>
+---@field NO_PLACE table<string, boolean?>
 ---@field over boolean
 ---@field again boolean open again, the base lost (LookOpening)
 ---@field pause string? the resource that stalls in the opening (watchPause)
@@ -272,11 +274,29 @@ local HAS = {
 		return self.ai.alliesam:HasFinished(self.teamId, "nano")
 	end,
 } ---@type table<string, fun(self: table): boolean>
+--the buildings of FactionLists that make a factor
+local KINDS_OF = {
+	lab = { "lab" },
+	energy = { "solar", "advsol", "wind", "tide" },
+	tower = { "llt" },
+	nano = { "nano" },
+} ---@type table<string, string[]>
+--the factor that a job of Openings.OPTIONS makes
+local FACTOR_OF = {
+	lab = "lab",
+	startEnergy = "energy",
+	energyStall = "energy",
+	energyShort = "energy",
+	llt = "tower",
+	nano = "nano",
+} ---@type table<string, string?>
 
 function ManagementTM:initOpening()
 	---@type SgoOpening
 	self.OPENING = {
 		MISSING = {}, --factor -> the team lacks it (LookOpening)
+		REFUSED = {}, --factor -> the frame its job was refused first, not made nor started since (OpeningRefused)
+		NO_PLACE = {}, --factor -> it has no place: it does not keep the opening open
 		over = false,
 		again = false,
 		pause = nil, --the resource that stalls, the lab waits (OpeningPause, order 75)
@@ -333,20 +353,54 @@ function ManagementTM:OpeningOver()
 	return self.OPENING.over
 end
 
+--the buildings of a factor not finished, promised or under way, and of these the ones started
+local function underWay(self, name)
+	local DEFS, pending, started = self.ai.builderstm.DEFS, 0, 0
+	for _, kind in ipairs(KINDS_OF[name]) do
+		if DEFS[kind] then
+			local _, waiting, begun = self.ai.buildingstm:CountOf(DEFS[kind])
+			pending, started = pending + waiting, started + begun
+		end
+	end
+	return pending, started
+end
+
+--for BuildersTM: a job of the opening that a builder could not take. Refused again Openings.NO_PLACE seconds after the
+--first time or later, with no building of it started meanwhile, its factor has no place; not while one is promised or
+--under way (the energy is refused with enough of them). LookOpening reads it at the next turn: from here it would give
+--jobs to the builders while one takes its own
+function ManagementTM:OpeningRefused(job)
+	local name, OPENING, frame = FACTOR_OF[job], self.OPENING, spGetGameFrame()
+	if not name or OPENING.NO_PLACE[name] or underWay(self, name) > 0 then
+		return
+	end
+	local first = OPENING.REFUSED[name] or frame
+	OPENING.REFUSED[name] = first
+	if frame - first >= Openings.NO_PLACE * Toolbox.SECOND then
+		OPENING.NO_PLACE[name] = true
+		self:openingLine("noplace:" .. name)
+	end
+end
+
 --the factors of the opening again (HAS), in the turn and when a building of ours is finished: with all of them it is over,
 --and the utility decides from then on; without REOPEN of them the base is lost and it is open again (order 95), until all
 --are back, while somebody can play it: the commander or a builder of level 1. The first opening does not ask:
---its lab makes them. At a change the builders that help or wait look again
+--its lab makes them. A factor without a place (OpeningRefused) is not waited for, until it is made or started; without
+--one for the lab the opening is over, as its other jobs want a lab: the commander tries it again first (tryT1Again). At
+--a change the builders that help or wait look again
 function ManagementTM:LookOpening()
 	local OPENING, changed, missing = self.OPENING, false, 0
 	for _, name in ipairs(FACTORS) do
 		local gone = not HAS[name](self)
 		changed = changed or gone ~= OPENING.MISSING[name]
 		OPENING.MISSING[name] = gone
-		missing = missing + (gone and 1 or 0)
+		if OPENING.REFUSED[name] and (not gone or select(2, underWay(self, name)) > 0) then --it has a place
+			OPENING.REFUSED[name], OPENING.NO_PLACE[name] = nil, nil
+		end
+		missing = missing + ((gone and not OPENING.NO_PLACE[name]) and 1 or 0)
 	end
-	local was, over = OPENING.over, missing == 0
-	if missing > 0 and (was or OPENING.again) then
+	local was, over = OPENING.over, missing == 0 or OPENING.NO_PLACE.lab == true
+	if not over and (was or OPENING.again) then
 		local builderstm = self.ai.builderstm
 		local _, alive = builderstm:LegalBuilders()
 		over = was and missing < self.REOPEN or alive == 0 and not builderstm:Commander()
@@ -508,8 +562,8 @@ function INPUTS.nanoLeft(self, builder) --1 with a nano turret of ours under way
 	return 0
 end
 
-function INPUTS.nanoThere(self)
-	return self.OPENING.MISSING.nano and 0 or 1
+function INPUTS.nanoThere(self) --or it has no place: the radar and the tower do not wait for it
+	return (self.OPENING.MISSING.nano and not self.OPENING.NO_PLACE.nano) and 0 or 1
 end
 
 function INPUTS.radars(self)
@@ -907,7 +961,8 @@ end
 -- the lines and the state
 
 --"[SGO opening] team=1 frame=900 event=factors over=false missing=tower+nano": the factors that the team lacks, at the
---start (event=start), at every change in the opening, when it is over (event=over) and when it is open again (event=again)
+--start (event=start), at every change in the opening, when it is over (event=over) and when it is open again (event=again);
+--event=noplace:tower: that factor has no place (OpeningRefused)
 function ManagementTM:openingLine(event)
 	if not DebugGM.LINES.tacticStats then
 		return

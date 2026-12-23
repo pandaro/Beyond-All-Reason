@@ -826,6 +826,8 @@ function BuildersTM:openingJob(builder, before)
 			end
 			managementtm:OpeningLine(builder, builder.need)
 			return true
+		else
+			managementtm:OpeningRefused(job)
 		end
 	end
 	return false

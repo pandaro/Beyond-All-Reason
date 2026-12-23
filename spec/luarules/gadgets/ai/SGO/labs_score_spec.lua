@@ -667,6 +667,124 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			end)
 		end)
 
+		-- order 95, after the close: a factor without a place
+		describe("with a job refused", function()
+			local SECOND = 30
+
+			local function refused(job, seconds) -- refused at the second, then a turn: if the opening is over
+				world.frame = seconds * SECOND
+				managementtm:OpeningRefused(job)
+				managementtm:LookOpening()
+				return managementtm:OpeningOver()
+			end
+
+			-- a building of the opening in its place, promised, started or finished as in the game
+			local function promise(kind, name)
+				local key, x, z = world.ai.placementtm:Place(kind, ids[name], 20, world.ai.armygm.UNITS.armck)
+				assert.is_truthy(key)
+				return key, x, z
+			end
+			local function started(unitID, kind, name)
+				local _, x, z = promise(kind, name)
+				SgoTeam.place(world, unitID, name, 1, x, z).beingBuilt = true
+				SgoTeam.created(world, unitID, 20)
+			end
+
+			before_each(function()
+				open()
+				SgoTeam.place(world, 20, "armck", 5)
+				SgoTeam.behaviour(world, 20)
+			end)
+
+			it("the lab, for NO_PLACE seconds, is over and stays so; open again once a lab is started", function()
+				assert.is_false(refused("lab", 0))
+				assert.is_false(refused("lab", 59))
+				assert.is_true(refused("lab", 60))
+				assert.same({ lab = true, energy = true, tower = true, nano = true }, OPENING.MISSING)
+				managementtm:LookOpening()
+				assert.is_true(managementtm:OpeningOver())
+				started(601, "lab", "armlab")
+				managementtm:LookOpening()
+				assert.is_false(managementtm:OpeningOver())
+				SgoTeam.finished(world, 601)
+				gives("energy")
+				gives("tower", 603)
+				gives("nano", 604)
+				managementtm:LookOpening()
+				assert.is_true(managementtm:OpeningOver())
+			end)
+
+			it("once is not without a place, however long after", function()
+				refused("lab", 0)
+				world.frame = 600 * SECOND
+				managementtm:LookOpening()
+				assert.is_false(managementtm:OpeningOver())
+				assert.same({}, OPENING.NO_PLACE)
+			end)
+
+			it("the tower, is over with the other three; the tower made counts again", function()
+				gives("lab", 601)
+				gives("energy")
+				gives("nano", 604)
+				assert.is_false(refused("llt", 0))
+				assert.is_true(refused("llt", 60))
+				gives("tower", 603)
+				managementtm:LookOpening()
+				for _, unitID in ipairs({ 601, 603, 604 }) do
+					world.units[unitID] = nil
+				end
+				managementtm:LookOpening()
+				assert.is_false(managementtm:OpeningOver()) -- three missing
+			end)
+
+			it("the tower, does not count for the base lost", function()
+				gives("lab", 601)
+				gives("energy")
+				gives("nano", 604)
+				refused("llt", 0)
+				assert.is_true(refused("llt", 60))
+				world.units[601], world.units[604] = nil, nil
+				managementtm:LookOpening()
+				assert.is_true(managementtm:OpeningOver())
+			end)
+
+			it("the nano turret, does not have the tower and the radar wait for it", function()
+				gives("lab", 601)
+				gives("energy")
+				refused("nano", 0)
+				assert.equal(0, managementtm.INPUTS.nanoThere(managementtm))
+				assert.is_false(refused("nano", 60)) -- the tower
+				assert.equal(1, managementtm.INPUTS.nanoThere(managementtm))
+				gives("tower", 603)
+				managementtm:LookOpening()
+				assert.is_true(managementtm:OpeningOver())
+			end)
+
+			it("the energy, has a place if one was started since the first time, or is promised", function()
+				gives("lab", 601)
+				gives("tower", 603)
+				gives("nano", 604)
+				refused("energyShort", 100)
+				started(610, "solar", "armsolar")
+				managementtm:LookOpening()
+				SgoTeam.finished(world, 610) -- the income is still under 40
+				assert.is_false(refused("energyStall", 170))
+				assert.same({}, OPENING.NO_PLACE)
+				local key = promise("solar", "armsolar")
+				assert.is_false(refused("energyStall", 240)) -- enough under way: not a place that fails
+				assert.same({}, OPENING.NO_PLACE)
+				world.ai.buildingstm:Release(key, 20)
+				assert.is_true(refused("startEnergy", 240))
+			end)
+
+			it("of a job that makes no factor changes nothing", function()
+				refused("expand", 0)
+				refused("baseRadar", 0)
+				assert.is_false(refused("expand", 100))
+				assert.same({ {}, {} }, { OPENING.REFUSED, OPENING.NO_PLACE })
+			end)
+		end)
+
 		it("lacks what is under way, an antiair tower, 39 of energy; a tower given by an ally counts", function()
 			open()
 			world.ai.economytm.NOW.energy.income = 39
