@@ -551,14 +551,16 @@ end
 --order 95: a lab of ours of level 1 or 2 under way that no builder works on (its own died, or fled): the builder finishes
 --it, before any other job, or it would stop the pushes and the labs (LabsTM: t2Building) and no other would be made; not
 --one fled. The lab of level 3 is a big yard (resumeYard). any: also one that a builder works on (the commander home for
---it, CommanderTM:homeJob). True if taken
+--it, CommanderTM:homeJob). The commander home for a lab of level 2 leaves the ones of level 1 to the others. True if taken
 function BuildersTM:resumeLab(builder, any)
 	local x, _, z = spGetUnitPosition(builder.id)
 	if self.ai.alliesam:Fled(builder.id) or not x then
 		return false
 	end
+	local onlyT2 = builder.isCommander and self.ai.managementtm:OpeningOver() and self.ai.commandertm:t2Yard()
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "factory")) do
 		local yard = CARD.x and not CARD.finished and not LotsGM.IsT3(CARD.UNIT)
+		yard = yard and (not onlyT2 or LotsGM.IsAdvanced(CARD.UNIT))
 		local left = yard and (any or not self:builderOf(CARD.id))
 		if left and self:mayHelp(builder, x, z, CARD.x, CARD.z, CARD.UNIT) then
 			builder:Assist(CARD.id, false)

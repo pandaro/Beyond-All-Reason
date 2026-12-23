@@ -1456,6 +1456,67 @@ describe("SGO CommanderB (order 49)", function()
 			assert.same({ 4, "assist", 30 }, { turn(), commander.job, commander.buildingID })
 		end)
 
+		-- order 95, after the close, 33b
+		describe("a lab of level 1 and one of level 2 under way", function()
+			local yard, maker
+
+			before_each(function()
+				yard = 1
+				world.ai.labstm.Input = function(_, name)
+					return name == "t2Building" and yard or 0
+				end
+				builderstm.intentJob = function()
+					return false
+				end
+				SgoTeam.place(world, 30, "armlab", 1, 200, 384).beingBuilt = true -- the first of the list
+				SgoTeam.place(world, 40, "armalab", 1, 200, 640).beingBuilt = true
+				SgoTeam.place(world, 21, "armck", 1, 200, 600)
+				maker = SgoTeam.behaviour(world, 21)
+				maker.job, maker.buildingID = "lab", 40 -- it works on the one of level 2; nobody on the other
+				local LIST = world.ai.alliesam:List(1, "factory")
+				assert.same({ 30, 40 }, { LIST[1].id, LIST[2].id })
+			end)
+
+			it("home the commander helps the one of level 2, not the first of the list", function()
+				commander:Job()
+				assert.same({ 4, "assist", 40 }, { turn(), commander.job, commander.buildingID })
+			end)
+
+			it("free, it does not take the one of level 1 that nobody works on", function()
+				builderstm:release(commander)
+				builderstm:assign(commander)
+				assert.same({ "assist", 40 }, { commander.job, commander.buildingID })
+			end)
+
+			it("while it helps the one of level 2 it does not leave it for the other", function()
+				commander:Assist(40, false)
+				builderstm:recheck(commander, 0)
+				assert.same({ "assist", 40 }, { commander.job, commander.buildingID })
+			end)
+
+			it("the others take the one of level 1; the commander too without the other, or not home for it", function()
+				local function takes(builder)
+					builderstm:release(builder)
+					return builderstm:resumeLab(builder) and builder.buildingID
+				end
+				assert.is_false(takes(commander))
+				SgoTeam.place(world, 22, "armck", 1, 200, 500)
+				local other = SgoTeam.behaviour(world, 22)
+				assert.equal(30, takes(other))
+				builderstm:release(other)
+				yard = 0 -- the one of level 2 not started
+				assert.equal(30, takes(commander))
+				yard = 1
+				world.env.CommanderTM.T2_YARD_HOME = false
+				assert.equal(30, takes(commander))
+				world.env.CommanderTM.T2_YARD_HOME = true
+				world.ai.managementtm.OpeningOver = function() -- the opening open again
+					return false
+				end
+				assert.equal(30, takes(commander))
+			end)
+		end)
+
 		it("no other module gives it a job: not the vote past the line, not a leader", function()
 			builderstm.FACTION = builderstm.FACTION or {}
 			builderstm.helpJob = function()
