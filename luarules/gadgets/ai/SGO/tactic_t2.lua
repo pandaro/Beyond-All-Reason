@@ -406,6 +406,12 @@ function TacticTM:GiftOut(builder)
 	return nil
 end
 
+function TacticTM:roleLine(event, text) --"[SGO tactic] team=1 frame=900 gift armack 5012 -> team 4"
+	if DebugGM.LINES.tactic then
+		Spring.Echo(string.format("[SGO tactic] team=%d frame=%d %s %s", self.teamId, spGetGameFrame(), event, text))
+	end
+end
+
 --in the turn: a builder given that is still ours after GIFT_GRACE was not taken: it works for us
 function TacticTM:watchGift()
 	local GIFT = self.T2.GIFT

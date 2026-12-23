@@ -100,8 +100,8 @@ The files of a module, methods of its class:
 - `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went), `allies_purpose.lua` (the units of a team of SGO by purpose, alive or in a lab: how many, their metal, by type).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the army of a team over the one of an enemy team: `ArmyRatio`, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
-- `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order.
-- `LabsTM`: `labs_composition.lua` (which unit a lab makes for a lot of the army or of the scouts, and how many: `Choose`; which builder: `Builder`).
+- `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team). `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order.
+- `LabsTM`: `labs_composition.lua` (which unit a lab makes for a lot of the army or of the scouts, and how many: `Choose`; which builder: `Builder`), `labs_roles.lua` (the kind of a lab, land, air or water: `LabKind`; the labs of a kind; its input of the lots, `labRoleQuota`, is among the ones of `TacticTM` until the score of the lots goes to `LabsTM`).
 - `StaticTM`: `static_vote.lua` (the vote), `static_big.lua` (one big at a time), `static_air.lua` (the antiair).
 - `PlacementTM`: `placement_places.lua`, `placement_spots.lua`, `placement_radar.lua` (where the next radar goes: `RadarPlace`, `RadarDistance`).
 - `BuildersTM`: `builders_static.lua` (the jobs of a static builder), `builders_posts.lua` (the posts of the builders, who helps whom).
@@ -127,7 +127,7 @@ Perception:
 
 Decision:
 
-- `TacticTM` chooses the labs, the level 2 and the lots (`tactic_labs.lua`, `tactic_t2.lua`, `tactic_roles.lua`, `Pick`, `Intents`), and to whom a builder is given: point 8.
+- `TacticTM` chooses the labs, the level 2 and the lots (`tactic_labs.lua`, `tactic_t2.lua`, `Pick`, `Intents`), and to whom a builder is given: point 8.
 - The flight of a builder, and from where, is kept by `BuildersTM` on its behaviour, not on the card of the unit: point 9.
 - The other outcomes stay where they are (the events of the opening, the big towers, the strikes, the lots, the gifts): out of order 94.
 - The advantage of `TacticTM` (`ArmyRatio` in `ControlAM`) and the one of the boldness (`Armies`, in `ControlAM` too) have two formulas: which one is right is out of order 94.

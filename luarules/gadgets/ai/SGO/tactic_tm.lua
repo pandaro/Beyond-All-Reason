@@ -59,7 +59,7 @@ local OPTIONS = {
 			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.2 },
 			{ input = "metalIncome", curve = "linear", from = 0, to = 20, floor = 0.5 },
 			{ input = "advantage", curve = "linear", from = 0.5, to = 1, floor = 0.6 }, --behind, fewer lots of the army
-			--no army from a lab not of the land while one of the land is ready (tactic_roles.lua)
+			--no army from a lab not of the land while one of the land is ready (labs_roles.lua)
 			{ input = "labRoleQuota", curve = "inverse", from = 1, to = 1.5 },
 		},
 	},
@@ -133,7 +133,6 @@ end
 function TacticTM:Init()
 	self:initChoices()
 	self:initLine()
-	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
 	self.FAMILIES = {} ---@type table<string, table[]> family -> its options, scored for who picks
 	for rank, OPTION in ipairs(OPTIONS) do
 		local LIST = self.FAMILIES[OPTION.family] or {}
@@ -538,7 +537,6 @@ end
 
 shard_include("tactic_labs")
 shard_include("tactic_t2")
-shard_include("tactic_roles")
 shard_include("tactic_push")
 shard_include("tactic_hunt")
 shard_include("tactic_call")

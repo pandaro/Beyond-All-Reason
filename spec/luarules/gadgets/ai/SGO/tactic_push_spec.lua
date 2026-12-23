@@ -12,7 +12,7 @@ describe("SGO tactic_push", function()
 			"tactic_tm",
 			"tactic_labs",
 			"tactic_t2",
-			"tactic_roles",
+			"labs_roles", -- of LabsTM since order 94, still held to it
 			"tactic_push",
 			"tactic_hunt",
 			"tactic_call",

@@ -25,7 +25,7 @@ local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another l
 local SPARE_LABS = 1 --@tune 1 4
 --order 77 (pandaro: the air works without what makes its lab be born; that is decided later): the switch of the lab of
 --planes, here only. On, once an advanced lab of ours is finished (T2Finished), the T1 lab of planes of the faction
---(labOfKind), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
+--(labOfKind of LabsTM), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
 --every lab (PlacementTM:Place, the cell of LabSite: one place, none to choose among). Off, no lab of planes, as before.
 --Off since order 79 (pandaro: for now no lab of planes)
 local AIR_LAB = false
@@ -220,10 +220,10 @@ end
 --the T1 lab of planes to build (see AIR_LAB): its unit def ID; nil with the switch off, before an advanced lab of ours
 --is finished, with one of ours already, or with none that has a place
 function TacticTM:AirLab()
-	if not AIR_LAB or not self:T2Finished() or self:hasLabOf("air") then
+	if not AIR_LAB or not self:T2Finished() or self.ai.labstm:hasLabOf("air") then
 		return nil
 	end
-	return self:labOfKind("air")
+	return self.ai.labstm:labOfKind("air")
 end
 
 --the unit def IDs of our labs if there is one ready and none of the ready ones has army for LabsTM; nil else
@@ -246,12 +246,13 @@ function TacticTM:spareLab()
 	if not self.ai.managementtm:MetalSpare() then
 		return nil
 	end
+	local labstm = self.ai.labstm
 	local DEFS, first, count = self.ai.armygm.DEFS, nil, 0 ---@type table, table?, integer
 	local function land(defId)
 		local UNIT = defId and DEFS[defId]
-		return UNIT ~= nil and UNIT.isFactory and (UNIT.techLevel or 1) < 2 and self:LabKind(defId) == "land"
+		return UNIT ~= nil and UNIT.isFactory and (UNIT.techLevel or 1) < 2 and labstm:LabKind(defId) == "land"
 	end
-	for id, rec in pairs(self.ai.labstm:Labs()) do
+	for id, rec in pairs(labstm:Labs()) do
 		if land(rec.UNIT.defId) then
 			count = count + 1
 			first = rec.ready and (not first or id < first.id) and rec or first

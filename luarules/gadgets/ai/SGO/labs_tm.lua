@@ -1,6 +1,6 @@
 --what the labs of the team make: in batches (units of one purpose of LotsGM, ordered together), the purpose an intent of
 --TacticTM, or the queue of the opening for its lab. The unit and the size of a batch of the army or of the scouts are
---of labs_composition.lua (the opening gives its own sizes); a builder or a rez is the cheapest one, alone. The next batch is
+--of labs_composition.lua (the opening gives its own sizes), the kind of a lab (land, air, water) of labs_roles.lua; a builder or a rez is the cheapest one, alone. The next batch is
 --asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
 --in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). The
 --units that are there, alive or in a lab, are counted by purpose in AlliesAM (allies_purpose.lua), that is told here; the
@@ -36,6 +36,7 @@ end
 function LabsTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.LABS = {} ---@type table<integer, table?> lab unit ID -> its record
+	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
 	--the scouts ordered, not in a lab yet, by their kind (LotsGM.ScoutKind)
 	self.SCOUT_QUEUED = { ground = 0, air = 0, radar = 0 } ---@type table<string, number>
@@ -697,3 +698,4 @@ function LabsTM:writeStats(frame)
 end
 
 shard_include("labs_composition")
+shard_include("labs_roles")

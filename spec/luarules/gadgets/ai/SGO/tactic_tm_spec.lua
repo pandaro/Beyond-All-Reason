@@ -405,9 +405,7 @@ describe("SGO TacticTM and ManagementTM", function()
 		before_each(function()
 			builders, level = 0, 1
 			LAB.UNIT = world.DEFS[world.ids.armlab] -- order 77: NewLab reads the level of the labs (AirLab)
-			world.ai.labstm = {
-				UNREACHED = {},
-				targetCount = 0,
+			for name, fake in pairs({ -- on the real one
 				KindOf = function()
 					return "bot" .. level, level
 				end,
@@ -420,7 +418,9 @@ describe("SGO TacticTM and ManagementTM", function()
 				Queued = function()
 					return 0
 				end,
-			}
+			}) do
+				world.ai.labstm[name] = fake
+			end
 		end)
 
 		local function gap()

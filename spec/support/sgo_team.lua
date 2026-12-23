@@ -1367,7 +1367,7 @@ local function armyFakes(world)
 	}
 end
 
--- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, ManagementTM, NanosTM, TacticTM, StaticTM, BuildersTM and CommanderTM, with their Init done on the world as it is. The opening is
+-- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, ManagementTM, NanosTM, TacticTM, StaticTM, BuildersTM, CommanderTM and LabsTM, with their Init done on the world as it is. The opening is
 -- over at once unless world.opening is true
 function SgoTeam.load(world)
 	local env = world.env
@@ -1382,6 +1382,7 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/management_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/tactic_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/labs_tm.lua") -- with the fake lotsgm: no lab, no purpose until loadLabs
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the rez adds its option to TacticTM before its Init
 	env.VFS.Include(ROOT .. "SGO/static_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
@@ -1399,6 +1400,7 @@ function SgoTeam.load(world)
 		"StaticTM",
 		"BuildersTM",
 		"CommanderTM",
+		"LabsTM",
 	}) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
