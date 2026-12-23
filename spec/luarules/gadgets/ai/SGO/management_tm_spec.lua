@@ -253,6 +253,68 @@ describe("SGO ManagementTM", function()
 		end)
 	end)
 
+	-- order 95: the one of an advanced lab died: 2,600 of metal, no big yard, stood there with the pushes stopped
+	describe("a lab that nobody works on", function()
+		local function leave(name) -- a lab in the base, its maker dead: its unit ID
+			local maker = builder("armck", 380, 400, nil)
+			local lab = make(name, 400, 300, nil, false)
+			maker.job, maker.buildingID = "lab", lab
+			assert.is_false(builderstm:resumeLab(eco)) -- its maker works on it
+			SgoTeam.dead(world, maker.id)
+			maker:OwnerDead()
+			return lab
+		end
+
+		before_each(function()
+			eco.waiting = false
+		end)
+
+		for _, name in ipairs({ "armlab", "armalab" }) do
+			it("is finished by the first builder free, before any other job: " .. name, function()
+				local lab = leave(name)
+				builderstm.AntiairJob = function()
+					error("a job before the lab")
+				end
+				local con = builder("armck", 400, 420, "eco") -- of level 1 too
+				builderstm:assign(con)
+				assert.same({ "assist", lab, "resumelab" }, { con.job, con.buildingID, con.need })
+				assert.equal(CMD.GUARD, world.orders[#world.orders].commands[1])
+				assert.is_false(builderstm:resumeLab(eco)) -- one is on it
+				builderstm.AntiairJob = nil -- the true one again
+				SgoTeam.finished(world, lab)
+				assert.are_not.equal(lab, con.buildingID)
+			end)
+		end
+
+		it("by an eco that follows and by a builder that helps too, at their next look", function()
+			local lab = leave("armalab")
+			local con = builder("armck", 400, 420, "eco")
+			builderstm:follow(con, eco)
+			builderstm:ecoRecheck(con, world.frame)
+			assert.same({ "assist", lab, "resumelab" }, { con.job, con.buildingID, con.need })
+			builderstm:release(con)
+			con:Assist(eco.id, false)
+			con.helping = true
+			builderstm:recheck(con, world.frame)
+			assert.same({ lab, "resumelab", false }, { con.buildingID, con.need, con.helping })
+		end)
+
+		it("not by one that fled, nor by an expander out of the base; not the one of level 3", function()
+			local lab = leave("armalab")
+			SgoTeam.fled(world, eco.id, true)
+			assert.is_false(builderstm:resumeLab(eco))
+			SgoTeam.fled(world, eco.id, false)
+			builderstm.limitOf = function()
+				return "expansion"
+			end
+			assert.is_false(builderstm:resumeLab(eco))
+			builderstm.limitOf = function() end
+			SgoTeam.finished(world, lab)
+			make("armshltx", 900, 200, nil, false) -- a big yard: resumeYard
+			assert.is_false(builderstm:resumeLab(eco))
+		end)
+	end)
+
 	describe("the lines yard of the black box", function()
 		it("open, done with its seconds, dead; blocked once until the yards change", function()
 			assert.is_true(builderstm:tryFusion(eco))

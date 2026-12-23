@@ -557,6 +557,8 @@ describe("SGO the level 2", function()
 				assert.is_nil(managementtm:LabToReclaim())
 				unit.progress = 1 - part * 0.9
 				assert.are.equal(T1.id, managementtm:LabToReclaim())
+				local maker = builderstm.BUILDERS[10]
+				maker.job, maker.buildingID = "lab", 900 -- it works on it (order 95, resumeLab)
 				local con = builder("armck", 400, 400)
 				assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id .. ".* why=finish"))
 				economy(0.06, 1, 34, 800) -- over RECLAIM_LEVEL: no reclaim

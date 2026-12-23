@@ -476,6 +476,8 @@ function BuildersTM:assign(builder)
 		return
 	elseif LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander and self:resumeYard(builder) then
 		return --order 89: the big yard that nobody works on, before any other job
+	elseif self:resumeLab(builder) then
+		return --order 95: then the lab that nobody works on
 	elseif self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
 		return
 	elseif self.FACTION and self:pairJob(builder) then
@@ -602,7 +604,7 @@ end
 function BuildersTM:ecoRecheck(builder, frame)
 	builder.checkFrame = frame
 	local leaderID = builder.leaderID
-	if not self:AntiairJob(builder) and not self:ecoJob(builder) then
+	if not self:resumeLab(builder) and not self:AntiairJob(builder) and not self:ecoJob(builder) then
 		return
 	end
 	self.counts.leftHelp = self.counts.leftHelp + 1
@@ -1755,12 +1757,12 @@ function BuildersTM:FleeEnd(builder, how, frame)
 	end
 end
 
---a builder that helps takes a job that it can do now, else it goes on helping: in the opening one of the jobs before its
---own, else a job of the opening or an intent
+--a builder that helps takes a job that it can do now, else it goes on helping: a lab that nobody works on (resumeLab),
+--an antiair tower, in the opening one of the jobs before its own, else a job of the opening or an intent
 function BuildersTM:recheck(builder, frame)
 	builder.checkFrame = frame
 	local took ---@type boolean
-	if self:AntiairJob(builder) then
+	if self:resumeLab(builder) or self:AntiairJob(builder) then
 		took = true
 	elseif builder.opening then
 		took = self:openingJob(builder, builder.need)

@@ -369,6 +369,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				spotsTaken()
 				local _, x, z = world.ai.placementtm:Place("lab", ids.armlab, 99, world.ai.armygm.UNITS.armck)
 				create(LAB, "armlab", x, z, 99)
+				commander.job, commander.buildingID = "lab", LAB -- it works on it (order 95, resumeLab)
 			end)
 
 			it("make two nano turrets in the cell of the lab, then in a cell of nano turrets", function()
