@@ -149,7 +149,7 @@ function TacticTM:Init()
 	self.spentAll, self.spentArmy = 0, 0 ---@type number, number
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
-	self.nextStats = Toolbox.MINUTE ---@type integer the next summary [SGO tactic]
+	self.nextSummary = Toolbox.MINUTE ---@type integer the next summary [SGO tactic]
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
 	self:initLabs()
@@ -215,8 +215,8 @@ function TacticTM:Update()
 	self:look()
 	self:watchGift()
 	self:DrawDebug()
-	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextStats then
-		self.nextStats = self.nextStats + Toolbox.MINUTE
+	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextSummary then
+		self.nextSummary = self.nextSummary + Toolbox.MINUTE
 		self:writeSummary()
 	end
 end
