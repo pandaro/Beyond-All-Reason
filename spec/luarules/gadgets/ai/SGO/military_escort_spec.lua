@@ -2128,32 +2128,61 @@ describe("SGO military_escort", function()
 			setPush(5)
 			M.moveTo(list, 2000, 2000)
 			M.moveTo(list, 600, 900, 1, 2) -- 2 of 4 within 600: not there
+			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 1000)
 			assert.is_false(tactictm.pushArrived)
 			M.moveTo(list, 600, 900, 1, 3) -- 3 of 4: there
+			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 1001)
 			assert.is_true(tactictm.pushArrived)
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=4"))
 		end)
 
+		it("a big army at its places around the target, wider than GATHER_REACH: arrived (order 95)", function()
+			list = M.army(30)
+			local LINE = spotLine(30)
+			setPush(5)
+			tactictm.army, tactictm.PUSH.x, tactictm.PUSH.z = "push", 2000, 2000
+			militarytm.lineEnemySide = function(_, x, z)
+				return x + 1000, z
+			end
+			M.moveTo(list, 2000, 2000)
+			militarytm:armyOut(LINE, 2000, 2000)
+			militarytm:linePlaces(LINE, 1000)
+			for n, behaviour in ipairs(list) do
+				M.moveTo(list, behaviour.lineX - 1000, behaviour.lineZ, n, n) -- in its row, on the way
+			end
+			militarytm:lineCentre(LINE)
+			militarytm:linePush(LINE, 1000)
+			assert.is_false(tactictm.pushArrived)
+			for n, behaviour in ipairs(list) do
+				M.moveTo(list, behaviour.lineX, behaviour.lineZ, n, n)
+			end
+			militarytm:lineCentre(LINE)
+			assert.is_false(tactictm:gathered(LINE, 2000, 2000))
+			militarytm:linePush(LINE, 1001)
+			assert.is_true(tactictm.pushArrived)
+		end)
+
 		it("just out: not arrived, wherever its places are, until its units are at the target (order 95)", function()
 			local LINE = spotLine(4)
-			LINE.x, LINE.z = 2000, 2000
 			M.moveTo(list, 2000, 2000)
 			setPush(5)
-			militarytm:armyOut(LINE, 600, 600)
-			militarytm:linePush(LINE, 1000)
-			LINE.x, LINE.z = 600, 600 -- its middle on its places, at the tower say, its units not at the target
+			militarytm:armyOut(LINE, 2000, 2000) -- its places at the tower, far from the target
 			militarytm:linePlaces(LINE, 1000)
+			militarytm:lineCentre(LINE) -- its middle on its places
 			militarytm:linePush(LINE, 1000)
 			assert.is_false(tactictm.pushArrived)
 			assert.equal(0, #M.lines("event=arrive"))
 			M.moveTo(list, 600, 900, 1, 3) -- 3 of 4
+			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 1001)
 			assert.same({ 1001, true }, { LINE.holdFrame, tactictm.pushArrived })
 			M.moveTo(list, 2000, 2000) -- away and back: it is arrived once
+			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 5000)
 			M.moveTo(list, 600, 900)
+			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 5001)
 			assert.same({ 1, 1 }, { #M.lines("event=arrive"), #M.lines("event=hold") })
 		end)

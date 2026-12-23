@@ -1304,12 +1304,17 @@ function MilitaryTM:armyMetal()
 end
 
 --the army that pushes arrives, once for a target (TacticTM.pushArrived), when GATHER_SHARE of its units are within
---GATHER_REACH of the point of the target (order 57-bis), wherever its places are: at the tower that covers it they may
---be far from it. Then it holds it: a line push hold once a minute while there
+--GATHER_REACH of the point of the target (order 57-bis), or its middle is within LINE_MOVE of it: a big army in its
+--row is wider than that reach. Wherever its places are: at the tower that covers the target they may be far from it.
+--Then it holds it: a line push hold once a minute while there
 function MilitaryTM:linePush(LINE, frame)
 	local tactictm = self.ai.tactictm
 	local T = tactictm.PUSH
-	if LINE.anchor ~= FRONT_KEY or not T or not tactictm:gathered(LINE, T.x, T.z) then
+	if LINE.anchor ~= FRONT_KEY or not T then
+		return
+	end
+	local middle = Toolbox.DistanceSquared(LINE.x, LINE.z, T.x, T.z) <= LINE_MOVE * LINE_MOVE
+	if not middle and not tactictm:gathered(LINE, T.x, T.z) then
 		return
 	elseif not tactictm.pushArrived then
 		LINE.holdFrame = frame
