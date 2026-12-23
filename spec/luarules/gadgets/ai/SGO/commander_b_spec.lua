@@ -1495,7 +1495,7 @@ describe("SGO CommanderB (order 49)", function()
 					return PUSH[1], PUSH[2], PUSH[3], 150
 				end
 			end
-			world.ai.militarytm.WorkNear = function() -- order 59: nothing to do where it stands
+			world.ai.ecoam.WorkNear = function() -- order 59: nothing to do where it stands
 				return false
 			end
 			world.ai.tactictm.PushBuilds = function() -- order 67: the push builds there, its expander goes

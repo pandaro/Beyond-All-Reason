@@ -238,6 +238,26 @@ local function newSpring(world)
 				return POS.x, 10, POS.z
 			end
 		end,
+		-- the units of a team within radius of x, z (by their middle), by their IDs
+		GetUnitsInCylinder = function(x, z, radius, teamId)
+			local list = {}
+			for unitID, unit in pairs(world.units) do
+				if unit.team == teamId and (unit.x - x) ^ 2 + (unit.z - z) ^ 2 <= radius * radius then
+					list[#list + 1] = unitID
+				end
+			end
+			table.sort(list)
+			return list
+		end,
+		GetUnitHealth = function(unitID) -- world.units[id].health, of 100
+			local unit = world.units[unitID]
+			if unit then
+				return unit.health or 100, 100
+			end
+		end,
+		GetUnitCurrentCommand = function(unitID) -- world.units[id].cmd, nil if it stands still
+			return world.units[unitID] and world.units[unitID].cmd
+		end,
 		GetUnitTeam = function(unitID)
 			return world.units[unitID] and world.units[unitID].team
 		end,

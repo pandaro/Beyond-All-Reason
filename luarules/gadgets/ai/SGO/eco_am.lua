@@ -5,7 +5,7 @@ shard_include("schedule")
 --what the teams of SGO of the alliance share about the economy: the anchor of every team (ControlAM), the starts, and who
 --has every metal spot; and the metal in the wrecks on the map, by cell of GridGM (order 30: how many rez,
 --MilitaryTM:RezWant; for the others too: Wrecks, WreckMetal). For one of them, what stands on a place or who arrives
---there first (TakenBy, PromisedFirst, SpotTaken), read when asked
+--there first (TakenBy, PromisedFirst, SpotTaken), and the work near a unit that repairs (WorkNear), read when asked
 EcoAM = class(Module)
 
 --steps of a round, a step every Schedule.STEP frames: 38 seconds. What it looks at is slow: an extractor takes as long
@@ -25,6 +25,9 @@ local spGetFeatureDefID = Spring.GetFeatureDefID
 local spGetFeatureResources = Spring.GetFeatureResources
 local spGetFeatureResurrect = Spring.GetFeatureResurrect
 local spGetFeaturePosition = Spring.GetFeaturePosition
+local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
+local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
+local spGetUnitHealth = Spring.GetUnitHealth
 local mathCeil = math.ceil
 
 function EcoAM:Name()
@@ -176,6 +179,29 @@ end
 --a building of another team on the spot, or a builder of another team that arrives there first
 function EcoAM:SpotTaken(teamId, UNIT, x, z, spot, frame)
 	return self:TakenBy(teamId, spot.x, spot.z) ~= nil or self:PromisedFirst(teamId, UNIT, x, z, spot, frame)
+end
+
+--the unit unitID of the team, of type UNIT (a builder, a rez), at x, z stands still (no command) with work in its reach
+--(order 59): wrecks in its cell (Wrecks), or another unit of the team wounded within its build distance
+function EcoAM:WorkNear(teamId, unitID, UNIT, x, z)
+	if spGetUnitCurrentCommand(unitID) then
+		return false
+	end
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	local rez, reclaim = 0, 0
+	if i then
+		rez, reclaim = self:Wrecks(i)
+	end
+	if rez + reclaim > 0 then
+		return true
+	end
+	for _, id in ipairs(spGetUnitsInCylinder(x, z, UNIT.buildDistance or 0, teamId)) do
+		local health, most = spGetUnitHealth(id)
+		if id ~= unitID and health and health < most then
+			return true
+		end
+	end
+	return false
 end
 
 function EcoAM:StartOf(teamId) --the cell of the start position of a team, nil if there is none

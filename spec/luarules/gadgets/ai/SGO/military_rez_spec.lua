@@ -121,12 +121,14 @@ describe("SGO military_rez", function()
 				militarytm:turnSupports()
 				assert.equal(1, #M.ordersOf(CMD.FIGHT))
 				world.units[second.id].cmd = nil -- it stands still with wrecks in its cell: again
-				militarytm.WorkNear = function()
+				local ecoam = world.ai.ecoam
+				local workNear = ecoam.WorkNear
+				ecoam.WorkNear = function()
 					return true
 				end
 				militarytm:turnSupports()
 				assert.equal(2, #M.ordersOf(CMD.FIGHT))
-				militarytm.WorkNear = nil
+				ecoam.WorkNear = workNear
 				tactictm.army = "line" -- on the line: the wrecks first
 				militarytm:turnSupports()
 				assert.same({ B, 896 }, { second.rezCell, M.ordersOf(CMD.FIGHT)[3].params[1][1] })
@@ -146,18 +148,21 @@ describe("SGO military_rez", function()
 			function()
 				local rez = M.unit("armrectr")
 				local x, z = rez:Position()
-				assert.is_false(militarytm:WorkNear(rez, x, z))
+				local function near()
+					return world.ai.ecoam:WorkNear(SgoTeam.TEAM, rez.id, rez.UNIT, x, z)
+				end
+				assert.is_false(near())
 				world.wrecks = { [world.grid:RawPosToIndex(x, z)] = { 0, 10 } }
-				assert.is_true(militarytm:WorkNear(rez, x, z))
+				assert.is_true(near())
 				world.units[rez.id].cmd = CMD.FIGHT -- it goes: no
-				assert.is_false(militarytm:WorkNear(rez, x, z))
+				assert.is_false(near())
 				world.units[rez.id].cmd, world.wrecks = nil, {}
 				world.DEFS[world.ids.armrectr].buildDistance = 100
 				world.units[rez.id].health = 40 -- it cannot repair itself
-				assert.is_false(militarytm:WorkNear(rez, x, z))
+				assert.is_false(near())
 				local wounded = M.unit("armpw", x + 50, z)
 				world.units[wounded.id].health = 40
-				assert.is_true(militarytm:WorkNear(rez, x, z))
+				assert.is_true(near())
 			end
 		)
 

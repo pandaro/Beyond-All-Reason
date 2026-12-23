@@ -2078,7 +2078,7 @@ shard_include("builders_posts")
 
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
 --the commander; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
---once the place moved, or when it stands still with work in its reach (MilitaryTM:WorkNear); with a job they leave it. After the push one still without a job goes back to the cell of its
+--once the place moved, or when it stands still with work in its reach (EcoAM:WorkNear); with a job they leave it. After the push one still without a job goes back to the cell of its
 --section of the line closest to it (TacticTM:ClosestFront). Order 53: the expander of the push too, wherever it is
 --(pushExpander)
 function BuildersTM:pushRepair()
@@ -2103,7 +2103,7 @@ function BuildersTM:pushRepair()
 			and (builder.pushX or expander or tactictm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
 		if x and front and not builder.isCommander then
 			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
-			if moved or militarytm:WorkNear(builder, unitX, unitZ) then
+			if moved or self.ai.ecoam:WorkNear(self.teamId, builder.id, builder.UNIT, unitX, unitZ) then
 				builder.pushX, builder.pushZ = x, z
 				builder:Fight(x, z, tactictm:armyWhy())
 			end

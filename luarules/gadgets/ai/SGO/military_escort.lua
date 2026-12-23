@@ -63,9 +63,6 @@ local SPREAD_FRAMES = 900 --a line spread and a line hold every 30 seconds (orde
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
-local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
-local spGetUnitHealth = Spring.GetUnitHealth
 local NO_BUILDERS = {} --the builders of a team without BuildersTM (pushRepairers)
 local mathSqrt = math.sqrt
 local mathMax = math.max
@@ -1411,29 +1408,6 @@ function MilitaryTM:Behind()
 	end
 	self.repairX, self.repairZ, self.repairRadius = x, z, radius
 	return x, z, radius, LINE_MOVE
-end
-
---the unit (a builder, a rez) at x, z stands still (no command) with work in its reach (order 59): wrecks in its cell
---(EcoAM:Wrecks), or another unit of the team wounded within its build distance. Its FIGHT is given again then
-function MilitaryTM:WorkNear(behaviour, x, z)
-	if spGetUnitCurrentCommand(behaviour.id) then
-		return false
-	end
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	local rez, reclaim = 0, 0
-	if i then
-		rez, reclaim = self.ai.ecoam:Wrecks(i)
-	end
-	if rez + reclaim > 0 then
-		return true
-	end
-	for _, id in ipairs(spGetUnitsInCylinder(x, z, behaviour.UNIT.buildDistance or 0, self.teamId)) do
-		local health, most = spGetUnitHealth(id)
-		if id ~= behaviour.id and health and health < most then
-			return true
-		end
-	end
-	return false
 end
 
 --the units that repair for the push now (the line push): the commander, the builders and the rez

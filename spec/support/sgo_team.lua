@@ -753,13 +753,14 @@ local function withPlaces(world, ai, CONTROL)
 	return CONTROL
 end
 
--- what stands on a place and who arrives at a spot first, the real ones of EcoAM, on ECO, a made-up EcoAM of ai
-local SPOT_ASKS = { "TakenBy", "PromisedFirst", "SpotTaken" }
-local function withSpots(world, ai, ECO)
+-- what stands on a place, who arrives at a spot first and the work near a unit, the real ones of EcoAM, on ECO, a
+-- made-up EcoAM of ai
+local ECO_ASKS = { "TakenBy", "PromisedFirst", "SpotTaken", "WorkNear" }
+local function withEco(world, ai, ECO)
 	if not world.env.EcoAM then
 		world.env.VFS.Include(ROOT .. "SGO/eco_am.lua")
 	end
-	for _, name in ipairs(SPOT_ASKS) do
+	for _, name in ipairs(ECO_ASKS) do
 		ECO[name] = world.env.EcoAM[name]
 	end
 	ECO.ai = ai
@@ -815,7 +816,7 @@ local function newAI(world)
 	end
 	ai.buildgm = newBuildGM(world)
 	ai.mapgm = newMapGM(world)
-	ai.ecoam = withSpots(world, ai, {
+	ai.ecoam = withEco(world, ai, {
 		StartOf = function(_, teamId)
 			local POS = world.starts[teamId]
 			return POS and world.grid:RawPosToIndex(POS.x, POS.z)
@@ -1219,9 +1220,6 @@ local function newAI(world)
 		OverDead = function() end,
 		Behind = function()
 			return nil
-		end,
-		WorkNear = function()
-			return false
 		end,
 		Force = function()
 			return 0

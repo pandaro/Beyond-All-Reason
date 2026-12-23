@@ -65,7 +65,7 @@ end
 
 --the rez to a wounded unit of the line (order 95, MilitaryTM:woundedFor), that stays where it is: one FIGHT there, with
 --ALT or not (RezAlt), given again for another unit, once it moved more than LINE_MOVE, ALT changed, or the rez has no
---order (WorkNear would not see one out of its reach); true. False without one
+--order (EcoAM:WorkNear would not see one out of its reach); true. False without one
 function MilitaryTM:rezHeal(support)
 	local behaviour = self:woundedFor(support)
 	local new = behaviour ~= support.heals
@@ -116,7 +116,7 @@ end
 
 --the rez behind the army (order 59, MilitaryTM:Behind): pushing only with push, else in any state; one FIGHT there, with
 --ALT or not (RezAlt), given again once the place moved more than LINE_MOVE, ALT changed, or it stands still with work
---in its reach (MilitaryTM:WorkNear); true. False with no army, or not pushing with push (pushX: behind the push)
+--in its reach (EcoAM:WorkNear); true. False with no army, or not pushing with push (pushX: behind the push)
 function MilitaryTM:rezBehind(support, push)
 	local tactictm = self.ai.tactictm
 	local x, z, _, move = nil, nil, 0, 0 ---@type number?, number?, number, number
@@ -132,7 +132,7 @@ function MilitaryTM:rezBehind(support, push)
 	support.rezWhy = why
 	local lastX, unitX, unitZ = support.rezX, support:Position()
 	local moved = not lastX or alt ~= support.rezAlt or Toolbox.DistanceSquared(x, z, lastX, support.rezZ) > move * move
-	if moved or unitX and self:WorkNear(support, unitX, unitZ) then
+	if moved or unitX and self.ai.ecoam:WorkNear(self.teamId, support.id, support.UNIT, unitX, unitZ) then
 		support.rezX, support.rezZ, support.rezAlt = x, z, alt
 		support:Order(CMD.FIGHT, x, z, nil, push and tactictm:armyWhy() or "rez", MilitaryTM.RezOptions(alt))
 		self.counts.rezFights = self.counts.rezFights + 1

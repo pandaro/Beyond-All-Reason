@@ -545,7 +545,7 @@ function CommanderTM:armyJob(CARD)
 	B.need = "commander:army"
 	local unitX, _, unitZ = spGetUnitPosition(CARD.id)
 	local moved = not CARD.armyX or Toolbox.DistanceSquared(x, z, CARD.armyX, CARD.armyZ) > move * move
-	if moved or unitX and self.ai.militarytm:WorkNear(B, unitX, unitZ) then
+	if moved or unitX and self.ai.ecoam:WorkNear(self.teamId, B.id, B.UNIT, unitX, unitZ) then
 		CARD.armyX, CARD.armyZ = x, z
 		B:Fight(x, z, CARD.pushing and self.ai.tactictm:armyWhy() or "place")
 	end

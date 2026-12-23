@@ -397,6 +397,33 @@ describe("SGO EcoAM", function()
 		end)
 	end)
 
+	it("the work near a unit: it stands still, with wrecks in its cell or another one of its team wounded", function()
+		local POS = world.grid.CELLS[cell(6, 6)].POS
+		local x, z = POS.x, POS.z
+		local rez = world:place(40, "armck", OURS, cell(6, 6))
+		load()
+		local function near()
+			return ecoam:WorkNear(OURS, 40, { buildDistance = 100 }, x, z)
+		end
+		assert.is_false(near())
+		rez.health = 40 -- it cannot repair itself
+		assert.is_false(near())
+		local other = world:place(41, "tank", ALLIED, cell(6, 6))
+		other.x, other.health = x + 100, 40
+		assert.is_false(near()) -- of another team
+		other.team = OURS
+		assert.is_true(near())
+		rez.cmd = 16 -- it has an order
+		assert.is_false(near())
+		rez.cmd, other.x = nil, x + 101 -- out of its reach
+		assert.is_false(near())
+		world.features[11] = { defId = 1, metal = 100, x = x, z = z, rez = "" }
+		round()
+		assert.is_true(near())
+		rez.cmd = 16
+		assert.is_false(near())
+	end)
+
 	it("looks at the teams and the spots once a round", function()
 		start(OURS, 10, 10)
 		world.ally.mapgm.SPOT_GROUPS = { { CELLS = { cell(2, 2) }, SPOTS = { { x = 384, z = 384 } } } }
