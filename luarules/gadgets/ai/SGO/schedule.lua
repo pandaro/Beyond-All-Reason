@@ -42,7 +42,7 @@ function Schedule.Steps(object, key, frame, every)
 end
 
 Schedule.installed = false ---@type boolean
-local MIN_PERIOD = 15 --frames: no entry runs more often
+local MIN_PERIOD = 8 --frames: no entry runs more often
 local LINE_FRAMES = 1800 --a line every minute
 
 local spEcho = Spring.Echo
@@ -150,7 +150,7 @@ function Schedule.Install(TABLE, withMeasure)
 		assert(type(run) == "function", "Schedule: no method " .. tostring(name) .. ":" .. tostring(method))
 		assert(
 			type(period) == "number" and period >= MIN_PERIOD and period % 1 == 0,
-			"Schedule: the period of " .. name .. ":" .. method .. " is not a whole number of frames from 15 up"
+			"Schedule: the period of " .. name .. ":" .. method .. " is not a whole number of frames from 8 up"
 		)
 		local ENTRIES = byClass[class]
 		if not ENTRIES then

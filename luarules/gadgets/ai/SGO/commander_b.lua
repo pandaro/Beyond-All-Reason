@@ -48,7 +48,8 @@ shard_include("builders_b")
 --energy income of the team of CLOAK_INCOME or more, and at once no more under it or with the energy over, not again
 --in that flight. Home to hide it takes no job (hidden it cannot work: the engine shows who builds); with less
 --income the jobs of the base, as every builder
---The dgun (order 52, pandaro), at every turn, at any step and fleeing too (dgun): see there; why it does not fire, in
+--The dgun (order 52, pandaro), in a turn of its own every few frames (CommanderTM:LookDgun), at any step and fleeing
+--too (dgun): see there; why it does not fire, in
 --the black box (order 53, dgunNo)
 CommanderB = class(BuildersB)
 
@@ -59,6 +60,7 @@ local CMD_WANT_CLOAK = GameCMD and GameCMD.WANT_CLOAK
 local CLOAK, UNCLOAK = { 1 }, { 0 } ---@type number[], number[] its parameters
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamResources = Spring.GetTeamResources
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetUnitIsDead = Spring.GetUnitIsDead
@@ -83,6 +85,7 @@ function CommanderB:Init()
 	self.DGUN_PARAMS = { 0, CMD.MANUALFIRE, 0, 0 } ---@type number[] of CMD.INSERT: first, the command, no option, target
 	self.dgunID = nil ---@type integer? the target of the shot given
 	self.dgunFrame, self.dgunSeen = 0, false ---@type integer, boolean when given, and its command seen
+	self.dgunLast = 0 ---@type integer the frame it was given, or last seen firing
 	self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = "", 0, 0, 0 ---@type string, number, number, number
 	self.DGUN_IN = {} ---@type table<integer, integer> enemy in the range of the dgun -> the look it was there (dgunNo)
 	self.dgunLook = 0 ---@type integer
@@ -104,11 +107,9 @@ function CommanderB:OwnerDead() --no more a point of the front line
 	self.ai.commandertm:Remove(self.id)
 end
 
---its turn (BuildersTM:Update), after the opening: out of home its step, and the push; then its point of the front line
+--its turn (BuildersTM:Update): its flight; after the opening, out of home, its step and the push; then its point of the
+--front line. The dgun has its own (CommanderTM:LookDgun)
 function CommanderB:Turn(frame)
-	if self.ready then
-		self:dgun(frame)
-	end
 	if self.ready and self.ai.alliesam:Fled(self.id) then
 		self:fleeTurn(frame)
 	end
@@ -169,7 +170,10 @@ end
 
 --order 64: a MOVE to x, z, not given again while it walks there (its job looked at again at every turn)
 function CommanderB:walkTo(x, z, why)
-	if spGetUnitCurrentCommand(self.id) ~= CMD.MOVE or self.walkX ~= x or self.walkZ ~= z then
+	local cmdID = spGetUnitCurrentCommand(self.id)
+	--the dgun in front of its MOVE, that comes after; not for longer than a turn, it would go after its target
+	local shoots = cmdID == CMD.MANUALFIRE and spGetGameFrame() - self.dgunFrame < Schedule.STEP
+	if cmdID ~= CMD.MOVE and not shoots or self.walkX ~= x or self.walkZ ~= z then
 		self.walkX, self.walkZ = x, z
 		self:Move(x, z, why)
 	end
@@ -246,18 +250,23 @@ function CommanderB:FleeOver(frame) --it is back (BuildersTM:flee): no cloak, no
 	self.ai.commandertm:FleeOver(self.id)
 end
 
---the dgun (order 52, pandaro). A shot given waits for its command (CMD.MANUALFIRE) to come and go, BuildersTM.ORDER_GRACE
---frames at most for it to come; then its line dgun. Else it fires with more energy stored than a shot costs, at the
+--the dgun (order 52, pandaro). A shot given waits for its command (CMD.MANUALFIRE) to come and go, then for the shot on
+--its way: until its target is dead, BuildersTM.ORDER_GRACE frames at most since it was given or last seen firing; then
+--its line dgun. Else it fires with more energy stored than a shot costs, at the
 --known enemy of the ground (EnemyAM LIST with its type: not of the air, not under the water, not a commander, to whom
 --the dgun does no harm) within the range of the dgun of the most metal whose strip (stripMetal) has no more metal of the
---alliance than it; the first of two. Where it is now (EnemyAM:Where): its place in LIST is of the last turn of EnemyAM.
+--alliance than it; the first of two. Where it is now (EnemyAM:Where): its place in LIST is of the last turn of EnemyAM,
+--and says only whose place to ask (MayBeNear). The allies are looked at with the first enemy in range.
 --The shot goes in front of its orders (CMD.INSERT at 0), so after it the commander goes on with them: its job, its
 --place promised and its building stay
 function CommanderB:dgun(frame)
+	local enemyam = self.ai.enemyam
 	if self.dgunID then
 		local firing = spGetUnitCurrentCommand(self.id) == CMD.MANUALFIRE
 		self.dgunSeen = self.dgunSeen or firing
-		if firing or not self.dgunSeen and frame - self.dgunFrame <= BuildersTM.ORDER_GRACE then
+		self.dgunLast = firing and frame or self.dgunLast
+		--given and not come yet, or fired and still on its way: not a second one at the same enemy
+		if firing or enemyam:Alive(self.dgunID) and frame - self.dgunLast <= BuildersTM.ORDER_GRACE then
 			self:dgunNo(frame, "pending", 0, 0)
 			return
 		end
@@ -271,15 +280,16 @@ function CommanderB:dgun(frame)
 		self:dgunNo(frame, "energy", energy, 0)
 		return
 	end
-	local near = self:nearAllies(x, z, range + (UNIT.dgunHalf or 0))
+	local near = nil ---@type integer? the allies by it (nearAllies)
 	local BEST, most, allies = nil, 0, 0 ---@type table?, number, number
-	local enemyam = self.ai.enemyam
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local TARGET = ENEMY.UNIT
 		local can = TARGET and TARGET.mtype ~= "air" and TARGET.mtype ~= "sub"
-		if can and TARGET.category ~= "commander" and (TARGET.metalCost or 0) > most then
+		local dearer = can and TARGET.category ~= "commander" and (TARGET.metalCost or 0) > most
+		if dearer and enemyam:MayBeNear(ENEMY, x, z, range) then
 			local enemyX, enemyZ = enemyam:Where(ENEMY.id)
 			if enemyX and (enemyX - x) ^ 2 + (enemyZ - z) ^ 2 <= range * range then
+				near = near or self:nearAllies(x, z, range + (UNIT.dgunHalf or 0))
 				local metal = self:stripMetal(near, x, z, enemyX, enemyZ)
 				if metal <= TARGET.metalCost then
 					BEST, most, allies = ENEMY, TARGET.metalCost, metal
@@ -288,12 +298,13 @@ function CommanderB:dgun(frame)
 		end
 	end
 	if BEST then
-		self.dgunID, self.dgunFrame, self.dgunSeen = BEST.id, frame, false
+		self.dgunID, self.dgunSeen = BEST.id, false
+		self.dgunFrame, self.dgunLast = frame, frame
 		self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = BEST.UNIT.name, most, allies, energy
 		self.DGUN_PARAMS[4] = BEST.id
 		self.game:GiveOrder(self.id, CMD.INSERT, self.DGUN_PARAMS, CMD.OPT_ALT, "1-1")
 	end
-	self:dgunNo(frame, not BEST and "look" or nil, energy, near)
+	self:dgunNo(frame, not BEST and "look" or nil, energy, near or 0)
 end
 
 --order 53, the black box only: a line dgunno for every real enemy (the engine, not EnemyAM) mobile of the ground, not

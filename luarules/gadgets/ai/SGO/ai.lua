@@ -6,9 +6,9 @@ SGO = class(ShardAI)
 --the frames of their period (schedule.lua)
 SGO.MScheduler = {}
 
---the calendar of the modules: the module, the method that runs, the period in frames (from 15 up). A module can have
---more entries; a module out of the table runs every frame. One pace for all, the turn of the 8v8 (Schedule.STEP), the
---phases one after the other
+--the calendar of the modules: the module, the method that runs, the period in frames (from 8 up). A module can have
+--more entries; a module out of the table runs every frame. One pace for all but the look of the dgun, the turn of the
+--8v8 (Schedule.STEP), the phases one after the other
 SGO.SCHEDULE = {
 	{ "EnemyAM", "Update", 57 },
 	{ "EnemyAM", "UpdateThreat", 57 },
@@ -23,6 +23,7 @@ SGO.SCHEDULE = {
 	{ "ManagementTM", "Update", 57 },
 	{ "TacticTM", "Update", 57 },
 	{ "BuildersTM", "Update", 57 },
+	{ "CommanderTM", "LookDgun", 8 }, --@tune 8 15 frames: an enemy in the range of the dgun is not waited for
 	{ "LabsTM", "Update", 57 },
 	{ "MilitaryTM", "Plan", 57 },
 	{ "MilitaryTM", "React", 57 },

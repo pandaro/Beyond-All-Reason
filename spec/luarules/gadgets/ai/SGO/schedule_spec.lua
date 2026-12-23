@@ -138,6 +138,24 @@ describe("SGO Schedule", function()
 		assert.are.same({ 15, 30, 45, 60, 75, 90, 105, 120 }, framesOf(Q, "React"))
 	end)
 
+	it("an entry at 8 frames does not move the ones at 57", function()
+		local function framesWith(TABLE) -- the runs of A and C, at 57
+			env.VFS.Include(SCHEDULE)
+			runs = {}
+			local A, B, C = object(module("A", "Update")), object(module("B", "Look")), object(module("C", "Update"))
+			B.Update = function() end -- for the table without it
+			env.Schedule.Install(TABLE)
+			B.Update = nil
+			play(#TABLE == 3 and { A, B, C } or { A, C }, 1, 300)
+			return { framesOf(A, "Update"), framesOf(C, "Update") }, #framesOf(B, "Look")
+		end
+		local without = framesWith({ { "A", "Update", 57 }, { "C", "Update", 57 } })
+		local with, looks = framesWith({ { "A", "Update", 57 }, { "B", "Look", 8 }, { "C", "Update", 57 } })
+		assert.are.same({ { 57, 114, 171, 228, 285 }, { 1, 58, 115, 172, 229, 286 } }, without)
+		assert.are.same(without, with)
+		assert.are.equal(37, looks)
+	end)
+
 	it("runs the method of the class as it was before the calendar, also when it is Update", function()
 		local class = module("A", "Update")
 		local before = class.Update
@@ -147,10 +165,10 @@ describe("SGO Schedule", function()
 		assert.are.equal(1, #runs)
 	end)
 
-	it("refuses an entry under 15 frames, not whole, or of a module or method that does not exist", function()
+	it("refuses an entry under 8 frames, not whole, or of a module or method that does not exist", function()
 		module("A", "Update")
 		assert.has_error(function()
-			env.Schedule.Install({ { "A", "Update", 14 } })
+			env.Schedule.Install({ { "A", "Update", 7 } })
 		end)
 		assert.has_error(function()
 			env.Schedule.Install({ { "A", "Update", 30.5 } })
@@ -161,7 +179,7 @@ describe("SGO Schedule", function()
 		assert.has_error(function()
 			env.Schedule.Install({ { "A", "Plan", 30 } })
 		end)
-		assert.are.equal(15, env.Schedule.MIN_PERIOD)
+		assert.are.equal(8, env.Schedule.MIN_PERIOD)
 	end)
 
 	it("installs once: a second table changes nothing", function()
@@ -185,7 +203,7 @@ describe("SGO Schedule", function()
 			return text
 		end
 
-		it("has its table in ai.lua: methods of modules of modules.lua, from 15 frames up; MScheduler empty", function()
+		it("has its table in ai.lua: methods of modules of modules.lua, from 8 frames up; MScheduler empty", function()
 			local AI = read("ai.lua")
 			assert.is_truthy(AI:find("SGO.MScheduler = {}", 1, true))
 			local MODULES = read("modules.lua")
@@ -201,7 +219,7 @@ describe("SGO Schedule", function()
 			end
 			for name, method, period in AI:gmatch('{ "(%w+)", "(%w+)", (%d+) }') do
 				count = count + 1
-				assert.is_true(tonumber(period) >= 15, name)
+				assert.is_true(tonumber(period) >= 8, name)
 				local found = false
 				for include in MODULES:gmatch(INCLUDE) do
 					found = found or inFamily(include, "function " .. name .. ":" .. method .. "(")

@@ -539,7 +539,7 @@ describe("SGO under shard_null", function()
 			assert.same({ name, "ally" }, { module:Name(), module:Scope() })
 			assert.equal(module, ai[string.lower(name)])
 		end
-		local scheduled = { -- module:method period: one pace for all
+		local scheduled = { -- module:method period: one pace for all but the dgun
 			"EnemyAM:Update 57",
 			"EnemyAM:UpdateThreat 57",
 			"EnemyAM:UpdateBlobs 57",
@@ -553,6 +553,7 @@ describe("SGO under shard_null", function()
 			"ManagementTM:Update 57",
 			"TacticTM:Update 57",
 			"BuildersTM:Update 57",
+			"CommanderTM:LookDgun 8",
 			"LabsTM:Update 57",
 			"MilitaryTM:Plan 57",
 			"MilitaryTM:React 57",

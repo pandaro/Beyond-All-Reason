@@ -783,6 +783,16 @@ describe("SGO EnemyAM", function()
 			assert.is_false(enemyam:Alive(10))
 		end)
 
+		it("MayBeNear: by the place at the last turn and the road of a turn, 500; true if it is not known", function()
+			local ENEMY = { x = 1000, z = 100 }
+			assert.is_true(enemyam:MayBeNear(ENEMY, 900, 100, 250))
+			assert.is_true(enemyam:MayBeNear(ENEMY, 250, 100, 250)) -- 750 away: the reach and the road
+			assert.is_false(enemyam:MayBeNear(ENEMY, 249, 100, 250))
+			ENEMY.hitFrame = 1 -- its place is the one of its hit, that may be older
+			assert.is_true(enemyam:MayBeNear(ENEMY, 249, 100, 250))
+			assert.is_true(enemyam:MayBeNear({}, 249, 100, 250)) -- no turn since it was seen
+		end)
+
 		it("InSight: the enemies in the los with their unit and place, once a frame, again after a change", function()
 			seen(10, "tank", LAND)
 			seen(11, "plane", LAND)

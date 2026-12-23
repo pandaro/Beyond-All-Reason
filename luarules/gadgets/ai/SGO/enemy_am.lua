@@ -32,6 +32,8 @@ local DOT_METAL = 120 --@tune 90 140
 --a mobile enemy that hit us out of the los and the radar stays where it hit from, with its type, for so long after its
 --last hit (a building that hit us stays until it dies)
 local HIT_FRAMES = 300 --@tune 150 600
+--the longest road of a mobile enemy in a turn of EnemyAM (57 frames: up to 263 elmos a second), see MayBeNear
+local TURN_ROAD = 500 --@tune 400 700 elmos
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
@@ -333,6 +335,17 @@ end
 function EnemyAM:Where(unitID) --x, z of the unit now; nil if the engine does not give it
 	local x, _, z = spGetUnitPosition(unitID)
 	return x, z
+end
+
+--ENEMY may be within reach of x, z now: by its place at the last turn and the road it can have made since (TURN_ROAD),
+--with no call to the engine; true without a place, or if it hit us, whose place may be older. Where it is: Where
+function EnemyAM:MayBeNear(ENEMY, x, z, reach)
+	local enemyX, enemyZ = ENEMY.x, ENEMY.z
+	if not enemyX or ENEMY.hitFrame then
+		return true
+	end
+	reach = reach + TURN_ROAD
+	return (enemyX - x) ^ 2 + (enemyZ - z) ^ 2 <= reach * reach
 end
 
 function EnemyAM:Alive(unitID) --neither dead nor dying

@@ -681,7 +681,7 @@ describe("SGO CommanderB (order 49)", function()
 		local function shot() -- the target of the shot given at this turn, nil without one
 			world.frame = world.frame + 1
 			local before = #world.orders
-			commander:Turn(world.frame)
+			world.ai.commandertm:LookDgun()
 			local order = world.orders[before + 1]
 			if not order then
 				return nil
@@ -790,6 +790,97 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(902, shot()) -- written, and given again
 			assert.equal(1, lines("target=902 def=armpw metal=54 allies=0 energy=501 given=0 hit=0"))
 		end)
+
+		-- order 95, 6e: a turn of its own every 8 frames, not the one of BuildersTM every 57
+		it("fires at an enemy that comes in range between two turns of BuildersTM", function()
+			enemy(901, "armwar", 384 + 300, 384)
+			world.frame = 57
+			builderstm:Update()
+			world.frame = 64
+			world.ai.commandertm:LookDgun()
+			assert.equal(0, #world.orders)
+			world.units[901].x = 384 + 200
+			world.frame = 72
+			world.ai.commandertm:LookDgun()
+			assert.equal(1, #world.orders)
+			assert.equal(901, world.orders[1].params[1][4])
+		end)
+
+		it("gives no shot in the turn of BuildersTM", function()
+			enemy(901, "armwar", 584, 384)
+			commander:Turn(world.frame)
+			for _, order in ipairs(world.orders) do
+				assert.are_not.equal(CMD.INSERT, order.commands[1])
+			end
+			assert.is_nil(commander.dgunID)
+		end)
+
+		it("nothing near: neither the place of an enemy nor the allies are looked at", function()
+			local enemyam, asked, counted = world.ai.enemyam, 0, 0
+			local where, nearAllies = enemyam.Where, commander.nearAllies
+			enemyam.Where = function(...)
+				asked = asked + 1
+				return where(...)
+			end
+			commander.nearAllies = function(...)
+				counted = counted + 1
+				return nearAllies(...)
+			end
+			enemy(901, "armpw", 384 + 2000, 384)
+			assert.is_nil(shot())
+			assert.same({ 0, 0 }, { asked, counted })
+			enemyam.LIST[1].x, world.units[901].x = 384 + 300, 384 + 300 -- near, out of range
+			assert.is_nil(shot())
+			assert.same({ 1, 0 }, { asked, counted })
+			enemyam.LIST[1].x, world.units[901].x = 584, 584
+			enemy(902, "armwar", 384, 584)
+			assert.equal(902, shot())
+			assert.same({ 3, 1 }, { asked, counted }) -- the allies once for the two in range
+		end)
+
+		it("no second shot while the first is on its way; its target dead, the next one at once", function()
+			enemy(901, "armwar", 584, 384)
+			enemy(902, "armpw", 384, 584)
+			assert.equal(901, shot())
+			world.units[10].cmd = CMD.MANUALFIRE
+			world.frame = world.frame + 40
+			assert.is_nil(shot()) -- firing, long after it was given
+			world.units[10].cmd = nil
+			world.frame = world.frame + 29
+			assert.is_nil(shot()) -- 30 since it was last seen firing
+			assert.equal(901, shot()) -- 31: it missed
+			assert.equal(1, lines("dgun unit=10 target=901 def=armwar metal=270 allies=0 energy=501 given=1 hit=0"))
+			world.units[10].cmd = CMD.MANUALFIRE
+			assert.is_nil(shot())
+			world.units[10].cmd = nil
+			world.units[901].dying = true
+			table.remove(world.ai.enemyam.LIST, 1)
+			assert.equal(902, shot())
+		end)
+
+		it("its walk does not take the shot away, but for another place or after a whole turn", function()
+			commander:walkTo(700, 700, "place")
+			enemy(901, "armwar", 584, 384)
+			assert.equal(901, shot())
+			world.units[10].cmd = CMD.MANUALFIRE
+			world.orders = {}
+			world.frame = world.frame + 56
+			commander:walkTo(700, 700, "place")
+			assert.equal(0, #world.orders)
+			commander:walkTo(800, 700, "place")
+			assert.same({ 1, CMD.MOVE }, { #world.orders, world.orders[1].commands[1] })
+			world.frame = world.frame + 1
+			commander:walkTo(800, 700, "place")
+			assert.equal(2, #world.orders)
+		end)
+
+		it("none while it is not ready", function()
+			enemy(901, "armwar", 584, 384)
+			commander.ready = false
+			assert.is_nil(shot())
+			commander.ready = true
+			assert.equal(901, shot())
+		end)
 	end)
 
 	-- order 53: why it does not fire, the black box only
@@ -816,7 +907,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		local function turn()
 			world.frame = world.frame + 1
-			commander:Turn(world.frame)
+			world.ai.commandertm:LookDgun()
 		end
 
 		it(

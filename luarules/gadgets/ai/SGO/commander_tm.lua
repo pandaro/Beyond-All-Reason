@@ -4,8 +4,8 @@ shard_include("toolbox")
 --team, made with its behaviour: the step it is at and the change to another one (NextStep), and the point it gives to the
 --front line (LinePoint); the extractor of its expansion (Expand); whether it follows the push (MayPush, order 64), its
 --place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job); where it flees (Flee;
---when, BuildersTM:fleesAt, as every builder). It has no turn and hears no event: it answers who asks, CommanderB
---first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide), told what and
+--when, BuildersTM:fleesAt, as every builder). It hears no event, and its one turn is the look of the dgun (LookDgun);
+--for the rest it answers who asks, CommanderB first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide), told what and
 --where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
 
@@ -84,6 +84,14 @@ end
 
 function CommanderTM:StepName(id)
 	return STEPS[self.CARDS[id].step]
+end
+
+--the turn of the dgun (SCHEDULE of ai.lua), more often than the one of BuildersTM: the commander looks for a target
+function CommanderTM:LookDgun()
+	local commander = self.ai.builderstm:Commander()
+	if commander and commander.ready then
+		commander:dgun(spGetGameFrame())
+	end
 end
 
 --the step that can be now, and why it changes (see the top of commander_b.lua): tower (out of the expansion); t3 (home);

@@ -978,6 +978,12 @@ local function newAI(world)
 		Where = function(self, unitID) -- its own, on world.units
 			return world.env.EnemyAM.Where(self, unitID)
 		end,
+		MayBeNear = function(self, ...)
+			return world.env.EnemyAM.MayBeNear(self, ...)
+		end,
+		Alive = function(self, unitID)
+			return world.env.EnemyAM.Alive(self, unitID)
+		end,
 		LIST = world.enemies,
 		STATICS = world.statics,
 		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
