@@ -42,6 +42,12 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 	end
 
+	local function hasLab() -- the team has its lab: none to make again (order 95)
+		world.ai.labstm.T1Again = function()
+			return nil
+		end
+	end
+
 	before_each(function()
 		world = SgoTeam.new(SPOTS)
 		world.energy = 500 -- order 52: the storage at half, no converter (over 0.75) and no energy (not asked)
@@ -57,6 +63,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		ecoBuilder = SgoTeam.behaviour(world, 30)
 		ecoBuilder.exit, builderstm.exits = 1, 1
 		ecoBuilder.post, builder.post = "eco", "expansion"
+		hasLab()
 	end)
 
 	-- the builder 20 is the eco (order 49): the jobs of the eco
@@ -1202,6 +1209,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			buildingstm, builderstm = SgoTeam.load(world)
 			statictm = world.ai.statictm
 			managementtm = world.ai.managementtm
+			hasLab()
 			world.ai.controlam.Points = function()
 				return POINTS
 			end

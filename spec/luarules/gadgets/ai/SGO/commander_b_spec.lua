@@ -13,6 +13,7 @@ describe("SGO CommanderB (order 49)", function()
 	local commander ---@type table
 	local B ---@type table<integer, table>
 	local MIDDLE ---@type table<integer, number>
+	local t1Again ---@type string? why the T1 lab is to make again (LabsTM:T1Again), nil if it is not
 
 	-- four spots: two near the start (384, 384), two far east
 	local SPOTS = {
@@ -53,6 +54,12 @@ describe("SGO CommanderB (order 49)", function()
 		commander = SgoTeam.behaviour(world, 10)
 		commander.ready = true
 		B = builderstm.BUILDERS
+		t1Again = nil -- the team has its lab
+		world.ai.labstm.T1Again = function()
+			if t1Again then
+				return world.ids.armlab, t1Again
+			end
+		end
 	end)
 
 	local function lines(text) -- the lines of the black box with text
@@ -1179,6 +1186,40 @@ describe("SGO CommanderB (order 49)", function()
 			world.frame = world.frame + builderstm.HELP_RECHECK
 			assert.equal(1, turn()) -- to the expansion (order 87)
 			assert.equal(1, lines("step=1 name=expansion from=3 why=breach"))
+		end)
+
+		-- order 95: the T1 lab, with no lab of ours at all
+		it("with no lab at all it makes the T1 lab at any step, with an eco alive too", function()
+			builderstm.EcoAlive = function()
+				return true
+			end
+			world.ai.commandertm.Expand = function()
+				error("the expansion before the lab")
+			end
+			t1Again = "nolab"
+			for step = 1, 4 do
+				builderstm:release(commander)
+				commander.CARD.step = step
+				commander:Job()
+				assert.same({ "lab", world.ids.armlab, "t1lab" }, { commander.job, commander.defID, commander.need })
+			end
+			t1Again = "builders" -- with an advanced lab it is of the eco
+			builderstm:release(commander)
+			commander.CARD.step = 2
+			commander:Job()
+			assert.equal("commander:army", commander.need)
+		end)
+
+		it("with no lab at all it leaves the one it follows", function()
+			SgoTeam.place(world, 41, "armack", 1, 600, 384)
+			local t2 = SgoTeam.behaviour(world, 41)
+			t2.ready, t2.waiting, t2.job, t2.post = true, false, "mex2", "mex"
+			builderstm.t2Mex = t2
+			assert.same({ 3, "follow" }, { turn(), commander.job })
+			assert.same({ 3, "follow" }, { turn(), commander.job })
+			t1Again = "nolab"
+			assert.same({ 3, "lab", "t1lab" }, { turn(), commander.job, commander.need })
+			assert.is_nil(commander.leaderID)
 		end)
 
 		-- order 68 (pandaro): no more home with the army back; order 88: an LLT on its line, once a retreat

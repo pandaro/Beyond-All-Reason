@@ -178,7 +178,8 @@ end
 --T1_SCOUTS_LEAST (alive, in a lab or ordered, of any lab), up to T1_SCOUTS_MOST, then the rez it lacks (RezLack); no
 --army (T1Batch). A T1 lab is made again (T1Again) when it is wanted (T1Want: the builders of level 1 under the legal
 --number, or a fusion of ours finished) and none of ours, not of planes, is alive, under way or taken by a builder; while
---it is wanted no T1 lab is reclaimed (ManagementTM:LabToReclaim)
+--it is wanted no T1 lab is reclaimed (ManagementTM:LabToReclaim). Order 95: with no lab at all, before level 2 too, it is
+--made again whether wanted or not, or the team makes no more units; an advanced one under way is waited for
 local T1_SCOUTS_LEAST = 2
 local T1_SCOUTS_MOST = 3
 local T1_BATCH = { type = "builder", size = 1 } ---@type table the batch of T1Batch, used again
@@ -204,17 +205,24 @@ function LabsTM:T1Want()
 	return nil
 end
 
---the T1 lab to make again (see T1_SCOUTS_LEAST), of the kind of our first lab, and why; nil if none
+--the T1 lab to make again (see T1_SCOUTS_LEAST), of the kind of our first lab, and why: "nolab" with no lab at all, else
+--the one of T1Want; nil if none
 function LabsTM:T1Again()
 	local builderstm, UNITS, DEFS = self.ai.builderstm, self.ai.armygm.UNITS, self.ai.armygm.DEFS
 	local defId = builderstm.DEFS.lab
-	if not defId or not self:T2Finished() then
+	if not defId then
 		return nil
 	end
+	local advanced = false
 	for _, rec in pairs(self:Labs()) do
-		if not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
+		if LotsGM.IsAdvanced(rec.UNIT) then
+			advanced = true
+		elseif not Toolbox.MakesAir(rec.UNIT, UNITS) then
 			return nil
 		end
+	end
+	if advanced and not self:T2Finished() then
+		return nil
 	end
 	for _, builder in ipairs(builderstm.LIST) do
 		local UNIT = builder.job == "lab" and builder.defID and DEFS[builder.defID]
@@ -222,7 +230,10 @@ function LabsTM:T1Again()
 			return nil
 		end
 	end
-	local why = self:T1Want()
+	local why = "nolab" ---@type string?
+	if advanced then
+		why = self:T1Want()
+	end
 	if not why then
 		return nil
 	end

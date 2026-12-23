@@ -612,7 +612,10 @@ describe("SGO the level 2", function()
 		it(
 			"is made with an advanced lab finished, none of level 1, the builders under the legal number or a fusion",
 			function()
+				local T1 = lab("armlab", cell(2, 3))
 				assert.is_nil(labstm:T1Again()) -- no advanced lab
+				T1:OwnerDead()
+				SgoTeam.dead(world, T1.id)
 				lab("armalab", cell(3, 2))
 				assert.are.same({ ids.armlab, "builders" }, { labstm:T1Again() }) -- 4 of 5
 				LEGAL[2] = 5
@@ -630,6 +633,31 @@ describe("SGO the level 2", function()
 				assert.is_nil(labstm:T1Again()) -- one alive
 			end
 		)
+
+		-- order 95: before level 2 no rule made it again, and the team made no more units
+		it("is made with no lab at all, wanted or not; an advanced one under way is waited for", function()
+			LEGAL[2] = 5 -- not wanted by T1Want
+			local T1 = lab("armlab", cell(2, 3))
+			assert.is_nil(labstm:T1Again())
+			T1:OwnerDead()
+			SgoTeam.dead(world, T1.id)
+			assert.are.same({ ids.armlab, "nolab" }, { labstm:T1Again() })
+			local commander = builderstm.BUILDERS[10]
+			assert.is_true(builderstm:tryT1Again(commander, true))
+			assert.is_nil(labstm:T1Again()) -- taken by a builder
+			builderstm:release(commander)
+			nextID = nextID + 1
+			SgoTeam.place(world, nextID, "armalab", cell(3, 2)).beingBuilt = true
+			SgoTeam.created(world, nextID, 10)
+			local T2 = SgoTeam.arrived(world, nextID, "LabsB")
+			assert.is_nil(labstm:T1Again()) -- under way
+			SgoTeam.finished(world, nextID)
+			T2:OwnerBuilt()
+			assert.is_nil(labstm:T1Again()) -- a lab: as T1Want says
+			LEGAL[2] = 4
+			assert.are.same({ ids.armlab, "builders" }, { labstm:T1Again() })
+			assert.is_false(builderstm:tryT1Again(commander, true)) -- the commander with an eco: only with no lab
+		end)
 
 		it("makes builders to the legal number, light scouts while fewer than 2 (up to 3), the rez; no army", function()
 			local ACCEPTED = {}

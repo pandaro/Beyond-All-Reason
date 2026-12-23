@@ -405,16 +405,20 @@ end
 
 -- its job (order 64)
 
---its job after the opening, out of home (CommanderB:Job), given to its behaviour: true. Expander its extractor (Expand),
---else the towers of the line as before (order 44: frontNano, frontTower); an enemy tower ahead (towerAhead): it
---waits for its turn, out of the expansion. Then the T1 lab without an eco (order 60); t2mex it follows the T2 of the
---extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section of the line closest to it
---(TacticTM:ClosestFront) if it is not in it, where it waits
+--its job after the opening, out of home (CommanderB:Job), given to its behaviour: true. First the T1 lab
+--(tryT1Again): at any step with no lab of ours at all (order 95), else out of the expansion without an eco (order 60).
+--Expander its extractor (Expand), else the towers of the line as before (order 44: frontNano, frontTower); an enemy
+--tower ahead (towerAhead): it waits for its turn, out of the expansion; t2mex it follows the T2 of the extractors; home
+--its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section of the line closest
+--to it (TacticTM:ClosestFront) if it is not in it, where it waits
 function CommanderTM:Job(id)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table
 	local builderstm, step = self.ai.builderstm, CARD.step
-	if step == 1 then
+	if builderstm:tryT1Again(B, step == 1 or builderstm:EcoAlive()) then
+		CARD.armyX = nil
+		return true
+	elseif step == 1 then
 		if self:Expand(id) then
 			return true
 		elseif CARD.towerAhead then
@@ -426,8 +430,6 @@ function CommanderTM:Job(id)
 		elseif builderstm:frontTower(B, true) or builderstm:frontTower(B, false) then
 			return true
 		end
-	elseif not builderstm:EcoAlive() and builderstm:tryT1Again(B) then --order 60: the T1 lab, without an eco
-		return true
 	elseif step == 3 and builderstm.t2Mex then
 		builderstm:follow(B, builderstm.t2Mex)
 		B.need = "commander:t2mex"

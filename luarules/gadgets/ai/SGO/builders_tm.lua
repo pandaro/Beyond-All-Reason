@@ -558,11 +558,16 @@ function BuildersTM:ecoJob(builder)
 end
 
 --the T1 lab made again (order 60, LabsTM:T1Again), in a cell of the labs: true if taken, a line t1lab of the black box.
---By the eco of level 1 (ecoJob: after the T2, before the nano turrets), the eco of level 2 (t2Job), the commander
---without an eco (CommanderTM:Job)
-function BuildersTM:tryT1Again(builder)
+--By the eco of level 1 (ecoJob: after the T2, before the nano turrets), the commander without an eco, and with no lab at
+--all at any step of its (CommanderTM:Job; CommanderB:stepTurn if it follows). With noLab only when we have no lab at all
+function BuildersTM:tryT1Again(builder, noLab)
 	local defID, why = self.ai.labstm:T1Again()
-	if not defID or not self:builds(builder, defID) or not self:tryPlace(builder, "lab", defID) then
+	if
+		not defID
+		or noLab and why ~= "nolab"
+		or not self:builds(builder, defID)
+		or not self:tryPlace(builder, "lab", defID)
+	then
 		return false
 	end
 	builder.need = "t1lab"

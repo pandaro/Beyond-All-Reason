@@ -36,6 +36,7 @@ shard_include("builders_b")
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at
 --its place as always.
+--Order 95: with no lab of ours at all it makes the T1 lab again, at any step, before the jobs of the step.
 --A point of the front line of the alliance as expander (CommanderTM:LinePoint, TacticTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50). Where (CommanderTM:Flee; order 87, pandaro: the units are
 --its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
@@ -140,6 +141,8 @@ function CommanderB:stepTurn(frame)
 		builderstm:release(self)
 		builderstm:posts(nil)
 		builderstm:assign(self)
+	elseif self.job == "follow" then --order 95: with no lab at all it leaves the one it follows (CommanderTM:Job)
+		self.ai.builderstm:tryT1Again(self, true)
 	end
 end
 
