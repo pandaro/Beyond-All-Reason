@@ -869,19 +869,6 @@ local function newAI(world)
 			end
 			return nil
 		end,
-		-- the commanders of the alliance, points of the line (order 49)
-		COMMANDER_X = {},
-		COMMANDER_Z = {},
-		commanderVersion = 0,
-		CommanderAt = function(self, ...)
-			return world.env.AlliesAM.CommanderAt(self, ...)
-		end,
-		-- the pushes of the alliance arrived, points of the line (order 53)
-		PUSH_X = {},
-		PUSH_Z = {},
-		PushAt = function(self, ...)
-			return world.env.AlliesAM.PushAt(self, ...)
-		end,
 		-- the places promised to the builders of the alliance: world.promises, builder unit ID -> PROMISE
 		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive, tower)
 			world.promises[builderID] =

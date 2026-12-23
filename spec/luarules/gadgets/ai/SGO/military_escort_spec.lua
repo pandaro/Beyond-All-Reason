@@ -1460,16 +1460,16 @@ describe("SGO military_escort", function()
 
 		-- order 53: the spot of the push a point of the line from its arrive to its end
 		it("its spot is a point of the line from its first arrive to its end", function()
-			local alliesam, team = world.ai.alliesam, militarytm.teamId
+			local signalsam, team = world.ai.signalsam, militarytm.teamId
 			local LINE = spotLine(3)
 			militarytm:linePush(LINE, 1000) -- not the push: no point
-			assert.is_nil(alliesam.PUSH_X[team])
+			assert.is_nil(signalsam.PUSH_X[team])
 			LINE.arriveFrame = nil
 			setPush(5)
 			militarytm:linePush(LINE, 1100)
-			assert.same({ true, 600, 600 }, { tactictm.pushArrived, alliesam.PUSH_X[team], alliesam.PUSH_Z[team] })
+			assert.same({ true, 600, 600 }, { tactictm.pushArrived, signalsam.PUSH_X[team], signalsam.PUSH_Z[team] })
 			tactictm:pushEnd(LINE, "leave", 1200, 0)
-			assert.same({ false, nil }, { tactictm.pushArrived, alliesam.PUSH_X[team] })
+			assert.same({ false, nil }, { tactictm.pushArrived, signalsam.PUSH_X[team] })
 		end)
 
 		-- order 59 (pandaro): one army, forward or back; order 60: back under EXIT (0.5)

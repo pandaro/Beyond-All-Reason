@@ -34,7 +34,7 @@ shard_include("builders_b")
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (stepTower, order 88), behind the army at its place as
 --always.
---A point of the front line of the alliance as expander (AlliesAM:CommanderAt, BuildingsTM:makeLine).
+--A point of the front line of the alliance as expander (SignalsAM:CommanderAt, BuildingsTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50). Where (order 87, pandaro: the units are its defence; Flee),
 --by the distance from the middle of the base, its own and that of the middle of the army (armyMiddle): with the army
 --ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;
@@ -110,7 +110,7 @@ function CommanderB:Init()
 end
 
 function CommanderB:OwnerDead() --no more a point of the front line
-	self.ai.alliesam:CommanderAt(self.ai.builderstm.teamId, nil, nil)
+	self.ai.signalsam:CommanderAt(self.ai.builderstm.teamId, nil, nil)
 	if self.dgunID then
 		self:dgunLine(self.game:Frame())
 	end
@@ -240,7 +240,7 @@ function CommanderB:linePoint() --expander, out of home: the centre of its cell 
 	local grid = self.ai.gridgm
 	local i = x and not self.home and self.step == 1 and grid:RawPosToIndex(x, z)
 	local POS = i and grid.CELLS[i].POS or nil
-	self.ai.alliesam:CommanderAt(self.ai.builderstm.teamId, POS and POS.x, POS and POS.z)
+	self.ai.signalsam:CommanderAt(self.ai.builderstm.teamId, POS and POS.x, POS and POS.z)
 end
 
 --its job after the opening, out of home (BuildersTM:assign): true. Expander its extractor (expand), else the towers of

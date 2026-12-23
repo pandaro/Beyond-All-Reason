@@ -392,22 +392,22 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("is a point of the line as expander, not with the army nor dead", function()
-			local alliesam = world.ai.alliesam
+			local signalsam = world.ai.signalsam
 			out(21)
 			turn()
-			assert.same({ 384, 384 }, { alliesam.COMMANDER_X[SgoTeam.TEAM], alliesam.COMMANDER_Z[SgoTeam.TEAM] })
-			local version = alliesam.commanderVersion
+			assert.same({ 384, 384 }, { signalsam.COMMANDER_X[SgoTeam.TEAM], signalsam.COMMANDER_Z[SgoTeam.TEAM] })
+			local version = signalsam.commanderVersion
 			world.units[10].x = 400 -- the same cell: no change
 			turn()
-			assert.equal(version, alliesam.commanderVersion)
+			assert.equal(version, signalsam.commanderVersion)
 			world.units[10].x = 700
 			turn()
-			assert.same({ 640, version + 1 }, { alliesam.COMMANDER_X[SgoTeam.TEAM], alliesam.commanderVersion })
+			assert.same({ 640, version + 1 }, { signalsam.COMMANDER_X[SgoTeam.TEAM], signalsam.commanderVersion })
 			commander.towerAhead = true
 			turn()
-			assert.same({ 2, nil }, { commander.step, alliesam.COMMANDER_X[SgoTeam.TEAM] })
+			assert.same({ 2, nil }, { commander.step, signalsam.COMMANDER_X[SgoTeam.TEAM] })
 			commander:OwnerDead()
-			assert.is_nil(alliesam.COMMANDER_X[SgoTeam.TEAM])
+			assert.is_nil(signalsam.COMMANDER_X[SgoTeam.TEAM])
 		end)
 
 		it("writes its step in the line posts", function()

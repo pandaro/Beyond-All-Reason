@@ -1038,7 +1038,7 @@ function TacticTM:pushPoint(x, z)
 end
 
 --the push arrives at its target T (linePush). Order 53 (pandaro): at the first arrive its point is a point of the line
---of the alliance (AlliesAM:PushAt) until the push ends, only where it builds (order 67: the line moves only with what we
+--of the alliance (SignalsAM:PushAt) until the push ends, only where it builds (order 67: the line moves only with what we
 --build): the expander of the push builds there, the towers vote on the new line
 function TacticTM:pushArrives(T)
 	if self.pushArrived then
@@ -1046,7 +1046,7 @@ function TacticTM:pushArrives(T)
 	end
 	self.pushArrived = true
 	if TacticTM.TargetBuilds(T) then
-		self.ai.alliesam:PushAt(self.teamId, T.x, T.z)
+		self.ai.signalsam:PushAt(self.teamId, T.x, T.z)
 	end
 end
 
@@ -1063,7 +1063,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate, quiet)
 	self.pushSpot, self.pushGeo, self.pushTowerX, self.pushTowerZ = nil, nil, nil, nil
 	if self.pushArrived then
 		self.pushArrived = false
-		self.ai.alliesam:PushAt(self.teamId, nil, nil)
+		self.ai.signalsam:PushAt(self.teamId, nil, nil)
 	end
 	local leave = event == "leave" or event == "exit"
 	local why = (leave and "svantaggio") or (event == "t2" and "t2") or (event == "t3" and "t3") or "meta"
@@ -1179,7 +1179,7 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
 	local from = T.i
 	if self.pushArrived then
 		self.pushArrived = false
-		self.ai.alliesam:PushAt(self.teamId, nil, nil)
+		self.ai.signalsam:PushAt(self.teamId, nil, nil)
 	end
 	copyTarget(best, T)
 	self:pushNeeds(T)

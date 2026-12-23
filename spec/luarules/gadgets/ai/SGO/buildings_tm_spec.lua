@@ -969,21 +969,20 @@ describe("SGO BuildingsTM", function()
 			for id = 101, 104 do
 				finish(id)
 			end
-			local alliesam = world.ai.alliesam
+			local signalsam = world.ai.signalsam
 			local function state() -- the points, and 630, 630 behind the line
 				local passed = buildingstm:BehindLine(630, 630)
 				return { buildingstm.pointCount, passed }
 			end
-			alliesam.CommanderAt = world.env.AlliesAM.CommanderAt
 			buildingstm.FootPart = function() -- before the middle (order 75)
 				return 0.4
 			end
 			assert.same({ 4, false }, state())
-			alliesam:CommanderAt(TEAM, 640, 640) -- ahead of the line between the tower and 102: on it now
+			signalsam:CommanderAt(TEAM, 640, 640) -- ahead of the line between the tower and 102: on it now
 			assert.same({ 5, true }, state())
-			alliesam:CommanderAt(TEAM, 384, 384) -- behind: the line does not go back
+			signalsam:CommanderAt(TEAM, 384, 384) -- behind: the line does not go back
 			assert.same({ 4, false }, state())
-			alliesam:CommanderAt(TEAM, nil, nil) -- it helps, or dead
+			signalsam:CommanderAt(TEAM, nil, nil) -- it helps, or dead
 			assert.same({ 4, false }, state())
 		end)
 
@@ -991,17 +990,16 @@ describe("SGO BuildingsTM", function()
 			for id = 101, 104 do
 				finish(id)
 			end
-			local alliesam, p = world.ai.alliesam, 0.49
+			local signalsam, p = world.ai.signalsam, 0.49
 			buildingstm.FootPart = function()
 				return p
 			end
 			local function points() -- the points with the commander ahead of the line at 640, 640
-				alliesam.commanderVersion = alliesam.commanderVersion + 1
+				signalsam.commanderVersion = signalsam.commanderVersion + 1
 				buildingstm:Update()
 				return buildingstm.pointCount
 			end
-			alliesam.CommanderAt = world.env.AlliesAM.CommanderAt
-			alliesam:CommanderAt(TEAM, 640, 640)
+			signalsam:CommanderAt(TEAM, 640, 640)
 			assert.are.equal(5, points()) -- p 0.49: a point
 			p = 0.5
 			assert.are.equal(4, points()) -- at the middle: not a point
@@ -1090,18 +1088,17 @@ describe("SGO BuildingsTM", function()
 			for id = 101, 104 do
 				finish(id)
 			end
-			local alliesam = world.ai.alliesam
-			alliesam.PushAt = world.env.AlliesAM.PushAt
+			local signalsam = world.ai.signalsam
 			local function state() -- the spot for a builder at 850, 560 (the line made again first), and the points
 				local k = buildingstm:ClosestSpot(COMMANDER, 850, 560)
 				return { k, buildingstm.pointCount }
 			end
 			assert.same({ 5, 4 }, state())
-			alliesam:PushAt(TEAM, 1000, 700) -- ahead: the line goes past the spot 4
+			signalsam:PushAt(TEAM, 1000, 700) -- ahead: the line goes past the spot 4
 			assert.same({ 4, 5 }, state())
-			alliesam:PushAt(TEAM, nil, nil) -- the push ends: the line goes back
+			signalsam:PushAt(TEAM, nil, nil) -- the push ends: the line goes back
 			assert.same({ 5, 4 }, state())
-			alliesam:PushAt(TEAM, 384, 384) -- behind: not a point
+			signalsam:PushAt(TEAM, 384, 384) -- behind: not a point
 			buildingstm:Update()
 			assert.equal(4, buildingstm.pointCount)
 		end)
@@ -1110,14 +1107,13 @@ describe("SGO BuildingsTM", function()
 			for id = 101, 104 do
 				finish(id)
 			end
-			local alliesam = world.ai.alliesam
-			alliesam.PushAt = world.env.AlliesAM.PushAt
+			local signalsam = world.ai.signalsam
 			assert.is_false(buildingstm:BehindLine(850, 560))
-			alliesam:PushAt(TEAM, 900, 600) -- arrived at the spot 4
+			signalsam:PushAt(TEAM, 900, 600) -- arrived at the spot 4
 			assert.is_true(buildingstm:BehindLine(850, 560))
 			build(105, "armmex", 900, 600, true)
 			finish(105)
-			alliesam:PushAt(TEAM, nil, nil) -- the push done
+			signalsam:PushAt(TEAM, nil, nil) -- the push done
 			assert.same({ true, 5 }, { buildingstm:BehindLine(850, 560), buildingstm.pointCount })
 			buildingstm:UnitDead(SgoTeam.engineUnit(world, 105)) -- the extractor dies: the line goes back
 			world.units[105] = nil
@@ -1219,7 +1215,7 @@ describe("SGO BuildingsTM", function()
 				world.ai.enemyam.STARTS = { [ENEMY] = { x = 896, z = 384 } }
 				world.ai.alliesam.TEAMS = teams
 				world.ai.alliesam.STARTS = STARTS
-				world.ai.alliesam.commanderVersion = 0
+				world.ai.signalsam.commanderVersion = 0
 				local OUT = {}
 				for n, team in ipairs(teams) do
 					buildingstm.teamId, buildingstm.lineDirty = team, true
