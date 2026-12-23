@@ -1596,6 +1596,31 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		)
 
+		it("not sent behind the army where it would flee: no going back and forth under a tower (order 95)", function()
+			SgoTeam.place(world, 21, "armck", 1, 384, 384)
+			local builder, enemyam = SgoTeam.behaviour(world, 21), world.ai.enemyam
+			builder.ready, builder.waiting, builder.post = true, true, "expansion"
+			PUSH = { 1000, 640, 250 }
+			enemyam.STATICS[801] = { UNIT = world.DEFS[world.ids.armllt], POS = { x = 1000, z = 700 } }
+			world.threat[world.grid:RawPosToIndex(1000, 640)] = 85
+			for _ = 1, 12 do
+				world.frame = world.frame + 60
+				builderstm:flee(world.frame)
+				builderstm:pushRepair()
+				local ORDER = world.orders[#world.orders]
+				if ORDER then -- it is where it was sent
+					local PLACE = ORDER.params[#ORDER.params]
+					world.units[21].x, world.units[21].z = PLACE[1], PLACE[3]
+				end
+			end
+			assert.same({ 0, 21 }, { #world.orders, builderstm.pushExpanderID }) -- of the push, and it waits
+			enemyam.STATICS[801], world.threat = nil, {} -- the army destroyed it
+			builderstm:flee(world.frame)
+			builderstm:pushRepair()
+			assert.equal(1, #world.orders)
+			pushes(world.orders[1], 1000, 640, 250)
+		end)
+
 		it("the expander of the push is chosen again when it dies or flees; none with a building of its own", function()
 			SgoTeam.place(world, 21, "armck", 1, 700, 384)
 			SgoTeam.place(world, 22, "armck", 1, 300, 384)
