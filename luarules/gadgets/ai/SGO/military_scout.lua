@@ -131,6 +131,17 @@ function MilitaryTM:initScouts()
 	self.scoutPreyLook = -SCOUT_LOOK_FRAMES ---@type integer the frame of the last look at the prey
 	self.DANGERS = {} ---@type table[] x, z, reach, frame: the places that the scouts avoid
 	self.REFUSED = {} ---@type table<integer, integer> cell -> the last frame it is not looked at: its road was not safe
+	--the cells that the scout of a pick can get to by cells with no threat (lookOpen)
+	self.OPEN_AT, self.OPEN_CELLS = {}, {} ---@type table<integer, integer>, integer[] cell -> the last look that got there
+	self.openStamp, self.openUNIT = 0, nil ---@type integer, table?
+	---@param i integer
+	self.acceptOpen = function(i)
+		if self.ai.enemyam:ThreatFor(self.openUNIT, i) > 0 then
+			return false
+		end
+		self.OPEN_AT[i] = self.openStamp
+		return true
+	end
 	self.SCOUT_COSTS = nil ---@type table? the costs of a road of a scout, a dense layer of GridGM
 	self.scoutCostsFrame, self.scoutCostsDangers = -SCOUT_LOOK_FRAMES, 0 ---@type integer, integer
 	---@type integer[], number[], number[] the best cells of a pick by score, their scores and their values
@@ -408,7 +419,8 @@ end
 
 --of the best cells by score, the first that the scout reaches by a safe road (roadSafe; a plane: with no threat on its
 --straight line): its goal, along its road; true if there is one, else the scout goes home. With the first road refused
---one search gives all the others, the one home too (PathGM:Fan)
+--the cells that the threat cuts off are refused with no search (lookOpen), and one search gives the roads to the others and
+--the one home, made when the first of them is needed (scoutFan)
 function MilitaryTM:pickCell(scout, x, z)
 	self:release(scout)
 	local frame = spGetGameFrame()
@@ -416,7 +428,8 @@ function MilitaryTM:pickCell(scout, x, z)
 	local UNIT, CELLS = scout.UNIT, self.ai.gridgm.CELLS --[[@as table]]
 	local pathgm = self.ai.pathgm
 	local count = self:scoutTop(scout, x, z, frame)
-	local roads = 0 ---@type integer the roads looked at
+	local roads = 0 ---@type integer the roads looked at, those of the cells cut off too
+	local looked = false ---@type boolean OPEN_AT is of this pick
 	for n = 1, count do
 		local i = self.SCOUT_TOP[n] --[[@as integer]]
 		local POS = CELLS[i].POS --[[@as table]]
@@ -428,15 +441,18 @@ function MilitaryTM:pickCell(scout, x, z)
 		end
 		if fine then
 			roads = roads + 1
-			if roads == 2 and UNIT.mtype ~= "air" then
-				pathgm:Fan(UNIT.mtype, x, z, self:ScoutCosts(frame))
+			if roads == 2 and UNIT.mtype ~= "air" then --the first road was refused: is there a way to the others?
+				looked = self:lookOpen(UNIT, x, z)
 			end
-			self:scoutPath(scout, x, z, POS.x, POS.z, frame)
-			if UNIT.mtype ~= "air" and not self:roadSafe(scout, x, z, frame) then
+			if looked and self.OPEN_AT[i] ~= self.openStamp then
 				fine = false
-				if not self:dangerCloser(x, z, x, z, frame) then --a danger on the scout itself says nothing of the cell
-					self.REFUSED[i] = frame + DANGER_FRAMES
-				end
+			else
+				self:scoutFan(UNIT, x, z, roads, frame)
+				self:scoutPath(scout, x, z, POS.x, POS.z, frame)
+				fine = UNIT.mtype == "air" or self:roadSafe(scout, x, z, frame)
+			end
+			if not fine and not self:dangerCloser(x, z, x, z, frame) then --a danger on the scout itself says nothing of the cell
+				self.REFUSED[i] = frame + DANGER_FRAMES
 			end
 		end
 		if fine then
@@ -466,12 +482,35 @@ function MilitaryTM:scoutHome(scout, x, z, frame, roads)
 	elseif self.ai.builderstm:InBase(x, z) and (scout.homing or not spGetUnitCurrentCommand(scout.id)) then
 		return
 	end
+	self:scoutFan(scout.UNIT, x, z, roads, frame)
 	local _, taken = self:scoutRoad(scout, x, z, baseX, baseZ, frame)
 	scout.homing = taken
 	if DebugGM.BLACKBOX then
 		local name = scout.UNIT.name or "?"
 		local text = string.format("scout=%d def=%s kind=home x=%d z=%d roads=%d", scout.id, name, x, z, roads)
 		DebugGM.BB(frame, self.teamId, "scout", text)
+	end
+end
+
+--the cells joined to x, z by cells with no threat for UNIT, corners too, take the stamp of this look in OPEN_AT: the road
+--to any other cell crosses a threat (roadSafe looks at a point every half cell at most), so it needs no search. false, and
+--no look, if x, z is under threat (a road may leave it) or out of the map
+function MilitaryTM:lookOpen(UNIT, x, z)
+	local gridgm = self.ai.gridgm
+	local start = gridgm:RawPosToIndex(x, z)
+	if not start or self.ai.enemyam:ThreatFor(UNIT, start) > 0 then
+		return false
+	end
+	self.openStamp, self.openUNIT = self.openStamp + 1, UNIT
+	gridgm:Flood(start, self.acceptOpen, self.OPEN_CELLS)
+	return true
+end
+
+--from the second road of a pick on, one search from x, z gives them all (PathGM:Fan), made when the first of them is needed
+function MilitaryTM:scoutFan(UNIT, x, z, roads, frame)
+	local pathgm = self.ai.pathgm
+	if roads > 1 and UNIT.mtype ~= "air" and not pathgm.fanFrom then
+		pathgm:Fan(UNIT.mtype, x, z, self:ScoutCosts(frame))
 	end
 end
 

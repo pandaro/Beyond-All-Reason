@@ -488,7 +488,7 @@ describe("SGO military_scout", function()
 			local pathgm ---@type table
 			local searches, fans ---@type integer, integer
 
-			before_each(function()
+			local function truePath(world)
 				local grid = world.grid
 				local CLASS = { mtype = "bot", nodes = grid.gridArea, CELL = {}, NEAR = {}, PORTALS = {} }
 				for i = 1, grid.gridArea do
@@ -508,10 +508,15 @@ describe("SGO military_scout", function()
 				world.ai.mapgm.PartAt = function(_, _, x, z)
 					return grid:RawPosToIndex(x, z)
 				end
-				pathgm = world.env.PathGM()
+				local pathgm = world.env.PathGM()
 				pathgm.ai = world.ai
 				pathgm:Init()
 				world.ai.pathgm = pathgm
+				return pathgm
+			end
+
+			before_each(function()
+				pathgm = truePath(world)
 				searches, fans = 0, 0
 				local AStar = pathgm.AStar
 				pathgm.AStar = function(self, NEAR, from, to, ...)
@@ -527,13 +532,24 @@ describe("SGO military_scout", function()
 				return { scout.targetCell or 0, militarytm.REFUSED }
 			end
 
-			-- the same with a search for every road
+			local function never()
+				return false
+			end
+
+			-- the same with a search for every road, the cells cut off too
 			local function pickedAlone(x, z)
 				local Fan = pathgm.Fan
-				pathgm.Fan = function() end
+				pathgm.Fan, militarytm.lookOpen = never, never
 				local PICKED = picked(x, z)
-				pathgm.Fan = Fan
+				pathgm.Fan, militarytm.lookOpen = Fan, nil
 				return PICKED
+			end
+
+			-- a threat on every cell of the column X
+			local function wall(X)
+				for Z = 1, 3 do
+					world.threat[cell(X, Z)] = 1
+				end
 			end
 
 			it("six cells, the first five refused: the sixth, with two searches and not six", function()
@@ -628,6 +644,256 @@ describe("SGO military_scout", function()
 					assert.is_true(second > 20 and none > 5, second .. " " .. none)
 				end
 			)
+
+			-- order 95, 32: the cells that the threat cuts off are refused without a search
+			it("in the base, every cell cut off: the same ones refused, no order, one search and not two", function()
+				inBase = true
+				worth(cell(4, 1), cell(4, 2), cell(4, 3))
+				wall(2)
+				local orders = #world.orders
+				militarytm.lookOpen = never
+				local BEFORE = picked(100, 100)
+				assert.same({ 2, 1 }, { searches, fans })
+				militarytm.lookOpen = nil
+				searches, fans = 0, 0
+				assert.same(BEFORE, picked(100, 100))
+				assert.same({ 1, 0 }, { searches, fans })
+				local till = world.frame + DANGER_FRAMES
+				assert.same({ 0, { [cell(4, 1)] = till, [cell(4, 2)] = till, [cell(4, 3)] = till } }, BEFORE)
+				assert.equal(orders, #world.orders)
+			end)
+
+			it("one cell only: no look, the road home is a search of its own", function()
+				worth(cell(4, 1))
+				wall(2)
+				militarytm.lookOpen = function()
+					error("looked")
+				end
+				assert.equal(0, picked(100, 100)[1])
+				assert.same({ 2, 0 }, { searches, fans })
+			end)
+
+			it("lookOpen: a way by a corner is a way; behind a wall nothing is reached", function()
+				local function reached(i)
+					return militarytm.OPEN_AT[i] == militarytm.openStamp
+				end
+				world.threat[cell(2, 1)], world.threat[cell(1, 2)] = 1, 1
+				assert.is_true(militarytm:lookOpen(scout.UNIT, 100, 100))
+				assert.same({ true, true, false }, { reached(cell(2, 2)), reached(cell(4, 3)), reached(cell(2, 1)) })
+				world.mobileThreat[cell(2, 2)] = 1
+				assert.is_true(militarytm:lookOpen(scout.UNIT, 100, 100))
+				assert.same({ true, false, false }, { reached(cell(1, 1)), reached(cell(2, 2)), reached(cell(4, 3)) })
+			end)
+
+			it("from under a threat no cell is cut off: every road is looked at", function()
+				worth(cell(4, 1), cell(1, 3))
+				world.threat[cell(1, 1)] = 1
+				wall(3)
+				assert.is_false(militarytm:lookOpen(scout.UNIT, 100, 100))
+				assert.same({ cell(1, 3), { [cell(4, 1)] = world.frame + DANGER_FRAMES } }, picked(100, 100))
+				assert.same({ 2, 1 }, { searches, fans })
+			end)
+
+			it(
+				"nothing of a pick is kept for the next one: whatever changes, it answers as without the look",
+				function()
+					local function later()
+						world.frame = world.frame + DANGER_FRAMES + 1
+					end
+					for n, CASE in ipairs({
+						{
+							cell(4, 1),
+							function()
+								wall(2)
+							end,
+							function()
+								world.threat = {}
+								later()
+							end,
+						},
+						{
+							cell(4, 1),
+							function()
+								for Z = 1, 3 do
+									world.mobileThreat[cell(2, Z)] = 1
+								end
+							end,
+							function()
+								world.mobileThreat = {}
+								militarytm.REFUSED = {}
+							end,
+						},
+						{
+							cell(4, 1), -- the scout is on the other side of the wall
+							function()
+								wall(2)
+							end,
+							function()
+								world.units[scout.id].x = 640
+								later()
+							end,
+						},
+						{
+							cell(1, 3), -- a cell worth a trip again
+							function()
+								wall(2)
+							end,
+							function()
+								world.ages[cell(1, 3)] = 1
+							end,
+						},
+						{
+							cell(1, 3), -- left by another scout
+							function()
+								wall(2)
+								world.ages[cell(1, 3)] = 1
+								militarytm.CLAIMED[cell(1, 3)] = 999
+							end,
+							function()
+								militarytm.CLAIMED[cell(1, 3)] = nil
+							end,
+						},
+						{
+							cell(4, 1), -- a danger forgotten
+							function()
+								militarytm:addDanger(500, 384, 390, world.frame)
+							end,
+							later,
+						},
+					}) do
+						local FOUND = {}
+						for k, look in ipairs({ never, false }) do
+							militarytm.lookOpen = look or nil
+							later()
+							militarytm.DANGERS, militarytm.REFUSED, militarytm.CLAIMED = {}, {}, {}
+							world.threat, world.mobileThreat = {}, {}
+							world.units[scout.id].x, scout.targetCell = 100, nil
+							worth(cell(4, 1), cell(4, 2), cell(4, 3))
+							CASE[2]()
+							assert.is_nil(pick(), n)
+							CASE[3]()
+							FOUND[k] = pick() or 0
+						end
+						assert.same({ CASE[1], CASE[1] }, FOUND, n)
+					end
+				end
+			)
+
+			it("two games with the same chances, one without the look: the same all along, with fewer roads", function()
+				local state = 11
+				local function chance(n) -- from 1 to n
+					state = (state * 1103515245 + 12345) % 2147483648
+					return math.floor(state / 65536) % n + 1
+				end
+				local GAMES = {}
+				for k = 1, 2 do
+					local G = SgoTeam.military()
+					local tm = G.militarytm
+					GAMES[k] = G
+					G.paths, G.searches, G.SCOUTS = 0, 0, {}
+					G.world.frame, G.world.env.DebugGM.BLACKBOX = 6000, true
+					for n = 1, 3 do
+						G.SCOUTS[n] = G.unit("armflea", 100, 100)
+					end
+					local path = truePath(G.world)
+					local AStar, scoutPath = path.AStar, tm.scoutPath
+					path.AStar = function(...)
+						G.searches = G.searches + 1
+						return AStar(...)
+					end
+					tm.scoutPath = function(...)
+						G.paths = G.paths + 1
+						return scoutPath(...)
+					end
+					G.world.ai.builderstm.InBase = function()
+						return G.inBase
+					end
+					G.world.ai.buildingstm.BaseCentre = function()
+						return BASE_X, BASE_Z
+					end
+				end
+				GAMES[1].militarytm.lookOpen = never
+
+				-- the same change in both games
+				local function each(Change)
+					for k = 1, 2 do
+						Change(GAMES[k], GAMES[k].world, GAMES[k].militarytm)
+					end
+				end
+
+				local found, none = 0, 0
+				for step = 1, 2000 do
+					local wait, n, base, order = chance(200), chance(3), chance(4) > 1, chance(4) == 1
+					local x, z, moves = chance(1000), chance(740), chance(2) == 1
+					each(function(G, w)
+						w.frame, G.inBase = w.frame + wait, base
+						local ENGINE = w.units[G.SCOUTS[n].id]
+						ENGINE.cmd = order and CMD.MOVE or nil
+						if moves then
+							ENGINE.x, ENGINE.z = x, z
+						end
+					end)
+					if chance(3) == 1 then -- a line of threat, some with a gap, and some cells on their own
+						local column = chance(4)
+						for i = 1, 12 do
+							local gap, still, mobile = chance(12) == 1, chance(10) == 1, chance(20) == 1
+							local line = GAMES[1].world.grid:IndexToGrid(i) == column and not gap
+							each(function(_, w)
+								w.threat[i] = (line or still) and 1 or nil
+								w.mobileThreat[i] = mobile and 1 or nil
+							end)
+						end
+					end
+					for i = 1, 12 do
+						local age = chance(2) == 1 and chance(5000) or 0
+						each(function(_, w)
+							w.ages[i] = age
+						end)
+					end
+					if chance(12) == 1 then
+						local dangerX, dangerZ, reach = chance(1000), chance(740), 60 + chance(200)
+						each(function(_, w, tm)
+							tm:addDanger(dangerX, dangerZ, reach, w.frame)
+						end)
+					end
+					if chance(10) == 1 then
+						local blobX, blobZ = chance(1000), chance(740)
+						each(function(G, w)
+							w.blobs.G[1] = G.newBlob(1, blobX, blobZ, 10)
+						end)
+					end
+					local STATES = {}
+					each(function(G, w, tm)
+						local one, orders, lines = G.SCOUTS[n], #w.orders, #w.echoes
+						local cellFound = tm:pickCell(one, one:Position())
+						local LINES = {}
+						for k = lines + 1, #w.echoes do
+							LINES[#LINES + 1] = w.echoes[k]
+						end
+						STATES[#STATES + 1] = {
+							found = cellFound,
+							cell = one.targetCell or 0,
+							homing = one.homing,
+							timeout = one.timeout or 0,
+							TRIP = one.TRIP,
+							ROUTE = #w.orders > orders and one.ROUTE or nil,
+							orders = #w.orders,
+							ORDER = w.orders[#w.orders] or false,
+							LINES = LINES,
+							REFUSED = tm.REFUSED,
+							CLAIMED = tm.CLAIMED,
+							DANGERS = tm.DANGERS,
+							costsFrame = tm.scoutCostsFrame,
+							COSTS = tm.SCOUT_COSTS and tm.SCOUT_COSTS.VALUES or false,
+						}
+					end)
+					assert.same(STATES[1], STATES[2], "step " .. step)
+					found, none = found + (STATES[1].found and 1 or 0), none + (STATES[1].found and 0 or 1)
+				end
+				local cut, spared = GAMES[1].paths - GAMES[2].paths, GAMES[1].searches - GAMES[2].searches
+				local counts = table.concat({ found, none, cut, spared }, " ")
+				assert.is_true(found > 500 and none > 100 and cut > 30 and spared > 5, counts)
+			end)
 		end)
 	end)
 
