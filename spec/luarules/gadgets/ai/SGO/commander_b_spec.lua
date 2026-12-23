@@ -742,15 +742,15 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("nothing near: neither the place of an enemy nor the allies are looked at", function()
-			local enemyam, asked, counted = world.ai.enemyam, 0, 0
-			local where, nearAllies = enemyam.Where, commander.nearAllies
+			local enemyam, alliesam, asked, counted = world.ai.enemyam, world.ai.alliesam, 0, 0
+			local where, near = enemyam.Where, alliesam.Near
 			enemyam.Where = function(...)
 				asked = asked + 1
 				return where(...)
 			end
-			commander.nearAllies = function(...)
+			alliesam.Near = function(...)
 				counted = counted + 1
-				return nearAllies(...)
+				return near(...)
 			end
 			enemy(901, "armpw", 384 + 2000, 384)
 			assert.is_nil(shot())

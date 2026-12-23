@@ -353,6 +353,50 @@ describe("SGO AlliesAM", function()
 			assert.same({ { 10 }, {} }, { ids(alliesam:List(1, "mex")), ids(alliesam:List(1, "ARMED")) })
 		end)
 
+		-- order 95, 28e: for the shot of the dgun
+		describe("our metal in the strip of a shot", function()
+			local x, z ---@type number, number the place of the shot
+
+			before_each(function()
+				local POS = world.grid.CELLS[LAND].POS
+				x, z = POS.x, POS.z
+			end)
+
+			local function unit(unitID, name, teamId, dx, dz) -- its card made there, dx, dz from the shot
+				local UNIT = world:place(unitID, name, teamId, LAND)
+				UNIT.x, UNIT.z = x + dx, z + dz
+				alliesam:UnitCreated(world:engineUnit(unitID), world.ids[name], teamId)
+				return UNIT
+			end
+
+			it("Near: in the circle, a building by its card, a mobile unit where it is now, not skipID", function()
+				unit(10, "commander", 1, 0, 0)
+				local tower = unit(11, "turret", 1, 100, 0) -- 300, on the edge
+				unit(12, "mex", 2, 101, 0) -- out of it by 1
+				local tank = unit(13, "tank", 2, 500, 0) -- 100
+				assert.equal(1, alliesam:Near(x, z, 100, 10))
+				assert.same({ x + 100, z, 300 }, { alliesam.NEAR_X[1], alliesam.NEAR_Z[1], alliesam.NEAR_M[1] })
+				tower.x, tank.x, tank.z = x + 500, x, z + 60
+				assert.equal(2, alliesam:Near(x, z, 100, 10))
+				assert.same({ x, z + 60, 100 }, { alliesam.NEAR_X[2], alliesam.NEAR_Z[2], alliesam.NEAR_M[2] })
+				assert.equal(3, alliesam:Near(x, z, 100))
+				world.units[13] = nil -- the engine gives no place
+				assert.equal(1, alliesam:Near(x, z, 100, 10))
+			end)
+
+			it("StripMetal: as long as the range and half wide on each side, not behind", function()
+				local tank = unit(13, "tank", 1, 0, 0)
+				local function strip(dx, dz, toX) -- its metal, with the tank dx, dz from the shot
+					tank.x, tank.z = x + dx, z + dz
+					return alliesam:StripMetal(alliesam:Near(x, z, 1000), x, z, x + toX, z, 250, 18)
+				end
+				assert.same({ 100, 100, 0 }, { strip(50, 18, 100), strip(50, -18, 100), strip(50, 19, 100) })
+				assert.same({ 100, 0 }, { strip(250, 0, 100), strip(251, 0, 100) }) -- past the target too
+				assert.same({ 100, 0, 100 }, { strip(0, 0, 100), strip(-1, 0, 100), strip(-1, 0, -100) })
+				assert.same({ 100, 0 }, { strip(50, 0, 0), strip(0, 50, 0) }) -- the target there: along x
+			end)
+		end)
+
 		it("reads the place of a building once, and the one of a mobile unit at every count", function()
 			world:place(10, "turret", 1, LAND)
 			world:place(11, "tank", 1, LAND)

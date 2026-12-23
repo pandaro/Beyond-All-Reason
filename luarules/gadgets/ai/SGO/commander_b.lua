@@ -77,8 +77,7 @@ function CommanderB:Init()
 	--its card, with its step: made first, BuildersB.Init adds it to BuildersTM, that asks its step
 	local id = self.unit:Internal():ID() ---@type integer
 	self.CARD = self.ai.commandertm:Add(id, self) ---@type table read here, written by CommanderTM
-	--the dgun: the allies by it (x, z, metal; stripMetal), and the shot given, for its line (dgunLine)
-	self.NEAR_X, self.NEAR_Z, self.NEAR_M = {}, {}, {} ---@type number[], number[], number[]
+	--the dgun: the shot given, for its line (dgunLine)
 	self.DGUN_PARAMS = { 0, CMD.MANUALFIRE, 0, 0 } ---@type number[] of CMD.INSERT: first, the command, no option, target
 	self.dgunID = nil ---@type integer? the target of the shot given
 	self.dgunFrame, self.dgunSeen = 0, false ---@type integer, boolean when given, and its command seen
@@ -258,13 +257,13 @@ end
 --its way: until its target is dead, BuildersTM.ORDER_GRACE frames at most since it was given or last seen firing; then
 --its line dgun. Else it fires with more energy stored than a shot costs, at the
 --known enemy of the ground (EnemyAM LIST with its type: not of the air, not under the water, not a commander, to whom
---the dgun does no harm) within the range of the dgun of the most metal whose strip (stripMetal) has no more metal of the
+--the dgun does no harm) within the range of the dgun of the most metal whose strip (AlliesAM:StripMetal) has no more metal of the
 --alliance than it; the first of two. Where it is now (EnemyAM:Where): its place in LIST is of the last turn of EnemyAM,
 --and says only whose place to ask (MayBeNear). The allies are looked at with the first enemy in range.
 --The shot goes in front of its orders (CMD.INSERT at 0), so after it the commander goes on with them: its job, its
 --place promised and its building stay
 function CommanderB:dgun(frame)
-	local enemyam = self.ai.enemyam
+	local enemyam, alliesam = self.ai.enemyam, self.ai.alliesam
 	if self.dgunID then
 		local firing = spGetUnitCurrentCommand(self.id) == CMD.MANUALFIRE
 		self.dgunSeen = self.dgunSeen or firing
@@ -277,14 +276,14 @@ function CommanderB:dgun(frame)
 		self:dgunLine(frame)
 	end
 	local UNIT = self.UNIT
-	local range, cost = UNIT.dgunRange or 0, UNIT.dgunCost or 0
+	local range, half, cost = UNIT.dgunRange or 0, UNIT.dgunHalf or 0, UNIT.dgunCost or 0
 	local energy = range > 0 and spGetTeamResources(self.ai.id, "energy") or 0
 	local x, _, z = spGetUnitPosition(self.id)
 	if energy <= cost or not x then
 		self:dgunNo(frame, "energy", energy, 0)
 		return
 	end
-	local near = nil ---@type integer? the allies by it (nearAllies)
+	local near = nil ---@type integer? the allies by it (AlliesAM:Near)
 	local BEST, most, allies = nil, 0, 0 ---@type table?, number, number
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local TARGET = ENEMY.UNIT
@@ -293,8 +292,8 @@ function CommanderB:dgun(frame)
 		if dearer and enemyam:MayBeNear(ENEMY, x, z, range) then
 			local enemyX, enemyZ = enemyam:Where(ENEMY.id)
 			if enemyX and (enemyX - x) ^ 2 + (enemyZ - z) ^ 2 <= range * range then
-				near = near or self:nearAllies(x, z, range + (UNIT.dgunHalf or 0))
-				local metal = self:stripMetal(near, x, z, enemyX, enemyZ)
+				near = near or alliesam:Near(x, z, range + half, self.id)
+				local metal = alliesam:StripMetal(near, x, z, enemyX, enemyZ, range, half)
 				if metal <= TARGET.metalCost then
 					BEST, most, allies = ENEMY, TARGET.metalCost, metal
 				end
@@ -315,7 +314,7 @@ end
 --a commander, that comes within the range of the dgun (it was not there at the look before) while no shot is given:
 --why (pending: a shot waits for its command; energy: not more than a shot costs; with look, of the enemy: type, EnemyAM
 --does not know its type; allies, the metal of the alliance in its strip is more than its own; other). why nil: a shot
---is given, no line; near: the allies of nearAllies
+--is given, no line; near: the allies of AlliesAM:Near
 function CommanderB:dgunNo(frame, why, energy, near)
 	local range = self.UNIT.dgunRange or 0
 	local x, _, z = spGetUnitPosition(self.id)
@@ -353,7 +352,8 @@ function CommanderB:dgunNoLine(frame, id, TARGET, why, energy, near, x, z)
 		if not ENEMY or not ENEMY.UNIT then
 			why = "type"
 		elseif targetX then
-			allies = self:stripMetal(near, x, z, targetX, targetZ)
+			local UNIT = self.UNIT
+			allies = self.ai.alliesam:StripMetal(near, x, z, targetX, targetZ, UNIT.dgunRange, UNIT.dgunHalf)
 			why = allies > (TARGET.metalCost or 0) and "allies" or why
 		end
 	end
@@ -370,40 +370,6 @@ function CommanderB:dgunNoLine(frame, id, TARGET, why, energy, near, x, z)
 		energy
 	)
 	DebugGM.BB(frame, self.ai.builderstm.teamId, "dgunno", text)
-end
-
---the units of the alliance but itself within reach of x, z: in NEAR_X, NEAR_Z, NEAR_M (a building at the place of its
---card, a mobile unit where it is now; its whole metal); how many
-function CommanderB:nearAllies(x, z, reach)
-	local NX, NZ, NM, count = self.NEAR_X, self.NEAR_Z, self.NEAR_M, 0
-	for _, CARD in ipairs(self.ai.alliesam.ALL) do
-		local unitX, unitZ = CARD.x, CARD.z
-		if not CARD.UNIT.isImmobile then
-			unitX, _, unitZ = spGetUnitPosition(CARD.id)
-		end
-		if CARD.id ~= self.id and unitX and (unitX - x) ^ 2 + (unitZ - z) ^ 2 <= reach * reach then
-			count = count + 1
-			NX[count], NZ[count], NM[count] = unitX, unitZ, CARD.UNIT.metalCost or 0
-		end
-	end
-	return count
-end
-
---the metal of the first near allies of nearAllies in the strip of a shot from x, z toward toX, toZ: as long as the range
---of the dgun from x, z, its half width dgunHalf on each side of the line (a unit by its middle)
-function CommanderB:stripMetal(near, x, z, toX, toZ)
-	local length = math.sqrt((toX - x) ^ 2 + (toZ - z) ^ 2)
-	local UNIT = self.UNIT
-	local alongX, alongZ = length > 0 and (toX - x) / length or 1, length > 0 and (toZ - z) / length or 0
-	local metal = 0
-	for n = 1, near do
-		local dx, dz = self.NEAR_X[n] - x, self.NEAR_Z[n] - z
-		local along = dx * alongX + dz * alongZ
-		if along >= 0 and along <= UNIT.dgunRange and math.abs(dx * alongZ - dz * alongX) <= UNIT.dgunHalf then
-			metal = metal + self.NEAR_M[n]
-		end
-	end
-	return metal
 end
 
 --the line dgun of the shot given: its target, its metal, the metal of the alliance in its strip, the energy stored, the

@@ -18,7 +18,8 @@ shard_include("schedule")
 --modules of a team hear of the death after this one.
 --
 --The cards are read by unit (Unit), and by team and key (List); the lists are the register's own, read
---only. TeamCovers tells whether a place is in range of a tower of a team, InRadar in reach of a radar of the alliance. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
+--only. TeamCovers tells whether a place is in range of a tower of a team, InRadar in reach of a radar of the alliance; Near and
+--StripMetal our metal in the strip of a shot. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for the cover (AddTurret, told at the end of a round, as when
 --it came from the counts), ControlAM and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
@@ -195,6 +196,7 @@ function AlliesAM:register()
 	self.PROMISES = {} ---@type table<integer, table[]?> cell -> the places promised to builders there (Promise)
 	self.PROMISE_OF = {} ---@type table<integer, table?> builder unit ID -> its promise (StaticAM reads the towers)
 	self.round = 1 ---@type integer the rounds of the counts, from 1
+	self.NEAR_X, self.NEAR_Z, self.NEAR_M = {}, {}, {} ---@type number[], number[], number[] of the last Near
 end
 
 local function link(LIST, CARD, slot) --CARD at the end of LIST, its place in CARD[slot]
@@ -426,6 +428,39 @@ function AlliesAM:TeamCovers(teamId, layer, x, z, finished)
 		end
 	end
 	return false
+end
+
+--the units of the alliance but skipID within reach of x, z: in NEAR_X, NEAR_Z, NEAR_M (a building at the place of its
+--card, a mobile unit where it is now; its whole metal), until the next call; how many
+function AlliesAM:Near(x, z, reach, skipID)
+	local NX, NZ, NM, count = self.NEAR_X, self.NEAR_Z, self.NEAR_M, 0
+	for _, CARD in ipairs(self.ALL) do
+		local unitX, unitZ = CARD.x, CARD.z
+		if not CARD.UNIT.isImmobile then
+			unitX, _, unitZ = spGetUnitPosition(CARD.id)
+		end
+		if CARD.id ~= skipID and unitX and (unitX - x) ^ 2 + (unitZ - z) ^ 2 <= reach * reach then
+			count = count + 1
+			NX[count], NZ[count], NM[count] = unitX, unitZ, CARD.UNIT.metalCost or 0
+		end
+	end
+	return count
+end
+
+--the metal of the first near units of Near in the strip of a shot from x, z toward toX, toZ: range long from x, z, half
+--wide on each side of the line (a unit by its middle)
+function AlliesAM:StripMetal(near, x, z, toX, toZ, range, half)
+	local length = math.sqrt((toX - x) ^ 2 + (toZ - z) ^ 2)
+	local alongX, alongZ = length > 0 and (toX - x) / length or 1, length > 0 and (toZ - z) / length or 0
+	local metal = 0
+	for n = 1, near do
+		local dx, dz = self.NEAR_X[n] - x, self.NEAR_Z[n] - z
+		local along = dx * alongX + dz * alongZ
+		if along >= 0 and along <= range and math.abs(dx * alongZ - dz * alongX) <= half then
+			metal = metal + self.NEAR_M[n]
+		end
+	end
+	return metal
 end
 
 --a radar of the alliance (order 43), built or under way (the buildings of every team of the alliance with RADAR, with a

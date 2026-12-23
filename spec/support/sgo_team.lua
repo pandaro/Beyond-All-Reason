@@ -917,6 +917,15 @@ local function newAI(world)
 		Radars = function(self)
 			return world.env.AlliesAM.Radars(self)
 		end,
+		NEAR_X = {}, -- of Near, for StripMetal
+		NEAR_Z = {},
+		NEAR_M = {},
+		Near = function(self, ...)
+			return world.env.AlliesAM.Near(self, ...)
+		end,
+		StripMetal = function(self, ...)
+			return world.env.AlliesAM.StripMetal(self, ...)
+		end,
 		ai = ai, -- for the ones of AlliesAM that read MapGM or ArmyGM
 		PURPOSES = {}, -- the units by purpose (withCards)
 		entered = function(_, unitID)
