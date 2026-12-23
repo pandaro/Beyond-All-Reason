@@ -39,7 +39,7 @@ describe("SGO PlacementTM", function()
 
 		it("none without a nano turret finished: nil, nothing taken; no distance", function()
 			assert.is_nil(placementtm:EcoPlace("solar", ids.armsolar, 98, UNIT, true))
-			assert.equal(-1, placementtm:NanoDistance(500, 500))
+			assert.equal(-1, world.ai.alliesam:NanoDistance(SgoTeam.TEAM, 500, 500))
 		end)
 
 		for _, step in ipairs({ { 2, 0 }, { -2, 0 }, { 0, 2 }, { 0, -2 } }) do
@@ -72,7 +72,11 @@ describe("SGO PlacementTM", function()
 					local i = math.floor(key / 256)
 					assert.equal("solar", buildingstm.OPEN:Get(i).role)
 					assert.near(least, away(i), 1e-9)
-					assert.near(math.sqrt((x - NANO.x) ^ 2 + (z - NANO.z) ^ 2), placementtm:NanoDistance(x, z), 1e-9)
+					assert.near(
+						math.sqrt((x - NANO.x) ^ 2 + (z - NANO.z) ^ 2),
+						world.ai.alliesam:NanoDistance(SgoTeam.TEAM, x, z),
+						1e-9
+					)
 				end
 			)
 		end

@@ -424,6 +424,39 @@ function AlliesAM:FusionAlive(teamId, defID)
 	return false
 end
 
+--the place near which the nano turrets of the team go: a lab finished of the highest level (order 58), of two of a
+--level the first in the list; else the first under way; and true. Else baseX, baseZ, the middle of the base that the
+--caller gives (nil if it has none), and false
+function AlliesAM:NanoCentre(teamId, baseX, baseZ)
+	local x, z, best = nil, nil, 0 ---@type number?, number?, number
+	local underX, underZ = nil, nil ---@type number?, number?
+	for _, CARD in ipairs(self:List(teamId, "factory")) do
+		local level = CARD.UNIT and CARD.UNIT.techLevel or 1
+		if CARD.x and CARD.finished and level > best then
+			x, z, best = CARD.x, CARD.z, level
+		elseif CARD.x and not underX then
+			underX, underZ = CARD.x, CARD.z
+		end
+	end
+	if x then
+		return x, z, true
+	elseif not underX then
+		return baseX, baseZ, false
+	end
+	return underX, underZ, true
+end
+
+--the distance from x, z to the nano turret of the team finished closest to it; -1 if none (the black box, line ecoplace)
+function AlliesAM:NanoDistance(teamId, x, z)
+	local least = math.huge
+	for _, NANO in ipairs(self:List(teamId, "nano")) do
+		if NANO.finished and NANO.x then
+			least = math.min(least, (NANO.x - x) ^ 2 + (NANO.z - z) ^ 2)
+		end
+	end
+	return least < math.huge and math.sqrt(least) or -1
+end
+
 local function inRange(CARD, layer, x, z)
 	local range = CARD.UNIT.RANGE[layer]
 	return range > 0 and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= range * range

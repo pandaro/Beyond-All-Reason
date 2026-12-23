@@ -2850,14 +2850,16 @@ describe("SGO BuildersTM and BuildersB", function()
 	describe("the buildings of ours under way, from the register", function()
 
 		it("place the nano turret by the lab finished first, else by the one under way, else the base", function()
-			local placementtm = world.ai.placementtm
 			local baseX, baseZ = world.ai.buildingstm:BaseCentre()
-			assert.same({ baseX, baseZ, false }, { placementtm:NanoCentre() })
+			local function centre()
+				return { world.ai.alliesam:NanoCentre(SgoTeam.TEAM, baseX, baseZ) }
+			end
+			assert.same({ baseX, baseZ, false }, centre())
 			create(600, "armlab", 900, 600)
-			assert.same({ 900, 600, true }, { placementtm:NanoCentre() })
+			assert.same({ 900, 600, true }, centre())
 			create(601, "armlab", 1200, 600)
 			SgoTeam.finished(world, 601)
-			assert.same({ 1200, 600, true }, { placementtm:NanoCentre() })
+			assert.same({ 1200, 600, true }, centre())
 		end)
 	end)
 
@@ -2964,8 +2966,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				"Mex",
 				"Mex2",
 				"NearBase",
-				"NanoCentre",
 			})
+			spy(world.ai.alliesam, { "NanoCentre" })
 			spy(statictm, { "BaseTower", "PlaceWithin" })
 			spy(world.ai.labstm, { "NewLab", "T2Lab", "T2LabTaken" })
 			local INTENT_JOBS = {
@@ -3009,7 +3011,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 			assert.are.same({
 				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil)" },
-				{ "buildpower", false, "none", nil, nil, nil, "NanoCentre()" }, -- order 58: no lab, no cell of the energy
+				{ "buildpower", false, "none", nil, nil, nil, "NanoCentre(1,384,384)" }, -- order 58: no lab, no cell of the energy
 				{ "energy", true, 1281, -4, 360, 312, "Place(solar,4,43,table)" }, -- a helper (order 49): a cell of its own (order 58: no nano cell before it)
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
 				{
@@ -3019,7 +3021,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					-26,
 					168,
 					88,
-					"T2Lab() T3Place(26,table) NanoCentre() T2LabTaken(table,26,table)",
+					"T2Lab() T3Place(26,table) NanoCentre(1,384,384) T2LabTaken(table,26,table)",
 				},
 				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,50,table,384,384)" },
 				{ "mstorage", true, 522, -14, 224, 384, "NearBase(mix,14,table) PlaceNear(mix,14,51,table,384,384)" },
@@ -3027,7 +3029,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
 				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,54,table)" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
-				{ "nano", true, 1285, -12, 456, 376, "NanoCentre()" }, -- order 58: a cell of the energy
+				{ "nano", true, 1285, -12, 456, 376, "NanoCentre(1,384,384)" }, -- order 58: a cell of the energy
 				{ "lab", true, 769, -5, 192, 576, "Place(lab,5,60,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
 				{ "assistNano", true, "none", 25, 59, nil, "" },

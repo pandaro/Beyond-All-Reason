@@ -113,17 +113,6 @@ function PlacementTM:EcoPlace(role, defID, builderID, UNIT, same)
 	return self:takeNearest(CELLS, 1, defID, builderID, bestX, bestZ)
 end
 
---the distance from x, z to the nano turret of ours finished closest to it; -1 if none (the black box, line ecoplace)
-function PlacementTM:NanoDistance(x, z)
-	local least = math.huge
-	for _, NANO in ipairs(self.ai.alliesam:List(self.teamId, "nano")) do
-		if NANO.finished and NANO.x then
-			least = math.min(least, (NANO.x - x) ^ 2 + (NANO.z - z) ^ 2)
-		end
-	end
-	return least < math.huge and math.sqrt(least) or -1
-end
-
 --x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT whose door opens
 --on a way out (BuildingsTM:labExits, order 61), nil if none: nothing is taken
 function PlacementTM:LabSite(defID, UNIT)
@@ -141,10 +130,10 @@ end
 --promised: a cell already open for that lab with its place free (openPlace), else a new one, opened: of the cells that
 --may open for a lab (canOpen: its door on a way out, labExits), the ones next to the base first, else the ones
 --around the middle of the base; a cell that touches a cell with a nano turret of ours first (touches), then the closest
---to NanoCentre. Its key, x, z, the cell and touches; nil if none
+--to AlliesAM:NanoCentre. Its key, x, z, the cell and touches; nil if none
 function PlacementTM:T3Place(defID, builder)
 	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
-	local nanoX, nanoZ = self:NanoCentre()
+	local nanoX, nanoZ = self.ai.alliesam:NanoCentre(self.teamId, buildingstm:BaseCentre())
 	if not nanoX then
 		return nil
 	end

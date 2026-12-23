@@ -1159,7 +1159,7 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 			"def=%s cell=%d nano=%d",
 			self.ai.armygm.DEFS[defID].name,
 			math.floor(key / BuildingsTM.KEY_STEP),
-			placementtm:NanoDistance(x, z)
+			self.ai.alliesam:NanoDistance(self.teamId, x, z)
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "ecoplace", text)
 	end
@@ -1265,7 +1265,7 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 		return false
 	end
 	local placementtm = self.ai.placementtm
-	local x, z, lab = placementtm:NanoCentre()
+	local x, z, lab = self.ai.alliesam:NanoCentre(self.teamId, self.ai.buildingstm:BaseCentre())
 	if not x or not z then
 		return false
 	end

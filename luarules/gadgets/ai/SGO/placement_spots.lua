@@ -1,9 +1,8 @@
 --where a builder of BuildersTM builds when its job says what and not where: the spot of an extractor (free and safe,
---its road too: ControlAM), the place near the middle of the base, the middle of the nano turrets. BuildersTM
+--its road too: ControlAM), the place near the middle of the base. BuildersTM
 --gives the builder (its BuildersB) and makes it build there; PlacementTM chooses and promises the place (BuildingsTM)
 
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
-local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of ArmyGM
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
 
 function PlacementTM:initSpots() --tables used again by every call
@@ -194,27 +193,4 @@ function PlacementTM:NearBase(role, defID, builder)
 		return nil
 	end
 	return self:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
-end
-
---the place near which the nano turrets go: a lab of ours finished of the highest level (order 58), of two of a level the
---first in the list of AlliesAM; else the first under way; and true. Else the middle of the base (BuildingsTM:BaseCentre)
---and false; nil if none
-function PlacementTM:NanoCentre()
-	local x, z, best = nil, nil, 0 ---@type number?, number?, number
-	local underX, underZ = nil, nil ---@type number?, number?
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, LAB_KEY)) do
-		local level = CARD.UNIT and CARD.UNIT.techLevel or 1
-		if CARD.x and CARD.finished and level > best then
-			x, z, best = CARD.x, CARD.z, level
-		elseif CARD.x and not underX then
-			underX, underZ = CARD.x, CARD.z
-		end
-	end
-	if x then
-		return x, z, true
-	elseif not underX then
-		local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-		return baseX, baseZ, false
-	end
-	return underX, underZ, true
 end

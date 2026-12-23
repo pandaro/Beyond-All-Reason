@@ -953,6 +953,12 @@ local function newAI(world)
 		FusionAlive = function(self, ...)
 			return world.env.AlliesAM.FusionAlive(self, ...)
 		end,
+		NanoCentre = function(self, ...)
+			return world.env.AlliesAM.NanoCentre(self, ...)
+		end,
+		NanoDistance = function(self, ...)
+			return world.env.AlliesAM.NanoDistance(self, ...)
+		end,
 		InRadar = function(self, ...)
 			return world.env.AlliesAM.InRadar(self, ...)
 		end,

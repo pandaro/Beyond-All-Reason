@@ -324,6 +324,45 @@ describe("SGO AlliesAM", function()
 			assert.is_false(alliesam:FusionAlive(1, fusion))
 		end)
 
+		it("has the place of the nano turrets: the highest lab, else one under way, else the one given", function()
+			local function centre(teamId, x, z)
+				return { alliesam:NanoCentre(teamId, x, z) }
+			end
+			local function at(unitID)
+				local CARD = alliesam:Unit(unitID)
+				return { CARD.x, CARD.z, true }
+			end
+			local function add(unitID, name, teamId, i, under)
+				world:place(unitID, name, teamId, i).nanoframe = under
+				alliesam:UnitCreated(world:engineUnit(unitID), world.ids[name], teamId)
+			end
+			world.DEFS[world.ids.lab].category = "factory"
+			world.DEFS[world.ids.silo].category = "factory" -- of level 2
+			assert.same({ 70, 80, false }, centre(1, 70, 80))
+			assert.same({ nil, nil, false }, centre(1))
+			add(10, "silo", 1, LAND, true)
+			assert.same(at(10), centre(1, 70, 80)) -- under way, the only one
+			add(11, "lab", 1, 5)
+			assert.same(at(11), centre(1, 70, 80)) -- finished, of a lower level
+			add(12, "silo", 1, 7)
+			add(13, "silo", 1, 3)
+			assert.same(at(12), centre(1, 70, 80)) -- of two of a level the first
+			assert.same({ 70, 80, false }, centre(2, 70, 80)) -- of another team
+		end)
+
+		it("has the distance of the closest nano turret finished of the team; -1 without one", function()
+			world.DEFS[world.ids.nano].category = "nano"
+			world:place(10, "nano", 1, LAND)
+			world:place(11, "nano", 1, 5).nanoframe = true
+			for unitID = 10, 11 do
+				alliesam:UnitCreated(world:engineUnit(unitID), world.ids.nano, 1)
+			end
+			local CARD, UNDER = alliesam:Unit(10), alliesam:Unit(11)
+			assert.near(5, alliesam:NanoDistance(1, CARD.x + 3, CARD.z + 4), 1e-9)
+			assert.is_true(alliesam:NanoDistance(1, UNDER.x, UNDER.z) > 0) -- under way: the other one
+			assert.equal(-1, alliesam:NanoDistance(2, CARD.x, CARD.z))
+		end)
+
 		it("a unit given, finished or not: it came from another team", function()
 			world:place(10, "lab", 1, LAND)
 			world:place(11, "nano", 1, 5).nanoframe = true

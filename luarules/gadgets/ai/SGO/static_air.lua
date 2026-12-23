@@ -1,7 +1,7 @@
 --the antiair towers (order 91, pandaro: "build the antiair in the base when there is a threat of the air; build it at
 --the front when there is a threat of the air"). The threat is there from the first plane, or lab of planes, of the enemy
 --seen (EnemyAM:AirThreat), and does not go away with it. Every builder that looks for a job asks, before its other
---jobs (BuildersTM:AntiairJob). In the base, near the lab of the highest level (PlacementTM:NanoCentre): the light one, then
+--jobs (BuildersTM:AntiairJob). In the base, near the lab of the highest level (AlliesAM:NanoCentre): the light one, then
 --the next dearer one, up to the dearest that the income holds. At the front: a light one, or the flak of a builder of
 --level 2, where the planes that cross the line are taken: its range behind the line, toward the base. A point is
 --covered by a tower of the air of ours as dear, or dearer, that reaches it. Methods of StaticTM (static_tm.lua)
@@ -78,7 +78,7 @@ end
 --the tower of the base: the cheapest that is not there yet, nor a dearer one, and the point; nil if none, or if the
 --income does not hold it
 function StaticTM:airBase(builder)
-	local x, z = self.ai.placementtm:NanoCentre()
+	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.buildingstm:BaseCentre())
 	for _, defID in ipairs(x and self:byCost(builder.UNIT, "A") or {}) do
 		if self:airOpen(builder, defID, x, z) then
 			if self:airHolds(builder, defID) then

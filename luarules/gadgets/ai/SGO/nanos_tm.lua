@@ -6,7 +6,7 @@ shard_include("debug_gm")
 --finished, dead or idle (NanoAdd, NanoRemove, NanoFree).
 --Order 62 (pandaro): the nano turrets reclaim the old economy. After our second fusion finished (the advanced ones
 --too), with the metal stored under NANO_METAL of the storage and the energy stored over ENERGY_FULL, the nano
---turrets closest to NanoCentre (the lab of the highest level), until their buildpower is a NANO_PART of the one of all
+--turrets closest to AlliesAM:NanoCentre (the lab of the highest level), until their buildpower is a NANO_PART of the one of all
 --of ours (one at least), reclaim the energy of level 1 in their reach: solar, advanced solar, wind, tidal (never
 --extractors, storages, converters, towers, labs), one at a time each, the closest. Out of those conditions, or without
 --a building, back to their patrol. Lines nanoreclaim of the black box: start, target, back
@@ -77,7 +77,7 @@ end
 --buildpower, and the buildpower of all
 function NanosTM:chooseNanos()
 	local LIST, DISTANCE, count, total = self.NANO_LIST, self.NANO_DISTANCE, 0, 0
-	local x, z = self.ai.placementtm:NanoCentre()
+	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.buildingstm:BaseCentre())
 	for id, nano in pairs(self.NANOS) do
 		local nanoX, _, nanoZ = spGetUnitPosition(id)
 		nano.chosen = false
