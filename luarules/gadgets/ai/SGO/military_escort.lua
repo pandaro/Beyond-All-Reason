@@ -498,9 +498,9 @@ end
 
 --the units for the targets of the line (LINE_TARGETS, the closest first; order 56, pandaro: the line turns toward who
 --attacks it). For each target, of the units not taken by one before, the ones called first (so a target that moves
---little, or changes its name on the spot, gets no new order), each from the closest to it, until their metal is the
---metal with which the estimate there is ENTER (NeedOfFight). ENTER, 3: with forces that all fire together, who is N
---times stronger loses about 1 - sqrt(1 - 1/N^2) of its units: all when even, 25% at 1.5, 13% at 2, 6% at 3, 3% at 4;
+--little, or changes its name on the spot, gets no new order), each from the closest to it, until their metal
+--(FightMetal: none of an antiair) is the metal with which the estimate there is ENTER (NeedOfFight). ENTER, 3: with forces
+--that all fire together, who is N times stronger loses about 1 - sqrt(1 - 1/N^2) of its units: all when even, 25% at 1.5, 13% at 2, 6% at 3, 3% at 4;
 --over 3 there is little to gain. Not enough: all of them. A unit called before and not taken now keeps its order
 --(nobody goes back while there is a contact); the others keep their places (linePlaces). The taken to arcPlaces. The
 --army back calls nobody (order 88, the reviewer): all keep their places
@@ -549,7 +549,7 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	local need, metal, take = self:NeedOfFight(MilitaryTM.ENTER), 0, 0
 	while take < free and (take == 0 or metal < need) do
 		take = take + 1
-		metal = metal + (FREE[take].UNIT.metalCost or 0)
+		metal = metal + MilitaryTM.FightMetal(FREE[take].UNIT) --an antiair goes too, and fills nothing
 	end
 	if metal < need then
 		take = free

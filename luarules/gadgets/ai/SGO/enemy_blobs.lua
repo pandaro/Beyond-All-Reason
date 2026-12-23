@@ -138,8 +138,9 @@ local function resetBlob(BLOB)
 	KNOWN.factory = false
 	zeroLayers(KNOWN.THREAT) --metal, by the layer they hit: whole in each
 	zeroLayers(KNOWN.RANGE) --the longest, of the buildings only
-	GUESS.count, GUESS.metal = 0, 0 --dots of the radar
-	zeroLayers(GUESS.THREAT) --their metal, by the layers they may hit (Toolbox.DotHits)
+	GUESS.count, GUESS.metal = 0, 0 --dots of the radar, and units of the memory
+	--their metal, by the layers they may hit (Toolbox.DotHits), and of the memory by the ones that the type hits
+	zeroLayers(GUESS.THREAT)
 end
 
 function EnemyAM:takeBlob()
@@ -249,6 +250,13 @@ local function addMetal(BLOB, metal, x, z) --POS is the sum of the places until 
 	BLOB.POS.z = BLOB.POS.z + metal * z
 end
 
+local function addThreat(THREAT, UNIT) --the metal of the type, in the layers it hits
+	for n = 1, #THREAT_LAYERS do
+		local layer = THREAT_LAYERS[n]
+		THREAT[layer] = THREAT[layer] + UNIT.THREAT[layer]
+	end
+end
+
 --a unit or a building seen, at x, z: its metal, and its threat (ArmyGM: none for what reaches everywhere)
 function EnemyAM:addKnown(BLOB, UNIT, x, z)
 	addMetal(BLOB, UNIT.metalCost, x, z)
@@ -259,18 +267,19 @@ function EnemyAM:addKnown(BLOB, UNIT, x, z)
 	else
 		KNOWN.unarmed = KNOWN.unarmed + UNIT.metalCost
 	end
-	local THREAT, THREAT_OF_UNIT = KNOWN.THREAT, UNIT.THREAT
-	for n = 1, #THREAT_LAYERS do
-		local layer = THREAT_LAYERS[n]
-		THREAT[layer] = THREAT[layer] + THREAT_OF_UNIT[layer]
-	end
+	addThreat(KNOWN.THREAT, UNIT)
 end
 
---a dot of the radar (ENEMY) worth metal: in the layers it may hit too
+--a dot of the radar (ENEMY) worth metal: in the layers it may hit too. One of the memory has its type (UNIT), and is in
+--the layers that the type hits, as when it was seen: an antiair out of sight does not hit the ground
 function EnemyAM:addGuess(BLOB, ENEMY, metal)
 	addMetal(BLOB, metal, ENEMY.x, ENEMY.z)
 	local GUESS = BLOB.GUESS
 	GUESS.count, GUESS.metal = GUESS.count + 1, GUESS.metal + metal
+	if ENEMY.UNIT then
+		addThreat(GUESS.THREAT, ENEMY.UNIT)
+		return
+	end
 	local HITS = Toolbox.DotHits(ENEMY)
 	for n = 1, #HITS do
 		GUESS.THREAT[HITS[n]] = GUESS.THREAT[HITS[n]] + metal

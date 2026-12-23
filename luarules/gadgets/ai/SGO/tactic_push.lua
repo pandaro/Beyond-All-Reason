@@ -749,8 +749,8 @@ end
 --the army goes to the state to (line, push, back), why (vantaggio, svantaggio, vuoto, t2, t3, meta): its units to their
 --new places at once; a line frontline "from=line to=back why=svantaggio units=20 estimate=0.62" and, with FIGHT, the
 --fight of that estimate (keepFight), " ours=1200 turrets=300 allies=900 enemy=2400 radius=700 blobs=2 known=1": the
---metal of the army, of our turrets, of the armies of the allies (0 to a push: not asked for) and of the enemy, the
---circle, the blobs and how many of them with units seen
+--metal of the army but its antiair, of our turrets, of the armies of the allies (0 to a push: not asked for) and of the
+--enemy, the circle, the blobs and how many of them with units seen
 function TacticTM:armyTo(LINE, to, why, frame, estimate, FIGHT)
 	local militarytm = self.ai.militarytm
 	local from = self.army
@@ -1493,7 +1493,7 @@ end
 
 --order 70 (pandaro: why do the pushes leave? the black box only): the numbers of the last look at the target in the
 --lines arrive, hold, leave and exit: " ours=1200 turrets=0 est=0.85 trust=0.00 age=45 arrival=12.3 seen=n enemy=800 blobs=2 exitAt=0.50":
---the metal of the army and of our turrets in the estimate, the estimate
+--the metal of the army but its antiair and of our turrets in the estimate, the estimate
 --without the trust, the trust, the age of what we know of the target (0 seen now), the seconds the closest enemy army
 --takes to come (-1 if none, or its speed not known), if its cell is in sight or on the radar now, the metal of the mobile
 --enemies in the estimate how many blobs and the estimate under which the push on its way ends (order 72: 1 - the

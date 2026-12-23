@@ -645,6 +645,13 @@ describe("SGO military_escort", function()
 				assert.equal(4, called(list))
 			end)
 
+			it("an antiair that is called does not fill the need: one more goes (order 95)", function()
+				list[4].UNIT = setmetatable({ category = "antiair" }, { __index = list[4].UNIT }) -- the closest
+				BLOB.KNOWN.THREAT.G = 36 -- 108 needed: two, and the antiair
+				militarytm:turnLine(LINE, 110)
+				assert.equal(3, called(list))
+			end)
+
 			it("an enemy that grows: more units by the same rule, none goes back", function()
 				BLOB.KNOWN.THREAT.G = 50 -- 150 needed: three
 				militarytm:turnLine(LINE, 110)

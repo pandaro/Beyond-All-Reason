@@ -230,6 +230,18 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.same({ { 3, 1 }, { 4, 1 } }, cells("G")[1])
 		end)
 
+		it("has a unit of the memory in the layers that its type hits, as in sight: an antiair (order 95)", function()
+			world.DEFS[world.ids.tank].THREAT = { G = 0, A = 100, S = 0, W = 0 } -- an antiair
+			seen(10, "tank", 3)
+			round()
+			assert.same({ 0, 100, 0, 0 }, SgoAlly.gasw(blobAt("G", 3).KNOWN.THREAT))
+			enemyam:UnitLeftLos(10)
+			round()
+			local GUESS = blobAt("G", 3).GUESS
+			assert.same({ 0, 100, 0, 0 }, SgoAlly.gasw(GUESS.THREAT))
+			assert.same({ 1, 100 }, { GUESS.count, GUESS.metal })
+		end)
+
 		it("leaves out a unit of the memory whose last place is seen empty, and keeps it in PileMetal", function()
 			seen(10, "tank", 3)
 			round()

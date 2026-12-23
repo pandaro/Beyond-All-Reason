@@ -102,6 +102,15 @@ describe("SGO military_engage", function()
 			assert.same({ 85, 648 }, { militarytm.FIGHT.turrets, militarytm.FIGHT.squad })
 		end)
 
+		it("does not count our antiair, that is still of the squad (order 95)", function()
+			enemy(400, 100, 324)
+			list[1].UNIT = setmetatable({ category = "antiair" }, { __index = list[1].UNIT })
+			assert.equal((648 - 54) / 324, militarytm:Estimate(SQUAD, 200, 100, nil))
+			world.DEFS[world.ids.armpw].category = "antiair" -- all
+			assert.equal(0, militarytm:Estimate(SQUAD, 200, 100, nil))
+			assert.same({ 0, 648 }, { militarytm.FIGHT.squad, SQUAD.force })
+		end)
+
 		it("counts the target wherever it is, and the squad with it", function()
 			local TARGET = enemy(200 + 3 * CIRCLE, 100, 324)
 			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil))
