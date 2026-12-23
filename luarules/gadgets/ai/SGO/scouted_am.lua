@@ -147,7 +147,7 @@ function ScoutedAM:SeenShare(mtype, x, z)
 end
 
 --the part of the cells that mtype reaches from x, z (as SeenShare) through cells where Cross(i) is true (the cell of
---x, z whatever it is) that were ever seen, 0 to 1; 1 if none. Not kept: the caller keeps it (Cross is its own)
+--x, z whatever it is) that were ever seen, 0 to 1; 1 if none. Not kept: the caller keeps it (Cross is of ControlAM)
 function ScoutedAM:SafeSeenShare(mtype, x, z, Cross)
 	local gridgm, mapgm = self.ai.gridgm, self.ai.mapgm ---@type table, table
 	local start = gridgm:RawPosToIndex(x, z)

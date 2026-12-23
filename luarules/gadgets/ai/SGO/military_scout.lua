@@ -22,11 +22,7 @@
 --and of every attack, and a line know every KNOW_FRAMES.
 --How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
 --December 2026: "they decrease with the part of the area scouted and with the sighting of commanders and labs"):
---  area = the part of the cells that our scouts reach from the base without danger ever seen (ScoutedAM:SafeSeenShare:
---  from the base through the cells where the threat for the scout is SAFE_THREAT or less; T80, the user: "se hai
---  scoutato tutta l'area raggiungibile non insisti oltremodo"): the raiders and everything else of the alliance see
---  too; sight = the commanders and labs of the enemy teams alive seen, over two for each of them (EnemyAM:SightedShare)
---  known = (min(1, area / AREA_ENOUGH) + min(1, sight / SIGHT_ENOUGH)) / 2, push = 1 - known
+--  known = the area reached that was seen and the commanders and labs seen (ControlAM:KnownPart), push = 1 - known
 --  loss = the scouts dead in the last SCOUT_LOSS_FRAMES over the scouts alive (1 at least)
 --  wanted = max(SCOUTS_LEAST, (SCOUTS_BASE + SCOUTS_PUSH * push) / (1 + SCOUT_LOSS_WEIGHT * loss)): 7 at the start, 3
 --  once we know enough; half as many when as many died lately as are alive: those that die faster than they see are
@@ -62,9 +58,6 @@ local RADAR_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks of a rada
 local RADAR_BACK = 1.5 --@tune 1 3 cells of a step back from the front toward the base, out of the antiair
 local SCOUTS_BASE = 3 --@tune 2 4 scouts wanted once we know enough
 local SCOUTS_PUSH = 4 --@tune 2 8 more scouts wanted while we know nothing
-local AREA_ENOUGH = 0.8 --@tune 0.6 0.95 part of the cells reached ever seen from which the area is known
-local SIGHT_ENOUGH = 0.9 --@tune 0.6 1 part of the commanders and labs of the enemies alive seen from which they are known
-local SAFE_THREAT = 0 --@tune 0 100 the threat for a scout in a cell (EnemyAM) over which the cell is a danger for the area
 local SCOUT_LOSS_FRAMES = 3600 --@tune 1800 7200 frames in which the scouts dead count for the loss
 local SCOUT_LOSS_WEIGHT = 1 --@tune 0.5 2 how much the loss divides the scouts wanted
 local SCOUTS_LEAST = 1 --@tune 0 2 scouts wanted at least
@@ -153,12 +146,6 @@ function MilitaryTM:initScouts()
 	self.scoutWant, self.scoutWantFrame = SCOUTS_BASE + SCOUTS_PUSH, -SCOUT_LOOK_FRAMES ---@type number, integer
 	self.SCOUT_DEATHS = {} ---@type integer[] the frames our scouts died at, the oldest first
 	self.scoutLoss = 0 ---@type number of the last ScoutWant
-	self.safeUnit = nil ---@type table? the scout whose threat makes a cell a danger, for the area
-	--the cell i is not a danger for safeUnit (SafeSeenShare)
-	---@param i integer
-	self.SAFE = function(i)
-		return self.ai.enemyam:ThreatFor(self.safeUnit, i) <= SAFE_THREAT
-	end
 	self.nextKnow = 0 ---@type integer the frame of the next line know
 	self.scoutStepFrame = nil ---@type integer? the frame the picks reached (Schedule.Steps)
 end
@@ -465,7 +452,7 @@ end
 --cell (turnScouts)
 function MilitaryTM:scoutHome(scout, x, z, frame)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if not baseX or baseX < 0 then --only without a start (areaSeen)
+	if not baseX or baseX < 0 then --only without a start
 		return
 	elseif self.ai.builderstm:InBase(x, z) and (scout.homing or not spGetUnitCurrentCommand(scout.id)) then
 		return
@@ -874,8 +861,7 @@ function MilitaryTM:ScoutWant()
 		return self.scoutWant
 	end
 	self.scoutWantFrame = frame
-	local area, sight = self:areaSeen(), self.ai.enemyam:SightedShare()
-	local known = (mathMin(1, area / AREA_ENOUGH) + mathMin(1, sight / SIGHT_ENOUGH)) / 2
+	local known, area, sight = self.ai.controlam:KnownPart(self:scoutType(), self.ai.buildingstm:BaseCentre())
 	self.scoutArea, self.scoutSight, self.scoutKnown, self.scoutPush = area, sight, known, 1 - known
 	local DEATHS = self.SCOUT_DEATHS
 	while DEATHS[1] and DEATHS[1] <= frame - SCOUT_LOSS_FRAMES do
@@ -892,24 +878,17 @@ function MilitaryTM:Known() --0 to 1, of ScoutWant
 	return self.scoutKnown
 end
 
---the part of the cells reached from the base without danger (SAFE) ever seen, by the movement of our scouts on the
---ground (of the first one), or of the air if all of them fly; without scouts, of all the cells that a bot reaches
-function MilitaryTM:areaSeen()
-	local mtype, UNIT = nil, nil ---@type string?, table?
+--the type of our scouts whose area counts (ScoutWant): of the first one on the ground, or of the air if all of them
+--fly; nil without scouts
+function MilitaryTM:scoutType()
+	local UNIT = nil ---@type table?
 	for _, scout in ipairs(self.SCOUTS) do
-		mtype, UNIT = scout.UNIT.mtype, scout.UNIT
-		if mtype ~= "air" then
+		UNIT = scout.UNIT
+		if UNIT.mtype ~= "air" then
 			break
 		end
 	end
-	local x, z = self.ai.buildingstm:BaseCentre() --nil only without a start
-	if not x or x < 0 then
-		return 0
-	elseif not UNIT then
-		return self.ai.scoutedam:SeenShare("bot", x, z)
-	end
-	self.safeUnit = UNIT
-	return self.ai.scoutedam:SafeSeenShare(mtype, x, z, self.SAFE)
+	return UNIT
 end
 
 --the line know of the black box: what we know, the scouts, the radars of the alliance (AlliesAM) and the part of the

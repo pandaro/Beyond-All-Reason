@@ -664,18 +664,44 @@ describe("SGO military_scout", function()
 	end)
 
 	describe("how many scouts", function()
-		it("areaSeen: from the base centre (none only without a start); 0 without; of a bot without scouts", function()
-			world.seen = 0.3
-			world.ai.buildingstm.BaseCentre = function() end
-			assert.equal(0, militarytm:areaSeen())
-			world.ai.buildingstm.BaseCentre = function()
-				return 300, 300
+		-- the area of ScoutWant, asked again
+		local function area()
+			militarytm.scoutWantFrame = -math.huge
+			militarytm:ScoutWant()
+			return militarytm.scoutArea
+		end
+
+		it(
+			"the area seen is from the base centre (none only without a start); 0 without; of a bot without scouts",
+			function()
+				local asked = "" ---@type string
+				world.ai.scoutedam.SeenShare = function(_, mtype, x, z)
+					asked = string.format("%s %d %d", mtype, x, z)
+					return world.seen
+				end
+				world.seen = 0.3
+				world.ai.buildingstm.BaseCentre = function() end
+				assert.equal(0, area())
+				world.ai.buildingstm.BaseCentre = function()
+					return 300, 200
+				end
+				assert.equal(0.3, area())
+				assert.same({ scout.UNIT, "" }, { world.ai.controlam.knownUnit, asked })
+				militarytm.SCOUTS = {}
+				world.seen = 0.6
+				assert.equal(0.6, area())
+				assert.equal("bot 300 200", asked)
 			end
-			assert.equal(0.3, militarytm:areaSeen())
-			assert.equal(scout.UNIT, militarytm.safeUnit)
+		)
+
+		it("scoutType: the first scout on the ground, a plane only if all of them fly, nil without scouts", function()
+			local PLANE, OTHER = { mtype = "air" }, { mtype = "air" }
+			militarytm.SCOUTS = { { UNIT = PLANE }, { UNIT = OTHER }, scout, { UNIT = { mtype = "veh" } } }
+			assert.equal(scout.UNIT, militarytm:scoutType())
+			militarytm.SCOUTS = { { UNIT = PLANE }, { UNIT = OTHER } }
+			assert.equal(OTHER, militarytm:scoutType())
 			militarytm.SCOUTS = {}
-			world.seen = 0.6
-			assert.equal(0.6, militarytm:areaSeen())
+			assert.is_nil(militarytm:scoutType())
 		end)
 
 		it(

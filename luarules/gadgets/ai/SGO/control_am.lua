@@ -50,6 +50,7 @@ function ControlAM:Init()
 	self.FOOT_KEPT = {} ---@type table<string, (number|false)[]> ground and cells of the starts -> the lengths (FootFrom)
 	self:initQuota() --order 83: the territory and the quotas (control_quota.lua)
 	self:initSafe() --control_safe.lua
+	self:initKnown() --control_known.lua
 end
 
 function ControlAM:Update() --the steps owed since the last turn; the quotas once a minute (order 83)
@@ -466,3 +467,4 @@ end
 
 shard_include("control_quota")
 shard_include("control_safe")
+shard_include("control_known")
