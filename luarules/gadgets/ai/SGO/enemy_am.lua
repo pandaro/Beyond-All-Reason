@@ -293,11 +293,14 @@ function EnemyAM:PileMetal()
 	return self.pileMetal, self.pileCount
 end
 
---the army of an enemy team known, on average: ArmyMetal, with PileMetal if pile, over the enemy teams (all of them, the
---dead too: DEAD of Players is not looked at). What a team of ours reads against its own army
---(ControlAM:ArmyRatio; TacticTM, banzai)
+--the army of an enemy team known, on average: ArmyMetal, with PileMetal if pile, over the enemy teams alive (DEAD).
+--What a team of ours reads against its own army (ControlAM:ArmyRatio; TacticTM, banzai)
 function EnemyAM:ArmyPerTeam(pile)
-	return (self.armyMetal + (pile and self.pileMetal or 0)) / math.max(#self.ENEMY_LIST, 1)
+	local alive = 0
+	for _, team in ipairs(self.ENEMY_LIST) do
+		alive = alive + (self.DEAD[team] and 0 or 1)
+	end
+	return (self.armyMetal + (pile and self.pileMetal or 0)) / math.max(alive, 1)
 end
 
 --the metal of the mobile enemies of the list with a place, by layer, as parts of the whole in PARTS (layer -> part): a

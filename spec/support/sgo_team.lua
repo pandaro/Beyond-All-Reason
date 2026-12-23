@@ -1080,10 +1080,14 @@ local function newAI(world)
 		PileMetal = function()
 			return world.enemyPile or 0
 		end,
-		-- the army of an enemy team, on average, as EnemyAM:ArmyPerTeam: over the teams of ENEMY_LIST
+		-- the army of an enemy team, on average, as EnemyAM:ArmyPerTeam: over the teams of ENEMY_LIST alive
 		ArmyPerTeam = function(self, pile)
 			local metal = (world.enemyArmy or 0) + (pile and world.enemyPile or 0)
-			return metal / math.max(#self.ENEMY_LIST, 1)
+			local alive = 0
+			for _, team in ipairs(self.ENEMY_LIST) do
+				alive = alive + (self.DEAD[team] and 0 or 1)
+			end
+			return metal / math.max(alive, 1)
 		end,
 		-- the metal of the planes of the enemy seen in a cell: world.planes
 		ENEMY_MOBILE = {

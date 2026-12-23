@@ -318,6 +318,14 @@ describe("SGO LabsTM, the composition of a lot", function()
 			}, LINES)
 		end)
 
+		it("with nothing seen has the starts of the enemy teams alive (order 95)", function()
+			choose()
+			assert.equal(1, labstm.targetCount)
+			world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = true }
+			choose()
+			assert.equal(0, labstm.targetCount)
+		end)
+
 		it("is the part of the targets reached: the blobs seen and the points contested, not the starts", function()
 			world.blobs.G = { { POS = { x = 100, z = 100 } } }
 			world.blobs.STATIC = { { POS = { x = 200, z = 100 } } }

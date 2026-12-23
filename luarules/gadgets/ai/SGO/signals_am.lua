@@ -50,13 +50,16 @@ function SignalsAM:Owner(i) --the team that took the cell i, nil if none
 	return self.CLAIM[i]
 end
 
-function SignalsAM:TeamGone(teamId) --dead, or no longer here (EcoAM:dropTeam): the cells it took are free
+function SignalsAM:TeamGone(teamId) --dead, or no longer here (EcoAM:dropTeam): its cells are free, its hunts over
 	for k = #self.CLAIMED, 1, -1 do
 		local i = self.CLAIMED[k]
 		if self.CLAIM[i] == teamId then
 			self.CLAIM[i], self.CLAIM_ROLE[i] = nil, nil
 			table.remove(self.CLAIMED, k)
 		end
+	end
+	for _, H in pairs(self.HUNTED) do
+		H.METAL[teamId], H.COUNT[teamId], H.ORDERED[teamId] = nil, nil, nil
 	end
 end
 
@@ -87,7 +90,7 @@ function SignalsAM:PushAt(team, x, z)
 	end
 end
 
--- the hunters on the blobs of EnemyAM. The ones of a dead team stay in the account of the blob
+-- the hunters on the blobs of EnemyAM. The ones of a team that is gone leave the account of the blob (TeamGone)
 
 --order 84: the hunters of the team on the blob id, their metal and their number (MilitaryTM, military_hunt.lua); the
 --hunts of the teams of the alliance on a blob add up. A blob that goes takes them with it (BlobGone)

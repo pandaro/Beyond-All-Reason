@@ -192,6 +192,11 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.equal(1200 / 900, control:ArmyRatio(OURS))
 		enemyam.ENEMY_LIST, enemyam.armyMetal, enemyam.pileMetal = { 4, 5, 6, 7 }, 1000, 200 -- 300 an enemy team
 		assert.equal(1200 / 600, control:ArmyRatio(OURS))
+		enemyam.DEAD = { [4] = true, [6] = true } -- over the ones alive (order 95): 600 each
+		assert.equal(1200 / 900, control:ArmyRatio(OURS))
+		enemyam.DEAD = { [4] = true, [5] = true, [6] = true, [7] = true } -- none: as of one
+		assert.equal(1200 / 1500, control:ArmyRatio(OURS))
+		enemyam.DEAD = {}
 		ARMY[OURS], enemyam.armyMetal, enemyam.pileMetal = 0, 4800, 0
 		assert.equal(300 / 1500, control:ArmyRatio(OURS))
 	end)

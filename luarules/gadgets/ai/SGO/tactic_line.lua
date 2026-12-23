@@ -72,7 +72,7 @@ function TacticTM:initLine()
 	self.wayX, self.wayZ = 1, 0 ---@type number, number toward the enemy, of length 1; across is -wayZ, wayX
 	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row (DA CANCELLARE)
 	self.areaMade = false ---@type boolean the areas are made
-	self.areaDead = 0 ---@type integer the teams of the alliance dead when they were made
+	self.areaDead = 0 ---@type integer the teams dead, ours and of the enemy, when they were made
 	self.cutWayX, self.cutWayZ = 1, 0 ---@type number, number the way of the line when the areas were made
 	self.CUTS = {} ---@type number[] the cuts of the areas across, in order
 	self.AREA, self.LANE = {}, {} ---@type table<integer, true?>, table<integer, true?> the cells of our area and lane
@@ -218,11 +218,11 @@ local function bestCut(low, high, k, n, HALF, ACROSS, SPOTS, cells, spots)
 	return best
 end
 
---the areas made again if they are not, or if a team of the alliance died since; false while the ground is not linked.
+--the areas made again if they are not, or if a team died since, ours or of the enemy; false while the ground is not linked.
 --Order 83 (AREAS_ON false): only the lengths on foot from the starts (ControlAM:FootFrom, for Middle)
 function TacticTM:areaCheck()
 	local alliesam = self.ai.alliesam
-	local dead = deadIn(alliesam)
+	local dead = deadIn(alliesam) + deadIn(self.ai.enemyam)
 	if self.areaMade and dead == self.areaDead or not self.enemyKnown then
 		return
 	end

@@ -376,6 +376,27 @@ describe("SGO TacticTM", function()
 			assert.is_false(world.env.TacticTM.AREAS_ON)
 		end)
 
+		it("the lengths on foot are taken again when an enemy team dies (order 95)", function()
+			local OTHER = ENEMY + 10
+			world.ai.enemyam.STARTS = { [ENEMY] = world.starts[ENEMY], [OTHER] = { x = 896, z = 128 } }
+			world.ai.controlam.groundOf = function()
+				return {}
+			end
+			world.ai.controlam.FootFrom = function(_, PLAYERS) -- the teams alive, for the lengths
+				local OUT = {}
+				for team in pairs(PLAYERS.STARTS) do
+					OUT[#OUT + 1] = not PLAYERS.DEAD[team] and team or nil
+				end
+				return OUT
+			end
+			tactictm:lineTurn()
+			assert.same({ 2, 0 }, { #tactictm.FOOT_ENEMY, tactictm.areaDead })
+			world.ai.enemyam.DEAD = { [ENEMY] = true }
+			world.ai.alliesam.round = (world.ai.alliesam.round or 0) + 1 -- the line is made again
+			tactictm:lineTurn()
+			assert.same({ { OTHER }, 1 }, { tactictm.FOOT_ENEMY, tactictm.areaDead })
+		end)
+
 		it("has the lane and the area of the cells of the team and of its border; held for the area", function()
 			world.lanes[cell(2, 1)] = 0 -- of an ally, not on our border
 			world.lanes[cell(3, 1)] = 2 -- of an ally, on our border: of both

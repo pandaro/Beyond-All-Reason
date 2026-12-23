@@ -163,12 +163,13 @@ function MilitaryTM:lookPosts(frame)
 	end
 end
 
---the enemy for x, z: the closest start of an enemy team (EnemyAM.STARTS); nil, nil if none is known (order 90)
+--the enemy for x, z: the closest start of an enemy team alive (EnemyAM.STARTS, DEAD); nil, nil if none is known (order 90)
 function MilitaryTM:enemySide(x, z)
 	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
-	for _, START in pairs(self.ai.enemyam.STARTS) do
+	local DEAD = self.ai.enemyam.DEAD
+	for team, START in pairs(self.ai.enemyam.STARTS) do
 		local distance = Toolbox.DistanceSquared(x, z, START.x, START.z)
-		if distance < closest then
+		if distance < closest and not DEAD[team] then
 			bestX, bestZ, closest = START.x, START.z, distance
 		end
 	end

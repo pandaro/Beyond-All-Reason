@@ -384,7 +384,7 @@ function LabsTM:lookAround(labX, labZ, air)
 	if self.targetCount == 0 then
 		for teamId in pairs(enemyam.ENEMY_TEAMS) do
 			local x, _, z = spGetTeamStartPosition(teamId)
-			if x and x >= 0 then
+			if x and x >= 0 and not enemyam.DEAD[teamId] then
 				self:addTarget(x, z)
 			end
 		end

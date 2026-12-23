@@ -109,11 +109,16 @@ describe("SGO military_escort", function()
 	end)
 
 	it(
-		"the side of the enemy is the closest start of an enemy team (EnemyAM.STARTS), nothing without (order 90)",
+		"the side of the enemy is the closest start of an enemy team alive (EnemyAM.STARTS), nothing without (orders 90, 95)",
 		function()
 			world.ai.enemyam.STARTS = { [5] = { x = 900, z = 100 }, [6] = { x = 100, z = 900 } }
 			assert.same({ 900, 100 }, { militarytm:enemySide(700, 100) })
 			assert.same({ 100, 900 }, { militarytm:enemySide(100, 700) })
+			world.ai.enemyam.DEAD = { [5] = true }
+			assert.same({ 100, 900 }, { militarytm:enemySide(700, 100) })
+			world.ai.enemyam.DEAD[6] = true
+			assert.is_nil(militarytm:enemySide(700, 100))
+			world.ai.enemyam.DEAD = {}
 			world.ai.enemyam.STARTS = {}
 			assert.is_nil(militarytm:enemySide(100, 700))
 		end
