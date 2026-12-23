@@ -1,6 +1,7 @@
 --the fights and the contact of the squads of MilitaryTM. The estimate (Estimate, by ControlAM): the metal of the squad and
 --of our turrets within its circle that hit its layer, over the metal of the enemy blobs within it that hits that layer,
---seen or dots of the radar; a mobile blob there counts whole. The circle of a squad (Circle) is where it fights: the
+--seen or dots of the radar; a mobile blob there counts whole. The armies of our allies there count only for who asks it
+--(TacticTM: the army goes back, or on the line again). The circle of a squad (Circle) is where it fights: the
 --farthest that one of its armed units reaches with its range, its sight or its radar (ArmyGM), and at least the range of
 --the enemy that hit it last, within QUIET_FRAMES: an attacker not seen is an enemy where it hit from (EnemyAM:HitAt), and
 --so in the fight. A squad for it is whoever has MEMBERS, UNIT, force, hitFrame and hitRange: a line of the army
@@ -74,11 +75,13 @@ function MilitaryTM:arriving(BLOB, x, z, circle)
 end
 
 --the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is), by ControlAM:Estimate, that knows no
---squad: its force, its circle (Circle) and its layer there. In self.FIGHT, used again: read it before the next one
-function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
+--squad: its force, its circle (Circle) and its layer there; allies: with the armies of the other teams of the alliance
+--there. In self.FIGHT, used again: read it before the next one
+function MilitaryTM:Estimate(SQUAD, x, z, TARGET, allies)
 	local FIGHT = self.FIGHT or ControlAM.NewFight()
 	self.FIGHT = FIGHT
-	return self.ai.controlam:Estimate(FIGHT, SQUAD.force, self:Circle(SQUAD), self:layerAt(SQUAD, x, z), x, z, TARGET)
+	local circle, layer, teamId = self:Circle(SQUAD), self:layerAt(SQUAD, x, z), allies and self.teamId or nil
+	return self.ai.controlam:Estimate(FIGHT, SQUAD.force, circle, layer, x, z, TARGET, teamId)
 end
 
 --the metal that a squad needs to estimate ratio (ENTER if nil) in the fight just estimated (self.FIGHT): ratio times

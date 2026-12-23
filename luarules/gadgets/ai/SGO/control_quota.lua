@@ -34,7 +34,8 @@ shard_include("debug_gm")
 --with none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
 --of a player do not fear more than one).
 --Outweighs: our army that arrives first against the enemies at a place, for who sends a builder there.
---Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer; who asks keeps the result
+--Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer, with the armies of the other
+--teams of the alliance there if who asks wants them; who asks keeps the result
 
 local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
@@ -270,9 +271,10 @@ end
 --a fight, in metal: who asks for the estimates (Estimate) keeps it and uses it again
 function ControlAM.NewFight()
 	return {
-		ours = 0, --the squad and our turrets
+		ours = 0, --the squad, our turrets and the allies
 		squad = 0, --the squad
 		turrets = 0, --our turrets in it that hit the layer of the squad
+		allies = 0, --the armies of the other teams of the alliance there; 0 when they are not asked for
 		enemy = 0, --what of the enemy blobs in it hits that layer
 		radius = 0, --its circle
 		blobs = 0, --how many blobs of the enemy
@@ -302,31 +304,59 @@ function ControlAM.InFight(BLOB, x, z, circle, layer)
 end
 
 --the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer, the
---units seen (EnemyAM, KNOWN.THREAT) and the dots of the radar (GUESS.THREAT)
+--units seen (EnemyAM, KNOWN.THREAT) and the dots of the radar (GUESS.THREAT). Returns how far from x, z the fight goes:
+--the circle and the radius of the widest blob that hits layer (one that does not hit it makes the fight no wider)
 local function addEnemies(enemyam, FIGHT, x, z, TARGET, layer)
-	local circle, blobs, known, metal = FIGHT.radius, 0, 0, 0
+	local circle, blobs, known, metal, widest = FIGHT.radius, 0, 0, 0, 0
 	for k = 1, #KINDS do
 		local BLOBS = enemyam:Blobs(KINDS[k])
 		for n = 1, #BLOBS do
 			local BLOB = BLOBS[n]
 			if BLOB == TARGET or ControlAM.InFight(BLOB, x, z, circle, layer) then
+				local hits = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
 				blobs = blobs + 1
 				known = known + (BLOB.KNOWN.count > 0 and 1 or 0)
-				metal = metal + BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
+				metal = metal + hits
+				if hits > 0 then
+					widest = math.max(widest, BLOB.radius)
+				end
 			end
 		end
 	end
 	FIGHT.blobs, FIGHT.known, FIGHT.enemy = blobs, known, metal
+	return circle + widest
+end
+
+--the metal of the armies of the alliance but the one of teamId within reach of x, z that hits layer (AlliesAM: the mobile
+--units of the ground finished, no builder: so not the commander, as ours; the one of the enemy in sight counts)
+local function addAllies(alliesam, FIGHT, x, z, layer, teamId, reach)
+	local metal = 0
+	reach = reach * reach
+	for _, CARD in ipairs(alliesam.ALL) do
+		local UNIT = CARD.UNIT
+		local army = CARD.finished and not UNIT.isImmobile and not UNIT.isBuilder and UNIT.mtype ~= "air"
+		if army and CARD.team ~= teamId and UNIT.THREAT[layer] > 0 then
+			local unitX, _, unitZ = spGetUnitPosition(CARD.id)
+			if unitX and Toolbox.DistanceSquared(x, z, unitX, unitZ) <= reach then
+				metal = metal + UNIT.THREAT[layer]
+			end
+		end
+	end
+	FIGHT.allies = metal
 end
 
 --the fight at x, z of a force of ours (metal) in layer, whose circle is radius, with TARGET, a blob of EnemyAM or nil,
 --counted wherever it is: the force and our turrets within the circle that hit the layer, over the metal of the enemy
---blobs within it that hits it; huge if none. In FIGHT too (NewFight), of who asks
-function ControlAM:Estimate(FIGHT, force, radius, layer, x, z, TARGET)
-	FIGHT.radius, FIGHT.squad = radius, force
+--blobs within it that hits it; huge if none. With teamId, the team that asks, the armies of the other teams of the
+--alliance there count with the force; without it they do not. In FIGHT too (NewFight), of who asks
+function ControlAM:Estimate(FIGHT, force, radius, layer, x, z, TARGET, teamId)
+	FIGHT.radius, FIGHT.squad, FIGHT.allies = radius, force, 0
 	addTurrets(self.ai.alliesam, FIGHT, x, z, layer)
-	addEnemies(self.ai.enemyam, FIGHT, x, z, TARGET, layer)
-	FIGHT.ours = FIGHT.squad + FIGHT.turrets
+	local reach = addEnemies(self.ai.enemyam, FIGHT, x, z, TARGET, layer)
+	if teamId then
+		addAllies(self.ai.alliesam, FIGHT, x, z, layer, teamId, reach)
+	end
+	FIGHT.ours = FIGHT.squad + FIGHT.turrets + FIGHT.allies
 	FIGHT.estimate = FIGHT.enemy > 0 and FIGHT.ours / FIGHT.enemy or HUGE
 	return FIGHT.estimate
 end
