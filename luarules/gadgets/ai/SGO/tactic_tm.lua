@@ -215,6 +215,7 @@ end
 -- the turn
 
 function TacticTM:Update()
+	self:lineTurn() --before the inputs: some of them ask where one may work
 	self:look()
 	self:watchGift()
 	self:DrawDebug()

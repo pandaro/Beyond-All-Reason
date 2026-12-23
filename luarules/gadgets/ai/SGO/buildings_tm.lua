@@ -1503,11 +1503,6 @@ end
 
 -- the events: the buildings of ours on the places and the spots
 
---until the line has a turn of its own: looked at every frame, in the place it always had (order 94)
-function BuildingsTM:Update()
-	self.ai.tactictm:lineTurn()
-end
-
 function BuildingsTM:UnitCreated(unit, unitDefId, teamId)
 	if teamId ~= self.teamId then
 		return

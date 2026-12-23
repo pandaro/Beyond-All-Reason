@@ -108,6 +108,32 @@ describe("SGO TacticTM", function()
 			assert.same({ cell(4, 1), cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
 		end)
 
+		-- order 94: the turn of TacticTM looks at it, BuildingsTM no more
+		it("is made again at the turn of TacticTM, before its inputs", function()
+			SgoTeam.finished(world, 101)
+			buildingstm:Update() -- the empty one of the framework
+			assert.is_true(tactictm.lineDirty)
+			assert.equal(0, tactictm.frontCount)
+			local count ---@type integer
+			tactictm.look = function()
+				count = tactictm.frontCount
+			end
+			tactictm:Update()
+			assert.is_false(tactictm.lineDirty)
+			assert.is_true(count > 0)
+		end)
+
+		it("is made again before the turn by who asks for it", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			assert.is_true(tactictm:Beyond(900, 600))
+			world.ai.signalsam:PushAt(TEAM, 900, 600) -- a push there: the line goes on to its spot
+			assert.is_false(tactictm:Beyond(900, 600))
+			world.ai.signalsam:PushAt(TEAM, nil, nil) -- the push ends: at once beyond the line again
+			assert.is_true(tactictm:Beyond(900, 600))
+		end)
+
 		it("is made again for an extractor or a tower of the alliance, not of the enemy", function()
 			local function dirty(name, teamId, event) -- the event of a building of the team asks for the line again
 				SgoTeam.place(world, 300, name, 1, 600, 400, teamId)

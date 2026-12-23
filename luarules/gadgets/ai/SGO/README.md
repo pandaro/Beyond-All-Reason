@@ -127,7 +127,6 @@ Perception:
 
 Decision:
 
-- The front line, of `TacticTM`, is not looked at in its turn: `BuildingsTM` calls it every frame (`TacticTM:lineTurn`): point 5.
 - `BuildingsTM` is still written as a perceiver, not as the register of the places in the family of `PlacementTM`: point 6.
 - `CommanderB`, a behaviour, chooses the steps of the commander (expander, front, extractors of level 2, home) and its flight; `CommanderTM` is not there: point 7.
 - `ManagementTM` chooses which nano turrets reclaim, and what; `NanosTM` is not there: point 7.
@@ -193,6 +192,8 @@ SGO does not use the scheduler of the framework: `SGO.MScheduler` (`ai.lua`) is 
 One pace for all: 57 frames, the turn of the 8v8 when the turns went one module a frame, now the same with one SGO or eight; the phases put the entries one after the other. Periods of their own for the modules (the perceivers at 15 and 30, the deciders at 60, `EcoAM` at 150, `MilitaryTM:React` at 15) were tried and taken away: in six 4v4 games of 30 minutes a side, against the same code at 57, the games still open at minute 30 were 4 and 5 of 6 against 6 of 6, the builders lost at minute 20 9,600 and 8,450 metal against 4,270, the mean army at minute 20 5,562 and 5,916 against 7,448, the metal made by minute 30 47,886 and 42,635 against 56,398; in two 8v8 games 0 of 2 open against 2 of 2. The time of SGO was the same (62 s against 67 s a game).
 
 Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `AlliesAM`, of the threat and of the blobs of the air and of the sea of `EnemyAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
+
+The front line is looked at in the turn of `TacticTM`, before its inputs (`lineTurn`), and before that by whoever asks for it (`Line`, `LineCells`, `Ahead` and what goes by them): made again only if what it is made from changed, so who asks never reads an old one. What is kept from the last time it was made and is read without asking (`FootPart`, `Middle`, `enemyX`, `enemyZ`) may be up to a turn old.
 
 The army has two turns. `MilitaryTM:Plan` does the army (the lines, wounded, supports, the hooks of the missions) and the turn of every squad not in contact. `MilitaryTM:React` turns only the squads in contact (`inContact`: an enemy met in the last `QUIET_FRAMES`). One order a squad a turn. `MilitaryTM:OrderSquad` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
 

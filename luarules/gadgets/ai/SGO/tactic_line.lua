@@ -12,7 +12,8 @@
 --edge.
 --The section of the team is the cells of GridGM that its part of the line goes through, in order; Line gives their
 --centres. Made again when an extractor or an armed building of the alliance is finished or dies, and at every round of
---AlliesAM (a team dead, a unit of an ally), and when a commander changes cell. Drawn: the section on the channel of
+--AlliesAM (a team dead, a unit of an ally), and when a commander changes cell: at the turn of TacticTM (lineTurn), or
+--before it by the first who asks for the line (lineCheck). Drawn: the section on the channel of
 --TacticTM, and the part of the line of the team and its cuts with markers on the map (DebugGM.LINES.front); a line
 --line in the black box at every change.
 --The areas (order 43, pandaro: "not my lane, not my problem"): made once, at the first turn with the enemy starts
@@ -431,6 +432,8 @@ function TacticTM:Beyond(x, z)
 	return ahead ~= nil and ahead > MilitaryTM.LINE_MOVE
 end
 
+--the line made again if what it is made from changed. Who asks for the line looks here too, and does not wait for the
+--turn: pushEnd takes the spot of its push away and asks at once if the army is beyond the line without it
 function TacticTM:lineCheck()
 	local round, commanders = self.ai.alliesam.round, self.ai.signalsam.commanderVersion
 	if self.lineDirty or round ~= self.lineRound or commanders ~= self.lineCommanders then
@@ -439,7 +442,7 @@ function TacticTM:lineCheck()
 	end
 end
 
---every frame, called by BuildingsTM:Update for now (order 94)
+--the line at the turn of TacticTM, before its inputs
 function TacticTM:lineTurn()
 	self:lineCheck()
 	local frame = spGetGameFrame()
@@ -450,7 +453,7 @@ function TacticTM:lineTurn()
 end
 
 --an extractor or an armed building of the alliance finished or dead (BuildingsTM tells it): the line is made again at
---the next turn
+--the next turn, or when someone asks for it
 function TacticTM:LineEvent(unit)
 	if unit:AllyTeam() ~= self.ai.allyId then
 		return
