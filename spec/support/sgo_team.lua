@@ -33,7 +33,7 @@ local SgoTeam = {
 	-- The lab of planes (AIR_LAB false, order 79) and the areas (AREAS_ON false, order 83) are off in the game: the specs
 	-- keep the code suspended, switched on
 	PINNED = {
-		["tactic_labs.lua"] = { AIR_LAB = true },
+		["labs_choice.lua"] = { AIR_LAB = true },
 		["tactic_line.lua"] = { AREAS_ON = true }, -- order 83: the areas of order 43 are off in the game
 	},
 }
@@ -681,7 +681,7 @@ local function newSpring(world)
 		DiffTimers = function()
 			return 0
 		end,
-		-- the lines of the choice of the lab (TacticTM) apart, in world.labLines
+		-- the lines of the choice of the lab (LabsTM) apart, in world.labLines
 		Echo = function(line)
 			local LINES = string.find(line, "^%[SGO lab%] team=%d+ frame=%d+ who=") and world.labLines or world.echoes
 			LINES[#LINES + 1] = line

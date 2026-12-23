@@ -2,9 +2,9 @@
 
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-describe("SGO TacticTM, the kind of lab", function()
+describe("SGO LabsTM, the kind of lab", function()
 	local world ---@type table
-	local tactictm ---@type table
+	local tactictm, labstm ---@type table, table
 	local ids ---@type table<string, integer>
 
 	local SPOTS = {
@@ -39,7 +39,7 @@ describe("SGO TacticTM, the kind of lab", function()
 		world = SgoTeam.new(SPOTS)
 		ids = world.ids
 		SgoTeam.load(world)
-		tactictm = world.ai.tactictm
+		tactictm, labstm = world.ai.tactictm, world.ai.labstm
 		local MTYPES = { armflash = "veh", armsh = "hov", armdecade = "shp", armpeep = "air" }
 		local BUILDER_MTYPES = { armcv = "veh", armch = "hov", armcs = "shp", armca = "air" }
 		for lab, NAMES in pairs(LABS) do
@@ -58,7 +58,7 @@ describe("SGO TacticTM, the kind of lab", function()
 	end)
 
 	local function choose(fallback)
-		local defId, RECORDS = tactictm:ChooseLab("arm", nil, fallback ~= false)
+		local defId, RECORDS = labstm:ChooseLab("arm", nil, fallback ~= false)
 		local SCORES = {}
 		for _, REC in ipairs(RECORDS) do
 			SCORES[REC.UNIT.name] = REC.out or REC.score
@@ -80,7 +80,7 @@ describe("SGO TacticTM, the kind of lab", function()
 	it("has these scores, to the last digit, in this order", function()
 		world.siteless[ids.armsy] = true
 		world.shares = { bot = { 0.9, 1 }, veh = { 0.8, 0.9 }, hov = { 1, 1 } }
-		local _, RECORDS = tactictm:ChooseLab("arm", nil, true)
+		local _, RECORDS = labstm:ChooseLab("arm", nil, true)
 		local LIST = {}
 		for n, REC in ipairs(RECORDS) do
 			LIST[n] = { REC.UNIT.name, REC.score, REC.out or false }
@@ -178,7 +178,7 @@ describe("SGO TacticTM, the kind of lab", function()
 			assert.are.equal(0, newLab())
 			unreached("reaches")
 			assert.are.equal(1, newLab())
-			assert.are.equal(ids.armvp, tactictm:NewLab())
+			assert.are.equal(ids.armvp, labstm:NewLab())
 			assert.matches("chose=armvp .* choice=none reaches ", world.labLines[#world.labLines])
 			LAB.ready = false
 			assert.are.equal(0, newLab())
@@ -197,7 +197,7 @@ describe("SGO TacticTM, the kind of lab", function()
 			world.ai.managementtm.Input = function(_, name)
 				return HELD[name]
 			end
-			assert.are.same({ 0, nil }, { newLab(), tactictm:NewLab() })
+			assert.are.same({ 0, nil }, { newLab(), labstm:NewLab() })
 			world.ai.labstm.Labs = function()
 				return { [600] = LAB, [601] = { id = 601, ready = false, UNIT = world.DEFS[ids.armlab] } }
 			end

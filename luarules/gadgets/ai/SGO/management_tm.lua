@@ -59,7 +59,7 @@ local T2_INCOME_LOW = 25 --@tune 15 35
 local T2_INCOME_HIGH = 35 --@tune 25 50
 local T2_NANOS = 3 --@tune 1 6
 local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
---order 15: the metal is held (MetalSpare: another T1 lab, TacticTM:spareLab): metalHeld at SPARE_HELD or more and
+--order 15: the metal is held (MetalSpare: another T1 lab, LabsTM:spareLab): metalHeld at SPARE_HELD or more and
 --metalSurplus at SPARE_SURPLUS or more
 local SPARE_HELD = 0.6 --@tune 0.3 0.9
 local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5

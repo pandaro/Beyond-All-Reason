@@ -109,11 +109,11 @@ describe("SGO the labs, the air and the gifts of the team", function()
 	describe("the lab of planes", function()
 		it("is the T1 one of the faction once an advanced lab of ours is finished; one, while none of ours", function()
 			addPlanes()
-			assert.is_nil(tactictm:AirLab())
+			assert.is_nil(labstm:AirLab())
 			lab("armalab", cell(3, 3))
-			assert.are.same({ ids.armap, ids.armap }, { tactictm:AirLab(), tactictm:NewLab() })
+			assert.are.same({ ids.armap, ids.armap }, { labstm:AirLab(), labstm:NewLab() })
 			lab("armap", cell(4, 2))
-			assert.is_nil(tactictm:AirLab())
+			assert.is_nil(labstm:AirLab())
 		end)
 
 		it(
@@ -130,14 +130,14 @@ describe("SGO the labs, the air and the gifts of the team", function()
 						return takes
 					end,
 				}
-				assert.is_nil(tactictm:AirBatch(LAND, EXECUTOR))
-				assert.is_false(tactictm:AirBatch(AIR, EXECUTOR))
+				assert.is_nil(labstm:AirBatch(LAND, EXECUTOR))
+				assert.is_false(labstm:AirBatch(AIR, EXECUTOR))
 				want = "fighter"
-				assert.same({ type = "army", size = 1 }, tactictm:AirBatch(AIR, EXECUTOR))
+				assert.same({ type = "army", size = 1 }, labstm:AirBatch(AIR, EXECUTOR))
 				want = "scout"
-				assert.same({ type = "scout", size = 1 }, tactictm:AirBatch(AIR, EXECUTOR))
+				assert.same({ type = "scout", size = 1 }, labstm:AirBatch(AIR, EXECUTOR))
 				takes = false
-				assert.is_false(tactictm:AirBatch(AIR, EXECUTOR))
+				assert.is_false(labstm:AirBatch(AIR, EXECUTOR))
 				want = nil
 				assert.same({}, { labstm:nextBatch(AIR) }) -- nothing: the lab stops
 			end

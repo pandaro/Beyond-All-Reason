@@ -67,7 +67,7 @@ function LabsTM:hasLabOf(kind) --a lab of ours of the kind, built, under way or 
 	return false
 end
 
---the lab of the land of tactic_labs.lua (ChooseLab, without the shipyards), or the cheapest lab of planes or shipyard
+--the lab of the land of labs_choice.lua (ChooseLab, without the shipyards), or the cheapest lab of planes or shipyard
 --with a place
 function LabsTM:labOfKind(kind)
 	if kind == "land" then
@@ -75,7 +75,7 @@ function LabsTM:labOfKind(kind)
 		for _, LAB in ipairs(self:labsOfKind("water")) do
 			EXCEPT[LAB.defId] = true
 		end
-		return (self.ai.tactictm:ChooseLab(self.ai.builderstm.side, EXCEPT, true))
+		return (self:ChooseLab(self.ai.builderstm.side, EXCEPT, true))
 	end
 	local COMMANDER = self.ai.armygm.UNITS[self.ai.builderstm.FACTION.commander]
 	for _, LAB in ipairs(self:labsOfKind(kind)) do

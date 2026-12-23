@@ -207,7 +207,7 @@ function BuildersTM:Add(builder) --a BuildersB, made with its unit
 	end
 end
 
---the units of the team: the ones of FactionLists for the side, but the lab that TacticTM chooses (FirstLab) and the
+--the units of the team: the ones of FactionLists for the side, but the lab that LabsTM chooses (FirstLab) and the
 --cheapest builder that it makes
 function BuildersTM:setFaction(FACTION, side)
 	---@diagnostic disable-next-line: missing-fields
@@ -216,7 +216,7 @@ function BuildersTM:setFaction(FACTION, side)
 		TEAM[kind] = name
 	end
 	local armygm = self.ai.armygm
-	local labId = self.ai.tactictm:FirstLab(side)
+	local labId = self.ai.labstm:FirstLab(side)
 	if labId then
 		local BUILDERS = self.ai.lotsgm:Candidates(labId, "builder")
 		TEAM.lab = armygm.DEFS[labId].name
@@ -841,16 +841,16 @@ function JOBS.energy(self, builder, INTENT)
 	return self:tryEnergy(builder, INTENT)
 end
 
---another lab of the kind of TacticTM (an intent); in the opening, the lab of FactionLists in a cell of its own
+--another lab of the kind of LabsTM (an intent of TacticTM); in the opening, the lab of FactionLists in a cell of its own
 function JOBS.lab(self, builder, INTENT)
 	if not INTENT then
 		return self:tryPlace(builder, "lab", self.DEFS.lab)
 	end
-	return self:tryLabOf(builder, INTENT, "NewLab")
+	return self:tryLabOf(builder, INTENT, self.ai.labstm, "NewLab")
 end
 
 function JOBS.t2lab(self, builder, INTENT)
-	return self:tryLabOf(builder, INTENT, "T2Lab")
+	return self:tryLabOf(builder, INTENT, self.ai.tactictm, "T2Lab")
 end
 
 --the extractors of the start, within the walk of START_MEX_LEAST, then of MEX_WALK, seconds
@@ -1043,17 +1043,17 @@ function BuildersTM:tryIntent(builder, INTENT)
 	return (JOBS[INTENT.job] or nearBase)(self, builder, INTENT)
 end
 
---the lab that TacticTM chooses with choose (NewLab: another lab; T2Lab: the advanced lab, told to TacticTM when taken), in a cell of its own, while fewer than pending are under way
-function BuildersTM:tryLabOf(builder, INTENT, choose)
-	local tactictm = self.ai.tactictm
-	local defID = tactictm[choose](tactictm)
+--the lab that module chooses with choose (NewLab of LabsTM: another lab; T2Lab of TacticTM: the advanced lab, told to it
+--when taken), in a cell of its own, while fewer than pending are under way
+function BuildersTM:tryLabOf(builder, INTENT, module, choose)
+	local defID = module[choose](module)
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	elseif not self:tryPlace(builder, "lab", defID) then
 		return false
 	end
 	if choose == "T2Lab" then
-		tactictm:T2LabTaken(builder, defID, INTENT)
+		module:T2LabTaken(builder, defID, INTENT)
 	end
 	return true
 end

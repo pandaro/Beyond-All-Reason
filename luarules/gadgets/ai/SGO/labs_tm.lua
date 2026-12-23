@@ -1,12 +1,13 @@
 --what the labs of the team make: in batches (units of one purpose of LotsGM, ordered together), the purpose an intent of
 --TacticTM, or the queue of the opening for its lab. The unit and the size of a batch of the army or of the scouts are
---of labs_composition.lua (the opening gives its own sizes), the kind of a lab (land, air, water) of labs_roles.lua; a builder or a rez is the cheapest one, alone. The next batch is
---asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
---in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). The
---units that are there, alive or in a lab, are counted by purpose in AlliesAM (allies_purpose.lua), that is told here; the
---ones ordered and not in a lab yet are counted here. A
---lab never waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our
---advanced lab is under way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
+--of labs_composition.lua (the opening gives its own sizes), the kind of a lab (land, air, water) of labs_roles.lua,
+--which lab the team builds and when a builder is due of labs_choice.lua; a builder or a rez is the cheapest one, alone.
+--The next batch is asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one
+--when its unit goes in. All from events: the units that go in and come out of the labs, the units that die, the labs
+--themselves (LabsB). The units that are there, alive or in a lab, are counted by purpose in AlliesAM
+--(allies_purpose.lua), that is told here; the ones ordered and not in a lab yet are counted here. A lab never waits: a
+--WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our advanced lab is under
+--way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
 LabsTM = class(Module)
 
 shard_include("toolbox")
@@ -65,6 +66,7 @@ function LabsTM:Init()
 		self.QUEUED[purpose], self.ORDERED[purpose], self.OUT[purpose] = 0, 0, 0
 	end
 	self:initComposition()
+	self:initLabs()
 	self.ai.alliesam:ClearPurposes(self.teamId)
 	self:seed()
 end
@@ -381,7 +383,7 @@ function LabsTM:nextBatch(rec)
 	if BATCH then
 		return BATCH.type, BATCH.size
 	end
-	local AIR = tactictm:AirBatch(rec, self)
+	local AIR = self:AirBatch(rec, self)
 	if AIR ~= nil then
 		return AIR and AIR.type or nil, AIR and AIR.size or nil
 	end
@@ -389,7 +391,7 @@ function LabsTM:nextBatch(rec)
 	if T1 ~= nil then
 		return T1 and T1.type or nil, T1 and T1.size or nil
 	end
-	local BUILDER = tactictm:BuilderBatch(rec, self)
+	local BUILDER = self:BuilderBatch(rec, self)
 	if BUILDER then
 		if BUILDER.type == "builder" then --not the soldier before it
 			rec.sinceBuilder = 0
@@ -699,3 +701,4 @@ end
 
 shard_include("labs_composition")
 shard_include("labs_roles")
+shard_include("labs_choice")

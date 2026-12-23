@@ -7,7 +7,7 @@ shard_include("faction_lists")
 shard_include("toolbox")
 
 -- the behaviours of a unit, by unit name: CommanderB (a BuildersB) on the commanders of every side, BuildersB on the
--- builders of the labs that they build but the ones of planes (TacticTM chooses the kind), LabsB on those labs, NanosB
+-- builders of the labs that they build but the ones of planes (LabsTM chooses the kind), LabsB on those labs, NanosB
 -- on their nano turrets. The
 -- same on the advanced labs that those builders build but the ones of planes, and on their builders. LabsB on the labs
 -- of planes of level 1 too, for the role of the air. Order 68 (pandaro): LabsB on the labs of level 3 that the advanced

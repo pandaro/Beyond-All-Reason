@@ -22,7 +22,7 @@ local OPTIONS = {
 		family = "build",
 		job = "lab",
 		pending = 1,
-		CONSIDERATIONS = { --the user: another T1 lab only when no lab of ours reaches the targets (tactic_labs.lua)
+		CONSIDERATIONS = { --the user: another T1 lab only when no lab of ours reaches the targets (labs_choice.lua)
 			{ input = "newLab", curve = "linear", from = 0, to = 1 },
 		},
 	},
@@ -150,7 +150,6 @@ function TacticTM:Init()
 	self.nextSummary = Toolbox.MINUTE ---@type integer the next summary [SGO tactic]
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
-	self:initLabs()
 	self:initT2()
 	self:initPush()
 	self:initTargets()
@@ -340,12 +339,12 @@ function INPUTS.radarGaps(self)
 	return self.gapCount
 end
 
---a builder is due for the lab (order 63, TacticTM:BuildersDue): -1, else 0. Without a lab that asks, -1 if one of the
+--a builder is due for the lab (order 63, LabsTM:BuildersDue): -1, else 0. Without a lab that asks, -1 if one of the
 --ready labs has one due; 0 without a lab, or for a lab that makes no builder
 function INPUTS.labBuilders(self, rec)
 	local labstm = self.ai.labstm
 	if rec then
-		return self:BuildersDue(rec) and -1 or 0
+		return labstm:BuildersDue(rec) and -1 or 0
 	end
 	local least = nil ---@type number?
 	for _, LAB in pairs(labstm:Labs()) do
@@ -535,7 +534,6 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 	)
 end
 
-shard_include("tactic_labs")
 shard_include("tactic_t2")
 shard_include("tactic_push")
 shard_include("tactic_hunt")

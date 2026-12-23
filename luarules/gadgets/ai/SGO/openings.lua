@@ -1,6 +1,6 @@
 --the opening of a team, as data: what the commander and the first two builders of the labs do in the first minutes (the
 --user, 12 December 2026: one opening, to the first nano turret; the commander is the tower of the base while it is
---there); the first lab has no queue of its own (order 89: TacticTM:BuilderBatch, a soldier before each of the first two
+--there); the first lab has no queue of its own (order 89: LabsTM:BuilderBatch, a soldier before each of the first two
 --builders). ManagementTM plays them on events and says what they want; BuildersTM does it. The opening is over when a nano
 --turret and a light laser tower in the base are finished: from then on the utility decides alone.
 --A step: from its event on, the executor (who) does the first of its JOBS that is wanted and that it can do; without

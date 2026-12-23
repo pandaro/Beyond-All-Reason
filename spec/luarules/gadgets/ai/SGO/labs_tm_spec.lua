@@ -48,16 +48,15 @@ describe("SGO LabsTM and LabsB", function()
 		end
 		newLab()
 		-- the cadence of the builders apart (orders 63, 89: cadence() takes it back): the vote makes the first two at once
-		local tactictm = world.ai.tactictm
-		tactictm.BuilderBatch = function() end
-		tactictm.BuildersDue = function(_, rec)
+		labstm.BuilderBatch = function() end
+		labstm.BuildersDue = function(_, rec)
 			local kind = labstm:KindOf(rec)
 			return kind ~= nil and labstm:Builders(kind) < 2
 		end
 	end)
 
-	local function cadence() -- the one of TacticTM
-		world.ai.tactictm.BuilderBatch, world.ai.tactictm.BuildersDue = nil, nil
+	local function cadence() -- the one of LabsTM
+		labstm.BuilderBatch, labstm.BuildersDue = nil, nil
 	end
 
 	local function ordersOf(unitID)
@@ -738,13 +737,13 @@ describe("SGO LabsTM and LabsB", function()
 
 		it("the count since the last builder is 0 again with a builder, not with the soldier before it", function()
 			finishLab()
-			local rec, tactictm = labstm.LABS[LAB_ID], world.ai.tactictm
+			local rec = labstm.LABS[LAB_ID]
 			rec.sinceBuilder = 1
 			assert.are.same({ "builder", 1 }, { labstm:nextBatch(rec) })
 			assert.are.equal(0, rec.sinceBuilder)
 			assert.are.same({ "army", 1 }, { labstm:nextBatch(rec) })
-			local BuilderBatch = tactictm.BuilderBatch
-			tactictm.BuilderBatch = function(self, LAB, executor)
+			local BuilderBatch = labstm.BuilderBatch
+			labstm.BuilderBatch = function(self, LAB, executor)
 				local BATCH = BuilderBatch(self, LAB, executor)
 				LAB.sinceBuilder = 7 -- seen after the choice of the soldier
 				return BATCH

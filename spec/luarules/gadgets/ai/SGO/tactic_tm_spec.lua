@@ -951,7 +951,7 @@ describe("SGO TacticTM and ManagementTM", function()
 				"lab",
 				"^%[SGO lab%] team=1 frame=0 who=team chose=none score=0.00 top= why= choice=first weight=0.00 out=$",
 				function()
-					tactictm:labLine("first", nil, {})
+					world.ai.labstm:labLine("first", nil, {})
 				end,
 			},
 			{

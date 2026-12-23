@@ -41,7 +41,7 @@ local BB_TEAM_FRAMES = 1800 --a line team of every team every minute
 ---@type table<string, boolean>
 DebugGM.LINES = {
 	idle = true, --[SGO idle] a builder (BuildersTM), a lab (LabsB) or a nano turret (NanosB) that stops
-	lab = true, --[SGO lab] the choice of a kind of lab (TacticTM), a lab with nothing to ask (LabsTM)
+	lab = true, --[SGO lab] the choice of a kind of lab, a lab with nothing to ask (LabsTM)
 	reclaim = true, --[SGO reclaim] the room for a nano turret in a cell of the energy (BuildersTM)
 	tactic = true, --[SGO tactic] the gifts (TacticTM), the jobs of a static builder (BuildersTM), the towers of a builder by cost (StaticTM)
 	t2 = true, --[SGO t2] the steps of the level 2 (TacticTM, ManagementTM, BuildersTM, LabsTM)

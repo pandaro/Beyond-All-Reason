@@ -145,7 +145,7 @@ end
 
 --the next batch of Openings.T2_LAB_QUEUE for the lab, if it is the advanced lab that asked first: the first that
 --executor:Accept(BATCH, rec) takes; a batch with after = "mex" waits until the first advanced builder started
---Openings.T2_FIRST_MEX extractors, or died (BuildersTM:FirstT2Over). A builder not due by the cadence (order 63, BuildersDue) is left: the
+--Openings.T2_FIRST_MEX extractors, or died (BuildersTM:FirstT2Over). A builder not due by the cadence (order 63, LabsTM:BuildersDue) is left: the
 --second comes at once by the cadence (LabsTM:nextBatch). nil: the utility
 function TacticTM:T2Batch(rec, executor)
 	local T2 = self.T2
@@ -160,7 +160,7 @@ function TacticTM:T2Batch(rec, executor)
 	local QUEUE = Openings.T2_LAB_QUEUE
 	while T2.LAB == rec and T2.batch < #QUEUE do
 		local BATCH = QUEUE[T2.batch + 1] --[[@as table]]
-		local left = BATCH.type == "builder" and not self:BuildersDue(rec)
+		local left = BATCH.type == "builder" and not self.ai.labstm:BuildersDue(rec)
 		if not left and BATCH.after == "mex" and not self.ai.builderstm:FirstT2Over() then
 			return nil
 		end

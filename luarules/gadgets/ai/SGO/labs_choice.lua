@@ -2,6 +2,7 @@ shard_include("toolbox")
 shard_include("utility")
 shard_include("faction_lists")
 
+--which lab the team builds and the cadence of its builders, methods of LabsTM.
 --the kind of the labs of the team (the user, 7 December 2026): the first lab, and another T1 lab only when no lab of
 --ours reaches the targets (the option lab of TacticTM). A utility on the T1 labs that the commander builds but the ones that
 --make planes (the air is a role of its own), each at the place where BuildingsTM would open it now (LabSite); a lab
@@ -25,7 +26,7 @@ local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another l
 local SPARE_LABS = 1 --@tune 1 4
 --order 77 (pandaro: the air works without what makes its lab be born; that is decided later): the switch of the lab of
 --planes, here only. On, once an advanced lab of ours is finished (T2Finished), the T1 lab of planes of the faction
---(labOfKind of LabsTM), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
+--(labOfKind), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
 --every lab (PlacementTM:Place, the cell of LabSite: one place, none to choose among). Off, no lab of planes, as before.
 --Off since order 79 (pandaro: for now no lab of planes)
 local AIR_LAB = false
@@ -34,16 +35,16 @@ local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamInfo = Spring.GetTeamInfo
 
-local INPUTS = TacticTM.INPUTS
+local INPUTS = TacticTM.INPUTS --the score of the lots is of TacticTM still
 
-function TacticTM:initLabs() --for NewLab
+function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
 	self.newLabId = nil ---@type integer? the other lab of the last choice
 	self.newLabFrame = 0 ---@type integer when it is chosen again
 	self.newLabWritten = false ---@type boolean its line is written
 end
 
 --the T1 labs that COMMANDER builds (the hovers are 1.5), but the ones that make planes: their UNITs
-function TacticTM:labKinds(COMMANDER)
+function LabsTM:labKinds(COMMANDER)
 	local UNITS = self.ai.armygm.UNITS
 	local LIST = {}
 	for _, name in ipairs(COMMANDER.BUILDS) do
@@ -55,16 +56,15 @@ function TacticTM:labKinds(COMMANDER)
 	return LIST
 end
 
---x, z of the targets in a row and their count: the ones of the last choice of LabsTM, else the starts of the
+--x, z of the targets in a row and their count: the ones of the last choice of a unit, else the starts of the
 --living enemies
-function TacticTM:labTargets()
+function LabsTM:labTargets()
 	local TARGETS, count = {}, 0
-	local labstm = self.ai.labstm
-	if labstm.targetCount > 0 then
-		for k = 1, 2 * labstm.targetCount do
-			TARGETS[k] = labstm.TARGETS[k]
+	if self.targetCount > 0 then
+		for k = 1, 2 * self.targetCount do
+			TARGETS[k] = self.TARGETS[k]
 		end
-		return TARGETS, labstm.targetCount
+		return TARGETS, self.targetCount
 	end
 	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
 		local x, _, z = spGetTeamStartPosition(teamId)
@@ -93,7 +93,7 @@ end
 
 --the data of a lab at its place: the means over its army of the part of the map, of the spots and of the targets
 --reached; its weight; why it is out ("place", "army"), nil if it is not
-function TacticTM:rateLab(UNIT, COMMANDER, TARGETS, count)
+function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 	local mapgm = self.ai.mapgm
 	local DEFS = self.ai.armygm.DEFS
 	---@type LabRecord
@@ -142,7 +142,7 @@ end
 
 --the lab of side to build: its unit def ID, nil if none reaches a target (with fallback, the best vote then: a team
 --needs a lab), and the records of the labs scored, the best first. EXCEPT: unit def IDs left out
-function TacticTM:ChooseLab(side, EXCEPT, fallback)
+function LabsTM:ChooseLab(side, EXCEPT, fallback)
 	local FACTION = FactionLists[side]
 	local COMMANDER = FACTION and self.ai.armygm.UNITS[FACTION.commander] ---@type table?
 	if not COMMANDER then
@@ -181,7 +181,7 @@ end
 
 --the first lab of the team, for BuildersTM when the side is known: the lab of FactionLists if no lab is placed. Its
 --line is written always
-function TacticTM:FirstLab(side)
+function LabsTM:FirstLab(side)
 	local defId, RECORDS = self:ChooseLab(side, nil, true)
 	local FACTION = FactionLists[side]
 	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
@@ -191,10 +191,10 @@ function TacticTM:FirstLab(side)
 end
 
 --the unit def ID of another T1 lab to build: the lab of planes (AirLab), first; when every lab of ours that is ready
---has no army that reaches a target or hits the enemies (LabsTM: the lines "none reaches" and "none hits"), the
+--has no army that reaches a target or hits the enemies (labs_composition.lua: the lines "none reaches" and "none hits"), the
 --best of the other kinds that reaches; nil if none. Chosen again every LAB_RECHECK; its line is written when the choice
 --changes. Else the spare lab
-function TacticTM:NewLab()
+function LabsTM:NewLab()
 	local air = self:AirLab()
 	if air then
 		return air
@@ -219,19 +219,18 @@ end
 
 --the T1 lab of planes to build (see AIR_LAB): its unit def ID; nil with the switch off, before an advanced lab of ours
 --is finished, with one of ours already, or with none that has a place
-function TacticTM:AirLab()
-	if not AIR_LAB or not self:T2Finished() or self.ai.labstm:hasLabOf("air") then
+function LabsTM:AirLab()
+	if not AIR_LAB or not self.ai.tactictm:T2Finished() or self:hasLabOf("air") then
 		return nil
 	end
-	return self.ai.labstm:labOfKind("air")
+	return self:labOfKind("air")
 end
 
---the unit def IDs of our labs if there is one ready and none of the ready ones has army for LabsTM; nil else
-function TacticTM:labsUnreached()
-	local labstm = self.ai.labstm
+--the unit def IDs of our labs if there is one ready and none of the ready ones has army; nil else
+function LabsTM:labsUnreached()
 	local HAVE, ready = {}, false
-	for _, rec in pairs(labstm:Labs()) do
-		local LAB = labstm.UNREACHED[rec.id]
+	for _, rec in pairs(self:Labs()) do
+		local LAB = self.UNREACHED[rec.id]
 		if rec.ready and not (LAB and LAB.army) then
 			return nil
 		end
@@ -242,17 +241,16 @@ function TacticTM:labsUnreached()
 end
 
 --the unit def ID of our first T1 lab of the land ready, with the metal held and fewer such labs than SPARE_LABS; nil
-function TacticTM:spareLab()
+function LabsTM:spareLab()
 	if not self.ai.managementtm:MetalSpare() then
 		return nil
 	end
-	local labstm = self.ai.labstm
 	local DEFS, first, count = self.ai.armygm.DEFS, nil, 0 ---@type table, table?, integer
 	local function land(defId)
 		local UNIT = defId and DEFS[defId]
-		return UNIT ~= nil and UNIT.isFactory and (UNIT.techLevel or 1) < 2 and labstm:LabKind(defId) == "land"
+		return UNIT ~= nil and UNIT.isFactory and (UNIT.techLevel or 1) < 2 and self:LabKind(defId) == "land"
 	end
-	for id, rec in pairs(labstm:Labs()) do
+	for id, rec in pairs(self:Labs()) do
 		if land(rec.UNIT.defId) then
 			count = count + 1
 			first = rec.ready and (not first or id < first.id) and rec or first
@@ -265,7 +263,7 @@ function TacticTM:spareLab()
 end
 
 function INPUTS.newLab(self) --1 if another T1 lab is wanted (NewLab), else 0
-	return self:NewLab() and 1 or 0
+	return self.ai.labstm:NewLab() and 1 or 0
 end
 
 local NO_LAB = { score = 0, VALUES = {}, RESULTS = {}, weight = 0 } --the record of no lab chosen, for its line
@@ -277,7 +275,7 @@ end
 --"[SGO lab] team=1 frame=0 who=team chose=armlab score=0.62 top=armlab:0.62,armsy:0.00 why=vote:0.80>0.80,reach:1.00>1.00
 --choice=first weight=1.00 out=armsy:place": the line of the choice (Utility.ChoiceLine), the kinds of lab scored the best
 --first, the ones left out with why
-function TacticTM:labLine(why, defId, RECORDS)
+function LabsTM:labLine(why, defId, RECORDS)
 	if not DebugGM.LINES.lab then
 		return
 	end
@@ -313,9 +311,9 @@ end
 local AIR_BATCH = { type = "army", size = 1 } ---@type table the batch of AirBatch, used again
 
 --the batch of a lab of planes: one unit of the kind that MilitaryTM wants (AirWant: a scout is a batch of scouts, a
---fighter or a bomber of the army, LabsTM:airArmy) if executor:Accept takes it; false if none (the lab stops);
+--fighter or a bomber of the army, airArmy) if executor:Accept takes it; false if none (the lab stops);
 --nil for a lab that makes no planes
-function TacticTM:AirBatch(rec, executor)
+function LabsTM:AirBatch(rec, executor)
 	if not Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
 		return nil
 	end
@@ -336,16 +334,15 @@ local SOLDIER_BATCH = { type = "army", size = 1 }
 local BUILDERS_FIRST = 2 --the first builders of a kind: of a T1 lab one after a unit of it, of an advanced lab at once
 local BUILDERS_AFTER = 3 --then a builder every alive + BUILDERS_AFTER units of the lab (3rd after 5, ... 7th after 9)
 
---a builder is due for the lab rec: with the builders of its kind alive or ordered (LabsTM:Builders) fewer than
+--a builder is due for the lab rec: with the builders of its kind alive or ordered (Builders) fewer than
 --BUILDERS_FIRST, the lab started a unit since its last builder (order 89; an advanced lab at once); else it started
 --alive + BUILDERS_AFTER units since; with the alive and that count; false alone for a lab that makes no builders
-function TacticTM:BuildersDue(rec)
-	local labstm = self.ai.labstm
-	local kind = labstm:KindOf(rec)
+function LabsTM:BuildersDue(rec)
+	local kind = self:KindOf(rec)
 	if not kind then
 		return false
 	end
-	local alive, since = labstm:Builders(kind), rec.sinceBuilder or 0
+	local alive, since = self:Builders(kind), rec.sinceBuilder or 0
 	local after = alive + BUILDERS_AFTER
 	if alive < BUILDERS_FIRST then
 		after = LotsGM.IsAdvanced(rec.UNIT) and 0 or 1
@@ -356,7 +353,7 @@ end
 --a batch of one builder if one is due (BuildersDue) and executor:Accept takes it; a line builder (alive, units since
 --the last). Before each of the first ones (BUILDERS_FIRST) a soldier, whatever the vote and the hunt want; a lab that can
 --make no soldier (its army reaches nothing) makes the builder. nil else: the vote
-function TacticTM:BuilderBatch(rec, executor)
+function LabsTM:BuilderBatch(rec, executor)
 	local due, alive, since = self:BuildersDue(rec)
 	if not due and alive and alive < BUILDERS_FIRST then
 		if executor:Accept(SOLDIER_BATCH, rec) then
