@@ -58,6 +58,7 @@ local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamResources = Spring.GetTeamResources
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetUnitIsDead = Spring.GetUnitIsDead
+local spGetUnitWeaponState = Spring.GetUnitWeaponState
 
 function CommanderB:Name()
 	return "CommanderB"
@@ -74,8 +75,9 @@ function CommanderB:Init()
 	--the dgun: the shot given, for its line (dgunLine)
 	self.DGUN_PARAMS = { 0, CMD.MANUALFIRE, 0, 0 } ---@type number[] of CMD.INSERT: first, the command, no option, target
 	self.dgunID = nil ---@type integer? the target of the shot given
-	self.dgunFrame, self.dgunSeen = 0, false ---@type integer, boolean when given, and its command seen
+	self.dgunFrame, self.dgunSeen = 0, false ---@type integer, boolean when given, and its command or its shot seen
 	self.dgunLast = 0 ---@type integer the frame it was given, or last seen firing
+	self.dgunReload = 0 ---@type number the frame its dgun is loaded again, as it was when the shot was given
 	self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = "", 0, 0, 0 ---@type string, number, number, number
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
 	self.walkFrame = -1 ---@type integer the orderFrame of that MOVE: another one, and an order came after it
@@ -225,16 +227,27 @@ end
 
 -- the dgun (order 52, pandaro): the shot given; its target is of CommanderTM:dgunTarget
 
+--the frame its dgun is loaded again: past, when it is loaded
+function CommanderB:reloadFrame()
+	return spGetUnitWeaponState(self.id, self.UNIT.dgunWeapon, "reloadFrame") or 0
+end
+
 --a shot given waits for its command (CMD.MANUALFIRE) to come and go, then for the shot on its way: true, no second one
 --at the same enemy, until its target is dead, BuildersTM.ORDER_GRACE frames at most since it was given or last seen
---firing; then its line dgun, and false
+--firing; then its line dgun, and false. A command that comes and goes between two looks is not seen: the dgun that loads
+--again since the shot was given says that it fired
 function CommanderB:Shooting(frame)
 	if not self.dgunID then
 		return false
 	end
 	local firing = spGetUnitCurrentCommand(self.id) == CMD.MANUALFIRE
-	self.dgunSeen = self.dgunSeen or firing
-	self.dgunLast = firing and frame or self.dgunLast
+	local fired = false
+	if not firing and not self.dgunSeen then
+		local reload = self:reloadFrame()
+		fired = reload ~= self.dgunReload and reload > frame
+	end
+	self.dgunSeen = self.dgunSeen or firing or fired
+	self.dgunLast = (firing or fired) and frame or self.dgunLast
 	--given and not come yet, or fired and still on its way
 	if firing or self.ai.enemyam:Alive(self.dgunID) and frame - self.dgunLast <= BuildersTM.ORDER_GRACE then
 		return true
@@ -248,13 +261,14 @@ end
 function CommanderB:Shoot(ENEMY, metal, allies, energy, frame)
 	self.dgunID, self.dgunSeen = ENEMY.id, false
 	self.dgunFrame, self.dgunLast = frame, frame
+	self.dgunReload = self:reloadFrame()
 	self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = ENEMY.UNIT.name, metal, allies, energy
 	self.DGUN_PARAMS[4] = ENEMY.id
 	self.game:GiveOrder(self.id, CMD.INSERT, self.DGUN_PARAMS, CMD.OPT_ALT, "1-1")
 end
 
 --the line dgun of the shot given: its target, its metal, the metal of the alliance in its strip, the energy stored, the
---command seen (given) and the target dead or dying since (hit)
+--command or its shot seen (given) and the target dead or dying since (hit)
 function CommanderB:dgunLine(frame)
 	if DebugGM.BLACKBOX then
 		local text = string.format(

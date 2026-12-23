@@ -300,14 +300,15 @@ function ArmyGM:weapons(UNIT, unitDef)
 	UNIT.strikeDamage = 0
 	--the dgun (order 52, CommanderTM:dgunTarget): of the weapon fired by order (manualFire) of the longest range, its range,
 	--its radius (damageAreaOfEffect: half the areaofeffect of the unit, so half the width of its strip) and the energy of
-	--a shot; 0 without one
+	--a shot, and its number among the weapons of the unit, from 1; 0 without one
 	UNIT.dgunRange, UNIT.dgunHalf, UNIT.dgunCost = 0, 0, 0
+	UNIT.dgunWeapon = 0
 	UNIT.antiNuke = false
 	UNIT.shieldRadius = 0
 	UNIT.carries = false --it launches drones or units
 	local SETS = {} --the weapons of a unit that changes weapons: layer -> number of the set -> dps
-	for _, weapon in ipairs(unitDef.weapons) do
-		self:weapon(UNIT, weapon, WeaponDefs[weapon.weaponDef], SETS)
+	for number, weapon in ipairs(unitDef.weapons) do
+		self:weapon(UNIT, weapon, WeaponDefs[weapon.weaponDef], SETS, number)
 	end
 	for _, layer in ipairs(LAYERS) do
 		UNIT.DPS[layer] = self:dpsOfSets(SETS[layer])
@@ -316,7 +317,7 @@ function ArmyGM:weapons(UNIT, unitDef)
 	perMetal(UNIT)
 end
 
-function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS)
+function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS, number)
 	local PARAMS = weaponDef.customParams
 	local set = tonumber(PARAMS.weapons_group) or 0 --0 always on, less never, more only when the unit chooses that set
 	if PARAMS.carried_unit then
@@ -331,7 +332,7 @@ function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS)
 	elseif weaponDef.manualFire or weaponDef.targetable > 0 then
 		if weaponDef.manualFire and weaponDef.range > UNIT.dgunRange then
 			UNIT.dgunRange, UNIT.dgunHalf = weaponDef.range, weaponDef.damageAreaOfEffect
-			UNIT.dgunCost = weaponDef.energyCost
+			UNIT.dgunCost, UNIT.dgunWeapon = weaponDef.energyCost, number
 		end
 		UNIT.strikeRange = math.max(UNIT.strikeRange, weaponDef.range)
 		UNIT.strikeDamage = math.max(UNIT.strikeDamage, damageAt("G", weaponDef, PARAMS))

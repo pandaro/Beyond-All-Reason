@@ -656,6 +656,10 @@ local function newSpring(world)
 		GetUnitCurrentCommand = function(unitID) -- and the first parameter: world.units[unitID].cmdParam
 			return world.units[unitID].cmd, nil, nil, world.units[unitID].cmdParam
 		end,
+		GetUnitWeaponState = function(unitID, weapon, state) -- world.units[unitID].RELOADS: weapon -> its reloadFrame
+			local RELOADS = state == "reloadFrame" and world.units[unitID].RELOADS
+			return RELOADS and RELOADS[weapon] or 0
+		end,
 		-- the head of the queue of a lab: world.units[unitID].queue, a list of commands { id = ... }
 		GetFactoryCommands = function(unitID)
 			return { (world.units[unitID].queue or {})[1] }

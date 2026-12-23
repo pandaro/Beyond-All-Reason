@@ -610,6 +610,7 @@ describe("SGO CommanderB (order 49)", function()
 		before_each(function()
 			local UNIT = world.ai.armygm.UNITS.armcom
 			UNIT.dgunRange, UNIT.dgunHalf, UNIT.dgunCost = 250, 18, 500
+			UNIT.dgunWeapon = 3
 			world.energy = 501
 			world.orders = {}
 			world.ai.enemyam.ENEMIES = {}
@@ -823,6 +824,48 @@ describe("SGO CommanderB (order 49)", function()
 			world.units[901].dying = true
 			table.remove(world.ai.enemyam.LIST, 1)
 			assert.equal(902, shot())
+		end)
+
+		-- order 95, 33c: its command may come and go between two looks: the dgun that loads again says that it fired
+		it("no second shot while one that no look has seen is on its way", function()
+			enemy(901, "armwar", 584, 384)
+			assert.equal(901, shot())
+			local given = world.frame
+			world.units[10].RELOADS = { [3] = given + 25 + 27 } -- fired 25 frames after it was given
+			world.frame = given + 30
+			assert.is_nil(shot()) -- 31 since it was given
+			world.frame = given + 60
+			assert.is_nil(shot()) -- 30 since it was seen to load again
+			assert.equal(0, lines("dgun unit=10"))
+			assert.equal(901, shot()) -- 31: it missed
+			assert.equal(1, lines("dgun unit=10 target=901 def=armwar metal=270 allies=0 energy=501 given=1 hit=0"))
+		end)
+
+		it("the target of a shot that no look has seen is dead: the next one at once", function()
+			enemy(901, "armwar", 584, 384)
+			enemy(902, "armpw", 384, 584)
+			assert.equal(901, shot())
+			world.units[10].RELOADS = { [3] = world.frame + 30 }
+			world.units[901].dying = true
+			table.remove(world.ai.enemyam.LIST, 1)
+			world.frame = world.frame + 7
+			assert.equal(902, shot())
+			assert.equal(1, lines("dgun unit=10 target=901 def=armwar metal=270 allies=0 energy=501 given=1 hit=1"))
+		end)
+
+		it("a shot that has not fired is given again: the dgun loaded, or loading since before", function()
+			enemy(901, "armwar", 584, 384)
+			assert.equal(901, shot())
+			world.units[10].RELOADS = { [1] = world.frame + 90, [3] = world.frame + 5 } -- another weapon; changed, past at the look
+			world.frame = world.frame + 30
+			assert.equal(901, shot())
+			assert.equal(1, lines("target=901 def=armwar metal=270 allies=0 energy=501 given=0 hit=0"))
+			commander.dgunID = nil
+			world.units[10].RELOADS[3] = world.frame + 90 -- loading when it is given, and the same after
+			assert.equal(901, shot())
+			world.frame = world.frame + 30
+			assert.equal(901, shot())
+			assert.equal(2, lines("target=901 def=armwar metal=270 allies=0 energy=501 given=0 hit=0"))
 		end)
 
 		it("its walk does not take the shot away, but for another place or after a whole turn", function()

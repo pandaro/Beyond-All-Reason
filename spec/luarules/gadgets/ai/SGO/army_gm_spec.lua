@@ -421,6 +421,7 @@ describe("SGO ArmyGM", function()
 
 				assert.same({ 250, 18, 500 }, { com.dgunRange, com.dgunHalf, com.dgunCost })
 				assert.same({ 0, 0, 0 }, { nuke.dgunRange, nuke.dgunHalf, nuke.dgunCost })
+				assert.same({ 2, 0 }, { com.dgunWeapon, nuke.dgunWeapon })
 			end
 		)
 
