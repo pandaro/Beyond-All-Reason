@@ -352,6 +352,28 @@ describe("SGO military_intercept", function()
 			assert.same({ 0, 0, -3, -3 }, posts())
 		end)
 
+		it("the army back, all of it on a leak in the base: it stays back; with them dead, on the line", function()
+			blob(7, 2, 1, 127)
+			inBase = true
+			tactictm.army = "back"
+			inLine(1, 2, 3, 4)
+			militarytm:lookPosts(100)
+			backToFront()
+			militarytm:turnLines(100)
+			assert.same({ -3, -3, -3, -3 }, posts())
+			assert.is_nil(militarytm.LINES[0])
+			assert.equal("back", tactictm.army)
+			local scout = M.unit("armflea", 400, 380)
+			scout.leak, scout.post = tactictm.LEAKS[1], -3
+			for _, behaviour in ipairs(list) do
+				militarytm:Remove(behaviour)
+			end
+			M.nextTurn()
+			militarytm:turnLines(110) -- a scout on it is not the army
+			assert.equal("line", tactictm.army)
+			assert.equal(1, #M.lines("frontline from=back to=line why=vuoto"))
+		end)
+
 		it("a leak under way, the army back: its units stay, none joins; on the line again, they do", function()
 			inLine(1, 2, 3, 4)
 			local BLOB = blob(7, 3, 2, 50)
@@ -574,6 +596,25 @@ describe("SGO military_intercept", function()
 			look(120)
 			assert.same({ 0, 0 }, { #tactictm.LEAKS, radars })
 			assert.equal(1, #M.lines("leak event=end key=%-3 how=unseen .* units=0"))
+		end)
+
+		it("unseen too when who was on it dies after it is lost: no more radar", function()
+			local radars = 0
+			world.ai.builderstm.LeakRadar = function()
+				radars = radars + 1
+			end
+			blob(7, 2, 2, 20)
+			look()
+			assert.same({ -3, -3, 0, 0 }, posts())
+			world.blobs.G = {}
+			look(110)
+			militarytm:Remove(list[1])
+			look(120) -- one is still on it
+			assert.same({ 1, 2 }, { #tactictm.LEAKS, radars })
+			militarytm:Remove(list[2])
+			look(130)
+			assert.same({ 0, 2 }, { #tactictm.LEAKS, radars })
+			assert.equal(1, #M.lines("leak event=end key=%-3 how=unseen .* units=2 .* left=0 dead=2 "))
 		end)
 
 		-- order 71: the prey dead
@@ -1016,7 +1057,7 @@ describe("SGO military_intercept", function()
 			function()
 				local BLOB = blob(7, 2, 2, 20)
 				look()
-				militarytm:InterceptorDead(list[2]) -- no line of the leak yet
+				militarytm:Remove(list[2]) -- no line of the leak yet
 				assert.equal(1, #M.lines("leakdead key=%-3 .* metal=0 here=0$"))
 				militarytm.LINES[-3] = {
 					anchor = -3,

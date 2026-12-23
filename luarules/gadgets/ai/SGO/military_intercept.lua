@@ -218,14 +218,29 @@ function MilitaryTM:interceptRecall(back, frame)
 	tactictm:pushRecalled(back, left, count, metal, frame)
 end
 
---the black box only: how many units on the leak are there now; to ask before interceptOver, that takes the post of its
---scouts
-function MilitaryTM:interceptLeft(LEAK)
-	local LINE, left = self.LINES[LEAK.key], 0
-	for _, behaviour in ipairs(LINE and LINE.MEMBERS or NONE) do
-		left = left + (behaviour.post == LEAK.key and behaviour:Position() and 1 or 0)
+--how many units are on the leak of the post key now, its scouts too; to ask before interceptOver, that takes their post
+function MilitaryTM:interceptLeft(key)
+	local left = 0
+	for _, SQUAD in ipairs(self.SQUADS) do
+		for _, behaviour in ipairs(SQUAD.MEMBERS) do
+			left = left + (behaviour.post == key and 1 or 0)
+		end
+	end
+	for _, scout in ipairs(self.SCOUTS) do
+		left = left + (scout.post == key and 1 or 0)
 	end
 	return left
+end
+
+function MilitaryTM:ArmyOnLeak() --a unit of the army, not a scout, is on a leak
+	for _, SQUAD in ipairs(self.SQUADS) do
+		for _, behaviour in ipairs(SQUAD.MEMBERS) do
+			if behaviour.post and behaviour.post < JOIN_KEY then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 --the interceptors of the leak that ends: its scouts scout again (order 71); what its line killed and lost, no more of

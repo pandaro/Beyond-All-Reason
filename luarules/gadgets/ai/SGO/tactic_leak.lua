@@ -110,6 +110,8 @@ function TacticTM:leakLook(frame)
 		if BLOB then
 			self:leakBlob(LEAK, BLOB)
 			self:leakMark(LEAK, BLOB)
+		else --who was on it may be dead since
+			LEAK.members = militarytm:interceptLeft(LEAK.key)
 		end
 		local how = (fronts == 0 and "noline")
 			or (not BLOB and self:leakKilled(LEAK) and "killed")
@@ -463,7 +465,7 @@ end
 function TacticTM:leakEnd(n, how, frame)
 	local LEAK = table.remove(self.LEAKS, n)
 	self.ai.signalsam:SetInterceptors(self.teamId, LEAK.blobId, 0, 0) --out of the account of the alliance (order 84)
-	local left = DebugGM.BLACKBOX and self.ai.militarytm:interceptLeft(LEAK) or 0
+	local left = DebugGM.BLACKBOX and self.ai.militarytm:interceptLeft(LEAK.key) or 0
 	local killed, lost = self.ai.militarytm:interceptOver(LEAK)
 	LEAK.killed, LEAK.lost = LEAK.killed + killed, LEAK.lost + lost
 	if DebugGM.BLACKBOX then

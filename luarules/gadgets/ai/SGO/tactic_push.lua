@@ -30,7 +30,7 @@ shard_include("utility")
 --over (order 60, pandaro; START_ESTIMATE before) it fights (MilitaryTM:lineFight); under it, pushing, the push ends
 --(leave), and on the line or after a push (leave, exit) the army goes back. On the line again as soon as the estimates at
 --the front and against the closest blob are over START_ESTIMATE (backEstimate), or at once with no unit left (order 86,
---why vuoto: the new units have their post at the front again). These estimates count the armies of the other teams of the
+--why vuoto: the new units have their post at the front again), on a leak neither: who answers one in our base comes back. These estimates count the armies of the other teams of the
 --alliance there: the army does not leave a fight that the alliance holds. The push (its vote, its start, its exit) counts
 --the team alone. The units with no post (the opening) gather or fight, by the squad alone: formLeaves.
 --Who may pass the line (order 90, MayGo). Pandaro: "no unit but a scout that goes to scout may go out of the line, for no
@@ -653,7 +653,8 @@ function TacticTM:armyTurn(frame)
 	if self.PUSH and not ARMY then --order 57-bis: nobody goes there
 		self:pushEnd(nil, "dead", frame, 0)
 	end
-	if self.army == "back" and not ARMY then --order 86: an army with no unit does not stand back
+	--order 86: an army with no unit does not stand back; with its units on a leak it still has them
+	if self.army == "back" and not ARMY and not self.ai.militarytm:ArmyOnLeak() then
 		self:armyTo(nil, "line", "vuoto", frame, 0)
 	end
 	self:pushNoBuilder(frame)
