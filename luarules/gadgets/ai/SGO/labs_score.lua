@@ -102,7 +102,6 @@ local INPUT_ORDER = {
 	"armyShare",
 	"armyQuota",
 	"unscouted",
-	"radarGaps",
 	"labBuilders",
 	"labRoleQuota",
 	"baseThreat",
@@ -130,8 +129,6 @@ function LabsTM:initScore() --at the Init of LabsTM, before the rest
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
 	self.spentFirst, self.spentLast = 1, 0 ---@type integer, integer
 	self.spentAll, self.spentArmy = 0, 0 ---@type number, number
-	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
-	self.gapCount = 0 ---@type integer
 	self.nextSummary = Toolbox.MINUTE ---@type integer the next summary [SGO tactic]
 end
 
@@ -283,39 +280,6 @@ function INPUTS.unscouted(self) --the part of the cells not seen for a while, at
 	return self.ai.scoutedam:Unscouted()
 end
 
-local function addGap(self, x, z) --only where the team may work (TacticTM:MayWork, order 43)
-	if self.ai.tactictm:MayWork(x, z) and not self.ai.alliesam:InRadar(x, z) then
-		local GAPS, n = self.GAPS, self.gapCount + 1
-		GAPS[2 * n - 1], GAPS[2 * n], self.gapCount = x, z, n
-	end
-end
-
---our extractors, the points of ControlAM ours or contested and the entries of StaticAM in our territory or contested
---(toward the enemy) that no radar of ours reaches: their places in GAPS
-function INPUTS.radarGaps(self)
-	self.gapCount = 0
-	local buildingstm = self.ai.buildingstm
-	for k = 1, buildingstm:SpotCount() do
-		local x, z = buildingstm:Extractor(k)
-		if x then
-			addGap(self, x, z)
-		end
-	end
-	for _, POINT in ipairs(self.ai.controlam:Points()) do
-		if POINT.territory == "ours" or POINT.territory == "contested" then
-			addGap(self, POINT.POS.x, POINT.POS.z)
-		end
-	end
-	local staticam, controlam, CELLS = self.ai.staticam, self.ai.controlam, self.ai.gridgm.CELLS
-	for _, i in ipairs(staticam:Entries()) do
-		local territory = controlam:TerritoryAt("G", i)
-		if territory == "ours" or territory == "contested" then
-			addGap(self, CELLS[i].POS.x, CELLS[i].POS.z)
-		end
-	end
-	return self.gapCount
-end
-
 --a builder is due for the lab (order 63, BuildersDue): -1, else 0. Without a lab that asks, -1 if one of the
 --ready labs has one due; 0 without a lab, or for a lab that makes no builder
 function INPUTS.labBuilders(self, rec)
@@ -411,7 +375,7 @@ function LabsTM:writeSummary() --the inputs that tell how the team goes
 			"[SGO tactic] team=%d frame=%d summary army_share=%.2f towers=%d"
 				.. " advantage=%.2f scouts=%d nanos=%d"
 				.. " base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
-				.. " energy_ask=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
+				.. " energy_ask=%.2f lab_builders=%.2f storages=%d mstorages=%d converted=%.2f",
 			self.teamId,
 			self.valuesFrame,
 			VALUES.armyShare,
@@ -425,7 +389,6 @@ function LabsTM:writeSummary() --the inputs that tell how the team goes
 			managementtm:Input("energyLevel"),
 			managementtm:Input("energyAsk"),
 			VALUES.labBuilders,
-			VALUES.radarGaps,
 			managementtm:Input("storages"),
 			managementtm:Input("mstorages"),
 			math.min(managementtm:Input("converted"), 99)

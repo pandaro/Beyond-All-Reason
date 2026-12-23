@@ -528,13 +528,11 @@ describe("SGO military_scout", function()
 			militarytm:knowLine(world.frame)
 			assert.equal(
 				1,
-				#M.lines(
-					" know area=.* scouts=1 loss=0.00 dangers=0 radars=1 radar_cover=0.250 radar_gaps=0 arrived:0,"
-				)
+				#M.lines(" know area=.* scouts=1 loss=0.00 dangers=0 radars=1 radar_cover=0.250 arrived:0,")
 			)
 			world.DEFS[world.ids.armrad].radarDistance = 600 -- too short to be a radar of the cover
 			militarytm:knowLine(world.frame)
-			assert.equal(1, #M.lines(" know .* radars=0 radar_cover=0.000 radar_gaps=0 "))
+			assert.equal(1, #M.lines(" know .* radars=0 radar_cover=0.000 "))
 		end)
 	end)
 end)

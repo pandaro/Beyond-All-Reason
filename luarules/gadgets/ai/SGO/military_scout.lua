@@ -833,8 +833,8 @@ function MilitaryTM:enemiesSighted()
 	return teams > 0 and seen / (2 * teams) or 1
 end
 
---the line know of the black box: what we know, the scouts, the radars of the alliance (AlliesAM), the part of the cells of the map
---that they reach and the gaps of radarGaps (LabsTM)
+--the line know of the black box: what we know, the scouts, the radars of the alliance (AlliesAM) and the part of the
+--cells of the map that they reach
 function MilitaryTM:knowLine(frame)
 	self:ScoutWant()
 	local alliesam, gridgm = self.ai.alliesam, self.ai.gridgm ---@type table, table
@@ -846,8 +846,7 @@ function MilitaryTM:knowLine(frame)
 		end
 	end
 	local text = string.format(
-		"area=%.2f sight=%.2f known=%.2f want=%.1f scouts=%d loss=%.2f dangers=%d radars=%d radar_cover=%.3f"
-			.. " radar_gaps=%d %s",
+		"area=%.2f sight=%.2f known=%.2f want=%.1f scouts=%d loss=%.2f dangers=%d radars=%d radar_cover=%.3f %s",
 		self.scoutArea,
 		self.scoutSight,
 		self.scoutKnown,
@@ -857,7 +856,6 @@ function MilitaryTM:knowLine(frame)
 		#self.DANGERS,
 		alliesam:Radars(),
 		covered / gridgm.gridArea,
-		(self.ai.labstm.VALUES or {}).radarGaps or 0,
 		self:ScoutEndsText()
 	)
 	DebugGM.BB(frame, self.teamId, "know", text)
