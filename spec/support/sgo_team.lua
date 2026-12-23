@@ -887,6 +887,9 @@ local function newAI(world)
 		TEAMS = {}, -- the teams of the alliance, their starts and the dead ones (Players)
 		STARTS = {},
 		DEAD = {},
+		ClosestStart = function(self, x, z) -- its own (Players), on STARTS and DEAD
+			return world.env.EnemyAM.ClosestStart(self, x, z)
+		end,
 		TURRET_LIST = world.turrets,
 		ALL = {}, -- the cards in a row: a spec puts there the ones it needs
 		LAB_LIST = world.labList, -- the labs of the alliance (LAB: x, z, halfX, halfZ)
@@ -1025,6 +1028,9 @@ local function newAI(world)
 		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },
 		STARTS = {}, -- the starts of the enemy teams and the dead ones (Players)
 		DEAD = {},
+		ClosestStart = function(self, x, z) -- its own (Players), on STARTS and DEAD
+			return world.env.EnemyAM.ClosestStart(self, x, z)
+		end,
 		Sighted = function() -- no commander seen, no lab
 			return false, false
 		end,

@@ -65,8 +65,8 @@ describe("SGO military_hunt", function()
 		tactictm.InLane = function()
 			return true
 		end
-		militarytm.enemySide = function()
-			return 896, 2000
+		world.ai.enemyam.ClosestStart = function(_, x, z)
+			return 896, 2000, (x - 896) ^ 2 + (z - 2000) ^ 2
 		end
 		inBase, speed = false, 0
 		militarytm.Estimate = function(_, SQUAD, _, _, BLOB) -- the metal of the hunters over the one of the blob

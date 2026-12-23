@@ -126,13 +126,8 @@ function TacticTM:MexMayWork(x, z)
 end
 
 local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest start alive of PLAYERS
-	local least = math.huge
-	for team, START in pairs(PLAYERS.STARTS) do
-		if not PLAYERS.DEAD[team] then
-			least = math.min(least, math.sqrt((START.x - x) ^ 2 + (START.z - z) ^ 2))
-		end
-	end
-	return least
+	local _, _, least = PLAYERS:ClosestStart(x, z)
+	return least and math.sqrt(least) or math.huge
 end
 
 --how far the cell i is between us (0) and them (1): its length on foot from our starts over the sum of that from ours and

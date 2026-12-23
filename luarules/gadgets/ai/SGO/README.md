@@ -100,7 +100,7 @@ The table is the place of every module, as order 94 left it. What does not follo
 
 The files of a module, methods of its class:
 
-- `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team, a list of events, and which teams are dead: no unit alive, `DEAD`).
+- `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team, a list of events, and which teams are dead: no unit alive, `DEAD`; the start alive closest to a point: `ClosestStart`).
 - `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`).
 - `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went), `allies_purpose.lua` (the units of a team of SGO by purpose, alive or in a lab: how many, their metal, by type).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the balance, who may fire at a point: `MetalAt`, `RatioAt`, and the closest group of the enemy that does: `BlobFiring`, the metal and the level of the armies of the two sides, the army of a team over the one of an enemy team: `ArmyRatio`, the boldness of each team, the estimate of a fight by force, circle and layer: `Estimate`), `control_safe.lua` (if a builder may work at a place and go there: `SafeAt`, `SafeTo`, and by what road: `SafeRoad`).

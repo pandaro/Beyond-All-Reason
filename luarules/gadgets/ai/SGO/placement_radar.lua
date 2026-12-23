@@ -124,17 +124,11 @@ function PlacementTM:RadarDistance(x, z)
 end
 
 --the revisore (order 35): x, z is closer to the middle of our base than to the start of every enemy team alive
---(EnemyAM.STARTS); false without a base
+--(EnemyAM:ClosestStart); false without a base
 function PlacementTM:ourSide(x, z, baseX, baseZ)
 	if not baseX then
 		return false
 	end
-	local enemyam = self.ai.enemyam
-	local ours = (x - baseX) ^ 2 + (z - baseZ) ^ 2
-	for team, START in pairs(enemyam.STARTS or {}) do
-		if not enemyam.DEAD[team] and (x - START.x) ^ 2 + (z - START.z) ^ 2 <= ours then
-			return false
-		end
-	end
-	return true
+	local _, _, least = self.ai.enemyam:ClosestStart(x, z)
+	return not least or least > Toolbox.DistanceSquared(x, z, baseX, baseZ)
 end

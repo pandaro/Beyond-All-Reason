@@ -898,6 +898,18 @@ describe("SGO EnemyAM", function()
 		assert.same({ x = 768, z = 512 }, world.drawings[2][2])
 	end)
 
+	it("ClosestStart: the start closest to a point, of the teams alive, and its distance squared (order 95)", function()
+		enemyam.STARTS = { [ENEMY] = { x = 100, z = 100 }, [SgoAlly.ENEMY_TEAM2] = { x = 900, z = 100 } }
+		assert.same({ 100, 100, 300 ^ 2 + 40 ^ 2 }, { enemyam:ClosestStart(400, 140) })
+		assert.same({ 900, 100, 200 ^ 2 }, { enemyam:ClosestStart(700, 100) })
+		enemyam.DEAD = { [ENEMY] = true }
+		assert.same({ 900, 100, 500 ^ 2 + 40 ^ 2 }, { enemyam:ClosestStart(400, 140) })
+		enemyam.DEAD[SgoAlly.ENEMY_TEAM2] = true
+		assert.is_nil(enemyam:ClosestStart(400, 140))
+		enemyam.STARTS, enemyam.DEAD = {}, {}
+		assert.is_nil(enemyam:ClosestStart(400, 140))
+	end)
+
 	it("an enemy team is dead without a unit alive, from minute 4, whether we saw it or not (order 95)", function()
 		world.env.DebugGM.BLACKBOX = true
 		world:place(20, "tank", ENEMY, LAND) -- never seen; the other enemy team has nothing

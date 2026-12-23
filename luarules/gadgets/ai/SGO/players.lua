@@ -264,6 +264,18 @@ function Players:lookDead(TEAMS)
 	end
 end
 
+--the start of a team alive closest to x, z: its x, z, and that distance squared; nil if none is known
+function Players:ClosestStart(x, z)
+	local bestX, bestZ, least = nil, nil, nil ---@type number?, number?, number?
+	for team, START in pairs(self.STARTS) do
+		local distance = not self.DEAD[team] and Toolbox.DistanceSquared(x, z, START.x, START.z)
+		if distance and (not least or distance < least) then
+			bestX, bestZ, least = START.x, START.z, distance
+		end
+	end
+	return bestX, bestZ, least
+end
+
 --DamageAM gives its events here too
 function Players:AddEvent(team, kind, DATA)
 	self.lastEvent = self.lastEvent + 1

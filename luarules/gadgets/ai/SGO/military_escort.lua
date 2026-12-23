@@ -28,7 +28,7 @@
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
 --(clearOfTowers), but in a push (order 95: under the towers it has to destroy it stays, underTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
---closest blob of the ground if it is closer than the closest start of an enemy team, else that start (enemySide).
+--closest blob of the ground if it is closer than the closest start of an enemy team, else that start (lineEnemySide).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
 --blobs in contact now, the closest to the line first; for each, from the unit closest to it, the units it needs to
@@ -164,25 +164,12 @@ function MilitaryTM:lookPosts(frame)
 	end
 end
 
---the enemy for x, z: the closest start of an enemy team alive (EnemyAM.STARTS, DEAD); nil, nil if none is known (order 90)
-function MilitaryTM:enemySide(x, z)
-	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
-	local DEAD = self.ai.enemyam.DEAD
-	for team, START in pairs(self.ai.enemyam.STARTS) do
-		local distance = Toolbox.DistanceSquared(x, z, START.x, START.z)
-		if distance < closest and not DEAD[team] then
-			bestX, bestZ, closest = START.x, START.z, distance
-		end
-	end
-	return bestX, bestZ
-end
-
---our building closest to the enemy (enemySide of the base centre): the unit ID, nil if none
+--our building closest to the enemy (the start closest to the base centre, EnemyAM:ClosestStart): the unit ID, nil if none
 function MilitaryTM:frontBuilding()
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local enemyX, enemyZ = nil, nil ---@type number?, number?
 	if baseX then
-		enemyX, enemyZ = self:enemySide(baseX, baseZ)
+		enemyX, enemyZ = self.ai.enemyam:ClosestStart(baseX, baseZ)
 	end
 	if not enemyX then
 		return nil
@@ -707,11 +694,11 @@ function MilitaryTM:lineFar(LINE)
 	LINE.far = mathSqrt(far)
 end
 
---the side of the enemy from x, z (order 50): the closest blob of the ground if it is closer than enemySide, else that;
---nil if none
+--the side of the enemy from x, z (order 50): the closest blob of the ground if it is closer than the closest start
+--of an enemy team alive (EnemyAM:ClosestStart), else that; nil if none
 function MilitaryTM:lineEnemySide(x, z)
-	local bestX, bestZ = self:enemySide(x, z)
-	local closest = bestX and Toolbox.DistanceSquared(x, z, bestX, bestZ) or HUGE
+	local bestX, bestZ, least = self.ai.enemyam:ClosestStart(x, z)
+	local closest = least or HUGE ---@type number
 	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 		if distance < closest then
@@ -722,7 +709,7 @@ function MilitaryTM:lineEnemySide(x, z)
 end
 
 --the most advanced builder of ours (order 50): of the builders of the team, the commander too, not fled, in our lane and
---out of the base, the closest to the enemy (enemySide); x, z, its buildpower and ID; nil if none
+--out of the base, the closest to the enemy (EnemyAM:ClosestStart); x, z, its buildpower and ID; nil if none
 function MilitaryTM:advancedBuilder()
 	local builderstm, tactictm = self.ai.builderstm, self.ai.tactictm
 	local bestX, bestZ, best, least = nil, nil, nil, HUGE ---@type number?, number?, table?, number
@@ -732,8 +719,8 @@ function MilitaryTM:advancedBuilder()
 			x, _, z = spGetUnitPosition(builder.id)
 		end
 		if x and tactictm:InLane(x, z) and not builderstm:InBase(x, z) then
-			local enemyX, enemyZ = self:enemySide(x, z)
-			local distance = enemyX and Toolbox.DistanceSquared(x, z, enemyX, enemyZ) or HUGE
+			local _, _, toEnemy = self.ai.enemyam:ClosestStart(x, z)
+			local distance = toEnemy or HUGE
 			if distance < least or not best then
 				bestX, bestZ, best, least = x, z, builder, distance
 			end
