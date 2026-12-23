@@ -20,7 +20,8 @@
 --is the control point + r x (the wait point - the control point), r the stake reached (TacticTM:huntRatio). With the blob
 --lost (order 84, pandaro: in a cone of shadow the hunters stand on the point of their base closest to the last sight) its
 --post is the finished building of the team closest to where it was last (huntBuilding). Its line fights what comes as
---every line. The black box: a line huntdead when a unit of a hunt dies (HuntDead, order 70)
+--every line. The black box: a line hunt event=go for every unit that goes (huntGo), a line huntdead when a unit of a hunt
+--dies (HuntDead, order 70)
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
 local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who goes to the army -2
@@ -28,6 +29,7 @@ local FRONT_KEY, JOIN_KEY = 0, -2
 
 local NONE = {} ---@type table[]
 local HUGE = math.huge
+local WHYS = { "push", "back", "slow", "elsewhere", "unreach", "other" } --of HUNTERS.WHY, in the order of the line event=none
 
 local function closerFirst(a, b) --the units by huntDistance, the closest first
 	return a.huntDistance < b.huntDistance
@@ -40,7 +42,7 @@ end
 function MilitaryTM:initHunters()
 	--the units of a hunt and their metal (huntKinds), and the metal and the number of the hunters of the other teams of
 	--the alliance on its blob (order 84, SignalsAM:Hunters)
-	self.HUNTERS = { MEMBERS = {}, force = 0, others = 0, otherCount = 0 } ---@type table
+	self.HUNTERS = { MEMBERS = {}, force = 0, others = 0, otherCount = 0, WHY = {} } ---@type table
 	self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH = {}, {}, {} ---@type table[], table[], table[] the units by kind
 	self.HUNT_BEHIND = {} ---@type table[] the units of the line behind it and away from their place (order 84)
 	self.HUNT_LISTS = { self.HUNT_LAB, self.HUNT_BEHIND, self.HUNT_LINE } ---@type table[][] the lists, in the order they go
@@ -106,12 +108,14 @@ end
 --fast enough with speed; behind: the ones behind the line and farther than LINE_MOVE from their place), HUNT_PUSH (fast
 --enough), the ones that reach x, z: the lab and the push by their distance from it, the line by the time to arrive
 --(distance over speed: the heavy ones, slow, last); the ones of the hunt key in HUNTERS. Order 95: while a push gathers
---or goes all the front is in HUNT_PUSH; with the army back its units in line are in none
+--or goes all the front is in HUNT_PUSH; with the army back its units in line are in none. How many may not go, by why, in
+--HUNTERS.WHY, for the black box (huntWhyNone)
 function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 	local tactictm = self.ai.tactictm
 	local LAB, LINE, PUSH, HUNTERS = self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH, self.HUNTERS
 	local BEHIND, behinds = self.HUNT_BEHIND, 0
 	local labs, lines, pushes, hunters, force = 0, 0, 0, 0, 0
+	local backs, slows, elsewhere, unreach, other = 0, 0, 0, 0, 0
 	local mapgm, back = self.ai.mapgm, tactictm.army == "back"
 	local held = tactictm.PUSH ~= nil or tactictm.gatherX ~= nil --the front goes with the push
 	local away = MilitaryTM.LINE_MOVE * MilitaryTM.LINE_MOVE
@@ -122,7 +126,11 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 			if post == key then
 				hunters, force = hunters + 1, force + behaviour.UNIT.metalCost
 				HUNTERS.MEMBERS[hunters] = behaviour
-			elseif post and unitX and not behaviour.wounded and mapgm:Reachable(SQUAD.mtype, unitX, unitZ, x, z) then
+			elseif not post or not unitX or behaviour.wounded then
+				other = other + 1
+			elseif not mapgm:Reachable(SQUAD.mtype, unitX, unitZ, x, z) then
+				unreach = unreach + 1
+			else
 				behaviour.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
 				local front = post == FRONT_KEY
 				local fast = speed <= 0 or (behaviour.UNIT.speed or 0) >= CHASE_SPEED * speed
@@ -130,11 +138,15 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 					if fast then
 						pushes = pushes + 1
 						PUSH[pushes] = behaviour
+					else
+						slows = slows + 1
 					end
 				elseif front and not behaviour.inLine or post == JOIN_KEY then
 					if self:huntClosest(SQUAD.mtype, unitX, unitZ) == blobId then
 						labs = labs + 1
 						LAB[labs] = behaviour
+					else
+						elsewhere = elsewhere + 1
 					end
 				elseif front and passed and fast and not back then
 					behaviour.huntTime = self:huntTime(behaviour)
@@ -150,6 +162,12 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 						lines = lines + 1
 						LINE[lines] = behaviour
 					end
+				elseif front and back then
+					backs = backs + 1
+				elseif front and not fast then
+					slows = slows + 1
+				else --of a building or of another hunt
+					other = other + 1
 				end
 			end
 		end
@@ -159,12 +177,18 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 		if unitX and scout.hunt and scout.post == key then
 			hunters, force = hunters + 1, force + scout.UNIT.metalCost
 			HUNTERS.MEMBERS[hunters] = scout
-		elseif unitX and self:huntScoutFree(scout) and mapgm:Reachable(scout.UNIT.mtype, unitX, unitZ, x, z) then
+		elseif not unitX or not self:huntScoutFree(scout) then
+			other = other + (scout.hunt and 1 or 0) --the ones that never hunt are not counted
+		elseif not mapgm:Reachable(scout.UNIT.mtype, unitX, unitZ, x, z) then
+			unreach = unreach + 1
+		else
 			scout.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
 			if speed <= 0 or (scout.UNIT.speed or 0) >= CHASE_SPEED * speed then
 				scout.huntTime = self:huntTime(scout)
 				lines = lines + 1
 				LINE[lines] = scout
+			else
+				slows = slows + 1
 			end
 		end
 	end
@@ -174,6 +198,9 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 	Toolbox.ClearTail(PUSH, pushes)
 	Toolbox.ClearTail(HUNTERS.MEMBERS, hunters)
 	HUNTERS.force = force
+	local WHY = HUNTERS.WHY
+	WHY.push, WHY.back, WHY.slow = pushes, backs, slows
+	WHY.elsewhere, WHY.unreach, WHY.other = elsewhere, unreach, other
 	table.sort(LAB, closerFirst)
 	table.sort(BEHIND, soonerFirst)
 	table.sort(LINE, soonerFirst)
@@ -183,6 +210,21 @@ end
 function MilitaryTM:huntTime(behaviour) --seconds to arrive, from huntDistance: the distance over its speed
 	local unitSpeed = behaviour.UNIT.speed or 0
 	return unitSpeed > 0 and math.sqrt(behaviour.huntDistance) / unitSpeed or HUGE
+end
+
+--why nobody went to the blob huntUnits was just asked for (the black box): the why with most units, noarmy without any,
+--and all of them as " push=0 back=3 slow=1 elsewhere=0 unreach=0 other=2": of the front with a push or its gather, in
+--line with the army back, too slow, sent to another blob closer to them, that do not reach it, and the rest (no post,
+--wounded, at a building, in another hunt)
+function MilitaryTM:huntWhyNone()
+	local WHY, why, most, text = self.HUNTERS.WHY, "noarmy", 0, ""
+	for _, name in ipairs(WHYS) do
+		text = string.format("%s %s=%d", text, name, WHY[name])
+		if WHY[name] > most then
+			why, most = name, WHY[name]
+		end
+	end
+	return why, text
 end
 
 --the hunters are enough with the unit added (nil: none), ours and the ones of the other teams of the alliance on the
@@ -206,11 +248,12 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	local HUNTERS, old, signalsam = self.HUNTERS, #self.HUNTERS.MEMBERS, self.ai.signalsam
 	HUNTERS.others, HUNTERS.otherCount = signalsam:Hunters(BLOB.id, self.teamId)
 	local enough = self:huntAdd(BLOB, nil)
-	local labs, lines, recall = 0, 0, false
+	local labs, behinds, lines, recall = 0, 0, 0, false
 	for _, LIST in ipairs(self.HUNT_LISTS) do
 		for n = 1, enough and 0 or #LIST do
 			enough = self:huntAdd(BLOB, LIST[n])
 			labs, lines = labs + (LIST == self.HUNT_LAB and 1 or 0), lines + (LIST == self.HUNT_LAB and 0 or 1)
+			behinds = behinds + (LIST == self.HUNT_BEHIND and 1 or 0)
 			if enough then
 				break
 			end
@@ -241,7 +284,31 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 		self:huntRecall(pushes, frame)
 	end
 	tactictm:HuntGrew(HUNT, BLOB, #MEMBERS - old, labs, lines, pushes, frame)
+	self:huntGo(HUNT, old, labs, behinds, lines, frame) --after the line event=start
 	return true
+end
+
+--the black box only: the units that go to the hunt now, the ones of HUNTERS after the old ones: "[SGO bb] <frame> <team>
+--hunt event=go key=-3 blob=12 unit=4021 def=armpw from=line secs=7.4": from the lab (or one that waits on the line),
+--behind it and away from its place, the line, the push (a recall) or a scout, in the order they were added; the seconds to
+--where the blob is, in a straight line (huntTime)
+function MilitaryTM:huntGo(HUNT, old, labs, behinds, lines, frame)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local MEMBERS = self.HUNTERS.MEMBERS
+	for n = old + 1, #MEMBERS do
+		local behaviour, place = MEMBERS[n], n - old
+		local from = behaviour.isScout and "scout"
+			or place <= labs and "lab"
+			or place <= labs + behinds and "behind"
+			or place <= labs + lines and "line"
+			or "push"
+		local text = "event=go key=%d blob=%d unit=%d def=%s from=%s secs=%.1f"
+		local name, secs = behaviour.UNIT.name or "?", self:huntTime(behaviour)
+		local line = string.format(text, HUNT.key, HUNT.blobId, behaviour.id, name, from, secs)
+		DebugGM.BB(frame, self.teamId, "hunt", line)
+	end
 end
 
 --our thing closest to x, z that has no weapon (order 71, pandaro): a finished building (extractors, labs, the economy,
@@ -320,6 +387,15 @@ function MilitaryTM:huntRecall(back, frame)
 	tactictm:pushRecalled(back, left, count, metal, frame)
 end
 
+--the black box only: how many units of the hunt are there now; to ask before huntOver, that takes the post of its scouts
+function MilitaryTM:huntLeft(HUNT)
+	local LINE, left = self.LINES[HUNT.key], 0
+	for _, behaviour in ipairs(LINE and LINE.MEMBERS or NONE) do
+		left = left + (behaviour.post == HUNT.key and behaviour:Position() and 1 or 0)
+	end
+	return left
+end
+
 --the hunters of the hunt that ends: its scouts scout again (order 71); what its line killed and lost, no more of the
 --line, for TacticTM (huntEnd); 0, 0 without a line
 function MilitaryTM:huntOver(HUNT)
@@ -339,17 +415,22 @@ end
 
 --order 70 (black box only): a unit of a hunt dies: "[SGO bb] <frame> <team> huntdead key=-3 def=armpw cost=54
 --by=corak x=1200 z=900 metal=800 here=450": its unit and metal, who hit it last (- if not known), where, the metal
---of the line of the hunt (its units at the post) and of those within 1.5 times its range of the place of the death
+--of the line of the hunt (its units at the post) and of those within 1.5 times its range of the place of the death (0 and
+--0 if it has no line yet); it counts in its hunt (TacticTM:HuntLost)
 function MilitaryTM:HuntDead(behaviour)
 	local key = behaviour.post
-	local LINE = key and key <= FIRST_KEY and self.LINES[key]
-	local x, z = behaviour:Position()
-	if not LINE or not x then
+	if not key or key > FIRST_KEY then
 		return
 	end
-	local reach = 1.5 * (LINE.range > 0 and LINE.range or LINE.reach)
+	self.ai.tactictm:HuntLost(key)
+	local x, z = behaviour:Position()
+	if not x then
+		return
+	end
+	local LINE = self.LINES[key]
+	local reach = LINE and 1.5 * (LINE.range > 0 and LINE.range or LINE.reach) or 0
 	local here = 0
-	for n = 1, LINE.count do
+	for n = 1, LINE and LINE.count or 0 do
 		local OTHER = LINE.MEMBERS[n]
 		local otherX, otherZ = OTHER:Position()
 		if OTHER ~= behaviour and otherX and Toolbox.DistanceSquared(x, z, otherX, otherZ) <= reach * reach then
@@ -358,8 +439,8 @@ function MilitaryTM:HuntDead(behaviour)
 	end
 	local text = "key=%d def=%s cost=%d by=%s x=%d z=%d metal=%d here=%d"
 	local UNIT = behaviour.UNIT
-	local line =
-		string.format(text, key, UNIT.name or "?", UNIT.metalCost, behaviour.hitBy or "-", x, z, LINE.force, here)
+	local name, by, metal = UNIT.name or "?", behaviour.hitBy or "-", LINE and LINE.force or 0
+	local line = string.format(text, key, name, UNIT.metalCost, by, x, z, metal, here)
 	DebugGM.BB(self.game:Frame(), self.teamId, "huntdead", line)
 end
 

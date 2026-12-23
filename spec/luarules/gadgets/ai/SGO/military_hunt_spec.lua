@@ -838,4 +838,163 @@ describe("SGO military_hunt", function()
 			assert.is_table(BLOB)
 		end)
 	end)
+
+	describe("the black box (raid defence, D1)", function()
+		local NONE = "hunt event=none blob=7 "
+
+		it("nobody goes: a line with why, once; again when the why changes, or after one went", function()
+			local BLOB = blob(7, 3, 2, 50)
+			tactictm.army = "back"
+			inLine(1, 2, 3, 4)
+			list[4].wounded = true
+			hunt(100)
+			hunt(110)
+			assert.equal(1, #M.lines(NONE))
+			local text =
+				"x=640 z=384 enemies=1 metal=50 stake=50 why=back push=0 back=3 slow=0 elsewhere=0 unreach=0 other=1$"
+			assert.equal(1, #M.lines(NONE .. text))
+			tactictm.army = "line"
+			tactictm.gatherX = 700
+			hunt(120)
+			assert.equal(1, #M.lines(NONE .. ".* why=push push=3 back=0 "))
+			tactictm.gatherX = nil
+			hunt(130) -- they go
+			assert.equal(2, #M.lines(NONE))
+			assert.is_nil(tactictm.HUNT_NONE[7])
+			for _, behaviour in ipairs(list) do -- all its hunters gone, the hunt still there
+				behaviour.post = 0
+			end
+			tactictm.gatherX = 700
+			hunt(140)
+			assert.equal(2, #M.lines(NONE .. ".* why=push "))
+			BLOB.POS.z = 700 -- no more to hunt: forgotten
+			hunt(150)
+			assert.same({}, tactictm.HUNT_NONE)
+		end)
+
+		it("why: too slow, no way, a closer blob, no unit, the allies are enough", function()
+			local BLOB = blob(7, 3, 2, 20)
+			inLine(1, 2, 3, 4)
+			speed = 100
+			world.DEFS[world.ids.armpw].speed = 90
+			hunt()
+			assert.equal(1, #M.lines(NONE .. ".* why=slow push=0 back=0 slow=4 "))
+			local reachable = world.ai.mapgm.Reachable
+			world.ai.mapgm.Reachable = function()
+				return false
+			end
+			hunt()
+			assert.equal(1, #M.lines(NONE .. ".* why=unreach .* unreach=4 other=0$"))
+			world.ai.mapgm.Reachable = reachable
+			local closest = militarytm.huntClosest
+			militarytm.huntClosest = function() -- all out of the lab, with another one closer
+				return 9
+			end
+			for _, behaviour in ipairs(list) do
+				behaviour.inLine = false
+			end
+			hunt()
+			assert.equal(1, #M.lines(NONE .. ".* why=elsewhere .* elsewhere=4 "))
+			militarytm.huntClosest = closest
+			local SQUADS = militarytm.SQUADS
+			militarytm.SQUADS = {}
+			hunt()
+			assert.equal(1, #M.lines(NONE .. ".* why=noarmy push=0 back=0 slow=0 elsewhere=0 unreach=0 other=0$"))
+			militarytm.SQUADS = SQUADS
+			world.ai.signalsam:SetHunters(5, 7, 108, 2)
+			hunt()
+			assert.equal(1, #M.lines(NONE .. ".* why=allies "))
+			assert.is_table(BLOB)
+			assert.equal(0, #tactictm.HUNTS)
+		end)
+
+		it("who goes: from where and in how many seconds, after the start", function()
+			world.DEFS[world.ids.armpw].speed = 50
+			blob(7, 3, 2, 50) -- 640, 384
+			inLine(1, 2, 4)
+			M.moveTo(list, 640, 484, 1, 1) -- in line, at 100
+			M.moveTo(list, 640, 684, 3, 3) -- out of the lab, at 300
+			hunt()
+			local lines = M.lines("hunt event=%a+ key")
+			assert.is_truthy(lines[1]:find("event=start .* blob=7$"))
+			local GO = "event=go key=-3 blob=7 unit=%d def=armpw from=%s secs=%.1f"
+			assert.is_truthy(lines[2]:find(GO:format(list[3].id, "lab", 6), 1, true))
+			assert.is_truthy(lines[3]:find(GO:format(list[1].id, "line", 2), 1, true))
+			assert.equal(2, #M.lines("event=go"))
+		end)
+
+		it("who goes: from behind the line, from the push, a scout", function()
+			inBase = true
+			inLine(1, 2, 3, 4)
+			list[1].lineX, list[1].lineZ = 1000, 500 -- away from its place, behind the line
+			blob(7, 2, 1, 50)
+			local scout = M.unit("armflea", 1000, 1000)
+			scout.armed = true
+			hunt()
+			assert.equal(1, #M.lines("event=go .* unit=" .. list[1].id .. " def=armpw from=behind "))
+			for n, behaviour in ipairs(list) do
+				behaviour.post = n == 1 and -3 or 0
+			end
+			scout.hunt, scout.post = false, nil
+			tactictm.PUSH = M.spotTarget(5, 600, 600)
+			world.blobs.G[1].metal, world.blobs.G[1].KNOWN.armed = 300, 300
+			hunt()
+			assert.equal(1, #M.lines("event=go .* unit=" .. scout.id .. " def=armflea from=scout "))
+			assert.equal(3, #M.lines("event=go .* from=push "))
+		end)
+
+		it("the control: where the blob is; again once the post moved, not for a small step", function()
+			local BLOB = blob(7, 2, 2, 20)
+			hunt()
+			assert.equal(1, #M.lines("hunt event=control .* postx=384 postz=384 bx=384 bz=384$"))
+			BLOB.POS.x = 484 -- under LINE_MOVE
+			hunt(110)
+			assert.equal(1, #M.lines("hunt event=control"))
+			BLOB.POS.x = 584 -- 200 from the one written
+			hunt(120)
+			hunt(130)
+			assert.equal(2, #M.lines("hunt event=control"))
+			assert.equal(1, #M.lines("hunt event=control .* postx=584 postz=384 bx=584 bz=384$"))
+		end)
+
+		it(
+			"the end: the blob, who is left, the dead, if it was hitting ours; a death before the line is there",
+			function()
+				local BLOB = blob(7, 2, 2, 20)
+				hunt()
+				militarytm:HuntDead(list[2]) -- no line of the hunt yet
+				assert.equal(1, #M.lines("huntdead key=%-3 .* metal=0 here=0$"))
+				militarytm.LINES[-3] = {
+					anchor = -3,
+					count = 1,
+					killedAll = 0,
+					force = 54,
+					range = 100,
+					reach = 0,
+					lostAll = 0,
+					MEMBERS = { list[1] },
+					x = 384,
+					z = 384,
+				}
+				BLOB.hitsOurs = true
+				BLOB.POS.z = 700 -- back over the line
+				hunt(130)
+				assert.equal(1, #M.lines("hunt event=end .* how=home .* blob=7 left=1 dead=1 hits=yes$"))
+				militarytm:HuntDead(list[1]) -- its hunt is over: only the line
+				assert.equal(2, #M.lines("huntdead"))
+			end
+		)
+
+		it("off: nothing kept, nothing written", function()
+			world.env.DebugGM.BLACKBOX = false
+			local before = #world.echoes
+			blob(7, 3, 2, 50)
+			tactictm.army = "back"
+			inLine(1, 2, 3, 4)
+			hunt()
+			list[1].inLine = false
+			hunt()
+			assert.same({ {}, before }, { tactictm.HUNT_NONE, #world.echoes })
+		end)
+	end)
 end)
