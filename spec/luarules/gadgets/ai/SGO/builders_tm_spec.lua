@@ -92,7 +92,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 	end
 
-	-- a turn of EconomyTM, of ManagementTM and of TacticTM at the frame: the intents again
+	-- a turn of EconomyTM, of ManagementTM and of TacticTM (the choices of LabsTM) at the frame: the intents again
 	local function needsAt(frame)
 		world.frame = frame
 		world.ai.economytm:Update()
@@ -149,7 +149,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
-	describe("the intents of TacticTM", function()
+	describe("the intents of LabsTM", function()
 		it("are taken in order: the first one the builder can do", function()
 			energyFine()
 			builder:OwnerBuilt()
@@ -352,7 +352,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local LAB = 600
 
 			before_each(function()
-				world.ai.tactictm.WEIGHTS["lab:t2"] = 0 -- the metal in excess wants the advanced lab first
+				world.ai.labstm.WEIGHTS["lab:t2"] = 0 -- the metal in excess wants the advanced lab first
 				-- metal spent too slowly in the last minute, the incomes for the first nano, and the lab under way
 				world.flows.metal.income, world.flows.energy.income = 15, 120
 				table.insert(world.history, 1, { frame = 0 })
@@ -393,12 +393,12 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("are after another lab wanted, for an eco builder (order 15: a lab spends more)", function()
 				eco20()
-				local tactictm = world.ai.tactictm
+				local labstm = world.ai.labstm
 				needsAt(4 * PERIOD + 20)
-				world.ai.labstm.NewLab = function()
+				labstm.NewLab = function()
 					return ids.armalab -- a lab that armck builds
 				end
-				tactictm.WEIGHTS.lab = 5
+				labstm.WEIGHTS.lab = 5
 				needsAt(4 * PERIOD + 30)
 				builder:OwnerBuilt()
 				assert.are.same({ -ids.armalab, "lab" }, { (orderOf(20)), builder.need })
@@ -1528,7 +1528,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("is never made by an expander nor by a helper", function()
 			labOf(600, "armlab")
 			local managementtm = world.ai.managementtm
-			world.ai.tactictm.Intents = function()
+			world.ai.labstm.Intents = function()
 				return {}, 0
 			end
 			managementtm.Intents = function()
@@ -1547,7 +1547,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("an eco builder of level 1 with no job of its own follows the eco of level 2", function()
 			local managementtm = world.ai.managementtm
-			for _, module in ipairs({ world.ai.tactictm, managementtm }) do
+			for _, module in ipairs({ world.ai.labstm, managementtm }) do
 				module.Intents = function()
 					return {}, 0
 				end
@@ -1603,23 +1603,23 @@ describe("SGO BuildersTM and BuildersB", function()
 		-- order 60 (pandaro): the T2 first
 		it("an eco with the T2 due and the nano wanted: the T2", function()
 			labOf(600, "armlab")
-			local tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
+			local labstm, managementtm = world.ai.labstm, world.ai.managementtm
 			local NANO = { name = "buildpower", job = "buildpower", family = "build", pending = 2, score = 2 }
 			local T2 = { name = "lab:t2", job = "t2lab", family = "build", pending = 1, score = 1 }
 			managementtm.Intents = function()
 				return { NANO }, 1
 			end
-			tactictm.Intents = function()
+			labstm.Intents = function()
 				return { T2 }, 1
 			end
-			world.ai.labstm.T2LabTaken = function() end
+			labstm.T2LabTaken = function() end
 			managementtm.OpeningOver = function()
 				return true
 			end
 			eco20()
 			assert.is_true(builderstm:roleJob(builder))
 			assert.are.same({ "lab", "lab:t2", -ids.armalab }, { builder.job, builder.need, (orderOf(20)) })
-			tactictm.Intents = function() -- under way: not due, the nano again
+			labstm.Intents = function() -- under way: not due, the nano again
 				return {}, 0
 			end
 			builderstm:release(builder)
@@ -1633,7 +1633,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			function()
 				local INTENTS = {}
 				local managementtm = world.ai.managementtm
-				world.ai.tactictm.Intents = function()
+				world.ai.labstm.Intents = function()
 					return {}, 0
 				end
 				managementtm.Intents = function()
@@ -2161,7 +2161,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				took = builderstm:tryOpening(other, job)
 			else
 				local INTENT ---@type table?
-				for _, module in ipairs({ world.ai.managementtm, world.ai.tactictm }) do
+				for _, module in ipairs({ world.ai.managementtm, world.ai.labstm }) do
 					for _, RECORD in ipairs(module:Intents()) do
 						INTENT = INTENT or RECORD.job == job and RECORD or nil
 					end

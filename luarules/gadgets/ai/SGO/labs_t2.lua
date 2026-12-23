@@ -1,7 +1,7 @@
 shard_include("openings")
 
 --the levels 2 and 3 of the labs of the team, the gifts and the T1 lab made again, methods of LabsTM.
---the level 2 of the team (the user, 7-8 December 2026): the option lab:t2 of TacticTM, on events, makes one advanced lab,
+--the level 2 of the team (the user, 7-8 December 2026): the option lab:t2 (labs_score.lua), on events, makes one advanced lab,
 --the one of the kind of our first lab (T2Lab); it makes one advanced builder first, that upgrades the closest safe
 --extractors of ours (Openings.T2_FIRST_MEX), then another one (Openings.T2_LAB_QUEUE), then the utility. The advanced
 --builders do their own jobs (BuildersTM:t2Job), in cells of their own next to the base (decision 79: no fixed
@@ -34,7 +34,7 @@ local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
 
-local INPUTS = TacticTM.INPUTS --the score of the lots is of TacticTM still
+local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 local NONE = {} ---@type table[]
 
 ---@class SgoT2
@@ -88,7 +88,7 @@ end
 -- the inputs
 
 function INPUTS.t2Labs(self) --our advanced labs, built, under way or promised to a builder
-	local defId = self.ai.labstm:T2Lab()
+	local defId = self:T2Lab()
 	return defId and self.ai.buildingstm:CountOf(defId) or 0
 end
 
@@ -96,7 +96,7 @@ end
 --part, without T2_BASE) if text
 function LabsTM:t2Sum(text)
 	local economy, words = self.ai.managementtm:T2Economy(text)
-	local army = self.ai.tactictm:Input("advantage")
+	local army = self:Input("advantage")
 	local armyPart = Toolbox.Ramp(army, T2_ARMY_LOW, T2_ARMY_HIGH)
 	local sum = economy + armyPart + 4 * T2_BASE
 	if not text then
@@ -108,18 +108,17 @@ end
 --1 if the advanced lab may be asked (see T2_SUM), else 0. The line "[SGO t2] ... event=due due=1 income=..." (t2Sum)
 --when it changes
 function INPUTS.t2Due(self)
-	local labstm = self.ai.labstm
-	local due = labstm:t2Sum(false) >= T2_SUM and 1 or 0
-	if due ~= (labstm.T2.due or 0) then
-		labstm.T2.due = due
-		local _, text = labstm:t2Sum(true)
-		labstm:t2Line("due", string.format("due=%d %s", due, text))
+	local due = self:t2Sum(false) >= T2_SUM and 1 or 0
+	if due ~= (self.T2.due or 0) then
+		self.T2.due = due
+		local _, text = self:t2Sum(true)
+		self:t2Line("due", string.format("due=%d %s", due, text))
 	end
 	return due
 end
 
 function INPUTS.t2Building(self) --our advanced labs started and not finished
-	local defId = self.ai.labstm:T2Lab()
+	local defId = self:T2Lab()
 	if not defId then
 		return 0
 	end
@@ -129,7 +128,7 @@ end
 
 --the T1 labs wait: an advanced lab of ours is under way and the metal stored is under T1_HOLD_LEVEL of the storage
 function LabsTM:T1LabsHeld()
-	return self.ai.tactictm:Input("t2Building") > 0 and self.ai.managementtm:Input("metalLevel") < T1_HOLD_LEVEL
+	return self:Input("t2Building") > 0 and self.ai.managementtm:Input("metalLevel") < T1_HOLD_LEVEL
 end
 
 --the threat on the base over the force of our strongest group: 0 under BASE_SAFE, at most BASE_DANGER_MAX, that also
@@ -306,7 +305,7 @@ function LabsTM:T2LabTaken(builder, defId, INTENT)
 	end
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table
 	local _, sum = self:t2Sum(true)
-	local more = string.format("event=chose advantage=%.2f %s", self.ai.tactictm.VALUES.advantage, sum)
+	local more = string.format("event=chose advantage=%.2f %s", self.VALUES.advantage, sum)
 	local CONSIDERATIONS, frame = INTENT.OPTION.CONSIDERATIONS, spGetGameFrame()
 	local who = builder.id .. ":" .. builder.UNIT.name
 	Spring.Echo(

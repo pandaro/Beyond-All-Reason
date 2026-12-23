@@ -1,17 +1,20 @@
 --what the labs of the team make: in batches (units of one purpose of LotsGM, ordered together), the purpose an intent of
---TacticTM, or the queue of the opening for its lab. The unit and the size of a batch of the army or of the scouts are
---of labs_composition.lua (the opening gives its own sizes), the kind of a lab (land, air, water) of labs_roles.lua,
---which lab the team builds and when a builder is due of labs_choice.lua, the levels 2 and 3 of labs_t2.lua; a builder
+--its options, or the queue of the opening for its lab. The options, which are the labs to build and the lots, have a
+--score (a Chooser, order 94): labs_score.lua; their turn is ChoiceTurn, that TacticTM calls before the turn of the
+--builders. The unit and the size of a batch of the army or of the scouts are of labs_composition.lua (the opening gives
+--its own sizes), the kind of a lab (land, air, water) of labs_roles.lua, which lab the team builds and when a builder is
+--due of labs_choice.lua, the levels 2 and 3 of labs_t2.lua; a builder
 --or a rez is the cheapest one, alone. The next batch is asked when the second last unit of the batch comes out, so that a
 --lab does not stop; a batch of one when its unit goes in. All from events: the units that go in and come out of the labs,
 --the units that die, the labs themselves (LabsB). The units that are there, alive or in a lab, are counted by purpose in
 --AlliesAM (allies_purpose.lua), that is told here; the ones ordered and not in a lab yet are counted here. A lab never
 --waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our advanced lab is
 --under way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
-LabsTM = class(Module)
-
 shard_include("toolbox")
+shard_include("chooser")
 shard_include("debug_gm")
+
+LabsTM = class(Chooser)
 
 ---@type table<string, boolean> the purposes whose unit and size Choose gives (labs_composition.lua)
 local COMPOSED = { scout = true, army = true }
@@ -35,7 +38,7 @@ function LabsTM:Scope()
 end
 
 function LabsTM:Init()
-	self.teamId = self.ai.id ---@type integer
+	self:initScore() --the team ID too
 	self.LABS = {} ---@type table<integer, table?> lab unit ID -> its record
 	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
@@ -183,7 +186,7 @@ function LabsTM:AssistDrain(buildSpeed)
 	return UNIT.energyCost * buildSpeed / UNIT.buildTime
 end
 
---the labs that had nothing to ask try again now and then: the intents of TacticTM change. Then the labs are looked at
+--the labs that had nothing to ask try again now and then: the intents change. Then the labs are looked at
 --for a WAIT
 function LabsTM:Update()
 	local frame = spGetGameFrame()
@@ -297,7 +300,7 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		chosenCount = nil,
 		chosenHunt = nil, --and the blob of the hunt it is for (order 84)
 		sinceBuilder = 0, --the units it started since its last builder ordered (order 63, nextBatch)
-		who = "lab:" .. behaviour.id, --for the lines of TacticTM
+		who = "lab:" .. behaviour.id, --for the lines of the choices
 	}
 end
 
@@ -316,7 +319,7 @@ function LabsTM:Remove(behaviour) --dead: what was in its queue is gone
 		rec.dead = true
 		self:clear(rec)
 		self.LABS[rec.id] = nil
-		self.ai.tactictm:Release(rec)
+		self:Release(rec)
 		self.ai.managementtm:LabGone(rec)
 		self.UNREACHED[rec.id] = nil
 	end
@@ -375,8 +378,8 @@ end
 --the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: of the advanced lab
 --(T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
 --wants, else nothing), or of a T1 lab with an advanced lab of ours finished (T1Batch, order 60: no army), or a builder by
---the cadence, or the soldier before one of the first (BuilderBatch, orders 63, 89), else the intent that TacticTM picks
---for it
+--the cadence, or the soldier before one of the first (BuilderBatch, orders 63, 89), else the intent that Pick gives
+--it
 function LabsTM:nextBatch(rec)
 	local BATCH = self:T2Batch(rec, self) or self:EngineerBatch(rec, self)
 	if BATCH then
@@ -397,11 +400,11 @@ function LabsTM:nextBatch(rec)
 		end
 		return BUILDER.type, BUILDER.size
 	end
-	local INTENT = self.ai.tactictm:Pick(rec, "batch", self, rec)
+	local INTENT = self:Pick(rec, "batch", self, rec)
 	return INTENT and INTENT.type, nil
 end
 
---the lab takes a batch (an intent of TacticTM, or one of its batches) if it makes its purpose, and for the army and the
+--the lab takes a batch (an intent of Pick, or one of its batches) if it makes its purpose, and for the army and the
 --scouts if Choose finds a unit (a lab without scouts makes them of its army): true if so. The choice is kept for
 --the batch that is asked next. A lab of level 2 or more makes no scouts (order 34)
 function LabsTM:Accept(INTENT, rec)
@@ -698,6 +701,7 @@ function LabsTM:writeStats(frame)
 	)
 end
 
+shard_include("labs_score") --first: the others add their inputs to it
 shard_include("labs_composition")
 shard_include("labs_roles")
 shard_include("labs_choice")

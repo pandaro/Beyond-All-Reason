@@ -109,13 +109,13 @@ describe("SGO TacticTM", function()
 		end)
 
 		-- order 94: the turn of TacticTM looks at it, BuildingsTM no more
-		it("is made again at the turn of TacticTM, before its inputs", function()
+		it("is made again at the turn of TacticTM, before the inputs of LabsTM", function()
 			SgoTeam.finished(world, 101)
 			buildingstm:Update() -- the empty one of the framework
 			assert.is_true(tactictm.lineDirty)
 			assert.equal(0, tactictm.frontCount)
 			local count ---@type integer
-			tactictm.look = function()
+			world.ai.labstm.look = function()
 				count = tactictm.frontCount
 			end
 			tactictm:Update()

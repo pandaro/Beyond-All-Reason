@@ -56,11 +56,11 @@ describe("SGO the level 2", function()
 		world.frame = world.frame + 16 * SECOND
 		economytm:Update()
 		managementtm:refresh(true)
-		tactictm:refresh(true)
+		labstm:refresh(true)
 	end
 
 	local function intent(name) -- the record of the option for the team
-		for _, module in ipairs({ managementtm, tactictm }) do
+		for _, module in ipairs({ managementtm, labstm }) do
 			for _, RECORD in ipairs(module.INTENTS) do
 				if RECORD.name == name then
 					return RECORD
@@ -167,7 +167,7 @@ describe("SGO the level 2", function()
 
 	describe("the option lab:t2", function()
 		it("is wanted when due, with the storage empty too; the incomes only lower it", function()
-			local weight = tactictm.WEIGHTS["lab:t2"]
+			local weight = labstm.WEIGHTS["lab:t2"]
 			nanos(3)
 			economy(0, 0, 34, 800) -- the storage empty, all spent: no veto (order 32)
 			assert.are.equal(weight, intent("lab:t2").score)
@@ -190,7 +190,7 @@ describe("SGO the level 2", function()
 				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = advantage * 3000 - 300, 2700
 				economy(held, 1.5, income, 800)
 				local sum = labstm:t2Sum(false)
-				return tactictm.VALUES.t2Due, math.floor(sum * 100 + 0.5) / 100
+				return labstm.VALUES.t2Due, math.floor(sum * 100 + 0.5) / 100
 			end
 
 			it("32, empty, 3, 1.0: yes (3.10)", function()
@@ -241,16 +241,16 @@ describe("SGO the level 2", function()
 			function()
 				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = 1600, 3000 -- behind, not under half
 				nanos(3) -- due all the same (order 82)
-				local weight = tactictm.WEIGHTS["lab:t2"]
+				local weight = labstm.WEIGHTS["lab:t2"]
 				economy(0.8, 1.5, 34, 800)
-				assert.is_true(tactictm.VALUES.advantage < 1)
+				assert.is_true(labstm.VALUES.advantage < 1)
 				assert.are.equal(weight, intent("lab:t2").score)
 				world.threat[cell(2, 2)] = 600 -- on the base, for our builder
 				world.ai.militarytm.Force = function()
 					return 300
 				end
 				economy(0.8, 1.5, 34, 800)
-				assert.are.equal(2, tactictm.VALUES.baseDanger)
+				assert.are.equal(2, labstm.VALUES.baseDanger)
 				assert.are.equal(0, intent("lab:t2").score)
 				world.ai.militarytm.Force = function()
 					return 1200
@@ -261,7 +261,7 @@ describe("SGO the level 2", function()
 					return 0
 				end
 				economy(0.8, 1.5, 34, 800) -- no force: the most, a veto too
-				assert.are.equal(10, tactictm.VALUES.baseDanger)
+				assert.are.equal(10, labstm.VALUES.baseDanger)
 				assert.are.equal(0, intent("lab:t2").score)
 			end
 		)
@@ -269,7 +269,7 @@ describe("SGO the level 2", function()
 		it("is wanted once: not while an advanced lab of ours is there or under way", function()
 			world.ai.placementtm:Place("lab", ids.armalab, 99, world.ai.armygm.UNITS.armck)
 			economy(0.8, 1.5, 34, 800)
-			assert.are.equal(1, tactictm.VALUES.t2Labs)
+			assert.are.equal(1, labstm.VALUES.t2Labs)
 			assert.are.equal(0, intent("lab:t2").score)
 		end)
 
@@ -311,14 +311,14 @@ describe("SGO the level 2", function()
 
 		it("counts in t2Building, that stops a push (TacticTM:pushBlock)", function()
 			economy(0.5, 1, 34, 800)
-			assert.are.equal(0, tactictm.VALUES.t2Building)
+			assert.are.equal(0, labstm.VALUES.t2Building)
 			underWay()
 			economy(0.5, 1, 34, 800)
-			assert.are.equal(1, tactictm.VALUES.t2Building)
+			assert.are.equal(1, labstm.VALUES.t2Building)
 		end)
 
 		it("makes the T1 labs wait while the metal stored is under 75%, then they go on", function()
-			world.ai.tactictm.Pick = function() -- no intent for the lab
+			labstm.Pick = function() -- no intent for the lab
 				return nil
 			end
 			local T1 = lab("armlab", cell(3, 2))
@@ -355,7 +355,7 @@ describe("SGO the level 2", function()
 		local LAB ---@type table its LabsB
 
 		before_each(function()
-			world.ai.tactictm.Pick = function() -- no intent for the lab: only its queue
+			labstm.Pick = function() -- no intent for the lab: only its queue
 				return nil
 			end
 			LAB = lab("armalab", cell(3, 2))
@@ -500,7 +500,7 @@ describe("SGO the level 2", function()
 		local T2 ---@type table
 
 		before_each(function()
-			world.ai.tactictm.Pick = function()
+			labstm.Pick = function()
 				return nil
 			end
 			builderstm.LegalBuilders = function() -- order 60: the builders of level 1 at the legal number
@@ -604,7 +604,7 @@ describe("SGO the level 2", function()
 				end
 				return input(self, name)
 			end
-			world.ai.tactictm.Pick = function()
+			labstm.Pick = function()
 				return nil
 			end
 		end)
@@ -677,7 +677,7 @@ describe("SGO the level 2", function()
 	describe("the engineers", function()
 		it("are made without a T1 lab finished, as the rez wanted on their mobility, 3 at most", function()
 			world.env.DebugGM.BLACKBOX = true
-			world.ai.tactictm.Pick = function()
+			labstm.Pick = function()
 				return nil
 			end
 			local Builder = labstm.Builder
@@ -718,13 +718,13 @@ describe("SGO the level 2", function()
 		local con ---@type table an advanced builder of ours
 
 		before_each(function()
-			tactictm.WEIGHTS["lab:t2"] = 0 -- the advanced lab apart
+			labstm.WEIGHTS["lab:t2"] = 0 -- the advanced lab apart
 			economy(0.8, 1.5, 34, 2000) -- the energy full
 			economy(0.8, 1.5, 34, 2000)
 			con = builder("armack", 300, 100)
 			builderstm:T2BuilderOut(con)
 			managementtm:refresh(true)
-			tactictm:refresh(true)
+			labstm:refresh(true)
 		end)
 
 		local function cellOf(x, z)
@@ -732,7 +732,7 @@ describe("SGO the level 2", function()
 		end
 
 		it("has no layout: the fusion is wanted only when the energy is needed", function()
-			assert.is_nil(tactictm.VALUES.nucleusStep)
+			assert.is_nil(labstm.VALUES.nucleusStep)
 			assert.is_nil(intent("nucleus:nano"))
 			assert.are.equal(0, fusionWanted())
 			world.energy, world.flows.energy.pull = 100, 2400
@@ -891,7 +891,7 @@ describe("SGO the level 2", function()
 				ids[DEFS[defId].name] = defId
 			end
 			table.insert(DEFS[ids.armack].BUILDS, "armshltx")
-			world.ai.tactictm.Pick = function()
+			labstm.Pick = function()
 				return nil
 			end
 		end)

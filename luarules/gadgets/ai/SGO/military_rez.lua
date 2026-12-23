@@ -6,7 +6,7 @@
 --army (rezBehind), or to the rally point. The engine repairs, then resurrects (only with ALT), then reclaims (with ALT
 --only what cannot be resurrected). It is not in the force of the squad. The layers lay no mine for now: they repair and
 --reclaim the same way.
---How many (RezWant, for the option batch:rez of TacticTM): of every network, one for every squad with units at least,
+--How many (RezWant, for the option batch:rez of LabsTM): of every network, one for every squad with units at least,
 --and one every so many units of its squads (every), from REZ_EVERY_FEW (few wrecks, tight economy) to REZ_EVERY_MANY
 --(many wrecks, rich economy); REZ_MOST at most for the team. The situation s, from 0 to 1, is the simplest curve of the
 --two numbers: the average of min(1, the metal in the wrecks of the map / WRECKS_FULL) (EcoAM:WreckMetal, both kinds)
@@ -213,11 +213,11 @@ function MilitaryTM.RezOptions(alt) --the options of the FIGHT: ALT or none
 	return alt and CMD_OPT_ALT or 0
 end
 
-TacticTM.AddInput("rezLack", function(tactic, rec) --the rez that the lab lacks (RezLack)
-	return tactic.ai.militarytm:RezLack(rec)
+LabsTM.AddInput("rezLack", function(labstm, rec) --the rez that the lab lacks (RezLack)
+	return labstm.ai.militarytm:RezLack(rec)
 end, true)
 
-TacticTM.AddOption({
+LabsTM.AddOption({
 	name = "batch:rez",
 	family = "batch",
 	type = "rez",

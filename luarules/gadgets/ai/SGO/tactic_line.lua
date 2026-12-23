@@ -442,7 +442,7 @@ function TacticTM:lineCheck()
 	end
 end
 
---the line at the turn of TacticTM, before its inputs
+--the line at the turn of TacticTM, before the inputs of LabsTM
 function TacticTM:lineTurn()
 	self:lineCheck()
 	local frame = spGetGameFrame()

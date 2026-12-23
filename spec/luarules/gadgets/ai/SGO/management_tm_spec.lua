@@ -6,7 +6,7 @@ local CMD = SgoTeam.CMD
 local SECOND = 30
 
 -- order 89 (pandaro): no normal fusion with an advanced one alive; one big yard at a time. What ManagementTM took from
--- TacticTM is in the specs of tactic_tm, labs_t2 and builders_tm
+-- the tactics is in the specs of labs_score, labs_t2 and builders_tm
 describe("SGO ManagementTM", function()
 	local world ---@type table
 	local ids ---@type table<string, integer>

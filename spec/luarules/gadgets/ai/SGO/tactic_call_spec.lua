@@ -77,8 +77,9 @@ describe("SGO tactic_call", function()
 		militarytm.Estimate = function()
 			return estimate
 		end
-		local Input = tactictm.Input
-		tactictm.Input = function(self, name, ...)
+		local labstm = world.ai.labstm
+		local Input = labstm.Input
+		labstm.Input = function(self, name, ...)
 			return name == "t2Building" and t2 or Input(self, name, ...)
 		end
 		tactictm.pushExitAt = function()

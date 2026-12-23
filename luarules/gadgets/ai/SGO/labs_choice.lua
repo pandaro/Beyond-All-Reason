@@ -4,9 +4,9 @@ shard_include("faction_lists")
 
 --which lab the team builds and the cadence of its builders, methods of LabsTM.
 --the kind of the labs of the team (the user, 7 December 2026): the first lab, and another T1 lab only when no lab of
---ours reaches the targets (the option lab of TacticTM). A utility on the T1 labs that the commander builds but the ones that
+--ours reaches the targets (the option lab). A utility on the T1 labs that the commander builds but the ones that
 --make planes (the air is a role of its own), each at the place where BuildingsTM would open it now (LabSite); a lab
---without one, as a shipyard with no water near the start, is out. The considerations, as the ones of TacticTM: vote,
+--without one, as a shipyard with no water near the start, is out. The considerations, as the ones of the options: vote,
 --the rating of STAI (STAI/labshst.lua, factoriesRating): the part of the map and the part of the metal spots in the
 --network (MapGM) of every unit of the army of the lab at its place, on average over the units, each over the best lab,
 --and their mean; reach, the part of the targets that the units reach from there, on average over the units: a veto at
@@ -35,7 +35,7 @@ local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamInfo = Spring.GetTeamInfo
 
-local INPUTS = TacticTM.INPUTS --the score of the lots is of TacticTM still
+local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 
 function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
 	self.newLabId = nil ---@type integer? the other lab of the last choice
@@ -263,7 +263,7 @@ function LabsTM:spareLab()
 end
 
 function INPUTS.newLab(self) --1 if another T1 lab is wanted (NewLab), else 0
-	return self.ai.labstm:NewLab() and 1 or 0
+	return self:NewLab() and 1 or 0
 end
 
 local NO_LAB = { score = 0, VALUES = {}, RESULTS = {}, weight = 0 } --the record of no lab chosen, for its line

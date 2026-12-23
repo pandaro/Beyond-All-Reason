@@ -3,7 +3,7 @@ shard_include("toolbox")
 --the kinds of the labs of the team, methods of LabsTM
 local NAVAL = { shp = true, sub = true } ---@type table<string, boolean> the mtypes of the army of a shipyard
 
-local INPUTS = TacticTM.INPUTS --the score of the lots is of TacticTM still
+local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 
 --land, air (it makes planes) or water (most of its army are ships or subs), once a lab def
 function LabsTM:LabKind(defId)
@@ -88,12 +88,11 @@ end
 --of the lab that asks: huge for a lab not of the land while a lab of ours of the land is ready (it makes no army), else 0
 --(the split of the army by the flags of the roles, with the flags of the generalist alone). 0 for the team
 function INPUTS.labRoleQuota(self, rec)
-	local labstm = self.ai.labstm
-	if not rec or labstm:LabKind(rec.UNIT.defId) == "land" then
+	if not rec or self:LabKind(rec.UNIT.defId) == "land" then
 		return 0
 	end
-	for _, other in pairs(labstm:Labs()) do
-		if other.ready and labstm:LabKind(other.UNIT.defId) == "land" then
+	for _, other in pairs(self:Labs()) do
+		if other.ready and self:LabKind(other.UNIT.defId) == "land" then
 			return math.huge
 		end
 	end

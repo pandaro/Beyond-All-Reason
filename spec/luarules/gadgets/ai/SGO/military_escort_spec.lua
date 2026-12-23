@@ -818,10 +818,9 @@ describe("SGO military_escort", function()
 			militarytm.Estimate = function()
 				return estimate
 			end
-			local tactictm = world.ai.tactictm or {}
-			world.ai.tactictm = tactictm
-			local Input = tactictm.Input
-			tactictm.Input = function(self, name, ...)
+			local labstm = world.ai.labstm
+			local Input = labstm.Input
+			labstm.Input = function(self, name, ...)
 				if name == "t2Building" then
 					return t2
 				end

@@ -718,7 +718,7 @@ end
 
 ManagementTM.OPTIONS, ManagementTM.WEIGHTS = OPTIONS, WEIGHTS
 ManagementTM.INPUTS, ManagementTM.INPUT_ORDER = INPUTS, INPUT_ORDER
-ManagementTM.OTHER = "tactictm" --the decider asked for the inputs that are not here (advantage)
+ManagementTM.OTHER = "labstm" --the decider asked for the inputs that are not here (advantage)
 ManagementTM.lineFamily = "management"
 
 -- the energy

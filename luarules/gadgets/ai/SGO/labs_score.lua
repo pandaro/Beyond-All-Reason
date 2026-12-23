@@ -1,0 +1,434 @@
+shard_include("toolbox")
+shard_include("chooser")
+shard_include("debug_gm")
+
+--the score of the labs to build and of their lots, methods of LabsTM (a Chooser, as ManagementTM): the options, their
+--weights and the inputs that are not of a file of their own (labs_roles.lua, labs_choice.lua, labs_t2.lua); the metal
+--spent, for the share of the army. A builder takes the first intent to build that it can do, of the ones here and of
+--ManagementTM together (BuildersTM:toBuild), a lab picks its own lot (Pick), and keeps it while it is not beaten by more
+--than COMMIT
+
+--TEMPORARY, all the numbers: a first tuning, to be measured
+local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab is left for another whose score is this part over it
+local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
+local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
+local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
+--the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
+--given), batch (type: the purpose of LotsGM; which unit is of labs_composition.lua)
+local OPTIONS = {
+	{
+		name = "lab",
+		family = "build",
+		job = "lab",
+		pending = 1,
+		CONSIDERATIONS = { --the user: another T1 lab only when no lab of ours reaches the targets (labs_choice.lua)
+			{ input = "newLab", curve = "linear", from = 0, to = 1 },
+		},
+	},
+	{
+		name = "lab:t2",
+		family = "build",
+		job = "t2lab",
+		pending = 1,
+		CONSIDERATIONS = { --the user (order 82): the income, the storage, the nanos and the army; the incomes only
+			--lower it (STAI labshst.lua: E.income 600 over the one of the last lab; needT2: M.income > 20 and E.income > 800)
+			{ input = "t2Labs", curve = "inverse", from = 0, to = 1 }, --one advanced lab, once for now
+			{ input = "t2Due", curve = "linear", from = 0, to = 1 }, --a sum of four values (labs_t2.lua)
+			{ input = "metalIncome", curve = "soft", from = 8, to = 14, floor = 0.7 }, --DSD (T57b): 8-25 by minute 10
+			{ input = "energyIncome", curve = "soft", from = 150, to = 300, floor = 0.7 }, --DSD: at most 410 by 15
+			--the user: no T2 when the base is about to fall, the threat on it over our force; a bit behind but safe, T2
+			{ input = "baseDanger", curve = "inverse", from = 1, to = 1.5 },
+		},
+	},
+	{
+		name = "batch:builder",
+		family = "batch",
+		type = "builder",
+		CONSIDERATIONS = {
+			--a builder due by the cadence of order 63 (BuildersDue)
+			{ input = "labBuilders", curve = "inverse", from = -1, to = 0 },
+			{ input = "spots", curve = "linear", from = 0, to = 6, floor = 0.7 },
+		},
+	},
+	{
+		name = "batch:army",
+		family = "batch",
+		type = "army",
+		CONSIDERATIONS = {
+			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.2 },
+			{ input = "metalIncome", curve = "linear", from = 0, to = 20, floor = 0.5 },
+			{ input = "advantage", curve = "linear", from = 0.5, to = 1, floor = 0.6 }, --behind, fewer lots of the army
+			--no army from a lab not of the land while one of the land is ready (labs_roles.lua)
+			{ input = "labRoleQuota", curve = "inverse", from = 1, to = 1.5 },
+		},
+	},
+	{
+		name = "batch:scout",
+		family = "batch",
+		type = "scout",
+		CONSIDERATIONS = {
+			--the scouts over the ones wanted (MilitaryTM:ScoutWant, T79: more while we know little); before T79, scouts from
+			--0 to 3
+			{ input = "scoutRatio", curve = "inverse", from = 0, to = 1 },
+			{ input = "unscouted", curve = "linear", from = 0, to = 0.3, floor = 0.2 },
+			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.5 },
+		},
+	},
+}
+
+--the weight of every option (an option without one is not done). TEMPORARY
+local WEIGHTS = {
+	lab = 1,
+	["lab:t2"] = 2.5,
+	["batch:builder"] = 1,
+	["batch:army"] = 1,
+	["batch:scout"] = 1,
+	["batch:rez"] = 1, --order 30: the rez and the layers of mines (military_rez.lua)
+}
+--the share of the army in the metal spent that the team aims at (the user, 7, 9 and 10 December 2026). The towers have
+--none (order 91, pandaro: "the quota is not decided any more"): what they cost is in the metal spent, as before.
+--TEMPORARY
+local ARMY_SHARE = 0.4
+
+--the inputs that depend on the lab that asks: the others are the same for the whole team
+---@type table<string, boolean>
+local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of AddInput
+--the inputs in the order they are worked out (Chooser): baseDanger reads baseThreat, armyQuota armyShare. The ones of
+--the economy that the options here read (spots, metalIncome, energyIncome) are of ManagementTM
+local INPUT_ORDER = {
+	"scouts",
+	"scoutRatio",
+	"advantage",
+	"armyShare",
+	"armyQuota",
+	"unscouted",
+	"radarGaps",
+	"labBuilders",
+	"labRoleQuota",
+	"baseThreat",
+	"baseDanger",
+	"t2Labs",
+	"t2Due",
+	"t2Building",
+	"newLab",
+} ---@type string[] then the inputs of AddInput, in the order they come
+---@type table<string, boolean> the purposes of LotsGM that fight
+local FIGHTING = { scout = true, army = true }
+local spGetGameFrame = Spring.GetGameFrame
+
+function LabsTM:initScore() --at the Init of LabsTM, before the rest
+	self:initChoices()
+	self.FAMILIES = {} ---@type table<string, table[]> family -> its options, scored for who picks
+	for rank, OPTION in ipairs(OPTIONS) do
+		local LIST = self.FAMILIES[OPTION.family] or {}
+		self.FAMILIES[OPTION.family] = LIST
+		LIST[#LIST + 1] = self:newRecord(OPTION, rank)
+	end
+	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab) -> the record of its intent
+	self.REFUSED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
+	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
+	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
+	self.spentFirst, self.spentLast = 1, 0 ---@type integer, integer
+	self.spentAll, self.spentArmy = 0, 0 ---@type number, number
+	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
+	self.gapCount = 0 ---@type integer
+	self.nextSummary = Toolbox.MINUTE ---@type integer the next summary [SGO tactic]
+end
+
+-- what the executors ask
+
+--the intent of the family for who picks (a lab; CONTEXT the lab, for its own inputs), done by
+--executor:Accept(record, who), that is true if it does it. The one it has, while it is not vetoed or beaten by more
+--than COMMIT; else the best one that it does. nil if none
+function LabsTM:Pick(who, family, executor, CONTEXT)
+	local LIST = self:scoreFamily(family, CONTEXT)
+	local REFUSED = self.REFUSED[who] or {}
+	self.REFUSED[who] = REFUSED
+	for name in pairs(REFUSED) do
+		REFUSED[name] = nil
+	end
+	local current = self.CHOSEN[who]
+	local currentScore = current and current.score or 0
+	if currentScore <= 0 then
+		current = nil
+	end
+	for n = 1, #LIST do
+		local RECORD = LIST[n]
+		if RECORD.score <= 0 then
+			break
+		end
+		if current and RECORD ~= current and RECORD.score <= (1 + COMMIT) * currentScore then
+			local kept = current
+			current = nil
+			if executor:Accept(kept, who) then
+				return self:chose(who, kept, LIST)
+			end
+			REFUSED[kept.name] = true
+		end
+		if RECORD == current then
+			current = nil
+		end
+		if not REFUSED[RECORD.name] then
+			if executor:Accept(RECORD, who) then
+				return self:chose(who, RECORD, LIST)
+			end
+			REFUSED[RECORD.name] = true
+		end
+	end
+	self.CHOSEN[who] = nil
+	return nil
+end
+
+function LabsTM:Release(who) --its intent is over (done or failed), or who is dead: the next pick is a new one
+	self.CHOSEN[who], self.REFUSED[who] = nil, nil
+end
+
+-- the turn
+
+--the inputs, the intents and the gift, in the turn of TacticTM, that calls it once the front line is made: the builders
+--read the intents of the same turn, and the turn of LabsTM comes after theirs
+function LabsTM:ChoiceTurn()
+	self:look()
+	self:watchGift() --after the inputs and the intents: it gives a builder its work again
+	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextSummary then
+		self.nextSummary = self.nextSummary + Toolbox.MINUTE
+		self:writeSummary()
+	end
+end
+
+function LabsTM:scoreFamily(family, CONTEXT) --its records scored for CONTEXT, the highest first
+	self:refresh(false)
+	local LIST = self.FAMILIES[family]
+	if not LIST then --no option of the family is there
+		LIST = {}
+		self.FAMILIES[family] = LIST
+	end
+	for n = 1, #LIST do
+		self:score(LIST[n], CONTEXT)
+	end
+	self:sort(LIST)
+	return LIST
+end
+
+function LabsTM:chose(who, RECORD, LIST)
+	if self.CHOSEN[who] ~= RECORD then
+		self.CHOSEN[who] = RECORD
+		if DebugGM.LINES.tacticStats then
+			self:writeLine(who, RECORD, LIST, nil)
+		end
+	end
+	return RECORD
+end
+
+-- the inputs: one small function each, a number
+
+local INPUTS = {} ---@type table<string, fun(self: table, GROUP: table?): number>
+
+local function units(self, purpose) --of the purpose, alive, in a lab or ordered
+	return self.ai.alliesam:Alive(self.teamId, purpose) + self:Queued(purpose)
+end
+
+function INPUTS.scouts(self)
+	return units(self, "scout")
+end
+
+--the scouts over the ones wanted (MilitaryTM:ScoutWant); of the lab that asks, of the kind it makes (T81,
+--ScoutKindOfLab): of the ground over the ones wanted, of the air over AIR_SCOUT_SHARE of them, radar planes over RADAR_PLANES
+function INPUTS.scoutRatio(self, rec)
+	local want = math.max(self.ai.militarytm:ScoutWant(), 1)
+	if not (rec and rec.BATCHES) then
+		return self:Input("scouts") / want
+	end
+	local kind = self:ScoutKindOfLab(rec)
+	if kind == "air" then
+		return self:Scouts("air") / (AIR_SCOUT_SHARE * want)
+	elseif kind == "radar" then
+		return self:Scouts("radar") / RADAR_PLANES
+	end
+	return self:Scouts("ground") / want
+end
+
+--the units finished before the last ARMY_MINUTES leave the window of the spending, and its sums: before any input is
+--read (armyShare reads the sums)
+function LabsTM:dropOld(frame)
+	local from = frame - ARMY_MINUTES * Toolbox.MINUTE
+	local FRAMES = self.SPENT_FRAME
+	while self.spentFirst <= self.spentLast and FRAMES[self.spentFirst] <= from do
+		local n = self.spentFirst
+		local metal = self.SPENT_METAL[n]
+		self.spentAll = self.spentAll - metal
+		self.spentArmy = self.spentArmy - (self.SPENT_ARMY[n] and metal or 0)
+		FRAMES[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = nil, nil, nil
+		self.spentFirst = n + 1
+	end
+	if self.spentFirst > self.spentLast then
+		self.spentFirst, self.spentLast, self.spentAll, self.spentArmy = 1, 0, 0, 0
+	end
+end
+
+--the metal of the units that fight over the metal of everything finished in the last ARMY_MINUTES; its target if none
+function INPUTS.armyShare(self)
+	return self.spentAll > 0 and self.spentArmy / self.spentAll or ARMY_SHARE
+end
+
+local function quota(share, target) --a share over its target; huge with no target
+	return target > 0 and share / target or math.huge
+end
+
+function INPUTS.armyQuota(self)
+	return quota(self:Input("armyShare"), ARMY_SHARE)
+end
+
+function INPUTS.unscouted(self) --the part of the cells not seen for a while, at the last sweep of ScoutedAM
+	return self.ai.scoutedam:Unscouted()
+end
+
+local function addGap(self, x, z) --only where the team may work (TacticTM:MayWork, order 43)
+	if self.ai.tactictm:MayWork(x, z) and not self.ai.alliesam:InRadar(x, z) then
+		local GAPS, n = self.GAPS, self.gapCount + 1
+		GAPS[2 * n - 1], GAPS[2 * n], self.gapCount = x, z, n
+	end
+end
+
+--our extractors, the points of ControlAM ours or contested and the entries of StaticAM in our territory or contested
+--(toward the enemy) that no radar of ours reaches: their places in GAPS
+function INPUTS.radarGaps(self)
+	self.gapCount = 0
+	local buildingstm = self.ai.buildingstm
+	for k = 1, buildingstm:SpotCount() do
+		local x, z = buildingstm:Extractor(k)
+		if x then
+			addGap(self, x, z)
+		end
+	end
+	for _, POINT in ipairs(self.ai.controlam:Points()) do
+		if POINT.territory == "ours" or POINT.territory == "contested" then
+			addGap(self, POINT.POS.x, POINT.POS.z)
+		end
+	end
+	local staticam, controlam, CELLS = self.ai.staticam, self.ai.controlam, self.ai.gridgm.CELLS
+	for _, i in ipairs(staticam:Entries()) do
+		local territory = controlam:TerritoryAt("G", i)
+		if territory == "ours" or territory == "contested" then
+			addGap(self, CELLS[i].POS.x, CELLS[i].POS.z)
+		end
+	end
+	return self.gapCount
+end
+
+--a builder is due for the lab (order 63, BuildersDue): -1, else 0. Without a lab that asks, -1 if one of the
+--ready labs has one due; 0 without a lab, or for a lab that makes no builder
+function INPUTS.labBuilders(self, rec)
+	if rec then
+		return self:BuildersDue(rec) and -1 or 0
+	end
+	local least = nil ---@type number?
+	for _, LAB in pairs(self:Labs()) do
+		if LAB.ready then
+			local gap = INPUTS.labBuilders(self, LAB)
+			least = least and math.min(least, gap) or gap
+		end
+	end
+	return least or 0
+end
+
+--the most threat on a point of ours or contested of ControlAM, or on the middle of the base for our builder
+function INPUTS.baseThreat(self)
+	local most = 0 ---@type number
+	for _, POINT in ipairs(self.ai.controlam:Points()) do
+		if (POINT.territory == "ours" or POINT.territory == "contested") and POINT.threat > most then
+			most = POINT.threat
+		end
+	end
+	local FACTION = self.ai.builderstm.FACTION
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local i = baseX and self.ai.gridgm:RawPosToIndex(baseX, baseZ)
+	if FACTION and i then
+		most = math.max(most, self.ai.enemyam:ThreatFor(self.ai.armygm.UNITS[FACTION.builder], i))
+	end
+	return most
+end
+
+--our army over the one of an enemy team, in metal (ControlAM:ArmyRatio). The user: behind, the eco before the army
+function INPUTS.advantage(self)
+	return self.ai.controlam:ArmyRatio(self.teamId)
+end
+
+LabsTM.OPTIONS, LabsTM.WEIGHTS = OPTIONS, WEIGHTS
+LabsTM.INPUTS, LabsTM.INPUT_ORDER, LabsTM.GROUP_INPUTS = INPUTS, INPUT_ORDER, GROUP_INPUTS
+LabsTM.OTHER = "managementtm" --the decider asked for the inputs that are not here: the economy
+LabsTM.lineFamily = "tactic"
+
+--an option of another module (the rez of MilitaryTM), before the Init of LabsTM: after the ones here, in the
+--order they come; one of the same name takes its place
+function LabsTM.AddOption(OPTION)
+	for n, OTHER in ipairs(OPTIONS) do
+		if OTHER.name == OPTION.name then
+			OPTIONS[n] = OPTION
+			return
+		end
+	end
+	OPTIONS[#OPTIONS + 1] = OPTION
+end
+
+--an input of another module, worked out after the ones here, in the order they come; perGroup if it depends on who
+--picks (its CONTEXT)
+function LabsTM.AddInput(name, INPUT, perGroup)
+	INPUTS[name] = INPUT
+	GROUP_INPUTS[name] = perGroup or nil
+	for _, other in ipairs(INPUT_ORDER) do
+		if other == name then
+			return
+		end
+	end
+	INPUT_ORDER[#INPUT_ORDER + 1] = name
+end
+
+--the metal of a unit of ours built, in the window of the shares. TacticTM:UnitBuilt tells it, and not the event of
+--LabsTM: BuildersTM hears the event between the two, and may ask the intents
+function LabsTM:CountSpent(unitDefId)
+	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
+	local metal = UNIT and UNIT.metalCost or 0
+	if metal <= 0 then
+		return
+	end
+	local n = self.spentLast + 1
+	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
+	local army = purpose ~= nil and FIGHTING[purpose] == true
+	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
+	self.spentLast = n
+	self.spentAll = self.spentAll + metal
+	self.spentArmy = self.spentArmy + (army and metal or 0)
+end
+
+-- the stats
+
+function LabsTM:writeSummary() --the inputs that tell how the team goes
+	local VALUES = self.VALUES
+	local managementtm = self.ai.managementtm ---@type table
+	Spring.Echo(
+		string.format(
+			"[SGO tactic] team=%d frame=%d summary army_share=%.2f towers=%d"
+				.. " advantage=%.2f scouts=%d nanos=%d"
+				.. " base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
+				.. " energy_ask=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
+			self.teamId,
+			self.valuesFrame,
+			VALUES.armyShare,
+			#self.ai.alliesam:List(self.teamId, "turret"),
+			VALUES.advantage,
+			VALUES.scouts,
+			managementtm:Input("nanos"),
+			VALUES.baseThreat,
+			VALUES.unscouted,
+			managementtm:Input("metalLevel"),
+			managementtm:Input("energyLevel"),
+			managementtm:Input("energyAsk"),
+			VALUES.labBuilders,
+			VALUES.radarGaps,
+			managementtm:Input("storages"),
+			managementtm:Input("mstorages"),
+			math.min(managementtm:Input("converted"), 99)
+		)
+	)
+end

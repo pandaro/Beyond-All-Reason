@@ -92,10 +92,10 @@ describe("SGO LabsTM and LabsB", function()
 		return nextID
 	end
 
-	-- TacticTM picks the first of the purposes that the lab accepts, as Pick does without its scores
+	-- Pick gives the first of the purposes that the lab accepts, as it does without its scores
 	local function wants(...)
 		local PURPOSES = { ... }
-		world.ai.tactictm.Pick = function(_, who, _, executor)
+		labstm.Pick = function(_, who, _, executor)
 			for _, purpose in ipairs(PURPOSES) do
 				local INTENT = { type = purpose }
 				if executor:Accept(INTENT, who) then
@@ -105,9 +105,9 @@ describe("SGO LabsTM and LabsB", function()
 		end
 	end
 
-	-- TacticTM wants builders while the lab has fewer than count, alive, in it or ordered; then nothing
+	-- the options want builders while the lab has fewer than count, alive, in it or ordered; then nothing
 	local function buildersUpTo(count)
-		world.ai.tactictm.Pick = function(_, who, _, executor)
+		labstm.Pick = function(_, who, _, executor)
 			local INTENT = { type = "builder" }
 			if labstm:Builders(labstm:KindOf(labstm.LABS[LAB_ID])) < count and executor:Accept(INTENT, who) then
 				return INTENT
@@ -780,8 +780,8 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 	end)
 
-	describe("the intents of TacticTM", function()
-		local function builders(count) -- a frame each: TacticTM reads its inputs once a frame
+	describe("the intents (labs_score.lua)", function()
+		local function builders(count) -- a frame each: LabsTM reads its inputs once a frame
 			for _ = 1, count do
 				world.frame = world.frame + 1
 				produce("armck", true)
@@ -803,7 +803,7 @@ describe("SGO LabsTM and LabsB", function()
 			builders(5) -- only builders spent: the army is under its share
 			local asked = typesAsked()
 			assert.are.equal(-ids.armpw, asked[#asked])
-			assert.are.equal("batch:army", world.ai.tactictm.CHOSEN[labstm.LABS[LAB_ID]].name)
+			assert.are.equal("batch:army", labstm.CHOSEN[labstm.LABS[LAB_ID]].name)
 		end)
 
 		it("are nothing for a lab whose army reaches no target, with the line of the composition", function()
@@ -868,9 +868,9 @@ describe("SGO LabsTM and LabsB", function()
 		it("are let go when the lab dies", function()
 			finishLab()
 			local rec = labstm.LABS[LAB_ID]
-			assert.is_not_nil(world.ai.tactictm.CHOSEN[rec])
+			assert.is_not_nil(labstm.CHOSEN[rec])
 			labB:OwnerDead()
-			assert.is_nil(world.ai.tactictm.CHOSEN[rec])
+			assert.is_nil(labstm.CHOSEN[rec])
 		end)
 	end)
 end)

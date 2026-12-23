@@ -7,7 +7,6 @@ local SHARE_UNIT = 30102
 describe("SGO the labs, the air and the gifts of the team", function()
 	local world ---@type table
 	local ids ---@type table<string, integer>
-	local tactictm ---@type table
 	local labstm ---@type table
 	local nextID ---@type integer
 	local CARDS ---@type table<integer, table> the cards of the allies (AlliesAM:Player)
@@ -31,7 +30,6 @@ describe("SGO the labs, the air and the gifts of the team", function()
 		end
 		SgoTeam.load(world)
 		labstm = SgoTeam.loadLabs(world)
-		tactictm = world.ai.tactictm
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
 		SgoTeam.behaviour(world, 10)
 	end)
@@ -94,14 +92,11 @@ describe("SGO the labs, the air and the gifts of the team", function()
 		it("comes not from a lab not of the land while one of the land is ready", function()
 			addPlanes()
 			local LAND, AIR = lab("armlab", cell(2, 1)), lab("armap", cell(3, 2))
-			local INPUTS = world.env.TacticTM.INPUTS ---@type table
+			local INPUTS = world.env.LabsTM.INPUTS ---@type table
 			LAND.ready, AIR.ready = false, true
-			assert.are.equal(0, INPUTS.labRoleQuota(tactictm, AIR))
+			assert.are.equal(0, INPUTS.labRoleQuota(labstm, AIR))
 			LAND.ready = true
-			assert.are.same(
-				{ math.huge, 0 },
-				{ INPUTS.labRoleQuota(tactictm, AIR), INPUTS.labRoleQuota(tactictm, LAND) }
-			)
+			assert.are.same({ math.huge, 0 }, { INPUTS.labRoleQuota(labstm, AIR), INPUTS.labRoleQuota(labstm, LAND) })
 		end)
 	end)
 

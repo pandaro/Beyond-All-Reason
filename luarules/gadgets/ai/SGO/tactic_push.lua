@@ -967,7 +967,7 @@ function TacticTM:pushKeep()
 	local event = (over and over ~= "done" and "nobuilder")
 		or ((over or not T.call and self:pushFinished(T)) and "done")
 		or (LINE and LINE.count > 0 and self:pushNow(LINE, T) < self:pushExitAt(T) and "exit")
-		or (self:Input("t2Building") > 0 and "t2")
+		or (self.ai.labstm:Input("t2Building") > 0 and "t2")
 		or (self.ai.labstm:T3Building() and "t3")
 		or nil
 	if event then
@@ -1198,7 +1198,7 @@ end
 function TacticTM:pushBlock(start)
 	return (self.army ~= "line" and "back")
 		or (self:armyLosing(start and START_ESTIMATE or MilitaryTM.EXIT) and "fight")
-		or (self:Input("t2Building") > 0 and "t2")
+		or (self.ai.labstm:Input("t2Building") > 0 and "t2")
 		or (self.ai.labstm:T3Building() and "t3")
 		or (self.returning and "rientro")
 		or (self:armySparse() and "sparsi")

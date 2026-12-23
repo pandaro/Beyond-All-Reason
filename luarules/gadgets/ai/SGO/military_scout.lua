@@ -15,7 +15,7 @@
 --changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) if the estimate of the scout alone there is SCOUT_ENTER or more (huge: nothing
 --there hurts it), the builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
---option of TacticTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
+--option of LabsTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
 --and of every attack, and a line know every KNOW_FRAMES.
 --How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
 --December 2026: "they decrease with the part of the area scouted and with the sighting of commanders and labs"):
@@ -834,7 +834,7 @@ function MilitaryTM:enemiesSighted()
 end
 
 --the line know of the black box: what we know, the scouts, the radars of the alliance (AlliesAM), the part of the cells of the map
---that they reach and the gaps of radarGaps
+--that they reach and the gaps of radarGaps (LabsTM)
 function MilitaryTM:knowLine(frame)
 	self:ScoutWant()
 	local alliesam, gridgm = self.ai.alliesam, self.ai.gridgm ---@type table, table
@@ -857,7 +857,7 @@ function MilitaryTM:knowLine(frame)
 		#self.DANGERS,
 		alliesam:Radars(),
 		covered / gridgm.gridArea,
-		(self.ai.tactictm.VALUES or {}).radarGaps or 0,
+		(self.ai.labstm.VALUES or {}).radarGaps or 0,
 		self:ScoutEndsText()
 	)
 	DebugGM.BB(frame, self.teamId, "know", text)

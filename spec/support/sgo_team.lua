@@ -1383,7 +1383,7 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/nanos_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/tactic_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/labs_tm.lua") -- with the fake lotsgm: no lab, no purpose until loadLabs
-	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the rez adds its option to TacticTM before its Init
+	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the rez adds its option to LabsTM before its Init
 	env.VFS.Include(ROOT .. "SGO/static_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/commander_tm.lua")
@@ -1419,11 +1419,11 @@ function SgoTeam.load(world)
 	return world.ai.buildingstm, world.ai.builderstm
 end
 
--- LotsGM and LabsTM, with their Init done on the world as it is (after load)
+-- LotsGM and LabsTM, with their Init done on the world as it is (after load, that reads labs_tm.lua: read again, the class
+-- would be without the option of the rez)
 function SgoTeam.loadLabs(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
-	env.VFS.Include(ROOT .. "SGO/labs_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/labs_b.lua")
 	for _, className in ipairs({ "LotsGM", "LabsTM" }) do
 		local module = newModule(world, className)

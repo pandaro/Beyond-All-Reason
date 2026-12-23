@@ -4,8 +4,8 @@ shard_include("debug_gm")
 
 --which unit a lab makes for a lot of the army or of the scouts, and how many, methods of LabsTM: a utility on the data
 --of the units of the purpose that the lab builds (LotsGM, ArmyGM), against what is known of the enemy (EnemyAM) and of the map
---(MapGM, ControlAM). TacticTM decides why a lot is made, labs_tm.lua orders it. Every consideration is a datum of the
---candidate passed through a curve of TacticTM; the score is their product, a consideration at 0 is a veto. The unit is
+--(MapGM, ControlAM). labs_score.lua decides why a lot is made, labs_tm.lua orders it. Every consideration is a datum of the
+--candidate passed through a curve of Utility; the score is their product, a consideration at 0 is a veto. The unit is
 --drawn among the best TOP, each with a chance that grows with its score: not always the best one. Order 53 (a test): the
 --army of the ground of the labs of bots from the fixed list of ArmyList (fromList)
 

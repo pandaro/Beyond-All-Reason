@@ -1,7 +1,7 @@
 --the purpose of every unit that a lab makes, from its data (ArmyGM), and for every lab the units of each purpose that it
 --can build, the cheapest first; the kind of a unit (KindOfUnit) and of a scout (ScoutKind), and if a unit is of level 2
---(IsAdvanced) or a lab of level 3 (IsT3). They depend only on the unit data; which unit to make is for LabsTM, when to
---make it for TacticTM
+--(IsAdvanced) or a lab of level 3 (IsT3). They depend only on the unit data; which unit to make, and when, is
+--for LabsTM
 LotsGM = class(Module)
 
 LotsGM.PURPOSES = { "builder", "rez", "scout", "army", "engineer" } ---@type string[]

@@ -4,7 +4,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 describe("SGO LabsTM, the kind of lab", function()
 	local world ---@type table
-	local tactictm, labstm ---@type table, table
+	local labstm ---@type table
 	local ids ---@type table<string, integer>
 
 	local SPOTS = {
@@ -39,7 +39,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		world = SgoTeam.new(SPOTS)
 		ids = world.ids
 		SgoTeam.load(world)
-		tactictm, labstm = world.ai.tactictm, world.ai.labstm
+		labstm = world.ai.labstm
 		local MTYPES = { armflash = "veh", armsh = "hov", armdecade = "shp", armpeep = "air" }
 		local BUILDER_MTYPES = { armcv = "veh", armch = "hov", armcs = "shp", armca = "air" }
 		for lab, NAMES in pairs(LABS) do
@@ -169,7 +169,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		end
 
 		local function newLab()
-			return tactictm.INPUTS.newLab(tactictm)
+			return labstm.INPUTS.newLab(labstm)
 		end
 
 		it("is wanted only when no lab of ours reaches a target, for another kind of lab", function()

@@ -2,7 +2,7 @@ shard_include("utility")
 shard_include("debug_gm")
 
 --what the two deciders of the team that choose by a utility have in common (order 89): ManagementTM (the economy) and
---TacticTM (the army, the labs) are made from it. Not a module of its own. A class made from it has:
+--LabsTM (the labs and their lots) are made from it. Not a module of its own. A class made from it has:
 --OPTIONS: every option (a building, a lot of the labs, what the army does) has a name, a family (build with its job, what
 --BuildersTM builds, and pending, how many may be under way at once, none if not given; batch with its type) and a few
 --CONSIDERATIONS, each a datum passed through a curve from 0 to 1 (Utility); its score is their
@@ -86,7 +86,7 @@ function Chooser:look()
 	end
 end
 
---before any input of the frame is read: what the module drops first (TacticTM: the spending out of its window)
+--before any input of the frame is read: what the module drops first (LabsTM: the spending out of its window)
 function Chooser:dropOld(_) end
 
 --the inputs of the team and the intents, once a frame unless forced

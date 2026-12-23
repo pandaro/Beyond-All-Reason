@@ -170,7 +170,7 @@ end
 
 --the army of the team over the enemy's, in metal: ours, alive or in a lab, by purpose (AlliesAM:ArmyMetal), over the one
 --of an enemy team on average (EnemyAM:ArmyPerTeam, the mobile enemies that shoot, seen or guessed on the radar, and
---the ones seen before that are in its pile, without a place), both with ADVANTAGE_EVEN: the advantage of TacticTM
+--the ones seen before that are in its pile, without a place), both with ADVANTAGE_EVEN: the advantage of LabsTM
 function ControlAM:ArmyRatio(teamId)
 	local _, ours = self.ai.alliesam:ArmyMetal(teamId, 0)
 	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)

@@ -7,7 +7,7 @@ shard_include("schedule")
 
 --who builds and where each builder goes: the builders of the team, the job of each, the constructions they help. A free
 --builder does the first job of the opening that it can do (ManagementTM:OpeningJobs), else the first intent to build of
---ManagementTM and TacticTM (toBuild) that it can do; with none, it helps the lab or a construction
+--ManagementTM and LabsTM (toBuild) that it can do; with none, it helps the lab or a construction
 BuildersTM = class(Module)
 
 local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
@@ -571,7 +571,7 @@ function BuildersTM:EcoAlive() --a builder of the post eco, of level 1 or 2
 	return self:holder(1, "eco") ~= nil or self:holder(2, "eco") ~= nil
 end
 
---the intent lab:t2 of TacticTM with a score over 0 (due, none of ours yet), taken: true
+--the intent lab:t2 of LabsTM with a score over 0 (due, none of ours yet), taken: true
 function BuildersTM:t2First(builder)
 	local INTENTS, count = self:toBuild()
 	for n = 1, count do
@@ -622,7 +622,7 @@ function BuildersTM:engineerWrecks(builder) --its cell of wrecks (engineerJob), 
 	return true
 end
 
---the intent lab (TacticTM) or buildpower (ManagementTM), the higher first, if there is one (its rule true): taken, true. The lab too
+--the intent lab (LabsTM) or buildpower (ManagementTM), the higher first, if there is one (its rule true): taken, true. The lab too
 --(order 15): a lab spends at most what its units take to come out, and more nanos by it do not make them come out faster
 function BuildersTM:nanoFirst(builder)
 	local INTENTS, count = self:toBuild()
@@ -841,7 +841,7 @@ function JOBS.energy(self, builder, INTENT)
 	return self:tryEnergy(builder, INTENT)
 end
 
---another lab of the kind of LabsTM (an intent of TacticTM); in the opening, the lab of FactionLists in a cell of its own
+--another lab of the kind of LabsTM (NewLab, its intent); in the opening, the lab of FactionLists in a cell of its own
 function JOBS.lab(self, builder, INTENT)
 	if not INTENT then
 		return self:tryPlace(builder, "lab", self.DEFS.lab)
@@ -940,12 +940,12 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 	return true
 end
 
---the intents to build with a score over 0 of ManagementTM and TacticTM together (order 89), the highest first, of two as
+--the intents to build with a score over 0 of ManagementTM and LabsTM together (order 89), the highest first, of two as
 --high the one of ManagementTM: their records, and how many. The list is used again at every call
 function BuildersTM:toBuild()
 	local LIST, total = self.TO_BUILD, 0
 	local ECO, ecoCount = self.ai.managementtm:Intents()
-	local OTHERS, otherCount = self.ai.tactictm:Intents()
+	local OTHERS, otherCount = self.ai.labstm:Intents()
 	local e, o = 1, 1
 	while e <= ecoCount or o <= otherCount do
 		local A, C = e <= ecoCount and ECO[e] or nil, o <= otherCount and OTHERS[o] or nil ---@type table?, table?
@@ -1237,7 +1237,7 @@ end
 --new one, the closest to the lab; else on the place kept for one in a cell of the energy (one for every cell that no
 --other reaches), making room for it in a cell without (BuildingsTM:NanoRoom, a panel reclaimed if the cell is full),
 --not in a square of 2 x 2 cells half full of them (NanoCrowded); else none. The builders of the lab are an intent of
---their own (TacticTM)
+--their own (LabsTM)
 function BuildersTM:tryBuildpower(builder, INTENT)
 	local defID = self.DEFS.nano
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then

@@ -4,9 +4,9 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local MINUTE = 1800
 
-describe("SGO TacticTM and ManagementTM", function()
+describe("SGO LabsTM: the score, and ManagementTM", function()
 	local world ---@type table
-	local tactictm, managementtm ---@type table, table
+	local labstm, managementtm ---@type table, table
 	local ids ---@type table<string, integer>
 
 	local SPOTS = {
@@ -20,23 +20,23 @@ describe("SGO TacticTM and ManagementTM", function()
 		ids = world.ids
 		SgoTeam.load(world)
 		SgoTeam.loadLabs(world)
-		tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
+		labstm, managementtm = world.ai.labstm, world.ai.managementtm
 		SgoTeam.place(world, 20, "armck", 1)
 		SgoTeam.behaviour(world, 20) -- the side of the team
 	end)
 
-	-- a turn of EconomyTM, of ManagementTM and of TacticTM at the frame
+	-- a turn of EconomyTM, of ManagementTM and of TacticTM (the choices of LabsTM) at the frame
 	local function turnAt(frame)
 		world.frame = frame
 		world.ai.economytm:Update()
 		managementtm:Update()
-		tactictm:Update()
+		world.ai.tactictm:Update()
 	end
 
 	-- the options of both (order 89), by score, of two as high the one of ManagementTM first; and how many over 0
 	local function intents()
 		local LIST, PLACE, total = {}, {}, 0
-		for _, module in ipairs({ managementtm, tactictm }) do
+		for _, module in ipairs({ managementtm, labstm }) do
 			local INTENTS, count = module:Intents()
 			total = total + count
 			for _, RECORD in ipairs(INTENTS) do
@@ -50,7 +50,7 @@ describe("SGO TacticTM and ManagementTM", function()
 	end
 
 	local function intent(name) -- its record, and the module it is of
-		for _, module in ipairs({ managementtm, tactictm }) do
+		for _, module in ipairs({ managementtm, labstm }) do
 			for _, RECORD in ipairs(module:Intents()) do
 				if RECORD.name == name then
 					return RECORD, module
@@ -97,7 +97,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			"batch:rez", -- no rez lacks (order 30)
 		}, NAMES)
 		local FAMILY = {}
-		for n, RECORD in ipairs(tactictm:scoreFamily("batch", nil)) do
+		for n, RECORD in ipairs(labstm:scoreFamily("batch", nil)) do
 			FAMILY[n] = { RECORD.name, RECORD.score }
 		end
 		assert.same({
@@ -112,10 +112,10 @@ describe("SGO TacticTM and ManagementTM", function()
 		world.rezLack = 1
 		turnAt(0)
 		local score = nil
-		for _, RECORD in ipairs(tactictm:scoreFamily("batch", nil)) do
+		for _, RECORD in ipairs(labstm:scoreFamily("batch", nil)) do
 			score = RECORD.name == "batch:rez" and RECORD.score or score
 		end
-		assert.equal(tactictm.WEIGHTS["batch:rez"], score)
+		assert.equal(labstm.WEIGHTS["batch:rez"], score)
 	end)
 
 	describe("the score", function()
@@ -219,7 +219,7 @@ describe("SGO TacticTM and ManagementTM", function()
 	local function scoreWith(name, VALUES)
 		turnAt(0)
 		for input, value in pairs(VALUES) do
-			local module = managementtm.INPUTS[input] and managementtm or tactictm
+			local module = managementtm.INPUTS[input] and managementtm or labstm
 			module.VALUES[input] = value
 		end
 		local RECORD, owner = intent(name)
@@ -233,7 +233,7 @@ describe("SGO TacticTM and ManagementTM", function()
 
 		-- a consideration with the inputs of the team
 		local function consider(C)
-			return world.env.Utility.Consider(C, world.env.TacticTM.ReadInput, tactictm, nil)
+			return world.env.Utility.Consider(C, world.env.LabsTM.ReadInput, labstm, nil)
 		end
 
 		before_each(function()
@@ -424,7 +424,7 @@ describe("SGO TacticTM and ManagementTM", function()
 		end)
 
 		local function gap()
-			return tactictm.INPUTS.labBuilders(tactictm, LAB)
+			return labstm.INPUTS.labBuilders(labstm, LAB)
 		end
 
 		-- order 64 (pandaro): one every alive + 3 units of the lab; no most. Order 89: the first two after a unit each
@@ -458,22 +458,22 @@ describe("SGO TacticTM and ManagementTM", function()
 
 		it("without a lab that asks, are the ones of the ready lab", function()
 			LAB.sinceBuilder = 1
-			assert.are.equal(-1, tactictm.INPUTS.labBuilders(tactictm, nil))
+			assert.are.equal(-1, labstm.INPUTS.labBuilders(labstm, nil))
 			LAB.ready = false
-			assert.are.equal(0, tactictm.INPUTS.labBuilders(tactictm, nil))
+			assert.are.equal(0, labstm.INPUTS.labBuilders(labstm, nil))
 			LAB.ready = true
 		end)
 
 		it("make the lab want a builder when one is due, and none else", function()
 			LAB.sinceBuilder = 1
 			turnAt(0)
-			tactictm:score(intent("batch:builder"), LAB)
+			labstm:score(intent("batch:builder"), LAB)
 			local RECORD = intent("batch:builder")
 			assert.is_near(0.85, RECORD.score, 1e-9) -- order 16: not lower when we are ahead
 			assert.same({ -1, 3 }, { unpack(RECORD.VALUES) })
 			assert.same({ "labBuilders", "spots" }, RECORD.NAMES)
 			builders, LAB.sinceBuilder = 2, 0 -- and no unit since the last
-			tactictm:score(intent("batch:builder"), LAB)
+			labstm:score(intent("batch:builder"), LAB)
 			assert.are.equal(0, intent("batch:builder").score)
 		end)
 	end)
@@ -485,7 +485,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			world = SgoTeam.new(SPOTS)
 			world.opening = true
 			SgoTeam.load(world)
-			tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
+			labstm, managementtm = world.ai.labstm, world.ai.managementtm
 			OPENING = managementtm.OPENING
 			world.ai.builderstm.Doing = function()
 				return 0
@@ -565,7 +565,7 @@ describe("SGO TacticTM and ManagementTM", function()
 
 		local function share(frame)
 			turnAt(frame)
-			return tactictm.VALUES.armyShare
+			return labstm.VALUES.armyShare
 		end
 
 		it("is its target with nothing finished: 0.4 in the opening and after it", function()
@@ -588,7 +588,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			world = SgoTeam.new(SPOTS)
 			SgoTeam.load(world)
 			SgoTeam.loadLabs(world)
-			tactictm, managementtm = world.ai.tactictm, world.ai.managementtm
+			labstm, managementtm = world.ai.labstm, world.ai.managementtm
 			SgoTeam.place(world, 20, "armck", 1)
 			SgoTeam.behaviour(world, 20)
 			finished("armck", 10)
@@ -597,7 +597,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			turnAt(40)
 			world.frame = 10 + 3 * MINUTE
 			local NAMES = {}
-			for _, class in ipairs({ world.env.ManagementTM, world.env.TacticTM }) do
+			for _, class in ipairs({ world.env.ManagementTM, world.env.LabsTM }) do
 				for name in pairs(class.INPUTS) do
 					NAMES[#NAMES + 1] = name
 				end
@@ -607,7 +607,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			end)
 			local VALUES = {}
 			for _, name in ipairs(NAMES) do
-				local module = managementtm.INPUTS[name] and managementtm or tactictm
+				local module = managementtm.INPUTS[name] and managementtm or labstm
 				VALUES[name] = module:Input(name)
 			end
 			return VALUES
@@ -625,7 +625,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			finished("armpw", 10)
 			finished("armllt", 10)
 			local function spent()
-				return { tactictm.spentAll, tactictm.spentArmy }
+				return { labstm.spentAll, labstm.spentArmy }
 			end
 			local before = spent()
 			assert.same({ 54 + 85, 54 }, before) -- a tower is in the metal spent, not in the army
@@ -635,7 +635,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			end
 			assert.same(before, spent())
 			finished("armpw", 20) -- built by us: spent as before
-			assert.same({ before[1] + 54, before[2] + 54 }, { tactictm.spentAll, tactictm.spentArmy })
+			assert.same({ before[1] + 54, before[2] + 54 }, { labstm.spentAll, labstm.spentArmy })
 		end)
 
 		-- before the card said given: { 110 + 54 + 85, 54 } and 54 / 249, the tower given under way counted when it was
@@ -649,7 +649,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			SgoTeam.given(world, 3005, SgoTeam.ENEMY_TEAM + 7)
 			world.frame = 40
 			SgoTeam.finished(world, 3005)
-			assert.same({ 110 + 54, 54 }, { tactictm.spentAll, tactictm.spentArmy })
+			assert.same({ 110 + 54, 54 }, { labstm.spentAll, labstm.spentArmy })
 			assert.are.equal(54 / (110 + 54), share(50))
 		end)
 
@@ -689,25 +689,22 @@ describe("SGO TacticTM and ManagementTM", function()
 				end,
 			}
 			-- a family of the spec with two options: the first weighs 1, its input ready; the other 0.5, its input at 1
-			world.env.TacticTM.AddInput("firstReady", function()
+			world.env.LabsTM.AddInput("firstReady", function()
 				return ready
 			end, true)
-			world.env.TacticTM.AddInput("otherReady", function()
+			world.env.LabsTM.AddInput("otherReady", function()
 				return 1
 			end, true)
 			local LIST = {}
 			for n, name in ipairs({ "first", "other" }) do
-				LIST[n] = tactictm:newRecord({
+				LIST[n] = labstm:newRecord({
 					name = "made:" .. name,
 					family = "made",
 					CONSIDERATIONS = { { input = name .. "Ready", curve = "linear", from = 0, to = 1 } },
 				}, 1000 + n)
 			end
-			tactictm.FAMILIES.made = LIST
-			tactictm.WEIGHTS = setmetatable(
-				{ ["made:first"] = 1, ["made:other"] = 0.5 },
-				{ __index = tactictm.WEIGHTS }
-			)
+			labstm.FAMILIES.made = LIST
+			labstm.WEIGHTS = setmetatable({ ["made:first"] = 1, ["made:other"] = 0.5 }, { __index = labstm.WEIGHTS })
 			executor = { refused = {}, asked = {} }
 			function executor.Accept(this, RECORD, who)
 				assert.are.equal(GROUP, who)
@@ -717,13 +714,13 @@ describe("SGO TacticTM and ManagementTM", function()
 		end)
 
 		local function pick()
-			local RECORD = tactictm:Pick(GROUP, "made", executor, GROUP)
+			local RECORD = labstm:Pick(GROUP, "made", executor, GROUP)
 			return RECORD and RECORD.name
 		end
 
 		-- the score of the intent of the family, as the last pick scored it
 		local function score(name)
-			for _, RECORD in ipairs(tactictm.FAMILIES.made) do
+			for _, RECORD in ipairs(labstm.FAMILIES.made) do
 				if RECORD.name == name then
 					return RECORD.score
 				end
@@ -732,7 +729,7 @@ describe("SGO TacticTM and ManagementTM", function()
 
 		-- the weight of the first, the others as they are
 		local function weighFirst(weight)
-			tactictm.WEIGHTS = setmetatable({ ["made:first"] = weight }, { __index = tactictm.WEIGHTS })
+			labstm.WEIGHTS = setmetatable({ ["made:first"] = weight }, { __index = labstm.WEIGHTS })
 		end
 
 		it("is the best intent of the family that the executor does", function()
@@ -745,7 +742,7 @@ describe("SGO TacticTM and ManagementTM", function()
 		it("is none when the executor does none, or all are vetoed", function()
 			executor.refused["made:first"], executor.refused["made:other"] = true, true
 			assert.is_nil(pick())
-			assert.is_nil(tactictm.CHOSEN[GROUP])
+			assert.is_nil(labstm.CHOSEN[GROUP])
 		end)
 
 		it("keeps its intent while another beats it by no more than COMMIT", function()
@@ -760,7 +757,7 @@ describe("SGO TacticTM and ManagementTM", function()
 		it("is new after the intent is let go: the best one", function()
 			assert.are.equal("made:first", pick())
 			weighFirst(score("made:other") / 1.2)
-			tactictm:Release(GROUP)
+			labstm:Release(GROUP)
 			assert.are.equal("made:other", pick())
 		end)
 
@@ -798,10 +795,10 @@ describe("SGO TacticTM and ManagementTM", function()
 		describe("the advantage", function()
 			it("is the ArmyRatio of ControlAM: our army over the one of an enemy team", function()
 				turnAt(0)
-				assert.are.equal(1, tactictm.VALUES.advantage)
+				assert.are.equal(1, labstm.VALUES.advantage)
 				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = 900, 300
 				turnAt(1)
-				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
+				assert.are.equal(1200 / 600, labstm.VALUES.advantage)
 			end)
 
 			it("behind, wants the eco before the lots of the army", function()
@@ -820,7 +817,7 @@ describe("SGO TacticTM and ManagementTM", function()
 
 	describe("an input asked alone", function()
 		it("is worked out once a frame, not again by the refresh of the frame unless forced", function()
-			local INPUTS = world.env.TacticTM.INPUTS
+			local INPUTS = world.env.LabsTM.INPUTS
 			local baseThreat, calls = INPUTS.baseThreat, 0
 			INPUTS.baseThreat = function(self)
 				calls = calls + 1
@@ -832,15 +829,15 @@ describe("SGO TacticTM and ManagementTM", function()
 			turnAt(10)
 			calls = 0
 			world.frame = 11
-			assert.equal(0, tactictm:Input("baseThreat"))
-			tactictm:Input("baseThreat")
-			tactictm:refresh(false)
+			assert.equal(0, labstm:Input("baseThreat"))
+			labstm:Input("baseThreat")
+			labstm:refresh(false)
 			assert.equal(1, calls)
-			tactictm:refresh(true)
+			labstm:refresh(true)
 			assert.equal(2, calls)
 			world.frame = 12
-			tactictm:refresh(false)
-			tactictm:Input("baseThreat")
+			labstm:refresh(false)
+			labstm:Input("baseThreat")
 			assert.equal(3, calls)
 		end)
 	end)
@@ -851,8 +848,8 @@ describe("SGO TacticTM and ManagementTM", function()
 				return 0.5
 			end
 			turnAt(0)
-			assert.are.equal(0.5, tactictm.VALUES.unscouted)
-			assert.is_nil(tactictm.cursor)
+			assert.are.equal(0.5, labstm.VALUES.unscouted)
+			assert.is_nil(labstm.cursor)
 		end)
 	end)
 
@@ -864,7 +861,7 @@ describe("SGO TacticTM and ManagementTM", function()
 				ScoutKind({ mtype = "air", radarDistance = 1140 }), -- armpeep
 				ScoutKind({ mtype = "air", radarDistance = 2500 }), -- armawac
 			})
-			local labstm, kind = world.ai.labstm, "ground"
+			local kind = "ground"
 			local SCOUT_KINDS = world.ai.alliesam.PURPOSES[SgoTeam.TEAM].SCOUT_KINDS
 			SCOUT_KINDS.ground, SCOUT_KINDS.air, labstm.SCOUT_QUEUED.radar = 2, 1, 1
 			labstm.ScoutKindOfLab = function()
@@ -873,11 +870,11 @@ describe("SGO TacticTM and ManagementTM", function()
 			world.ai.militarytm.ScoutWant = function()
 				return 4
 			end
-			local INPUTS, LAB = world.env.TacticTM.INPUTS, { BATCHES = {} } ---@type table, table
+			local INPUTS, LAB = world.env.LabsTM.INPUTS, { BATCHES = {} } ---@type table, table
 			local ratios = {}
 			for _, name in ipairs({ "ground", "air", "radar" }) do
 				kind = name
-				ratios[#ratios + 1] = INPUTS.scoutRatio(tactictm, LAB)
+				ratios[#ratios + 1] = INPUTS.scoutRatio(labstm, LAB)
 			end
 			assert.same({ 2 / 4, 1 / (0.5 * 4), 1 / 1 }, ratios)
 		end)
@@ -891,8 +888,8 @@ describe("SGO TacticTM and ManagementTM", function()
 			end
 			world.territory[CELL] = "contested" -- the other one is neutral
 			turnAt(0)
-			assert.are.equal(1, tactictm.VALUES.radarGaps)
-			assert.same({ 896, 128 }, tactictm.GAPS)
+			assert.are.equal(1, labstm.VALUES.radarGaps)
+			assert.same({ 896, 128 }, labstm.GAPS)
 		end)
 
 		it("are not wanted where a radar of an ally reaches, nor where the team may not work (order 43)", function()
@@ -905,8 +902,8 @@ describe("SGO TacticTM and ManagementTM", function()
 				return x < 768 -- not the entry at 896, 128
 			end
 			turnAt(0)
-			assert.same({ 1, 0 }, { tactictm.VALUES.radarGaps, world.ai.alliesam:Radars() })
-			assert.same({ 128, 640 }, tactictm.GAPS)
+			assert.same({ 1, 0 }, { labstm.VALUES.radarGaps, world.ai.alliesam:Radars() })
+			assert.same({ 128, 640 }, labstm.GAPS)
 			local ALLY = SgoTeam.TEAM + 1
 			world.ai.alliesam.TEAMS = { SgoTeam.TEAM, ALLY }
 			SgoTeam.place(world, 70, "armrad", 1, 900, 200, ALLY) -- of an ally, under way: it counts
@@ -920,7 +917,7 @@ describe("SGO TacticTM and ManagementTM", function()
 		it("has the first three options, their scores and the considerations of the first", function()
 			turnAt(0)
 			local INTENTS = intents()
-			tactictm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
+			labstm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
 			assert.matches(
 				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=batch:army score=0.30"
 					.. " top=mex:0.73,batch:army:0.30,batch:scout:0.15"
