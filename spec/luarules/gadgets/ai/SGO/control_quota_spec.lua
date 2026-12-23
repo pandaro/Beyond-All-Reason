@@ -360,8 +360,12 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			return BLOB
 		end
 
-		local function turret(x, z, ground, air)
-			local UNIT = { THREAT = { G = ground, A = air, S = 0, W = 0 } }
+		local function turret(x, z, ground, air, range) -- its range (500 if nil) on the layers it hits
+			range = range or 500
+			local UNIT = {
+				THREAT = { G = ground, A = air, S = 0, W = 0 },
+				RANGE = { G = ground > 0 and range or 0, A = air > 0 and range or 0, S = 0, W = 0 },
+			}
 			table.insert(world.ally.alliesam.TURRET_LIST, { x = x, z = z, UNIT = UNIT })
 		end
 
@@ -417,13 +421,23 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.equal(2, FIGHT.blobs)
 		end)
 
-		it("adds the metal of our turrets in the circle that hit the layer: not an antiair", function()
+		it("adds the metal of our turrets that reach the fight and hit the layer: not an antiair", function()
 			enemy(400, 100, 324)
 			turret(300, 300, 85, 0)
 			turret(300, 300, 0, 80)
-			turret(200 + CIRCLE + 100, 100, 440, 0) -- out of the circle
+			turret(200 + CIRCLE + 100, 100, 440, 0) -- out of its reach
 			assert.equal((FORCE + 85) / 324, estimate(FORCE))
 			assert.same({ 85, FORCE }, { FIGHT.turrets, FIGHT.squad })
+		end)
+
+		it("counts our turrets by their range, not by the circle of the squad (order 95)", function()
+			enemy(400, 100, 324)
+			turret(300, 100, 85, 0, 99) -- in the circle, it does not reach
+			assert.equal(FORCE / 324, estimate(FORCE))
+			assert.equal(0, FIGHT.turrets)
+			turret(200 + CIRCLE + 100, 100, 440, 0, CIRCLE + 100) -- out of the circle, it reaches
+			assert.equal((FORCE + 440) / 324, estimate(FORCE))
+			assert.equal(440, FIGHT.turrets)
 		end)
 
 		it("counts the target wherever it is", function()

@@ -1,6 +1,6 @@
 --the fights and the contact of the squads of MilitaryTM. The estimate (Estimate, by ControlAM): the metal of the squad and
---of our turrets within its circle that hit its layer, over the metal of the enemy blobs within it that hits that layer,
---seen or dots of the radar; a mobile blob there counts whole. The armies of our allies there count only for who asks it
+--of our turrets whose range on its layer covers the place of the fight, over the metal of the enemy blobs within its
+--circle that hits that layer, seen or dots of the radar; a mobile blob there counts whole. The armies of our allies there count only for who asks it
 --(TacticTM: the army goes back, or on the line again). The circle of a squad (Circle) is where it fights: the
 --farthest that one of its armed units reaches with its range, its sight or its radar (ArmyGM), and at least the range of
 --the enemy that hit it last, within QUIET_FRAMES: an attacker not seen is an enemy where it hit from (EnemyAM:HitAt), and

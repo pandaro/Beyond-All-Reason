@@ -273,7 +273,7 @@ function ControlAM.NewFight()
 	return {
 		ours = 0, --the squad, our turrets and the allies
 		squad = 0, --the squad
-		turrets = 0, --our turrets in it that hit the layer of the squad
+		turrets = 0, --our turrets that reach its place and hit the layer of the squad
 		allies = 0, --the armies of the other teams of the alliance there; 0 when they are not asked for
 		enemy = 0, --what of the enemy blobs in it hits that layer
 		radius = 0, --its circle
@@ -283,12 +283,14 @@ function ControlAM.NewFight()
 	}
 end
 
---the metal of the turrets of our alliance (AlliesAM, their places in its register) within the circle of the fight of
---x, z that hit layer
+--the metal of the turrets of our alliance (AlliesAM, their places in its register) whose range on layer covers x, z, the
+--place of the fight, however wide its circle is: the sight or the radar of a squad makes no turret shoot farther. The
+--ones of the enemy count if they reach the circle, where our units are (InFight)
 local function addTurrets(alliesam, FIGHT, x, z, layer)
-	local radius, metal = FIGHT.radius * FIGHT.radius, 0
+	local metal = 0
 	for _, TURRET in ipairs(alliesam.TURRET_LIST) do
-		if Toolbox.DistanceSquared(x, z, TURRET.x, TURRET.z) <= radius then
+		local range = TURRET.UNIT.RANGE[layer]
+		if range > 0 and Toolbox.DistanceSquared(x, z, TURRET.x, TURRET.z) <= range * range then
 			metal = metal + TURRET.UNIT.THREAT[layer]
 		end
 	end
@@ -346,8 +348,8 @@ local function addAllies(alliesam, FIGHT, x, z, layer, teamId, reach)
 end
 
 --the fight at x, z of a force of ours (metal) in layer, whose circle is radius, with TARGET, a blob of EnemyAM or nil,
---counted wherever it is: the force and our turrets within the circle that hit the layer, over the metal of the enemy
---blobs within it that hits it; huge if none. With teamId, the team that asks, the armies of the other teams of the
+--counted wherever it is: the force and our turrets whose range on the layer covers x, z, over the metal of the enemy
+--blobs within the circle that hits it; huge if none. With teamId, the team that asks, the armies of the other teams of the
 --alliance there count with the force; without it they do not. In FIGHT too (NewFight), of who asks
 function ControlAM:Estimate(FIGHT, force, radius, layer, x, z, TARGET, teamId)
 	FIGHT.radius, FIGHT.squad, FIGHT.allies = radius, force, 0

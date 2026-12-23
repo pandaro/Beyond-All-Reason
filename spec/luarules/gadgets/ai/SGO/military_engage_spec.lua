@@ -93,11 +93,11 @@ describe("SGO military_engage", function()
 			assert.equal(2, militarytm.FIGHT.blobs)
 		end)
 
-		it("adds the metal of our turrets in the circle that hit the layer: not an antiair", function()
+		it("adds the metal of our turrets that reach the fight and hit the layer: not an antiair", function()
 			enemy(400, 100, 324)
 			turret(500, "armllt", 300, 300)
 			turret(501, "armrl", 300, 300)
-			turret(502, "armhlt", 200 + CIRCLE + 100, 100) -- out of the circle
+			turret(502, "armhlt", 200 + CIRCLE + 100, 100) -- out of its reach
 			assert.equal((648 + 85) / 324, militarytm:Estimate(SQUAD, 200, 100, nil))
 			assert.same({ 85, 648 }, { militarytm.FIGHT.turrets, militarytm.FIGHT.squad })
 		end)
