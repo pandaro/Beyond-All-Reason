@@ -225,7 +225,7 @@ describe("SGO military_repair", function()
 
 		before_each(function()
 			unit = list[1]
-			LINE = { fighting = false, fightId = 0, count = 1, MEMBERS = { unit } }
+			LINE = { anchor = 0, fighting = false, fightId = 0, count = 1, MEMBERS = { unit } }
 			militarytm.LINES[0], unit.post = LINE, 0
 			world.ai.buildingstm.BaseCentre = function()
 				return 100, 100
@@ -276,6 +276,58 @@ describe("SGO military_repair", function()
 				1,
 				#M.lines(" stepback def=armpw by=ignoto kind=ignoto range=180 reach=0 before=%-1 after=%-1")
 			)
+		end)
+
+		-- order 95 (D9 a): pushing under the tower of the target, it stays. The circle of armpw is its sight; the edge of
+		-- the estimate falls out of the small map, so underTowers is told
+		local function targetCovered(tactictm)
+			militarytm.underTowers = function()
+				return tactictm.army == "push" and tactictm.PUSH or nil
+			end
+		end
+
+		it(
+			"pushing: not from a tower in the estimate of a target under towers; else, and from a mobile, as before",
+			function()
+				local tactictm, circle = world.ai.tactictm, unit.UNIT.engage
+				local x = BASE_X + 400
+				tactictm.army, LINE.hitFrame, LINE.hitRange = "push", -1e6, 0
+				tactictm.PUSH = { x = 900, z = 700 }
+				local TOWER = enemy("armhlt", x, BASE_Z)
+				militarytm:Damaged(unit, TOWER) -- no tower over the target: as before
+				assert.equal(1, moves())
+				unit.stepUntil = nil
+				world.threat[world.grid:RawPosToIndex(900, 700)] = 100
+				militarytm:Damaged(unit, TOWER)
+				assert.equal(1, moves())
+				targetCovered(tactictm)
+				tactictm.PUSH.x, tactictm.PUSH.z = x + circle + 620, BASE_Z
+				militarytm:Damaged(unit, TOWER)
+				assert.equal(1, moves())
+				militarytm:Damaged(unit, enemy("armrock", BASE_X, BASE_Z + 300))
+				assert.equal(2, moves())
+				unit.stepUntil = nil
+				tactictm.PUSH.x = x + circle + 621
+				militarytm:Damaged(unit, TOWER)
+				assert.equal(3, moves())
+				unit.stepUntil, tactictm.PUSH.x, tactictm.army = nil, x, "line"
+				militarytm:Damaged(unit, TOWER)
+				assert.equal(4, moves())
+			end
+		)
+
+		it("pushing, an attacker unknown: near the target it stays under the towers known", function()
+			local tactictm, circle = world.ai.tactictm, unit.UNIT.engage
+			M.moveTo({ unit }, 900, 600)
+			world.threat[world.grid:RawPosToIndex(900, 600)] = 100
+			tactictm.army, LINE.hitFrame, LINE.hitRange = "push", -1e6, 0
+			tactictm.PUSH = { x = 900, z = 600 + circle }
+			targetCovered(tactictm)
+			militarytm:Damaged(unit, nil)
+			assert.equal(0, moves())
+			tactictm.PUSH.z = 601 + circle
+			militarytm:Damaged(unit, nil)
+			assert.equal(1, moves())
 		end)
 
 		it("a second hit while it steps back: no new order; after its timeout, a new step", function()

@@ -1193,6 +1193,17 @@ describe("SGO military_escort", function()
 				assert.same({ 3000, 500 }, place(3000, 500))
 			end)
 
+			it("on the way to the target, under a tower it does not stand still (order 95)", function()
+				setPush(5)
+				tactictm.PUSH.x, tactictm.PUSH.z, tactictm.army = 1000, 500, "push"
+				middle(100, 500)
+				M.moveTo(list, 750, 500, 1, 1)
+				list[1].lineX = nil
+				assert.same({ 750, 500 }, place(1000, 500))
+				world.threat[world.grid:RawPosToIndex(750, 500)] = 100
+				assert.same({ 1000, 500 }, place(1000, 500))
+			end)
+
 			it(
 				"back: the places of the line at once; the fast one goes only across till the middle is there",
 				function()
@@ -1499,20 +1510,76 @@ describe("SGO military_escort", function()
 			local TOWER = M.newBlob(30, 700, 600, 100)
 			TOWER.KNOWN.RANGE.G = 300
 			world.blobs.STATIC[1], world.blobs.G[1] = TOWER, M.newBlob(31, 600, 650, 50)
+			world.threat[world.grid:RawPosToIndex(600, 600)] = 100
 			militarytm:Estimate(LINE, 600, 600)
 			assert.equal(150, militarytm.FIGHT.enemy)
-			assert.equal(100, tactictm:towerMetal(600, 600))
-			TOWER.metal = 900 -- a lab in the same blob
 			assert.equal(100, tactictm:towerMetal(600, 600))
 		end)
 
 		it("goes first to the enemy tower that covers its spot, then to the spot", function()
-			local TOWER = M.newBlob(30, 700, 600, 100)
-			TOWER.KNOWN.RANGE.G = 300
-			world.blobs.STATIC[1] = TOWER
-			assert.same({ 700, 600 }, { tactictm:pushPoint(600, 600) })
-			world.blobs.STATIC[1] = nil
+			local baseX, baseZ = 100, 100
+			world.ai.buildingstm.BaseCentre = function()
+				return baseX, baseZ
+			end
+			local function building(id, name, x, z)
+				local i = world.grid:RawPosToIndex(x, z)
+				world.statics[id] =
+					{ id = id, UNIT = world.DEFS[world.ids[name]], INDEX = i, POS = { x = x, y = 0, z = z } }
+			end
+			building(30, "armhlt", 1000, 700)
+			building(31, "armlab", 900, 700) -- beside it: the point is the tower, not their middle
+			assert.same({ 1000, 700 }, { tactictm:pushPoint(600, 600) })
+			world.unreachable["1000 700"] = true
 			assert.same({ 600, 600 }, { tactictm:pushPoint(600, 600) })
+			world.unreachable["1000 700"] = nil
+			baseX, baseZ = 500, 300 -- it covers our base too, as a gun of a long range: not there
+			assert.same({ 600, 600 }, { tactictm:pushPoint(600, 600) })
+			baseX, baseZ = 100, 100
+			assert.same({ 1000, 700 }, { tactictm:pushPoint(600, 600) })
+			world.statics[30] = nil
+			assert.same({ 600, 600 }, { tactictm:pushPoint(600, 600) })
+		end)
+
+		-- order 95 (D9 a): it may enter the fire of the tower it has to destroy
+		it("its places are under the towers there; the ones of the army on the line are not", function()
+			local LINE = frontLine(4)
+			setPush(5)
+			tactictm.PUSH.x, tactictm.PUSH.z = 900, 700
+			militarytm.POST_X[0], militarytm.POST_Z[0] = 900, 700
+			world.threat[world.grid:RawPosToIndex(900, 700)] = 100
+			local function places()
+				militarytm:newPlaces(LINE)
+				militarytm:linePlaces(LINE, 100)
+				local x, z = 0, 0
+				for n = 1, 4 do
+					x, z = x + list[n].lineX / 4, z + list[n].lineZ / 4
+				end
+				return { math.floor(x + 0.5), math.floor(z + 0.5) }
+			end
+			tactictm.army = "push"
+			assert.same({ 900, 700 }, places())
+			tactictm.army, fronts = "line", 0
+			assert.is_true(places()[1] < 800)
+		end)
+
+		it("a place under a tower that does not cover the target goes to the target (order 95)", function()
+			local LINE = frontLine(4)
+			setPush(5)
+			tactictm.army, tactictm.PUSH.x, tactictm.PUSH.z = "push", 640, 300
+			militarytm.POST_X[0], militarytm.POST_Z[0] = 640, 300
+			militarytm.lineEnemySide = function(_, x, z)
+				return x + 1000, z
+			end
+			world.threat[world.grid:RawPosToIndex(640, 200)] = 100
+			militarytm:newPlaces(LINE)
+			militarytm:linePlaces(LINE, 100)
+			local there = 0
+			for n = 1, 4 do
+				local x, z = list[n].lineX, list[n].lineZ
+				assert.is_true((world.threat[world.grid:RawPosToIndex(x, z)] or 0) == 0)
+				there = there + (x == 640 and z == 300 and 1 or 0)
+			end
+			assert.is_true(there > 0 and there < 4)
 		end)
 
 		-- order 56 (pandaro): a push is weighed with scouts, lost ones too, never blind

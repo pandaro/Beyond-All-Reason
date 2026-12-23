@@ -87,6 +87,32 @@ describe("SGO EnemyAM, the threat", function()
 			assert.same(spreadOneByOne({ { "turret", LAND } }), values(enemyam.THREAT_STATIC))
 		end)
 
+		it(
+			"TowerOver: the closest building seen that covers the cell on the ground, until it dies (order 95)",
+			function()
+				local grid = world.grid
+				local FAR, NEAR, EDGE = LAND, grid:GridToIndex(2, 1), grid:GridToIndex(4, 1)
+				local function over(i, away)
+					local POS, AWAY = grid.CELLS[i].POS, away and grid.CELLS[away].POS or {}
+					local TOWER = enemyam:TowerOver(POS.x, POS.z, AWAY.x, AWAY.z)
+					return TOWER and TOWER.id
+				end
+				seen(20, "turret", FAR)
+				seen(21, "turret", NEAR)
+				seen(22, "flak", EDGE)
+				seen(23, "mex", EDGE)
+				assert.same({ 20, 21, 21 }, { over(FAR), over(NEAR), over(EDGE) })
+				for i = 1, grid.gridArea do -- as THREAT_STATIC says
+					assert.equal(enemyam.THREAT_STATIC.G:Get(i) > 0, over(i) ~= nil)
+				end
+				assert.equal(20, over(NEAR, EDGE)) -- the closest covers EDGE too: the other
+				assert.is_nil(over(EDGE, NEAR))
+				dead(21)
+				assert.is_nil(over(EDGE))
+				assert.is_nil(enemyam:TowerOver(-100, -100))
+			end
+		)
+
 		it("has the torpedoes in S and W, and the depth charges only in S", function()
 			seen(20, "torpedoes", LAND)
 			assert.same({ 0, 0, 180, 180 }, at(enemyam.THREAT_STATIC, LAND))

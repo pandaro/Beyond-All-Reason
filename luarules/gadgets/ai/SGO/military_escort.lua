@@ -14,7 +14,8 @@
 --given (arcPlaces, as order 84 for the hunts). Order 90: who may pass is asked to TacticTM (MayGo, tactic_push.lua), by
 --who chooses the place and last by MilitaryB before it gives the order (Gate).
 --Order 88 (pandaro: they go and come back all together; waitPlace): on the way to the target a unit closer to it than the
---middle of the army by more than GATHER_REACH stops where it is till the middle is there too; not one in contact. After
+--middle of the army by more than GATHER_REACH stops where it is till the middle is there too; not one in contact, nor
+--one under a known enemy tower. After
 --the push every unit has its place on the line at once, no gather point; while the middle of the army is beyond the line
 --(TacticTM.returning) one farther back than it by more than LINE_MOVE, along the way of the line, goes only across till
 --the middle is there too; not one a known enemy may fire at (the reviewer).
@@ -26,7 +27,7 @@
 --(CommanderTM:stepTower). A line hold every 30 seconds (holdLine).
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
---(clearOfTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
+--(clearOfTowers), but in a push (order 95: under the towers it has to destroy it stays, underTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
 --closest blob of the ground if it is closer than the closest start of an enemy team, else that start (enemySide).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
@@ -937,12 +938,22 @@ function MilitaryTM:linePoints(LINE)
 	return ONE_X, ONE_Z, x and 1 or 0
 end
 
+--the target of the push of the army while a known enemy tower covers it, nil if not: the army is there to destroy that
+--tower, and stays under its fire, places and units (linePlaces, stepBack). The estimate decides if it leaves (pushKeep)
+function MilitaryTM:underTowers(LINE)
+	local tactictm = self.ai.tactictm
+	local T = LINE.anchor == FRONT_KEY and tactictm.army == "push" and tactictm.PUSH or nil
+	local i = T and self.ai.gridgm:RawPosToIndex(T.x, T.z)
+	return i and self.ai.enemyam.THREAT_STATIC.G:Get(i) > 0 and T or nil
+end
+
 --every unit of the line to its place (order 42; order 50, pandaro): the units in order along the line (from the first
 --point of linePoints to the last: lineKey; by their place, else where they are), so they do not cross and keep their
 --order; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
 --of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
 --the enemy (lineEnemySide), a unit every LINE_SPACING; every place out of the fire of the enemy towers (clearOfTowers,
---order 61: every place, not only the middle). A MOVE only to a unit whose place moved more than LINE_MOVE since its
+--order 61: every place, not only the middle), but of the army that pushes: with a tower over its target they stay
+--(underTowers), else one under fire is on the point of the target. A MOVE only to a unit whose place moved more than LINE_MOVE since its
 --last one, or that is farther than LINE_MOVE from it once that order is over
 function MilitaryTM:linePlaces(LINE, frame)
 	local XS, ZS, points = self:linePoints(LINE)
@@ -972,6 +983,8 @@ function MilitaryTM:linePlaces(LINE, frame)
 	if points > 1 then
 		total = self:lineWeights(XS, ZS, points, range, LINE.anchor == FRONT_KEY)
 	end
+	local pushing = LINE.anchor == FRONT_KEY and self.ai.tactictm.army == "push"
+	local under, STATIC = self:underTowers(LINE), self.ai.enemyam.THREAT_STATIC.G
 	local sumX, sumZ, placed, first, before = 0, 0, 0, 1, 0
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
@@ -995,7 +1008,12 @@ function MilitaryTM:linePlaces(LINE, frame)
 					local space = LINE.anchor < JOIN_KEY and HUNT_SPACING or LINE_SPACING
 					local side = (n - (first + last) / 2) * space
 					local x, z = anchorX - dz * side, anchorZ + dx * side
-					x, z = self:clearOfTowers(x, z)
+					local i = pushing and not under and self.ai.gridgm:RawPosToIndex(x, z)
+					if not pushing then
+						x, z = self:clearOfTowers(x, z)
+					elseif i and STATIC:Get(i) > 0 then --the target is out of their fire: there, not back toward the base
+						x, z = anchorX, anchorZ
+					end
 					x, z = self:linePlace(MEMBERS[n], x, z, frame)
 					sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
 				end
@@ -1018,7 +1036,9 @@ function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 	local wait, wayX, wayZ = false, tactictm.wayX, tactictm.wayZ
 	if LINE and out then
 		local ahead = Toolbox.Distance(LINE.x, LINE.z, T.x, T.z) - Toolbox.Distance(unitX, unitZ, T.x, T.z)
-		wait = ahead > (behaviour.waitX and 0 or GATHER_REACH)
+		local i = self.ai.gridgm:RawPosToIndex(unitX, unitZ)
+		local tower = i and self.ai.enemyam.THREAT_STATIC.G:Get(i) > 0 --under a tower it does not stand still
+		wait = not tower and ahead > (behaviour.waitX and 0 or GATHER_REACH)
 		for _, BLOB in ipairs(wait and self.ai.enemyam:Blobs("G") or NO_BUILDERS) do
 			wait = wait and not ControlAM.InFight(BLOB, unitX, unitZ, LINE.reach)
 		end

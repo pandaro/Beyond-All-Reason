@@ -1052,6 +1052,9 @@ local function newAI(world)
 		LayerParts = function(self, PARTS)
 			return world.env.EnemyAM.LayerParts(self, PARTS)
 		end,
+		TowerOver = function(self, x, z, farX, farZ)
+			return world.env.EnemyAM.TowerOver(self, x, z, farX, farZ)
+		end,
 		TowerRange = function(self)
 			return world.env.EnemyAM.TowerRange(self)
 		end,

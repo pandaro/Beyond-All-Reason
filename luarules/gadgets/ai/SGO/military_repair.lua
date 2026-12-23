@@ -75,12 +75,24 @@ function MilitaryTM:Damaged(behaviour, attacker)
 	behaviour.unrepaired = false --back unrepaired, it may go again once hit again
 end
 
+--the army pushes under the towers of its target (underTowers), and a tower at x, z of the range reach is in the estimate
+--there (ControlAM.InFight, the circle of the line): the estimate decides if the units stay (TacticTM:pushKeep)
+function MilitaryTM:weighed(LINE, x, z, reach)
+	local T = self:underTowers(LINE)
+	if not T then
+		return false
+	end
+	reach = reach + self:Circle(LINE)
+	return Toolbox.DistanceSquared(x, z, T.x, T.z) <= reach * reach
+end
+
 --order 61 (pandaro): a unit of a line (post), in any state of the army, hit by who it cannot reach steps back out of
 --its range. Who it cannot reach: the attacker known (its unit and where it is) with its range on the ground longer than
---the range of the unit: a building always, a mobile only while the unit is not called in a fight of the line (there
+--the range of the unit: a building but in a push that weighed it (order 95, weighed), a mobile only while the unit is not called in a fight of the line (there
 --the estimate decides). Where: on the way from the attacker to the unit, at its range + LINE_SPACING from it (nothing
 --if the unit is there or farther), out of the known towers from there (clearOfTowers). The attacker unknown: only with
---the cell of the unit under the fire of known towers (EnemyAM.THREAT_STATIC, layer G), to the place of clearOfTowers.
+--the cell of the unit under the fire of known towers (EnemyAM.THREAT_STATIC, layer G), to the place of clearOfTowers;
+--not close to the target of a push under towers (weighed).
 --A MOVE, with its timeout (MilitaryB:TimeoutTo); until then (stepUntil) linePlace and arcPlaces give it no order and a
 --new hit no step; then it is back as before (its place and its arc given again). A line stepback in the black box
 function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
@@ -103,14 +115,16 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 		local far = reach + MilitaryTM.LINE_SPACING
 		before = mathSqrt(Toolbox.DistanceSquared(attackerX, attackerZ, x, z))
 		local called = LINE.fighting and behaviour.called == LINE.fightId
-		if reach <= range or kind == "mobile" and called or before >= far or before <= 0 then
+		local stays = kind == "mobile" and called
+			or kind == "building" and self:weighed(LINE, attackerX, attackerZ, reach)
+		if reach <= range or stays or before >= far or before <= 0 then
 			return
 		end
 		toX, toZ = attackerX + (x - attackerX) * far / before, attackerZ + (z - attackerZ) * far / before
 		toX, toZ = self:clearOfTowers(toX, toZ)
 	else
 		local i = self.ai.gridgm:RawPosToIndex(x, z)
-		if not i or self.ai.enemyam.THREAT_STATIC.G:Get(i) <= 0 then
+		if not i or self.ai.enemyam.THREAT_STATIC.G:Get(i) <= 0 or self:weighed(LINE, x, z, 0) then
 			return
 		end
 		toX, toZ = self:clearOfTowers(x, z)

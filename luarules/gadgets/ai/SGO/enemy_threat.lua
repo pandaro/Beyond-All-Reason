@@ -82,6 +82,36 @@ function EnemyAM:RoadCosts(UNIT)
 	return COSTS
 end
 
+--of the enemy buildings seen that cover the cell of x, z on the ground, as THREAT_STATIC counts them (whole cells), the
+--one closest to x, z (BUILDING of STATICS); nil if none. With farX, farZ, not the ones that cover that cell too: a gun
+--of so long a range is far behind, with all that stands around it
+function EnemyAM:TowerOver(x, z, farX, farZ)
+	local grid = self.ai.gridgm
+	local i = grid:RawPosToIndex(x, z)
+	if not i then
+		return nil
+	end
+	local X, Z = grid:IndexToGrid(i)
+	local far = farX and grid:RawPosToIndex(farX, farZ)
+	local awayX, awayZ = math.huge, math.huge ---@type number, number
+	if far then
+		awayX, awayZ = grid:IndexToGrid(far)
+	end
+	local best, least = nil, math.huge ---@type table?, number
+	for _, BUILDING in pairs(self.STATICS) do
+		local range = BUILDING.UNIT.THREAT.G > 0 and grid:RangeInCells(BUILDING.UNIT.RANGE.G) or 0
+		local towerX, towerZ = grid:IndexToGrid(BUILDING.INDEX)
+		local covers = range > 0 and (towerX - X) ^ 2 + (towerZ - Z) ^ 2 <= range * range
+		if covers and (towerX - awayX) ^ 2 + (towerZ - awayZ) ^ 2 > range * range then
+			local distance = Toolbox.DistanceSquared(x, z, BUILDING.POS.x, BUILDING.POS.z)
+			if distance < least then
+				best, least = BUILDING, distance
+			end
+		end
+	end
+	return best
+end
+
 -- THREAT_STATIC: only the events change it (addStatic, removeStatic)
 
 function EnemyAM:AddStaticThreat(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt

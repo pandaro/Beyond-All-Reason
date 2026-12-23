@@ -1073,32 +1073,26 @@ function TacticTM:towerOn(k)
 	return self:towerAt(self.ai.buildingstm:SpotAt(k))
 end
 
---the metal of the enemy towers known that cover x, z: of what hits the ground in the static blobs that reach it, not of
---the other buildings there; the black box
+--the metal of the enemy towers known that cover the cell of x, z, on the ground; the black box
 function TacticTM:towerMetal(x, z)
-	local metal = 0
-	for _, BLOB in ipairs(self.ai.enemyam:Blobs("STATIC")) do
-		if BLOB.KNOWN.THREAT.G > 0 and ControlAM.InFight(BLOB, x, z, 0, "G") then
-			metal = metal + BLOB.KNOWN.THREAT.G
-		end
-	end
-	return metal
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	return i and self.ai.enemyam.THREAT_STATIC.G:Get(i) or 0
 end
 
 --where the group of the push goes (order 56, pandaro: it destroys first the towers that cover its point): the enemy
---tower known closest to x, z of those that cover it (towerMetal), x, z with none. The point of the target: its spot,
+--tower known closest to x, z of those that cover it (EnemyAM:TowerOver), x, z with none, with one that cannot be reached
+--by land, or with only guns that cover our base too: the estimate, made at the target, says nothing of what is around
+--those. The point of the target: its spot,
 --else its geo, else the neck of its choke, else the centre of its cell (order 67: for the builders it stays in the cell)
 function TacticTM:pushPoint(x, z)
-	local bestX, bestZ, closest = x, z, HUGE
-	for _, BLOB in ipairs(self.ai.enemyam:Blobs("STATIC")) do
-		if BLOB.KNOWN.THREAT.G > 0 and ControlAM.InFight(BLOB, x, z, 0, "G") then
-			local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-			if distance < closest then
-				bestX, bestZ, closest = BLOB.POS.x, BLOB.POS.z, distance
-			end
-		end
+	local FACTION = self.ai.builderstm.FACTION ---@type table?
+	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
+	local TOWER = UNIT and self.ai.enemyam:TowerOver(x, z, self.ai.buildingstm:BaseCentre())
+	local POS = TOWER and TOWER.POS
+	if POS and self.ai.mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z) then
+		return POS.x, POS.z
 	end
-	return bestX, bestZ
+	return x, z
 end
 
 --the push arrives at its target T (linePush). Order 53 (pandaro): at the first arrive its point is a point of our line,
