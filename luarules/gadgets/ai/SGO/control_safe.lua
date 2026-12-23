@@ -4,7 +4,8 @@ shard_include("toolbox")
 --of ControlAM, on the balance of control_quota.lua: no tower of the enemy known covers the place nor the road to it
 --(order 43), and the units and the towers of the alliance that may fire there are worth SAFE_ENTER times the enemies
 --that may, the ones remembered too (EnemyAM.MEMORY: who goes there would find them). The type of the builder and where
---it is are given by who asks. And if it holds where it is (StayRatio): who asks says under what it flees
+--it is are given by who asks. And if it holds where it is (StayRatio): who asks says under what it flees; and the
+--threat on what is ours (BaseThreat)
 
 local SAFE_ENTER = 1.2 --@tune 1 1.5 ours over the enemy from which a builder goes there; over 1, where it is lost
 ControlAM.SAFE_ENTER = SAFE_ENTER
@@ -60,6 +61,22 @@ function ControlAM:SafeTo(UNIT, unitID, x, z)
 		return false, "road"
 	end
 	return safe, why
+end
+
+--the most threat on a point of the alliance or contested (Points), or on x, z, the middle of the base of who asks, for a
+--builder of type UNIT; without UNIT or x, or out of the map, only the points
+function ControlAM:BaseThreat(UNIT, x, z)
+	local most = 0 ---@type number
+	for _, POINT in ipairs(self:Points()) do
+		if (POINT.territory == "ours" or POINT.territory == "contested") and POINT.threat > most then
+			most = POINT.threat
+		end
+	end
+	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
+	if UNIT and i then
+		most = math.max(most, self.ai.enemyam:ThreatFor(UNIT, i))
+	end
+	return most
 end
 
 -- the road of a builder (P7, order 31)

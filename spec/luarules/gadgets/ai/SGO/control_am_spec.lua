@@ -528,6 +528,32 @@ describe("SGO ControlAM", function()
 			assert.same({ free = 5, ours = 0, ally = 0, enemy = 0 }, POINT.COUNT)
 		end)
 
+		it("BaseThreat: the most on a point of ours or contested, or on the middle of the base (order 95)", function()
+			open(6, 4)
+			load()
+			local BASE, UNIT = position(5, 3), { name = "con" }
+			local POINT = { territory = "ours", threat = 300 }
+			control.POINTS = { { territory = "ours", threat = 100 }, POINT }
+			assert.equal(300, control:BaseThreat())
+			assert.equal(300, control:BaseThreat(UNIT, BASE.x, BASE.z))
+			POINT.territory = "contested"
+			assert.equal(300, control:BaseThreat())
+			for _, state in ipairs({ "neutral", "enemy" }) do
+				POINT.territory = state
+				assert.equal(100, control:BaseThreat())
+			end
+			threat["con " .. cell(5, 3)] = 400
+			assert.equal(400, control:BaseThreat(UNIT, BASE.x, BASE.z))
+			POINT.territory, POINT.threat = "ours", 500
+			assert.equal(500, control:BaseThreat(UNIT, BASE.x, BASE.z))
+			POINT.territory = "enemy"
+			assert.equal(100, control:BaseThreat(UNIT)) -- no middle of the base, no type, out of the map
+			assert.equal(100, control:BaseThreat(nil, BASE.x, BASE.z))
+			assert.equal(100, control:BaseThreat(UNIT, -100, -100))
+			control.POINTS = {}
+			assert.equal(0, control:BaseThreat())
+		end)
+
 		it("have an entry only for the mtypes that get there", function()
 			open(6, 4)
 			ground("shp", { "####..", "####..", "######", "######" })

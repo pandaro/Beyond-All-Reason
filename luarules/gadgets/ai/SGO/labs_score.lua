@@ -296,21 +296,11 @@ function INPUTS.labBuilders(self, rec)
 	return least or 0
 end
 
---the most threat on a point of ours or contested of ControlAM, or on the middle of the base for our builder
+--the most threat on what is ours, or on the middle of the base for our builder (ControlAM:BaseThreat)
 function INPUTS.baseThreat(self)
-	local most = 0 ---@type number
-	for _, POINT in ipairs(self.ai.controlam:Points()) do
-		if (POINT.territory == "ours" or POINT.territory == "contested") and POINT.threat > most then
-			most = POINT.threat
-		end
-	end
 	local FACTION = self.ai.builderstm.FACTION
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	local i = baseX and self.ai.gridgm:RawPosToIndex(baseX, baseZ)
-	if FACTION and i then
-		most = math.max(most, self.ai.enemyam:ThreatFor(self.ai.armygm.UNITS[FACTION.builder], i))
-	end
-	return most
+	return self.ai.controlam:BaseThreat(FACTION and self.ai.armygm.UNITS[FACTION.builder], baseX, baseZ)
 end
 
 --our army over the one of an enemy team, in metal (ControlAM:ArmyRatio). The user: behind, the eco before the army

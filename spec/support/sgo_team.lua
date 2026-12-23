@@ -723,6 +723,7 @@ local PLACES = {
 	"SafeAt",
 	"SafeTo",
 	"SafeRoad",
+	"BaseThreat",
 	"roadThreat",
 	"initSafe",
 	"initKnown",
