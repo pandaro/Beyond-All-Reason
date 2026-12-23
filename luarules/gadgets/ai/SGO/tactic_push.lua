@@ -847,6 +847,10 @@ function TacticTM:pushNoBuilder(frame)
 	if not T or not (self.pushSpot or self.pushGeo or self.pushTowerX) or self:pushBuilder() then
 		return
 	end
+	local x, z = self:pushPoint(T.x, T.z)
+	if x ~= T.x or z ~= T.z then --order 95: the army is on the tower that covers it, nobody builds there yet
+		return
+	end
 	self.pushSkip = T.i
 	self:pushEnd(self.ai.militarytm.LINES[FRONT_KEY], "nobuilder", frame, 0)
 end

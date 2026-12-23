@@ -2387,6 +2387,26 @@ describe("SGO military_escort", function()
 			builderstm.pushExpanderID = nil
 		end)
 
+		it(
+			"arrived with the tower that covers its target alive, no builder: it ends only without it (order 95)",
+			function()
+				local builderstm, tower = world.ai.builderstm, { POS = { x = 600, z = 300 } }
+				builderstm.LIST, builderstm.pushExpanderID = {}, nil
+				world.ai.enemyam.TowerOver = function()
+					return tower
+				end
+				setPush(5)
+				tactictm.pushArrived = true
+				assert.same({ 600, 300 }, { tactictm:pushPoint(600, 600) })
+				tactictm:pushNoBuilder(20)
+				assert.same({ 5, nil }, { pushed(), tactictm.pushSkip })
+				tower = nil -- destroyed
+				tactictm:pushNoBuilder(21)
+				assert.is_nil(pushed())
+				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=nobuilder"))
+			end
+		)
+
 		-- order 58: the post of the push is one at once, not only at the next lookPosts
 		it("started, React between two Plans: its units keep the post of the push, and the push lives", function()
 			postTurn()
