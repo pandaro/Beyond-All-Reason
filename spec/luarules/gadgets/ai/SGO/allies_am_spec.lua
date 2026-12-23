@@ -306,6 +306,24 @@ describe("SGO AlliesAM", function()
 			assert.is_false(alliesam:HasFinished(1, "turret"))
 		end)
 
+		it("has a fusion of a type finished and alive: of the team, of that type, not under way", function()
+			local fusion, other = world.ids.turret, world.ids.lab
+			world.DEFS[fusion].category = "fusion"
+			world:place(10, "turret", 1, LAND)
+			world:place(11, "turret", 2, LAND).nanoframe = true
+			for unitID = 10, 11 do
+				alliesam:UnitCreated(world:engineUnit(unitID), fusion, unitID - 9)
+			end
+			assert.same({ true, false, false, false }, {
+				alliesam:FusionAlive(1, fusion),
+				alliesam:FusionAlive(1, other),
+				alliesam:FusionAlive(1, nil),
+				alliesam:FusionAlive(2, fusion),
+			})
+			alliesam:UnitDead(world:engineUnit(10))
+			assert.is_false(alliesam:FusionAlive(1, fusion))
+		end)
+
 		it("a unit given, finished or not: it came from another team", function()
 			world:place(10, "lab", 1, LAND)
 			world:place(11, "nano", 1, 5).nanoframe = true

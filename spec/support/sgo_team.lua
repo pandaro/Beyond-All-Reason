@@ -950,6 +950,9 @@ local function newAI(world)
 		HasFinished = function(self, ...)
 			return world.env.AlliesAM.HasFinished(self, ...)
 		end,
+		FusionAlive = function(self, ...)
+			return world.env.AlliesAM.FusionAlive(self, ...)
+		end,
 		InRadar = function(self, ...)
 			return world.env.AlliesAM.InRadar(self, ...)
 		end,

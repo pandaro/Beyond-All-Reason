@@ -414,6 +414,16 @@ function AlliesAM:HasFinished(teamId, key, layer)
 	return false
 end
 
+--a fusion of the team of type defID finished and alive, wherever it stands (given to it too); false with no defID
+function AlliesAM:FusionAlive(teamId, defID)
+	for _, CARD in ipairs(self:List(teamId, "fusion")) do
+		if CARD.finished and CARD.defId == defID then
+			return true
+		end
+	end
+	return false
+end
+
 local function inRange(CARD, layer, x, z)
 	local range = CARD.UNIT.RANGE[layer]
 	return range > 0 and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= range * range

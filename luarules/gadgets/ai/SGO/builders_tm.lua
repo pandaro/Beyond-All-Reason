@@ -1094,7 +1094,7 @@ function BuildersTM:tryFusion(builder)
 	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
 	if advanced and self:builds(builder, advanced) and managementtm:AdvancedFusion(defID) then
 		defID = advanced
-	elseif managementtm:AdvancedAlive() then
+	elseif self.ai.alliesam:FusionAlive(self.teamId, advanced) then
 		return false
 	end
 	return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, "fusion", defID)

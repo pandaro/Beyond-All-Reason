@@ -669,24 +669,13 @@ function ManagementTM:EnergyNeeded() --the rule of the fusion (fusionWanted, ord
 	return self.VALUES.fusionWanted == 1
 end
 
---an advanced fusion of ours finished and alive, wherever it stands (given to us too)
-function ManagementTM:AdvancedAlive()
-	local defID = self.ai.builderstm.DEFS.afusion
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "fusion")) do
-		if CARD.finished and CARD.defId == defID then
-			return true
-		end
-	end
-	return false
-end
-
 --the advanced fusion rather than the fusion fusionDefID (nil: none): the energy is needed (EnergyNeeded) and
 --FUSIONS_BEFORE_AFUS fusions are finished; or an advanced one is alive: order 89 (pandaro), no more normal ones then,
 --with the storage full too (BuildersTM:tryFusion)
 function ManagementTM:AdvancedFusion(fusionDefID)
 	if not self:EnergyNeeded() then
 		return false
-	elseif not fusionDefID or self:AdvancedAlive() then
+	elseif not fusionDefID or self.ai.alliesam:FusionAlive(self.teamId, self.ai.builderstm.DEFS.afusion) then
 		return true
 	end
 	local fusions, pending = self.ai.buildingstm:CountOf(fusionDefID)
