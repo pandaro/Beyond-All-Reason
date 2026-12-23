@@ -353,9 +353,29 @@ local function better(A, B)
 	return A.distance < B.distance
 end
 
---the vote of every candidate (see the top), in VOTES the best first; only defID if given. How many
+--no tower of the builder may be made now: a vote would give no pair. The line, the territory and the balance are made
+--again by the first who asks: they are asked here too, as the vote does, or they would be made in another frame. False if
+--the vote would not ask them: it is counted as ever
+function StaticTM:nothingToVote()
+	if self.voteAreaR or self.voteMexX then
+		return false
+	end
+	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
+	local CELLS, count = tactictm:LineCells()
+	for n = 1, count do
+		local POS = grid.CELLS[CELLS[n]].POS
+		if tactictm:InLane(POS.x, POS.z) then
+			self:balanceAt(POS.x, POS.z)
+			return true
+		end
+	end
+	return false
+end
+
+--the vote of every candidate (see the top), in VOTES the best first; only defID if given. How many: 0 at once with every
+--tower closed (nothingToVote), and then no cell is counted in voteStrong
 function StaticTM:Vote(builder, onlyDefID)
-	self.voteCount = 0
+	self.voteCount, self.voteStrong = 0, 0
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	local here = builderX and self.ai.gridgm:RawPosToIndex(builderX, builderZ)
 	if not here then
@@ -365,13 +385,18 @@ function StaticTM:Vote(builder, onlyDefID)
 	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
 	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
 	local income, held = self.ai.economytm:Now("metal", "income"), false ---@type number, boolean
+	local free = false --one of the towers may be made
 	for _, defID in ipairs(ALL) do --the cheapest first
 		longest = math.max(longest, DEFS[defID].RANGE.G)
 		local holds = income >= DEFS[defID].metalCost * TOWER_INCOME
 		BLOCKED[defID] = onlyDefID and defID ~= onlyDefID or held and not holds or self:bigBlocked(builder, defID)
 		held = held or holds and not BLOCKED[defID]
+		free = free or not BLOCKED[defID]
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
+	end
+	if not free and self:nothingToVote() then
+		return 0
 	end
 	self.BREACH = self.ai.staticam:OpenBreach(self.teamId)
 	self.CHOKES = self.ai.staticam:OpenChokes(self.teamId)
@@ -388,7 +413,6 @@ function StaticTM:Vote(builder, onlyDefID)
 		FORT[i] = self:fortMetal(POS.x, POS.z)
 		fortMost = math.max(fortMost, FORT[i])
 	end
-	self.voteStrong = 0
 	local controlam = self.ai.controlam
 	local bold = controlam:BoldNow(self.teamId)
 	self.voteBold = bold

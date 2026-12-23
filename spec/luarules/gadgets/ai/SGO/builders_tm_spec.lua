@@ -4109,6 +4109,84 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ true, true }, { voted(ids.armpb, cell(3, 3)) == nil, statictm.voteStrong > 0 })
 			end)
 
+			-- order 95: with every tower closed no cell is counted; the vote itself, counted whole, is the one of before
+			describe("the vote with every tower closed", function()
+				it("gives the same pairs, in the same order, as counted whole: cases by chance", function()
+					local t2, nothingToVote = advanced(), statictm.nothingToVote
+					local random, NAMES = math.random, { "armwar", "armpw", "armrock", "armllt" }
+					math.randomseed(31)
+					local function pairsOf(unit)
+						local OUT = { statictm:Vote(unit) }
+						for n = 1, statictm.voteCount do
+							local V = statictm.VOTES[n]
+							OUT[n + 1] = string.format("%d:%d:%.17g", V.i, V.defID, V.vote)
+						end
+						return OUT
+					end
+					local none, some, early = 0, 0, 0
+					for case = 1, 300 do
+						world.ai.enemyam.LIST, world.ai.alliesam.ALL = {}, {}
+						for _ = 1, random(0, 3) do
+							foe(NAMES[random(3)], random(1, 1000), random(1, 760))
+						end
+						for n = 1, random(0, 4) do
+							ours(800 + n, NAMES[random(4)], random(1, 1000), random(1, 760))
+						end
+						statictm.BIG[1] = random() < 0.5 and { id = 700, need = 5, defID = ids.armhlt } or nil
+						statictm.BIG[2] = random() < 0.6 and { id = 701, need = 2, defID = ids.armpb } or nil
+						income = random(0, 40)
+						local unit = random() < 0.6 and t2 or builder
+						world.units[unit.id].x, world.units[unit.id].z = random(1, 1000), random(1, 760)
+						statictm.nothingToVote = function()
+							return false
+						end
+						local WHOLE = pairsOf(unit)
+						statictm.nothingToVote = function(self)
+							early = early + 1
+							return nothingToVote(self)
+						end
+						assert.same(WHOLE, pairsOf(unit), "case " .. case)
+						none, some = none + (WHOLE[1] == 0 and 1 or 0), some + (WHOLE[1] > 0 and 1 or 0)
+					end
+					statictm.nothingToVote = nil
+					assert.is_true(none >= 50 and some >= 50 and early >= 50)
+				end)
+
+				it("asks the line, the lane and the balance once, as the vote did; else it is counted whole", function()
+					local t2, ASKED = advanced(), {}
+					local function count(module, name)
+						local real = module[name]
+						module[name] = function(...)
+							ASKED[name] = (ASKED[name] or 0) + 1
+							return real(...)
+						end
+					end
+					count(world.ai.tactictm, "LineCells")
+					count(world.ai.tactictm, "InLane")
+					count(statictm, "balanceAt")
+					count(statictm, "treadCells")
+					statictm.BIG[2] = { id = 701, need = 2, defID = ids.armpb }
+					assert.equal(0, statictm:Vote(t2))
+					assert.same({ LineCells = 1, InLane = 1, balanceAt = 1 }, ASKED)
+					local function whole()
+						ASKED.treadCells = nil
+						return statictm:Vote(t2) == 0 and ASKED.treadCells == 1
+					end
+					statictm.voteAreaX, statictm.voteAreaZ, statictm.voteAreaR = 640, 640, 300
+					assert.is_true(whole())
+					statictm.voteAreaR = nil
+					statictm.voteMexX, statictm.voteMexZ = 640, 640
+					assert.is_true(whole())
+					statictm.voteMexX, statictm.voteMexZ = nil, nil
+					assert.is_false(whole())
+					world.lanes = {}
+					for i = 1, world.grid.gridArea do -- the section out of the lane: the vote would ask no balance
+						world.lanes[i] = 0
+					end
+					assert.is_true(whole())
+				end)
+			end)
+
 			it("a big one of level 1 and one of level 2 under way together; two of level 2 not", function()
 				local t2 = advanced()
 				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt -- it goes to make a big one
