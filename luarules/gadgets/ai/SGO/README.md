@@ -84,7 +84,7 @@ The table is the place of every module, as order 94 left it. What does not follo
 | 1 | `EconomyTM` | team | how the economy of the team goes: now, history, trends; if it lets a radar or a lab of level 3 be made (`RadarEconomy`, `T3Economy`: thresholds on its own numbers) |
 | 2 | `EcoAM` | ally | what the teams of the alliance share about the economy: the anchor of each team, the starts, who has a spot; the metal in the wrecks (`Wrecks`, `WreckMetal`) |
 | 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; the way toward the enemy, from the middle of our starts to the one of theirs (`EnemyWay`, the way of the line); the accounts of force: our army against the enemies at a place, a fight, the boldness of each team (`TacticTM` says when it is made again); the army of a team over the one of an enemy team (`ArmyRatio`, the advantage that `LabsTM` and `ManagementTM` weigh) |
-| 2 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have; what is still open in the lane of a team: the breach (`OpenBreach`) |
+| 2 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have; what is still open in the lane of a team: the breach (`OpenBreach`), the chokes (`OpenChokes`) |
 | 3 | `TacticTM` | team | the front line; whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted, the calls of the builders |
 | 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; the points of the front line, the spot of a push and the commander that expands: `PushAt`, `CommanderAt`; the hunters on each lump and the raiders made for it: `SetHunters`, `SetOrdered`, `Hunters`), and, only for the black box, the base and the builders of each team (`TeamBase`, `TeamBuilder`). No choice in it, no turn of its own |
 | 4 | `BuildersTM` | team | which builder does what and how: the first intent of `ManagementTM` and of the labs (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders |
@@ -137,7 +137,7 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
   - `LabsTM` and `MilitaryTM`: how many units, and of what kind (`ScoutWant`, `Force`, `RezWant`, `RezLack`, `AirWant`, `AAWant`, `Known`); what is already ordered (`Labs`, `Queued`, `Rez`, `Scouts`);
   - `MilitaryTM` and `TacticTM`: the line, the state of the army, the push and the hunts (`Line`, `army`, `PUSH`, `HUNTS`, `MayGo`); the force and how the fight goes (`LINES`, `SQUADS`, `Estimate`, `armyMetal`, `huntUnits`);
   - `PlacementTM` and `StaticTM`: if a tower has room at a place (`TowerRoom`); the place of a tower (`PlaceInCell`, `PlaceNear`, `PlaceInLab`, `NearBase`);
-  - `StaticTM` and `TacticTM`: the cells that the vote may take, the push (`InLane`, `MayWork`, `LineCells`, `FootPart`, `PUSH`); the chokes, where a push may go (`laneChokes`).
+  - `StaticTM` and `TacticTM`: the cells that the vote may take, the push (`InLane`, `MayWork`, `LineCells`, `FootPart`, `PUSH`).
 
 ### Where the code does not follow the levels yet
 

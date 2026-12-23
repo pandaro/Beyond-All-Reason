@@ -4,7 +4,7 @@
 --(AlliesAM:Covered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
 --most of the pairs voted. last: the open ways the tower closes (the free paths of the open breach, one a road, closed if
 --it covers a cell of it; the open chokes, closed if it covers their whole width) over the open ways of our lane: one of
---twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:Reached), so
+--twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:OpenChokes), so
 --one closed farther on does not count. The tower of an extractor (ExtractorTower, in place of the group tower of order 53)
 --is voted too, only the LLT and only the cells from which it covers the extractor. Methods of StaticTM (static_tm.lua),
 --for its answers (LineTower, ExtractorTower, AreaTower).
@@ -78,8 +78,7 @@ function StaticTM:initVote() --tables used again by every vote
 	self.VOTES = {} ---@type table[] the pairs voted, the best first: i, defID, score, cost, distance, the items
 	self.voteCount = 0 ---@type integer
 	self.BREACH = nil ---@type table the open breach of the last Vote (StaticAM:OpenBreach)
-	self.CHOKE_X, self.CHOKE_Z, self.CHOKE_W = {}, {}, {} ---@type number[], number[], number[] the chokes not covered
-	self.chokeCount, self.chokesInLane = 0, 0 ---@type integer, integer not covered, and all of our lane
+	self.CHOKES = nil ---@type table the open chokes of the last Vote (StaticAM:OpenChokes)
 	self.VOTE_LEFT = {} ---@type table<integer, boolean?> the cells left by the last LineTower
 	self.VOTE_BLOCKED, self.VOTE_BIG = {}, {} ---@type table<integer, boolean>, table<integer, boolean> by tower, of a Vote
 	self.lookFrame = 0 ---@type integer the frame of the last line towerlook
@@ -102,31 +101,6 @@ function StaticTM:initVote() --tables used again by every vote
 	self.mexCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the extractor of the tower voted (ExtractorTower)
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
-end
-
--- what is open
-
---the chokes of the land with their neck in our lane, the ones not covered (AlliesAM:Covered) and open (order 57: its cell
---reached, StaticAM:Reached) in CHOKE_X, CHOKE_Z, CHOKE_W
-function StaticTM:laneChokes()
-	self.chokeCount, self.chokesInLane = 0, 0
-	local zonesgm, tactictm = self.ai.zonesgm, self.ai.tactictm ---@type table?, table
-	if not zonesgm then
-		return
-	end
-	for _, CHOKE in ipairs(zonesgm:Chokes()) do
-		local ZONE = zonesgm:Zone(CHOKE.a)
-		if ZONE and ZONE.kind == "land" and tactictm:InLane(CHOKE.x, CHOKE.z) then
-			self.chokesInLane = self.chokesInLane + 1
-			local i = self.ai.gridgm:RawPosToIndex(CHOKE.x, CHOKE.z)
-			local alliesam, reached = self.ai.alliesam, i and self.ai.staticam:Reached(i)
-			if reached and not alliesam:Covered(self.teamId, "G", CHOKE.x, CHOKE.z, true) then
-				local n = self.chokeCount + 1
-				self.CHOKE_X[n], self.CHOKE_Z[n], self.CHOKE_W[n] = CHOKE.x, CHOKE.z, math.max(CHOKE.width, 1)
-				self.chokeCount = n
-			end
-		end
-	end
 end
 
 -- the candidates
@@ -213,8 +187,9 @@ function StaticTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOTE_
 	for k = 1, BREACH.count do
 		self:addReaching(BREACH.X[k], BREACH.Z[k], longest, CELLS, count)
 	end
-	for k = 1, self.chokeCount do
-		self:addReaching(self.CHOKE_X[k], self.CHOKE_Z[k], longest, CELLS, count)
+	local CHOKES = self.CHOKES
+	for k = 1, CHOKES.count do
+		self:addReaching(CHOKES.X[k], CHOKES.Z[k], longest, CELLS, count)
 	end
 end
 
@@ -300,8 +275,8 @@ end
 
 --the open ways a tower of range at x, z closes over the open ways of our lane (see the top, last); 0 with none
 function StaticTM:lastItem(x, z, range)
-	local BREACH = self.BREACH
-	local open = BREACH.paths + self.chokeCount
+	local BREACH, CHOKES = self.BREACH, self.CHOKES
+	local open = BREACH.paths + CHOKES.count
 	if open == 0 then
 		return 0
 	end
@@ -313,9 +288,9 @@ function StaticTM:lastItem(x, z, range)
 			HIT[PS[k]], closed = stamp, closed + 1
 		end
 	end
-	XS, ZS = self.CHOKE_X, self.CHOKE_Z
-	for k = 1, self.chokeCount do
-		if 2 * range >= self.CHOKE_W[k] and (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+	XS, ZS = CHOKES.X, CHOKES.Z
+	for k = 1, CHOKES.count do
+		if 2 * range >= CHOKES.W[k] and (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
 			closed = closed + 1
 		end
 	end
@@ -335,11 +310,12 @@ end
 --the best part of the width of a choke not covered that a tower of range covers, times the narrowest width over its
 --width (order 83, see the top)
 function StaticTM:chokeItem(x, z, range)
-	local best, XS, ZS, WS, narrowest = 0, self.CHOKE_X, self.CHOKE_Z, self.CHOKE_W, math.huge
-	for k = 1, self.chokeCount do
+	local CHOKES = self.CHOKES
+	local best, XS, ZS, WS, narrowest = 0, CHOKES.X, CHOKES.Z, CHOKES.W, math.huge
+	for k = 1, CHOKES.count do
 		narrowest = math.min(narrowest, WS[k])
 	end
-	for k = 1, self.chokeCount do
+	for k = 1, CHOKES.count do
 		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
 			best = math.max(best, narrowest / WS[k] * math.min(2 * range / WS[k], 1))
 		end
@@ -398,7 +374,7 @@ function StaticTM:Vote(builder, onlyDefID)
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
 	end
 	self.BREACH = self.ai.staticam:OpenBreach(self.teamId)
-	self:laneChokes()
+	self.CHOKES = self.ai.staticam:OpenChokes(self.teamId)
 	self:treadCells()
 	self:redExtractors()
 	--order 64: the push it follows
@@ -585,13 +561,13 @@ function StaticTM:lookLine(frame)
 	end
 	self.lookFrame = frame
 	local BREACH = self.ai.staticam:OpenBreach(self.teamId)
-	self:laneChokes()
+	local CHOKES = self.ai.staticam:OpenChokes(self.teamId)
 	local text = string.format(
 		"path=%d breach=%d chokes=%d open=%d",
 		BREACH.free and 1 or 0,
 		BREACH.count,
-		self.chokesInLane,
-		self.chokeCount
+		CHOKES.inLane,
+		CHOKES.count
 	)
 	DebugGM.BB(frame, self.teamId, "towerlook", text)
 	local TRY = self.TOWER_TRY

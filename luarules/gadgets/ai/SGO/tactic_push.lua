@@ -48,7 +48,7 @@ shard_include("utility")
 --  emex: an extractor or geothermal of the enemy known (EnemyAM.STATICS), destroyed first, then its spot as a free one
 --  if it is a spot of a push;
 --  breach: a cell of the open breach (StaticAM:OpenBreach), done once a tower of ours finished covers it;
---  choke: an open choke of our lane (StaticTM:laneChokes) with its neck in the cell, done once towers of ours finished
+--  choke: an open choke of our lane (StaticAM:OpenChokes) with its neck in the cell, done once towers of ours finished
 --  cover it for its whole width (their ranges, 2 * range each, at least its width);
 --  eco, lab, nano, radar, jammer, tower: the enemy buildings known there (EnemyAM.STATICS), done once all destroyed;
 --  builder: the enemy builders known there (EnemyAM.LIST: commanders, cons, engineers; not the planes), done once dead
@@ -252,10 +252,10 @@ function TacticTM:pushCandidates()
 	return self.pushTargetCount
 end
 
---the cells of the open breach and the open chokes of our lane as candidates (StaticAM, StaticTM; see the top)
+--the cells of the open breach and the open chokes of our lane as candidates (StaticAM, see the top)
 function TacticTM:breachCandidates(UNIT, baseX, baseZ)
-	local statictm, grid = self.ai.statictm, self.ai.gridgm
-	local BREACH = self.ai.staticam:OpenBreach(self.teamId)
+	local staticam, grid = self.ai.staticam, self.ai.gridgm
+	local BREACH = staticam:OpenBreach(self.teamId)
 	for n = 1, BREACH.count do
 		local i = grid:RawPosToIndex(BREACH.X[n], BREACH.Z[n])
 		if i and self:pushCell(i, UNIT, baseX, baseZ) then
@@ -263,13 +263,13 @@ function TacticTM:breachCandidates(UNIT, baseX, baseZ)
 			T.breach = 1
 		end
 	end
-	statictm:laneChokes()
-	for n = 1, statictm.chokeCount do
-		local x, z = statictm.CHOKE_X[n], statictm.CHOKE_Z[n]
+	local CHOKES = staticam:OpenChokes(self.teamId)
+	for n = 1, CHOKES.count do
+		local x, z = CHOKES.X[n], CHOKES.Z[n]
 		local i = grid:RawPosToIndex(x, z)
 		if i and self:pushCell(i, UNIT, baseX, baseZ) then
 			local T = self:pushTargetAt(i)
-			T.choke, T.chokeX, T.chokeZ, T.chokeWidth = 1, x, z, statictm.CHOKE_W[n]
+			T.choke, T.chokeX, T.chokeZ, T.chokeWidth = 1, x, z, CHOKES.W[n]
 			setPoint(T, x, z, 1)
 		end
 	end

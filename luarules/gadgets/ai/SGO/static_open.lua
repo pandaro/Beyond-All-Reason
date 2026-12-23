@@ -1,9 +1,11 @@
---what is still open to the enemy in the lane of a team of the alliance (ControlAM:LaneCode): the open breach (OpenBreach).
+--what is still open to the enemy in the lane of a team of the alliance (ControlAM:LaneCode): the open breach (OpenBreach),
+--the open chokes (OpenChokes).
 --Methods of StaticAM (static_am.lua), asked by its AI (StaticTM, CommanderTM, TacticTM). Made again at every call, in
 --the same table of the team: who keeps it sees the last one
 
 function StaticAM:initOpen()
 	self.OPEN_BREACH = {} ---@type table<integer, table?> team -> its open breach (OpenBreach)
+	self.OPEN_CHOKES = {} ---@type table<integer, table?> team -> its open chokes (OpenChokes)
 end
 
 --the open breach of the team (order 54): the cells of the free paths (FreePath) to every base of the alliance, in their
@@ -51,4 +53,30 @@ function StaticAM:breachPart(teamId, OPEN, CELLS)
 	end
 	OPEN.paths = count > first and path or OPEN.paths
 	OPEN.count = count
+end
+
+--the open chokes of the team: the ones of the land (ZonesGM) with their neck in the lane of the team, reached (order 57:
+--Reached of the cell of the neck) and not covered (AlliesAM:Covered). X, Z the necks, W their widths, 1 at least, count
+--of them; inLane the ones of the lane, open or not. All 0 without ZonesGM
+function StaticAM:OpenChokes(teamId)
+	local OPEN = self.OPEN_CHOKES[teamId] or { X = {}, Z = {}, W = {} }
+	self.OPEN_CHOKES[teamId] = OPEN
+	OPEN.count, OPEN.inLane = 0, 0
+	local zonesgm = self.ai.zonesgm ---@type table?
+	if not zonesgm then
+		return OPEN
+	end
+	local controlam, alliesam, grid = self.ai.controlam, self.ai.alliesam, self.ai.gridgm
+	for _, CHOKE in ipairs(zonesgm:Chokes()) do
+		local ZONE, i = zonesgm:Zone(CHOKE.a), grid:RawPosToIndex(CHOKE.x, CHOKE.z)
+		if ZONE and ZONE.kind == "land" and i and controlam:LaneCode(teamId, i) > 0 then
+			OPEN.inLane = OPEN.inLane + 1
+			if self:Reached(i) and not alliesam:Covered(teamId, "G", CHOKE.x, CHOKE.z, true) then
+				local n = OPEN.count + 1
+				OPEN.X[n], OPEN.Z[n], OPEN.W[n] = CHOKE.x, CHOKE.z, math.max(CHOKE.width, 1)
+				OPEN.count = n
+			end
+		end
+	end
+	return OPEN
 end

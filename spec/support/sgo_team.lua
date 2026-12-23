@@ -767,7 +767,7 @@ local function withOpen(world, ai, STATIC)
 	if not world.env.StaticAM then
 		world.env.VFS.Include(ROOT .. "SGO/static_am.lua")
 	end
-	for _, name in ipairs({ "initOpen", "OpenBreach", "breachPart" }) do
+	for _, name in ipairs({ "initOpen", "OpenBreach", "breachPart", "OpenChokes" }) do
 		STATIC[name] = world.env.StaticAM[name]
 	end
 	STATIC.ai = ai

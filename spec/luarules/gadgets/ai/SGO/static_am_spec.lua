@@ -685,6 +685,62 @@ describe("SGO StaticAM", function()
 		end)
 	end)
 
+	describe("the open chokes", function()
+		local CHOKES ---@type table[] of ZonesGM
+
+		before_each(function()
+			map({ "............", "............", "............" })
+			world.ally.enemyam.STARTS = { [ENEMY] = position(1, 2) }
+			CHOKES = {}
+			local zonesgm = world.ally.zonesgm
+			zonesgm.Chokes = function()
+				return CHOKES
+			end
+			zonesgm.Zone = function(_, id)
+				return { kind = id == 9 and "water" or "land" }
+			end
+			static:Update()
+		end)
+
+		local function neck(X, Z, width, zone)
+			local POS = position(X, Z)
+			CHOKES[#CHOKES + 1] = { x = POS.x, z = POS.z, width = width, a = zone or 1 }
+		end
+
+		it("the ones of the land with their neck in the lane of the team, 1 wide at least", function()
+			neck(3, 2, 400)
+			neck(5, 2, 0)
+			neck(7, 2, 300, 9) -- of the water
+			lanes[2][cell(3, 2)] = 0
+			local OPEN, ALLY = static:OpenChokes(OURS), static:OpenChokes(2)
+			assert.same({ 2, 2, { 400, 1 } }, { OPEN.count, OPEN.inLane, OPEN.W })
+			assert.same({ position(3, 2).x, position(3, 2).z }, { OPEN.X[1], OPEN.Z[1] })
+			assert.same({ 1, 1, position(5, 2).x }, { ALLY.count, ALLY.inLane, ALLY.X[1] })
+			assert.is_true(OPEN == static:OpenChokes(OURS)) -- the same table at every call
+			CHOKES[1].x = -1000 -- out of the map
+			assert.same({ 1, 1 }, { static:OpenChokes(OURS).count, OPEN.inLane })
+		end)
+
+		it("not the ones covered nor the ones that the enemy does not reach: of the lane, not open", function()
+			neck(3, 2, 400)
+			neck(12, 2, 400)
+			local POS = position(8, 2)
+			towers[2] = { { x = POS.x, z = POS.z, UNIT = { RANGE = { G = 600 } }, finished = true } } -- closes the map
+			static:Update()
+			local OPEN = static:OpenChokes(OURS)
+			assert.same({ 1, 2, position(3, 2).x }, { OPEN.count, OPEN.inLane, OPEN.X[1] })
+			towers[2][2] = { x = OPEN.X[1], z = OPEN.Z[1], UNIT = { RANGE = { G = 300 } } } -- under way, of an ally
+			OPEN = static:OpenChokes(OURS)
+			assert.same({ 0, 2 }, { OPEN.count, OPEN.inLane })
+		end)
+
+		it("none without ZonesGM", function()
+			world.ally.zonesgm = nil
+			local OPEN = static:OpenChokes(OURS)
+			assert.same({ 0, 0 }, { OPEN.count, OPEN.inLane })
+		end)
+	end)
+
 	-- order 57: the home and where it is closed. A field of 12 by 5 cells, the enemy start at 1, 3, our half from X 7
 	describe("the reached cells", function() -- order 57-bis: without the home
 		local FIELD = { "............", "............", "............", "............", "............" }
