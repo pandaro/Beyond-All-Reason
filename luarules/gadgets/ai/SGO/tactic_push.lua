@@ -536,13 +536,7 @@ end
 --the seconds the closest enemy army (a blob of the ground that hits the ground) takes to come to x, z; nil if none, or
 --if its speed is not known. The speeds of the blobs (EnemyAM:Speed) kept in BLOB_SPEED for a vote
 function TacticTM:enemyArrival(x, z)
-	local best, least = nil, HUGE ---@type table?, number
-	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
-		local distance = Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z)
-		if EnemyAM.BlobThreat(BLOB, "G") > 0 and distance < least then
-			best, least = BLOB, distance
-		end
-	end
+	local best, least = self.ai.enemyam:ClosestBlob("G", x, z, nil, "G")
 	if not best then
 		return nil
 	end
@@ -856,13 +850,7 @@ function TacticTM:backEstimate(LINE)
 		end
 		return 0
 	end
-	local best, least = nil, HUGE ---@type table?, number
-	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
-		local distance = Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, LINE.x, LINE.z)
-		if EnemyAM.BlobThreat(BLOB, "G") > 0 and distance < least then
-			best, least = BLOB, distance
-		end
-	end
+	local best, least = self.ai.enemyam:ClosestBlob("G", LINE.x, LINE.z, nil, "G")
 	local estimate = militarytm:Estimate(LINE, x, z, nil, true)
 	if DebugGM.BLACKBOX then
 		self:backLooked(estimate, -1, militarytm.FIGHT, -1)

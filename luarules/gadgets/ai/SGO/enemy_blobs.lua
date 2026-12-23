@@ -79,6 +79,26 @@ function EnemyAM:BlobByID(id) --nil if it is gone
 	return self.BY_ID[id]
 end
 
+--the blob of the kind with its centre closest to x, z (the first of two as close), and that distance squared; nil if
+--none. least: only closer than it (squared; nil: any); layer: only one that hits it (BlobThreat; nil: any);
+--Takes(who, BLOB, x, z, a, b): only one it says yes to, a test of who asks (nil: any), never a function made at the call
+function EnemyAM:ClosestBlob(kind, x, z, least, layer, Takes, who, a, b)
+	local BLOBS, BEST = self:Blobs(kind), nil ---@type table[], table?
+	least = least or math.huge
+	for n = 1, #BLOBS do
+		local BLOB = BLOBS[n]
+		local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
+		if
+			distance < least
+			and (not layer or EnemyAM.BlobThreat(BLOB, layer) > 0)
+			and (not Takes or Takes(who, BLOB, x, z, a, b))
+		then
+			BEST, least = BLOB, distance
+		end
+	end
+	return BEST, BEST and least
+end
+
 -- kinds
 
 function EnemyAM:kinds()

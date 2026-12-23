@@ -967,6 +967,69 @@ describe("SGO EnemyAM, the blobs", function()
 		end)
 	end)
 
+	describe("ClosestBlob", function()
+		local x, z ---@type number, number the centre of the cell 5
+
+		before_each(function()
+			world.DEFS[world.ids.turret].THREAT = { G = 100, A = 0, S = 0, W = 0 }
+			world.DEFS[world.ids.plane].LAYER = "G" -- an antiair
+			world.DEFS[world.ids.plane].THREAT = { G = 0, A = 100, S = 0, W = 0 }
+			tanks(10, 2, 8, 9) -- two blobs: at 3 cells, and at 3.5 of more cells, so the first
+			seen(20, "turret", 6)
+			local POS = world.grid.CELLS[cell(5)].POS
+			x, z = POS.x, POS.z
+		end)
+
+		local function closest(kind, ...)
+			round()
+			local BLOB, distance = enemyam:ClosestBlob(kind, x, z, ...)
+			return BLOB and { world.grid:IndexToGrid(BLOB.CELLS[1]) },
+				distance and math.sqrt(distance) / world.grid.gridSize
+		end
+
+		it("is the one with the closest centre, of its kind, and its distance squared; the first of two", function()
+			assert.same({ { 2, 1 }, 3 }, { closest("G") })
+			assert.same({ { 6, 1 }, 1 }, { closest("STATIC") })
+			assert.same({}, { closest("A") })
+			seen(30, "tank", 5, 3) -- at 2: joined with none
+			assert.same({ { 5, 3 }, 2 }, { closest("G") })
+			dead(30)
+			dead(12) -- 8 and 2, both at 3
+			round()
+			local BLOB = enemyam:ClosestBlob("G", x, z)
+			assert.equal(enemyam:Blobs("G")[1], BLOB)
+		end)
+
+		it("is closer than least, not as close", function()
+			round()
+			local _, distance = enemyam:ClosestBlob("G", x, z)
+			assert.is_nil(enemyam:ClosestBlob("G", x, z, distance))
+			assert.is_not_nil(enemyam:ClosestBlob("G", x, z, distance + 1))
+		end)
+
+		it("hits the layer: not an unarmed one, nor an antiair for the ground", function()
+			seen(30, "con", 5, 1)
+			assert.same({ { 5, 1 }, 0 }, { closest("G") })
+			assert.same({ { 2, 1 }, 3 }, { closest("G", nil, "G") })
+			dead(30)
+			seen(31, "plane", 5, 3)
+			assert.same({ { 5, 3 }, 2 }, { closest("G") })
+			assert.same({ { 2, 1 }, 3 }, { closest("G", nil, "G") })
+			assert.same({ { 5, 3 }, 2 }, { closest("G", nil, "A") })
+		end)
+
+		it("is one that who asks takes, asked with its arguments", function()
+			local WHO, GOT = {}, nil ---@type table, table?
+			local function Takes(who, BLOB, ...)
+				GOT = { who, ... }
+				return #BLOB.CELLS == 2
+			end
+			assert.same({ { 8, 1 }, 3.5 }, { closest("G", nil, nil, Takes, WHO, "a", "b") })
+			assert.equal(WHO, GOT[1])
+			assert.same({ x, z, "a", "b" }, { GOT[2], GOT[3], GOT[4], GOT[5] })
+		end)
+	end)
+
 	it("makes no table when it makes the blobs again", function()
 		tanks(10, 1, 2, 5, 9)
 		seen(20, "turret", 1)

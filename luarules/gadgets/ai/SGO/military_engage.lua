@@ -169,20 +169,19 @@ function MilitaryTM:gather(SQUAD)
 	return true
 end
 
+local function inFight(_, BLOB, x, z, circle, layer) --for EnemyAM:ClosestBlob
+	return ControlAM.InFight(BLOB, x, z, circle, layer)
+end
+
 --the closest enemy blob in the fight of the squad (within its circle of its middle) that hurts its layer; nil if none
 function MilitaryTM:fightEnemy(SQUAD)
 	local x, z, enemyam, circle = SQUAD.centreX, SQUAD.centreZ, self.ai.enemyam, self:Circle(SQUAD)
 	local layer = self:layerAt(SQUAD, x, z)
 	local BEST, closest = nil, math.huge ---@type table?, number
 	for _, kind in ipairs(KINDS) do
-		for _, BLOB in ipairs(enemyam:Blobs(kind)) do
-			local hurts = EnemyAM.BlobThreat(BLOB, layer) > 0
-			if hurts and ControlAM.InFight(BLOB, x, z, circle, layer) then
-				local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-				if distance < closest then
-					BEST, closest = BLOB, distance
-				end
-			end
+		local BLOB, distance = enemyam:ClosestBlob(kind, x, z, closest, layer, inFight, nil, circle, layer)
+		if BLOB then
+			BEST, closest = BLOB, distance
 		end
 	end
 	return BEST

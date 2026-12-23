@@ -46,17 +46,17 @@ function MilitaryTM:initHunters()
 	self.HUNT_LISTS = { self.HUNT_LAB, self.HUNT_BEHIND, self.HUNT_LINE } ---@type table[][] the lists, in the order they go
 end
 
+--the hunters of the blob are not enough, and mtype reaches it from x, z (for EnemyAM:ClosestBlob)
+local function lacksHunters(militarytm, BLOB, x, z, mtype)
+	local ai = militarytm.ai
+	return ai.tactictm.HUNT_LACK[BLOB.id] and ai.mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z)
+end
+
 --order 84 (pandaro: every unit to the leak closest to it): the id of the blob of HUNT_LACK closest to x, z that mtype
 --reaches; nil if none
 function MilitaryTM:huntClosest(mtype, x, z)
-	local LACK, mapgm, best, least = self.ai.tactictm.HUNT_LACK, self.ai.mapgm, nil, HUGE ---@type table, table, integer?, number
-	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
-		local distance = LACK[BLOB.id] and Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) or HUGE
-		if distance < least and mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
-			best, least = BLOB.id, distance
-		end
-	end
-	return best
+	local BLOB = self.ai.enemyam:ClosestBlob("G", x, z, nil, nil, lacksHunters, self, mtype)
+	return BLOB and BLOB.id
 end
 
 --order 84 (pandaro: where the enemy goes, from its place, its way and its speed only, not ours, else we never catch

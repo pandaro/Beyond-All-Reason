@@ -1006,6 +1006,9 @@ local function newAI(world)
 		Where = function(self, unitID) -- its own, on world.units
 			return world.env.EnemyAM.Where(self, unitID)
 		end,
+		ClosestBlob = function(self, ...) -- its own, on Blobs
+			return world.env.EnemyAM.ClosestBlob(self, ...)
+		end,
 		MayBeNear = function(self, ...)
 			return world.env.EnemyAM.MayBeNear(self, ...)
 		end,

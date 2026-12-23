@@ -32,7 +32,6 @@
 local HUNT_TIMES = 2 --the metal of the hunters, times the armed one of the blob, from which no more go (order 65, pandaro), and the hunt goes (order 71)
 local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who goes to the army -2 (military_escort.lua)
 
-local NONE = {} ---@type table[]
 local HUGE = math.huge
 
 local function blobUnits(BLOB) --the units of the blob, seen and dots (as the line start)
@@ -49,15 +48,9 @@ end
 --order 87: the commander unitID, that flees at x, z, calls the army on the blob of the ground closest to it: true, false
 --without a blob; without x its flight is over, no more call
 function TacticTM:HuntCall(unitID, x, z)
-	local best, least = nil, HUGE ---@type integer?, number
-	for _, BLOB in ipairs(x and self.ai.enemyam:Blobs("G") or NONE) do
-		local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-		if distance < least then
-			best, least = BLOB.id, distance
-		end
-	end
-	self.CALLS[unitID] = best
-	return best ~= nil
+	local BLOB = x and self.ai.enemyam:ClosestBlob("G", x, z)
+	self.CALLS[unitID] = BLOB and BLOB.id or nil
+	return BLOB ~= nil
 end
 
 function TacticTM:huntCalled(blobId) --a commander that flees calls the army on the blob (order 87)
@@ -179,6 +172,11 @@ function TacticTM:HuntGap()
 	return best, most, HUNT and HUNT.key or 0
 end
 
+--the blob is one to hunt, with no hunt, whose hunters of the alliance are not enough (for EnemyAM:ClosestBlob)
+local function huntFree(tactictm, BLOB)
+	return not tactictm:huntOf(BLOB.id) and tactictm.HUNT_LACK[BLOB.id] and tactictm:huntWanted(BLOB)
+end
+
 --order 71 (pandaro): the hunt goes to the blob past the line that is closest to its hunters, if that is not its own and
 --none hunts it: its blob changes (the hunt of a blob is one). Order 84: of every lane, and only one whose hunters of the
 --alliance are not enough (HUNT_LACK); ours leave the account of the old one
@@ -187,14 +185,8 @@ function TacticTM:huntSwitch(HUNT)
 	if not LINE or LINE.count == 0 then
 		return
 	end
-	local best, closest = nil, Toolbox.DistanceSquared(LINE.x, LINE.z, HUNT.blobX, HUNT.blobZ) ---@type table?, number
-	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
-		local x, z = BLOB.POS.x, BLOB.POS.z
-		local distance = Toolbox.DistanceSquared(LINE.x, LINE.z, x, z)
-		if distance < closest and not self:huntOf(BLOB.id) and self.HUNT_LACK[BLOB.id] and self:huntWanted(BLOB) then
-			best, closest = BLOB, distance
-		end
-	end
+	local own = Toolbox.DistanceSquared(LINE.x, LINE.z, HUNT.blobX, HUNT.blobZ)
+	local best = self.ai.enemyam:ClosestBlob("G", LINE.x, LINE.z, own, nil, huntFree, self)
 	if best then
 		self.ai.signalsam:SetHunters(self.teamId, HUNT.blobId, 0, 0)
 		HUNT.blobId, HUNT.blobX, HUNT.blobZ = best.id, best.POS.x, best.POS.z
