@@ -60,7 +60,7 @@ describe("SGO tactic_push, the targets", function()
 		}) -- seen now, trust 1 (order 71)
 		buildingstm, builderstm = world.ai.buildingstm, world.ai.builderstm
 		builderstm.FACTION = { builder = "armck" }
-		tactictm.boldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
+		world.ai.controlam.BoldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
 			return 0.5
 		end
 		SPOTS = {}
@@ -254,18 +254,6 @@ describe("SGO tactic_push, the targets", function()
 			end
 		)
 
-		it(
-			"boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.1; 0 at least, no cap (no labs: order 69; order 83)",
-			function()
-				local Boldness = tactictm.Boldness
-				assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
-				assert.near(0.1, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
-				assert.equal(0, Boldness(0, 0, 0, 0, 0, -2))
-				assert.near(1.4, Boldness(1, 1, 1, 1, 1, 2), 1e-9) -- over 1: no cap
-				assert.near(1.2, Boldness(2, 1, 2, 0, 1, 0), 1e-9) -- the alliance with the whole map
-			end
-		)
-
 		it("vote: with boldness 1 the distance does not count; with 0 the farthest is 0", function()
 			assert.same({ 1.5, 1.5, 0, 0.75 }, {
 				tactictm.VoteOf(1.5, 1, 1),
@@ -275,58 +263,12 @@ describe("SGO tactic_push, the targets", function()
 			})
 		end)
 
-		-- order 83 (pandaro): mex and area the quotas of the team times the ones of the alliance over the alliances
-		it("the signals: mex, area of the quotas, advantage, tech now, no labs; cover once a minute", function()
-			local alliesam, enemyam = world.ai.alliesam, world.ai.enemyam
-			alliesam.TEAMS = { SgoTeam.TEAM }
-			world.quotas = { [SgoTeam.TEAM] = { 1.2, 1, 0.7, 1 } } -- mex of the team, area, of the alliance
-			local PW, ZEUS = world.DEFS[world.ids.armpw], world.DEFS[world.ids.armzeus]
-			ZEUS.techLevel = 2
-			alliesam.ALL = { { finished = true, UNIT = PW }, { finished = true, UNIT = PW } }
-			world.enemies[1] = { id = 901, UNIT = ZEUS, INDEX = cell(4, 3) }
-			enemyam.ArmyMetal = function()
-				return 2 * PW.metalCost
-			end
-			building("armlab", 4, 3)
-			local BOLD = tactictm:boldSignals()
-			assert.near(1.2 * 0.7 / 2, BOLD.mex, 1e-9) -- 0.84 over the 2 alliances
-			assert.same({ 0.5, 0.5 }, { BOLD.area, BOLD.advantage }) -- our half, at par: 0.5
-			world.quotas = { [SgoTeam.TEAM] = { 2, 2, 2, 2 } } -- the whole map: 2, no cap
-			assert.same({ 2, 2 }, { tactictm:boldSignals().mex, BOLD.area })
-			assert.is_nil(BOLD.labs) -- order 69
-			assert.equal(-1, BOLD.tech) -- 1 against 2
-			world.covered = { [cell(1, 1)] = true, [cell(2, 1)] = true, [cell(3, 1)] = true }
-			assert.is_true(tactictm:lookBoldness(100))
-			assert.equal(3 / 12, BOLD.cover)
-			world.covered = {}
-			assert.is_false(tactictm:lookBoldness(100 + 1799))
-			assert.equal(3 / 12, BOLD.cover)
-		end)
-
-		it("the boldness is held against the one of ControlAM, and counts if they differ (order 94, 3A)", function()
+		it("the exit makes the boldness of ControlAM again, now, with the target signal", function()
 			local controlam, TEAM = world.ai.controlam, SgoTeam.TEAM
 			world.quotas = { [TEAM] = { 1, 1, 1, 1 } }
-			local T = { enemy = 0, success = 1 } -- no enemy there: the target signal 1
-			local function exitAt()
-				local BOLD, frame = tactictm.BOLD, world.frame
-				local at = tactictm:pushExitAt(T)
-				assert.equal(frame, BOLD.frame)
-				return at
-			end
-			tactictm.BOLD.frame, controlam.BOLD = -math.huge, {}
-			assert.near(0.6, exitAt(), 1e-9) -- 1 - (0.5 + 0.5 + 1) / 5
-			assert.same({}, M.lines("SGO probe"))
-			assert.near(0.2, controlam:BoldNow(TEAM), 1e-9)
-			controlam.Armies = function(self) -- the second call, the one of the probe, sees another army
-				self.asked = not self.asked
-				return self.asked and 0 or 1, 0
-			end
-			assert.near(0.6, exitAt(), 1e-9)
-			local LINES = M.lines("SGO probe")
-			assert.equal(2, #LINES)
-			assert.is_truthy(LINES[1]:find("DIFF name=bold team=", 1, true))
-			assert.is_truthy(LINES[1]:find(" advantage=0.000/1.000", 1, true))
-			assert.is_truthy(LINES[2]:find(" value=0.400/0.600 target=1.000", 1, true))
+			local at = tactictm:pushExitAt({ enemy = 0, success = 1 }) -- no enemy there: the target signal 1
+			assert.near(0.6, at, 1e-9) -- 1 - (0.5 + 0.5 + 1) / 5
+			assert.equal(world.frame, controlam:BoldOf(TEAM).frame)
 		end)
 
 		describe("at the line", function()

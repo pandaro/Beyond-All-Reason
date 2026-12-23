@@ -24,7 +24,7 @@
 --narrowest of those chokes over its width (order 83, pandaro: a narrow choke is closed with few towers and takes a
 --whole flank away, a wide one is worth little: there the units are needed; the narrowest is worth 1); middle:
 --BuildingsTM:Middle up to p = 0.5 (p: FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
---pandaro: the bolder, the more a tower beyond the middle is worth; TacticTM:boldNow); fort (order 49, where we
+--pandaro: the bolder, the more a tower beyond the middle is worth; ControlAM:BoldNow); fort (order 49, where we
 --fortified): the metal of the towers of the ground of ours finished that
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
 --line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers); nano
@@ -90,7 +90,7 @@ function StaticTM:initVote() --tables used again by every vote
 	--strong (order 46): the cells left by the balance
 	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
-	self.voteBold = 0 ---@type number the boldness of the team at the last Vote (TacticTM:boldNow)
+	self.voteBold = 0 ---@type number the boldness of the team at the last Vote (ControlAM:BoldNow)
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
 	self.VOTE_FORT = {} ---@type table<integer, number> cell -> the metal of fortMetal, of a Vote
 	--x, z, metal and range on the ground of the units of the balance, ours and the enemy ones, read again at every Vote
@@ -478,7 +478,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	end
 	self:balanceUnits()
 	self.voteStrong = 0
-	local bold = self.ai.tactictm:boldNow()
+	local bold = self.ai.controlam:BoldNow(self.teamId)
 	self.voteBold = bold
 	local vetoCell, vetoP = nil, -1 ---@type integer?, number the cell left the most toward the enemy (towerVeto)
 	for _, i in ipairs(self.VOTE_CELLS) do
@@ -558,27 +558,24 @@ end
 --builder and its post, the cells left and the ones voted; of the one left the most toward the enemy its cell, p (its
 --length on foot from us over the sum with the one from them: BuildingsTM:FootPart), the balance and the metal that may
 --fire there, theirs and ours (balanceParts); the boldness of the team as the line boldness, of the last signals of
---TacticTM (BOLD) with the target one of its push or gather (- if none)
+--ControlAM (BoldOf) with the target one of its push or gather (- if none)
 function StaticTM:towerVeto(builder, cell, p)
 	local POS = self.ai.gridgm.CELLS[cell].POS
 	local foes, ours = self:balanceParts(POS.x, POS.z)
-	local tactictm = self.ai.tactictm
-	local B = tactictm and tactictm.BOLD ---@type table?
-	local bold = "-"
-	if B then
-		local T = tactictm.PUSH or tactictm.gatherX and tactictm.GATHER
-		local target = T and T.target or 0
-		bold = string.format(
-			"%.2f mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s",
-			tactictm.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech),
-			B.mex,
-			B.advantage,
-			B.area,
-			B.cover,
-			B.tech,
-			T and string.format("%.2f", target) or "-"
-		)
-	end
+	local tactictm, controlam = self.ai.tactictm, self.ai.controlam
+	local B = controlam:BoldOf(self.teamId)
+	local T = tactictm.PUSH or tactictm.gatherX and tactictm.GATHER
+	local target = T and T.target or 0
+	local bold = string.format(
+		"%.2f mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s",
+		controlam:BoldFor(self.teamId, target),
+		B.mex,
+		B.advantage,
+		B.area,
+		B.cover,
+		B.tech,
+		T and string.format("%.2f", target) or "-"
+	)
 	local text = "unit=%d post=%s cells=%d voted=%d cell=%d p=%.2f balance=%.2f enemy=%d ours=%d bold=%s"
 	local post = builder.isCommander and "commander" or builder.post or "helper"
 	local balance = ours > 0 and foes / ours or 99

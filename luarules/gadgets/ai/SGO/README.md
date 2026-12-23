@@ -78,7 +78,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 1 | `ScoutedAM` | ally | when every cell was last seen, and the part of the map not seen for a while |
 | 1 | `EconomyTM` | team | how the economy of the team goes: now, history, trends; at the end of the order, if it lets a radar or a lab of level 3 be made |
 | 2 | `EcoAM` | ally | what the teams of the alliance share about the economy: the anchor of each team, the starts, who has a spot; the metal in the wrecks (`Wrecks`, `WreckMetal`) |
-| 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; at the end of the order, the accounts of force of `EnemyAM`, `MilitaryTM` and `TacticTM` |
+| 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; the accounts of force: our army against the enemies at a place, a fight, the boldness of each team (`TacticTM` says when it is made again); at the end of the order, the advantage of `TacticTM` too |
 | 2 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have |
 | 3 | `TacticTM` | team | the front line; whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted, the calls of the builders |
 | 3 | `SignalsAM` (not there yet) | ally | the register of the engagements of the alliance: who took what (the cells taken by each team, the point of a push, the commander that expands, the hunters of a lump). No choice in it |
@@ -123,7 +123,6 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- The boldness (`TacticTM:boldNow`) crosses more than one perceiver, is read by more than one decider and is a count of `TacticTM`: point 3. The same count is in `ControlAM` too (`MakeBold`, `BoldFor`, `BoldNow`, one for each team), and a probe holds the old against the new (`DebugGM.LINES.probe`); the old one counts.
 - `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, `LabCells`), an intention: point 4.
 - `AlliesAM` holds the point of the push and the commander that expands (`PushAt`, `CommanderAt`), intentions: point 4.
 - `EnemyAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.
@@ -176,7 +175,7 @@ The army in `TacticTM` (order 90):
 
 | File | What it holds |
 | --- | --- |
-| `tactic_push.lua` | the state of the army; the candidates of a push and their vote, the boldness, the trust in what is known, the estimate to start; the gather, the start, the change of target, the end; fight or go back; who may pass the line (`MayGo`) |
+| `tactic_push.lua` | the state of the army; the candidates of a push and their vote, when the boldness is made again (`ControlAM:MakeBold`), the trust in what is known, the estimate to start; the gather, the start, the change of target, the end; fight or go back; who may pass the line (`MayGo`) |
 | `tactic_hunt.lua` | which enemy groups are hunted, with how much force, the control of one too strong, when a hunt changes or ends |
 | `tactic_call.lua` | a building ordered beyond the line calls the push there: the calls of the builders (`BuildersB.beyond`), which one goes, when the order is over |
 
@@ -362,7 +361,6 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `zonesStats` | `[SGO zones]` | zones, necks, chokes and anchors when made | no |
 | `event` | `[SGO event]` | every event of the players | no |
 | `schedule` | `[SGO schedule]` | the most turns and milliseconds of the calendar in one frame, every minute ([The pace](#the-pace)) | yes |
-| `probe` | `[SGO probe]` | temporary (order 94): an account that changes module, the old value against the new; calls and differences every minute, the first five differences of each account | yes |
 | `mark` | none | not a line: a marker `SGO <team>` on the map where the commander of a team of SGO starts, for this client | yes |
 | `front` | none | not a line: markers on the map for the front, the lanes and the push of a team of SGO, for this client; to be removed | yes |
 

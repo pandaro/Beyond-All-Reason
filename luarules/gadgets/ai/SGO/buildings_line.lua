@@ -124,7 +124,7 @@ end
 
 --order 74 (pandaro: the extractors past the line go with the boldness): x, z is a spot of our lane on the line or ahead
 --of it (BehindLine false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line)
---<= the boldness of the team (TacticTM:boldNow), p as FootPart, the one of the line that of the cell of its closest
+--<= the boldness of the team (ControlAM:BoldNow), p as FootPart, the one of the line that of the cell of its closest
 --point (ClosestFront). With the boldness 0, and without a line, never: as before
 function BuildingsTM:BoldReach(x, z)
 	if not self:InLane(x, z) or self:BehindLine(x, z) ~= false then
@@ -138,7 +138,7 @@ function BuildingsTM:BoldReach(x, z)
 	if not (pLine and pHere) or pLine >= 1 then
 		return false
 	end
-	local bold = self.ai.tactictm:boldNow()
+	local bold = self.ai.controlam:BoldNow(self.teamId)
 	return bold > 0 and (pHere - pLine) / (1 - pLine) <= bold
 end
 

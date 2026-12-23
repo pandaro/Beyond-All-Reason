@@ -80,17 +80,9 @@ shard_include("utility")
 --  that fight: pushEstimate) * trust. It is tried over StartAt (order 75: 2 (1 - boldness), was 1), at ENTER at
 --  least if an enemy tower known covers the point (towerAt), as before; one that builds only with a builder of the
 --  push (pushBuilder);
---  boldness, 0 at least, no cap (order 83, pandaro: everything measured) = (mex + advantage + area + cover + target +
---  tech) / 5 (boldSignals): mex the quota of the extractors of the team times the one of the alliance over the
---  alliances at the start, area the same of the cells (order 83, pandaro: the quotas of the team balanced with the
---  ones of the alliance; ControlAM:Quotas, control_quota.lua; at par, our half, 0.5); advantage the
---  metal of the armed mobile units of the alliance finished over it and the army of the enemy known (EnemyAM:ArmyMetal and
---  the pile), counted with tech by ControlAM:Armies; cover the cells in our radar or sight over all (ScoutedAM:Covered,
---  asked once a minute: lookBoldness); target 1 with no enemy
---  there, else 1 - 1 / success, 0 at least; tech the level
---  of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1 with
---  none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
---  of a player do not fear more than one);
+--  boldness, of the team, by ControlAM (control_quota.lua: its formula and its signals), made again (MakeBold) here
+--  only: at a vote, at every turn of a push on its way, once a minute; its signal target is ours: 1 with no enemy
+--  there, else 1 - 1 / success, 0 at least;
 --  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
 --  the one from the middle of our base, each over the highest of the candidates.
 --The target is the candidate tried with the highest vote; why it may not be tried (why): defended (under StartAt,
@@ -141,10 +133,6 @@ function TacticTM:initTargets()
 	self.CANDIDATE_SPOTS, self.CANDIDATE_GEOS = {}, {} ---@type integer[], integer[] of PushSpots and PushGeos
 	self.ENEMY_POWER = {} ---@type table<string, number> side and level -> build power (enemyBuildPower)
 	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
-	--the signals of the boldness (boldSignals); cover once a minute (lookBoldness, at frame)
-	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -math.huge }
-	--order 83: the quotas of the team and of the alliance the signals mex and area come from (ControlAM:Quotas)
-	self.BOLD.mexQ, self.BOLD.areaQ, self.BOLD.allyMexQ, self.BOLD.allyAreaQ = 0, 0, 0, 0
 end
 
 --the candidate of the cell i, a new one if it has none; its point the centre of the cell until a thing gives another
@@ -485,11 +473,6 @@ function TacticTM.Trust(age, time, arrival)
 	return part * arrival / (arrival + age)
 end
 
---the boldness from its signals (see the top), 0 at least; no cap (order 83, pandaro)
-function TacticTM.Boldness(mex, advantage, area, cover, target, tech)
-	return mathMax(0, (mex + advantage + area + cover + target + tech) / 5)
-end
-
 --the vote of log and split
 function TacticTM.VoteOf(appetite, boldness, distance)
 	return appetite * (1 - (1 - boldness) * distance)
@@ -575,101 +558,27 @@ function TacticTM:pushNow(LINE, T)
 	return T.estimate
 end
 
---TEMPORARY (order 94, 3A): the boldness is going to ControlAM; until then its signals, and its values, are held against
---the ones here, that count
-local BOLD_FIELDS = { "mex", "advantage", "area", "cover", "tech", "mexQ", "areaQ", "allyMexQ", "allyAreaQ", "frame" }
-
-local function probeText(OLD, NEW) --"mex=0.500/0.400 frame=100.000/0.000": the signals that differ, old/new
-	local PARTS = {}
-	for _, field in ipairs(BOLD_FIELDS) do
-		if OLD[field] ~= NEW[field] then
-			PARTS[#PARTS + 1] = string.format("%s=%.3f/%.3f", field, OLD[field], NEW[field])
-		end
-	end
-	return table.concat(PARTS, " ")
-end
-
---right after lookBoldness and boldSignals, wherever they are called: the one of ControlAM is made again in the same
---frames, so that its minute of the cover is the same
-function TacticTM:probeBold(frame)
-	if not DebugGM.LINES.probe then
-		return
-	end
-	local OLD, NEW, same = self.BOLD, self.ai.controlam:MakeBold(self.teamId, frame), true
-	for n = 1, #BOLD_FIELDS do
-		same = same and OLD[BOLD_FIELDS[n]] == NEW[BOLD_FIELDS[n]]
-	end
-	DebugGM.Probe("bold", self.teamId, same, not same and probeText(OLD, NEW) or nil)
-end
-
-function TacticTM:probeBoldness(old, target) --the boldness old, with this signal of the target
-	if DebugGM.LINES.probe then
-		local new = self.ai.controlam:BoldFor(self.teamId, target)
-		local same = old == new
-		local detail = not same and string.format("value=%.3f/%.3f target=%.3f", old, new, target) or nil
-		DebugGM.Probe("bold", self.teamId, same, detail)
-	end
-	return old
-end
-
 --the estimate under which the push on its way ends (order 71, pandaro), at every turn (order 72): 1 - the boldness of
---its target T now, with the signals of now (lookBoldness, boldSignals) and the target one from the estimate of now (after
---pushNow, as in the vote); in T.exitAt (the black box: pushWhy)
+--its target T now, with the signals of now (MakeBold) and the target one from the estimate of now (after pushNow, as in
+--the vote); in T.exitAt (the black box: pushWhy)
 function TacticTM:pushExitAt(T)
-	local frame = Spring.GetGameFrame()
-	self:lookBoldness(frame)
-	self:boldSignals()
-	self:probeBold(frame)
+	self.ai.controlam:MakeBold(self.teamId, Spring.GetGameFrame())
 	T.exitAt = 1 - self:boldnessOf(T)
 	return T.exitAt
 end
 
---the signals of the boldness but target (see the top), in BOLD; area and cover of the last lookBoldness
-function TacticTM:boldSignals()
-	local BOLD, controlam = self.BOLD, self.ai.controlam
-	BOLD.advantage, BOLD.tech = controlam:Armies()
-	local mexQ, areaQ, allyMexQ, allyAreaQ = controlam:Quotas(self.teamId)
-	local alliances = controlam:Alliances()
-	BOLD.mexQ, BOLD.areaQ, BOLD.allyMexQ, BOLD.allyAreaQ = mexQ, areaQ, allyMexQ, allyAreaQ
-	BOLD.mex = mexQ * allyMexQ / alliances
-	BOLD.area = areaQ * allyAreaQ / alliances
-	return BOLD
-end
-
---the cover of the boldness (see the top), once a minute; true if made again. Order 83: the area is a quota now
---(boldSignals)
-function TacticTM:lookBoldness(frame)
-	local BOLD = self.BOLD
-	if frame < BOLD.frame + Toolbox.MINUTE then
-		return false
-	end
-	BOLD.frame = frame
-	BOLD.cover = self.ai.scoutedam:Covered()
-	return true
-end
-
---the boldness of the team now (order 73): the last signals (lookBoldness, boldSignals) with the target one at 0: there is
---no target in a vote of the towers; 0 without them
-function TacticTM:boldNow()
-	local B = self.BOLD ---@type table?
-	local bold = B and self.Boldness(B.mex, B.advantage, B.area, B.cover, 0, B.tech) or 0
-	return self:probeBoldness(bold, 0)
-end
-
 --the estimate over which a candidate is tried and a push starts (order 75, pandaro: "proviamo"): 2 (1 - boldness),
---the boldness of the team with the target signal at 0 (boldNow, as order 73: the target signal comes from
+--the boldness of the team with the target signal at 0 (BoldNow, as order 73: the target signal comes from
 --the estimate itself); 1 at 0.5 as the old START_ESTIMATE, 2 at 0, 0 at 1: twice the exit on the march (1 - boldness)
 function TacticTM:StartAt()
-	return 2 * (1 - self:boldNow())
+	return 2 * (1 - self.ai.controlam:BoldNow(self.teamId))
 end
 
---the boldness of a candidate T (target: see the top) with the signals of BOLD
+--the boldness of a candidate T (target: see the top) with the last signals (MakeBold)
 function TacticTM:boldnessOf(T)
-	local BOLD = self.BOLD
 	local target = T.enemy <= 0 and 1 or (T.success > 0 and mathMax(0, 1 - 1 / T.success) or 0)
 	T.target = target
-	local bold = TacticTM.Boldness(BOLD.mex, BOLD.advantage, BOLD.area, BOLD.cover, target, BOLD.tech)
-	return self:probeBoldness(bold, target)
+	return self.ai.controlam:BoldFor(self.teamId, target)
 end
 
 local function byVote(a, b) --of two with the same vote, the one with more material (Utility.Sort)
@@ -695,9 +604,7 @@ function TacticTM:pushVote(LINE)
 		SPEED[id] = nil
 	end
 	local frame = Spring.GetGameFrame()
-	self:lookBoldness(frame)
-	self:boldSignals()
-	self:probeBold(frame)
+	self.ai.controlam:MakeBold(self.teamId, frame)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local TARGETS, most, armyMost, baseMost = self.PUSH_TARGETS, 0, 0, 0
 	for n = 1, count do
@@ -1446,24 +1353,23 @@ function TacticTM:pushVoteLine(event, frame)
 end
 
 --"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=1.00 boldness=0.56
---mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00" once a minute (order 67, at lookBoldness): the signals of the
+--mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00" once a minute (order 67): the signals of the
 --boldness, the target one of the target of the push or of the gather (none: -, and the boldness without it); the
 --quotas of the team and of the alliance of mex and area (order 83). The signals are made again here for the game too
---(boldNow): with the black box off only the line is not written
+--(BoldNow): with the black box off only the line is not written
 function TacticTM:boldnessLine(frame)
 	if frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
 		return
 	end
-	self.boldLineFrame = frame --its own minute: the vote looks at the boldness too (lookBoldness)
-	self:lookBoldness(frame)
-	local B = self:boldSignals()
-	self:probeBold(frame)
+	self.boldLineFrame = frame --its own minute: the vote makes the boldness too (MakeBold)
+	local controlam = self.ai.controlam
+	local B = controlam:MakeBold(self.teamId, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
 	local T = self.PUSH or self.gatherX and self.GATHER
 	local target = T and T.target or 0
-	local bold = TacticTM.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech)
+	local bold = controlam:BoldFor(self.teamId, target)
 	local text = "mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s boldness=%.2f"
 		.. " mexq=%.2f areaq=%.2f allymexq=%.2f allyareaq=%.2f"
 	local line = string.format(

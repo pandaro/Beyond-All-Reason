@@ -2921,17 +2921,17 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ 0, 0.5, 1, 0 }, { middle(nil, 0.5), middle(0.25, 0.9), middle(0.5, 0), middle(1, 0) })
 				assert.near(0.5, middle(0.75, 0), 1e-9) -- as BuildingsTM:Middle
 				assert.same({ 1, 0.5, 0.75 }, { middle(1, 1), middle(1, 0.5), middle(0.75, 0.5) })
-				local tactictm = world.ai.tactictm
-				tactictm.BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
-				tactictm.Boldness = function(mex, advantage, area, cover, target, tech)
+				local controlam, TEAM = world.ai.controlam, SgoTeam.TEAM
+				controlam.BOLD[TEAM] = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
+				world.env.ControlAM.Boldness = function(mex, advantage, area, cover, target, tech)
 					assert.equal(0, target)
 					return (mex + advantage + area + cover + tech) / 4
 				end
-				assert.near(0.45, tactictm:boldNow(), 1e-9)
+				assert.near(0.45, controlam:BoldNow(TEAM), 1e-9)
 				statictm:Vote(builder)
 				assert.near(0.45, statictm.voteBold, 1e-9)
-				tactictm.BOLD = nil
-				assert.equal(0, tactictm:boldNow())
+				controlam.BOLD[TEAM] = nil -- no signals yet
+				assert.equal(0, controlam:BoldNow(TEAM))
 			end)
 
 			it("the balance: from 0.5 to 1 the special one and the light ones; under 0.5 every one", function()
@@ -3005,15 +3005,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			-- order 72 (the black box only): the cells left by the balance, the most advanced, the boldness
 			it("a vote that leaves cells by the balance writes a line towerveto; none without", function()
 				world.env.DebugGM.BLACKBOX = true
-				local tactictm = world.ai.tactictm
-				tactictm.BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
-				tactictm.Boldness = function(...)
-					local sum = 0
-					for _, value in ipairs({ ... }) do
-						sum = sum + value
-					end
-					return sum / 5
-				end
+				local BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
+				world.ai.controlam.BOLD[SgoTeam.TEAM] = BOLD
 				local function vetoes()
 					local LINES = {}
 					for _, line in ipairs(world.echoes) do

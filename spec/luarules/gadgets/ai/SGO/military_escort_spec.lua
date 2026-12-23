@@ -13,7 +13,7 @@ describe("SGO military_escort", function()
 	local SPOTS ---@type table<integer, number[]> spot key -> x, z
 	local PUSHABLE ---@type integer[] the spots of a push (BuildingsTM:PushSpots), the closest to the group first
 	local fronts ---@type integer the front points of the line
-	local bold ---@type number the boldness of the team now (BuildersTM:boldNow, order 75)
+	local bold ---@type number the boldness of the team now (ControlAM:BoldNow, order 75)
 
 	local function postTurn()
 		militarytm:lookPosts(world.frame or 0)
@@ -92,7 +92,7 @@ describe("SGO military_escort", function()
 			return 700, 500, 0
 		end
 		world.ai.builderstm.FACTION = { builder = "armck", mex = "armmex" }
-		world.ai.tactictm.boldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
+		world.ai.controlam.BoldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
 			return bold
 		end
 		bold = 0.5
@@ -1246,14 +1246,12 @@ describe("SGO military_escort", function()
 			world.ages[9] = 600 * 30 -- the cell never seen: no trust, and no matter after the start
 			-- order 72: the boldness of the target at every turn, with the signals and the estimate of now
 			local SIGNALS = { mex = 1, advantage = 1, area = 1, cover = 1, tech = 0 }
-			tactictm.lookBoldness = function()
-				return false
-			end
-			tactictm.boldSignals = function(self)
+			world.ai.controlam.MakeBold = function(self, teamId)
+				local BOLD = self:BoldOf(teamId)
 				for name, value in pairs(SIGNALS) do
-					self.BOLD[name] = value
+					BOLD[name] = value
 				end
-				return self.BOLD
+				return BOLD
 			end
 			tactictm.pushEstimate = function() -- 100 of enemies there: the target signal by the estimate
 				return estimate, 100, 1
@@ -1815,7 +1813,7 @@ describe("SGO military_escort", function()
 		it("writes the boldness once a minute, the vote looking at it between or not (order 67)", function()
 			tactictm.boldLineFrame = nil -- the turns before the spec made the signals too
 			tactictm:boldnessLine(100)
-			tactictm:lookBoldness(1900) -- the vote, in the same turn
+			world.ai.controlam:MakeBold(SgoTeam.TEAM, 1900) -- the vote, in the same turn
 			tactictm:boldnessLine(1900)
 			tactictm:boldnessLine(2000)
 			assert.equal(2, #M.lines("boldness mex="))
@@ -1823,7 +1821,7 @@ describe("SGO military_escort", function()
 
 		it("makes the signals of the boldness again once a minute with the black box off too, and no line", function()
 			world.env.DebugGM.BLACKBOX = false
-			local BOLD = tactictm.BOLD
+			local BOLD = world.ai.controlam:BoldOf(SgoTeam.TEAM)
 			tactictm.boldLineFrame, BOLD.frame = 100, 100
 			BOLD.advantage, BOLD.cover = -1, -1
 			tactictm:armyTurn(1899)

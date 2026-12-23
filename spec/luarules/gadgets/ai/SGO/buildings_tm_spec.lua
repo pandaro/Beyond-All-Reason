@@ -1049,7 +1049,7 @@ describe("SGO BuildingsTM", function()
 			buildingstm.FootPart = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
 			end
-			world.ai.tactictm.boldNow = function()
+			world.ai.controlam.BoldNow = function()
 				return bold
 			end
 			local EXPANDER = { id = 301, UNIT = world.ai.armygm.UNITS.armck, post = "expansion" }
@@ -1353,7 +1353,7 @@ describe("SGO BuildingsTM", function()
 			buildingstm.FootPart = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
 			end
-			world.ai.tactictm.boldNow = function()
+			world.ai.controlam.BoldNow = function()
 				return bold
 			end
 			local lineX, lineZ = buildingstm:ClosestFront(800, 100)

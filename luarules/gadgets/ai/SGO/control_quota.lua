@@ -23,7 +23,15 @@ shard_include("debug_gm")
 --line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
 --The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
---made again only when it is asked (MakeBold), the formula and its signals at the top of tactic_push.lua.
+--made again only when TacticTM asks it (MakeBold). 0 at least, no cap (order 83, pandaro: everything measured) =
+--(mex + advantage + area + cover + target + tech) / 5: mex the quota of the extractors of the team times the one of the
+--alliance over the alliances at the start, area the same of the cells (order 83, pandaro: the quotas of the team
+--balanced with the ones of the alliance; Quotas; at par, our half, 0.5); advantage the metal of the armed mobile units
+--of the alliance finished over it and the army of the enemy known (Armies, tech too); cover the cells in our radar or
+--sight over all (ScoutedAM:Covered, asked once a minute); target of who asks (BoldFor), 0 with none (BoldNow); tech the
+--level of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1
+--with none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
+--of a player do not fear more than one).
 --Outweighs: our army that arrives first against the enemies at a place, for who sends a builder there.
 --Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer; who asks keeps the result
 

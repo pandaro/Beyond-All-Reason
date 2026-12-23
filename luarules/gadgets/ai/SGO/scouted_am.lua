@@ -108,7 +108,7 @@ function ScoutedAM:Known(i, age)
 		or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
 end
 
---the part of the cells whose centre is in our sight or in our radar now, 0 to 1 (the boldness of TacticTM). Not kept:
+--the part of the cells whose centre is in our sight or in our radar now, 0 to 1 (the boldness of ControlAM). Not kept:
 --every call looks at all of them
 function ScoutedAM:Covered()
 	local grid, allyId, covered = self.ai.gridgm, self.ai.allyId, 0

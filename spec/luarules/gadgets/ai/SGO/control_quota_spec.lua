@@ -177,7 +177,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.near(1 - 9 / 5, tech, 1e-9) -- 400 of level 2 and 100 of level 1
 	end)
 
-	describe("the boldness", function() -- order 94: the cases of tactic_targets_spec.lua, the same values
+	describe("the boldness", function()
 		local QUOTAS ---@type table<integer, number[]> team -> mex, area, of the team and of the alliance
 		local covered ---@type number the part of the map in sight
 		local looks ---@type integer how many times the cover was asked

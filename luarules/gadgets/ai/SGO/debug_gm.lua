@@ -34,8 +34,6 @@ local HELP = "SGO drawings: sgodebug all on|off, sgodebug <1-9> on|off, sgodebug
 DebugGM.BLACKBOX = false ---@type boolean
 DebugGM.BB_HIT_FRAMES = 90 --frames at least between two lines hit of the same unit
 local BB_TEAM_FRAMES = 1800 --a line team of every team every minute
-local PROBE_FRAMES = 1800 --the lines probe every minute
-local PROBE_DIFFS = 5 --the differences of an account that are written, of all the teams
 
 --the lines of SGO in infolog.txt, by family: a family is written only while its switch here is on. In development the
 --families of rare events are on, the measures of a test game off. The black box (BLACKBOX) and the chat command
@@ -62,7 +60,6 @@ DebugGM.LINES = {
 	zonesStats = false, --[SGO zones] the zones, necks, chokes and anchors when they are made (ZonesGM)
 	event = false, --[SGO event] every event of the players (Players)
 	schedule = true, --[SGO schedule] the most turns and ms of the modules in a frame, every minute (Schedule)
-	probe = true, --TEMPORARY (order 94, 3A). [SGO probe] an account that changes module, the old value against the new (Probe)
 	mark = true, --not a line: a marker "SGO <team>" on the map, for this client, at the commander of a team of SGO
 	front = true, --DA CANCELLARE (order 36). Not a line: the front of a team of SGO with markers on the map, for this client (BuildingsTM:Line)
 }
@@ -95,7 +92,6 @@ function DebugGM:Init()
 		end, HELP)
 	end
 	self.nextTeams = BB_TEAM_FRAMES ---@type integer the frame of the next lines team
-	self.nextProbe = PROBE_FRAMES ---@type integer the frame of the next lines probe
 	self.TEAM_AI = {} ---@type table<integer, string> team -> what plays it, for the lines team
 	self.MARKED = {} ---@type table<integer, boolean> the teams of SGO whose commander has its marker (mark)
 end
@@ -143,60 +139,10 @@ function DebugGM.TeamAI(ally, team) --the AI of SGO of the team, from the object
 	return nil
 end
 
---TEMPORARY (order 94, 3A): the probe of an account that changes module. In a list and not in the object: the environment
---is one for all the teams of SGO here
-local PROBES = {} ---@type table[] name, team, calls, diff: since the start
-local PROBE_OF = {} ---@type table<string, table<integer, table>> name -> team -> of PROBES
-local PROBE_WRITTEN = {} ---@type table<string, integer> name -> the differences written
-
---a call of the account name for the team: same, the old value and the new are equal. detail: the text of the two
---values, made by who calls only when they are not
-function DebugGM.Probe(name, team, same, detail)
-	local TEAMS = PROBE_OF[name] or {}
-	PROBE_OF[name] = TEAMS
-	local COUNT = TEAMS[team]
-	if not COUNT then
-		COUNT = { name = name, team = team, calls = 0, diff = 0 }
-		TEAMS[team], PROBES[#PROBES + 1] = COUNT, COUNT
-	end
-	COUNT.calls = COUNT.calls + 1
-	if same then
-		return
-	end
-	COUNT.diff = COUNT.diff + 1
-	local written = PROBE_WRITTEN[name] or 0
-	if written < PROBE_DIFFS then
-		PROBE_WRITTEN[name] = written + 1
-		local text = "[SGO probe] DIFF name=%s team=%d frame=%d %s"
-		DebugGM.Line(string.format(text, name, team, spGetGameFrame(), detail or ""))
-	end
-end
-
-local function probeBefore(A, B) --the order of the lines: the name, then the team
-	if A.name ~= B.name then
-		return A.name < B.name
-	end
-	return A.team < B.team
-end
-
-function DebugGM:probeLines() --once a minute, the calls and the differences since the start, by account and team
-	local frame = spGetGameFrame()
-	if not DebugGM.LINES.probe or frame < self.nextProbe then
-		return
-	end
-	self.nextProbe = frame - frame % PROBE_FRAMES + PROBE_FRAMES
-	table.sort(PROBES, probeBefore)
-	for _, COUNT in ipairs(PROBES) do
-		local text = "[SGO probe] name=%s team=%d calls=%d diff=%d"
-		DebugGM.Line(string.format(text, COUNT.name, COUNT.team, COUNT.calls, COUNT.diff))
-	end
-end
-
 --once a minute, the line team of every team but gaia, from the engine's statistics (the totals since the start) and
 --its units: ally, who plays it, dead, metal and energy produced and used, metal excess, units killed and died, damage
 --dealt and received, the metal of its army (the units of the purpose army of LotsGM, built)
 function DebugGM:Update()
-	self:probeLines()
 	if not DebugGM.BLACKBOX then
 		return
 	end
