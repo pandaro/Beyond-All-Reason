@@ -1556,6 +1556,16 @@ function SgoTeam.place(world, unitID, name, i, x, z, teamId)
 	return world.units[unitID]
 end
 
+-- the builder in flight on its card, from where it is now (as BuildersTM:leave), or back (yes false, as FleeEnd)
+function SgoTeam.fled(world, unitID, yes)
+	local unit, alliesam = world.units[unitID], world.ai.alliesam
+	if yes then
+		alliesam:SetFled(unit.team, unitID, world.ids[unit.name], unit.x, unit.z, world.frame)
+	else
+		alliesam:FledOver(unitID)
+	end
+end
+
 -- the unit as the framework gives it in the events
 function SgoTeam.engineUnit(world, unitID)
 	local Spring = world.env.Spring

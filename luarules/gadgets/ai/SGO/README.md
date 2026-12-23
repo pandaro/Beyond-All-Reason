@@ -115,7 +115,7 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
 
 - A choice goes down. `BuildersTM` takes the intents of `ManagementTM` and `LabsTM` and asks `PlacementTM` where; for an armed tower it asks `StaticTM`, that gives the place promised and the tower (`LineTower`, `ExtractorTower`, `BaseTower`, `Antiair`; the commander `AreaTower`, `RetreatTower`); `LabsTM` picks its lot (`Pick`) and its units (`Choose`, `Builder`). The behaviour gives the order.
 - `TacticTM` and `LabsTM` read each other: a lab of level 2 or 3 under way stops the pushes (`t2Building`, `T3Building`); the labs ask the gap of a hunt (`HuntGap`) and where the team may work (`MayWork`). The choices of `LabsTM` (`ChoiceTurn`: inputs, intents, the gift) have no entry in the calendar: the turn of `TacticTM` calls them, once the line is made, so that `BuildersTM` reads in its turn the intents of the same round; the entry of `LabsTM` (the labs that wait or try again) comes after the builders. `TacticTM:UnitBuilt` tells `LabsTM` the metal spent (`CountSpent`), before `BuildersTM` hears the event and may ask the intents.
-- An outcome goes up, to who owns the thing it speaks of: a unit, its card (level 1); a place, the register of the places (`BuildingsTM`); a push or a hunt, `TacticTM`. `BuildersTM` reports a build order that the engine dropped, or a builder that is stuck on its way (`BuildingsTM:Failed`, the place). It goes to a trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost. What the engine tells (a unit dead, a building finished) is read from the perceivers.
+- An outcome goes up, to who owns the thing it speaks of: a unit, its card (level 1: the flight of a builder, `AlliesAM:SetFled`); a place, the register of the places (`BuildingsTM`); a push or a hunt, `TacticTM`. `BuildersTM` reports a build order that the engine dropped, or a builder that is stuck on its way (`BuildingsTM:Failed`, the place). It goes to a trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost. What the engine tells (a unit dead, a building finished) is read from the perceivers.
 
 ### Where the code does not follow the levels yet
 
@@ -128,8 +128,7 @@ Perception:
 
 Decision:
 
-- The flight of a builder, and from where, is on the card of the unit (`AlliesAM:Fled`, `FledFrom`) and still on its behaviour too (`home`, `fleeX`, `fleeZ`, `fleeFrame`): point 9. A probe holds the two against each other (`DebugGM.LINES.probe`); the ones of the behaviour count.
-- The other outcomes stay where they are (the events of the opening, the big towers, the strikes, the lots, the gifts): out of order 94.
+- The outcomes but the flight of a builder stay where they are (the events of the opening, the big towers, the strikes, the lots, the gifts): out of order 94.
 - The advantage of `LabsTM` (`ArmyRatio` in `ControlAM`) and the one of the boldness (`Armies`, in `ControlAM` too) have two formulas: which one is right is out of order 94.
 - The air has no pair of its own, it is in `MilitaryTM` and `MilitaryB`: out of order 94 (the air is off).
 - The opening is a list of steps and events (`openings.lua`), not a role, and not every choice goes by weights and thresholds: out of order 94.
@@ -355,7 +354,6 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `zonesStats` | `[SGO zones]` | zones, necks, chokes and anchors when made | no |
 | `event` | `[SGO event]` | every event of the players | no |
 | `schedule` | `[SGO schedule]` | the most turns and milliseconds of the calendar in one frame, every minute ([The pace](#the-pace)) | yes |
-| `probe` | `[SGO probe]` | temporary (order 94): an account that changes module, the old value against the new; calls and differences every minute, the first five differences of each account | yes |
 | `mark` | none | not a line: a marker `SGO <team>` on the map where the commander of a team of SGO starts, for this client | yes |
 | `front` | none | not a line: markers on the map for the front, the lanes and the push of a team of SGO, for this client; to be removed | yes |
 

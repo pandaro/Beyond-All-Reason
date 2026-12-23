@@ -451,7 +451,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.units[10].health = health
 			world.frame = world.frame + 30
 			builderstm:flee(world.frame)
-			return commander.home
+			return world.ai.alliesam:Fled(10)
 		end
 
 		local function army(count) -- count armwar of ours (270 of metal each) by it
@@ -640,7 +640,7 @@ describe("SGO CommanderB (order 49)", function()
 				enemies(0)
 				world.units[10].health = 100
 				turns(1)
-				assert.same({ { 1, 0 }, false }, { given(37382), commander.home })
+				assert.same({ { 1, 0 }, false }, { given(37382), world.ai.alliesam:Fled(10) })
 				assert.equal(1, lines("event=uncloak why=end"))
 			end)
 		end)
@@ -738,7 +738,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("while it flees", function()
 			enemy(901, "armwar", 584, 384)
-			commander.home = true
+			SgoTeam.fled(world, 10, true)
 			assert.equal(901, shot())
 		end)
 
@@ -1387,7 +1387,7 @@ describe("SGO CommanderB (order 49)", function()
 			PUSH = { 800, 384, 250 }
 			builderstm:pushRepair()
 			assert.equal(21, builderstm.pushExpanderID)
-			near.home = true -- fled
+			SgoTeam.fled(world, 21, true)
 			builderstm:pushRepair()
 			assert.is_nil(builderstm.pushExpanderID)
 			far.job, far.waiting = nil, true

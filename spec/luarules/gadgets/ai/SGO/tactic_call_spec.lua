@@ -189,7 +189,7 @@ describe("SGO tactic_call", function()
 			if case == "dead" then
 				builderstm:Remove(other)
 			elseif case == "fled" then
-				other.home = true -- as BuildersTM:leave
+				SgoTeam.fled(world, other.id, true) -- as BuildersTM:leave
 				builderstm:release(other)
 			else
 				mex(other, 600, 400)

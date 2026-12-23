@@ -43,7 +43,7 @@ end
 function TacticTM:callOver(CALL)
 	local alliesam = self.ai.alliesam
 	local builder = self.ai.builderstm.BUILDERS[CALL.id]
-	if builder and not builder.home then
+	if builder and not alliesam:Fled(builder.id) then
 		local own = builder.x == CALL.x and builder.z == CALL.z
 		local pair = inPair(builder) and builder.pairX == CALL.x and builder.pairZ == CALL.z
 		if own or pair or isOf(builder.buildingID and alliesam:Unit(builder.buildingID), CALL) then
@@ -55,7 +55,7 @@ function TacticTM:callOver(CALL)
 			return "done"
 		end
 	end
-	return not builder and "dead" or builder.home and "fled" or "job"
+	return not builder and "dead" or alliesam:Fled(builder.id) and "fled" or "job"
 end
 
 --the calls of now, at every turn of the army (armyTurn): out the ones whose order is no more, in the new ones

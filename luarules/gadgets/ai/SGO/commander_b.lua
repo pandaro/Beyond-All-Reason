@@ -107,13 +107,13 @@ function CommanderB:Turn(frame)
 	if self.ready then
 		self:dgun(frame)
 	end
-	if self.ready and self.home then
+	if self.ready and self.ai.alliesam:Fled(self.id) then
 		self:fleeTurn(frame)
 	end
 	if not self.ready or not self.ai.managementtm:OpeningOver() then
 		return
 	end
-	if not self.home then
+	if not self.ai.alliesam:Fled(self.id) then
 		self:stepTurn(frame)
 		self:pushTurn(frame)
 	end

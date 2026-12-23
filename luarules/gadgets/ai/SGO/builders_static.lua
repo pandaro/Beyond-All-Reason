@@ -263,7 +263,7 @@ function BuildersTM:HuntRadar(x, z, nearX, nearZ)
 			and builder.ready
 			and not builder.isCommander
 			and not builder.engineer
-			and not builder.home
+			and not self.ai.alliesam:Fled(builder.id)
 			and builder.post ~= "eco"
 			and builder.id ~= self.pushExpanderID
 			and not builder.pairNext

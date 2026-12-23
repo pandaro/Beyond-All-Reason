@@ -641,7 +641,7 @@ function MilitaryTM:advancedBuilder()
 	local bestX, bestZ, best, least = nil, nil, nil, HUGE ---@type number?, number?, table?, number
 	for _, builder in ipairs(builderstm.LIST) do
 		local x, _, z = nil, nil, nil
-		if not builder.home then
+		if not self.ai.alliesam:Fled(builder.id) then
 			x, _, z = spGetUnitPosition(builder.id)
 		end
 		if x and tactictm:InLane(x, z) and not builderstm:InBase(x, z) then

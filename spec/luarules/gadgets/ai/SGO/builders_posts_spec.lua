@@ -168,7 +168,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			{ 2, 4, 2 },
 			{ lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") }
 		)
-		B[10].home = true -- the commander fled: still four expanders of level 1
+		SgoTeam.fled(world, 10, true) -- the commander fled: still four expanders of level 1
 		builderstm:Ready(B[29])
 		assert.equal(4, builderstm:holders(1, "expansion"))
 	end)
@@ -221,11 +221,11 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			outMany(21, 26)
 			out(27, "armck", 1000, 650) -- by the spot 3
 			out(28)
-			B[22].home = true -- fled
+			SgoTeam.fled(world, 22, true) -- fled
 			builderstm:posts(nil)
 			assert.same({ "expansion", "helper", "helper" }, { posts(22), posts(27), posts(28) })
 			assert.equal(0, lines("from=expansion"))
-			B[22].home = false -- back, its health full: an extractor again
+			SgoTeam.fled(world, 22, false) -- back, its health full: an extractor again
 			mex = true
 			builderstm:assign(B[22])
 			assert.same({ "expansion", "mex" }, { posts(22), B[22].job })
@@ -259,7 +259,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		out(29)
 		assert.equal("expansion", B[29].post)
 		assert.equal(1, lines("unit=29 level=1 from=helper to=expansion why=dead"))
-		B[27].home = true -- the static fled: it leaves its post, back it helps
+		SgoTeam.fled(world, 27, true) -- the static fled: it leaves its post, back it helps
 		builderstm:posts(nil)
 		assert.equal(1, lines("unit=27 level=1 from=static to=helper why=fled"))
 	end)
@@ -405,7 +405,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			assert.same({ "0", true }, { follows(27), B[27].waiting })
 			builderstm:Ready(B[27])
 			assert.equal("21", follows(27))
-			B[21].home = true
+			SgoTeam.fled(world, 21, true)
 			builderstm:postsTurn(450)
 			assert.equal("0", follows(27))
 		end)

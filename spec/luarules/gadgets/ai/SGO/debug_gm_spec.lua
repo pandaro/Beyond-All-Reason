@@ -245,7 +245,6 @@ describe("SGO DebugGM", function()
 				"lab",
 				"mark",
 				"order",
-				"probe",
 				"reclaim",
 				"schedule",
 				"t2",
@@ -265,38 +264,6 @@ describe("SGO DebugGM", function()
 				"zonesStats",
 			}, OFF)
 		end)
-	end)
-
-	it("probes an account: five differences written, and the counts of every team once a minute", function()
-		load(false):Init()
-		frame = 100
-		local probe = env.DebugGM.Probe
-		probe("weigh", 3, true)
-		probe("weigh", 1, true)
-		assert.same({}, echoes)
-		for n = 1, 6 do
-			probe("weigh", n % 2 == 0 and 1 or 3, false, "old=" .. n)
-		end
-		assert.equal(5, #echoes)
-		assert.equal("[SGO probe] DIFF name=weigh team=3 frame=100 old=1", echoes[1])
-		probe("arm", 3, false, "old=7") -- another account has its own five
-		assert.equal(6, #echoes)
-		echoes = {}
-		frame = 1799
-		debuggm:Update()
-		assert.same({}, echoes)
-		frame = 1801
-		debuggm:Update()
-		debuggm:Update()
-		assert.same({
-			"[SGO probe] name=arm team=3 calls=1 diff=1",
-			"[SGO probe] name=weigh team=1 calls=4 diff=3",
-			"[SGO probe] name=weigh team=3 calls=4 diff=3",
-		}, echoes)
-		env.DebugGM.LINES.probe = false
-		frame = 3600
-		debuggm:Update()
-		assert.equal(3, #echoes)
 	end)
 
 	it("registers one chat action in the engine, and none without it", function()

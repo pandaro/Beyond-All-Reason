@@ -240,7 +240,7 @@ describe("SGO ManagementTM", function()
 
 		it("not by one that fled", function()
 			loseMaker()
-			eco.home = true
+			SgoTeam.fled(world, eco.id, true)
 			assert.is_false(builderstm:resumeYard(eco))
 		end)
 	end)

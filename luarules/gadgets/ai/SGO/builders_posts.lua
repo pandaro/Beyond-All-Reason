@@ -77,7 +77,7 @@ function BuildersTM:counted(builder) --order 60: not an engineer (engineerJob)
 	return not builder.isCommander
 		and not builder.engineer
 		and builder.exit ~= nil
-		and not builder.home
+		and not self.ai.alliesam:Fled(builder.id)
 		and self.ai.labstm.T2.GIFT.unitID ~= builder.id
 end
 
@@ -173,7 +173,7 @@ function BuildersTM:posts(finisher)
 	for _, builder in ipairs(self.LIST) do
 		if builder.id == gift and builder.post then
 			self:leavePost(builder, "gift")
-		elseif builder.home and builder.post and builder.post ~= "expansion" then
+		elseif self.ai.alliesam:Fled(builder.id) and builder.post and builder.post ~= "expansion" then
 			self:leavePost(builder, "fled")
 		end
 	end
@@ -360,7 +360,7 @@ end
 function BuildersTM:leads(leader)
 	return leader ~= nil
 		and self.BUILDERS[leader.id] == leader
-		and not leader.home
+		and not self.ai.alliesam:Fled(leader.id)
 		and not leader.waiting
 		and leader.job ~= nil
 		and leader.job ~= "follow"
@@ -484,7 +484,12 @@ end
 --minute
 function BuildersTM:postsTurn(frame)
 	for _, builder in ipairs(self.LIST) do
-		if builder.job == "follow" and builder.ready and not builder.home and not builder.isCommander then
+		if
+			builder.job == "follow"
+			and builder.ready
+			and not self.ai.alliesam:Fled(builder.id)
+			and not builder.isCommander
+		then
 			local leader = self.BUILDERS[builder.leaderID or 0]
 			if not self:leads(leader) then
 				self:release(builder)
@@ -570,7 +575,7 @@ function BuildersTM:commanderText() --what the commander does, for the line post
 	if not commander then
 		return "none"
 	end
-	return commander.home and "home" or self.ai.commandertm:StepName(commander.id)
+	return self.ai.alliesam:Fled(commander.id) and "home" or self.ai.commandertm:StepName(commander.id)
 end
 
 -- the builders of level 2
@@ -605,7 +610,7 @@ end
 --forever; not one fled, and an eco of level 2 that waits before the others. True if taken
 function BuildersTM:resumeYard(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
-	if builder.home or not x then
+	if self.ai.alliesam:Fled(builder.id) or not x then
 		return false
 	end
 	local managementtm = self.ai.managementtm
@@ -624,7 +629,7 @@ end
 --the builder is not an eco, and an eco of level 2 waits for a job and reaches the building CARD
 function BuildersTM:ecoWaits(builder, CARD)
 	for _, other in ipairs(builder.post ~= "eco" and self.LIST or NO_BUILDERS) do
-		if other.post == "eco" and other.waiting and not other.home and levelOf(other) == 2 then
+		if other.post == "eco" and other.waiting and not self.ai.alliesam:Fled(other.id) and levelOf(other) == 2 then
 			local x, _, z = spGetUnitPosition(other.id)
 			if x and self:mayHelp(other, x, z, CARD.x, CARD.z, CARD.UNIT) then
 				return true

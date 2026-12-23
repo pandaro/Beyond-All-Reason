@@ -111,7 +111,7 @@ end
 function CommanderTM:t2MexLeader(CARD, frame)
 	local builderstm = self.ai.builderstm
 	local leader = builderstm.t2Mex ---@type table?
-	local alive = leader and builderstm.BUILDERS[leader.id] == leader and not leader.home
+	local alive = leader and builderstm.BUILDERS[leader.id] == leader and not self.ai.alliesam:Fled(leader.id)
 	if not alive or CARD.step ~= 3 and not builderstm:leads(leader) then
 		return nil, "none"
 	end
@@ -134,7 +134,7 @@ function CommanderTM:LinePoint(id) --expander, out of home: the centre of its ce
 	local CARD = self.CARDS[id]
 	local x, _, z = spGetUnitPosition(id)
 	local grid = self.ai.gridgm
-	local i = x and not CARD.B.home and CARD.step == 1 and grid:RawPosToIndex(x, z)
+	local i = x and not self.ai.alliesam:Fled(id) and CARD.step == 1 and grid:RawPosToIndex(x, z)
 	local POS = i and grid.CELLS[i].POS or nil
 	self.ai.signalsam:CommanderAt(self.teamId, POS and POS.x, POS and POS.z)
 end

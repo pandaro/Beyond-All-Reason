@@ -758,13 +758,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			"send a builder under FLEE_LEAST of its health to guard our turret closer than the base, else home",
 			function()
 				local alliesam = world.ai.alliesam
-				local function sameOnCard() -- the flight on the card as on the behaviour
-					local x, z, frame = alliesam:FledFrom(20)
-					assert.equal(builder.home, alliesam:Fled(20))
-					if builder.home then
-						assert.same({ builder.fleeX, builder.fleeZ, builder.fleeFrame }, { x, z, frame })
-					end
-				end
 				world.env.DebugGM.BLACKBOX = true
 				energyFine()
 				builder:OwnerBuilt()
@@ -775,9 +768,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				builderstm:flee(world.frame)
 				assert.same(
 					{ true, "turret", 500, CMD.GUARD },
-					{ builder.home, builder.fleeTo, builder.turretID, (orderOf(20)) }
+					{ alliesam:Fled(20), builder.fleeTo, builder.turretID, (orderOf(20)) }
 				)
-				sameOnCard()
 				assert.same({ 1500, 1500, world.frame }, { alliesam:FledFrom(20) })
 				assert.is_nil(builder.job)
 				-- the turret gone, the order over: home
@@ -788,23 +780,20 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal("home", builderstm:limitOf(builder))
 				world.units[20].health = 100
 				builderstm:flee(world.frame)
-				assert.is_false(builder.home)
-				sameOnCard()
+				assert.is_false(alliesam:Fled(20))
 				-- no turret closer than the base: home
 				world.turrets[1] = { id = 500, x = 3000, z = 3000, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
 				world.units[20].health = 50 -- no enemy: it stays
 				builderstm:flee(world.frame)
-				assert.is_false(builder.home)
+				assert.is_false(alliesam:Fled(20))
 				world.units[20].health = 15
 				builderstm:flee(world.frame)
-				assert.same({ true, "home" }, { builder.home, builder.fleeTo })
-				sameOnCard()
+				assert.same({ true, "home" }, { alliesam:Fled(20), builder.fleeTo })
 				builder:OwnerDead()
-				sameOnCard()
+				assert.is_false(alliesam:Fled(20))
 				local events = {}
 				for _, line in ipairs(world.echoes) do
 					events[#events + 1] = line:match("bflee unit=20 .*event=(%a+)")
-					assert.is_nil(line:match("probe%] DIFF"))
 				end
 				assert.same({ "leave", "back", "leave", "dead" }, events)
 			end
@@ -813,8 +802,8 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("does not flee when its behaviour is made again on a card still in flight (the AI started again)", function()
 			world.ai.alliesam:SetFled(SgoTeam.TEAM, 20, ids.armck, 1500, 1500, 0)
 			assert.is_true(world.ai.alliesam:Fled(20))
-			local again = SgoTeam.behaviour(world, 20)
-			assert.same({ false, false }, { again.home, world.ai.alliesam:Fled(20) })
+			SgoTeam.behaviour(world, 20)
+			assert.is_false(world.ai.alliesam:Fled(20))
 		end)
 
 		-- order 50 (pandaro): it flees if ours / the enemy * 0.9 + its health < 1, under 20% of its health anyway
@@ -1946,11 +1935,11 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("fled after the tower: back, it makes the extractor; its place taken meanwhile: none", function()
 				take(0.15)
-				builder.home = true
+				SgoTeam.fled(world, 20, true)
 				builderstm:Ready(builder) -- a job of the base while it flees
 				assert.are_not.equal("pair", builder.need)
 				assert.equal("mex", builder.pairNext)
-				builder.home = false
+				SgoTeam.fled(world, 20, false)
 				builderstm:assign(builder)
 				assert.same({ "mex", "pair" }, { builder.job, builder.need })
 				builder:Clear() -- again, the place taken by another
@@ -1967,7 +1956,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				builderstm:leave(builder, 0.1, world.frame)
 				assert.same({ "tower", 502 }, { builder.pairNext, builder.pairID })
 				SgoTeam.dead(world, 502)
-				builder.home = false
+				SgoTeam.fled(world, 20, false)
 				builder:Clear()
 				builderstm:assign(builder)
 				assert.are_not.equal("pairTower", builder.need)

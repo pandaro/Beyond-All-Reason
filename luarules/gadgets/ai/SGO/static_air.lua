@@ -34,7 +34,7 @@ function StaticTM:Antiair(builder)
 	if not x or not self.ai.enemyam:AirThreat() then
 		return nil
 	end
-	local stays = builder.home or builder.isCommander or builder.post == "eco"
+	local stays = self.ai.alliesam:Fled(builder.id) or builder.isCommander or builder.post == "eco"
 	local where, defID, toX, toZ = "base", nil, nil, nil ---@type string, integer?, number?, number?
 	if stays or self.ai.builderstm:InBase(x, z) then
 		defID, toX, toZ = self:airBase(builder)

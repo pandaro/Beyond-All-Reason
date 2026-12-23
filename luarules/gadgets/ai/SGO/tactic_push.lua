@@ -1225,10 +1225,10 @@ function TacticTM:pushBuilder()
 	local commander, t1 = false, false
 	for _, builder in ipairs(builderstm.LIST) do
 		if builder.isCommander then
-			commander = builder.ready and not builder.home
+			commander = builder.ready and not self.ai.alliesam:Fled(builder.id)
 		elseif not LotsGM.IsAdvanced(builder.UNIT) then
 			t1 = true
-			if builder.post == "expansion" and builder.ready and not builder.home then
+			if builder.post == "expansion" and builder.ready and not self.ai.alliesam:Fled(builder.id) then
 				return true
 			end
 		end

@@ -416,7 +416,8 @@ describe("SGO military_escort", function()
 			SgoTeam.place(world, 77, "armck", 1, 650, 200)
 			SgoTeam.place(world, 78, "armck", 1, 900, 1000) -- closer to the enemy, fled
 			LIST[1] = { id = 77, UNIT = { buildSpeed = 80 } }
-			LIST[2] = { id = 78, UNIT = { buildSpeed = 80 }, home = true }
+			LIST[2] = { id = 78, UNIT = { buildSpeed = 80 } }
+			SgoTeam.fled(world, 78, true)
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 1500 } }
 			local LINE = frontLine(4)
 			spread(LINE)
@@ -1714,7 +1715,9 @@ describe("SGO military_escort", function()
 			M.moveTo(list, 700, 500)
 			frontLine(3)
 			local builderstm = world.ai.builderstm
-			builderstm.LIST = { { isCommander = true, ready = true, home = 1 } } -- fled
+			SgoTeam.place(world, 79, "armcom", 1)
+			SgoTeam.fled(world, 79, true)
+			builderstm.LIST = { { id = 79, isCommander = true, ready = true } }
 			tactictm:pushStart(100)
 			assert.equal(1, #M.lines("pushwait why=nobuilder"))
 			builderstm.LIST = { { post = "expansion", ready = true, UNIT = world.DEFS[world.ids.armck] } }
@@ -1789,7 +1792,7 @@ describe("SGO military_escort", function()
 		it("arrived, its spot free and no expander alive: it ends (nobuilder), the next target another", function()
 			local builderstm = world.ai.builderstm
 			builderstm.pushExpanderID = nil
-			local EXPANDER = { ready = true, home = false, post = "expansion", UNIT = world.DEFS[world.ids.armck] }
+			local EXPANDER = { ready = true, post = "expansion", UNIT = world.DEFS[world.ids.armck] }
 			builderstm.LIST = { EXPANDER }
 			postTurn()
 			local FRONT = frontLine(3)

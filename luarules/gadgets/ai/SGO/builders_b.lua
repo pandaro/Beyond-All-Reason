@@ -31,9 +31,7 @@ function BuildersB:Init()
 	self.ready = false ---@type boolean built
 	self.exit = nil ---@type integer? its place in the order the builders came out (BuildersTM:Ready)
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
-	self.home = false ---@type boolean fled with its health low, to a turret or home (BuildersTM:flee)
-	self.fleeFrame = 0 ---@type integer when it fled
-	self.ai.alliesam:FledOver(self.id) --the card lives longer than the AI of the team
+	self.ai.alliesam:FledOver(self.id) --not in flight (BuildersTM:flee): the card lives longer than the AI of the team
 	self.why = "lab" ---@type string? who gave its last order (order 88, military_over.lua)
 	self.fleeTo = nil ---@type string? where: turret, home; the commander army, call, home (CommanderTM:Flee)
 	self.fleeJob = nil ---@type string? the job it left

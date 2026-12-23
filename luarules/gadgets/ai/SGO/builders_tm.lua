@@ -234,7 +234,6 @@ function BuildersTM:isLab(defID) --a lab, of any kind
 end
 
 function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (builders_posts.lua)
-	self:probeFled(builder)
 	self.version = self.version + 1
 	if builder.post then
 		self:leavePost(builder, "dead")
@@ -344,7 +343,7 @@ function BuildersTM:Idle(builder)
 		counts.inFlight = counts.inFlight + 1
 		return "order on its way"
 	elseif not builder.job then
-		return builder.waiting and "no job" or builder.home and "fled" or "not built"
+		return builder.waiting and "no job" or self.ai.alliesam:Fled(builder.id) and "fled" or "not built"
 	elseif builder.defID and not builder.buildingID then
 		local x, z = builder.x, builder.z
 		if spTestBuildOrder(builder.defID, x, spGetGroundHeight(x, z), z, 0) == 0 then
@@ -418,8 +417,7 @@ end
 --a builder of ours is dead: the line bdead of the black box, with its job and need then, its role, and how far it was
 --from the base centre, in elmos and in parts of the diagonal of the map (-1 without a base centre)
 function BuildersTM:BBDead(builder)
-	self:probeFled(builder)
-	if builder.home then
+	if self.ai.alliesam:Fled(builder.id) then
 		self:FleeEnd(builder, "dead", spGetGameFrame())
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -480,7 +478,12 @@ function BuildersTM:assign(builder)
 		return
 	elseif self.FACTION and self:pairJob(builder) then
 		return
-	elseif self.FACTION and builder.isCommander and not builder.home and self.ai.managementtm:OpeningOver() then
+	elseif
+		self.FACTION
+		and builder.isCommander
+		and not self.ai.alliesam:Fled(builder.id)
+		and self.ai.managementtm:OpeningOver()
+	then
 		builder:Job() --order 64: the commander only by CommanderTM, no intent of others
 		self:pairStart(builder)
 		return
@@ -526,7 +529,7 @@ function BuildersTM:roleJob(builder)
 	elseif not managementtm:OpeningOver() then
 		return self:intentJob(builder, false)
 	end
-	if builder.home then --fled home: the jobs of the base (limitOf)
+	if self.ai.alliesam:Fled(builder.id) then --fled home: the jobs of the base (limitOf)
 		return self:intentJob(builder, true)
 	elseif builder.isCommander then
 		return builder:Job() --CommanderB
@@ -716,7 +719,8 @@ end
 function BuildersTM:closestExpansion(builder, defID, x, z)
 	local least, best = math.huge, nil ---@type number, table?
 	for _, other in ipairs(self.LIST) do
-		local expanding = other == builder or other.ready and not other.home and self:BuilderRole(other) == "expansion"
+		local expanding = other == builder
+			or other.ready and not self.ai.alliesam:Fled(other.id) and self:BuilderRole(other) == "expansion"
 		if expanding and self:mayDefend(other, defID, x, z) then
 			local otherX, _, otherZ = spGetUnitPosition(other.id)
 			local distance = (otherX - x) ^ 2 + (otherZ - z) ^ 2
@@ -758,7 +762,7 @@ end
 --made first is alive; the extractor if its place is free
 function BuildersTM:pairJob(builder)
 	local next = builder.pairNext
-	if not next or builder.home then
+	if not next or self.ai.alliesam:Fled(builder.id) then
 		return false
 	end
 	builder.pairNext = nil
@@ -1028,8 +1032,7 @@ end
 --(BuilderRole); nil for the commander (home at its step home, order 64), an advanced builder and in the opening. A
 --builder fled home (flee): home, the jobs of eco in the base
 function BuildersTM:limitOf(builder)
-	self:probeFled(builder)
-	if builder.home then
+	if self.ai.alliesam:Fled(builder.id) then
 		return "home"
 	elseif builder.isCommander then
 		return self.ai.commandertm:Step(builder.id) == 4 and "home" or nil --order 64: home
@@ -1610,35 +1613,6 @@ function BuildersTM:fleesAt(builder, x, z, health)
 	return health < FLEE_LEAST or ratio ~= nil and ratio * FLEE_SAFETY + health < 1, ratio
 end
 
---TEMPORARY (order 94, 9): the flight of the builder, kept here and on its card (AlliesAM:Fled, FledFrom), one against the
---other; the one kept here counts
-function BuildersTM:probeFled(builder)
-	if not DebugGM.LINES.probe then
-		return
-	end
-	local alliesam, unitID = self.ai.alliesam, builder.id
-	local fled = alliesam:Fled(unitID)
-	local same = builder.home == fled
-	local detail = not same and string.format("unit=%d old=%s new=%s", unitID, tostring(builder.home), tostring(fled))
-	DebugGM.Probe("Fled", self.teamId, same, detail or nil)
-	if builder.home then
-		local x, z, frame = alliesam:FledFrom(unitID)
-		same = builder.fleeX == x and builder.fleeZ == z and builder.fleeFrame == frame
-		detail = not same
-			and string.format(
-				"unit=%d old=%s,%s,%s new=%s,%s,%s",
-				unitID,
-				tostring(builder.fleeX),
-				tostring(builder.fleeZ),
-				tostring(builder.fleeFrame),
-				tostring(x),
-				tostring(z),
-				tostring(frame)
-			)
-		DebugGM.Probe("FledFrom", self.teamId, same, detail or nil)
-	end
-end
-
 --every builder, the commander too (order 50, pandaro), flees by fleesAt where it is: it leaves its job, given up
 --(release: its place is free for another): to the closest turret of the alliance that it reaches, closer than the
 --middle of the base, which it guards (Guard: it repairs it); else home: a job of the base or
@@ -1646,27 +1620,29 @@ end
 --(order 87, pandaro): to the army, or home (CommanderTM:Flee). With its health full
 --it is back, if at the place it left we are at least as strong as the enemy (order 87, pandaro: fleeRatio there 1 or
 --more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again.
+--The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd): who asks if a builder
+--fled asks AlliesAM:Fled.
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy)
 function BuildersTM:flee(frame)
 	self.ai.statictm:balanceUnits()
-	for _, builder in ipairs(self.LIST) do
-		self:probeFled(builder)
-	end
+	local alliesam = self.ai.alliesam
 	for _, builder in ipairs(self.LIST) do
 		local health, most = spGetUnitHealth(builder.id)
 		if builder.ready and health and most > 0 then
 			local part = health / most
 			local x, _, z = spGetUnitPosition(builder.id)
+			local fled = alliesam:Fled(builder.id)
 			local flees, ratio = false, nil ---@type boolean, number?
-			if not builder.home and x then
+			if not fled and x then
 				flees, ratio = self:fleesAt(builder, x, z, part)
-			elseif builder.home and part >= 1 and builder.fleeX then
-				ratio = self:fleeRatio(builder.fleeX, builder.fleeZ)
+			elseif fled and part >= 1 then
+				local fledX, fledZ = alliesam:FledFrom(builder.id)
+				ratio = fledX and self:fleeRatio(fledX, fledZ) or nil
 			end
 			if flees then
-				builder.fleeX, builder.fleeZ, builder.fleeRatio = x, z, ratio or -1
+				builder.fleeRatio = ratio or -1
 				self:leave(builder, part, frame)
-			elseif builder.home and part >= 1 and (not ratio or ratio >= 1) then
+			elseif fled and part >= 1 and (not ratio or ratio >= 1) then
 				builder.fleeRatio = ratio or -1
 				self:FleeEnd(builder, "back", frame)
 				if builder.isCommander then
@@ -1691,7 +1667,7 @@ function BuildersTM:leave(builder, part, frame)
 		builder.pairID = builder.buildingID or false
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
-	builder.home, builder.fleeFrame, builder.fleeJob = true, frame, job
+	builder.fleeJob = job
 	self.ai.alliesam:SetFled(self.teamId, builder.id, builder.UNIT.defId, x, z, frame) --before the posts, that ask it
 	self.counts.home = self.counts.home + 1
 	self:release(builder)
@@ -1735,8 +1711,9 @@ end
 
 --the end of a flight, how (back, dead): a line bflee of the black box, ratio of fleeRatio (-1 with no enemy)
 function BuildersTM:FleeEnd(builder, how, frame)
-	builder.home = false
-	self.ai.alliesam:FledOver(builder.id)
+	local alliesam = self.ai.alliesam
+	local _, _, fledFrame = alliesam:FledFrom(builder.id) --before FledOver, that takes it away
+	alliesam:FledOver(builder.id)
 	if DebugGM.BLACKBOX then
 		local text = string.format(
 			"unit=%d def=%s event=%s to=%s job=%s seconds=%d ratio=%.2f",
@@ -1745,7 +1722,7 @@ function BuildersTM:FleeEnd(builder, how, frame)
 			how,
 			tostring(builder.fleeTo),
 			tostring(builder.fleeJob),
-			math.floor((frame - builder.fleeFrame) / Toolbox.SECOND),
+			math.floor((frame - fledFrame) / Toolbox.SECOND),
 			builder.fleeRatio or -1
 		)
 		DebugGM.BB(frame, self.teamId, "bflee", text)
@@ -2059,7 +2036,7 @@ function BuildersTM:pushRepair()
 		local expander = builder.id == self.pushExpanderID
 		local free = builder.ready
 			and builder.waiting
-			and not builder.home
+			and not self.ai.alliesam:Fled(builder.id)
 			and not LotsGM.IsAdvanced(builder.UNIT) --order 72: a builder of level 2 waits where it is
 			and (builder.post ~= "expansion" or expander)
 		local front = free
@@ -2090,7 +2067,10 @@ end
 function BuildersTM:pushExpander(x, z)
 	local best, least = nil, math.huge ---@type table?, number
 	for _, builder in ipairs(x and self.LIST or NO_LIST) do
-		local fit = builder.ready and not builder.home and builder.post == "expansion" and not builder.isCommander
+		local fit = builder.ready
+			and not self.ai.alliesam:Fled(builder.id)
+			and builder.post == "expansion"
+			and not builder.isCommander
 		if fit and builder.id == self.pushExpanderID then
 			return
 		end
