@@ -30,7 +30,7 @@ local WITH_LAB = { input = "labs", curve = "linear", from = 0, to = 1 }
 Openings = {
 	START_MEX_LEAST = 2, --@tune 1 4 extractors of the start that are taken a longer walk away
 	MEX_WALK = 12, --@tune 6 24 seconds of walk of the commander to the next extractor of the start
-	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST
+	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST; of any builder to a tower owed too (StaticTM:OwedTower)
 	ENERGY = 40, --@tune 20 80 the energy income of a team out of its opening (STAI: energy over 40)
 	REOPEN = 3, --@tune 2 5 of its four factors, the ones missing that open it again, the base lost (5: never)
 	--seconds from the first refusal of the job of a factor to the one that says it has no place, never started meanwhile:
