@@ -703,7 +703,32 @@ describe("SGO CommanderB (order 49)", function()
 		it("fires at an enemy within its range, not beyond it", function()
 			enemy(901, "armwar", 384 + 251, 384)
 			assert.is_nil(shot())
-			world.ai.enemyam.LIST[1].x = 384 + 249
+			world.units[901].x = 384 + 249
+			assert.equal(901, shot())
+		end)
+
+		-- order 95, 6d: the places of EnemyAM are the ones of its last turn, up to 57 frames old
+		it("by where the enemy is now, not at the last turn of EnemyAM", function()
+			enemy(901, "armwar", 584, 384)
+			world.units[901].x = 384 + 251 -- gone out of range since
+			assert.is_nil(shot())
+			world.ai.enemyam.LIST[1].x, world.units[901].x = 384 + 400, 584 -- come in range since
+			assert.equal(901, shot())
+			world.orders, commander.dgunID = {}, nil
+			world.ai.enemyam.LIST[1].x, world.ai.enemyam.LIST[1].z = nil, nil -- seen since, no turn yet
+			assert.equal(901, shot())
+			world.orders, commander.dgunID = {}, nil
+			world.units[901] = nil -- the engine gives no place
+			assert.is_nil(shot())
+		end)
+
+		it("over the allies in the strip toward where the enemy is now", function()
+			enemy(901, "armpw", 584, 384) -- 54
+			ally(801, "armrock", 384, 484) -- 120: to the side
+			world.units[901].x, world.units[901].z = 384, 584 -- behind the ally now
+			assert.is_nil(shot())
+			world.units[901].x, world.units[901].z = 584, 384
+			world.ai.enemyam.LIST[1].x, world.ai.enemyam.LIST[1].z = 384, 584 -- it was behind it
 			assert.equal(901, shot())
 		end)
 
@@ -813,13 +838,14 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		)
 
-		it("not known to EnemyAM: type; its place there out of range: place", function()
+		it("not known to EnemyAM: type; its place there out of range: a shot, no line", function()
 			enemy(901, "armwar", 584, 384)
 			turn()
 			assert.equal(1, lines("target=901 def=armwar metal=270 distance=200 why=type allies=0 energy=501"))
 			enemy(902, "armpw", 384, 584, true).x = 384 + 300 -- EnemyAM saw it farther
 			turn()
-			assert.equal(1, lines("target=902 def=armpw metal=54 distance=200 why=place"))
+			assert.equal(902, world.orders[1].params[1][4])
+			assert.equal(0, lines("dgunno unit=10 target=902"))
 		end)
 
 		it("allies in the strip; none for the target of a shot, a commander or a plane", function()

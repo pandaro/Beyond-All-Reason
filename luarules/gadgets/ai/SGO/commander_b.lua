@@ -248,10 +248,11 @@ end
 
 --the dgun (order 52, pandaro). A shot given waits for its command (CMD.MANUALFIRE) to come and go, BuildersTM.ORDER_GRACE
 --frames at most for it to come; then its line dgun. Else it fires with more energy stored than a shot costs, at the
---known enemy of the ground (EnemyAM LIST with its type and a place: not of the air, not under the water, not a
---commander, to whom the dgun does no harm) within the range of the dgun of the most metal whose strip (stripMetal) has no
---more metal of the alliance than it; the first of two. The shot goes in front of its orders (CMD.INSERT at 0), so after
---it the commander goes on with them: its job, its place promised and its building stay
+--known enemy of the ground (EnemyAM LIST with its type: not of the air, not under the water, not a commander, to whom
+--the dgun does no harm) within the range of the dgun of the most metal whose strip (stripMetal) has no more metal of the
+--alliance than it; the first of two. Where it is now (EnemyAM:Where): its place in LIST is of the last turn of EnemyAM.
+--The shot goes in front of its orders (CMD.INSERT at 0), so after it the commander goes on with them: its job, its
+--place promised and its building stay
 function CommanderB:dgun(frame)
 	if self.dgunID then
 		local firing = spGetUnitCurrentCommand(self.id) == CMD.MANUALFIRE
@@ -272,12 +273,14 @@ function CommanderB:dgun(frame)
 	end
 	local near = self:nearAllies(x, z, range + (UNIT.dgunHalf or 0))
 	local BEST, most, allies = nil, 0, 0 ---@type table?, number, number
-	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
+	local enemyam = self.ai.enemyam
+	for _, ENEMY in ipairs(enemyam.LIST) do
 		local TARGET = ENEMY.UNIT
-		local can = ENEMY.id and ENEMY.x and TARGET and TARGET.mtype ~= "air" and TARGET.mtype ~= "sub"
+		local can = TARGET and TARGET.mtype ~= "air" and TARGET.mtype ~= "sub"
 		if can and TARGET.category ~= "commander" and (TARGET.metalCost or 0) > most then
-			if (ENEMY.x - x) ^ 2 + (ENEMY.z - z) ^ 2 <= range * range then
-				local metal = self:stripMetal(near, x, z, ENEMY.x, ENEMY.z)
+			local enemyX, enemyZ = enemyam:Where(ENEMY.id)
+			if enemyX and (enemyX - x) ^ 2 + (enemyZ - z) ^ 2 <= range * range then
+				local metal = self:stripMetal(near, x, z, enemyX, enemyZ)
 				if metal <= TARGET.metalCost then
 					BEST, most, allies = ENEMY, TARGET.metalCost, metal
 				end
@@ -296,8 +299,8 @@ end
 --order 53, the black box only: a line dgunno for every real enemy (the engine, not EnemyAM) mobile of the ground, not
 --a commander, that comes within the range of the dgun (it was not there at the look before) while no shot is given:
 --why (pending: a shot waits for its command; energy: not more than a shot costs; with look, of the enemy: type, EnemyAM
---does not know its type; place, EnemyAM has no place of it, or one out of the range; allies, the metal of the alliance
---in its strip is more than its own; other). why nil: a shot is given, no line; near: the allies of nearAllies
+--does not know its type; allies, the metal of the alliance in its strip is more than its own; other). why nil: a shot
+--is given, no line; near: the allies of nearAllies
 function CommanderB:dgunNo(frame, why, energy, near)
 	local range = self.UNIT.dgunRange or 0
 	local x, _, z = spGetUnitPosition(self.id)
@@ -329,15 +332,13 @@ end
 function CommanderB:dgunNoLine(frame, id, TARGET, why, energy, near, x, z)
 	local targetX, _, targetZ = spGetUnitPosition(id)
 	local ENEMY = self.ai.enemyam.ENEMIES[id]
-	local range, allies = self.UNIT.dgunRange, 0
+	local allies = 0
 	if why == "look" then
 		why = "other"
 		if not ENEMY or not ENEMY.UNIT then
 			why = "type"
-		elseif not ENEMY.x or (ENEMY.x - x) ^ 2 + (ENEMY.z - z) ^ 2 > range * range then
-			why = "place"
-		else
-			allies = self:stripMetal(near, x, z, ENEMY.x, ENEMY.z)
+		elseif targetX then
+			allies = self:stripMetal(near, x, z, targetX, targetZ)
 			why = allies > (TARGET.metalCost or 0) and "allies" or why
 		end
 	end

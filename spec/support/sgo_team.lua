@@ -975,6 +975,9 @@ local function newAI(world)
 			end
 			return COSTS
 		end,
+		Where = function(self, unitID) -- its own, on world.units
+			return world.env.EnemyAM.Where(self, unitID)
+		end,
 		LIST = world.enemies,
 		STATICS = world.statics,
 		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
