@@ -83,4 +83,61 @@ describe("SGO SignalsAM", function()
 			assert.same({ 384, 640, 1 }, commander(ALLIED))
 		end)
 	end)
+
+	describe("the hunters on a blob (order 84)", function()
+		local BLOBS ---@type table<integer, table?>
+
+		before_each(function()
+			BLOBS = { [7] = {}, [8] = {} }
+			world.ally.enemyam = {
+				BlobByID = function(_, id)
+					return BLOBS[id]
+				end,
+			}
+		end)
+
+		it("add up over the teams, or without one", function()
+			assert.same({ 0, 0, 0 }, { signalsam:Hunters(7) })
+			signalsam:SetHunters(OURS, 7, 54, 1)
+			signalsam:SetHunters(ALLIED, 7, 108, 2)
+			signalsam:SetOrdered(OURS, 7, 30)
+			signalsam:SetOrdered(ALLIED, 7, 40)
+			assert.same({ 162, 3, 70 }, { signalsam:Hunters(7) })
+			assert.same({ 108, 2, 40 }, { signalsam:Hunters(7, OURS) })
+			assert.same({ 0, 0, 0 }, { signalsam:Hunters(8) })
+			signalsam:SetHunters(ALLIED, 7, 0, 0) -- its hunt ends
+			assert.same({ 54, 1, 70 }, { signalsam:Hunters(7) })
+		end)
+
+		it("make no account with nothing in it", function()
+			signalsam:SetHunters(OURS, 7, 0, 0)
+			signalsam:SetOrdered(OURS, 7, 0)
+			assert.is_nil(next(signalsam.HUNTED))
+		end)
+
+		it("raiders are not made for a blob that is gone, hunters are not asked if it is", function()
+			BLOBS[7] = nil
+			signalsam:SetOrdered(OURS, 7, 30)
+			assert.is_nil(next(signalsam.HUNTED))
+			signalsam:SetHunters(OURS, 7, 54, 1)
+			assert.same({ 54, 1, 0 }, { signalsam:Hunters(7) })
+		end)
+
+		it("go with their blob, all of them, and only its own", function()
+			for id = 7, 8 do
+				signalsam:SetHunters(OURS, id, 54, 1)
+				signalsam:SetHunters(ALLIED, id, 108, 2)
+				signalsam:SetOrdered(OURS, id, 30)
+			end
+			signalsam:BlobGone(7)
+			assert.same({ 0, 0, 0 }, { signalsam:Hunters(7) })
+			assert.same({ 162, 3, 30 }, { signalsam:Hunters(8) })
+		end)
+
+		it("stay when their team is gone", function()
+			signalsam:SetHunters(ALLIED, 7, 108, 2)
+			signalsam:TeamGone(ALLIED)
+			assert.same({ 108, 2, 0 }, { signalsam:Hunters(7) })
+		end)
+	end)
 end)

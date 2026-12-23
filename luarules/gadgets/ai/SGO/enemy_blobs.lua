@@ -79,50 +79,6 @@ function EnemyAM:BlobByID(id) --nil if it is gone
 	return self.BY_ID[id]
 end
 
---order 84: the hunters of the team on the blob id, their metal and their number (MilitaryTM, military_hunt.lua); the
---hunts of the teams of the alliance on a blob add up. A blob that goes takes them with it (dropOld)
-function EnemyAM:SetHunters(team, id, metal, count)
-	local H = self:hunted(id, metal + count)
-	if H then
-		H.METAL[team], H.COUNT[team] = metal, count
-	end
-end
-
---order 84: the metal of the raiders that the labs of the team make for the blob id (LabsTM), while it is there
-function EnemyAM:SetOrdered(team, id, metal)
-	local H = self:BlobByID(id) and self:hunted(id, metal)
-	if H then
-		H.ORDERED[team] = metal
-	end
-end
-
-function EnemyAM:hunted(id, some) --the account of the blob id; made if some is over 0; nil if none
-	local H = self.HUNTED[id]
-	if not H and some > 0 then
-		H = { METAL = {}, COUNT = {}, ORDERED = {} }
-		self.HUNTED[id] = H
-	end
-	return H
-end
-
---the metal and the number of the hunters of the alliance on the blob id, but the ones of skipTeam (nil: of all), and the
---metal of the raiders made for it
-function EnemyAM:Hunters(id, skipTeam)
-	local H, metal, count, ordered = self.HUNTED[id], 0, 0, 0
-	if not H then
-		return 0, 0, 0
-	end
-	for team, part in pairs(H.METAL) do
-		if team ~= skipTeam then
-			metal, count = metal + part, count + H.COUNT[team]
-		end
-	end
-	for team, part in pairs(H.ORDERED) do
-		ordered = ordered + (team ~= skipTeam and part or 0)
-	end
-	return metal, count, ordered
-end
-
 -- kinds
 
 function EnemyAM:kinds()
@@ -153,9 +109,6 @@ function EnemyAM:resetBlobs()
 	self.REGIONS = {} ---@type integer[][] the lists of Regions
 	self.FOUND = {} ---@type table[] the enemies of the kind that is being made
 	self.lastID = 0 ---@type integer
-	--the hunts of the alliance (order 84): blob id -> METAL, COUNT and ORDERED, team -> the metal and the number of its
-	--hunters, and the metal of the raiders its labs make for the blob (LabsTM)
-	self.HUNTED = {} ---@type table<integer, table?>
 end
 
 local function zeroLayers(NUMBERS)
@@ -531,7 +484,7 @@ function EnemyAM:dropOld(KIND)
 		end
 		if OLD.id then --nobody took it
 			self.BY_ID[OLD.id] = nil
-			self.HUNTED[OLD.id] = nil
+			self.ai.signalsam:BlobGone(OLD.id) --its hunters go with it
 		end
 		OLD.sharedWith = nil
 		OLD_BLOBS[n] = nil

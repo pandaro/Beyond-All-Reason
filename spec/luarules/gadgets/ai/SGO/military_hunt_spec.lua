@@ -236,18 +236,18 @@ describe("SGO military_hunt", function()
 
 		-- order 84: the hunters of the teams of the alliance on a blob add up
 		it("two teams on the same blob: the sum is enough, and the second team adds none", function()
-			world.ai.enemyam:SetHunters(5, 7, 108, 2) -- another team: 108 and two units for a blob of 20 and one unit
+			world.ai.signalsam:SetHunters(5, 7, 108, 2) -- another team: 108 and two units for a blob of 20 and one unit
 			blob(7, 2, 2, 20)
 			hunt()
 			assert.same({ 0, { 0, 0, 0, 0 } }, { #tactictm.HUNTS, posts() })
-			world.ai.enemyam:SetHunters(5, 7, 54, 1) -- one of its own: one of ours
+			world.ai.signalsam:SetHunters(5, 7, 54, 1) -- one of its own: one of ours
 			hunt(110)
 			assert.same({ -3, 0, 0, 0 }, posts())
-			assert.same({ 108, 2, 0 }, { world.ai.enemyam:Hunters(7) })
+			assert.same({ 108, 2, 0 }, { world.ai.signalsam:Hunters(7) })
 		end)
 
 		it("a heavy slow one and a fast one of the line as far: the fast one first", function()
-			world.ai.enemyam:SetHunters(5, 7, 100, 1) -- one more is enough
+			world.ai.signalsam:SetHunters(5, 7, 100, 1) -- one more is enough
 			world.DEFS[world.ids.armpw].speed = 60
 			list[2].UNIT = setmetatable({ speed = 30 }, { __index = list[2].UNIT }) -- heavy, slow
 			inLine(1, 2, 3, 4)

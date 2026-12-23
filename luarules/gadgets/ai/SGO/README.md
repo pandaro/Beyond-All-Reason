@@ -81,7 +81,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; the accounts of force: our army against the enemies at a place, a fight, the boldness of each team (`TacticTM` says when it is made again); at the end of the order, the advantage of `TacticTM` too |
 | 2 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have |
 | 3 | `TacticTM` | team | the front line; whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted, the calls of the builders |
-| 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; the points of the front line, the spot of a push and the commander that expands: `PushAt`, `CommanderAt`; at the end of the order, the hunters of a lump too). No choice in it, no turn of its own |
+| 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; the points of the front line, the spot of a push and the commander that expands: `PushAt`, `CommanderAt`; the hunters on each lump and the raiders made for it: `SetHunters`, `SetOrdered`, `Hunters`). No choice in it, no turn of its own |
 | 4 | `BuildersTM` | team | which builder does what and how: the first intent of `ManagementTM` and of the labs (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders |
 | 4 | `CommanderTM` (not there yet) | team | the choices of the commander: its steps after the opening, a card for each commander |
 | 4 | `LabsTM` | team | which lab, when, and what it makes; the lots, the level 2; the batches of the labs |
@@ -97,7 +97,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 The files of a module, methods of its class:
 
 - `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team and a list of events).
-- `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`; the hunters of the alliance on each).
+- `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`).
 - `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
@@ -123,7 +123,6 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- `EnemyAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.
 - `ControlAM` holds the base and the builders of a team, that `MilitaryTM` and `BuildersTM` tell it (`TeamBase`, `TeamBuilder`); only `WhereFor` reads them, for the black box: point 4.
 - `DamageAM` asks `EnemyAM` which teams are enemies (`ENEMY_TEAMS`, set at `Init`), a perceiver that reads another: out of order 94.
 

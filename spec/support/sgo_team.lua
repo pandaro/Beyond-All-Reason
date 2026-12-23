@@ -1682,13 +1682,10 @@ function SgoTeam.military()
 	-- the modules of the ally team that MilitaryTM asks
 	world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {}, S = {} }, {}, {}
 	world.env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
-	-- the blobs of the world, on the fake EnemyAM that is there; and its own methods for the speed and for the hunters of
-	-- the alliance on a blob (order 84)
+	-- the blobs of the world, on the fake EnemyAM that is there; and its own method for the speed. The hunters on a blob
+	-- are of the real SignalsAM, that asks BlobByID here
 	local enemyam = world.ai.enemyam
-	enemyam.ai, enemyam.HUNTED = world.ai, {}
-	for _, name in ipairs({ "Speed", "SetHunters", "Hunters", "SetOrdered", "hunted" }) do
-		enemyam[name] = world.env.EnemyAM[name]
-	end
+	enemyam.ai, enemyam.Speed = world.ai, world.env.EnemyAM.Speed
 	function enemyam:Blobs(kind)
 		return world.blobs[kind]
 	end

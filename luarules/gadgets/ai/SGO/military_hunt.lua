@@ -38,7 +38,7 @@ end
 
 function MilitaryTM:initHunters()
 	--the units of a hunt and their metal (huntKinds), and the metal and the number of the hunters of the other teams of
-	--the alliance on its blob (order 84, EnemyAM:Hunters)
+	--the alliance on its blob (order 84, SignalsAM:Hunters)
 	self.HUNTERS = { MEMBERS = {}, force = 0, others = 0, otherCount = 0 } ---@type table
 	self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH = {}, {}, {} ---@type table[], table[], table[] the units by kind
 	self.HUNT_BEHIND = {} ---@type table[] the units of the line behind it and away from their place (order 84)
@@ -195,13 +195,13 @@ function MilitaryTM:huntAdd(BLOB, behaviour)
 end
 
 --the units of the hunt (see the top), from the units of the lines: true if it has some. They take its post. Order 84:
---the ones of the other teams of the alliance on the blob count, and ours go in its account (EnemyAM:SetHunters)
+--the ones of the other teams of the alliance on the blob count, and ours go in its account (SignalsAM:SetHunters)
 function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	local tactictm = self.ai.tactictm
 	local speed = HUNT.passed and self.ai.enemyam:Speed(BLOB) or 0
 	self:huntKinds(HUNT.key, HUNT.x, HUNT.z, speed, HUNT.passed, BLOB.id)
-	local HUNTERS, old, enemyam = self.HUNTERS, #self.HUNTERS.MEMBERS, self.ai.enemyam
-	HUNTERS.others, HUNTERS.otherCount = enemyam:Hunters(BLOB.id, self.teamId)
+	local HUNTERS, old, signalsam = self.HUNTERS, #self.HUNTERS.MEMBERS, self.ai.signalsam
+	HUNTERS.others, HUNTERS.otherCount = signalsam:Hunters(BLOB.id, self.teamId)
 	local enough = self:huntAdd(BLOB, nil)
 	local labs, lines, recall = 0, 0, false
 	for _, LIST in ipairs(self.HUNT_LISTS) do
@@ -223,7 +223,7 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	end
 	recall = pushes > 0
 	local MEMBERS = HUNTERS.MEMBERS
-	enemyam:SetHunters(self.teamId, BLOB.id, HUNTERS.force, #MEMBERS)
+	signalsam:SetHunters(self.teamId, BLOB.id, HUNTERS.force, #MEMBERS)
 	if #MEMBERS == old then
 		return old > 0
 	end
