@@ -747,6 +747,24 @@ describe("SGO military_intercept", function()
 			assert.is_false(militarytm:interceptScoutFree({ armed = true, UNIT = scout.UNIT }, DOT))
 		end)
 
+		it("a closer group that shoots does not hold it: it goes to the closest one that does not", function()
+			for _, behaviour in ipairs(list) do -- both groups lack interceptors
+				behaviour.wounded = true
+			end
+			blob(8, 2, 2, 100)
+			local PREY = blob(7, 3, 1, 25)
+			PREY.KNOWN.armed, PREY.KNOWN.unarmed = 0, 25
+			look()
+			assert.equal(tactictm:leakOf(7), scout.leak)
+			assert.equal(0, #M.lines("leak event=none blob=7 "))
+			scout.leak, scout.post = false, nil
+			local CLOSER = blob(9, 3, 2, 25)
+			CLOSER.KNOWN.armed, CLOSER.KNOWN.unarmed = 0, 25
+			world.units[scout.id].x = 600
+			look(110)
+			assert.equal(tactictm:leakOf(9), scout.leak)
+		end)
+
 		it("the army back: the scout goes all the same, alone (order 95)", function()
 			prey()
 			tactictm.army = "back"

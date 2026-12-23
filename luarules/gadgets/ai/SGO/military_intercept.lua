@@ -43,10 +43,16 @@ local function lacksInterceptors(militarytm, BLOB, x, z, mtype, ASKED)
 	return (BLOB == ASKED or ai.tactictm.LEAK_LACK[BLOB.id]) and ai.mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z)
 end
 
+--the same for a scout: only a blob it may go to, with nothing that shoots (interceptScoutFree)
+local function lacksScouts(militarytm, BLOB, x, z, mtype, ASKED)
+	return EnemyAM.ArmedMetal(BLOB) <= 0 and lacksInterceptors(militarytm, BLOB, x, z, mtype, ASKED)
+end
+
 --order 84 (pandaro: every unit to the leak closest to it): of the blobs of LEAK_LACK and ASKED, that mtype reaches,
---ASKED is the closest to x, z
-function MilitaryTM:closestLeak(mtype, x, z, ASKED)
-	return self.ai.enemyam:ClosestBlob("G", x, z, nil, nil, lacksInterceptors, self, mtype, ASKED) == ASKED
+--ASKED is the closest to x, z; for a scout, of the ones it may go to
+function MilitaryTM:closestLeak(mtype, x, z, ASKED, isScout)
+	local Lacks = isScout and lacksScouts or lacksInterceptors
+	return self.ai.enemyam:ClosestBlob("G", x, z, nil, nil, Lacks, self, mtype, ASKED) == ASKED
 end
 
 --the front goes with the push: it goes, or gathers
@@ -99,7 +105,7 @@ function MilitaryTM:interceptKinds(key, BLOB)
 			other = other + (scout.leak and 1 or 0) --the ones that never go to a leak are not counted
 		elseif not mapgm:Reachable(scout.UNIT.mtype, unitX, unitZ, x, z) then
 			unreach = unreach + 1
-		elseif self:closestLeak(scout.UNIT.mtype, unitX, unitZ, BLOB) then
+		elseif self:closestLeak(scout.UNIT.mtype, unitX, unitZ, BLOB, true) then
 			scout.interceptTime = self:interceptTime(scout, Toolbox.DistanceSquared(unitX, unitZ, x, z))
 			frees = frees + 1
 			FREE[frees] = scout
