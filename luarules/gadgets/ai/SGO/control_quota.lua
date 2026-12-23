@@ -172,10 +172,12 @@ local function oursAt(B, x, z, ahead) --and of the alliance
 	return metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, B.OURS_V, 1, B.oursCount, x, z, 0, ahead)
 end
 
---who may fire at x, z: the metal of the enemies (which: see foesAt) and of ours
+--who may fire at x, z: the metal of the enemies (which: see foesAt) and of ours; with no enemy there ours is not
+--counted, 0: nobody weighs it alone
 function ControlAM:MetalAt(x, z, which)
 	local B = self:balance()
-	return foesAt(B, x, z, which, 0, 0), oursAt(B, x, z, 0)
+	local foes = foesAt(B, x, z, which, 0, 0)
+	return foes, foes > 0 and oursAt(B, x, z, 0) or 0
 end
 
 --ours over the enemies (which: see foesAt) that may fire at x, z, nil with no enemy; with margin, elmos, the range of

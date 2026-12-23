@@ -434,6 +434,63 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			enemyam.STATICS[900] = nil
 		end)
 
+		it("counts the enemies as before, and ours as before where one may fire, else 0: cases by chance", function()
+			local random = math.random
+			math.randomseed(31)
+			local reachPart = world.env.ControlAM.ReachPart
+			local function sum(XS, ZS, MS, RS, first, last, x, z)
+				local metal = 0
+				for n = first, last do
+					metal = metal + MS[n] * reachPart(RS[n], (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2)
+				end
+				return metal
+			end
+			local function before(x, z, which) -- both sides counted in every place
+				local B = control:balance()
+				local X, Z, M, R = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R
+				local foes = sum(X, Z, M, R, 1, B.foesMobile, x, z)
+				if which == nil or which == "moving" then
+					foes = sum(X, Z, M, R, 1, which and B.foesMoving or B.foesCount, x, z)
+				elseif which == "seen" then
+					foes = foes + sum(X, Z, M, R, B.foesMoving + 1, B.foesCount, x, z)
+				end
+				return foes, sum(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 1, B.oursCount, x, z)
+			end
+			local with, without = 0, 0
+			for case = 1, 300 do
+				enemyam.LIST, enemyam.MEMORY, enemyam.STATICS = {}, {}, {}
+				for n = #ours, 1, -1 do
+					ours[n] = nil
+				end
+				for n = 1, random(0, 3) do
+					enemy(random(1, 2000), random(50, 900), random(100, 700))
+					army(30 + n, n == 1 and ALLIED or OURS, random(1, 2000), random(50, 900))
+				end
+				if random() < 0.5 then
+					local LOST = { RANGE = { G = random(100, 700) } }
+					enemyam.MEMORY[95] = { id = 95, metal = 70, UNIT = LOST, layer = "G", x = random(1, 2000), z = 100 }
+				end
+				if random() < 0.5 then
+					enemyam.STATICS[900] = {
+						POS = { x = random(1, 2000), z = 100 },
+						UNIT = { category = "turret", metalCost = 110, RANGE = { G = random(100, 700) } },
+					}
+				end
+				world.frame = world.frame + 1
+				local x, z = random(1, 2000), random(1, 400)
+				for _, which in ipairs({ "all", "seen", "moving", "mobile" }) do
+					local asked = which ~= "all" and which or nil
+					local foes, metal = before(x, z, asked)
+					local text = which .. " case " .. case
+					assert.same({ foes, foes > 0 and metal or 0 }, { control:MetalAt(x, z, asked) }, text)
+					with = with + (foes > 0 and metal > 0 and 1 or 0)
+					without = without + (foes == 0 and metal > 0 and 1 or 0)
+				end
+			end
+			assert.is_true(with >= 50 and without >= 50)
+			enemyam.STATICS[900] = nil
+		end)
+
 		it("says tower for one that covers only where the builder may stand", function()
 			enemyam.STATICS[900] = {
 				POS = { x = 1390, z = 100 },
