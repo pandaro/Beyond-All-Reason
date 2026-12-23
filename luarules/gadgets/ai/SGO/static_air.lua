@@ -47,7 +47,7 @@ function StaticTM:Antiair(builder)
 		return nil
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
-	local key, placeX, placeZ = self.ai.placementtm:PlaceWithin("outpost", defID, builder, toX, toZ, range, "A")
+	local key, placeX, placeZ = self:PlaceWithin("outpost", defID, builder, toX, toZ, range, "A")
 	if key and self.ai.tactictm:BehindLine(placeX, placeZ) == false then --ahead of the line
 		self.ai.buildingstm:Release(key, builder.id)
 		key = nil
@@ -58,6 +58,18 @@ function StaticTM:Antiair(builder)
 	end
 	self:antiairLineOf(where, defID, placeX, placeZ)
 	return where, key, defID, placeX, placeZ
+end
+
+--a place for the tower defID in a cell of the role, the free one closest to x, z with room for a tower of the layer
+--(TowerRoom, if layer is given), within range of x, z: promised to the builder, its key and x, z; nil if none, or if it
+--is out of range: its promise is undone
+function StaticTM:PlaceWithin(role, defID, builder, x, z, range, layer)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z, layer)
+	if key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 > range * range then
+		self.ai.buildingstm:Release(key, builder.id)
+		return nil
+	end
+	return key, placeX, placeZ
 end
 
 --the tower of the base: the cheapest that is not there yet, nor a dearer one, and the point; nil if none, or if the

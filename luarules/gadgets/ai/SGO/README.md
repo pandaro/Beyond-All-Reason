@@ -56,7 +56,7 @@ How to read it:
 - In perception a module reads only upwards: the perceivers do not read one another. In level 2 a module may read the ones at its left: `EcoAM` (whose is every spot), then `ControlAM` (whose is the ground, the forces), then `StaticAM` (where the enemy comes in). The code follows this order, in what it reads and in the calendar.
 - **A notice is not a read.** A module that calls another one to say "this changed" or "do this" is right, whatever the levels.
 - A read made only for the black box does not count (`EnemyAM` and `DamageAM` ask `ControlAM` where a point is, `WhereFor`, only for their lines; so `WhereFor`, in level 2, may read `SignalsAM`).
-- The deciders may read one another, tactics and parts, in the two ways. The loops among them are known: `TacticTM` and `ManagementTM` ask each other their inputs, `StaticTM` and `BuildersTM` read each other.
+- The deciders may read one another, tactics and parts, in the two ways. The loops among them are known: `TacticTM` and `ManagementTM` ask each other their inputs, `StaticTM` and `BuildersTM` read each other, `StaticTM` asks `PlacementTM` a place and `PlacementTM` asks it if a tower has room there (`TowerRoom`).
 - An account of more than one source that only one decider uses stays in that decider. When a second one asks for it, it goes out to level 2: it is not written again.
 - Only the behaviours give orders to the engine.
 
@@ -87,7 +87,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 4 | `LabsTM` | team | which lab, when, and what it makes; the lots, the level 2; the batches of the labs; which unit a lab makes and how many, which builder |
 | 4 | `NanosTM` | team | which nano turrets reclaim, and what (the old energy of level 1). `NanosB` gives the orders. No turn of its own: `ManagementTM` calls it at the end of its turn (`Watch`) |
 | 4 | `MilitaryTM` | team | the army: who goes and where it stands: the squads, the posts, the places on the line, on an arc, of the line that goes back, of who waits; who is called to a fight, who goes to which hunt; the wounded, the supports, the scouts, the air. It asks `TacticTM` the state and the target of the army and tells it what happens |
-| 4 | `StaticTM` | team | the armed towers (order 91): whether to make one, which one and in what cell, for who builds and asks (a static, an expander, the builder of a push, the commander): the vote of the towers of the ground, one big at a time, the antiair towers (from the first plane, or lab of planes, of the enemy seen: in the base, and a range behind the line). The radars and the nano turrets of the front are not here |
+| 4 | `StaticTM` | team | the armed towers (order 91): whether to make one, which one and in what cell, for who builds and asks (a static, an expander, the builder of a push, the commander): the vote of the towers of the ground, one big at a time, the antiair towers (from the first plane, or lab of planes, of the enemy seen: in the base, and a range behind the line); how far a tower goes from the others (`TowerRoom`). The radars and the nano turrets of the front are not here |
 | 4 | `PlacementTM` | team | where: the metal spot, the place near what, the exact place in a cell, the next radar |
 | 4 | `BuildingsTM` | team | of the family of `PlacementTM`: the register of the places: the cells opened for a role, which places are free, promised or taken, where an order failed, the extractors on the spots; it answers questions ("the free places of this kind in this cell"). The buildings that exist are the cards of `AlliesAM` |
 | 4 | `ManagementTM` | team | what the team does with its economy (order 89): extractors, energy (which, when), storages, converters, nano turrets (`Intents`), the order of the economy of level 2 (`T2EcoJobs`), the opening, the T1 lab to reclaim; the economic part of the labs of level 2 and of a spare lab |
@@ -127,7 +127,6 @@ Perception:
 
 Decision:
 
-- Five things only of the towers are in `PlacementTM` (`TowerRoom`, `groundCovered`, `IsTower`, `PlaceWithin`, `roomRefused`): point 7.
 - The purpose of a unit that came out of a lab, and the counts by purpose, are in `LabsTM`, not on the card of the unit: point 7.
 - The advantage of `TacticTM` (`INPUTS.advantage`) is not in `ControlAM`, as it reads the army from the register of `LabsTM`: point 7.
 - `TacticTM` chooses the labs, the level 2 and the lots (`tactic_labs.lua`, `tactic_t2.lua`, `tactic_roles.lua`, `Pick`, `Intents`), and to whom a builder is given: point 8.

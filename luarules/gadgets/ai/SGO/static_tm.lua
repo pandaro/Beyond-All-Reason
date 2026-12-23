@@ -8,9 +8,10 @@ shard_include("debug_gm")
 --answer: the key of the place promised, the tower and x, z; nil if none. LineTower: on the line (the statics, the
 --commander as expander); ExtractorTower: of an extractor, or of the push; AreaTower: of the commander with the army;
 --RetreatTower: its one at a retreat; BaseTower: of the opening; Antiair: of the air (static_air.lua). The ones of the
---ground by a vote (static_vote.lua), one big at a time (static_big.lua). PlacementTM finds the exact place in the cell;
---BuildersTM, BuildersB and CommanderB make the tower. It gives no order. Not here: the radars and the nano turrets of
---the front (not armed: builders_static.lua), when the commander and an expander go to a place
+--ground by a vote (static_vote.lua), one big at a time (static_big.lua). PlacementTM finds the exact place in the cell,
+--and asks TowerRoom if it is far enough from the other towers; BuildersTM, BuildersB and CommanderB make the tower. It
+--gives no order. Not here: the radars and the nano turrets of the front (not armed: builders_static.lua), when the
+--commander and an expander go to a place
 StaticTM = class(Module)
 
 local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
@@ -18,8 +19,17 @@ local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if t
 --with a range of PLASMA_RANGE or more (armguard, corpun, legcluster: 1,000) are not towers of a builder (towersOf)
 local PLASMA_ON = false
 local PLASMA_RANGE = 1000
+--order 44 (pandaro): elmos between two towers of different types, the radius of their explosion (TowerRoom)
+local TOWER_APART = 130 --@tune 60 260
+--order 45 (pandaro): the part of its range between two towers of the same type on the ground (TowerRoom)
+local SAME_APART = 0.5 --@tune 0.3 1
+local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
 
 local spGetUnitPosition = Spring.GetUnitPosition
+
+function StaticTM.IsTower(UNIT) --the towers are the buildings of the category TOWER_KEY of ArmyGM
+	return UNIT.isImmobile and UNIT.category == TOWER_KEY
+end
 
 function StaticTM:Name()
 	return "StaticTM"
@@ -42,6 +52,7 @@ function StaticTM:Init()
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
 	self.AA_FAILED = {} ---@type table<integer, integer?> cell -> when a tower of the air had no place near its point
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (static_big.lua): id, need, defID
+	self.roomRefused = 0 ---@type integer places refused by TowerRoom, with the black box (line towertry)
 	self:initVote() --static_vote.lua
 end
 
@@ -75,6 +86,7 @@ function StaticTM:LineTower(builder, urgent)
 			elseif not builderstm:safeTower(builder, POS.x, POS.z) then
 				LEFT[i], why = true, "unsafe"
 			else
+				self.roomRefused = 0
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 				if key then
 					self:voteLine(n, count, urgent, builder)
@@ -83,7 +95,7 @@ function StaticTM:LineTower(builder, urgent)
 					end
 					return key, defID, x, z
 				end
-				why = placementtm.roomRefused > 0 and "room" or "noplace"
+				why = self.roomRefused > 0 and "room" or "noplace"
 			end
 			if bb then
 				TRY[why] = TRY[why] + 1
@@ -111,7 +123,7 @@ function StaticTM:ExtractorTower(builder, x, z)
 	self.voteMexX, self.voteMexZ = x, z
 	local count = self:Vote(builder, defID)
 	self.voteMexX, self.voteMexZ = nil, nil
-	local red = self:isRed(x, z) and not self.ai.placementtm:groundCovered(x, z)
+	local red = self:isRed(x, z) and not self:groundCovered(x, z)
 	local free = builder.pairPush or red
 	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
 	for n = 1, count do
@@ -204,6 +216,42 @@ function StaticTM:BaseTower(builder)
 	return key, defID, placeX, placeZ
 end
 
+-- the towers there are, and the room between two
+
+function StaticTM:groundCovered(x, z) --a tower of ours covers x, z on the ground, or a builder of ours goes to make one
+	return self.ai.alliesam:TeamCovers(self.teamId, "G", x, z) or self.ai.builderstm:Planned("G", x, z)
+end
+
+--pandaro (orders 34, 35, 44, 45): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or
+--that another builder of ours (not builderID) goes to make, is within the range of defID on the layer from there if of
+--the same type (SAME_APART of it on the ground G), within TOWER_APART if of another type
+function StaticTM:TowerRoom(defID, layer, x, z, builderID)
+	local range = (self.ai.armygm.DEFS[defID].RANGE[layer] * (layer == "G" and SAME_APART or 1)) ^ 2
+	local apart = TOWER_APART ^ 2
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TOWER_KEY)) do
+		local reach = CARD.UNIT.defId == defID and range or apart
+		if CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach then
+			return false
+		end
+	end
+	for _, other in ipairs(self.ai.builderstm.LIST) do
+		local planned = other.id ~= builderID and Toolbox.TowerPromised(other)
+		local reach = other.defID == defID and range or apart
+		if planned and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= reach then
+			return false
+		end
+	end
+	return true
+end
+
+--PlacementTM left a place that TowerRoom refused: counted in roomRefused with the black box (order 45), that LineTower
+--starts again from 0 before every cell
+function StaticTM:CountRefused()
+	if DebugGM.BLACKBOX then
+		self.roomRefused = self.roomRefused + 1
+	end
+end
+
 -- the towers of a builder
 
 --the towers of level 1 that a builder of type BUILDER makes and that hit the layer, made once for a builder and a layer
@@ -218,7 +266,7 @@ function StaticTM:towersOf(BUILDER, layer)
 	local UNITS = self.ai.armygm.UNITS
 	for _, name in ipairs(BUILDER.BUILDS) do
 		local UNIT = UNITS[name] ---@type table?
-		local tower = UNIT and UNIT.isImmobile and UNIT.category == "turret" and UNIT.techLevel < 2
+		local tower = UNIT and UNIT.isImmobile and UNIT.category == TOWER_KEY and UNIT.techLevel < 2
 		local plasma = tower and not PLASMA_ON and (UNIT.RANGE.G or 0) >= PLASMA_RANGE
 		if UNIT and tower and not plasma and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0 then
 			LIST[#LIST + 1] = UNIT.defId

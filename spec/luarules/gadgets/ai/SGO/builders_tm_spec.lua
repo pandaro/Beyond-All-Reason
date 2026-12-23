@@ -2183,9 +2183,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				"Mex2",
 				"NearBase",
 				"NanoCentre",
-				"PlaceWithin",
 			})
-			spy(statictm, { "BaseTower" })
+			spy(statictm, { "BaseTower", "PlaceWithin" })
 			spy(world.ai.tactictm, { "NewLab", "T2Lab", "T2LabTaken" })
 			local INTENT_JOBS = {
 				"mex",
@@ -2360,7 +2359,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					end
 					local x, z = select(2, statictm:airFront(builder, 384, 700))
 					assert.same({ 384, 600 }, { x, z })
-					world.ai.placementtm.PlaceWithin = function() end
+					statictm.PlaceWithin = function() end
 					assert.is_nil(statictm:Antiair(builder)) -- from 640, 640: as close, the first, no place
 					x, z = select(2, statictm:airFront(builder, 600, 384))
 					assert.same({ 384, 600 }, { x, z }) -- the other
@@ -2879,13 +2878,12 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("the line towertry (order 45): the sums of frontTower in the minute, by reason, then zero", function()
-				local placementtm = world.ai.placementtm
-				placementtm.TowerRoom = function() -- no place with room
+				statictm.TowerRoom = function() -- no place with room
 					return false
 				end
 				assert.is_false(builderstm:frontTower(builder, false))
 				local tried = statictm.voteCount
-				placementtm.TowerRoom = nil
+				statictm.TowerRoom = nil
 				assert.is_true(builderstm:frontTower(builder, false))
 				statictm:lookLine(1800)
 				local LINE = world.echoes[#world.echoes]

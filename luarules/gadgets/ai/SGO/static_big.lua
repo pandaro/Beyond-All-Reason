@@ -16,7 +16,7 @@ local spGetGameFrame = Spring.GetGameFrame
 --a tower of the ground it makes
 function StaticTM:towerNeed(builder, defID)
 	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
-	if not UNIT or not PlacementTM.IsTower(UNIT) or (UNIT.RANGE.G or 0) <= 0 then
+	if not UNIT or not StaticTM.IsTower(UNIT) or (UNIT.RANGE.G or 0) <= 0 then
 		return 0
 	end
 	local cheapest = self:byCost(builder.UNIT, "G")[1]

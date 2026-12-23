@@ -4,10 +4,6 @@
 
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
 local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of ArmyGM
---order 44 (pandaro): elmos between two towers of different types, the radius of their explosion (TowerRoom)
-local TOWER_APART = 130 --@tune 60 260
---order 45 (pandaro): the part of its range between two towers of the same type on the ground (TowerRoom)
-local SAME_APART = 0.5 --@tune 0.3 1
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
 
 function PlacementTM:initSpots() --tables used again by every call
@@ -259,28 +255,6 @@ function PlacementTM:NearBase(role, defID, builder)
 	return self:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
 end
 
---pandaro (orders 34, 35, 44, 45): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or
---that another builder of ours (not builderID) goes to make, is within the range of defID on the layer from there if of
---the same type (SAME_APART of it on the ground G), within TOWER_APART if of another type
-function PlacementTM:TowerRoom(defID, layer, x, z, builderID)
-	local range = (self.ai.armygm.DEFS[defID].RANGE[layer] * (layer == "G" and SAME_APART or 1)) ^ 2
-	local apart = TOWER_APART ^ 2
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		local reach = CARD.UNIT.defId == defID and range or apart
-		if CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach then
-			return false
-		end
-	end
-	for _, other in ipairs(self.ai.builderstm.LIST) do
-		local planned = other.id ~= builderID and Toolbox.TowerPromised(other)
-		local reach = other.defID == defID and range or apart
-		if planned and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= reach then
-			return false
-		end
-	end
-	return true
-end
-
 --the place near which the nano turrets go: a lab of ours finished of the highest level (order 58), of two of a level the
 --first in the list of AlliesAM; else the first under way; and true. Else the middle of the base (BuildingsTM:BaseCentre)
 --and false; nil if none
@@ -302,16 +276,4 @@ function PlacementTM:NanoCentre()
 		return baseX, baseZ, false
 	end
 	return underX, underZ, true
-end
-
---a place for the tower defID in a cell of the role, the free one closest to x, z with room for a tower of the layer
---(TowerRoom, if layer is given), within range of x, z: promised to the builder, its key and x, z; nil if none, or if it
---is out of range: its promise is undone
-function PlacementTM:PlaceWithin(role, defID, builder, x, z, range, layer)
-	local key, placeX, placeZ = self:PlaceNear(role, defID, builder.id, builder.UNIT, x, z, layer)
-	if key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 > range * range then
-		self.ai.buildingstm:Release(key, builder.id)
-		return nil
-	end
-	return key, placeX, placeZ
 end

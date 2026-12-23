@@ -1,7 +1,7 @@
 --the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
 --the best is made.
 --One vote (order 57, pandaro): two items more, mex and last. mex: the extractors and geothermals of ours not covered
---(PlacementTM:groundCovered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
+--(groundCovered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
 --most of the pairs voted. last: the open ways the tower closes (the free paths of the open breach, one a road, closed if
 --it covers a cell of it; the open chokes, closed if it covers their whole width) over the open ways of our lane: one of
 --twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:Reached), so
@@ -333,7 +333,7 @@ end
 
 --the extractors and geothermals of ours not covered and red in MEX_X, MEX_Z (see the top); how many
 function StaticTM:redExtractors()
-	local buildingstm, placementtm = self.ai.buildingstm, self.ai.placementtm
+	local buildingstm = self.ai.buildingstm
 	local spots, count = buildingstm:SpotCount(), 0
 	for k = 1, spots + buildingstm:GeoCount() do
 		local x, z ---@type number?, number?
@@ -342,7 +342,7 @@ function StaticTM:redExtractors()
 		else
 			x, z = buildingstm:Geo(k - spots)
 		end
-		if x and self:isRed(x, z) and not placementtm:groundCovered(x, z) then
+		if x and self:isRed(x, z) and not self:groundCovered(x, z) then
 			count = count + 1
 			self.MEX_X[count], self.MEX_Z[count] = x, z
 		end

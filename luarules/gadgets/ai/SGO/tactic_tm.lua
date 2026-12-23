@@ -475,7 +475,7 @@ function TacticTM:unitArrived(unitID, unitDefId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	if UNIT and UNIT.isImmobile then
 		self:t2Built(unitDefId)
-		if DebugGM.BLACKBOX and PlacementTM.IsTower(UNIT) then
+		if DebugGM.BLACKBOX and StaticTM.IsTower(UNIT) then
 			self:bbTower(unitID, UNIT)
 		end
 	end
