@@ -46,7 +46,8 @@ Openings = {
 		{ type = "builder", size = 1, after = "mex" },
 	},
 	--the weights of the commander before the lab keep its order: the extractors, the energy, the lab; after it the
-	--extractors come before the radar, the tower and the energy (order 95), but not before the energy that is missing
+	--radar of the base comes first, to see the raids before it goes out, then the extractors, then the tower and the
+	--energy (order 95); the energy that is missing comes before them all
 	OPTIONS = {
 		{
 			job = "startMex",
@@ -90,12 +91,9 @@ Openings = {
 		{
 			job = "baseRadar",
 			home = true,
-			WEIGHT = { commander = 0.75, builder = 0.75 }, --@tune 0.4 1
-			CONSIDERATIONS = {
-				WITH_LAB,
-				{ input = "nanoThere", curve = "linear", from = 0, to = 1 },
-				{ input = "radars", curve = "inverse", from = 0, to = 1 },
-			},
+			--of the commander over the one of expand and under the one of energyStall
+			WEIGHT = { commander = 0.85, builder = 0.75 }, --@tune 0.4 1
+			CONSIDERATIONS = { WITH_LAB, { input = "radars", curve = "inverse", from = 0, to = 1 } },
 		},
 		{
 			job = "llt",

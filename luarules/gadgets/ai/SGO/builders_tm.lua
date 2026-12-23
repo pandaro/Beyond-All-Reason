@@ -896,10 +896,14 @@ end
 
 function JOBS.baseRadar(self, builder)
 	local defID = self.DEFS.radar
-	return defID ~= nil
+	local taken = defID ~= nil
 		and self:Doing("baseRadar") == 0
 		and self:builds(builder, defID)
 		and self:tryPlace(builder, "radar", defID, "mix")
+	if taken then
+		self:radarLine(builder, builder.isCommander and "opening:commander" or "opening:builder", "base", 0, 0)
+	end
+	return taken
 end
 
 --the job of the opening (see Openings), if the builder can do it now: true if so

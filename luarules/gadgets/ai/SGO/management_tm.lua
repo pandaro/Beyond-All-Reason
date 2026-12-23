@@ -562,7 +562,7 @@ function INPUTS.nanoLeft(self, builder) --1 with a nano turret of ours under way
 	return 0
 end
 
-function INPUTS.nanoThere(self) --or it has no place: the radar and the tower do not wait for it
+function INPUTS.nanoThere(self) --or it has no place: the tower does not wait for it
 	return (self.OPENING.MISSING.nano and not self.OPENING.NO_PLACE.nano) and 0 or 1
 end
 
