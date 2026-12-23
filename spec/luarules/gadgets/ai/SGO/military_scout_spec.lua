@@ -277,6 +277,187 @@ describe("SGO military_scout", function()
 		)
 	end)
 
+	-- order 95, 14: a cell whose road is in danger is not picked; with no other the scout goes back toward the base
+	describe("the road", function()
+		local BASE_X, BASE_Z = 128, 640
+		local inBase ---@type boolean
+
+		-- only these cells are worth a trip, the first the most, wherever they are
+		local function worth(...)
+			for i = 1, 12 do
+				world.ages[i] = 0
+			end
+			for n, i in ipairs({ ... }) do
+				world.ages[i] = 5400 / 4 ^ (n - 1)
+			end
+		end
+
+		-- the last order given: its unit, its command and its last point
+		local function last()
+			local order = world.orders[#world.orders]
+			local POINT = order.params[#order.commands]
+			return { order.unit, order.commands[1], POINT[1], POINT[3] }
+		end
+
+		before_each(function()
+			inBase = false
+			world.ai.builderstm.InBase = function()
+				return inBase
+			end
+			world.ai.buildingstm.BaseCentre = function()
+				return BASE_X, BASE_Z
+			end
+		end)
+
+		it("a danger or a threat halfway, not at the cell: the next cell", function()
+			worth(cell(4, 1), cell(1, 3))
+			for _, Block in ipairs({
+				function()
+					militarytm:addDanger(500, 128, 100, world.frame)
+				end,
+				function()
+					world.threat[cell(2, 1)] = 1
+				end,
+				function()
+					world.mobileThreat[cell(3, 1)] = 1
+				end,
+			}) do
+				militarytm.DANGERS, militarytm.REFUSED, world.threat, world.mobileThreat = {}, {}, {}, {}
+				assert.equal(cell(4, 1), pick())
+				Block()
+				assert.equal(cell(1, 3), pick())
+				assert.same({ scout.id, CMD.MOVE, 128, 640 }, last())
+			end
+		end)
+
+		it("a dearer road around the danger: the first cell, with one order", function()
+			worth(cell(4, 1), cell(1, 3))
+			militarytm:addDanger(500, 128, 100, world.frame)
+			world.costPaths["896 128"] = { 128, 384, 896, 384 }
+			local orders = #world.orders
+			assert.equal(cell(4, 1), pick())
+			assert.same({ orders + 1, 3 }, { #world.orders, scout.routeCount })
+		end)
+
+		it("looked at every half cell: a corner of a cell under threat too", function()
+			worth(cell(3, 3))
+			world.paths["640 640"] = { 200, 190, 380, 380 }
+			world.threat[cell(2, 1)] = 1 -- the road is in it from 256, 249 to 263, 256
+			assert.is_nil(pick())
+		end)
+
+		it("the threat where it stands does not hold it, once out of it another does", function()
+			worth(cell(4, 1))
+			world.threat[cell(1, 1)], world.threat[cell(2, 1)] = 1, 1
+			assert.equal(cell(4, 1), pick())
+			world.threat[cell(2, 1)], world.threat[cell(3, 1)] = nil, 1
+			assert.is_nil(pick())
+		end)
+
+		it("in a danger it may go away from it, not closer; hit by who is not seen, nowhere", function()
+			world.units[scout.id].x, world.units[scout.id].z = 480, 128
+			worth(cell(1, 1), cell(4, 1))
+			militarytm:addDanger(340, 128, 201, world.frame) -- between the scout and the first cell, not on it
+			assert.equal(cell(4, 1), pick())
+			militarytm.DANGERS, militarytm.REFUSED = {}, {}
+			militarytm:addDanger(480, 128, 300, world.frame)
+			assert.is_nil(pick())
+		end)
+
+		it("no road: back toward the base, no trip; the cell again after DANGER_FRAMES", function()
+			world.env.DebugGM.BLACKBOX = true
+			worth(cell(4, 1))
+			pick()
+			militarytm:ScoutSeen({ THREAT = { G = 10 }, RANGE = { G = 10 } }, 500, 128, world.frame)
+			assert.same(
+				{ nil, false, {}, 1 },
+				{ scout.targetCell, scout.TRIP.on, militarytm.CLAIMED, militarytm.SCOUT_ENDS.danger }
+			)
+			assert.same({ scout.id, CMD.MOVE, BASE_X, BASE_Z }, last())
+			assert.equal(1, #M.lines(" scout scout=%d+ def=armflea kind=home x=100 z=100$"))
+			militarytm:turnScouts(world.frame + DANGER_FRAMES)
+			assert.is_nil(scout.targetCell)
+			world.frame = world.frame + DANGER_FRAMES + 2 * SCOUT_LOOK_FRAMES
+			militarytm:turnScouts(world.frame)
+			assert.equal(cell(4, 1), scout.targetCell)
+		end)
+
+		it("in the base: none without an order, once with one, again after another", function()
+			worth(cell(4, 1))
+			world.threat[cell(2, 1)] = 1
+			inBase = true
+			local orders = #world.orders
+			pick()
+			assert.equal(orders, #world.orders)
+			world.units[scout.id].cmd = CMD.MOVE
+			pick()
+			pick()
+			assert.equal(orders + 1, #world.orders)
+			assert.same({ scout.id, CMD.MOVE, BASE_X, BASE_Z }, last())
+			militarytm:scoutRoad(scout, 100, 100, 896, 128, world.frame)
+			pick()
+			assert.equal(orders + 3, #world.orders)
+		end)
+
+		it("the cells refused are not looked at for DANGER_FRAMES: a cell after the first six is found", function()
+			worth(cell(3, 1), cell(4, 1), cell(3, 2), cell(4, 2), cell(3, 3), cell(4, 3))
+			world.ages[cell(1, 3)] = 1
+			for Z = 1, 3 do
+				world.threat[cell(2, Z)] = 1
+			end
+			assert.is_nil(pick())
+			assert.equal(cell(1, 3), pick())
+			world.threat = {}
+			world.frame = world.frame + DANGER_FRAMES
+			assert.equal(cell(1, 3), pick())
+			world.frame = world.frame + 1
+			assert.equal(cell(3, 1), pick())
+		end)
+
+		it("a cell not reached is not refused, and a plane looks at the ones refused to the ground", function()
+			worth(cell(4, 1))
+			world.unreachable["896 128"] = true
+			assert.is_nil(pick())
+			assert.same({}, militarytm.REFUSED)
+			militarytm.REFUSED[cell(4, 1)] = world.frame + DANGER_FRAMES
+			scout.UNIT = setmetatable({ mtype = "air" }, { __index = scout.UNIT })
+			assert.equal(cell(4, 1), pick())
+			world.threat[cell(2, 1)] = 1
+			assert.is_nil(pick())
+			assert.same({ scout.id, CMD.MOVE, BASE_X, BASE_Z }, last())
+		end)
+
+		it("five scouts without a road: every one has its turn to pick", function()
+			for _ = 1, 4 do
+				M.unit("armflea", 100, 100)
+			end
+			for i = 1, 12 do
+				world.ages[i] = 0
+			end
+			local PICKS, pickCell = {}, militarytm.pickCell
+			militarytm.pickCell = function(self, one, x, z)
+				PICKS[one.id] = (PICKS[one.id] or 0) + 1
+				return pickCell(self, one, x, z)
+			end
+			for _ = 0, 20 do
+				militarytm:turnScouts(world.frame)
+				world.frame = world.frame + 57
+			end
+			assert.equal(5, #militarytm.SCOUTS)
+			for _, one in ipairs(militarytm.SCOUTS) do
+				assert.is_true((PICKS[one.id] or 0) >= 3)
+			end
+		end)
+
+		it("ScoutCosts: again with a new danger though an old one was forgotten, as many as before", function()
+			militarytm.DANGERS[1] = { x = 128, z = 128, reach = 10, frame = world.frame }
+			militarytm:ScoutCosts(world.frame)
+			militarytm.DANGERS = {}
+			militarytm:addDanger(640, 384, 10, world.frame)
+			assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame):Get(cell(3, 2)))
+		end)
+	end)
+
 	describe("the danger", function()
 		it("inDanger: within its reach; forgotten after DANGER_FRAMES", function()
 			local frame = world.frame
