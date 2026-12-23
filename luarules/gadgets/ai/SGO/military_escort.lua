@@ -47,7 +47,6 @@
 
 --TEMPORARY: the numbers of the lines
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
-local HUNT_SPACING = 80 --@tune 60 120 elmos between two units of the line of a hunt (order 71, the reviewer)
 local ARC_RANGE = 0.8 --@tune 0.6 1 of the shortest range of the called: the radius of their arc (arcPlaces)
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
 MilitaryTM.LINE_MOVE = LINE_MOVE --the repair of the push too (PushRepair)
@@ -947,8 +946,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 			dx, dz = dx / length, dz / length
 			for n = first, last do
 				if not LINE.fighting or MEMBERS[n].called ~= LINE.fightId then --the called fight (order 56)
-					local space = LINE.anchor < JOIN_KEY and HUNT_SPACING or LINE_SPACING
-					local side = (n - (first + last) / 2) * space
+					local side = (n - (first + last) / 2) * LINE_SPACING
 					local x, z = anchorX - dz * side, anchorZ + dx * side
 					if not pushing then
 						x, z = self:clearOfTowers(x, z)

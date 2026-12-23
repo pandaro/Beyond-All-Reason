@@ -808,7 +808,7 @@ describe("SGO military_hunt", function()
 			end
 		end)
 
-		it("the units of its line stand HUNT_SPACING apart, 80 (order 71)", function()
+		it("the units of its line stand LINE_SPACING apart, 60, as the ones of the front", function()
 			local LINE = {
 				anchor = -3,
 				count = 2,
@@ -822,7 +822,7 @@ describe("SGO military_hunt", function()
 			militarytm.LINES[-3] = LINE
 			militarytm:linePlaces(LINE, 100)
 			local distance = math.sqrt((list[1].lineX - list[2].lineX) ^ 2 + (list[1].lineZ - list[2].lineZ) ^ 2)
-			assert.near(80, distance, 1e-6)
+			assert.near(60, distance, 1e-6)
 		end)
 
 		it("order 70: a unit of the hunt dies: a line huntdead, with the metal of the line and the one near", function()

@@ -13,7 +13,7 @@
 --recall with how many came back and how many stay); the push, or the gather, goes on with the others, and ends with none
 --left (TacticTM:pushRecalled). Under the metal all that may go, in the base or out of it, as many as they are (order 66).
 --Where they stand, and whether they attack, is for TacticTM (huntControl, HuntStands): the post of the hunt, where its
---units go by MOVE (order 84: never FIGHT) and stay (a row of HUNT_SPACING between two units, across the way to the enemy);
+--units go by MOVE (order 84: never FIGHT) and stay (a row of LINE_SPACING between two units, across the way to the enemy);
 --the line of one that attacks fights what comes as every line. The black box: a line hunt event=go for every unit that
 --goes (huntGo), a line huntdead when a unit of a hunt dies (HuntDead, order 70)
 
