@@ -296,6 +296,11 @@ function EnemyAM.ArmedMetal(BLOB)
 	return BLOB.metal - BLOB.KNOWN.unarmed
 end
 
+--the metal of the blob that hits layer: of the units and the buildings seen, and of the dots and the memory
+function EnemyAM.BlobThreat(BLOB, layer)
+	return BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
+end
+
 function EnemyAM:addBuildings(BLOB, BUILDINGS) --of a cell
 	local KNOWN = BLOB.KNOWN
 	for _, BUILDING in ipairs(BUILDINGS) do

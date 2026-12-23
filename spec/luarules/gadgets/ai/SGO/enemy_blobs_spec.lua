@@ -298,6 +298,20 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.equal(100, world.env.EnemyAM.ArmedMetal(blobAt("G", 3)))
 		end)
 
+		it("BlobThreat: the metal that hits a layer, of the seen, of the dots and of the memory", function()
+			world.DEFS[world.ids.tank].THREAT = { G = 0, A = 100, S = 0, W = 0 } -- an antiair
+			seen(10, "tank", 3)
+			round()
+			enemyam:UnitLeftLos(10)
+			seen(11, "commander", 3)
+			seen(12, "con", 3)
+			onRadar(13, "tank", 3) -- a dot, 120 on the ground
+			round()
+			local BLOB, BlobThreat = blobAt("G", 3), world.env.EnemyAM.BlobThreat
+			assert.equal(2, BLOB.GUESS.count) -- the antiair and the dot
+			assert.same({ 2820, 100 }, { BlobThreat(BLOB, "G"), BlobThreat(BLOB, "A") }) -- not the builder
+		end)
+
 		it("leaves out a unit of the memory whose last place is seen empty, and keeps it in PileMetal", function()
 			seen(10, "tank", 3)
 			round()

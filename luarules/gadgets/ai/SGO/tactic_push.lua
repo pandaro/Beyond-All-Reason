@@ -519,7 +519,7 @@ function TacticTM:pushEstimate(LINE, x, z, allies)
 	local more, blobs = 0, FIGHT.enemy > 0 and 1 or 0
 	for _, kind in ipairs(MOBILE) do
 		for _, BLOB in ipairs(self.ai.enemyam:Blobs(kind)) do
-			local threat = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
+			local threat = EnemyAM.BlobThreat(BLOB, layer)
 			local closer = threat > 0 and Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z) < far
 			if closer and not ControlAM.InFight(BLOB, x, z, FIGHT.radius, layer) then
 				more = more + threat
@@ -539,7 +539,7 @@ function TacticTM:enemyArrival(x, z)
 	local best, least = nil, HUGE ---@type table?, number
 	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local distance = Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z)
-		if BLOB.KNOWN.THREAT.G + BLOB.GUESS.THREAT.G > 0 and distance < least then
+		if EnemyAM.BlobThreat(BLOB, "G") > 0 and distance < least then
 			best, least = BLOB, distance
 		end
 	end
@@ -859,7 +859,7 @@ function TacticTM:backEstimate(LINE)
 	local best, least = nil, HUGE ---@type table?, number
 	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local distance = Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, LINE.x, LINE.z)
-		if BLOB.KNOWN.THREAT.G + BLOB.GUESS.THREAT.G > 0 and distance < least then
+		if EnemyAM.BlobThreat(BLOB, "G") > 0 and distance < least then
 			best, least = BLOB, distance
 		end
 	end

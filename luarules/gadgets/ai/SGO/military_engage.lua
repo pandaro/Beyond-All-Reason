@@ -176,7 +176,7 @@ function MilitaryTM:fightEnemy(SQUAD)
 	local BEST, closest = nil, math.huge ---@type table?, number
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(enemyam:Blobs(kind)) do
-			local hurts = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer] > 0
+			local hurts = EnemyAM.BlobThreat(BLOB, layer) > 0
 			if hurts and ControlAM.InFight(BLOB, x, z, circle, layer) then
 				local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 				if distance < closest then

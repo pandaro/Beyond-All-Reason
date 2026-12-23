@@ -316,8 +316,8 @@ function ControlAM.InFight(BLOB, x, z, circle, layer)
 	return Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
 end
 
---the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer, the
---units seen (EnemyAM, KNOWN.THREAT) and the dots of the radar (GUESS.THREAT). Returns how far from x, z the fight goes:
+--the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer
+--(EnemyAM.BlobThreat). Returns how far from x, z the fight goes:
 --the circle and the radius of the widest blob that hits layer (one that does not hit it makes the fight no wider)
 local function addEnemies(enemyam, FIGHT, x, z, TARGET, layer)
 	local circle, blobs, known, metal, widest = FIGHT.radius, 0, 0, 0, 0
@@ -326,7 +326,7 @@ local function addEnemies(enemyam, FIGHT, x, z, TARGET, layer)
 		for n = 1, #BLOBS do
 			local BLOB = BLOBS[n]
 			if BLOB == TARGET or ControlAM.InFight(BLOB, x, z, circle, layer) then
-				local hits = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
+				local hits = EnemyAM.BlobThreat(BLOB, layer)
 				blobs = blobs + 1
 				known = known + (BLOB.KNOWN.count > 0 and 1 or 0)
 				metal = metal + hits
