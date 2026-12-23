@@ -952,7 +952,7 @@ function BuildersTM:tryAssist(builder, defID)
 end
 
 --the building of kind (llt, radar) in a cell of the role outpost, on the free place closest to x, z; a radar only
---where it is safe for the builder (ControlAM:SafeTo)
+--where it is safe for the builder (ControlAM:SafeTo), the others not where it would flee (dropUnsafe)
 function BuildersTM:tryOutpost(builder, kind, x, z)
 	local defID = self.DEFS[kind]
 	if not defID or not self:builds(builder, defID) then
@@ -963,6 +963,8 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 		return false
 	elseif kind == "radar" and not self.ai.controlam:SafeTo(builder.UNIT, builder.id, placeX, placeZ) then
 		self.ai.buildingstm:Release(key, builder.id)
+		return false
+	elseif kind ~= "radar" and self:dropUnsafe(builder, key, placeX, placeZ) then
 		return false
 	end
 	builder:Build(kind, key, defID, placeX, placeZ)
@@ -1188,8 +1190,8 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 	return true
 end
 
---a place of the base promised to the builder where it would flee (fleesAt, whole) is let go: true if so (order 95: it
---would flee, come back and be sent there again)
+--a place promised to the builder, for a job that does not ask ControlAM:SafeTo, where it would flee (fleesAt, whole)
+--is let go: true if so (order 95: it would flee, come back and be sent there again)
 function BuildersTM:dropUnsafe(builder, key, x, z)
 	if not self:fleesAt(builder, x, z, 1) then
 		return false
@@ -1727,16 +1729,21 @@ end
 
 --a builder at x, z on its way to a place of SAFE_JOBS, nothing begun there, leaves the job if ours over the enemies known
 --that may fire at that place, the remembered ones too, is under 1 (order 95; it was SAFE_ENTER by SafeAt when it took
---it, and it is now not taken again): its place is free, and it takes another job, or stops where it is. Not the jobs of
---a push, weighed by the push, nor the antiair, that do not ask. The road is not looked at again: who meets the enemy on it
+--it, and it is now not taken again; a tower was asked at the middle of its cell, StaticTM, and is here too): its place
+--is free, and it takes another job, or stops where it is. Not the jobs of a push, weighed by the push, nor the antiair, that do not ask. The road is not looked at again: who meets the enemy on it
 --flees. "[SGO bb] <frame> <team> bdrop unit=20 job=mex ratio=0.40"
 function BuildersTM:dropLost(builder, x, z, frame)
 	local job, need = builder.job, builder.need
-	local push = need == "push" or need == "pair" and builder.pairPush
+	local push = need == "push" or (need == "pair" or need == "pairTower") and builder.pairPush
 	if not SAFE_JOBS[job] or not builder.key or builder.buildingID or builder.antiair or push then
 		return
 	end
-	local ratio = self.ai.controlam:RatioAt(builder.x, builder.z, nil, nil, self:ownMetal(builder, 1))
+	local askX, askZ, gridgm = builder.x, builder.z, self.ai.gridgm
+	if job == "defence" then
+		local POS = gridgm.CELLS[gridgm:RawPosToIndex(askX, askZ)].POS
+		askX, askZ = POS.x, POS.z
+	end
+	local ratio = self.ai.controlam:RatioAt(askX, askZ, nil, nil, self:ownMetal(builder, 1))
 	if not ratio or ratio >= 1 then
 		return
 	end

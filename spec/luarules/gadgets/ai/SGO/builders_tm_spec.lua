@@ -1118,9 +1118,42 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal("mex", flee())
 				builder.need, builder.pairPush = "pair", true
 				assert.equal("mex", flee())
+				builder.need = "pairTower" -- the tower of the push too
+				builder.job = "defence"
+				assert.equal("defence", flee())
 				builder.job, builder.need = "nano", nil -- a job that does not ask
 				assert.equal("nano", flee())
 			end)
+		end)
+
+		-- StaticTM asks at the middle of the cell: from another point the tower would be left and taken at every turn
+		it("leave a tower by the middle of its cell, where it was asked, not by its place (order 95)", function()
+			local POS = world.grid.CELLS[cell(4, 3)].POS
+			energyFine()
+			builder:OwnerBuilt()
+			world.units[20].x, world.units[20].z = 384, 384
+			builderstm:release(builder)
+			builder:Build("defence", 1, ids.armllt, POS.x + 40, POS.z)
+			world.frame = world.frame + 60
+			local asked = 1
+			local RatioAt = world.ai.controlam.RatioAt
+			world.ai.controlam.RatioAt = function(this, x, z, which, margin, own)
+				if x == POS.x and z == POS.z then
+					return asked
+				elseif x == POS.x + 40 then
+					return 0.85
+				end
+				return RatioAt(this, x, z, which, margin, own)
+			end
+			local left = 0
+			builderstm.assign = function()
+				left = left + 1
+			end
+			builderstm:flee(world.frame)
+			assert.equal(0, left)
+			asked = 0.9
+			builderstm:flee(world.frame)
+			assert.equal(1, left)
 		end)
 
 		it("in flight go by the road with the least threat, with none without (order 95)", function()
@@ -2097,6 +2130,25 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.same({ { 7, 20 } }, FREED)
 			world.enemies[1] = nil
 			assert.is_true(builderstm:tryOutpost(builder, "radar", 550, 300))
+		end)
+
+		-- the energy of an expander in an outpost already open, that an enemy tower covers after
+		it("no building in an outpost where the builder would flee: the place not promised (order 95)", function()
+			local FREED = {}
+			world.ai.placementtm.PlaceNear = function()
+				return 7, 1000, 700
+			end
+			buildingstm.Release = function(_, key, id)
+				FREED[#FREED + 1] = { key, id }
+			end
+			local STATICS, i = world.ai.enemyam.STATICS, world.grid:RawPosToIndex(1000, 700)
+			STATICS[801] = { UNIT = world.DEFS[ids.armllt], POS = { x = 1000, z = 750 } }
+			world.threat[i] = 85
+			assert.is_false(builderstm:tryOutpost(builder, "solar", 1000, 700))
+			assert.same({ { 7, 20 } }, FREED)
+			assert.is_nil(builder.job)
+			STATICS[801], world.threat[i] = nil, nil
+			assert.is_true(builderstm:tryOutpost(builder, "solar", 1000, 700))
 		end)
 
 		it("the radar of the base dead: that one first", function()

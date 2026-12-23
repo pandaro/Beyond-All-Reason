@@ -1125,6 +1125,17 @@ describe("SGO the level 2", function()
 				end
 				local con = builder("armack", 400, 300)
 				builderstm:setPost(con, "eco", "spec")
+				local fleesAt, Release, freed = builderstm.fleesAt, buildingstm.Release, nil
+				builderstm.fleesAt = function()
+					return true
+				end
+				buildingstm.Release = function(_, key)
+					freed = key
+				end
+				assert.is_false(builderstm:tryT3(con)) -- where it would flee: the place let go (order 95)
+				assert.are.equal(A * 100 + 1, freed)
+				assert.are_not.equal("lab", con.job)
+				builderstm.fleesAt, buildingstm.Release = fleesAt, Release
 				assert.is_true(builderstm:tryT3(con))
 				assert.are.same({ "lab", T3, "t3lab" }, { con.job, con.defID, con.need })
 				assert.same({ 1, 0 }, { labstm:T3Labs() })
