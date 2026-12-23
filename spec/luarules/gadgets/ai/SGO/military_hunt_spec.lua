@@ -664,7 +664,7 @@ describe("SGO military_hunt", function()
 			hunt()
 			assert.same({ tactictm.HUNTS[1], -3, false }, { scout.hunt, scout.post, scout.TRIP.on })
 			assert.same({ -3, 0, 0, 0 }, posts())
-			assert.equal(1, #M.lines("hunt event=scout key=%-3 unit=" .. scout.id))
+			assert.equal(1, #M.lines("hunt event=go key=%-3 .* unit=" .. scout.id .. " def=armflea from=scout "))
 			assert.equal(1, #M.lines("hunt event=start .* force=114"))
 			world.blobs.G = {}
 			hunt(150)

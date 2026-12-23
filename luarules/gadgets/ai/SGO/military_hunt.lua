@@ -6,7 +6,7 @@
 --shoots (pandaro: a scout attacks only a prey that cannot answer; huntScoutFree), each only to the blob
 --that lacks hunters closest to it (order 84, huntClosest), the first to arrive first (order 84: the distance over the
 --speed: the slow ones go last, none is left out). A scout counts its metal as every hunter (order 72) and leaves its
---trip, to scout again when the hunt is over (huntScout; a line hunt event=scout). Never the units of the push, from the
+--trip, to scout again when the hunt is over (huntScout). Never the units of the push, from the
 --gather to its end (all the army, order 95: also who is not at its place yet, or the gather falls with its units
 --sparse), nor the ones in line of an army that stands back (order 95: they are what holds the enemy); but with the blob
 --in our base (BuildersTM:InBase) and the others under the metal they come the same way (from the push a line push
@@ -285,8 +285,7 @@ function MilitaryTM:huntScoutFree(scout, BLOB)
 	return free and scout.UNIT.mtype ~= "air" and EnemyAM.ArmedMetal(BLOB) <= 0
 end
 
---a scout enters the hunt (order 71): it leaves its attack and its trip, and takes the post of the hunt as the others;
---a line hunt event=scout key=-3 unit=1234
+--a scout enters the hunt (order 71): it leaves its attack and its trip, and takes the post of the hunt as the others
 function MilitaryTM:huntScout(scout, HUNT, frame)
 	if scout.aggress then
 		self:endAggress(scout, "hunt", frame)
@@ -294,7 +293,4 @@ function MilitaryTM:huntScout(scout, HUNT, frame)
 	self:endScoutTrip(scout, "hunt", frame)
 	self:release(scout)
 	scout.hunt = HUNT
-	if DebugGM.BLACKBOX then
-		DebugGM.BB(frame, self.teamId, "hunt", string.format("event=scout key=%d unit=%d", HUNT.key, scout.id))
-	end
 end
