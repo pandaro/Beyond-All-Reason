@@ -15,7 +15,7 @@
 --no extractor nor geothermal keeps its post and helps meanwhile: it looks at the extractors again when a builder
 --finishes a job (Ready).
 --A helper follows one builder with one order (follow: a guard): the static (of level 2, else of level 1, else the
---commander as the static, CommanderB), the first of
+--commander as the static, CommanderTM), the first of
 --the extractors of level 2, the eco (of level 2, else of level 1): the one with the highest need / (1 + buildpower of
 --its helpers / its own buildpower); of two as high the one with less help, then static, extractors, eco. An expander of
 --level 1 only when every other with a need over 0 has helpers with its own buildpower at least (half of its time is
@@ -56,7 +56,7 @@ end
 --builder makes the jobs of the eco, never towers nor extractors; one of the expansion takes the next extractor
 --(PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come back to
 --the base for its jobs; a static the defences of the front and the rest of the role support of STAI (staticJob). The
---commander works only where the team may (TacticTM:MayWork; order 43: CommanderB)
+--commander works only where the team may (TacticTM:MayWork; order 43: CommanderTM)
 
 --the role of a builder: the commander of the expansion while it expands, else commander; an advanced builder is
 --advanced; in the opening a builder of level 1 is of the opening; after it, its post (eco, expansion, static) or helper

@@ -248,7 +248,7 @@ function EnemyAM:ArmyMetal()
 end
 
 --order 64: the highest level (1, 2, 3...) of the armed mobile enemies, not commanders, seen at the last turn (in the
---los or a ghost on the radar, alive): the enemy has units of level 2 or 3 in the field (CommanderB); 0 without one
+--los or a ghost on the radar, alive): the enemy has units of level 2 or 3 in the field (CommanderTM); 0 without one
 function EnemyAM:ArmyLevel()
 	return self.armyLevel
 end

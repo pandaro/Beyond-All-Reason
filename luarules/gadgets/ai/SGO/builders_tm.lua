@@ -61,7 +61,7 @@ local BASE_JOBS = {
 local FLEE_SAFETY = 0.9 --@tune 0.5 1
 local FLEE_LEAST = 0.2 --@tune 0.1 0.4
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
-BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander looks again for a tower after it (CommanderB)
+BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander looks again for a tower after it (CommanderTM)
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
@@ -1610,7 +1610,7 @@ end
 --(release: its place is free for another): to the closest turret of the alliance that it reaches, closer than the
 --middle of the base, which it guards (Guard: it repairs it); else home: a job of the base or
 --it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. The commander
---(order 87, pandaro): to the army, or home (CommanderB:Flee). With its health full
+--(order 87, pandaro): to the army, or home (CommanderTM:Flee). With its health full
 --it is back, if at the place it left we are at least as strong as the enemy (order 87, pandaro: fleeRatio there 1 or
 --more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again.
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy)

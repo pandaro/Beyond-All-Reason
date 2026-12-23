@@ -1,7 +1,7 @@
 shard_include("builders_b")
 
 --the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening; what
---it chooses, but its flight, is in CommanderTM (order 94).
+--it chooses is in CommanderTM (order 94).
 --Order 64 (pandaro): the commander is managed only here; the other modules give it no job, they answer its questions
 --(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
 --open breach of the vote of the towers: StaticTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
@@ -36,11 +36,12 @@ shard_include("builders_b")
 --with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at
 --its place as always.
 --A point of the front line of the alliance as expander (CommanderTM:LinePoint, TacticTM:makeLine).
---It flees when every builder does (BuildersTM:flee, order 50). Where (order 87, pandaro: the units are its defence; Flee),
---by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
+--It flees when every builder does (BuildersTM:flee, order 50). Where (CommanderTM:Flee; order 87, pandaro: the units are
+--its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
 --ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;
 --with the army behind it it goes into the middle of the army, and stops there; with none, home. In the army, with no
---known enemy that may fire where it stands (fleeRatio nil) and its health not full, home to be repaired (fleeArmy).
+--known enemy that may fire where it stands (fleeRatio nil) and its health not full, home to be repaired
+--(CommanderTM:fleeArmy).
 --Stopped, in the army or at home, it hides (fleeTurn, order 87, pandaro): cloaked till the flight is over, only with an
 --energy income of the team of CLOAK_INCOME or more, and at once no more under it or with the energy over, not again
 --in that flight. Home to hide it takes no job (hidden it cannot work: the engine shows who builds); with less
@@ -56,7 +57,6 @@ local CMD_WANT_CLOAK = GameCMD and GameCMD.WANT_CLOAK
 local CLOAK, UNCLOAK = { 1 }, { 0 } ---@type number[], number[] its parameters
 
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitHealth = Spring.GetUnitHealth
 local spGetTeamResources = Spring.GetTeamResources
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetUnitIsDead = Spring.GetUnitIsDead
@@ -85,9 +85,7 @@ function CommanderB:Init()
 	self.DGUN_IN = {} ---@type table<integer, integer> enemy in the range of the dgun -> the look it was there (dgunNo)
 	self.dgunLook = 0 ---@type integer
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
-	--order 87, of the flight (Flee): where it stops, with no job (army, home; nil: at home with the jobs of the base),
-	--the cloak on, and no more cloak in this flight (the income or the energy ended it)
-	self.fleeStop = nil ---@type string?
+	--order 87, of the flight: the cloak on, and no more cloak in this flight (the income or the energy ended it)
 	self.hidden, self.hideOver = false, false ---@type boolean, boolean
 	BuildersB.Init(self)
 	local DEF = UnitDefs[self.UNIT.defId]
@@ -175,47 +173,10 @@ end
 
 -- the flight (order 87, see the top)
 
---it leaves (BuildersTM:leave, its job released): where, for the line bflee: army, call (home, the army called), home
+--it leaves (BuildersTM:leave, its job released), where CommanderTM:Flee chooses: army, call, home, for the line bflee
 function CommanderB:Flee()
-	self.fleeStop, self.hideOver = nil, false
-	local x, _, z = spGetUnitPosition(self.id)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	local armyX, armyZ = self.ai.commandertm:ArmyMiddle()
-	local to = "home"
-	if x and baseX and armyX then
-		if self:armyBehind(x, z, armyX, armyZ) then
-			self.fleeStop = "army"
-			self:walkTo(armyX, armyZ, "flee")
-			return "army"
-		elseif self.fleeRatio >= 0 and self.ai.tactictm:HuntCall(self.id, x, z) then --an enemy that may fire at it
-			to = "call"
-		end
-	end
-	self:fleeHome()
-	return to
-end
-
---the middle of the army is not farther from the middle of our base than x, z
-function CommanderB:armyBehind(x, z, armyX, armyZ)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if not baseX then
-		return false
-	end
-	return Toolbox.DistanceSquared(armyX, armyZ, baseX, baseZ) <= Toolbox.DistanceSquared(x, z, baseX, baseZ)
-end
-
---home: with the energy to hide to the middle of the base, with no job, where it stops; else as every builder (goHome)
-function CommanderB:fleeHome()
-	local builderstm = self.ai.builderstm
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if baseX and self:mayHide() then
-		builderstm:release(self)
-		self.fleeStop = "home"
-		self:walkTo(baseX, baseZ, "flee")
-	else
-		self.fleeStop = nil
-		builderstm:goHome(self)
-	end
+	self.hideOver = false
+	return self.ai.commandertm:Flee(self.id)
 end
 
 --why it may not be cloaked now: income (the average one of the team, EconomyTM, under CLOAK_INCOME), energy (not more
@@ -240,13 +201,7 @@ function CommanderB:fleeTurn(frame)
 		self.hideOver = true
 		self:hide(frame, false, why)
 	end
-	if self.fleeStop == "army" then
-		self:fleeArmy(frame)
-	elseif self.fleeStop == "home" and not self.hidden and not self:mayHide() then
-		self:fleeHome() --no more to hide: the jobs of the base
-	end
-	if not self.hidden and self:stopped(frame) and self:mayHide() then
-		self.fleeStop = self.fleeStop or "home"
+	if self.ai.commandertm:FleeTurn(self.id, frame) then
 		self:Clear() --no more looked at for a job (BuildersTM:Update)
 		self:hide(frame, true)
 	end
@@ -255,31 +210,6 @@ end
 function CommanderB:stopped(frame) --with no job, and its last order over
 	local late = frame - self.orderFrame > BuildersTM.ORDER_GRACE
 	return late and not self.job and not spGetUnitCurrentCommand(self.id)
-end
-
---in the army, or on its way there: home if the army is no more, or if it stopped with no known enemy that may fire
---where it is and its health not full; else, not hidden, after the middle of the army once that moved more than
---LINE_MOVE, if it is not ahead of it
-function CommanderB:fleeArmy(frame)
-	local x, _, z = spGetUnitPosition(self.id)
-	local armyX, armyZ = self.ai.commandertm:ArmyMiddle()
-	local health, most = spGetUnitHealth(self.id)
-	if not x or not health then
-		return
-	end
-	local safe = self:stopped(frame) and health < most and not self.ai.builderstm:fleeRatio(x, z)
-	if not armyX or safe then
-		if self.hidden then
-			self:hide(frame, false, "home") --it does not walk cloaked: ten times the energy
-		end
-		self:fleeHome()
-		return
-	end
-	local move = self.ai.militarytm.LINE_MOVE
-	local moved = Toolbox.DistanceSquared(armyX, armyZ, self.walkX, self.walkZ) > move * move
-	if moved and not self.hidden and self:armyBehind(x, z, armyX, armyZ) then
-		self:walkTo(armyX, armyZ, "flee")
-	end
 end
 
 --the cloak on or off, one order; "[SGO bb] <frame> <team> commander unit=10 event=cloak to=army income=1200 energy=900
@@ -294,7 +224,7 @@ function CommanderB:hide(frame, on, why)
 			self.id,
 			on and "cloak" or "uncloak",
 			why and " why=" .. why or "",
-			tostring(self.fleeStop),
+			tostring(self.CARD.fleeStop),
 			self.ai.economytm:Now("energy", "income"),
 			spGetTeamResources(self.ai.id, "energy") or 0,
 			x or 0,
@@ -308,8 +238,8 @@ function CommanderB:FleeOver(frame) --it is back (BuildersTM:flee): no cloak, no
 	if self.hidden then
 		self:hide(frame, false, "end")
 	end
-	self.fleeStop, self.hideOver = nil, false
-	self.ai.tactictm:HuntCall(self.id)
+	self.hideOver = false
+	self.ai.commandertm:FleeOver(self.id)
 end
 
 --the dgun (order 52, pandaro). A shot given waits for its command (CMD.MANUALFIRE) to come and go, BuildersTM.ORDER_GRACE

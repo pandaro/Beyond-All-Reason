@@ -3,10 +3,10 @@ shard_include("toolbox")
 --the choices of the commander (order 94, rules 17 and 18: the pair of CommanderB), a card for each commander of the
 --team, made with its behaviour: the step it is at and the change to another one (NextStep), and the point it gives to the
 --front line (LinePoint); the extractor of its expansion (Expand); whether it follows the push (MayPush, order 64), its
---place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job). It has no turn
---and hears no event: it answers who asks, CommanderB first, in the turn of BuildersTM. The order is given by CommanderB
---(Build, Wait, Fight, walkTo), told what and where, as BuildersTM does with a builder. What each step does is told at
---the top of commander_b.lua
+--place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job); where it flees (Flee;
+--when, BuildersTM:fleesAt, as every builder). It has no turn and hears no event: it answers who asks, CommanderB
+--first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide), told what and
+--where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
 
 local STEPS = { "expansion", "front", "t2mex", "home" } --the names of the steps, for the lines
@@ -66,6 +66,8 @@ function CommanderTM:Add(id, commander)
 		voteNoX = nil, ---@type number?
 		voteNoZ = nil, ---@type number?
 		voteNoFrame = 0, ---@type integer
+		--order 87: where its flight stops, with no job (army, home; nil: at home with the jobs of the base)
+		fleeStop = nil, ---@type string?
 	}
 	self.CARDS[id] = CARD
 	return CARD
@@ -598,6 +600,102 @@ end
 function CommanderTM:WithArmy(id)
 	local CARD = self.CARDS[id]
 	return CARD ~= nil and CARD.armyX ~= nil
+end
+
+-- its flight (order 87, see the top of commander_b.lua)
+
+--it leaves (CommanderB:Flee): where, for the line bflee: army, call (home, the army called), home
+function CommanderTM:Flee(id)
+	local CARD = self.CARDS[id]
+	local B = CARD.B ---@type table
+	CARD.fleeStop = nil
+	local x, _, z = spGetUnitPosition(id)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local armyX, armyZ = self:ArmyMiddle()
+	local to = "home"
+	if x and baseX and armyX then
+		if self:armyBehind(x, z, armyX, armyZ) then
+			CARD.fleeStop = "army"
+			B:walkTo(armyX, armyZ, "flee")
+			return "army"
+		elseif B.fleeRatio >= 0 and self.ai.tactictm:HuntCall(id, x, z) then --an enemy that may fire at it
+			to = "call"
+		end
+	end
+	self:fleeHome(CARD)
+	return to
+end
+
+--the middle of the army is not farther from the middle of our base than x, z
+function CommanderTM:armyBehind(x, z, armyX, armyZ)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if not baseX then
+		return false
+	end
+	return Toolbox.DistanceSquared(armyX, armyZ, baseX, baseZ) <= Toolbox.DistanceSquared(x, z, baseX, baseZ)
+end
+
+--home: if it may hide (CommanderB:mayHide) to the middle of the base, with no job, where it stops; else as every
+--builder (BuildersTM:goHome)
+function CommanderTM:fleeHome(CARD)
+	local B = CARD.B ---@type table
+	local builderstm = self.ai.builderstm
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if baseX and B:mayHide() then
+		builderstm:release(B)
+		CARD.fleeStop = "home"
+		B:walkTo(baseX, baseZ, "flee")
+	else
+		CARD.fleeStop = nil
+		builderstm:goHome(B)
+	end
+end
+
+--in its turn while it flees (CommanderB:fleeTurn): on with the flight; true if it stopped and hides now, where it is
+function CommanderTM:FleeTurn(id, frame)
+	local CARD = self.CARDS[id]
+	local B = CARD.B ---@type table
+	if CARD.fleeStop == "army" then
+		self:fleeArmy(CARD, frame)
+	elseif CARD.fleeStop == "home" and not B.hidden and not B:mayHide() then
+		self:fleeHome(CARD) --no more to hide: the jobs of the base
+	end
+	if B.hidden or not B:stopped(frame) or not B:mayHide() then
+		return false
+	end
+	CARD.fleeStop = CARD.fleeStop or "home"
+	return true
+end
+
+--in the army, or on its way there: home if the army is no more, or if it stopped with no known enemy that may fire
+--where it is and its health not full; else, not hidden, after the middle of the army once that moved more than
+--LINE_MOVE, if it is not ahead of it
+function CommanderTM:fleeArmy(CARD, frame)
+	local B = CARD.B ---@type table
+	local x, _, z = spGetUnitPosition(CARD.id)
+	local armyX, armyZ = self:ArmyMiddle()
+	local health, most = spGetUnitHealth(CARD.id)
+	if not x or not health then
+		return
+	end
+	local safe = B:stopped(frame) and health < most and not self.ai.builderstm:fleeRatio(x, z)
+	if not armyX or safe then
+		if B.hidden then
+			B:hide(frame, false, "home") --it does not walk cloaked: ten times the energy
+		end
+		self:fleeHome(CARD)
+		return
+	end
+	local move = self.ai.militarytm.LINE_MOVE
+	local moved = Toolbox.DistanceSquared(armyX, armyZ, B.walkX, B.walkZ) > move * move
+	if moved and not B.hidden and self:armyBehind(x, z, armyX, armyZ) then
+		B:walkTo(armyX, armyZ, "flee")
+	end
+end
+
+function CommanderTM:FleeOver(id) --it is back (CommanderB:FleeOver): no call
+	self.CARDS[id].fleeStop = nil
+	self.ai.tactictm:HuntCall(id)
 end
 
 -- the lines of the black box
