@@ -53,7 +53,7 @@ Every module has a scope (its suffix) and one place in six levels (order 94). Be
 How to read it:
 
 - **The wall is the hard rule.** Nothing in the levels 0 to 2 reads the levels 3 to 5. An order already given is a fact, so perception may hold it (the place promised to a builder on its way, `AlliesAM:Promise`, that `StaticAM` reads for the towers); what is chosen and not ordered yet is an intention, and stays below the wall.
-- In perception a module reads only upwards: the perceivers do not read one another. In level 2 a module may read the ones at its left: `EcoAM` (whose is every spot), then `ControlAM` (whose is the ground, the forces), then `StaticAM` (where the enemy comes in). The code follows this order, in what it reads and in the calendar; what is left in these three is in the list below, for point 4.
+- In perception a module reads only upwards: the perceivers do not read one another. In level 2 a module may read the ones at its left: `EcoAM` (whose is every spot), then `ControlAM` (whose is the ground, the forces), then `StaticAM` (where the enemy comes in). The code follows this order, in what it reads and in the calendar; what is left in these three (the places that `ControlAM` is told) is in the list below, for point 4.
 - **A notice is not a read.** A module that calls another one to say "this changed" or "do this" is right, whatever the levels.
 - A read made only for the black box does not count (`EnemyAM` and `DamageAM` ask `ControlAM` where a point is, `WhereFor`, only for their lines).
 - The deciders may read one another, tactics and parts, in the two ways. The loops among them are known: `TacticTM` and `ManagementTM` ask each other their inputs, `StaticTM` and `BuildersTM` read each other.
@@ -81,7 +81,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 2 | `ControlAM` | ally | territory, the points that count; the quotas, the forces of the two sides; where a point is for a team of SGO; the lengths on foot from the starts of a side (`FootFrom`), once for the alliance; the accounts of force: our army against the enemies at a place, a fight, the boldness of each team (`TacticTM` says when it is made again); at the end of the order, the advantage of `TacticTM` too |
 | 2 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have |
 | 3 | `TacticTM` | team | the front line; whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted, the calls of the builders |
-| 3 | `SignalsAM` (not there yet) | ally | the register of the engagements of the alliance: who took what (the cells taken by each team, the point of a push, the commander that expands, the hunters of a lump). No choice in it |
+| 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; at the end of the order, the point of a push, the commander that expands, the hunters of a lump too). No choice in it, no turn of its own |
 | 4 | `BuildersTM` | team | which builder does what and how: the first intent of `ManagementTM` and of the labs (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders |
 | 4 | `CommanderTM` (not there yet) | team | the choices of the commander: its steps after the opening, a card for each commander |
 | 4 | `LabsTM` | team | which lab, when, and what it makes; the lots, the level 2; the batches of the labs |
@@ -123,7 +123,6 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, and what it forgets when a team dies), an intention; `BuildingsTM` reads them: point 4.
 - `AlliesAM` holds the point of the push and the commander that expands (`PushAt`, `CommanderAt`), intentions: point 4.
 - `EnemyAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.
 - `ControlAM` holds the base and the builders of a team, that `MilitaryTM` and `BuildersTM` tell it (`TeamBase`, `TeamBuilder`); only `WhereFor` reads them, for the black box: point 4.
@@ -301,7 +300,8 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 | `SCOUTED` | `ScoutedAM` | ally | last frame the cell was in line of sight |
 | `AT` | `AlliesAM` | ally | the cards of the buildings of the alliance, by cell |
 | blobs | `EnemyAM` | ally | lumps of enemies |
-| cells taken, anchors, spots | `EcoAM` | ally | the cells of each team, the anchor of each team, who has a spot |
+| cells taken | `SignalsAM` | ally | the cells of each team; drawn by `EcoAM` |
+| anchors, spots | `EcoAM` | ally | the anchor of each team, who has a spot |
 | `WRECK` | `EcoAM` | ally | metal of the wrecks, the ones to resurrect and the ones only to reclaim |
 | territory, points | `ControlAM` | ally | see above |
 | traffic, entries | `StaticAM` | ally | see above |

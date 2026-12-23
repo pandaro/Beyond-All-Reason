@@ -974,7 +974,7 @@ function BuildingsTM:open(i, role, defID, near)
 	local CELL = self.OPEN:Get(i)
 	local placesgm = self.ai.placesgm
 	self.OPEN:Mark(i)
-	self.ai.ecoam:Claim(i, self.teamId, role)
+	self.ai.signalsam:Claim(i, self.teamId, role)
 	CELL.role, CELL.defID = role, defID
 	CELL.facing = role == "lab" and placesgm:FacingOf(i) or FACING
 	local JOINED = ECO[role] and self:joined(i, role, defID)
@@ -1204,7 +1204,7 @@ end
 
 ---@return boolean
 function BuildingsTM:isFreeCell(i) --not opened, not of another team
-	return self.OPEN:IsMarked(i) ~= true and (self.ai.ecoam:Owner(i) or self.teamId) == self.teamId
+	return self.OPEN:IsMarked(i) ~= true and (self.ai.signalsam:Owner(i) or self.teamId) == self.teamId
 end
 
 ---@return integer

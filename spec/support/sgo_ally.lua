@@ -446,6 +446,7 @@ function SgoAlly.new(file, className, sideX, sideZ)
 	if file ~= "scouted_am" then -- the real ScoutedAM: EnemyAM puts the cells of its memory to be explored again
 		SgoAlly.add(world, "scouted_am", "ScoutedAM")
 	end
+	SgoAlly.add(world, "signals_am", "SignalsAM") -- the real one: EcoAM tells it the teams that go away
 	return SgoAlly.add(world, file, className), world
 end
 

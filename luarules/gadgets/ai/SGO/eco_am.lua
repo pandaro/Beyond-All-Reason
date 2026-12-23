@@ -2,9 +2,9 @@ shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
 
---what the teams of SGO of the alliance share about the economy: the cells taken by every team (BuildingsTM, decision 78),
---the anchor of every team (ControlAM), the starts, and who has every metal spot; and the metal in the wrecks on the map,
---by cell of GridGM (order 30: how many rez, MilitaryTM:RezWant; for the others too: Wrecks, WreckMetal)
+--what the teams of SGO of the alliance share about the economy: the anchor of every team (ControlAM), the starts, and who
+--has every metal spot; and the metal in the wrecks on the map, by cell of GridGM (order 30: how many rez,
+--MilitaryTM:RezWant; for the others too: Wrecks, WreckMetal)
 EcoAM = class(Module)
 
 --steps of a round, a step every Schedule.STEP frames: 38 seconds. What it looks at is slow: an extractor takes as long
@@ -141,15 +141,6 @@ end
 
 -- what the others ask
 
-function EcoAM:Claim(i, teamId, role) --the cell i is taken by the team for the role (BuildingsTM:open), for good
-	self.CLAIM[i], self.CLAIM_ROLE[i] = teamId, role
-	self.CLAIMED[#self.CLAIMED + 1] = i
-end
-
-function EcoAM:Owner(i) --the team that took the cell i, nil if none
-	return self.CLAIM[i]
-end
-
 function EcoAM:SpotState(spot) --who has a spot of MapGM: free, ours (a team of SGO), ally or enemy. CAUTION: free on a metal map
 	local SPOT = self.SPOT_OF[spot]
 	return SPOT and SPOT.state or "free"
@@ -179,9 +170,6 @@ end
 function EcoAM:resetTeams()
 	self.TEAMS = {} ---@type table<integer, any> team -> TEAM
 	self.TEAM_LIST = {} ---@type table[] the same in a row
-	self.CLAIM = {} ---@type table<integer, integer?> index -> the team that took it (Claim)
-	self.CLAIM_ROLE = {} ---@type table<integer, string?> index -> its role, for the drawing
-	self.CLAIMED = {} ---@type integer[] the cells taken, in order
 end
 
 function EcoAM:newTeam(teamId)
@@ -224,15 +212,9 @@ function EcoAM:lookTeams()
 	end
 end
 
-function EcoAM:dropTeam(n) --dead, or no longer here: the cells it took are free
+function EcoAM:dropTeam(n) --dead, or no longer here: SignalsAM frees what it took
 	local TEAM = table.remove(self.TEAM_LIST, n) ---@type any
-	for k = #self.CLAIMED, 1, -1 do
-		local i = self.CLAIMED[k]
-		if self.CLAIM[i] == TEAM.id then
-			self.CLAIM[i], self.CLAIM_ROLE[i] = nil, nil
-			table.remove(self.CLAIMED, k)
-		end
-	end
+	self.ai.signalsam:TeamGone(TEAM.id)
 	self.TEAMS[TEAM.id] = nil
 end
 
@@ -376,14 +358,11 @@ end
 local COLOURS = Toolbox.COLOURS
 local STATE_COLOURS = { free = "white", ours = "green", ally = "aqua", enemy = "red" } ---@type table<string, string>
 
-function EcoAM:DrawDebug() --the cells taken, with their role and team, and the spots with who has them
+function EcoAM:DrawDebug() --the cells taken (SignalsAM), with their role and team, and the spots with who has them
 	if not DebugGM.Clear(self) then
 		return
 	end
-	for _, i in ipairs(self.CLAIMED) do
-		local label = self.CLAIM_ROLE[i] .. " team " .. self.CLAIM[i]
-		self.ai.gridgm:DrawCell(self.map, i, COLOURS.aquaGlass, label, CHANNEL)
-	end
+	self.ai.signalsam:DrawClaims(self.map, CHANNEL)
 	for _, SPOT in ipairs(self.SPOTS) do
 		self.map:DrawPoint(SPOT.spot, COLOURS[STATE_COLOURS[SPOT.state]], SPOT.state, CHANNEL)
 	end

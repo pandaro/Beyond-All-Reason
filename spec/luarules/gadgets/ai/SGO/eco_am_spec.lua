@@ -9,6 +9,7 @@ local OURS, ALLIED = 1, 2 -- the teams of the alliance: the second is of SGO onl
 
 describe("SGO EcoAM", function()
 	local ecoam ---@type table
+	local signalsam ---@type table the real one, that EcoAM tells the teams that go away
 	local enemyam ---@type table
 	local world ---@type table
 
@@ -34,7 +35,7 @@ describe("SGO EcoAM", function()
 	end
 
 	local function load() -- EcoAM, on the world as it is
-		ecoam = SgoAlly.add(world, "eco_am", "EcoAM")
+		ecoam, signalsam = SgoAlly.add(world, "eco_am", "EcoAM"), world.ally.signalsam
 	end
 
 	local function turns(count)
@@ -99,25 +100,25 @@ describe("SGO EcoAM", function()
 		assert.is_nil(ecoam.Nuclei)
 		assert.is_nil(ecoam.CellRole)
 		for i = 1, world.grid.gridArea do
-			assert.is_nil(ecoam:Owner(i))
+			assert.is_nil(signalsam:Owner(i))
 		end
-		ecoam:Claim(cell(10, 10), OURS, "fusion")
+		signalsam:Claim(cell(10, 10), OURS, "fusion")
 		round()
 		local owned = 0
 		for i = 1, world.grid.gridArea do
-			owned = owned + (ecoam:Owner(i) and 1 or 0)
+			owned = owned + (signalsam:Owner(i) and 1 or 0)
 		end
-		assert.same({ 1, OURS }, { owned, ecoam:Owner(cell(10, 10)) })
+		assert.same({ 1, OURS }, { owned, signalsam:Owner(cell(10, 10)) })
 	end)
 
 	describe("the cells taken", function()
 		it("are of the team for good", function()
 			start(OURS, 10, 10)
 			load()
-			ecoam:Claim(cell(10, 10), OURS, "solar")
-			ecoam:Claim(cell(12, 10), ALLIED, "lab")
+			signalsam:Claim(cell(10, 10), OURS, "solar")
+			signalsam:Claim(cell(12, 10), ALLIED, "lab")
 			round()
-			assert.same({ OURS, ALLIED }, { ecoam:Owner(cell(10, 10)), ecoam:Owner(cell(12, 10)) })
+			assert.same({ OURS, ALLIED }, { signalsam:Owner(cell(10, 10)), signalsam:Owner(cell(12, 10)) })
 		end)
 
 		it("go away with their team", function()
@@ -125,11 +126,11 @@ describe("SGO EcoAM", function()
 			start(OURS, 10, 10)
 			start(ALLIED, 14, 10)
 			load()
-			ecoam:Claim(cell(3, 3), ALLIED, "lab")
+			signalsam:Claim(cell(3, 3), ALLIED, "lab")
 			round()
 			table.remove(world.ally.AIs, 2)
 			round()
-			assert.is_nil(ecoam:Owner(cell(3, 3)))
+			assert.is_nil(signalsam:Owner(cell(3, 3)))
 		end)
 	end)
 
@@ -345,8 +346,8 @@ describe("SGO EcoAM", function()
 			{ CELLS = { cell(4, 2) }, SPOTS = { { x = 896, z = 384 } } },
 		}
 		load()
-		ecoam:Claim(cell(10, 10), OURS, "solar")
-		ecoam:Claim(cell(10, 11), OURS, "lab")
+		signalsam:Claim(cell(10, 10), OURS, "solar")
+		signalsam:Claim(cell(10, 11), OURS, "lab")
 		round()
 		assert.same({}, world.drawings)
 

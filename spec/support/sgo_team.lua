@@ -737,12 +737,6 @@ local function newAI(world)
 			local POS = world.starts[teamId]
 			return POS and world.grid:RawPosToIndex(POS.x, POS.z)
 		end,
-		Claim = function(_, i, teamId)
-			world.owners[i] = teamId
-		end,
-		Owner = function(_, i)
-			return world.owners[i]
-		end,
 		SpotState = function(_, spot)
 			return world.spotStates[spot] or "free"
 		end,
@@ -1180,7 +1174,7 @@ local function newModule(world, className)
 end
 
 -- The world: world.frame, world.units (unitID -> name, team, x, z, facing, beingBuilt, building, cmd), world.spots
--- (the metal spots, given to new), world.starts, world.owners (cell -> team for EcoAM, taken with Claim), world.threat
+-- (the metal spots, given to new), world.starts, world.owners (cell -> team, the CLAIM of SignalsAM), world.threat
 -- (cell -> threat), world.spotStates, world.unreachable and world.badSites ("x z" -> true), world.paths ("x z" -> the
 -- waypoints before it), world.blocked(defID, x, z), world.energy and world.storage, world.metal and
 -- world.metalStorage, world.flows (resource -> the rest of GetTeamResources), world.history (the samples of
@@ -1334,6 +1328,11 @@ function SgoTeam.new(spots)
 	}
 	world.ai = newAI(world)
 	world.ai.game, world.ai.map = world.game, {}
+	env.VFS.Include(ROOT .. "SGO/signals_am.lua") -- the real one, on world.owners
+	local signalsam = newModule(world, "SignalsAM")
+	signalsam:Init()
+	signalsam.CLAIM = world.owners
+	world.ai.signalsam = signalsam
 	return world
 end
 
