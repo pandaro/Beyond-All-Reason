@@ -959,6 +959,21 @@ describe("SGO EnemyAM", function()
 			assert.same({ true, true }, { enemyam:Sighted(ENEMY) })
 		end)
 
+		it("knows the part of the commanders and labs of the teams alive that were seen", function()
+			enemyam.ENEMY_LIST, enemyam.DEAD = { ENEMY }, {}
+			assert.equal(0, enemyam:SightedShare())
+			seen(10, "commander", LAND)
+			assert.equal(0.5, enemyam:SightedShare())
+			enemyam.ENEMY_LIST = { ENEMY, SgoAlly.ENEMY_TEAM2 }
+			assert.equal(0.25, enemyam:SightedShare())
+			enemyam.DEAD = { [SgoAlly.ENEMY_TEAM2] = true }
+			assert.equal(0.5, enemyam:SightedShare()) -- a dead team does not count
+			seen(11, "shipyard", DEEP)
+			assert.equal(1, enemyam:SightedShare())
+			enemyam.DEAD = { [ENEMY] = true, [SgoAlly.ENEMY_TEAM2] = true }
+			assert.equal(1, enemyam:SightedShare()) -- no team left to see
+		end)
+
 		it("has a card for every enemy team, none for gaia", function()
 			assert.equal(ENEMY, enemyam:Player(ENEMY).team)
 			assert.is_nil(enemyam:Player(GAIA))

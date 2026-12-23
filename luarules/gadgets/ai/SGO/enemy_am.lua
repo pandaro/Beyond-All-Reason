@@ -224,6 +224,17 @@ function EnemyAM:Sighted(team) --its commander was seen, a lab of it was seen (o
 	return self.COMMANDER_SEEN[team] ~= nil, self.LAB_SEEN[team] ~= nil
 end
 
+function EnemyAM:SightedShare() --the commanders and labs seen, over two for each enemy team alive: 0 to 1; 1 without teams
+	local seen, teams = 0, 0
+	for _, team in ipairs(self.ENEMY_LIST) do
+		if not self.DEAD[team] then
+			local commander, lab = self:Sighted(team)
+			seen, teams = seen + (commander and 1 or 0) + (lab and 1 or 0), teams + 1
+		end
+	end
+	return teams > 0 and seen / (2 * teams) or 1
+end
+
 --a building of the enemy seen, alive, whose footprint overlaps the one of half sides halfX, halfZ at x, z: its BUILDING,
 --nil if none. Its facing is not known: its footprint is the square of its longer side. In the cell of x, z and the ones
 --around it (a footprint is smaller than a cell)

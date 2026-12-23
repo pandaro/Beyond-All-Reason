@@ -679,17 +679,6 @@ describe("SGO military_scout", function()
 		end)
 
 		it(
-			"enemiesSighted: the commanders and labs seen over two a team alive; 1 without teams, 0 with nothing seen",
-			function()
-				assert.equal(0, militarytm:enemiesSighted())
-				sighted(true, false)
-				assert.equal(0.5, militarytm:enemiesSighted())
-				world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = true }
-				assert.equal(1, militarytm:enemiesSighted())
-			end
-		)
-
-		it(
 			"ScoutWant: SCOUTS_BASE + SCOUTS_PUSH while nothing is known, again every SCOUT_LOOK_FRAMES; Known",
 			function()
 				sighted(false, false)

@@ -1085,6 +1085,9 @@ local function newAI(world)
 		Sighted = function() -- no commander seen, no lab
 			return false, false
 		end,
+		SightedShare = function(self) -- its own, on Sighted
+			return world.env.EnemyAM.SightedShare(self)
+		end,
 		-- order 77: the threat of the air seen (frame, why): world.airThreat, world.airThreatWhy; none if not set
 		AirThreat = function()
 			return world.airThreat, world.airThreatWhy

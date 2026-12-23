@@ -25,7 +25,7 @@
 --  area = the part of the cells that our scouts reach from the base without danger ever seen (ScoutedAM:SafeSeenShare:
 --  from the base through the cells where the threat for the scout is SAFE_THREAT or less; T80, the user: "se hai
 --  scoutato tutta l'area raggiungibile non insisti oltremodo"): the raiders and everything else of the alliance see
---  too; sight = the commanders and labs of the enemy teams alive seen, over two for each of them (EnemyAM:Sighted)
+--  too; sight = the commanders and labs of the enemy teams alive seen, over two for each of them (EnemyAM:SightedShare)
 --  known = (min(1, area / AREA_ENOUGH) + min(1, sight / SIGHT_ENOUGH)) / 2, push = 1 - known
 --  loss = the scouts dead in the last SCOUT_LOSS_FRAMES over the scouts alive (1 at least)
 --  wanted = max(SCOUTS_LEAST, (SCOUTS_BASE + SCOUTS_PUSH * push) / (1 + SCOUT_LOSS_WEIGHT * loss)): 7 at the start, 3
@@ -874,7 +874,7 @@ function MilitaryTM:ScoutWant()
 		return self.scoutWant
 	end
 	self.scoutWantFrame = frame
-	local area, sight = self:areaSeen(), self:enemiesSighted()
+	local area, sight = self:areaSeen(), self.ai.enemyam:SightedShare()
 	local known = (mathMin(1, area / AREA_ENOUGH) + mathMin(1, sight / SIGHT_ENOUGH)) / 2
 	self.scoutArea, self.scoutSight, self.scoutKnown, self.scoutPush = area, sight, known, 1 - known
 	local DEATHS = self.SCOUT_DEATHS
@@ -910,19 +910,6 @@ function MilitaryTM:areaSeen()
 	end
 	self.safeUnit = UNIT
 	return self.ai.scoutedam:SafeSeenShare(mtype, x, z, self.SAFE)
-end
-
---the commanders and labs of the enemy teams alive seen, over two for each team: 0 to 1
-function MilitaryTM:enemiesSighted()
-	local enemyam = self.ai.enemyam ---@type table
-	local seen, teams = 0, 0
-	for _, team in ipairs(enemyam.ENEMY_LIST or {}) do
-		if not (enemyam.DEAD and enemyam.DEAD[team]) then
-			local commander, lab = enemyam:Sighted(team)
-			seen, teams = seen + (commander and 1 or 0) + (lab and 1 or 0), teams + 1
-		end
-	end
-	return teams > 0 and seen / (2 * teams) or 1
 end
 
 --the line know of the black box: what we know, the scouts, the radars of the alliance (AlliesAM) and the part of the
