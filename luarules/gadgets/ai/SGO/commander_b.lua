@@ -42,15 +42,13 @@ shard_include("builders_b")
 --known enemy that may fire where it stands (ControlAM:RatioAt nil) and its health not full, home to be repaired
 --(CommanderTM:fleeArmy).
 --Stopped, in the army or at home, it hides (fleeTurn, order 87, pandaro): cloaked till the flight is over, only with an
---energy income of the team of CLOAK_INCOME or more, and at once no more under it or with the energy over, not again
+--energy income of the team of CLOAK_INCOME (commander_tm.lua) or more, and at once no more under it or with the energy over, not again
 --in that flight. Home to hide it takes no job (hidden it cannot work: the engine shows who builds); with less
 --income the jobs of the base, as every builder
 --The dgun (order 52, pandaro), in a turn of its own every few frames (CommanderTM:LookDgun), at any step and fleeing
 --too: CommanderTM chooses the target and writes why it does not fire (dgunTarget, dgunNo), here the shot (Shoot)
 CommanderB = class(BuildersB)
 
---order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
-local CLOAK_INCOME = 1000 --@tune 500 2000
 --the cloak of BAR (luarules/gadgets/unit_cloak.lua): it refuses CMD.CLOAK, the one of ShardUnit:Cloak
 local CMD_WANT_CLOAK = GameCMD and GameCMD.WANT_CLOAK
 local CLOAK, UNCLOAK = { 1 }, { 0 } ---@type number[], number[] its parameters
@@ -81,8 +79,8 @@ function CommanderB:Init()
 	self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = "", 0, 0, 0 ---@type string, number, number, number
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
 	self.walkFrame = -1 ---@type integer the orderFrame of that MOVE: another one, and an order came after it
-	--order 87, of the flight: the cloak on, and no more cloak in this flight (the income or the energy ended it)
-	self.hidden, self.hideOver = false, false ---@type boolean, boolean
+	--order 87, of the flight: the cloak ordered on; whether the game has its order (read by CommanderTM:mayHide)
+	self.hidden, self.canCloak = false, CMD_WANT_CLOAK ~= nil ---@type boolean, boolean
 	BuildersB.Init(self)
 	local DEF = UnitDefs[self.UNIT.defId]
 	self.cloakCost = DEF and DEF.cloakCost or 0 ---@type number the energy a second of the cloak, standing
@@ -180,32 +178,11 @@ end
 
 --it leaves (BuildersTM:leave, its job released), where CommanderTM:Flee chooses: army, call, home, for the line bflee
 function CommanderB:Flee()
-	self.hideOver = false
 	return self.ai.commandertm:Flee(self.id)
-end
-
---why it may not be cloaked now: income (the average one of the team, EconomyTM, under CLOAK_INCOME), energy (not more
---than a second of the cloak stored); nil if it may
-function CommanderB:cloakNo()
-	if self.ai.economytm:Now("energy", "income") < CLOAK_INCOME then
-		return "income"
-	elseif (spGetTeamResources(self.ai.id, "energy") or 0) <= self.cloakCost then
-		return "energy"
-	end
-	return nil
-end
-
-function CommanderB:mayHide()
-	return CMD_WANT_CLOAK ~= nil and not self.hideOver and not self:cloakNo()
 end
 
 --its turn while it flees, after BuildersTM:flee
 function CommanderB:fleeTurn(frame)
-	local why = self.hidden and self:cloakNo()
-	if why then
-		self.hideOver = true
-		self:hide(frame, false, why)
-	end
 	if self.ai.commandertm:FleeTurn(self.id, frame) then
 		self:Clear() --no more looked at for a job (BuildersTM:Update)
 		self:hide(frame, true)
@@ -243,7 +220,6 @@ function CommanderB:FleeOver(frame) --it is back (BuildersTM:flee): no cloak, no
 	if self.hidden then
 		self:hide(frame, false, "end")
 	end
-	self.hideOver = false
 	self.ai.commandertm:FleeOver(self.id)
 end
 

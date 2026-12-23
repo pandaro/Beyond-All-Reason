@@ -561,6 +561,32 @@ describe("SGO CommanderB (order 49)", function()
 				assert.equal(1, lines("commander unit=10 event=uncloak why=income to=army income=900"))
 			end)
 
+			it("hidden with no energy for a second of the cloak: no more, and not again in that flight", function()
+				ARMY.x = 300
+				enemies(4)
+				world.ai.economytm.NOW.energy.income = 1000
+				commander.cloakCost, world.energy = 100, 101
+				flee(90)
+				world.units[10].cmd = nil
+				turns(3)
+				assert.same({ 1 }, given(37382))
+				world.energy = 100
+				turns(1)
+				assert.same({ 1, 0 }, given(37382))
+				assert.equal(1, lines("commander unit=10 event=uncloak why=energy to=army income=1000 energy=100"))
+				world.energy = 1000
+				turns(2)
+				assert.same({ 1, 0 }, given(37382))
+				enemies(0)
+				world.units[10].cmd = CMD.MOVE
+				assert.is_false(flee(100)) -- back
+				enemies(4)
+				flee(90) -- the next flight
+				world.units[10].cmd = nil
+				turns(3)
+				assert.same({ 1, 0, 1 }, given(37382))
+			end)
+
 			it("home to hide: no job, the middle of the base; no more hidden when it is back", function()
 				world.ai.militarytm.LINES = {}
 				enemies(4)

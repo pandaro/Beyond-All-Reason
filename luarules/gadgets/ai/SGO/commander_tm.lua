@@ -4,7 +4,7 @@ shard_include("toolbox")
 --team, made with its behaviour: the step it is at and the change to another one (NextStep), and the point it gives to the
 --front line (LinePoint); whether it follows the push (MayPush, order 64), its
 --place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job); where it flees (Flee;
---when, BuildersTM:fleesAt, as every builder, its own metal with ours). It hears no event, and its one turn is the look of the dgun, whose target it chooses (LookDgun, dgunTarget);
+--when, BuildersTM:fleesAt, as every builder, its own metal with ours) and when it may hide (mayHide). It hears no event, and its one turn is the look of the dgun, whose target it chooses (LookDgun, dgunTarget);
 --for the rest it answers who asks, CommanderB first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide, Shoot), told what and
 --where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
@@ -12,6 +12,8 @@ CommanderTM = class(Module)
 local STEPS = { "expansion", "front", "t2mex", "home" } --the names of the steps, for the lines
 --order 64 (pandaro): behind the row of the army and in from its flanks by this part of its build distance (ArmyPlace)
 local BEHIND_PART = 0.75
+--order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
+local CLOAK_INCOME = 1000 --@tune 500 2000
 --order 95, a trial: home while a lab of level 2 of ours is under way, to help it; false: home only for t3
 CommanderTM.T2_YARD_HOME = true --@tune false true
 
@@ -69,6 +71,7 @@ function CommanderTM:Add(id, commander)
 		voteNoFrame = 0, ---@type integer
 		--order 87: where its flight stops, with no job (army, home; nil: at home with the jobs of the base)
 		fleeStop = nil, ---@type string?
+		hideOver = false, ---@type boolean no more cloak in this flight (the income or the energy ended it: FleeTurn)
 		DGUN_IN = {}, ---@type table<integer, integer> enemy in the range of the dgun -> the look it was there (dgunNo)
 		dgunLook = 0, ---@type integer
 	}
@@ -643,7 +646,7 @@ end
 function CommanderTM:Flee(id)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table
-	CARD.fleeStop = nil
+	CARD.fleeStop, CARD.hideOver = nil, false
 	local x, _, z = spGetUnitPosition(id)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local armyX, armyZ = self:ArmyMiddle()
@@ -670,13 +673,28 @@ function CommanderTM:armyBehind(x, z, armyX, armyZ)
 	return Toolbox.DistanceSquared(armyX, armyZ, baseX, baseZ) <= Toolbox.DistanceSquared(x, z, baseX, baseZ)
 end
 
---home: if it may hide (CommanderB:mayHide) to the middle of the base, with no job, where it stops; else as every
+--why it may not be cloaked now: income (the average one of the team, EconomyTM, under CLOAK_INCOME), energy (not more
+--than a second of the cloak stored); nil if it may
+function CommanderTM:cloakNo(CARD)
+	if self.ai.economytm:Now("energy", "income") < CLOAK_INCOME then
+		return "income"
+	elseif (spGetTeamResources(self.ai.id, "energy") or 0) <= CARD.B.cloakCost then
+		return "energy"
+	end
+	return nil
+end
+
+function CommanderTM:mayHide(CARD)
+	return CARD.B.canCloak and not CARD.hideOver and not self:cloakNo(CARD)
+end
+
+--home: if it may hide to the middle of the base, with no job, where it stops; else as every
 --builder (BuildersTM:goHome)
 function CommanderTM:fleeHome(CARD)
 	local B = CARD.B ---@type table
 	local builderstm = self.ai.builderstm
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if baseX and B:mayHide() then
+	if baseX and self:mayHide(CARD) then
 		builderstm:release(B)
 		CARD.fleeStop = "home"
 		B:walkTo(baseX, baseZ, "flee")
@@ -686,16 +704,22 @@ function CommanderTM:fleeHome(CARD)
 	end
 end
 
---in its turn while it flees (CommanderB:fleeTurn): on with the flight; true if it stopped and hides now, where it is
+--in its turn while it flees (CommanderB:fleeTurn): no more cloak if it may not be (cloakNo); on with
+--the flight; true if it stopped and hides now, where it is
 function CommanderTM:FleeTurn(id, frame)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table
+	local no = B.hidden and self:cloakNo(CARD)
+	if no then
+		CARD.hideOver = true
+		B:hide(frame, false, no)
+	end
 	if CARD.fleeStop == "army" then
 		self:fleeArmy(CARD, frame)
-	elseif CARD.fleeStop == "home" and not B.hidden and not B:mayHide() then
+	elseif CARD.fleeStop == "home" and not B.hidden and not self:mayHide(CARD) then
 		self:fleeHome(CARD) --no more to hide: the jobs of the base
 	end
-	if B.hidden or not B:stopped(frame) or not B:mayHide() then
+	if B.hidden or not B:stopped(frame) or not self:mayHide(CARD) then
 		return false
 	end
 	CARD.fleeStop = CARD.fleeStop or "home"
@@ -729,7 +753,8 @@ function CommanderTM:fleeArmy(CARD, frame)
 end
 
 function CommanderTM:FleeOver(id) --it is back (CommanderB:FleeOver): no call
-	self.CARDS[id].fleeStop = nil
+	local CARD = self.CARDS[id]
+	CARD.fleeStop, CARD.hideOver = nil, false
 	self.ai.tactictm:HuntCall(id)
 end
 
