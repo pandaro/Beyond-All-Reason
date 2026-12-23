@@ -1085,7 +1085,9 @@ function BuildingsTM:NanoReach(i)
 		local CELL = self.OPEN:Get(j)
 		for n = 1, j ~= i and #CELL.STATE or 0 do
 			local x, z, defID = placeAt(CELL, n)
-			local reach = not CELL.DROPPED[n] and self.NANOS[defID]
+			--a free place counts only where it is kept for a nano turret: in a cell of the role nano or of the energy
+			local kept = CELL.STATE[n] ~= 0 or CELL.role == "nano" or ECO[CELL.role]
+			local reach = kept and not CELL.DROPPED[n] and self.NANOS[defID]
 			if reach and reach > margin then
 				least = math.min(least, Toolbox.Distance(x, z, POS.x, POS.z) / (reach - margin))
 			end

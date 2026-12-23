@@ -621,6 +621,28 @@ describe("SGO BuildingsTM", function()
 			assert.are.equal(1, #nanosIn(cell(4, 1)))
 		end)
 
+		it("taken in the cell of a lab and released, reach no other cell any more", function()
+			local lab, labX, labZ = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
+			local j = world.grid.NEIGHBOURS4[math.floor(lab / 256)][1]
+			local key = world.ai.placementtm:PlaceInLab(ids.armnanotc, 101, labX, labZ, 1)
+			assert.is_true(buildingstm:NanoReach(j) < math.huge) -- promised
+			buildingstm:Release(key, 101)
+			assert.are.equal(math.huge, buildingstm:NanoReach(j))
+			assert.are.equal(key, (world.ai.placementtm:PlaceInLab(ids.armnanotc, 102, labX, labZ, 1)))
+			assert.is_true(buildingstm:NanoReach(j) < math.huge) -- the same place, taken again
+		end)
+
+		it("taken in an outpost opened for one and released, reach no other cell any more", function()
+			local BUILDER = world.ai.armygm.UNITS.armck
+			local key = world.ai.placementtm:PlaceNear("outpost", ids.armnanotc, 101, BUILDER, 384, 384)
+			local i = math.floor(key / 256)
+			assert.are.equal(ids.armnanotc, buildingstm.OPEN:Get(i).defID) -- its own places are of nano turrets
+			local j = world.grid.NEIGHBOURS4[i][1]
+			assert.is_true(buildingstm:NanoReach(j) < math.huge) -- promised
+			buildingstm:Release(key, 101)
+			assert.are.equal(math.huge, buildingstm:NanoReach(j))
+		end)
+
 		it("are built on their place, the closest one, and the solars never take it", function()
 			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
 			for n = 1, 4 do
