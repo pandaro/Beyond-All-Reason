@@ -1,5 +1,6 @@
 shard_include("openings")
 
+--the levels 2 and 3 of the labs of the team, the gifts and the T1 lab made again, methods of LabsTM.
 --the level 2 of the team (the user, 7-8 December 2026): the option lab:t2 of TacticTM, on events, makes one advanced lab,
 --the one of the kind of our first lab (T2Lab); it makes one advanced builder first, that upgrades the closest safe
 --extractors of ours (Openings.T2_FIRST_MEX), then another one (Openings.T2_LAB_QUEUE), then the utility. The advanced
@@ -14,7 +15,7 @@ shard_include("openings")
 --stored over the storage: 28 of income with the storage empty, not 32); with the army at 0.66 (ours at minute 10 in
 --the base of order 81) it wants 35 of income with the storage empty, or 30 at half. While it is under way, no push
 --starts (t2Building: pushBlock) and the T1 labs wait while the metal stored is under T1_HOLD_LEVEL of the storage
---(T1LabsHeld, LabsTM:hold)
+--(T1LabsHeld, hold)
 local T2_ARMY_LOW = 0.5 --@tune 0.25 0.75
 local T2_ARMY_HIGH = 1 --@tune 0.75 1.5
 local T2_BASE = 0.1 --@tune 0 0.25 added to each of the four
@@ -33,11 +34,11 @@ local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
 
-local INPUTS = TacticTM.INPUTS
+local INPUTS = TacticTM.INPUTS --the score of the lots is of TacticTM still
 local NONE = {} ---@type table[]
 
 ---@class SgoT2
----@field LAB table? the record of LabsTM of the advanced lab that asked first
+---@field LAB table? the record of the advanced lab that asked first
 ---@field batch integer the batches of Openings.T2_LAB_QUEUE asked
 ---@field STARTED table<string, integer> kind (lab, mex2, fusion, aconverter) -> started
 ---@field DONE table<string, integer> and finished
@@ -46,7 +47,7 @@ local NONE = {} ---@type table[]
 ---@field GIFT table the advanced builders for the allies (the user, T63c): TEAMS (the plan, once), asked (the batches),
 ---GIVEN (team -> unit ID), unitID and frame of the last one given, until it leaves
 
-function TacticTM:initT2()
+function LabsTM:initT2() --at the Init of LabsTM
 	---@type SgoT2
 	self.T2 = {
 		LAB = nil,
@@ -63,7 +64,7 @@ end
 
 --the unit def ID of the advanced lab of the team: of the labs that the builder of our first lab builds, the cheapest of
 --level 2 or more that makes no planes (armck: armalab, armcv: armavp, armcs: armasy); nil if none, or before the side
-function TacticTM:T2Lab()
+function LabsTM:T2Lab()
 	local builderId = self.ai.builderstm.DEFS.builder
 	if not builderId then
 		return nil
@@ -87,15 +88,15 @@ end
 -- the inputs
 
 function INPUTS.t2Labs(self) --our advanced labs, built, under way or promised to a builder
-	local defId = self:T2Lab()
+	local defId = self.ai.labstm:T2Lab()
 	return defId and self.ai.buildingstm:CountOf(defId) or 0
 end
 
 --the sum of t2Due, and "income=32.0:0.70 stored=0.00:0.00 nanos=3:1.00 army=1.00:1.00 sum=3.10" (each value and its
 --part, without T2_BASE) if text
-function TacticTM:t2Sum(text)
+function LabsTM:t2Sum(text)
 	local economy, words = self.ai.managementtm:T2Economy(text)
-	local army = self:Input("advantage")
+	local army = self.ai.tactictm:Input("advantage")
 	local armyPart = Toolbox.Ramp(army, T2_ARMY_LOW, T2_ARMY_HIGH)
 	local sum = economy + armyPart + 4 * T2_BASE
 	if not text then
@@ -107,17 +108,18 @@ end
 --1 if the advanced lab may be asked (see T2_SUM), else 0. The line "[SGO t2] ... event=due due=1 income=..." (t2Sum)
 --when it changes
 function INPUTS.t2Due(self)
-	local due = self:t2Sum(false) >= T2_SUM and 1 or 0
-	if due ~= (self.T2.due or 0) then
-		self.T2.due = due
-		local _, text = self:t2Sum(true)
-		self:t2Line("due", string.format("due=%d %s", due, text))
+	local labstm = self.ai.labstm
+	local due = labstm:t2Sum(false) >= T2_SUM and 1 or 0
+	if due ~= (labstm.T2.due or 0) then
+		labstm.T2.due = due
+		local _, text = labstm:t2Sum(true)
+		labstm:t2Line("due", string.format("due=%d %s", due, text))
 	end
 	return due
 end
 
 function INPUTS.t2Building(self) --our advanced labs started and not finished
-	local defId = self:T2Lab()
+	local defId = self.ai.labstm:T2Lab()
 	if not defId then
 		return 0
 	end
@@ -126,8 +128,8 @@ function INPUTS.t2Building(self) --our advanced labs started and not finished
 end
 
 --the T1 labs wait: an advanced lab of ours is under way and the metal stored is under T1_HOLD_LEVEL of the storage
-function TacticTM:T1LabsHeld()
-	return self:Input("t2Building") > 0 and self.ai.managementtm:Input("metalLevel") < T1_HOLD_LEVEL
+function LabsTM:T1LabsHeld()
+	return self.ai.tactictm:Input("t2Building") > 0 and self.ai.managementtm:Input("metalLevel") < T1_HOLD_LEVEL
 end
 
 --the threat on the base over the force of our strongest group: 0 under BASE_SAFE, at most BASE_DANGER_MAX, that also
@@ -145,9 +147,9 @@ end
 
 --the next batch of Openings.T2_LAB_QUEUE for the lab, if it is the advanced lab that asked first: the first that
 --executor:Accept(BATCH, rec) takes; a batch with after = "mex" waits until the first advanced builder started
---Openings.T2_FIRST_MEX extractors, or died (BuildersTM:FirstT2Over). A builder not due by the cadence (order 63, LabsTM:BuildersDue) is left: the
---second comes at once by the cadence (LabsTM:nextBatch). nil: the utility
-function TacticTM:T2Batch(rec, executor)
+--Openings.T2_FIRST_MEX extractors, or died (BuildersTM:FirstT2Over). A builder not due by the cadence
+--(order 63, BuildersDue) is left: the second comes at once by the cadence (nextBatch). nil: the utility
+function LabsTM:T2Batch(rec, executor)
 	local T2 = self.T2
 	if not LotsGM.IsAdvanced(rec.UNIT) then
 		return nil
@@ -160,7 +162,7 @@ function TacticTM:T2Batch(rec, executor)
 	local QUEUE = Openings.T2_LAB_QUEUE
 	while T2.LAB == rec and T2.batch < #QUEUE do
 		local BATCH = QUEUE[T2.batch + 1] --[[@as table]]
-		local left = BATCH.type == "builder" and not self.ai.labstm:BuildersDue(rec)
+		local left = BATCH.type == "builder" and not self:BuildersDue(rec)
 		if not left and BATCH.after == "mex" and not self.ai.builderstm:FirstT2Over() then
 			return nil
 		end
@@ -183,8 +185,8 @@ local T1_SCOUTS_MOST = 3
 local T1_BATCH = { type = "builder", size = 1 } ---@type table the batch of T1Batch, used again
 local T1_PURPOSES = { "builder", "scout", "rez" } ---@type string[] the order counts
 
-function TacticTM:T2Finished() --an advanced lab of ours finished
-	for _, rec in pairs(self.ai.labstm:Labs()) do
+function LabsTM:T2Finished() --an advanced lab of ours finished
+	for _, rec in pairs(self:Labs()) do
 		if rec.ready and LotsGM.IsAdvanced(rec.UNIT) then
 			return true
 		end
@@ -193,7 +195,7 @@ function TacticTM:T2Finished() --an advanced lab of ours finished
 end
 
 --why a T1 lab is wanted (see T1_SCOUTS_LEAST): "builders" or "fusion"; nil if not
-function TacticTM:T1Want()
+function LabsTM:T1Want()
 	local legal, alive = self.ai.builderstm:LegalBuilders()
 	if alive < legal then
 		return "builders"
@@ -204,13 +206,13 @@ function TacticTM:T1Want()
 end
 
 --the T1 lab to make again (see T1_SCOUTS_LEAST), of the kind of our first lab, and why; nil if none
-function TacticTM:T1Again()
+function LabsTM:T1Again()
 	local builderstm, UNITS, DEFS = self.ai.builderstm, self.ai.armygm.UNITS, self.ai.armygm.DEFS
 	local defId = builderstm.DEFS.lab
 	if not defId or not self:T2Finished() then
 		return nil
 	end
-	for _, rec in pairs(self.ai.labstm:Labs()) do
+	for _, rec in pairs(self:Labs()) do
 		if not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
 			return nil
 		end
@@ -230,13 +232,12 @@ end
 
 --the batch of a T1 lab with an advanced lab of ours finished (see T1_SCOUTS_LEAST): the first of T1_PURPOSES wanted
 --that executor:Accept(BATCH, rec) takes, false if none; nil for an advanced lab or without an advanced lab finished
-function TacticTM:T1Batch(rec, executor)
+function LabsTM:T1Batch(rec, executor)
 	if LotsGM.IsAdvanced(rec.UNIT) or not self:T2Finished() then
 		return nil
 	end
-	local labstm = self.ai.labstm
 	local legal, alive = self.ai.builderstm:LegalBuilders()
-	local scouts = self.ai.alliesam:Alive(self.teamId, "scout") + labstm:Queued("scout")
+	local scouts = self.ai.alliesam:Alive(self.teamId, "scout") + self:Queued("scout")
 	local BATCH = T1_BATCH
 	for _, purpose in ipairs(T1_PURPOSES) do
 		local size = 0
@@ -262,9 +263,9 @@ end
 local ENGINEERS_MOST = 3
 local ENGINEER_BATCH = { type = "engineer", size = 1 } ---@type table
 
-function TacticTM:T1Ready() --a T1 lab of ours finished, not of planes
+function LabsTM:T1Ready() --a T1 lab of ours finished, not of planes
 	local UNITS = self.ai.armygm.UNITS
-	for _, rec in pairs(self.ai.labstm:Labs()) do
+	for _, rec in pairs(self:Labs()) do
 		if rec.ready and not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
 			return true
 		end
@@ -273,17 +274,16 @@ function TacticTM:T1Ready() --a T1 lab of ours finished, not of planes
 end
 
 --the batch of engineers of the advanced lab rec (see ENGINEERS_MOST) that executor:Accept takes; nil if none
-function TacticTM:EngineerBatch(rec, executor)
+function LabsTM:EngineerBatch(rec, executor)
 	if not LotsGM.IsAdvanced(rec.UNIT) or self:T1Ready() then
 		return nil
 	end
-	local labstm = self.ai.labstm
-	local defId = labstm:Builder(rec.UNIT.defId, "engineer")
+	local defId = self:Builder(rec.UNIT.defId, "engineer")
 	if not defId then
 		return nil
 	end
 	local want = math.min(ENGINEERS_MOST, self.ai.militarytm:RezWant(self.ai.armygm.DEFS[defId].mtype))
-	local have = self.ai.alliesam:Alive(self.teamId, "engineer") + labstm:Queued("engineer")
+	local have = self.ai.alliesam:Alive(self.teamId, "engineer") + self:Queued("engineer")
 	if have >= want or not executor:Accept(ENGINEER_BATCH, rec) then
 		return nil
 	end
@@ -296,7 +296,7 @@ function TacticTM:EngineerBatch(rec, executor)
 end
 
 --a builder took the intent lab:t2 for the lab defId: its line, with the considerations, once
-function TacticTM:T2LabTaken(builder, defId, INTENT)
+function LabsTM:T2LabTaken(builder, defId, INTENT)
 	if self.T2.written then
 		return
 	end
@@ -306,7 +306,7 @@ function TacticTM:T2LabTaken(builder, defId, INTENT)
 	end
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table
 	local _, sum = self:t2Sum(true)
-	local more = string.format("event=chose advantage=%.2f %s", self.VALUES.advantage, sum)
+	local more = string.format("event=chose advantage=%.2f %s", self.ai.tactictm.VALUES.advantage, sum)
 	local CONSIDERATIONS, frame = INTENT.OPTION.CONSIDERATIONS, spGetGameFrame()
 	local who = builder.id .. ":" .. builder.UNIT.name
 	Spring.Echo(
@@ -322,7 +322,7 @@ local GIFT_BATCH = { type = "builder", size = 1 }
 
 --the ally has level 2 (AlliesAM): a lab of level 2 or more, known and alive, or a unit of level 2 ever seen, as the
 --builder that another team of ours gave it
-function TacticTM:hasAdvanced(team)
+function LabsTM:hasAdvanced(team)
 	local CARD = self.ai.alliesam:Player(team)
 	if CARD and CARD.level >= 2 then
 		return true
@@ -337,7 +337,7 @@ end
 
 --an extractor of the team that a unit of mtype reaches from its start, and the start from x, z (MapGM:Reachable: the
 --networks of the mobility of the map, the same that the builders use, without a path)
-function TacticTM:reachesExtractor(team, mtype, x, z)
+function LabsTM:reachesExtractor(team, mtype, x, z)
 	local startX, _, startZ = spGetTeamStartPosition(team)
 	local DEFS = self.ai.armygm.DEFS
 	if not startX or startX < 0 or not self.ai.mapgm:Reachable(mtype, x, z, startX, startZ) then
@@ -357,7 +357,7 @@ end
 
 --the allies that want an advanced builder, once: alive, without level 2, with an extractor that the builder of
 --the lab reaches. The line "[SGO t2] ... event=gift plan teams=0,4"
-function TacticTM:giftPlan(rec)
+function LabsTM:giftPlan(rec)
 	local GIFT = self.T2.GIFT
 	GIFT.TEAMS = {}
 	local BUILDERS = self.ai.lotsgm:Candidates(rec.UNIT.defId, "builder")
@@ -374,7 +374,7 @@ function TacticTM:giftPlan(rec)
 end
 
 --a batch of one advanced builder for an ally, while fewer were asked than the allies of the plan; nil else
-function TacticTM:giftBatch(rec, executor)
+function LabsTM:giftBatch(rec, executor)
 	local GIFT = self.T2.GIFT
 	if not GIFT.TEAMS then
 		self:giftPlan(rec)
@@ -389,7 +389,7 @@ end
 --an advanced builder is out (BuildersTM:Ready, that gives it): the team it goes to, the first ally of the plan
 --that has had none and still has no level 2 (an ally that made its own, or had a builder of another team of ours, is
 --left out), nil if none; the line "[SGO tactic] gift armack 1234 -> team 4"
-function TacticTM:GiftOut(builder)
+function LabsTM:GiftOut(builder)
 	local GIFT = self.T2.GIFT
 	for _, team in ipairs(GIFT.TEAMS or NONE) do
 		if not GIFT.GIVEN[team] then
@@ -406,14 +406,14 @@ function TacticTM:GiftOut(builder)
 	return nil
 end
 
-function TacticTM:roleLine(event, text) --"[SGO tactic] team=1 frame=900 gift armack 5012 -> team 4"
+function LabsTM:roleLine(event, text) --"[SGO tactic] team=1 frame=900 gift armack 5012 -> team 4"
 	if DebugGM.LINES.tactic then
 		Spring.Echo(string.format("[SGO tactic] team=%d frame=%d %s %s", self.teamId, spGetGameFrame(), event, text))
 	end
 end
 
 --in the turn: a builder given that is still ours after GIFT_GRACE was not taken: it works for us
-function TacticTM:watchGift()
+function LabsTM:watchGift()
 	local GIFT = self.T2.GIFT
 	if not GIFT.unitID or spGetGameFrame() - GIFT.frame <= GIFT_GRACE then
 		return
@@ -431,7 +431,7 @@ end
 
 local T2_KINDS = { "mex2", "fusion", "afusion", "aconverter" } ---@type string[] the buildings of the level 2 but the lab
 
-function TacticTM:t2KindOf(defId) --lab, mex2, fusion, afusion, aconverter; nil if none
+function LabsTM:t2KindOf(defId) --lab, mex2, fusion, afusion, aconverter; nil if none
 	if defId == self:T2Lab() then
 		return "lab"
 	end
@@ -442,7 +442,7 @@ function TacticTM:t2KindOf(defId) --lab, mex2, fusion, afusion, aconverter; nil 
 	end
 end
 
-function TacticTM:t2Created(defId) --a building of ours started: of the level 2, its line "started"
+function LabsTM:t2Created(defId) --a building of ours started: of the level 2, its line "started"
 	self:t3Line(defId, "start")
 	local kind = self:t2KindOf(defId)
 	if kind then
@@ -451,7 +451,7 @@ function TacticTM:t2Created(defId) --a building of ours started: of the level 2,
 	end
 end
 
-function TacticTM:t2Built(defId) --a building of ours finished
+function LabsTM:t2Built(defId) --a building of ours finished
 	self:t3Line(defId, "finished")
 	local kind = self:t2KindOf(defId)
 	if kind then
@@ -460,7 +460,7 @@ function TacticTM:t2Built(defId) --a building of ours finished
 	end
 end
 
-function TacticTM:t2Counts(kind) --"kind=mex2 lab=1/1 mex2=3/2 fusion=0/0 afusion=0/0 aconverter=0/0": started/finished
+function LabsTM:t2Counts(kind) --"kind=mex2 lab=1/1 mex2=3/2 fusion=0/0 afusion=0/0 aconverter=0/0": started/finished
 	local T2, PARTS = self.T2, { "kind=" .. kind }
 	for _, name in ipairs({ "lab", "mex2", "fusion", "afusion", "aconverter" }) do
 		PARTS[#PARTS + 1] = string.format("%s=%d/%d", name, T2.STARTED[name], T2.DONE[name])
@@ -469,7 +469,7 @@ function TacticTM:t2Counts(kind) --"kind=mex2 lab=1/1 mex2=3/2 fusion=0/0 afusio
 end
 
 --"[SGO t2] team=1 frame=18000 event=chose lab=armalab builder=12 ...": a step of the level 2
-function TacticTM:t2Line(event, text)
+function LabsTM:t2Line(event, text)
 	if DebugGM.LINES.t2 then
 		Spring.Echo(string.format("[SGO t2] team=%d frame=%d event=%s %s", self.teamId, spGetGameFrame(), event, text))
 	end
@@ -478,12 +478,12 @@ end
 -- order 62 (pandaro): the lab of level 3. One a team, with an advanced lab of ours finished and the economy for it
 -- (EconomyTM:T3Economy); made by a builder of level 2 that builds it, the eco of level 2 first (BuildersTM:tryT3), in
 -- the cell of PlacementTM:T3Place. Order 68 (pandaro): it has LabsB
--- (behaviours.lua), so LabsTM knows it built and finished (T3Labs: one a team), and it no more stops the pushes. Its
--- army: LabsTM:T3Unit. Lines t3 of the black box: due, start, finished
+-- (behaviours.lua), so it is among our labs, built and finished (T3Labs: one a team), and it no more stops the pushes. Its
+-- army: T3Unit. Lines t3 of the black box: due, start, finished
 
 --the unit def ID of the lab of level 3 that the builder builds: the cheapest of level 3 or more that makes no planes;
 --nil if none
-function TacticTM:T3Lab(builder)
+function LabsTM:T3Lab(builder)
 	local builderId = builder.UNIT.defId
 	local found = self.T3_LABS[builderId]
 	if found == nil then
@@ -501,11 +501,11 @@ function TacticTM:T3Lab(builder)
 	return found or nil
 end
 
---our labs of level 3, alive or under way (LabsTM), and the ones a builder of ours is taking; and of them the ones not
+--our labs of level 3, alive or under way, and the ones a builder of ours is taking; and of them the ones not
 --finished
-function TacticTM:T3Labs()
+function LabsTM:T3Labs()
 	local count, building, DEFS = 0, 0, self.ai.armygm.DEFS
-	for _, rec in pairs(self.ai.labstm:Labs()) do
+	for _, rec in pairs(self:Labs()) do
 		if LotsGM.IsT3(rec.UNIT) then
 			count, building = count + 1, building + (rec.ready and 0 or 1)
 		end
@@ -519,22 +519,22 @@ function TacticTM:T3Labs()
 	return count, building
 end
 
---a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one not finished. No push (pushBlock,
+--a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one not finished. No push (TacticTM: pushBlock,
 --pushKeep) and the labs of level 2 wait (T2LabsHeld)
-function TacticTM:T3Building()
+function LabsTM:T3Building()
 	local _, building = self:T3Labs()
 	return building > 0
 end
 
---the labs of level 2 wait (order 72, pandaro: LabsTM:hold, as the T1 ones for the T2): while T3Building, with no
+--the labs of level 2 wait (order 72, pandaro: hold, as the T1 ones for the T2): while T3Building, with no
 --condition on the metal stored
-function TacticTM:T2LabsHeld()
+function LabsTM:T2LabsHeld()
 	return self:T3Building()
 end
 
 --the lab of level 3 is due (see above); the first time a line t3 due. With builder, who would make it, also the big yard
 --must be free (order 89, ManagementTM:YardFree)
-function TacticTM:T3Due(builder)
+function LabsTM:T3Due(builder)
 	local ok, energy, metal, stored = self.ai.economytm:T3Economy()
 	if not ok or not self:T2Finished() then
 		return false
@@ -550,11 +550,11 @@ function TacticTM:T3Due(builder)
 	return not defId or self.ai.managementtm:YardFree(defId, builder)
 end
 
-function TacticTM:T3Taken(cell, touches) --a builder took the lab of level 3, in the cell
+function LabsTM:T3Taken(cell, touches) --a builder took the lab of level 3, in the cell
 	self.T3.cell, self.T3.touches = cell, touches
 end
 
-function TacticTM:t3Line(defId, event) --the lab of level 3 started or finished: a line t3 of the black box
+function LabsTM:t3Line(defId, event) --the lab of level 3 started or finished: a line t3 of the black box
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
 	if UNIT and LotsGM.IsT3(UNIT) and DebugGM.BLACKBOX then
 		local text = string.format(

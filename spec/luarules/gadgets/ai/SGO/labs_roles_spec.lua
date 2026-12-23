@@ -161,7 +161,7 @@ describe("SGO the labs, the air and the gifts of the team", function()
 
 		it("goes to an ally without an advanced lab and with an extractor we reach, once", function()
 			lab("armalab", cell(3, 2))
-			assert.are.same({ 4 }, tactictm.T2.GIFT.TEAMS)
+			assert.are.same({ 4 }, labstm.T2.GIFT.TEAMS)
 			local first = builder("armack", 700, 600)
 			local command, PARAMS = orderOf(first.id)
 			assert.are.same({ SHARE_UNIT, { 4 } }, { command, PARAMS })
@@ -175,7 +175,7 @@ describe("SGO the labs, the air and the gifts of the team", function()
 			world.starts[0] = world.starts[4]
 			SgoTeam.place(world, 2000, "armmex", cell(3, 1), nil, nil, 0)
 			lab("armalab", cell(3, 2))
-			assert.are.same({ 0 }, tactictm.T2.GIFT.TEAMS)
+			assert.are.same({ 0 }, labstm.T2.GIFT.TEAMS)
 			local first, orders = builder("armack", 700, 600), 0
 			for _, order in ipairs(world.orders) do
 				orders = orders + (order.unit == first.id and 1 or 0)
@@ -185,7 +185,7 @@ describe("SGO the labs, the air and the gifts of the team", function()
 			assert.are.equal(1, orders)
 			assert.is_nil(first.job)
 			local second = builder("armack", 700, 600)
-			assert.is_nil(tactictm:GiftOut(second))
+			assert.is_nil(labstm:GiftOut(second))
 			assert.are_not.equal(SHARE_UNIT, (orderOf(second.id)))
 		end)
 

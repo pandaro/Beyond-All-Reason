@@ -132,7 +132,7 @@ describe("SGO the level 2", function()
 		"is the advanced lab that the builder of our first lab builds, and its units are the ones of the team",
 		function()
 			assert.are.equal(ids.armck, builderstm.DEFS.builder)
-			assert.are.equal(ids.armalab, tactictm:T2Lab())
+			assert.are.equal(ids.armalab, labstm:T2Lab())
 			assert.are.same(
 				{ ids.armmoho, ids.armfus, ids.armmmkr },
 				{ builderstm.DEFS.mex2, builderstm.DEFS.fusion, builderstm.DEFS.aconverter }
@@ -150,8 +150,8 @@ describe("SGO the level 2", function()
 			world.ai.armygm.UNITS[UNIT.name] = UNIT
 		end
 		table.insert(DEFS[ids.armck].BUILDS, 1, "armaap") -- cheaper, and first
-		tactictm.T2_LABS = {}
-		assert.are.equal(ids.armalab, tactictm:T2Lab())
+		labstm.T2_LABS = {}
+		assert.are.equal(ids.armalab, labstm:T2Lab())
 	end)
 
 	-- n nano turrets of the base, for INPUTS.nanos (order 82: a value of t2Due)
@@ -189,7 +189,7 @@ describe("SGO the level 2", function()
 				-- the advantage: (ours + 300) / (theirs + 300), theirs 2700
 				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = advantage * 3000 - 300, 2700
 				economy(held, 1.5, income, 800)
-				local sum = tactictm:t2Sum(false)
+				local sum = labstm:t2Sum(false)
 				return tactictm.VALUES.t2Due, math.floor(sum * 100 + 0.5) / 100
 			end
 
@@ -612,22 +612,22 @@ describe("SGO the level 2", function()
 		it(
 			"is made with an advanced lab finished, none of level 1, the builders under the legal number or a fusion",
 			function()
-				assert.is_nil(tactictm:T1Again()) -- no advanced lab
+				assert.is_nil(labstm:T1Again()) -- no advanced lab
 				lab("armalab", cell(3, 2))
-				assert.are.same({ ids.armlab, "builders" }, { tactictm:T1Again() }) -- 4 of 5
+				assert.are.same({ ids.armlab, "builders" }, { labstm:T1Again() }) -- 4 of 5
 				LEGAL[2] = 5
-				assert.is_nil(tactictm:T1Again()) -- 5 of 5
+				assert.is_nil(labstm:T1Again()) -- 5 of 5
 				FUSIONS = 1
-				assert.are.same({ ids.armlab, "fusion" }, { tactictm:T1Again() })
+				assert.are.same({ ids.armlab, "fusion" }, { labstm:T1Again() })
 				world.env.DebugGM.BLACKBOX = true
 				local eco = builderstm.BUILDERS[10] -- the commander: the fake armck makes no armlab
 				assert.is_true(builderstm:tryT1Again(eco))
 				assert.are.same({ "lab", ids.armlab, "t1lab" }, { eco.job, eco.defID, eco.need })
 				assert.are.equal(1, #lines("t1lab unit=10 why=fusion builders=5 legal=5"))
-				assert.is_nil(tactictm:T1Again()) -- taken by a builder
+				assert.is_nil(labstm:T1Again()) -- taken by a builder
 				builderstm:release(eco)
 				lab("armlab", cell(2, 3))
-				assert.is_nil(tactictm:T1Again()) -- one alive
+				assert.is_nil(labstm:T1Again()) -- one alive
 			end
 		)
 
@@ -650,11 +650,11 @@ describe("SGO the level 2", function()
 				return REZ
 			end
 			local REC = { UNIT = world.ai.armygm.DEFS[ids.armlab] }
-			assert.is_nil(tactictm:T1Batch(REC, EXECUTOR)) -- no advanced lab
+			assert.is_nil(labstm:T1Batch(REC, EXECUTOR)) -- no advanced lab
 			local T2 = lab("armalab", cell(3, 2))
-			assert.is_nil(tactictm:T1Batch(T2, EXECUTOR)) -- the advanced lab its own way
+			assert.is_nil(labstm:T1Batch(T2, EXECUTOR)) -- the advanced lab its own way
 			local function batch()
-				local BATCH = tactictm:T1Batch(REC, EXECUTOR)
+				local BATCH = labstm:T1Batch(REC, EXECUTOR)
 				return BATCH and BATCH.type .. "x" .. BATCH.size or BATCH
 			end
 			assert.are.equal("builderx1", batch()) -- 4 of 5
@@ -699,18 +699,18 @@ describe("SGO the level 2", function()
 				return 0
 			end
 			local LAB = labstm.LABS[lab("armalab", cell(3, 2)).id]
-			local BATCH = tactictm:EngineerBatch(LAB, labstm)
+			local BATCH = labstm:EngineerBatch(LAB, labstm)
 			assert.are.same({ "engineer", 1 }, { BATCH.type, BATCH.size })
 			assert.are.equal(1, #lines("engineer lab=" .. LAB.id .. " name=armfark have=0 want=3"))
 			HAVE = 2
-			assert.is_not_nil(tactictm:EngineerBatch(LAB, labstm))
+			assert.is_not_nil(labstm:EngineerBatch(LAB, labstm))
 			HAVE = 3 -- never more than 3
-			assert.is_nil(tactictm:EngineerBatch(LAB, labstm))
+			assert.is_nil(labstm:EngineerBatch(LAB, labstm))
 			WANT, HAVE = 1, 1
-			assert.is_nil(tactictm:EngineerBatch(LAB, labstm))
+			assert.is_nil(labstm:EngineerBatch(LAB, labstm))
 			HAVE = 0
 			lab("armlab", cell(2, 2)) -- a T1 lab finished: none
-			assert.is_nil(tactictm:EngineerBatch(LAB, labstm))
+			assert.is_nil(labstm:EngineerBatch(LAB, labstm))
 		end)
 	end)
 
@@ -907,29 +907,29 @@ describe("SGO the level 2", function()
 		it("is due with 3.000 of energy and 80 - 10 x the metal stored, with an advanced lab finished, once", function()
 			world.env.DebugGM.BLACKBOX = true
 			economy3(0, 80, 3000)
-			assert.is_false(tactictm:T3Due()) -- no advanced lab finished
+			assert.is_false(labstm:T3Due()) -- no advanced lab finished
 			lab("armalab", cell(3, 2))
 			economy3(0, 80, 2999)
-			assert.is_false(tactictm:T3Due())
+			assert.is_false(labstm:T3Due())
 			economy3(0, 79, 3000) -- the storage empty: 79 no
-			assert.is_false(tactictm:T3Due())
+			assert.is_false(labstm:T3Due())
 			economy3(0, 80, 3000) -- 80 yes
-			assert.is_true(tactictm:T3Due())
+			assert.is_true(labstm:T3Due())
 			economy3(1, 70, 3000) -- the storage full: 70 yes
-			assert.is_true(tactictm:T3Due())
+			assert.is_true(labstm:T3Due())
 			economy3(1, 69, 3000)
-			assert.is_false(tactictm:T3Due())
+			assert.is_false(labstm:T3Due())
 			assert.are.equal(1, #lines("t3 event=due energy=3000 metal=80.0 stored=0.00"))
 			economy3(0, 80, 3000)
 			local con = builder("armack", 400, 300) -- one taken by a builder: not again
 			con.job, con.defID = "lab", T3
-			assert.is_false(tactictm:T3Due())
-			assert.same({ 1, 1 }, { tactictm:T3Labs() })
+			assert.is_false(labstm:T3Due())
+			assert.same({ 1, 1 }, { labstm:T3Labs() })
 			con.job = nil
-			assert.is_true(tactictm:T3Due())
+			assert.is_true(labstm:T3Due())
 			lab("armshltx", cell(2, 3)) -- one alive, finished (order 68: LabsB, behaviours.lua)
-			assert.same({ 1, 0 }, { tactictm:T3Labs() })
-			assert.is_false(tactictm:T3Due())
+			assert.same({ 1, 0 }, { labstm:T3Labs() })
+			assert.is_false(labstm:T3Due())
 		end)
 
 		-- order 72 (pandaro): while the lab of level 3 is built the labs of level 2 wait, with no condition on the metal
@@ -957,13 +957,13 @@ describe("SGO the level 2", function()
 			assert.same({ 0, 0, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			local con = builder("armack", 400, 300) -- the lab of level 3 taken: under way
 			con.job, con.defID = "lab", T3
-			assert.is_true(tactictm:T3Building())
+			assert.is_true(labstm:T3Building())
 			labstm:Update()
 			assert.same({ 0, 1, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=2 labs=1 metal_level=0%.00"))
 			world.units[T2.id].queue = { { id = CMD.WAIT } }
 			con.job = nil -- finished
-			assert.is_false(tactictm:T3Building())
+			assert.is_false(labstm:T3Building())
 			labstm:Update()
 			assert.same({ 0, 2, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			assert.are.equal(1, #lines("event=release level=2 labs=1 metal_level=0%.00 seconds=%d+"))
@@ -1008,8 +1008,8 @@ describe("SGO the level 2", function()
 		end)
 
 		it("is the lab of level 3 that the builder of level 2 builds; none for a builder of level 1", function()
-			assert.are.equal(T3, tactictm:T3Lab(builder("armack", 400, 300)))
-			assert.is_nil(tactictm:T3Lab(builder("armck", 400, 300)))
+			assert.are.equal(T3, labstm:T3Lab(builder("armack", 400, 300)))
+			assert.is_nil(labstm:T3Lab(builder("armck", 400, 300)))
 		end)
 
 		describe("its cell", function()
@@ -1056,14 +1056,14 @@ describe("SGO the level 2", function()
 
 			it("is taken by the eco of level 2 when due, a line t3 start with the cell", function()
 				world.env.DebugGM.BLACKBOX = true
-				tactictm.T3Due = function()
+				labstm.T3Due = function()
 					return true
 				end
 				local con = builder("armack", 400, 300)
 				builderstm:setPost(con, "eco", "spec")
 				assert.is_true(builderstm:tryT3(con))
 				assert.are.same({ "lab", T3, "t3lab" }, { con.job, con.defID, con.need })
-				assert.same({ 1, 1 }, { tactictm:T3Labs() })
+				assert.same({ 1, 1 }, { labstm:T3Labs() })
 				local other = builder("armack", 500, 300)
 				assert.is_false(builderstm:tryT3(other)) -- not the eco, with an eco of level 2
 				make("armshltx", 600, 600, con.id, true)

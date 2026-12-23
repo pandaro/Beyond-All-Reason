@@ -1612,7 +1612,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			tactictm.Intents = function()
 				return { T2 }, 1
 			end
-			tactictm.T2LabTaken = function() end
+			world.ai.labstm.T2LabTaken = function() end
 			managementtm.OpeningOver = function()
 				return true
 			end
@@ -2133,7 +2133,7 @@ describe("SGO BuildersTM and BuildersB", function()
 	describe("the jobs of the intents and of the opening, one builder after the other", function()
 		local GOT, CALLS ---@type table[], string[]
 
-		-- the questions to PlacementTM, StaticTM, LabsTM and TacticTM are written in CALLS: the name, the numbers and the strings
+		-- the questions to PlacementTM, StaticTM and LabsTM are written in CALLS: the name, the numbers and the strings
 		local function spy(module, NAMES)
 			for _, name in ipairs(NAMES) do
 				local original = module[name]
@@ -2185,8 +2185,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				"NanoCentre",
 			})
 			spy(statictm, { "BaseTower", "PlaceWithin" })
-			spy(world.ai.labstm, { "NewLab" })
-			spy(world.ai.tactictm, { "T2Lab", "T2LabTaken" })
+			spy(world.ai.labstm, { "NewLab", "T2Lab", "T2LabTaken" })
 			local INTENT_JOBS = {
 				"mex",
 				"buildpower",

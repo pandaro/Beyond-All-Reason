@@ -114,7 +114,7 @@ function BuildersB:ReclaimArea(i, x, z, radius)
 	self.lastOrder = "wrecks " .. i
 end
 
-function BuildersB:GiveTo(team) --the unit is given to an ally (BuildersTM:Ready; which one: TacticTM:GiftOut)
+function BuildersB:GiveTo(team) --the unit is given to an ally (BuildersTM:Ready; which one: LabsTM:GiftOut)
 	self.game:GiveOrder(self.id, CMD_SHARE_UNIT, { team }, 0, "1-1")
 end
 

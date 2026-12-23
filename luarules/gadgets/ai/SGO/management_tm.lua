@@ -9,7 +9,7 @@ shard_include("chooser")
 --(and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
 --turrets; the opening (Openings), all of it; which energy, and when a builder of level 1 makes it (RoleEnergy); the
 --order of the economy of level 2 (T2EcoJobs), the advanced fusion, the big yards (YardFree); the T1 lab
---to reclaim (the old energy: NanosTM); and the economic part of the labs, that TacticTM decides (T2Economy, MetalSpare)
+--to reclaim (the old energy: NanosTM); and the economic part of the labs, that LabsTM decides (T2Economy, MetalSpare)
 ManagementTM = class(Chooser)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
@@ -52,7 +52,7 @@ local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
 local WIND_AVERAGE = 7.5 --@tune 3.75 15
 local WIND_EARLY = 12 --@tune 6 24
 local FIRST_SOLARS = 2 --@tune 1 4
---order 89: the economic part of the sum of TacticTM:t2Sum, the advanced lab: three values, each linear from 0 to 1 between
+--order 89: the economic part of the sum of LabsTM:t2Sum, the advanced lab: three values, each linear from 0 to 1 between
 --its limits: the metal income (T2_INCOME_LOW to T2_INCOME_HIGH), the metal stored over the storage (empty to full), the
 --nano turrets of the base (INPUTS.nanos, not the ones of the front: 0 to T2_NANOS)
 local T2_INCOME_LOW = 25 --@tune 15 35
@@ -252,7 +252,7 @@ function ManagementTM:UnitDead(unit)
 	self.OPENING.SLOT_OF[unitID] = nil
 	if unitID == self.reclaimId then --the T1 lab that a builder reclaimed is gone
 		self.reclaimId = nil
-		self.ai.tactictm:t2Line("reclaimed", string.format("lab=%d", unitID))
+		self.ai.labstm:t2Line("reclaimed", string.format("lab=%d", unitID))
 	end
 end
 
@@ -935,7 +935,7 @@ function ManagementTM:yardLine(event, UNIT, unitID, second, builder, more)
 	end
 end
 
--- the economic part of the labs (TacticTM decides them)
+-- the economic part of the labs (LabsTM decides them)
 
 --the three economic values of the advanced lab, summed (see T2_INCOME_LOW), and "income=32.0:0.70 stored=0.00:0.00
 --nanos=3:1.00" (each value and its part) if text
@@ -962,17 +962,17 @@ end
 --to finish an advanced lab of ours under way (its cost x the part left; order 34, pandaro: why=finish), or a ready T1 lab
 --(not of planes: order 77) while the metal is short over RECLAIM_MINUTES too and an advanced lab of ours makes something
 --(why=making); of more, the lowest ID. nil if none. Order 60: none with an advanced lab of ours finished while a T1 lab
---is wanted (TacticTM:T1Want), else it is made again and reclaimed in a round
+--is wanted (LabsTM:T1Want), else it is made again and reclaimed in a round
 function ManagementTM:LabToReclaim()
-	local tactictm = self.ai.tactictm
-	if tactictm:T2Finished() and tactictm:T1Want() then
+	local labstm = self.ai.labstm
+	if labstm:T2Finished() and labstm:T1Want() then
 		return nil
 	end
 	self:refresh(false)
 	if self.VALUES.metalLevel >= RECLAIM_LEVEL then
 		return nil
 	end
-	local LABS, making, left = self.ai.labstm:Labs(), false, 0 ---@type table, boolean, number
+	local LABS, making, left = labstm:Labs(), false, 0 ---@type table, boolean, number
 	for _, rec in pairs(LABS) do
 		if LotsGM.IsAdvanced(rec.UNIT) and rec.ready then
 			making = making or spGetUnitIsBuilding(rec.id) ~= nil
@@ -1006,7 +1006,7 @@ function ManagementTM:ReclaimStarted(builder, labId) --a builder goes to reclaim
 	if self.reclaimId ~= labId then
 		self.reclaimId = labId
 		local text = "lab=%d builder=%d metal_level=%.2f why=%s"
-		self.ai.tactictm:t2Line(
+		self.ai.labstm:t2Line(
 			"reclaim",
 			string.format(text, labId, builder.id, self.VALUES.metalLevel, self.reclaimWhy)
 		)

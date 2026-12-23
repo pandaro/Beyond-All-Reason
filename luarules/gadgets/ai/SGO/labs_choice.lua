@@ -220,7 +220,7 @@ end
 --the T1 lab of planes to build (see AIR_LAB): its unit def ID; nil with the switch off, before an advanced lab of ours
 --is finished, with one of ours already, or with none that has a place
 function LabsTM:AirLab()
-	if not AIR_LAB or not self.ai.tactictm:T2Finished() or self:hasLabOf("air") then
+	if not AIR_LAB or not self:T2Finished() or self:hasLabOf("air") then
 		return nil
 	end
 	return self:labOfKind("air")

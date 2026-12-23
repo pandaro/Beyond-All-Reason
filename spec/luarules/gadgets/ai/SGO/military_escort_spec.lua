@@ -1838,7 +1838,7 @@ describe("SGO military_escort", function()
 			M.moveTo(list, 700, 500)
 			frontLine(3)
 			local building = 0
-			world.ai.tactictm.T3Labs = function()
+			world.ai.labstm.T3Labs = function()
 				return 1, building
 			end
 			tactictm:pushStart(100)

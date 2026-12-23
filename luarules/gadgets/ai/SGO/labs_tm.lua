@@ -1,13 +1,13 @@
 --what the labs of the team make: in batches (units of one purpose of LotsGM, ordered together), the purpose an intent of
 --TacticTM, or the queue of the opening for its lab. The unit and the size of a batch of the army or of the scouts are
 --of labs_composition.lua (the opening gives its own sizes), the kind of a lab (land, air, water) of labs_roles.lua,
---which lab the team builds and when a builder is due of labs_choice.lua; a builder or a rez is the cheapest one, alone.
---The next batch is asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one
---when its unit goes in. All from events: the units that go in and come out of the labs, the units that die, the labs
---themselves (LabsB). The units that are there, alive or in a lab, are counted by purpose in AlliesAM
---(allies_purpose.lua), that is told here; the ones ordered and not in a lab yet are counted here. A lab never waits: a
---WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our advanced lab is under
---way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
+--which lab the team builds and when a builder is due of labs_choice.lua, the levels 2 and 3 of labs_t2.lua; a builder
+--or a rez is the cheapest one, alone. The next batch is asked when the second last unit of the batch comes out, so that a
+--lab does not stop; a batch of one when its unit goes in. All from events: the units that go in and come out of the labs,
+--the units that die, the labs themselves (LabsB). The units that are there, alive or in a lab, are counted by purpose in
+--AlliesAM (allies_purpose.lua), that is told here; the ones ordered and not in a lab yet are counted here. A lab never
+--waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our advanced lab is
+--under way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
 LabsTM = class(Module)
 
 shard_include("toolbox")
@@ -67,6 +67,7 @@ function LabsTM:Init()
 	end
 	self:initComposition()
 	self:initLabs()
+	self:initT2()
 	self.ai.alliesam:ClearPurposes(self.teamId)
 	self:seed()
 end
@@ -205,19 +206,18 @@ local function waits(rec) --a WAIT at the head of the queue of the lab
 	return HEAD ~= nil and HEAD.id == CMD.WAIT
 end
 
---the user (order 32, an exception to decision 62): while TacticTM:T1LabsHeld, our T1 labs that are ready wait (a WAIT at
+--the user (order 32, an exception to decision 62): while T1LabsHeld, our T1 labs that are ready wait (a WAIT at
 --the head of their queue, that unwait leaves), then they go on: unwait takes the WAIT away at once, in this turn (one
 --switch: the order reaches the lab later); in every turn, not on the events. The lines [SGO t2] hold and release, with
---level=1. Order 72 (pandaro): the same for our labs of level 2 but the ones of planes while TacticTM:T2LabsHeld (our lab
+--level=1. Order 72 (pandaro): the same for our labs of level 2 but the ones of planes while T2LabsHeld (our lab
 --of level 3 under way), level=2. Order 75 (pandaro): the T1 labs wait too in the opening while the team stalls
 --(ManagementTM:OpeningPause), with no line t2 (ManagementTM writes openpause); the release after a hold for the level 2 has
 --its line (order 82)
 function LabsTM:hold(frame)
-	local tactictm = self.ai.tactictm
-	local t2 = tactictm:T1LabsHeld()
+	local t2 = self:T1LabsHeld()
 	self:holdLevel(frame, 1, t2 or self.ai.managementtm:OpeningPause() ~= nil, not (t2 or self.heldByT2))
 	self.heldByT2 = t2
-	self:holdLevel(frame, 2, tactictm:T2LabsHeld())
+	self:holdLevel(frame, 2, self:T2LabsHeld())
 end
 
 --the labs of the level (rec.holdLevel) wait if held, else go on (hold); quiet: no line t2
@@ -250,7 +250,7 @@ function LabsTM:holdLevel(frame, level, held, quiet)
 			)
 		HELD[level], self.HELD_FRAME[level] = held, frame
 		if not quiet then
-			self.ai.tactictm:t2Line(held and "hold" or "release", text)
+			self:t2Line(held and "hold" or "release", text)
 		end
 	end
 end
@@ -373,13 +373,12 @@ function LabsTM:huntAccount(id)
 end
 
 --the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: of the advanced lab
---(TacticTM:T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
+--(T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
 --wants, else nothing), or of a T1 lab with an advanced lab of ours finished (T1Batch, order 60: no army), or a builder by
 --the cadence, or the soldier before one of the first (BuilderBatch, orders 63, 89), else the intent that TacticTM picks
 --for it
 function LabsTM:nextBatch(rec)
-	local tactictm = self.ai.tactictm
-	local BATCH = tactictm:T2Batch(rec, self) or tactictm:EngineerBatch(rec, self)
+	local BATCH = self:T2Batch(rec, self) or self:EngineerBatch(rec, self)
 	if BATCH then
 		return BATCH.type, BATCH.size
 	end
@@ -387,7 +386,7 @@ function LabsTM:nextBatch(rec)
 	if AIR ~= nil then
 		return AIR and AIR.type or nil, AIR and AIR.size or nil
 	end
-	local T1 = tactictm:T1Batch(rec, self)
+	local T1 = self:T1Batch(rec, self)
 	if T1 ~= nil then
 		return T1 and T1.type or nil, T1 and T1.size or nil
 	end
@@ -398,7 +397,7 @@ function LabsTM:nextBatch(rec)
 		end
 		return BUILDER.type, BUILDER.size
 	end
-	local INTENT = tactictm:Pick(rec, "batch", self, rec)
+	local INTENT = self.ai.tactictm:Pick(rec, "batch", self, rec)
 	return INTENT and INTENT.type, nil
 end
 
@@ -702,3 +701,4 @@ end
 shard_include("labs_composition")
 shard_include("labs_roles")
 shard_include("labs_choice")
+shard_include("labs_t2")

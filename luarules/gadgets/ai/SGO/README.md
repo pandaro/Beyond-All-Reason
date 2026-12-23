@@ -100,8 +100,8 @@ The files of a module, methods of its class:
 - `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went), `allies_purpose.lua` (the units of a team of SGO by purpose, alive or in a lab: how many, their metal, by type).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the army of a team over the one of an enemy team: `ArmyRatio`, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
-- `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team). `tactic_t2.lua` is of `TacticTM` today, of `LabsTM` at the end of the order.
-- `LabsTM`: `labs_composition.lua` (which unit a lab makes for a lot of the army or of the scouts, and how many: `Choose`; which builder: `Builder`), `labs_roles.lua` (the kind of a lab, land, air or water: `LabKind`; the labs of a kind), `labs_choice.lua` (which lab the team builds: `FirstLab`, `NewLab`; when a builder is due: `BuildersDue`, `BuilderBatch`; the lots of a lab of planes: `AirBatch`). Their inputs of the lots (`labRoleQuota`, `newLab`) are among the ones of `TacticTM` until the score of the lots goes to `LabsTM`.
+- `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team).
+- `LabsTM`: `labs_composition.lua` (which unit a lab makes for a lot of the army or of the scouts, and how many: `Choose`; which builder: `Builder`), `labs_roles.lua` (the kind of a lab, land, air or water: `LabKind`; the labs of a kind), `labs_choice.lua` (which lab the team builds: `FirstLab`, `NewLab`; when a builder is due: `BuildersDue`, `BuilderBatch`; the lots of a lab of planes: `AirBatch`), `labs_t2.lua` (the levels 2 and 3: the advanced lab, its first batches, the gifts to the allies, the T1 lab made again, the engineers, the lab of level 3). Their inputs of the options (`labRoleQuota`, `newLab`, `t2Labs`, `t2Due`, `t2Building`, `baseDanger`) are among the ones of `TacticTM` until the score of the lots goes to `LabsTM`.
 - `StaticTM`: `static_vote.lua` (the vote), `static_big.lua` (one big at a time), `static_air.lua` (the antiair).
 - `PlacementTM`: `placement_places.lua`, `placement_spots.lua`, `placement_radar.lua` (where the next radar goes: `RadarPlace`, `RadarDistance`).
 - `BuildersTM`: `builders_static.lua` (the jobs of a static builder), `builders_posts.lua` (the posts of the builders, who helps whom).
@@ -114,6 +114,7 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
 ### Who calls whom
 
 - A choice goes down. `BuildersTM` takes the intents of `ManagementTM` and `TacticTM` and asks `PlacementTM` where; for an armed tower it asks `StaticTM`, that gives the place promised and the tower (`LineTower`, `ExtractorTower`, `BaseTower`, `Antiair`; the commander `AreaTower`, `RetreatTower`); `LabsTM` picks its lot with `TacticTM:Pick` and its units by itself (`Choose`, `Builder`). The behaviour gives the order.
+- `TacticTM` and `LabsTM` read each other: a lab of level 2 or 3 under way stops the pushes (`t2Building`, `T3Building`); the labs ask the gap of a hunt (`HuntGap`) and the advantage.
 - An outcome goes up, to who owns the thing it speaks of: a unit, its card (level 1); a place, the register of the places (`BuildingsTM`); a push or a hunt, `TacticTM`. `BuildersTM` reports a build order that the engine dropped, or a builder that is stuck on its way (`BuildingsTM:Failed`, the place). It goes to a trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost. What the engine tells (a unit dead, a building finished) is read from the perceivers.
 
 ### Where the code does not follow the levels yet
@@ -127,7 +128,7 @@ Perception:
 
 Decision:
 
-- `TacticTM` scores the labs and the lots (`Pick`, `Intents`), chooses the level 2 (`tactic_t2.lua`), and to whom a builder is given: point 8.
+- `TacticTM` scores the labs and the lots (`Pick`, `Intents`) and tells `LabsTM` the buildings of level 2 started and finished: point 8.
 - The flight of a builder, and from where, is kept by `BuildersTM` on its behaviour, not on the card of the unit: point 9.
 - The other outcomes stay where they are (the events of the opening, the big towers, the strikes, the lots, the gifts): out of order 94.
 - The advantage of `TacticTM` (`ArmyRatio` in `ControlAM`) and the one of the boldness (`Armies`, in `ControlAM` too) have two formulas: which one is right is out of order 94.
@@ -135,7 +136,7 @@ Decision:
 - The opening is a list of steps and events (`openings.lua`), not a role, and not every choice goes by weights and thresholds: out of order 94.
 - A lab of level 3 holds the pushes from when a builder takes it, not from when it is under way (`T3Building`): out of order 94.
 - The deciders read the engine themselves for some things of their own units (where a unit is, its health, if a building is finished) and for the starts of the teams: out of order 94.
-- Some accounts of more than one source stay in a decider and are read by another part (`StaticTM:balanceParts` by `BuildersTM`, `MilitaryTM:RezWant` by `TacticTM`): out of order 94, but for the ones named above.
+- Some accounts of more than one source stay in a decider and are read by another part (`StaticTM:balanceParts` by `BuildersTM`, `MilitaryTM:RezWant` by `LabsTM`): out of order 94, but for the ones named above.
 
 ### The files of the army
 
@@ -230,7 +231,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
    - Options of `ManagementTM`: `mex`, `energy`, `storage`, `mstorage`, `converter`, `buildpower`. Of `TacticTM`: buildings (`lab`, `lab:t2`) and batches (`batch:builder`, `batch:army`, `batch:scout`, `batch:rez`).
    - The weights of the options (`WEIGHTS` in `management_tm.lua` and `tactic_tm.lua`) and the share of the army in the metal spent (`ARMY_SHARE` in `tactic_tm.lua`).
    - The opening (`openings.lua`) is played on events by `ManagementTM`, then the utility decides alone.
-   - Level 2: one advanced lab, an advanced builder (`tactic_t2.lua`), then the advanced extractors, fusions and converters in cells of their own (`management_tm.lua`).
+   - Level 2: one advanced lab, an advanced builder (`labs_t2.lua`), then the advanced extractors, fusions and converters in cells of their own (`management_tm.lua`).
    - One big yard at a time (order 89): a building of `YARD_METAL` metal or more that is not a tower (a fusion, the lab of level 3), under way or with a builder that goes to it, keeps the others waiting (`ManagementTM:YardFree`); a second one with the metal and the energy stored over `SECOND_METAL` and `SECOND_ENERGY`, never a third. One that nobody works on is finished by the first builder of level 2 free (`BuildersTM:resumeYard`). With an advanced fusion alive no more normal ones.
 3. **`PlacementTM`** chooses the place of a building from the free ones of `BuildingsTM`, the register of the places of the same family; `EconomyTM` gives the facts of the economy.
 4. **The builders, the labs and the army** take it from there. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. The units of the army take a post in the lines as they come out of their lab (`military_escort.lua`).

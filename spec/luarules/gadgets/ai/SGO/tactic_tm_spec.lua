@@ -937,14 +937,14 @@ describe("SGO TacticTM and ManagementTM", function()
 				"tactic",
 				"^%[SGO tactic%] team=1 frame=0 gift armack 5 %-> team 4$",
 				function()
-					tactictm:roleLine("gift", "armack 5 -> team 4")
+					world.ai.labstm:roleLine("gift", "armack 5 -> team 4")
 				end,
 			},
 			{
 				"t2",
 				"^%[SGO t2%] team=1 frame=0 event=chose lab=1$",
 				function()
-					tactictm:t2Line("chose", "lab=1")
+					world.ai.labstm:t2Line("chose", "lab=1")
 				end,
 			},
 			{

@@ -6,11 +6,11 @@ local CMD = SgoTeam.CMD
 local SECOND = 30
 
 -- order 89 (pandaro): no normal fusion with an advanced one alive; one big yard at a time. What ManagementTM took from
--- TacticTM is in the specs of tactic_tm, tactic_t2 and builders_tm
+-- TacticTM is in the specs of tactic_tm, labs_t2 and builders_tm
 describe("SGO ManagementTM", function()
 	local world ---@type table
 	local ids ---@type table<string, integer>
-	local managementtm, tactictm, builderstm ---@type table, table, table
+	local managementtm, labstm, builderstm ---@type table, table, table
 	local eco ---@type table the eco of level 2
 	local nextID ---@type integer
 	local T3 ---@type integer the def ID of armshltx
@@ -63,8 +63,8 @@ describe("SGO ManagementTM", function()
 		world = SgoTeam.new(SPOTS)
 		ids, nextID = world.ids, 1000
 		SgoTeam.load(world)
-		SgoTeam.loadLabs(world)
-		managementtm, tactictm, builderstm = world.ai.managementtm, world.ai.tactictm, world.ai.builderstm
+		labstm = SgoTeam.loadLabs(world)
+		managementtm, builderstm = world.ai.managementtm, world.ai.builderstm
 		world.env.DebugGM.BLACKBOX = true
 		SgoTeam.place(world, 10, "armcom", world.grid:GridToIndex(2, 2))
 		SgoTeam.behaviour(world, 10)
@@ -83,7 +83,7 @@ describe("SGO ManagementTM", function()
 			ids[DEFS[defId].name] = defId
 		end
 		table.insert(DEFS[ids.armack].BUILDS, "armshltx")
-		tactictm.T2Finished = function() -- an advanced lab of ours finished: the T3 is due by the economy
+		labstm.T2Finished = function() -- an advanced lab of ours finished: the T3 is due by the economy
 			return true
 		end
 		eco = builder("armack", 400, 400, "eco")
@@ -133,15 +133,15 @@ describe("SGO ManagementTM", function()
 			for _ = 1, 2 do
 				assert.is_false(managementtm:YardFree(ids.armafus, eco))
 				assert.is_false(builderstm:tryFusion(eco))
-				assert.is_true(tactictm:T3Due()) -- due, but the yard is not free
-				assert.is_false(tactictm:T3Due(eco))
+				assert.is_true(labstm:T3Due()) -- due, but the yard is not free
+				assert.is_false(labstm:T3Due(eco))
 				assert.is_false(builderstm:tryT3(eco))
 				if not other.buildingID then
 					start(other)
 				end
 			end
 			SgoTeam.finished(world, other.buildingID)
-			assert.is_true(tactictm:T3Due(eco))
+			assert.is_true(labstm:T3Due(eco))
 		end)
 
 		it("the T3 under way: no fusion; finished, a fusion", function()
@@ -259,7 +259,7 @@ describe("SGO ManagementTM", function()
 				assert.is_false(builderstm:tryFusion(other))
 			end
 			assert.equal(1, lines("yard event=blocked def=armfus unit=0 by=" .. other.id))
-			assert.is_false(tactictm:T3Due(other))
+			assert.is_false(labstm:T3Due(other))
 			assert.equal(1, lines("yard event=blocked def=armshltx"))
 			stored(0.95, 0.6)
 			assert.is_true(builderstm:tryFusion(other))

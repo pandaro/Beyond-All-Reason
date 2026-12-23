@@ -78,7 +78,7 @@ function BuildersTM:counted(builder) --order 60: not an engineer (engineerJob)
 		and not builder.engineer
 		and builder.exit ~= nil
 		and not builder.home
-		and self.ai.tactictm.T2.GIFT.unitID ~= builder.id
+		and self.ai.labstm.T2.GIFT.unitID ~= builder.id
 end
 
 --order 60 (pandaro): the legal number of the builders of level 1, the first five posts (one eco, up to 3 expanders, N if
@@ -169,7 +169,7 @@ function BuildersTM:posts(finisher)
 	if not self.ai.managementtm:OpeningOver() then
 		return
 	end
-	local gift = self.ai.tactictm.T2.GIFT.unitID
+	local gift = self.ai.labstm.T2.GIFT.unitID
 	for _, builder in ipairs(self.LIST) do
 		if builder.id == gift and builder.post then
 			self:leavePost(builder, "gift")
@@ -578,10 +578,7 @@ end
 function BuildersTM:T2BuilderOut(builder) --an advanced builder is out
 	local LIST = self.T2_OUT
 	LIST[#LIST + 1] = builder.id
-	self.ai.tactictm:t2Line(
-		"builder",
-		string.format("unit=%d name=%s builders=%d", builder.id, builder.UNIT.name, #LIST)
-	)
+	self.ai.labstm:t2Line("builder", string.format("unit=%d name=%s builders=%d", builder.id, builder.UNIT.name, #LIST))
 end
 
 --the builder is the first advanced one, and has started fewer than Openings.T2_FIRST_MEX advanced extractors: it makes
@@ -597,7 +594,7 @@ function BuildersTM:T2MexStarted(builder) --an advanced builder started an advan
 end
 
 --the first advanced builder started its extractors (Openings.T2_FIRST_MEX), or came out and died: the advanced lab goes
---on (TacticTM:T2Batch)
+--on (LabsTM:T2Batch)
 function BuildersTM:FirstT2Over()
 	local first = self.T2_OUT[1]
 	return self.firstMex >= Openings.T2_FIRST_MEX or first ~= nil and self.BUILDERS[first] == nil
@@ -637,12 +634,12 @@ function BuildersTM:ecoWaits(builder, CARD)
 	return false
 end
 
---order 62 (pandaro): the lab of level 3 when it is due (TacticTM:T3Due), by a builder of level 2 that builds it, the eco
+--order 62 (pandaro): the lab of level 3 when it is due (LabsTM:T3Due), by a builder of level 2 that builds it, the eco
 --of level 2 first (another only without one), in the cell of PlacementTM:T3Place: true if taken
 function BuildersTM:tryT3(builder)
-	local tactictm = self.ai.tactictm
-	local defID = tactictm:T3Lab(builder)
-	if not defID or builder.post ~= "eco" and self:holder(2, "eco") or not tactictm:T3Due(builder) then
+	local labstm = self.ai.labstm
+	local defID = labstm:T3Lab(builder)
+	if not defID or builder.post ~= "eco" and self:holder(2, "eco") or not labstm:T3Due(builder) then
 		return false
 	end
 	local key, x, z, cell, touches = self.ai.placementtm:T3Place(defID, builder)
@@ -651,7 +648,7 @@ function BuildersTM:tryT3(builder)
 	end
 	builder:Build("lab", key, defID, x, z)
 	builder.need = "t3lab"
-	tactictm:T3Taken(cell, touches)
+	labstm:T3Taken(cell, touches)
 	return true
 end
 

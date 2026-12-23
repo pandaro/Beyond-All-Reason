@@ -252,7 +252,7 @@ function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (bu
 end
 
 --built, or its job is over: the posts again (builders_posts.lua), then the next job; an advanced one just out may be a gift
---for an ally (TacticTM:GiftOut): given, no job. A builder of the labs out tells the opening; the helpers of
+--for an ally (LabsTM:GiftOut): given, no job. A builder of the labs out tells the opening; the helpers of
 --an expander of level 1 that made an extractor choose again
 function BuildersTM:Ready(builder)
 	local built = not builder.ready
@@ -270,7 +270,7 @@ function BuildersTM:Ready(builder)
 	end
 	self:release(builder)
 	local advanced = LotsGM.IsAdvanced(builder.UNIT)
-	local team = built and advanced and self.ai.tactictm:GiftOut(builder)
+	local team = built and advanced and self.ai.labstm:GiftOut(builder)
 	if team then --0 is a team too
 		builder:GiveTo(team)
 		return
@@ -550,11 +550,11 @@ function BuildersTM:ecoJob(builder)
 	return self:t2First(builder) or self:tryT1Again(builder) or self:nanoFirst(builder) or self:intentJob(builder, true)
 end
 
---the T1 lab made again (order 60, TacticTM:T1Again), in a cell of the labs: true if taken, a line t1lab of the black box.
+--the T1 lab made again (order 60, LabsTM:T1Again), in a cell of the labs: true if taken, a line t1lab of the black box.
 --By the eco of level 1 (ecoJob: after the T2, before the nano turrets), the eco of level 2 (t2Job), the commander
 --without an eco (CommanderTM:Job)
 function BuildersTM:tryT1Again(builder)
-	local defID, why = self.ai.tactictm:T1Again()
+	local defID, why = self.ai.labstm:T1Again()
 	if not defID or not self:builds(builder, defID) or not self:tryPlace(builder, "lab", defID) then
 		return false
 	end
@@ -846,11 +846,11 @@ function JOBS.lab(self, builder, INTENT)
 	if not INTENT then
 		return self:tryPlace(builder, "lab", self.DEFS.lab)
 	end
-	return self:tryLabOf(builder, INTENT, self.ai.labstm, "NewLab")
+	return self:tryLabOf(builder, INTENT, "NewLab")
 end
 
 function JOBS.t2lab(self, builder, INTENT)
-	return self:tryLabOf(builder, INTENT, self.ai.tactictm, "T2Lab")
+	return self:tryLabOf(builder, INTENT, "T2Lab")
 end
 
 --the extractors of the start, within the walk of START_MEX_LEAST, then of MEX_WALK, seconds
@@ -1043,17 +1043,18 @@ function BuildersTM:tryIntent(builder, INTENT)
 	return (JOBS[INTENT.job] or nearBase)(self, builder, INTENT)
 end
 
---the lab that module chooses with choose (NewLab of LabsTM: another lab; T2Lab of TacticTM: the advanced lab, told to it
---when taken), in a cell of its own, while fewer than pending are under way
-function BuildersTM:tryLabOf(builder, INTENT, module, choose)
-	local defID = module[choose](module)
+--the lab that LabsTM chooses with choose (NewLab: another lab; T2Lab: the advanced lab, told to it when taken), in a
+--cell of its own, while fewer than pending are under way
+function BuildersTM:tryLabOf(builder, INTENT, choose)
+	local labstm = self.ai.labstm
+	local defID = labstm[choose](labstm)
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	elseif not self:tryPlace(builder, "lab", defID) then
 		return false
 	end
 	if choose == "T2Lab" then
-		module:T2LabTaken(builder, defID, INTENT)
+		labstm:T2LabTaken(builder, defID, INTENT)
 	end
 	return true
 end

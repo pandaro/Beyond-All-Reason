@@ -10,9 +10,9 @@ describe("SGO tactic_push", function()
 		for _, name in ipairs({
 			"chooser",
 			"tactic_tm",
-			"tactic_t2",
 			"labs_roles", -- of LabsTM since order 94, still held to it
 			"labs_choice", -- as well
+			"labs_t2", -- as well
 			"tactic_push",
 			"tactic_hunt",
 			"tactic_call",

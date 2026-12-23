@@ -34,7 +34,7 @@ local OPTIONS = {
 		CONSIDERATIONS = { --the user (order 82): the income, the storage, the nanos and the army; the incomes only
 			--lower it (STAI labshst.lua: E.income 600 over the one of the last lab; needT2: M.income > 20 and E.income > 800)
 			{ input = "t2Labs", curve = "inverse", from = 0, to = 1 }, --one advanced lab, once for now
-			{ input = "t2Due", curve = "linear", from = 0, to = 1 }, --a sum of four values (tactic_t2.lua)
+			{ input = "t2Due", curve = "linear", from = 0, to = 1 }, --a sum of four values (labs_t2.lua)
 			{ input = "metalIncome", curve = "soft", from = 8, to = 14, floor = 0.7 }, --DSD (T57b): 8-25 by minute 10
 			{ input = "energyIncome", curve = "soft", from = 150, to = 300, floor = 0.7 }, --DSD: at most 410 by 15
 			--the user: no T2 when the base is about to fall, the threat on it over our force; a bit behind but safe, T2
@@ -150,7 +150,6 @@ function TacticTM:Init()
 	self.nextSummary = Toolbox.MINUTE ---@type integer the next summary [SGO tactic]
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
-	self:initT2()
 	self:initPush()
 	self:initTargets()
 	self:initHunt()
@@ -210,7 +209,7 @@ end
 function TacticTM:Update()
 	self:lineTurn() --before the inputs: some of them ask where one may work
 	self:look()
-	self:watchGift()
+	self.ai.labstm:watchGift() --after the inputs and the intents: it gives a builder its work again
 	self:DrawDebug()
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextSummary then
 		self.nextSummary = self.nextSummary + Toolbox.MINUTE
@@ -415,7 +414,7 @@ function TacticTM:UnitCreated(_, unitDefId, teamId)
 	if teamId ~= self.teamId or not UNIT or not UNIT.isImmobile then
 		return
 	end
-	self:t2Created(unitDefId)
+	self.ai.labstm:t2Created(unitDefId)
 end
 
 --a unit of ours finished, built or given (AIBase:UnitGiven tells a unit given as created, and built if it is
@@ -436,7 +435,7 @@ end
 function TacticTM:unitArrived(unitID, unitDefId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	if UNIT and UNIT.isImmobile then
-		self:t2Built(unitDefId)
+		self.ai.labstm:t2Built(unitDefId)
 		if DebugGM.BLACKBOX and StaticTM.IsTower(UNIT) then
 			self:bbTower(unitID, UNIT)
 		end
@@ -534,7 +533,6 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 	)
 end
 
-shard_include("tactic_t2")
 shard_include("tactic_push")
 shard_include("tactic_hunt")
 shard_include("tactic_call")
