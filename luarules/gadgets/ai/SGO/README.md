@@ -185,7 +185,7 @@ Choices, thresholds and the state of the module itself, also where another decid
   - `lineEnemy`, a list in order and not the closest one, and `enemyNear`: the contact of a line and of a squad, used there only;
   - `lineWeights`, `BlobCosts`: how the metal spreads on the line, which cells a scout avoids, by all the metal of a lump;
   - `foeDistance`, `knownFoes`, `BoomValue`: the rally point of the planes and the strike, used there only.
-- `BuildersTM`: `InBase` (from the middle of `BuildingsTM`), `fleesAt` (`ControlAM:StayRatio` with its threshold), `mayDefend` (which builder makes which tower where): rules of choice.
+- `BuildersTM`: `InBase` (from the middle of `BuildingsTM`), `FarFromBase` (from that middle and the places of its own builders: a perceiver may not read `BuildingsTM`), `fleesAt` (`ControlAM:StayRatio` with its threshold), `mayDefend` (which builder makes which tower where): rules of choice.
 - `BuildingsTM`: `BaseCentre`, from the cells that it opened itself; `Spots`, `ClosestSpot`, `PushSpots`, `PushGeos`, `FreeGeo`: from its register, the places that failed and the line; who has a spot they ask `EcoAM`.
 - `PlacementTM`: `RadarPlace`, `pushRadar`, `radarValue`: the choice of a place.
 - `StaticTM`: `TowerRoom`, a rule of choice, that leaves out the builder that asks.
