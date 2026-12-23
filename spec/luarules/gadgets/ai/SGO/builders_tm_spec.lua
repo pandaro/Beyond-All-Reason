@@ -2321,6 +2321,26 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			end)
 
+			it("at 15% the tower, then no extractor past the line with the army back (order 95)", function()
+				local tactictm = world.ai.tactictm
+				local function pair(army, behind) -- the extractor taken after the tower, the army and the line so by then
+					tactictm.BehindLine = function() end -- no line when the tower is taken
+					take(0.15)
+					assert.same({ "defence", "mex" }, { builder.job, builder.pairNext })
+					tactictm.army = army
+					tactictm.BehindLine = function()
+						return behind
+					end
+					local taken = builderstm:pairJob(builder)
+					builderstm:release(builder)
+					builder.pairNext, tactictm.army = nil, "line"
+					return taken
+				end
+				assert.is_false(pair("back", false))
+				assert.is_true(pair("line", false))
+				assert.is_true(pair("back", true))
+			end)
+
 			it("the place covered already: the extractor alone, whatever the metal", function()
 				create(503, "armllt", 520, 320, 99)
 				take(0.15)

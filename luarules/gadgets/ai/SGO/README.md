@@ -128,7 +128,7 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
   - `BuildersTM` and `MilitaryTM`: the wrecks for an engineer, where to follow a push, the work near (`RezCell`, `PushRepair`, `WorkNear`); if a point is in the base, the builders to cover (`InBase`, `LIST`);
   - `BuildersTM` and `PlacementTM`: where to build (`Mex`, `Place`, `PlaceNear`, `RadarPlace`); the radars that a builder goes to make, the type of the builder (`LIST`, `FACTION`);
   - `BuildersTM` and `StaticTM`: the tower (`ExtractorTower`, `LineTower`, `BaseTower`, `Antiair`); who may make a tower, the ones already planned (`mayDefend`, `Planned`);
-  - `BuildersTM` and `TacticTM`: where the team may work, the state of the push (`MayWork`, `InLane`, `PushBuilds`, `PUSH`); who builds for the push, what is planned there (`LIST`, `pushExpanderID`, `Planned`, `PairPending`);
+  - `BuildersTM` and `TacticTM`: where the team may work, where no extractor is taken, the state of the push (`MayWork`, `MexShut`, `InLane`, `PushBuilds`, `PUSH`); who builds for the push, what is planned there (`LIST`, `pushExpanderID`, `Planned`, `PairPending`);
   - `BuildingsTM` and `TacticTM`: which spots are allowed by the line (`MexMayWork`, `BehindLine`, `InLane`); the spots that a push may take, and when they are taken (`PushSpots`, `PushGeos`, `SPOT_STATE`);
   - `CommanderTM` and `MilitaryTM`: the middle of the army, the work near (`LINES`, `WorkNear`); if the commander is with the army (`WithArmy`), only for the line `push` of the black box;
   - `CommanderTM` and `StaticTM`: the open breach, the tower to make (`openBreach`, `AreaTower`, `RetreatTower`); how far the commander may work, if it follows a push (`MayWork`, `Pushing`);

@@ -219,7 +219,7 @@ describe("SGO TacticTM", function()
 			assert.equal(2, world.ai.placementtm:behindLine(SAFE, 2))
 		end)
 
-		-- order 89 (pandaro: the expansion past the line again): the rules of order 74, whatever the army
+		-- order 89 (pandaro: the expansion past the line again): the rules of order 74, but with the army back (order 95)
 		it("gives an expander a free spot past the line with an army alive and no push, by the boldness", function()
 			for id = 101, 104 do
 				finish(id)
@@ -245,6 +245,10 @@ describe("SGO TacticTM", function()
 			assert.is_false(tactictm:BehindLine(900, 600))
 			assert.same({ -5, 300, 500 }, nextMex()) -- the boldness 0: behind the line only
 			bold = 1
+			assert.same({ -4, 900, 600 }, nextMex())
+			world.ai.tactictm.army = "back" -- behind the line only, whatever the boldness
+			assert.same({ -5, 300, 500 }, nextMex())
+			world.ai.tactictm.army = "line"
 			assert.same({ -4, 900, 600 }, nextMex())
 		end)
 
@@ -550,6 +554,29 @@ describe("SGO TacticTM", function()
 			assert.is_true(tactictm:MayWork(300, 100) and tactictm:MexMayWork(300, 100))
 			bold = 1
 			assert.is_false(tactictm:MexMayWork(100, 700)) -- the lane of the ally, never
+		end)
+
+		it("takes no extractor past the line with the army back, by the boldness nor in its area (order 95)", function()
+			tactictm:lineTurn()
+			local reach, area = true, false
+			tactictm.BoldReach = function()
+				return reach
+			end
+			tactictm.InArea = function()
+				return area
+			end
+			for _ = 1, 2 do
+				for army, past in pairs({ line = true, push = true, back = false }) do
+					tactictm.army = army
+					assert.equal(past, tactictm:MexMayWork(800, 100))
+					assert.is_true(tactictm:MexMayWork(300, 100)) -- behind the line
+				end
+				reach, area = false, true
+			end
+			tactictm.army = "back"
+			assert.is_true(tactictm:MayWork(800, 100)) -- the other jobs as before
+			tactictm.BehindLine = function() end -- no line: everywhere
+			assert.is_true(tactictm:MexMayWork(800, 100))
 		end)
 
 		it(

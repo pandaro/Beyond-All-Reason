@@ -771,8 +771,8 @@ function BuildersTM:pairStart(builder)
 end
 
 --the other one of the pair (pairStart) after one is done, out of home: true if it took it. The tower if the extractor
---made first is alive; the extractor if its place is free, and safe for it (ControlAM:SafeTo; not of a push, that
---weighed it: PushAdvantage)
+--made first is alive; the extractor if its place is free, not past the line with the army back (TacticTM:MexShut), and
+--safe for it (ControlAM:SafeTo; not of a push, that weighed it: PushAdvantage)
 function BuildersTM:pairJob(builder)
 	local next = builder.pairNext
 	if not next or self.ai.alliesam:Fled(builder.id) then
@@ -785,6 +785,8 @@ function BuildersTM:pairJob(builder)
 			return false
 		end
 		return self:mexTower(builder, builder.pairX, builder.pairZ)
+	elseif builder.pairJob == "mex" and self.ai.tactictm:MexShut(builder.pairX, builder.pairZ) then
+		return false
 	end
 	local safe = builder.pairPush or self.ai.controlam:SafeTo(builder.UNIT, builder.id, builder.pairX, builder.pairZ)
 	if not safe then

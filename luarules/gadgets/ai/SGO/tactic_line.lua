@@ -143,9 +143,15 @@ function TacticTM:BoldReach(x, z)
 	return bold > 0 and (pHere - pLine) / (1 - pLine) <= bold
 end
 
---where an extractor may be taken (order 74): MayWork, or past the line by the boldness (BoldReach)
+--order 95: the army stands back, and x, z is on the line or ahead of it: no extractor is taken there, whatever the
+--boldness and in our territory too, or the builder goes where the army does not
+function TacticTM:MexShut(x, z)
+	return self.army == "back" and self:BehindLine(x, z) == false
+end
+
+--where an extractor may be taken (order 74): MayWork, or past the line by the boldness (BoldReach); not where MexShut
 function TacticTM:MexMayWork(x, z)
-	return self:MayWork(x, z) or self:BoldReach(x, z)
+	return not self:MexShut(x, z) and (self:MayWork(x, z) or self:BoldReach(x, z))
 end
 
 local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest start alive of PLAYERS
