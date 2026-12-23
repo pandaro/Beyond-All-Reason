@@ -10,9 +10,9 @@ shard_include("builders_b")
 --1 expander (order 51): among the free and safe extractors of its lane, of the ones ahead of it (a shorter road to the
 --centre of the lane than its own; the centre, order 66 (pandaro): half way straight ahead of its start, toward the
 --enemy start in front, the cell of the lane within a cell of that line that it reaches with the highest
---BuildingsTM:Middle, laneCentre) the one with the shortest road from it; with none ahead, the one with the shortest road (expand); without one, the towers of the
+--TacticTM:Middle, laneCentre) the one with the shortest road from it; with none ahead, the one with the shortest road (expand); without one, the towers of the
 --line as before (frontNano, frontTower). Order 87 (pandaro: «put the limits back»): only the extractors before the
---middle (BuildingsTM:FootPart of the spot under 0.5, as commanderPoints; with none it stays here, the towers of the
+--middle (TacticTM:FootPart of the spot under 0.5, as commanderPoints; with none it stays here, the towers of the
 --line). It leaves the expansion for the front, never to come back, at an enemy tower between
 --it and the advance (order 65, pandaro: the expanders all there no more): in expand, the first extractor in that order
 --not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its road is
@@ -22,7 +22,7 @@ shard_include("builders_b")
 --the first it can do (armyJob): with the army arrived at the goal of the push the extractor of the spot, if no builder
 --of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
 --(armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlace. Never past the
---line (BuildingsTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
+--line (TacticTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
 --advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,
 --and safe at its place (BuildersTM:fleesAt); then its place and its jobs never farther from our base than the middle
 --of the army (armyPlace, mayWork). Out of a push it does not follow: it waits at the cell of its section of the line
@@ -34,7 +34,7 @@ shard_include("builders_b")
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (stepTower, order 88), behind the army at its place as
 --always.
---A point of the front line of the alliance as expander (SignalsAM:CommanderAt, BuildingsTM:makeLine).
+--A point of the front line of the alliance as expander (SignalsAM:CommanderAt, TacticTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50). Where (order 87, pandaro: the units are its defence; Flee),
 --by the distance from the middle of the base, its own and that of the middle of the army (armyMiddle): with the army
 --ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;
@@ -80,7 +80,7 @@ function CommanderB:Init()
 	self.SPOTS, self.COST = {}, {} ---@type integer[], (number|false)[] the spots of its lane and their roads (expand)
 	self.AHEAD = {} ---@type boolean[] the spot is ahead of it (expand)
 	self.towerAhead = false ---@type boolean expand found an enemy tower between it and its next extractor
-	--order 66: the centre of the expansion (laneCentre), and BuildingsTM.areaDead when it was made
+	--order 66: the centre of the expansion (laneCentre), and TacticTM.areaDead when it was made
 	self.centreX, self.centreZ, self.centreDead = nil, nil, nil ---@type number?, number?, integer?
 	--the dgun: the allies by it (x, z, metal; stripMetal), and the shot given, for its line (dgunLine)
 	self.NEAR_X, self.NEAR_Z, self.NEAR_M = {}, {}, {} ---@type number[], number[], number[]
@@ -247,7 +247,7 @@ end
 --the line as before (order 44: frontNano, frontTower); an enemy tower ahead (towerAhead): it waits for its turn, out of
 --the expansion. Then the T1 lab without an eco (order 60); t2mex it follows the T2 of the extractors; home its jobs
 --there (homeJob); front its jobs with the army (armyJob); else to the cell of its section of the line closest to it
---(BuildingsTM:ClosestFront) if it is not in it, where it waits
+--(TacticTM:ClosestFront) if it is not in it, where it waits
 function CommanderB:Job()
 	local builderstm = self.ai.builderstm
 	if self.step == 1 then
@@ -277,7 +277,7 @@ function CommanderB:Job()
 	local x, _, z = spGetUnitPosition(self.id)
 	local frontX, frontZ = nil, nil ---@type number?, number?
 	if x then
-		frontX, frontZ = self.ai.buildingstm:ClosestFront(x, z)
+		frontX, frontZ = self.ai.tactictm:ClosestFront(x, z)
 	end
 	self:Wait()
 	local grid = self.ai.gridgm
@@ -416,12 +416,12 @@ function CommanderB:towards(LINE, x, z)
 end
 
 --order 64: it may work at x, z: following the push, not farther from our base than the middle of the army along the
---way to it (of the last armyPlace); else not past the line (BuildingsTM:BehindLine, anywhere without a line)
+--way to it (of the last armyPlace); else not past the line (TacticTM:BehindLine, anywhere without a line)
 function CommanderB:mayWork(x, z)
 	if self.pushing then
 		return (x - self.baseX) * self.wayX + (z - self.baseZ) * self.wayZ <= self.depth
 	end
-	return self.ai.buildingstm:BehindLine(x, z) ~= false
+	return self.ai.tactictm:BehindLine(x, z) ~= false
 end
 
 --its job at the front (see the top): true if it has one, FIGHT at its place too; false without the army, or with the
@@ -532,7 +532,7 @@ end
 --stopped by a mobile enemy is left for the next, one by an enemy tower ends the expansion (towerAhead, false). Before
 --the areas the next extractor of the others (BuildersTM:expanderMex). True if taken
 function CommanderB:expand()
-	local builderstm, buildingstm = self.ai.builderstm, self.ai.buildingstm
+	local builderstm, buildingstm, tactictm = self.ai.builderstm, self.ai.buildingstm, self.ai.tactictm
 	local defID = builderstm.DEFS.mex
 	local x, _, z = spGetUnitPosition(self.id)
 	if not defID or not x or not builderstm:builds(self, defID) then
@@ -548,8 +548,8 @@ function CommanderB:expand()
 	local mine = pathgm:RoadLength(mtype, LAB_LIST, x, z, centreX, centreZ)
 	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS, nil, nil, nil, true) do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-		local p = buildingstm:FootPart(grid:RawPosToIndex(spotX, spotZ))
-		if buildingstm:MexMayWork(spotX, spotZ) and not (p and p >= 0.5) then
+		local p = tactictm:FootPart(grid:RawPosToIndex(spotX, spotZ))
+		if tactictm:MexMayWork(spotX, spotZ) and not (p and p >= 0.5) then
 			count = count + 1
 			SPOTS[count] = SPOTS[n]
 			COST[count] = pathgm:RoadLength(mtype, LAB_LIST, x, z, spotX, spotZ)
@@ -588,15 +588,15 @@ function CommanderB:expand()
 end
 
 --order 66 (pandaro): the centre of the expansion, half way straight ahead of its start (straightCentre); made once,
---and again only when the areas are made again (BuildingsTM.areaDead), with a line commander event=centre; nil before
+--and again only when the areas are made again (TacticTM.areaDead), with a line commander event=centre; nil before
 --the areas, or without one
 function CommanderB:laneCentre()
-	local buildingstm = self.ai.buildingstm
-	if not buildingstm.areaMade then
+	local tactictm = self.ai.tactictm
+	if not tactictm.areaMade then
 		return nil
 	end
-	if self.centreDead ~= buildingstm.areaDead then
-		self.centreDead = buildingstm.areaDead
+	if self.centreDead ~= tactictm.areaDead then
+		self.centreDead = tactictm.areaDead
 		self.centreX, self.centreZ = self:straightCentre()
 		self:centreLine()
 	end
@@ -608,7 +608,7 @@ end
 --(MapGM:Reachable) the one with the highest Middle, the first of two; with none, the cell of the lane it reaches closest
 --to the middle of the line. Its centre; nil without the starts or such a cell
 function CommanderB:straightCentre()
-	local buildingstm, grid, mapgm = self.ai.buildingstm, self.ai.gridgm, self.ai.mapgm
+	local tactictm, grid, mapgm = self.ai.tactictm, self.ai.gridgm, self.ai.mapgm
 	local START = self.ai.alliesam.STARTS[self.ai.builderstm.teamId]
 	if not START then
 		return nil
@@ -617,7 +617,7 @@ function CommanderB:straightCentre()
 	local enemyam, ENEMY, lane, closest = self.ai.enemyam, nil, false, math.huge ---@type table, table?, boolean, number
 	for team, OTHER in pairs(enemyam.STARTS) do
 		if not enemyam.DEAD[team] then
-			local inLane = buildingstm:InLane(OTHER.x, OTHER.z)
+			local inLane = tactictm:InLane(OTHER.x, OTHER.z)
 			local distance = Toolbox.DistanceSquared(fromX, fromZ, OTHER.x, OTHER.z)
 			if inLane and not lane or inLane == lane and distance < closest then
 				ENEMY, lane, closest = OTHER, inLane, distance
@@ -634,12 +634,12 @@ function CommanderB:straightCentre()
 	local reach2, mtype = grid.gridSize * grid.gridSize, self.UNIT.mtype
 	local best, most, near, nearest = nil, -1, nil, math.huge ---@type integer?, number, integer?, number
 	for i = 1, grid.gridArea do
-		local POS = buildingstm.LANE[i] and grid.CELLS[i].POS
+		local POS = tactictm.LANE[i] and grid.CELLS[i].POS
 		if POS and mapgm:Reachable(mtype, fromX, fromZ, POS.x, POS.z) then
 			local along = length2 > 0 and ((POS.x - fromX) * wayX + (POS.z - fromZ) * wayZ) / length2 or 0
 			along = math.max(0, math.min(1, along))
 			if Toolbox.DistanceSquared(POS.x, POS.z, fromX + along * wayX, fromZ + along * wayZ) <= reach2 then
-				local middle = buildingstm:Middle(i)
+				local middle = tactictm:Middle(i)
 				if middle > most then
 					best, most = i, middle
 				end

@@ -76,19 +76,19 @@ describe("SGO military_escort", function()
 			return #PUSHABLE
 		end
 		local XS, ZS = { 500, 700 }, { 500, 500 }
-		buildingstm.Line = function()
+		tactictm.Line = function()
 			return XS, ZS, fronts
 		end
 		buildingstm.BaseCentre = function()
 			return 300, 300
 		end
-		buildingstm.enemyX, buildingstm.enemyZ = 1500, 1500
+		tactictm.enemyX, tactictm.enemyZ = 1500, 1500
 		buildingstm.SPOTS = { [5] = { x = 600, z = 600 }, [6] = { x = 900, z = 600 } }
 		buildingstm.SPOT_STATE = { [5] = 0, [6] = 0 }
 		buildingstm.Extractor = function()
 			return nil
 		end
-		buildingstm.ClosestFront = function()
+		tactictm.ClosestFront = function()
 			return 700, 500, 0
 		end
 		world.ai.builderstm.FACTION = { builder = "armck", mex = "armmex" }
@@ -226,7 +226,7 @@ describe("SGO military_escort", function()
 			assert.equal(700, list[1].lineX)
 			LINE = frontLine(2)
 			fronts = 3
-			buildingstm.Line = function()
+			tactictm.Line = function()
 				return { 500, 700, 900 }, { 500, 500, 500 }, 3
 			end
 			list[1].lineX, list[2].lineX = nil, nil
@@ -295,7 +295,7 @@ describe("SGO military_escort", function()
 			local BLOB = M.newBlob(9, 500 + LINE.reach - 1, 500, 100)
 			world.blobs.G[1] = BLOB
 			local lane = true
-			buildingstm.InLane = function()
+			tactictm.InLane = function()
 				return lane
 			end
 			assert.equal(BLOB, militarytm:lineEnemy(LINE))
@@ -332,7 +332,7 @@ describe("SGO military_escort", function()
 				return x, z + 1000
 			end
 			fronts = 4
-			buildingstm.Line = function()
+			tactictm.Line = function()
 				return { 150, 400, 650, 900 }, { 200, 200, 200, 200 }, fronts
 			end
 			range = list[1].UNIT.maxRange
@@ -341,7 +341,7 @@ describe("SGO military_escort", function()
 			world.ai.builderstm.InBase = function()
 				return false
 			end
-			buildingstm.InLane = function()
+			tactictm.InLane = function()
 				return true
 			end
 		end)
@@ -435,7 +435,7 @@ describe("SGO military_escort", function()
 				"spread units=4 cells=4 near=1 metal=216 wmax=3.10 wmin=%.2f maxcell=%d builder=77 bcell=%d bmetal=216"
 			local cell = world.grid:RawPosToIndex(650, 200)
 			assert.equal(1, #M.lines(string.format(text, weights()[1], cell, cell)))
-			buildingstm.InLane = function() -- out of our lane: none
+			tactictm.InLane = function() -- out of our lane: none
 				return false
 			end
 			spread(LINE)
@@ -562,7 +562,7 @@ describe("SGO military_escort", function()
 		-- order 88 (pandaro: who is beyond the line, and where it comes from); the way +z
 		it("a unit beyond the line by its FIGHT, back; one still, the line back over it: the lines oltre", function()
 			local lineZ = 500
-			buildingstm.Ahead = function(_, _, z)
+			tactictm.Ahead = function(_, _, z)
 				return z - lineZ
 			end
 			militarytm:overLook(100)
@@ -672,7 +672,7 @@ describe("SGO military_escort", function()
 
 		describe("where", function()
 			it("32 units in line, an attack on a tip: within their range (order 59: past the line too)", function()
-				buildingstm.Line = function()
+				tactictm.Line = function()
 					return { 200, 1000, 2000 }, { 500, 500, 500 }, 3
 				end
 				local units = M.army(32)
@@ -744,7 +744,7 @@ describe("SGO military_escort", function()
 				local units = M.army(2)
 				M.moveTo(units, 600, 300)
 				local TARGET = M.newBlob(20, 600, 1000, 1000)
-				buildingstm.Ahead = function(_, _, z) -- our line at z 600
+				tactictm.Ahead = function(_, _, z) -- our line at z 600
 					return z - 600
 				end
 				hunt(units, TARGET)
@@ -770,8 +770,8 @@ describe("SGO military_escort", function()
 
 		-- order 88 (pandaro): out of a push no order beyond the line, here at z 500; way +z
 		it("an enemy ahead of the line: no order beyond it but in a push", function()
-			buildingstm.wayX, buildingstm.wayZ = 0, 1
-			buildingstm.Ahead = function(_, _, z)
+			tactictm.wayX, tactictm.wayZ = 0, 1
+			tactictm.Ahead = function(_, _, z)
 				return z - 500
 			end
 			local function beyond(army) -- the orders with the point beyond the line, the army in the state army
@@ -992,8 +992,8 @@ describe("SGO military_escort", function()
 			local LINE ---@type table
 
 			before_each(function()
-				buildingstm.wayX, buildingstm.wayZ = 1, 0
-				buildingstm.Ahead = function(_, x)
+				tactictm.wayX, tactictm.wayZ = 1, 0
+				tactictm.Ahead = function(_, x)
 					return x - 700
 				end
 				world.ai.enemyam.LIST = {}
@@ -1526,10 +1526,10 @@ describe("SGO military_escort", function()
 			end
 
 			before_each(function()
-				buildingstm.Line = function()
+				tactictm.Line = function()
 					return { 600, 600, 600 }, { 300, 500, 700 }, 3
 				end
-				buildingstm.wayX, buildingstm.wayZ = 1, 0
+				tactictm.wayX, tactictm.wayZ = 1, 0
 				FOES = {}
 				world.ai.enemyam.LIST = FOES
 				postTurn()

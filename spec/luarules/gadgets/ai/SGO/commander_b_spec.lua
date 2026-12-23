@@ -9,6 +9,7 @@ describe("SGO CommanderB (order 49)", function()
 	local builderstm ---@type table
 	local statictm ---@type table
 	local buildingstm ---@type table
+	local tactictm ---@type table
 	local commander ---@type table
 	local B ---@type table<integer, table>
 	local MIDDLE ---@type table<integer, number>
@@ -29,12 +30,13 @@ describe("SGO CommanderB (order 49)", function()
 		world = SgoTeam.new(SPOTS)
 		world.env.GameCMD = { WANT_CLOAK = 37382 }
 		buildingstm, builderstm = SgoTeam.load(world)
+		tactictm = world.ai.tactictm
 		statictm = world.ai.statictm
 		world.env.DebugGM.BLACKBOX = true
 		local UNITS = world.ai.armygm.UNITS
 		UNITS.armck.buildSpeed, UNITS.armack.buildSpeed, UNITS.armcom.buildSpeed = 90, 180, 300
 		UNITS.armcom.metalCost = 1000
-		buildingstm.areaSpots = 4
+		tactictm.areaSpots = 4
 		local placementtm = world.ai.placementtm
 		placementtm.SafeSpots = function(self) -- all four free and safe
 			for n = 1, 4 do
@@ -42,9 +44,9 @@ describe("SGO CommanderB (order 49)", function()
 			end
 			return 4
 		end
-		buildingstm.AREA = buildingstm.LANE -- the lane is the area where a test says nothing else (order 74: MexMayWork)
+		tactictm.AREA = tactictm.LANE -- the lane is the area where a test says nothing else (order 74: MexMayWork)
 		MIDDLE = {}
-		buildingstm.Middle = function(_, i)
+		tactictm.Middle = function(_, i)
 			return MIDDLE[i] or 0
 		end
 		SgoTeam.place(world, 10, "armcom", 1, 384, 384)
@@ -68,7 +70,7 @@ describe("SGO CommanderB (order 49)", function()
 			commander.laneCentre = function()
 				local best, most = nil, 0
 				for i = 1, world.grid.gridArea do
-					if buildingstm.LANE[i] and (MIDDLE[i] or 0) > most then
+					if tactictm.LANE[i] and (MIDDLE[i] or 0) > most then
 						best, most = i, MIDDLE[i]
 					end
 				end
@@ -76,16 +78,16 @@ describe("SGO CommanderB (order 49)", function()
 				return POS and POS.x, POS and POS.z
 			end
 			PART = {}
-			buildingstm.FootPart = function(_, i)
+			tactictm.FootPart = function(_, i)
 				return PART[i] or 0.2
 			end
 		end)
 
 		-- order 51: of the spots ahead of it (a shorter road to the centre of the lane) the closest; none, the closest
 		local function wholeMap(X, Z) -- every cell in the lane, its centre (X, Z)
-			buildingstm.areaMade = true
+			tactictm.areaMade = true
 			for i = 1, world.grid.gridArea do
-				buildingstm.LANE[i] = true
+				tactictm.LANE[i] = true
 			end
 			MIDDLE[cell(X, Z)] = 1
 		end
@@ -113,16 +115,16 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("takes no spot with none free in its lane", function()
-			buildingstm.areaMade = true
-			buildingstm.LANE[cell(1, 4)] = true -- no spot there
+			tactictm.areaMade = true
+			tactictm.LANE[cell(1, 4)] = true -- no spot there
 			MIDDLE[cell(1, 4)] = 1
 			assert.is_false(commander:expand())
 		end)
 
 		-- order 50: the lane the cells (4, 2) and (4, 3), its centre (4, 2): the spot 4 first, then 3
 		local function eastLane()
-			buildingstm.areaMade = true
-			buildingstm.LANE[cell(4, 2)], buildingstm.LANE[cell(4, 3)], buildingstm.LANE[cell(4, 4)] = true, true, true
+			tactictm.areaMade = true
+			tactictm.LANE[cell(4, 2)], tactictm.LANE[cell(4, 3)], tactictm.LANE[cell(4, 4)] = true, true, true
 			MIDDLE[cell(4, 2)] = 1
 		end
 
@@ -154,9 +156,9 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("takes no spot of its lane out of its area, with no boldness (order 74)", function()
-			buildingstm.areaMade = true
-			buildingstm.AREA = {}
-			buildingstm.LANE[cell(4, 2)], buildingstm.LANE[cell(4, 3)] = true, true
+			tactictm.areaMade = true
+			tactictm.AREA = {}
+			tactictm.LANE[cell(4, 2)], tactictm.LANE[cell(4, 3)] = true, true
 			MIDDLE[cell(4, 2)] = 1
 			assert.is_false(commander:expand())
 		end)
@@ -186,8 +188,8 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("takes only a spot of its lane", function()
-			buildingstm.areaMade = true
-			buildingstm.LANE[cell(4, 2)], buildingstm.LANE[cell(4, 3)] = true, true
+			tactictm.areaMade = true
+			tactictm.LANE[cell(4, 2)], tactictm.LANE[cell(4, 3)] = true, true
 			MIDDLE[cell(4, 2)] = 1
 			assert.is_true(commander:expand())
 			assert.same({ 900, 500 }, { commander.x, commander.z })
@@ -201,11 +203,11 @@ describe("SGO CommanderB (order 49)", function()
 		before_each(function() -- 30 x 6 cells, all of the lane; Middle the highest at x half
 			world.sideX, world.sideZ = 30, 6
 			world.grid:Init()
-			buildingstm.areaMade, buildingstm.areaDead = true, 0
+			tactictm.areaMade, tactictm.areaDead = true, 0
 			for i = 1, world.grid.gridArea do
-				buildingstm.LANE[i] = true
+				tactictm.LANE[i] = true
 			end
-			buildingstm.Middle = function(_, i)
+			tactictm.Middle = function(_, i)
 				return 1 - math.abs(world.grid.CELLS[i].POS.x - half) / half
 			end
 			world.ai.alliesam.STARTS[builderstm.teamId] = { x = 800, z = 700 }
@@ -234,11 +236,11 @@ describe("SGO CommanderB (order 49)", function()
 		it("goes toward the closest enemy start with none in its lane, else to the one in its lane", function()
 			world.ai.enemyam.STARTS[5] = { x = 6900, z = 700 }
 			world.ai.enemyam.STARTS[6] = { x = 4000, z = 700 }
-			buildingstm.LANE[world.grid:RawPosToIndex(6900, 700)] = nil
-			buildingstm.LANE[world.grid:RawPosToIndex(4000, 700)] = nil
+			tactictm.LANE[world.grid:RawPosToIndex(6900, 700)] = nil
+			tactictm.LANE[world.grid:RawPosToIndex(4000, 700)] = nil
 			half = 2400
 			assert.equal("2432,640", centre())
-			buildingstm.LANE[world.grid:RawPosToIndex(6900, 700)] = true
+			tactictm.LANE[world.grid:RawPosToIndex(6900, 700)] = true
 			half = 3850 -- the cell of the middle (3968, 640) holds the start at 4000, out of the lane: the one next to it
 			assert.equal("3968,896", centre())
 		end)
@@ -259,7 +261,7 @@ describe("SGO CommanderB (order 49)", function()
 			commander:laneCentre()
 			commander:laneCentre()
 			assert.equal(1, lines("event=centre"))
-			buildingstm.areaDead = 1
+			tactictm.areaDead = 1
 			commander:laneCentre()
 			assert.equal(2, lines("event=centre"))
 		end)
@@ -829,10 +831,10 @@ describe("SGO CommanderB (order 49)", function()
 	-- order 64 (pandaro): the commander managed only by CommanderB. Its place with the army: behind the row of its
 	-- units by 0.75 of its build distance (200: 150), in from the flanks by as much; the base at 0, 384
 	describe("at the front (order 64)", function()
-		local militarytm, tactictm ---@type table, table
+		local militarytm ---@type table
 		local LINE ---@type table the army: units at UNITS_AT (x, z)
 		local UNITS_AT ---@type number[][]
-		local PASSED ---@type boolean? BuildingsTM:BehindLine of every place: nil without a line
+		local PASSED ---@type boolean? TacticTM:BehindLine of every place: nil without a line
 
 		local function fightAt() -- x, z of its last FIGHT, nil if none
 			for n = #world.orders, 1, -1 do
@@ -878,10 +880,10 @@ describe("SGO CommanderB (order 49)", function()
 				return 0, 384
 			end
 			PASSED = nil
-			buildingstm.BehindLine = function()
+			tactictm.BehindLine = function()
 				return PASSED
 			end
-			militarytm, tactictm = world.ai.militarytm, world.ai.tactictm
+			militarytm = world.ai.militarytm
 			LINE = { count = 0, MEMBERS = {} }
 			militarytm.LINES = { [0] = LINE }
 			army({ 900, 384 })
@@ -1275,13 +1277,13 @@ describe("SGO CommanderB (order 49)", function()
 		it(
 			"the builders at the front with no job go with the push, a job takes them away; after it to the front",
 			function()
-				buildingstm.InLane = function()
+				tactictm.InLane = function()
 					return true
 				end
 				builderstm.InBase = function(_, x)
 					return x < 400
 				end
-				buildingstm.ClosestFront = function()
+				tactictm.ClosestFront = function()
 					return 640, 384
 				end
 				SgoTeam.place(world, 11, "armck", 1, 700, 384)
@@ -1312,7 +1314,6 @@ describe("SGO CommanderB (order 49)", function()
 		it(
 			"the expander closest to the push goes with it, and makes the extractor of the spot once it arrives",
 			function()
-				local tactictm = world.ai.tactictm
 				tactictm.pushSpot, tactictm.pushArrived, tactictm.PUSH = nil, false, nil
 				SgoTeam.place(world, 21, "armck", 1, 700, 384)
 				SgoTeam.place(world, 22, "armck", 1, 300, 384)

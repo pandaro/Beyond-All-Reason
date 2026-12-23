@@ -137,7 +137,7 @@ function MilitaryB:Gate(x, z, why)
 	local toX, toZ, may = self.ai.tactictm:MayGo(self, x, z)
 	local corrected = not may and tostring(why) or nil
 	if DebugGM.BLACKBOX and corrected and corrected ~= self.gateWhy then
-		local tactictm, depth = self.ai.tactictm, self.ai.buildingstm:Ahead(x, z)
+		local tactictm, depth = self.ai.tactictm, self.ai.tactictm:Ahead(x, z)
 		local text = "unit=%d def=%s why=%s state=%s depth=%d"
 		local state = tactictm.gatherX and "gather" or tactictm.army
 		local line = string.format(text, self.id, self.UNIT.name, corrected, state, depth)

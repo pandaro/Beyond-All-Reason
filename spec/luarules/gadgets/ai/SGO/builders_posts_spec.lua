@@ -33,10 +33,10 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		builderstm.expandersWanted = function() -- N (order 57), made up: 3 unless a spec says
 			return wanted
 		end
-		local buildingstm = world.ai.buildingstm
-		buildingstm.areaSpots, buildingstm.areaMade = 4, true
+		local tactictm = world.ai.tactictm
+		tactictm.areaSpots, tactictm.areaMade = 4, true
 		for i = 1, world.grid.gridArea do
-			buildingstm.LANE[i], buildingstm.AREA[i] = true, true
+			tactictm.LANE[i], tactictm.AREA[i] = true, true
 		end
 		world.ai.placementtm.SafeSpots = function(self)
 			for n = 1, safe do
@@ -199,15 +199,15 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 
 	it("N: the spots where it may work over the extractors a builder makes crossing the area, at least 1", function()
 		builderstm.expandersWanted = expandersWanted
-		local buildingstm = world.ai.buildingstm
+		local tactictm = world.ai.tactictm
 		world.ai.ecoam.SpotState = function()
 			return "free"
 		end
 		local mayWork = true
-		buildingstm.MayWork = function()
+		tactictm.MayWork = function()
 			return mayWork
 		end
-		builderstm.crossFrames, builderstm.mexFrames, builderstm.crossDead = 300, 150, buildingstm.areaDead
+		builderstm.crossFrames, builderstm.mexFrames, builderstm.crossDead = 300, 150, tactictm.areaDead
 		assert.equal(2, builderstm:expandersWanted()) -- 4 spots, 2 a crossing
 		builderstm.mexFrames = 300
 		assert.equal(4, builderstm:expandersWanted())

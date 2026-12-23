@@ -256,7 +256,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.env.DebugGM.BLACKBOX = true
 			local scout = unit("armflea", 100, 100)
 			scout.radarPlane = true
-			world.ai.buildingstm.ClosestFront = function() -- the point of the line closest to the enemy
+			world.ai.tactictm.ClosestFront = function() -- the point of the line closest to the enemy
 				return 896, 640
 			end
 			world.ai.buildingstm.BaseCentre = function()

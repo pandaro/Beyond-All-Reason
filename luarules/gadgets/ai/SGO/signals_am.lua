@@ -67,10 +67,10 @@ function SignalsAM:DrawClaims(map, channel) --the cells taken, with their role a
 	end
 end
 
--- the points of the front line (BuildingsTM:commanderPoints). The ones of a dead team stay: who reads them leaves them out
+-- the points of the front line (TacticTM:commanderPoints). The ones of a dead team stay: who reads them leaves them out
 
 --order 49: the commander of the team at x, z (the centre of its cell), a point of the front line of the alliance
---(BuildingsTM:makeLine); nil, nil if it is none
+--(TacticTM:makeLine); nil, nil if it is none
 function SignalsAM:CommanderAt(team, x, z)
 	if self.COMMANDER_X[team] ~= x or self.COMMANDER_Z[team] ~= z then
 		self.COMMANDER_X[team], self.COMMANDER_Z[team] = x, z
@@ -79,7 +79,7 @@ function SignalsAM:CommanderAt(team, x, z)
 end
 
 --order 53: the push of the team has arrived at its spot x, z, a point of the front line of the alliance
---(BuildingsTM:makeLine) until it ends; nil, nil at its end
+--(TacticTM:makeLine) until it ends; nil, nil at its end
 function SignalsAM:PushAt(team, x, z)
 	if self.PUSH_X[team] ~= x or self.PUSH_Z[team] ~= z then
 		self.PUSH_X[team], self.PUSH_Z[team] = x, z

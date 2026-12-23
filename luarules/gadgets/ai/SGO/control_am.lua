@@ -79,7 +79,7 @@ function ControlAM:TerritoryAt(class, i) --neutral, ours, enemy or contested: of
 end
 
 --where x, z is for the team of SGO teamId: "base" in the zone of its base (of its start while it has no base), "zone"
---in its territory (order 89; as BuildingsTM:InArea, but the territory as it was last made: this never makes it anew, it
+--in its territory (order 89; as TacticTM:InArea, but the territory as it was last made: this never makes it anew, it
 --is for the black box), "builder" near one of its builders (only if builders); nil elsewhere. The team tells its base and
 --its builders to SignalsAM, read here only because no choice of the game asks this
 function ControlAM:WhereFor(teamId, x, z, builders)

@@ -51,7 +51,7 @@ end
 --promised to another builder, where the team may work (BuildingsTM:ClosestSpot, order 43). It takes it if it is free
 --and safe as before: free for EcoAM and with no threat for it (BuildingsTM:Spots: no enemy extractor, no building of
 --another team), and with a road without threat (safeSpot). Else no extractor: the builder does something else. Order 87
---(pandaro): the commander only before the middle (BuildingsTM:FootPart under 0.5)
+--(pandaro): the commander only before the middle (TacticTM:FootPart under 0.5)
 function PlacementTM:nextMex(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local x, _, z = Spring.GetUnitPosition(builder.id)
@@ -135,13 +135,13 @@ function PlacementTM:SafeSpots()
 	return count
 end
 
---the spots of SPOTS behind the line (BuildingsTM:BehindLine; all without a line), or ahead of it as far as the boldness
+--the spots of SPOTS behind the line (TacticTM:BehindLine; all without a line), or ahead of it as far as the boldness
 --lets (BoldReach), kept in order; how many (order 53)
 function PlacementTM:behindLine(SPOTS, count)
-	local buildingstm, kept = self.ai.buildingstm, 0
+	local buildingstm, tactictm, kept = self.ai.buildingstm, self.ai.tactictm, 0
 	for n = 1, count do
 		local x, z = buildingstm:SpotAt(SPOTS[n])
-		if buildingstm:BehindLine(x, z) ~= false or buildingstm:BoldReach(x, z) then
+		if tactictm:BehindLine(x, z) ~= false or tactictm:BoldReach(x, z) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end
@@ -214,13 +214,13 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 	return found
 end
 
---of the first count spots of the list, in order, the ones where the team may work (BuildingsTM:MayWork, order 43: the
+--of the first count spots of the list, in order, the ones where the team may work (TacticTM:MayWork, order 43: the
 --territory, if we know the place and if it is on our side are not asked any more)
 function PlacementTM:keepArea(SPOTS, count)
-	local buildingstm, kept = self.ai.buildingstm, 0 ---@type table, integer
+	local buildingstm, tactictm, kept = self.ai.buildingstm, self.ai.tactictm, 0 ---@type table, table, integer
 	for n = 1, count do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-		if buildingstm:MexMayWork(spotX, spotZ) then
+		if tactictm:MexMayWork(spotX, spotZ) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end

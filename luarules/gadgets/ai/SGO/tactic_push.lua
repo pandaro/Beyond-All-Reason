@@ -223,9 +223,9 @@ end
 
 --the cell i of a thing that is not a spot: in our lane, past the line, reached from the middle of the base by UNIT
 function TacticTM:pushCell(i, UNIT, baseX, baseZ)
-	local buildingstm, POS = self.ai.buildingstm, self.ai.gridgm.CELLS[i].POS
-	return buildingstm:InLane(POS.x, POS.z)
-		and buildingstm:BehindLine(POS.x, POS.z) == false
+	local POS = self.ai.gridgm.CELLS[i].POS
+	return self:InLane(POS.x, POS.z)
+		and self:BehindLine(POS.x, POS.z) == false
 		and self.ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, POS.x, POS.z)
 end
 
@@ -724,7 +724,7 @@ function TacticTM:armyTurn(frame)
 end
 
 function TacticTM:armyReturns(LINE) --the army back from a push: until its middle is behind the line (order 88)
-	self.returning = self.returning and self.ai.buildingstm:Beyond(LINE.x, LINE.z)
+	self.returning = self.returning and self:Beyond(LINE.x, LINE.z)
 end
 
 --the army goes to the state to (line, push, back), why (vantaggio, svantaggio, vuoto, t2, t3, meta): its units to their
@@ -805,8 +805,7 @@ end
 --ground closest to the army; 0 without a line
 function TacticTM:backEstimate(LINE)
 	local militarytm = self.ai.militarytm
-	local buildingstm = self.ai.buildingstm
-	local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
+	local x, z = self:ClosestFront(self.enemyX, self.enemyZ)
 	if not x then
 		return 0
 	end
@@ -1068,9 +1067,9 @@ function TacticTM:pushEnd(LINE, event, frame, estimate, quiet)
 	local leave = event == "leave" or event == "exit"
 	local why = (leave and "svantaggio") or (event == "t2" and "t2") or (event == "t3" and "t3") or "meta"
 	local back = leave and ARMY and estimate < MilitaryTM.EXIT
-	self.returning = ARMY ~= nil and self.ai.buildingstm:Beyond(ARMY.x, ARMY.z)
+	self.returning = ARMY ~= nil and self:Beyond(ARMY.x, ARMY.z)
 	self:armyTo(ARMY, back and "back" or "line", why, frame, estimate)
-	self.ai.buildingstm:DrawPush(nil) --DA CANCELLARE
+	self:DrawPush(nil) --DA CANCELLARE
 	if quiet then --its line already written
 		return
 	elseif LINE then
@@ -1125,7 +1124,7 @@ function TacticTM:pushStart(frame)
 	end
 	local T = copyTarget(self.GATHER, self.PUSH_TARGET)
 	local estimate = (self.PUSH_TARGET_AT[T.i] or T).success --of the vote of now, not of the start of the gather
-	self.ai.buildingstm:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, T.x, T.z) --DA CANCELLARE
+	self:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, T.x, T.z) --DA CANCELLARE
 	self.PUSH, self.gatherX, self.pushSkip = T, nil, nil
 	self:pushNeeds(T)
 	militarytm:armyOut(LINE, self:pushPoint(T.x, T.z))
@@ -1183,7 +1182,7 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
 	end
 	copyTarget(best, T)
 	self:pushNeeds(T)
-	self.ai.buildingstm:DrawPush(LINE.x, LINE.z, T.x, T.z) --DA CANCELLARE
+	self:DrawPush(LINE.x, LINE.z, T.x, T.z) --DA CANCELLARE
 	if DebugGM.BLACKBOX then
 		local extra = string.format(" from=%d to=%d voteFrom=%.2f voteTo=%.2f", from, T.i, voteFrom, T.vote)
 		self:pushText(T, "switch", frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, T.success, nil, extra)
@@ -1241,7 +1240,7 @@ end
 --closest to the point of T (gatherX, gatherZ)
 function TacticTM:gatherAt(T)
 	local G = copyTarget(T, self.GATHER)
-	local x, z = self.ai.buildingstm:ClosestFront(G.x, G.z)
+	local x, z = self:ClosestFront(G.x, G.z)
 	self.gatherX, self.gatherZ = x or G.x, z or G.z
 	return G
 end
@@ -1468,7 +1467,6 @@ end
 --unit too; a rez behind it (rezBehind); who comes back from a push, only to a point no farther ahead than where it is
 --(waitPlace: all together). Never a wounded unit
 function TacticTM:mayPass(behaviour, x, z)
-	local buildingstm = self.ai.buildingstm
 	local push = self.army == "push"
 	if behaviour.UNIT.mtype == "air" or behaviour.isScout and not behaviour.hunt then
 		return true
@@ -1481,27 +1479,26 @@ function TacticTM:mayPass(behaviour, x, z)
 	end
 	local unitX, unitZ = behaviour:Position()
 	--1: the rounding
-	return unitX ~= nil and (x - unitX) * buildingstm.wayX + (z - unitZ) * buildingstm.wayZ <= 1
+	return unitX ~= nil and (x - unitX) * self.wayX + (z - unitZ) * self.wayZ <= 1
 end
 
---where the unit may go that wants to go to x, z: there, and true; beyond the line (BuildingsTM:Beyond), if it may not
+--where the unit may go that wants to go to x, z: there, and true; beyond the line (TacticTM:Beyond), if it may not
 --pass (mayPass), the same point brought back onto the line along its way, and false. Nobody (nil: the post of a hunt)
 --never passes. LINE: x, z is a place of its line on the arc of a fight: beyond the line only in the push, and there (1b,
 --the reviewer: who runs away is not followed) no farther from the target of the push than the middle of the army, or
 --than the reach of the line. The last who asks is MilitaryB, before it gives an order (gate)
 function TacticTM:MayGo(behaviour, x, z, LINE)
-	local buildingstm = self.ai.buildingstm
 	local T = LINE and LINE.anchor == FRONT_KEY and self.army == "push" and self.PUSH
 	local far = false
 	if T then
 		local most = math.max(Toolbox.Distance(LINE.x, LINE.z, T.x, T.z), LINE.reach)
 		far = Toolbox.Distance(x, z, T.x, T.z) > most
 	end
-	if not buildingstm:Beyond(x, z) then
+	if not self:Beyond(x, z) then
 		return x, z, not far
 	elseif T and not far or not LINE and behaviour and self:mayPass(behaviour, x, z) then
 		return x, z, true
 	end
-	local ahead = buildingstm:Ahead(x, z)
-	return x - ahead * buildingstm.wayX, z - ahead * buildingstm.wayZ, false
+	local ahead = self:Ahead(x, z)
+	return x - ahead * self.wayX, z - ahead * self.wayZ, false
 end

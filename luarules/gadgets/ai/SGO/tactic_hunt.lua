@@ -4,7 +4,7 @@
 --of its turn (huntLook). A hunt (HUNT) is written here only: MilitaryTM gives the units that went (HuntGrew), the post
 --(huntPost), what its line killed and lost (huntOver, HuntLineGone).
 --Hunted (order 71, pandaro): every blob of the ground of EnemyAM (seen or on the radar, one scout too) that passed our
---line (BuildingsTM:BehindLine), not one that comes: the line of the army does for it. One hunt a blob for a team. Order 84
+--line (TacticTM:BehindLine), not one that comes: the line of the army does for it. One hunt a blob for a team. Order 84
 --(pandaro: one leak, and all the teams step in): a blob past the line of the alliance (BehindLine is on the line of the
 --alliance), of every lane; the metal and the number of the hunters of all the teams on a blob add up
 --(SignalsAM:SetHunters, Hunters), so that two teams do not send twice each. With how much force (huntEnough): the metal of
@@ -68,9 +68,9 @@ function TacticTM:huntCalled(blobId) --a commander that flees calls the army on 
 	return false
 end
 
---the blob is one to hunt: past our line, or called (order 87); as BuildingsTM:BehindLine, nil or false if not
+--the blob is one to hunt: past our line, or called (order 87); as TacticTM:BehindLine, nil or false if not
 function TacticTM:huntWanted(BLOB)
-	return self.ai.buildingstm:BehindLine(BLOB.POS.x, BLOB.POS.z) or self:huntCalled(BLOB.id)
+	return self:BehindLine(BLOB.POS.x, BLOB.POS.z) or self:huntCalled(BLOB.id)
 end
 
 --the hunt goes to BLOB (its own, or the one with a new name, huntNext): the call follows it (order 87); its place, and
@@ -84,7 +84,7 @@ function TacticTM:huntBlob(HUNT, BLOB)
 	local x, z = BLOB.POS.x, BLOB.POS.z
 	HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.x, HUNT.z = BLOB.id, x, z, x, z
 	HUNT.passed = self:huntWanted(BLOB)
-	HUNT.called = HUNT.passed and not self.ai.buildingstm:BehindLine(x, z)
+	HUNT.called = HUNT.passed and not self:BehindLine(x, z)
 	HUNT.aimX, HUNT.aimZ = self:MayGo(nil, self.ai.militarytm:huntAim(BLOB)) --never beyond the line (order 90)
 end
 
@@ -93,8 +93,8 @@ end
 --line, every hunt ends and none starts
 function TacticTM:huntLook(frame)
 	local militarytm = self.ai.militarytm
-	local buildingstm, enemyam, HUNTS = self.ai.buildingstm, self.ai.enemyam, self.HUNTS
-	local _, _, fronts = buildingstm:Line()
+	local enemyam, HUNTS = self.ai.enemyam, self.HUNTS
+	local _, _, fronts = self:Line()
 	self:huntLacks()
 	for n = #HUNTS, 1, -1 do
 		local HUNT = HUNTS[n]
@@ -159,18 +159,18 @@ function TacticTM:huntLacks()
 end
 
 --order 84 (pandaro: the lab makes up to fill the gap between 2 and 4 times the stake, counting the units already in the
---hunt): of the blobs past the line in our lane (BuildingsTM:InLane: the territory of the team, and its border with
+--hunt): of the blobs past the line in our lane (TacticTM:InLane: the territory of the team, and its border with
 --another, ControlAM), the one with the largest gap, 2 x HUNT_TIMES its metal - the metal of the hunters of the alliance
 --on it - the metal of the raiders made for it (SignalsAM:Hunters). Its id, the gap and the key of our hunt of it (0 if
 --none); nil, 0, 0 if no gap is over 0 (CompositionTM)
 function TacticTM:HuntGap()
-	local enemyam, signalsam, buildingstm = self.ai.enemyam, self.ai.signalsam, self.ai.buildingstm
+	local enemyam, signalsam = self.ai.enemyam, self.ai.signalsam
 	local best, most = nil, 0 ---@type integer?, number
 	for _, BLOB in ipairs(enemyam:Blobs("G")) do
 		local x, z = BLOB.POS.x, BLOB.POS.z
 		local metal, _, ordered = signalsam:Hunters(BLOB.id)
 		local gap = 2 * HUNT_TIMES * BLOB.metal - metal - ordered
-		if gap > most and buildingstm:BehindLine(x, z) and buildingstm:InLane(x, z) then
+		if gap > most and self:BehindLine(x, z) and self:InLane(x, z) then
 			best, most = BLOB.id, gap
 		end
 	end

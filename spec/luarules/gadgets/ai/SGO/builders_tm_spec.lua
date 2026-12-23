@@ -649,7 +649,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("takes only the spots where the team may work, and counts only them (order 43)", function()
-			buildingstm.MayWork = function(_, x)
+			world.ai.tactictm.MayWork = function(_, x)
 				return x < 768
 			end
 			world.units[20].x, world.units[20].z = 1000, 650 -- by the spot 3: not where it may work
@@ -665,7 +665,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				buildingstm:TakeSpot(1, ids.armmex, 103)
 				buildingstm:TakeSpot(2, ids.armmex, 104)
 				buildingstm:TakeSpot(3, ids.armmex, 105)
-				buildingstm.ClosestFront = function()
+				world.ai.tactictm.ClosestFront = function()
 					return 896, 384, 512 * 512
 				end
 				commander:OwnerBuilt()
@@ -1376,7 +1376,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("is followed by the commander taking the closest spot where the team may work (order 43)", function()
 			start()
-			buildingstm.MayWork = function(_, x)
+			world.ai.tactictm.MayWork = function(_, x)
 				return x < 768 -- not the spot at 1000, 700
 			end
 			throughStart()
@@ -1384,7 +1384,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			throughBase()
 			assert.is_true(managementtm:OpeningOver())
 			assert.are_not.equal(-ids.armmex, (jobOf(10)))
-			buildingstm.MayWork = nil -- of the class again: everywhere, with no areas
+			world.ai.tactictm.MayWork = nil -- of the class again: everywhere, with no areas
 			local state = buildingstm.SPOT_STATE[3] -- the spot may have gone to the builder
 			if state < 0 then
 				buildingstm:Release(-3, -state)
@@ -2254,10 +2254,10 @@ describe("SGO BuildersTM and BuildersB", function()
 
 	describe("the enemy and the front of the static (orders 33, 36, 39)", function()
 		it("pushRadar: just behind the front point closest to the next spot not known, if it covers it", function()
-			local buildingstm = world.ai.buildingstm
+			local tactictm = world.ai.tactictm
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
 			world.unknown = { [world.grid:RawPosToIndex(1000, 700)] = true } -- the spot 3, past our side
-			buildingstm.Line = function()
+			tactictm.Line = function()
 				return { 700 }, { 600 }, 1
 			end
 			local x, z = world.ai.placementtm:pushRadar(ids.armrad, 1000)
@@ -2280,10 +2280,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				builderstm.InBase = function()
 					return inBase
 				end
-				world.ai.buildingstm.Line = function() -- 300 behind it toward the base (384, 384): 600, 384
+				world.ai.tactictm.Line = function() -- 300 behind it toward the base (384, 384): 600, 384
 					return { 900 }, { 384 }, 1
 				end
-				world.ai.buildingstm.BehindLine = function()
+				world.ai.tactictm.BehindLine = function()
 					return true
 				end
 			end)
@@ -2355,7 +2355,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				"at the front the point closest to the builder without one, a point with no place left a minute",
 				function()
 					world.airThreat, inBase = 50, false
-					world.ai.buildingstm.Line = function()
+					world.ai.tactictm.Line = function()
 						return { 900, 384 }, { 384, 900 }, 2 -- the points 600, 384 and 384, 600
 					end
 					local x, z = select(2, statictm:airFront(builder, 384, 700))
@@ -2372,7 +2372,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("ahead of the line none", function()
 				world.airThreat, inBase = 50, false
-				world.ai.buildingstm.BehindLine = function()
+				world.ai.tactictm.BehindLine = function()
 					return false
 				end
 				assert.is_nil(statictm:Antiair(builder))
@@ -2426,7 +2426,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 				world.ai.compositiontm = {}
 				world.env.DebugGM.BLACKBOX = true
-				world.ai.buildingstm.LineCells = function()
+				world.ai.tactictm.LineCells = function()
 					return { cell(3, 2), cell(3, 3) }, 2
 				end
 				world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
@@ -2532,10 +2532,10 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			-- order 59 (pandaro): at most a cell ahead of the line
 			it("a cell past the line only on it or next to it by a side; behind any; the push as before", function()
-				world.ai.buildingstm.LineCells = function() -- the section on 2, 2; behind the column 1
+				world.ai.tactictm.LineCells = function() -- the section on 2, 2; behind the column 1
 					return { cell(2, 2) }, 1
 				end
-				world.ai.buildingstm.BehindLine = function(_, x)
+				world.ai.tactictm.BehindLine = function(_, x)
 					return x < 256
 				end
 				statictm.byCost = function()
@@ -2563,7 +2563,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			-- order 60: the commander with the army, only the cells of its area
 			it("with an area, the cells whose middle is out of it are never candidates", function()
-				world.ai.buildingstm.LineCells = function()
+				world.ai.tactictm.LineCells = function()
 					return { cell(2, 2) }, 1
 				end
 				statictm.byCost = function()
@@ -2678,10 +2678,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("fort: an advanced zone fortified wins over an empty wing, the rest the same", function()
-				world.ai.buildingstm.LineCells = function()
+				world.ai.tactictm.LineCells = function()
 					return { cell(4, 2), cell(1, 3) }, 2
 				end
-				world.ai.buildingstm.Middle = function()
+				world.ai.tactictm.Middle = function()
 					return 0
 				end
 				world.units[20].x, world.units[20].z = 384, 128 -- the builder as far from both: 2, 1
@@ -2737,7 +2737,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					world.inBases = function(x)
 						return x > 900 -- the base of the ally at the east
 					end
-					world.ai.buildingstm.InLane = function(_, _, z)
+					world.ai.tactictm.InLane = function(_, _, z)
 						return z < 512 -- our lane: the first two rows
 					end
 					world.breaches[cell(4, 3)] = { cell(1, 1), cell(2, 2), cell(3, 3), cell(4, 3) } -- to the ally
@@ -2754,7 +2754,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			-- order 54: the cells of the section where the enemy was seen passing, not covered
 			it("tread: the best share of the most of the cells of the section not covered the tower covers", function()
-				world.ai.buildingstm.LineCells = function()
+				world.ai.tactictm.LineCells = function()
 					return { cell(1, 2), cell(4, 2) }, 2
 				end
 				world.treads[cell(1, 2)], world.treads[cell(4, 2)] = 100, 50
@@ -2852,9 +2852,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("the middle: by the lengths on foot from the starts, 1 half way", function()
-				buildingstm.FOOT_OURS[cell(3, 2)], buildingstm.FOOT_ENEMY[cell(3, 2)] = 300, 300
-				buildingstm.FOOT_OURS[cell(2, 2)], buildingstm.FOOT_ENEMY[cell(2, 2)] = 100, 300
-				assert.same({ 1, 0.5 }, { buildingstm:Middle(cell(3, 2)), buildingstm:Middle(cell(2, 2)) })
+				local tactictm = world.ai.tactictm
+				tactictm.FOOT_OURS[cell(3, 2)], tactictm.FOOT_ENEMY[cell(3, 2)] = 300, 300
+				tactictm.FOOT_OURS[cell(2, 2)], tactictm.FOOT_ENEMY[cell(2, 2)] = 100, 300
+				assert.same({ 1, 0.5 }, { tactictm:Middle(cell(3, 2)), tactictm:Middle(cell(2, 2)) })
 			end)
 
 			it("with every cell left (not safe, order 43): none, every cell looked at once", function()
@@ -2919,7 +2920,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("middle: 2 p up to 0.5, beyond it 1 - (2 p - 1) * (1 - boldness); the boldness now, target 0", function()
 				local middle = statictm.MiddleBold
 				assert.same({ 0, 0.5, 1, 0 }, { middle(nil, 0.5), middle(0.25, 0.9), middle(0.5, 0), middle(1, 0) })
-				assert.near(0.5, middle(0.75, 0), 1e-9) -- as BuildingsTM:Middle
+				assert.near(0.5, middle(0.75, 0), 1e-9) -- as TacticTM:Middle
 				assert.same({ 1, 0.5, 0.75 }, { middle(1, 1), middle(1, 0.5), middle(0.75, 0.5) })
 				local controlam, TEAM = world.ai.controlam, SgoTeam.TEAM
 				controlam.BOLD[TEAM] = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
@@ -3031,7 +3032,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				for _, cellI in ipairs(statictm.VOTE_CELLS) do
 					local CELL = world.grid.CELLS[cellI].POS
 					if (CELL.x - 640) ^ 2 + (CELL.z - 900) ^ 2 < 390 * 390 then
-						most = math.max(most, world.ai.buildingstm:FootPart(cellI) or 0)
+						most = math.max(most, world.ai.tactictm:FootPart(cellI) or 0)
 					end
 				end
 				assert.equal(string.format("%.2f", most), p) -- the most toward the enemy

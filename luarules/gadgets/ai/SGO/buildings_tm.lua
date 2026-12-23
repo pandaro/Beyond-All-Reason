@@ -146,7 +146,6 @@ function BuildingsTM:Init()
 	end
 	self:spots()
 	self:scratch()
-	self:initLine()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
 	self.LAB_EXITS = {} ---@type table<table, table<integer, boolean[]>> places of PlacesGM -> lab -> its exits (labExits)
 end
@@ -155,7 +154,7 @@ function BuildingsTM:scratch() --tables used again by every call
 	self.CANDIDATES = {} ---@type integer[] the cells that may open
 	self.SEEN = {} ---@type table<integer, boolean?> the cells already in CANDIDATES
 
-	self.AREA_CELLS = {} ---@type integer[] the cells near one (addArea; not AREA of buildings_line.lua)
+	self.AREA_CELLS = {} ---@type integer[] the cells near one (addArea)
 	self.BLOCKED = {} ---@type boolean[] the squares of a cell with a building on them, or that will have one
 	self.FITS = {} ---@type boolean[] the squares where the top left of a unit fits
 	self.REACHED = {} ---@type integer[] square -> the stamp of the last flood that reached it
@@ -468,18 +467,19 @@ end
 --line), or ahead of it as far as the boldness lets (BoldReach, order 74).
 --Order 87: with most, only the spots whose FootPart is under it (with p nil any)
 function BuildingsTM:ClosestSpot(UNIT, x, z, most)
-	local ecoam, mapgm, frame = self.ai.ecoam, self.ai.mapgm, spGetGameFrame() ---@type table, table, integer
+	local ecoam, mapgm, tactictm = self.ai.ecoam, self.ai.mapgm, self.ai.tactictm ---@type table, table, table
+	local frame = spGetGameFrame()
 	local best, least = nil, math.huge ---@type integer?, number
 	for k, spot in ipairs(self.SPOTS) do
 		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		local state = distance < least and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
 		local open = state and state ~= "ours" and state ~= "ally" and not self:failedLately(-k)
-		open = open and self:MexMayWork(spot.x, spot.z)
+		open = open and tactictm:MexMayWork(spot.x, spot.z)
 		if open and most then
-			local p = self:FootPart(self.ai.gridgm:RawPosToIndex(spot.x, spot.z))
+			local p = tactictm:FootPart(self.ai.gridgm:RawPosToIndex(spot.x, spot.z))
 			open = not (p and p >= most)
 		end
-		open = open and (self:BehindLine(spot.x, spot.z) ~= false or self:BoldReach(spot.x, spot.z))
+		open = open and (tactictm:BehindLine(spot.x, spot.z) ~= false or tactictm:BoldReach(spot.x, spot.z))
 		open = open and not self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
 		local _, whose = nil, nil ---@type string?, string?
 		if open then
@@ -499,12 +499,12 @@ end
 --weighs it, TacticTM:pushVote).
 --In OUT by their distance from fromX, fromZ (the group), the closest first; how many
 function BuildingsTM:PushSpots(UNIT, x, z, fromX, fromZ, OUT)
-	local ecoam, mapgm = self.ai.ecoam, self.ai.mapgm ---@type table, table
+	local ecoam, mapgm, tactictm = self.ai.ecoam, self.ai.mapgm, self.ai.tactictm ---@type table, table, table
 	local DISTANCES, count = self.SPOT_DISTANCES, 0
 	for k, spot in ipairs(self.SPOTS) do
 		local state = self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
-		local past = (state == "free" or state == "enemy") and self:InLane(spot.x, spot.z)
-		local keep = past and self:BehindLine(spot.x, spot.z) == false
+		local past = (state == "free" or state == "enemy") and tactictm:InLane(spot.x, spot.z)
+		local keep = past and tactictm:BehindLine(spot.x, spot.z) == false
 		if keep then
 			local _, whose = self:TakenBy(spot.x, spot.z)
 			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
@@ -521,11 +521,12 @@ end
 --past the line, free (GEO_STATE, EcoAM, TakenBy) or of the enemy, reached from x, z. In OUT, in the order of GEOS; how
 --many
 function BuildingsTM:PushGeos(UNIT, x, z, OUT)
-	local ecoam, mapgm, count = self.ai.ecoam, self.ai.mapgm, 0 ---@type table, table, integer
+	local ecoam, mapgm, tactictm = self.ai.ecoam, self.ai.mapgm, self.ai.tactictm ---@type table, table, table
+	local count = 0
 	for g, spot in ipairs(self.GEOS) do
 		local state = self.GEO_STATE[g] == 0 and ecoam:SpotState(spot)
-		local keep = (state == "free" or state == "enemy") and self:InLane(spot.x, spot.z)
-		keep = keep and self:BehindLine(spot.x, spot.z) == false
+		local keep = (state == "free" or state == "enemy") and tactictm:InLane(spot.x, spot.z)
+		keep = keep and tactictm:BehindLine(spot.x, spot.z) == false
 		if keep then
 			local _, whose = self:TakenBy(spot.x, spot.z)
 			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
@@ -543,13 +544,13 @@ end
 --and behind the line (BehindLine, order 53; any without a line): the closest, its place and x, z; nil if none
 function BuildingsTM:FreeGeo(UNIT, x, z)
 	local ecoam, mapgm, enemyam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.enemyam, self.ai.gridgm ---@type table, table, table, table
-	local frame = spGetGameFrame()
+	local tactictm, frame = self.ai.tactictm, spGetGameFrame() ---@type table, integer
 	local best, least = nil, math.huge ---@type integer?, number
 	for g, spot in ipairs(self.GEOS) do
 		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		local free = distance < least and self.GEO_STATE[g] == 0 and ecoam:SpotState(spot) == "free"
 		local i = free and not self:failedLately(-GEO_KEY - g) and grid:RawPosToIndex(spot.x, spot.z)
-		local behind = i and self:MayWork(spot.x, spot.z) and self:BehindLine(spot.x, spot.z) ~= false
+		local behind = i and tactictm:MayWork(spot.x, spot.z) and tactictm:BehindLine(spot.x, spot.z) ~= false
 		if behind and enemyam:ThreatFor(UNIT, i) <= 0 then
 			if not self:spotTaken(UNIT, x, z, spot, frame) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				best, least = g, distance
@@ -616,13 +617,14 @@ end
 --order 74, the black box: a spot taken past the line by the boldness: "[SGO bb] <frame> <team> mexbold spot=12 p=0.62
 --line=0.55 bold=0.40": p of the spot and of the line there (FootPart), the boldness of the team (BoldReach)
 function BuildingsTM:boldLine(spot, k)
-	if not DebugGM.BLACKBOX or not self:BoldReach(spot.x, spot.z) then
+	local tactictm = self.ai.tactictm
+	if not DebugGM.BLACKBOX or not tactictm:BoldReach(spot.x, spot.z) then
 		return
 	end
 	local grid = self.ai.gridgm
-	local lineX, lineZ = self:ClosestFront(spot.x, spot.z)
-	local pHere = self:FootPart(grid:RawPosToIndex(spot.x, spot.z))
-	local pLine = self:FootPart(grid:RawPosToIndex(lineX, lineZ))
+	local lineX, lineZ = tactictm:ClosestFront(spot.x, spot.z)
+	local pHere = tactictm:FootPart(grid:RawPosToIndex(spot.x, spot.z))
+	local pLine = tactictm:FootPart(grid:RawPosToIndex(lineX, lineZ))
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -1501,6 +1503,11 @@ end
 
 -- the events: the buildings of ours on the places and the spots
 
+--until the line has a turn of its own: looked at every frame, in the place it always had (order 94)
+function BuildingsTM:Update()
+	self.ai.tactictm:lineTurn()
+end
+
 function BuildingsTM:UnitCreated(unit, unitDefId, teamId)
 	if teamId ~= self.teamId then
 		return
@@ -1531,7 +1538,7 @@ end
 
 function BuildingsTM:UnitBuilt(unit)
 	local unitID = unit:ID()
-	self:lineEvent(unit)
+	self.ai.tactictm:LineEvent(unit)
 	if self.BY_UNIT[unitID] then
 		self.FINISHED[unitID] = true
 	end
@@ -1539,7 +1546,7 @@ end
 
 function BuildingsTM:UnitDead(unit)
 	local unitID = unit:ID()
-	self:lineEvent(unit)
+	self.ai.tactictm:LineEvent(unit)
 	local key = self.BY_UNIT[unitID]
 	if not key then
 		return
@@ -1635,7 +1642,6 @@ function BuildingsTM:DrawDebug()
 			self.map:DrawPoint(self.SPOTS[k], COLOURS.yellow, "mex for " .. -state, CHANNEL)
 		end
 	end
-	self:drawLine()
 end
 
 function BuildingsTM:drawPlace(CELL, n, state) --white free, yellow promised, green taken; nothing if dropped
@@ -1654,5 +1660,3 @@ function BuildingsTM:drawPlace(CELL, n, state) --white free, yellow promised, gr
 		CHANNEL
 	)
 end
-
-shard_include("buildings_line")

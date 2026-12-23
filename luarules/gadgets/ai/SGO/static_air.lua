@@ -48,7 +48,7 @@ function StaticTM:Antiair(builder)
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
 	local key, placeX, placeZ = self.ai.placementtm:PlaceWithin("outpost", defID, builder, toX, toZ, range, "A")
-	if key and self.ai.buildingstm:BehindLine(placeX, placeZ) == false then --ahead of the line
+	if key and self.ai.tactictm:BehindLine(placeX, placeZ) == false then --ahead of the line
 		self.ai.buildingstm:Release(key, builder.id)
 		key = nil
 	end
@@ -85,7 +85,7 @@ function StaticTM:airFront(builder, x, z)
 		return nil
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
-	local XS, ZS, count = buildingstm:Line()
+	local XS, ZS, count = self.ai.tactictm:Line()
 	local bestX, bestZ, least = nil, nil, math.huge ---@type number?, number?, number
 	for n = 1, count do
 		local wayX, wayZ = baseX - XS[n], baseZ - ZS[n]

@@ -1,6 +1,6 @@
 --who is beyond the line, and why (order 88, pandaro: "when you find units beyond the line alone you must tell me, and
 --tell me where this decision comes from"). The black box only: a line oltre when a unit of the ground of
---ours (the army, the builders, the rez, the commander; no scouts) is found beyond the line (BuildingsTM:Beyond), one
+--ours (the army, the builders, the rez, the commander; no scouts) is found beyond the line (TacticTM:Beyond), one
 --when it is back or dead. why: who gave its last order, written where the order is given (the field why of MilitaryB and
 --BuildersB): place, fight, hunt, gather, push, return, mex, geo, tower, help, rez, flee, and what these do not cover: step
 --(the step back out of a range, order 61), repair (a wounded unit), rally, lab (no order yet but the one of its lab), the
@@ -68,15 +68,15 @@ function MilitaryTM:overUnit(behaviour, frame)
 	if not x or behaviour.UNIT.mtype == "air" then
 		return
 	end
-	local buildingstm = self.ai.buildingstm
-	local beyond, lastX, lastZ = buildingstm:Beyond(x, z), behaviour.overX, behaviour.overZ
+	local tactictm = self.ai.tactictm
+	local beyond, lastX, lastZ = tactictm:Beyond(x, z), behaviour.overX, behaviour.overZ
 	if beyond then
-		local depth = buildingstm:Ahead(x, z)
+		local depth = tactictm:Ahead(x, z)
 		if behaviour.overFrame then
 			behaviour.overDepth = math.max(behaviour.overDepth, depth)
 		else
 			behaviour.overFrame, behaviour.overDepth = frame, depth
-			behaviour.overWhy = lastX and buildingstm:Beyond(lastX, lastZ) and "line" or behaviour.why
+			behaviour.overWhy = lastX and tactictm:Beyond(lastX, lastZ) and "line" or behaviour.why
 			self:overLine(behaviour, "out", x, z, frame)
 		end
 	elseif behaviour.overFrame then

@@ -222,7 +222,7 @@ describe("SGO the air of the team", function()
 			buildingstm.BaseCentre = function()
 				return 100, 600
 			end
-			buildingstm.Line = function()
+			world.ai.tactictm.Line = function()
 				return XS, ZS, #XS
 			end
 			fighter, bomber = M.unit("armfig"), M.unit("armthund")

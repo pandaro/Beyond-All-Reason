@@ -137,6 +137,7 @@ end
 
 function TacticTM:Init()
 	self:initChoices()
+	self:initLine()
 	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
 	self.FAMILIES = {} ---@type table<string, table[]> family -> its options, scored for who picks
 	for rank, OPTION in ipairs(OPTIONS) do
@@ -340,8 +341,8 @@ function TacticTM:Radars()
 	return count
 end
 
-local function addGap(self, x, z) --only where the team may work (BuildingsTM:MayWork, order 43)
-	if self.ai.buildingstm:MayWork(x, z) and not self:InRadar(x, z) then
+local function addGap(self, x, z) --only where the team may work (TacticTM:MayWork, order 43)
+	if self:MayWork(x, z) and not self:InRadar(x, z) then
 		local GAPS, n = self.GAPS, self.gapCount + 1
 		GAPS[2 * n - 1], GAPS[2 * n], self.gapCount = x, z, n
 	end
@@ -513,6 +514,7 @@ function TacticTM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
 	end
+	self:drawLine()
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if baseX then
 		local POS = self.DRAW_POS
@@ -575,3 +577,4 @@ shard_include("tactic_roles")
 shard_include("tactic_push")
 shard_include("tactic_hunt")
 shard_include("tactic_call")
+shard_include("tactic_line")

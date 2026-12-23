@@ -1,5 +1,5 @@
 --the front of the alliance (order 39, pandaro): one line for the alliance, from edge to edge of the map, cut in
---sections, one a team. A perceiver of BuildingsTM; every team of SGO makes the same line from the same data. The enemy
+--sections, one a team. Every team of SGO makes the same line from the same data. The enemy
 --is the way from the middle of the starts of the teams of the alliance alive to the middle of the starts of the enemy
 --teams alive known; without them, the mirror of the first through the middle of the map. Across is square to it. The
 --points are the extractors finished and the armed buildings of the ground finished (category turret, a range on the
@@ -13,7 +13,7 @@
 --The section of the team is the cells of GridGM that its part of the line goes through, in order; Line gives their
 --centres. Made again when an extractor or an armed building of the alliance is finished or dies, and at every round of
 --AlliesAM (a team dead, a unit of an ally), and when a commander changes cell. Drawn: the section on the channel of
---BuildingsTM, and the part of the line of the team and its cuts with markers on the map (DebugGM.LINES.front); a line
+--TacticTM, and the part of the line of the team and its cuts with markers on the map (DebugGM.LINES.front); a line
 --line in the black box at every change.
 --The areas (order 43, pandaro: "not my lane, not my problem"): made once, at the first turn with the enemy starts
 --known and the ground of a bot linked (ControlAM), and again only when a team of the alliance dies; every team makes
@@ -42,7 +42,7 @@
 --one ends there
 
 local AREAS_ON = false
-BuildingsTM.AREAS_ON = AREAS_ON
+TacticTM.AREAS_ON = AREAS_ON
 local AREA_MARGIN = 128 --@tune 64 256 elmos across a cut keeps from the starts on its two sides
 local AREA_STEP = 64 --@tune 32 128 elmos across between two places of a cut that are tried
 local AREA_FOOT = "bot" --the mtype of the ground of ControlAM the halves are measured on
@@ -51,7 +51,7 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
 
-function BuildingsTM:initLine()
+function TacticTM:initLine()
 	self.lineDirty = true ---@type boolean an extractor or an armed building of the alliance came or went
 	self.lineRound = nil ---@type integer? the round of AlliesAM the line was made at
 	self.lineCommanders = nil ---@type integer? the commanderVersion of SignalsAM the line was made at
@@ -87,7 +87,7 @@ end
 
 --x, z is in the area of the team (its cell); true everywhere until the areas are made. Order 83 (AREAS_ON false): in
 --its territory, the cells of its lane held (ControlAM)
-function BuildingsTM:InArea(x, z)
+function TacticTM:InArea(x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not AREAS_ON then
 		local controlam = self.ai.controlam
@@ -100,7 +100,7 @@ end
 
 --x, z is in the lane of the team (its cell); true everywhere until the areas are made. Order 83 (AREAS_ON false): its
 --cells by the closest building, and its border (ControlAM:LaneCode)
-function BuildingsTM:InLane(x, z)
+function TacticTM:InLane(x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not AREAS_ON then
 		return i ~= nil and self.ai.controlam:LaneCode(self.teamId, i) > 0
@@ -111,14 +111,14 @@ function BuildingsTM:InLane(x, z)
 end
 
 --order 88: x, z falls across in the section of the team, between its cuts; false without a line
-function BuildingsTM:InPart(x, z)
+function TacticTM:InPart(x, z)
 	local across = z * self.cutWayX - x * self.cutWayZ
 	return self.frontCount > 0 and across >= self.cutLow and across <= self.cutHigh
 end
 
 --the team may work at x, z: in its lane, and in its area or behind the front line (BehindLine); behind the line it builds
 --always, past the middle of the map too
-function BuildingsTM:MayWork(x, z)
+function TacticTM:MayWork(x, z)
 	return self:InLane(x, z) and (self:InArea(x, z) or self:BehindLine(x, z) == true)
 end
 
@@ -126,7 +126,7 @@ end
 --of it (BehindLine false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line)
 --<= the boldness of the team (ControlAM:BoldNow), p as FootPart, the one of the line that of the cell of its closest
 --point (ClosestFront). With the boldness 0, and without a line, never: as before
-function BuildingsTM:BoldReach(x, z)
+function TacticTM:BoldReach(x, z)
 	if not self:InLane(x, z) or self:BehindLine(x, z) ~= false then
 		return false
 	end
@@ -143,7 +143,7 @@ function BuildingsTM:BoldReach(x, z)
 end
 
 --where an extractor may be taken (order 74): MayWork, or past the line by the boldness (BoldReach)
-function BuildingsTM:MexMayWork(x, z)
+function TacticTM:MexMayWork(x, z)
 	return self:MayWork(x, z) or self:BoldReach(x, z)
 end
 
@@ -160,14 +160,14 @@ end
 --how close the cell i is to the middle (order 44): 1 - 2 |p - 0.5|, p its length on foot from our starts over the sum
 --of that from ours and from the enemy ones (ControlAM:FootFrom, kept from the areas); where one side does
 --not arrive on foot, or before the areas, in a straight line; 0 without the starts
-function BuildingsTM:Middle(i)
+function TacticTM:Middle(i)
 	local p = self:FootPart(i)
 	return p and 1 - 2 * math.abs(p - 0.5) or 0
 end
 
 --p of Middle: how far the cell i is between us (0) and them (1); nil where Middle is 0 for want of the lengths (order 72,
 --the black box: BuildersTM towerveto)
-function BuildingsTM:FootPart(i)
+function TacticTM:FootPart(i)
 	local ours, enemy = self.FOOT_OURS[i], self.FOOT_ENEMY[i]
 	if not ours or not enemy then
 		local POS = self.ai.gridgm.CELLS[i].POS
@@ -213,7 +213,7 @@ end
 
 --the areas made again if they are not, or if a team of the alliance died since; false while the ground is not linked.
 --Order 83 (AREAS_ON false): only the lengths on foot from the starts (ControlAM:FootFrom, for Middle)
-function BuildingsTM:areaCheck()
+function TacticTM:areaCheck()
 	local alliesam = self.ai.alliesam
 	local dead = deadIn(alliesam)
 	if self.areaMade and dead == self.areaDead or not self.enemyKnown then
@@ -233,7 +233,7 @@ function BuildingsTM:areaCheck()
 	end
 end
 
-function BuildingsTM:makeAreas(GROUND)
+function TacticTM:makeAreas(GROUND)
 	local grid, alliesam, enemyam = self.ai.gridgm, self.ai.alliesam, self.ai.enemyam
 	local wayX, wayZ = self.wayX, self.wayZ
 	if GROUND then
@@ -242,7 +242,7 @@ function BuildingsTM:makeAreas(GROUND)
 	end
 	local OURS, ENEMY = self.FOOT_OURS, self.FOOT_ENEMY
 	local SPOT_CELLS = {} --cell -> its spots
-	for _, spot in ipairs(self.SPOTS) do
+	for _, spot in ipairs(self.ai.buildingstm.SPOTS) do
 		local i = grid:RawPosToIndex(spot.x, spot.z)
 		if i then
 			SPOT_CELLS[i] = (SPOT_CELLS[i] or 0) + 1
@@ -306,7 +306,7 @@ end
 --the army of the team (finished, mobile, armed, of the ground, not builders) in its lane and out of it. Order 83
 --(AREAS_ON false): "... mex=5 spots=14 in=12 out=3 cells=96 border=12": the spots and our extractors of the
 --territory (InArea), the cells of the territory and of its border that a bot reaches (ControlAM:TerritoryCells)
-function BuildingsTM:areaLine(event)
+function TacticTM:areaLine(event)
 	if not DebugGM.BLACKBOX then
 		return
 	end
@@ -322,11 +322,11 @@ function BuildingsTM:areaLine(event)
 			#self.CUTS + 1
 		)
 	else
-		local grid, mex, spots = self.ai.gridgm, 0, 0
-		for k, spot in ipairs(self.SPOTS) do
+		local grid, buildingstm, mex, spots = self.ai.gridgm, self.ai.buildingstm, 0, 0
+		for k, spot in ipairs(buildingstm.SPOTS) do
 			local i = grid:RawPosToIndex(spot.x, spot.z)
 			local inside = i and (AREAS_ON and self.AREA[i] or not AREAS_ON and self:InArea(spot.x, spot.z))
-			mex = mex + ((inside and self.SPOT_STATE[k] > 0) and 1 or 0)
+			mex = mex + ((inside and buildingstm.SPOT_STATE[k] > 0) and 1 or 0)
 			spots = spots + (inside and 1 or 0)
 		end
 		local inside, out = 0, 0
@@ -362,19 +362,19 @@ end
 
 --the centres of the cells of the section of the team in order, x and z in two lists, and how many; 0 without a line.
 --Do not change them
-function BuildingsTM:Line()
+function TacticTM:Line()
 	self:lineCheck()
 	return self.FRONT_X, self.FRONT_Z, self.frontCount
 end
 
 --the cells of the section of the team in order, and how many. Do not change them
-function BuildingsTM:LineCells()
+function TacticTM:LineCells()
 	self:lineCheck()
 	return self.FRONT_CELLS, self.frontCount
 end
 
 --the centre of the cell of the section closest to x, z: its x, z and the distance squared; nil without a line
-function BuildingsTM:ClosestFront(x, z)
+function TacticTM:ClosestFront(x, z)
 	local XS, ZS, count = self:Line()
 	local best, least = 0, math.huge
 	for n = 1, count do
@@ -391,7 +391,7 @@ end
 
 --how far x, z is ahead of the line (order 88): toward the enemy along the way of the line, from the point of the line at
 --the same across (past an end of it, from that end); negative on our side; nil without a line
-function BuildingsTM:Ahead(x, z)
+function TacticTM:Ahead(x, z)
 	self:lineCheck()
 	if self.frontCount == 0 then
 		return nil
@@ -399,7 +399,7 @@ function BuildingsTM:Ahead(x, z)
 	return self:aheadOfLine(x, z)
 end
 
-function BuildingsTM:aheadOfLine(x, z) --of the line as it is now (Ahead); it has a point at least
+function TacticTM:aheadOfLine(x, z) --of the line as it is now (Ahead); it has a point at least
 	local LX, LZ, wayX, wayZ = self.LINE_X, self.LINE_Z, self.wayX, self.wayZ
 	local across, last = z * wayX - x * wayZ, self.lineCount - 1
 	for n = 1, last do
@@ -415,7 +415,7 @@ end
 
 --x, z is behind the line of the alliance (order 41), at the same across: true on our side of it (toward our starts),
 --false on it or ahead of it (toward the enemy), nil without a line
-function BuildingsTM:BehindLine(x, z)
+function TacticTM:BehindLine(x, z)
 	local ahead = self:Ahead(x, z)
 	if not ahead then
 		return nil
@@ -426,12 +426,12 @@ end
 --order 88 (pandaro), one rule for all: out of a push nothing of ours stands or works beyond the line, but the scouts.
 --x, z is beyond it: ahead of it by more than MilitaryTM.LINE_MOVE (on the line one stands and builds); false without a
 --line
-function BuildingsTM:Beyond(x, z)
+function TacticTM:Beyond(x, z)
 	local ahead = self:Ahead(x, z)
 	return ahead ~= nil and ahead > MilitaryTM.LINE_MOVE
 end
 
-function BuildingsTM:lineCheck()
+function TacticTM:lineCheck()
 	local round, commanders = self.ai.alliesam.round, self.ai.signalsam.commanderVersion
 	if self.lineDirty or round ~= self.lineRound or commanders ~= self.lineCommanders then
 		self.lineRound, self.lineCommanders = round, commanders
@@ -439,7 +439,8 @@ function BuildingsTM:lineCheck()
 	end
 end
 
-function BuildingsTM:Update()
+--every frame, called by BuildingsTM:Update for now (order 94)
+function TacticTM:lineTurn()
 	self:lineCheck()
 	local frame = spGetGameFrame()
 	if (self.areaMade or not AREAS_ON) and frame >= self.areaFrame + Toolbox.MINUTE then
@@ -448,8 +449,9 @@ function BuildingsTM:Update()
 	end
 end
 
---an extractor or an armed building of the alliance finished or dead: the line is made again at the next turn
-function BuildingsTM:lineEvent(unit)
+--an extractor or an armed building of the alliance finished or dead (BuildingsTM tells it): the line is made again at
+--the next turn
+function TacticTM:LineEvent(unit)
 	if unit:AllyTeam() ~= self.ai.allyId then
 		return
 	end
@@ -473,7 +475,7 @@ local function middleOf(PLAYERS) --the middle of the starts of the teams alive: 
 end
 
 --the way toward the enemy (wayX, wayZ) and the enemy (enemyX, enemyZ, enemyKnown); false without allies alive
-function BuildingsTM:lineWay()
+function TacticTM:lineWay()
 	local allyX, allyZ = middleOf(self.ai.alliesam)
 	if not allyX then
 		return false
@@ -495,7 +497,7 @@ function BuildingsTM:lineWay()
 end
 
 --the points: the extractors finished and the armed buildings of the ground finished of the teams of the alliance alive
-function BuildingsTM:linePoints()
+function TacticTM:linePoints()
 	local alliesam = self.ai.alliesam
 	local XS, ZS, TEAMS, count = self.POINT_X, self.POINT_Z, self.POINT_TEAM, 0
 	for _, team in ipairs(alliesam.TEAMS) do
@@ -523,7 +525,7 @@ end
 --without them, points too (a commander does not take the line back); order 53: so the spots of the pushes arrived
 --(SignalsAM:PushAt); order 75: a commander only before the middle, p of its cell (FootPart) under 0.5 (with p nil
 --as before). How many points now
-function BuildingsTM:commanderPoints()
+function TacticTM:commanderPoints()
 	local alliesam, signalsam, gridgm = self.ai.alliesam, self.ai.signalsam, self.ai.gridgm
 	local XS, ZS, TEAMS, count = self.POINT_X, self.POINT_Z, self.POINT_TEAM, self.pointCount
 	if self.lineCount == 0 then
@@ -547,7 +549,7 @@ function BuildingsTM:commanderPoints()
 end
 
 --the points on the line, in ON in order across: no other point ahead within 45 degrees; how many
-function BuildingsTM:onLine(count)
+function TacticTM:onLine(count)
 	local XS, ZS, ON, ACROSS = self.POINT_X, self.POINT_Z, self.ON, self.ACROSS
 	local wayX, wayZ = self.wayX, self.wayZ
 	local on = 0
@@ -576,7 +578,7 @@ function BuildingsTM:onLine(count)
 end
 
 --how far from x, z along dx, dz to the edge of the map (just inside it)
-function BuildingsTM:toEdge(x, z, dx, dz)
+function TacticTM:toEdge(x, z, dx, dz)
 	local grid = self.ai.gridgm
 	local far = math.huge
 	local maxX, maxZ = grid.elmoMapSizeX - 1, grid.elmoMapSizeZ - 1
@@ -594,7 +596,7 @@ function BuildingsTM:toEdge(x, z, dx, dz)
 end
 
 --the line: the points on it in order across, the two ends on the edge; how many points
-function BuildingsTM:joinLine(on)
+function TacticTM:joinLine(on)
 	local LX, LZ = self.LINE_X, self.LINE_Z
 	local count = 0
 	if on > 0 then
@@ -619,7 +621,7 @@ end
 
 --the edge between our section and the one of other (order 88, see the top): from the start across from to the one
 --across to, side 1 with other after us (where our section ends), -1 before us (where it begins)
-function BuildingsTM:partEdge(other, from, to, side)
+function TacticTM:partEdge(other, from, to, side)
 	local ON, ACROSS, TEAMS, count = self.ON, self.ACROSS, self.POINT_TEAM, self.lineCount - 2
 	local mine, edge = nil, nil ---@type number?, number? across times side, so that other is always after us
 	for n = 1, count do
@@ -639,7 +641,7 @@ function BuildingsTM:partEdge(other, from, to, side)
 end
 
 --the cuts of our section with the areas off (order 88, see the top)
-function BuildingsTM:makeCuts()
+function TacticTM:makeCuts()
 	local alliesam, wayX, wayZ = self.ai.alliesam, self.wayX, self.wayZ
 	self.cutWayX, self.cutWayZ, self.cutLow, self.cutHigh = wayX, wayZ, -math.huge, math.huge
 	local OURS = alliesam.STARTS[self.teamId]
@@ -665,7 +667,7 @@ end
 
 --the cells of the section of the team: along the part of the line between the cuts, a step a quarter of a cell, in
 --FRONT_CELLS and their centres in FRONT_X, FRONT_Z; how many, and whether they changed
-function BuildingsTM:lineCells()
+function TacticTM:lineCells()
 	local grid, CELLS, FX, FZ = self.ai.gridgm, self.FRONT_CELLS, self.FRONT_X, self.FRONT_Z
 	local LX, LZ = self.LINE_X, self.LINE_Z
 	local wayX, wayZ = self.cutWayX, self.cutWayZ --the cuts are across on their way
@@ -703,7 +705,7 @@ function BuildingsTM:lineCells()
 end
 
 --the line made again; a line line in the black box and the drawings if the section changed
-function BuildingsTM:makeLine()
+function TacticTM:makeLine()
 	self.lineDirty = false
 	local oldCount, count, changed = self.frontCount, 0, false
 	self.pointCount, self.lineCount = 0, 0
@@ -730,7 +732,7 @@ function BuildingsTM:makeLine()
 end
 
 --the cells of the section with no defence of the ground (StaticTM:CellDefence)
-function BuildingsTM:uncoveredCells()
+function TacticTM:uncoveredCells()
 	local statictm, uncovered = self.ai.statictm, 0
 	for n = 1, self.frontCount do
 		uncovered = uncovered + (statictm:CellDefence(self.FRONT_CELLS[n]) > 0 and 0 or 1)
@@ -739,7 +741,7 @@ function BuildingsTM:uncoveredCells()
 end
 
 --"[SGO bb] <frame> <team> line points=7 on=4 cells=6 uncovered=2 enemy=4100,3900 known=yes"
-function BuildingsTM:lineLine()
+function TacticTM:lineLine()
 	if not DebugGM.BLACKBOX then
 		return
 	end
@@ -760,7 +762,7 @@ end
 --with its call in makeLine, self.MARKS and DebugGM.LINES.front, when pandaro says so
 --the part of the line of the team and its cuts with markers on the map, for this client only (DebugGM.LINES.front):
 --the old ones erased. The teams of SGO together draw the line
-function BuildingsTM:drawFront()
+function TacticTM:drawFront()
 	if not DebugGM.LINES.front or not Spring.MarkerAddLine then
 		return
 	end
@@ -816,7 +818,7 @@ end
 
 --DA CANCELLARE (order 43, with drawFront): the border of the lanes on the map, from edge to edge, when the areas are
 --made: every team draws its high cut, so every border is drawn once (DebugGM.LINES.front)
-function BuildingsTM:drawLanes()
+function TacticTM:drawLanes()
 	if not DebugGM.LINES.front or not Spring.MarkerAddLine then
 		return
 	end
@@ -845,7 +847,7 @@ end
 
 --DA CANCELLARE (order 43): a line from the group to the spot of a push while it goes (DebugGM.LINES.front); nil x
 --erases it
-function BuildingsTM:DrawPush(x, z, spotX, spotZ)
+function TacticTM:DrawPush(x, z, spotX, spotZ)
 	if not DebugGM.LINES.front or not Spring.MarkerAddLine then
 		return
 	end
@@ -855,10 +857,10 @@ function BuildingsTM:DrawPush(x, z, spotX, spotZ)
 	end
 end
 
---on the channel of BuildingsTM: the cells of the section
-function BuildingsTM:drawLine()
+--on the channel of TacticTM: the cells of the section
+function TacticTM:drawLine()
 	local grid = self.ai.gridgm
 	for n = 1, self.frontCount do
-		grid:DrawCell(self.map, self.FRONT_CELLS[n], Toolbox.COLOURS.red, "front " .. n, DebugGM.CHANNELS.buildingstm)
+		grid:DrawCell(self.map, self.FRONT_CELLS[n], Toolbox.COLOURS.red, "front " .. n, DebugGM.CHANNELS.tactictm)
 	end
 end

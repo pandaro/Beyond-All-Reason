@@ -105,7 +105,7 @@ function StaticAM:shut(x, z, range) --the cells whose centre is within range of 
 end
 
 --the enemy starts in REACH_FROM, cells of the ground: of the enemy teams alive known; without them, the mirror of the
---starts of the alliance alive through the middle of the map (as BuildingsTM:lineWay)
+--starts of the alliance alive through the middle of the map (as TacticTM:lineWay)
 function StaticAM:reachFrom(GROUND)
 	local FROM, grid, control = self.REACH_FROM, self.ai.gridgm, self.ai.controlam
 	Toolbox.ClearTail(FROM, 0)

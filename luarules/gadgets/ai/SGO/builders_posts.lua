@@ -3,7 +3,7 @@
 --Level 1, the commander not counted, filled in this order (order 57, pandaro): one eco; up to 3 expanders, at most N;
 --one static; a second eco, only with more than 5 builders in all (levels 1 and 2, the commander not counted); then a
 --static and an expander, a static and an expander..., until the expanders are N: from the fourth every expander wants
---one more static first. N (expandersWanted): the spots where the team may work (BuildingsTM:MayWork), ours or free (not
+--one more static first. N (expandersWanted): the spots where the team may work (TacticTM:MayWork), ours or free (not
 --of an ally), over the extractors a builder makes while it crosses the area of the team (the longest distance between
 --two cells of the area over the speed of the builder of level 1) at one every road to the next spot (the mean of the
 --distance from a spot of the area to the closest other, over the speed) plus the building of an extractor (its build
@@ -40,7 +40,7 @@ function BuildersTM:initPosts()
 	self.t2Mex, self.t2Eco, self.t2Static = nil, nil, nil ---@type table?, table?, table? the leaders of level 2
 	self.postsFrame = 0 ---@type integer the frame of the last line posts
 	self.crossFrames, self.mexFrames = nil, nil ---@type number?, number? the times of expandersWanted, by area
-	self.crossDead = nil ---@type integer? the areaDead of BuildingsTM they were made at
+	self.crossDead = nil ---@type integer? the areaDead of TacticTM they were made at
 	self.expanders = FIRST_EXPANDERS ---@type integer N, at the last posts
 	self.T2_OUT = {} ---@type integer[] the unit IDs of the advanced builders out, in order
 	self.firstMex = 0 ---@type integer the advanced extractors started by the first advanced builder
@@ -56,7 +56,7 @@ end
 --builder makes the jobs of the eco, never towers nor extractors; one of the expansion takes the next extractor
 --(PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come back to
 --the base for its jobs; a static the defences of the front and the rest of the role support of STAI (staticJob). The
---commander works only where the team may (BuildingsTM:MayWork; order 43: CommanderB)
+--commander works only where the team may (TacticTM:MayWork; order 43: CommanderB)
 
 --the role of a builder: the commander of the expansion while it expands, else commander; an advanced builder is
 --advanced; in the opening a builder of level 1 is of the opening; after it, its post (eco, expansion, static) or helper
@@ -93,15 +93,15 @@ end
 
 --N, the expanders of level 1 (see the top); FIRST_EXPANDERS before the areas
 function BuildersTM:expandersWanted()
-	local buildingstm = self.ai.buildingstm
-	if not buildingstm.areaMade or not self:areaTimes() then
+	local buildingstm, tactictm = self.ai.buildingstm, self.ai.tactictm
+	if not tactictm.areaMade or not self:areaTimes() then
 		return FIRST_EXPANDERS
 	end
 	local count = 0
 	for k = 1, buildingstm:SpotCount() do
 		local x, z = buildingstm:SpotAt(k)
 		local mine = buildingstm:Extractor(k) or self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "free"
-		if mine and buildingstm:MayWork(x, z) then
+		if mine and tactictm:MayWork(x, z) then
 			count = count + 1
 		end
 	end
@@ -110,8 +110,8 @@ end
 
 --the time to cross the area and the time of an extractor (see the top), once an area; false without them
 function BuildersTM:areaTimes()
-	local buildingstm = self.ai.buildingstm
-	if self.crossFrames and self.crossDead == buildingstm.areaDead then
+	local buildingstm, tactictm = self.ai.buildingstm, self.ai.tactictm
+	if self.crossFrames and self.crossDead == tactictm.areaDead then
 		return true
 	end
 	local UNIT = self.FACTION and self.ai.armygm.UNITS[self.FACTION.builder]
@@ -120,7 +120,7 @@ function BuildersTM:areaTimes()
 		return false
 	end
 	local grid, CELLS, SPOTS_X, SPOTS_Z = self.ai.gridgm, {}, {}, {}
-	for i in pairs(buildingstm.AREA) do
+	for i in pairs(tactictm.AREA) do
 		CELLS[#CELLS + 1] = grid.CELLS[i].POS
 	end
 	local longest = 0
@@ -131,7 +131,7 @@ function BuildersTM:areaTimes()
 	end
 	for k = 1, buildingstm:SpotCount() do
 		local x, z = buildingstm:SpotAt(k)
-		if buildingstm:InArea(x, z) then
+		if tactictm:InArea(x, z) then
 			SPOTS_X[#SPOTS_X + 1], SPOTS_Z[#SPOTS_Z + 1] = x, z
 		end
 	end
@@ -151,7 +151,7 @@ function BuildersTM:areaTimes()
 	local SECOND = Toolbox.SECOND
 	self.crossFrames = math.sqrt(longest) / UNIT.speed * SECOND
 	self.mexFrames = (sum / #SPOTS_X / UNIT.speed + MEX.buildTime / UNIT.buildSpeed) * SECOND
-	self.crossDead = buildingstm.areaDead
+	self.crossDead = tactictm.areaDead
 	return true
 end
 
@@ -411,7 +411,7 @@ function BuildersTM:needOf(kind, leader)
 	elseif kind == "mex" then
 		local defID = self.DEFS.mex2
 		local upgrades = defID and self.ai.buildingstm:UpgradeCount(defID) or 0
-		return math.min(upgrades / math.max(self.ai.buildingstm.areaSpots, 1), 1)
+		return math.min(upgrades / math.max(self.ai.tactictm.areaSpots, 1), 1)
 	end
 	local economytm = self.ai.economytm
 	local short, still = 1 - economytm:Part("energy", 1), economytm:Part("metal", 0)

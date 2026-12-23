@@ -1341,7 +1341,7 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not builderX or not self:builds(builder, defID) then
 		return false
-	elseif builder.isCommander and not self.ai.buildingstm:InLane(x, z) then
+	elseif builder.isCommander and not self.ai.tactictm:InLane(x, z) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
@@ -1494,11 +1494,11 @@ function BuildersTM:closestByRoadOf(builder, x, z, count) --of the count in HELP
 end
 
 --the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only where it may work
---(BuildingsTM:MayWork); an eco
+--(TacticTM:MayWork); an eco
 --builder only what is of ECO_HELP, wherever (order 14), one of the expansion or a static only out of the base
 --(limitOf); they help only a builder of their role (sameRole, order 39)
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
-	if builder.isCommander and not self.ai.buildingstm:MayWork(targetX, targetZ) then
+	if builder.isCommander and not self.ai.tactictm:MayWork(targetX, targetZ) then
 		return false
 	end
 	local limit = self:limitOf(builder)
@@ -2005,7 +2005,7 @@ shard_include("builders_posts")
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
 --the commander; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
 --once the place moved, or when it stands still with work in its reach (MilitaryTM:WorkNear); with a job they leave it. After the push one still without a job goes back to the cell of its
---section of the line closest to it (BuildingsTM:ClosestFront). Order 53: the expander of the push too, wherever it is
+--section of the line closest to it (TacticTM:ClosestFront). Order 53: the expander of the push too, wherever it is
 --(pushExpander)
 function BuildersTM:pushRepair()
 	local militarytm = self.ai.militarytm
@@ -2016,7 +2016,6 @@ function BuildersTM:pushRepair()
 	local tactictm = self.ai.tactictm
 	local builds = x ~= nil and tactictm:PushBuilds() --order 67: the expander only where the push builds
 	self:pushExpander(builds and x or nil, z)
-	local buildingstm = self.ai.buildingstm
 	for _, builder in ipairs(self.LIST) do
 		local unitX, _, unitZ = spGetUnitPosition(builder.id)
 		local expander = builder.id == self.pushExpanderID
@@ -2027,7 +2026,7 @@ function BuildersTM:pushRepair()
 			and (builder.post ~= "expansion" or expander)
 		local front = free
 			and unitX
-			and (builder.pushX or expander or buildingstm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
+			and (builder.pushX or expander or tactictm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
 		if x and front and not builder.isCommander then
 			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
 			if moved or militarytm:WorkNear(builder, unitX, unitZ) then
@@ -2038,7 +2037,7 @@ function BuildersTM:pushRepair()
 			builder.pushX = nil
 			local frontX, frontZ = nil, nil ---@type number?, number?
 			if free and unitX then
-				frontX, frontZ = buildingstm:ClosestFront(unitX, unitZ)
+				frontX, frontZ = tactictm:ClosestFront(unitX, unitZ)
 			end
 			if frontX then
 				builder:Move(frontX, frontZ, "return")

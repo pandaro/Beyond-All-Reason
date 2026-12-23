@@ -56,11 +56,11 @@ describe("SGO tactic_call", function()
 		estimate, bold, t2, frame, PUSHABLE = 0.9, 0.5, 0, 0, {} -- StartAt 1, the exit 1 - the boldness of the target
 		list = M.army(4)
 		M.moveTo(list, 600, 500)
-		buildingstm.wayX, buildingstm.wayZ = 0, 1
-		buildingstm.Ahead = function(_, _, z)
+		tactictm.wayX, tactictm.wayZ = 0, 1
+		tactictm.Ahead = function(_, _, z)
 			return z - 500
 		end
-		buildingstm.ClosestFront = function()
+		tactictm.ClosestFront = function()
 			return 600, 500, 0
 		end
 		buildingstm.BaseCentre = function()
@@ -142,12 +142,12 @@ describe("SGO tactic_call", function()
 		assert.is_false(builder.beyond)
 		turn()
 		assert.is_nil(tactictm.gatherX)
-		buildingstm.Ahead = function()
+		tactictm.Ahead = function()
 			return nil
 		end
 		mex(builder, 600, 900)
 		assert.is_false(builder.beyond)
-		buildingstm.Ahead = function(_, _, z)
+		tactictm.Ahead = function(_, _, z)
 			return z - 500
 		end
 		local id = M.newID()

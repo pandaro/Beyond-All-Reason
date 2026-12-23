@@ -475,7 +475,7 @@ describe("SGO the level 2", function()
 			it("not an empty spot past the line, threatened or promised to another", function()
 				local first = advancedAt(300, 380)
 				assert.is_true(builderstm:tryMex2(first)) -- spot 1
-				buildingstm.BehindLine = function(_, x)
+				tactictm.BehindLine = function(_, x)
 					return x ~= 520 -- 2 past the line
 				end
 				world.ai.enemyam.ThreatParts = function(_, _, i)

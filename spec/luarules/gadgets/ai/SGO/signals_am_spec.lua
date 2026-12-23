@@ -77,7 +77,7 @@ describe("SGO SignalsAM", function()
 			assert.is_nil(signalsam.COMMANDER_X[OURS])
 		end)
 
-		it("stay when their team is gone", function() -- BuildingsTM:commanderPoints leaves out a dead team
+		it("stay when their team is gone", function() -- TacticTM:commanderPoints leaves out a dead team
 			signalsam:CommanderAt(ALLIED, 384, 640)
 			signalsam:TeamGone(ALLIED)
 			assert.same({ 384, 640, 1 }, commander(ALLIED))

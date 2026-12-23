@@ -156,7 +156,7 @@ end
 --other rez of ours has and that is not the one it left idle (rezLeft); nil if none, or without a base. Good: metal in the
 --wrecks (EcoAM:Wrecks), no threat for it (EnemyAM), reached from where it is (MapGM), in our territory or contested
 --(ControlAM, G; order 34, pandaro: the rez work from the back line toward the front), not beyond the line for a rez
---(order 90: BuildingsTM:Beyond; an engineer goes by the rules of the builders)
+--(order 90: TacticTM:Beyond; an engineer goes by the rules of the builders)
 function MilitaryTM:RezCell(support)
 	local x, z = support:Position()
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
@@ -189,7 +189,7 @@ function MilitaryTM:rezCellGood(support, i, x, z)
 		return false
 	end
 	local POS = self.ai.gridgm.CELLS[i].POS
-	if support.rez and self.ai.buildingstm:Beyond(POS.x, POS.z) then
+	if support.rez and self.ai.tactictm:Beyond(POS.x, POS.z) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(support.UNIT.mtype, x, z, POS.x, POS.z)

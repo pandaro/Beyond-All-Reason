@@ -8,11 +8,11 @@
 --one closed farther on does not count. The tower of an extractor (ExtractorTower, in place of the group tower of order 53)
 --is voted too, only the LLT and only the cells from which it covers the extractor. Methods of StaticTM (static_tm.lua),
 --for its answers (LineTower, ExtractorTower, AreaTower).
---The candidates, made again when a builder asks: the cells of our lane (BuildingsTM:InLane) within the longest range of
---the towers of the builder from our section of the line (BuildingsTM:LineCells), behind or ahead (order 50); and the
+--The candidates, made again when a builder asks: the cells of our lane (TacticTM:InLane) within the longest range of
+--the towers of the builder from our section of the line (TacticTM:LineCells), behind or ahead (order 50); and the
 --cells where the team may work
---(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. Order 59 (pandaro): a cell only behind the
---line (BuildingsTM:BehindLine), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
+--(TacticTM:MayWork) from which a tower closes a breach or covers a choke. Order 59 (pandaro): a cell only behind the
+--line (TacticTM:BehindLine), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
 --the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
 --(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
 --level 1 the builder makes (byCost), but a big one while another is under way (bigBlocked).
@@ -23,7 +23,7 @@
 --best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range, times the width of the
 --narrowest of those chokes over its width (order 83, pandaro: a narrow choke is closed with few towers and takes a
 --whole flank away, a wide one is worth little: there the units are needed; the narrowest is worth 1); middle:
---BuildingsTM:Middle up to p = 0.5 (p: FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
+--TacticTM:Middle up to p = 0.5 (p: FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
 --pandaro: the bolder, the more a tower beyond the middle is worth; ControlAM:BoldNow); fort (order 49, where we
 --fortified): the metal of the towers of the ground of ours finished that
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
@@ -142,12 +142,12 @@ end
 --the part of a free path out of the bases and in our lane in BREACH_X, BREACH_Z, each cell once; none if a cell of it
 --is covered now
 function StaticTM:breachPart(CELLS)
-	local staticam, buildingstm, grid, SEEN = self.ai.staticam, self.ai.buildingstm, self.ai.gridgm, self.BREACH_SEEN
+	local staticam, tactictm, grid, SEEN = self.ai.staticam, self.ai.tactictm, self.ai.gridgm, self.BREACH_SEEN
 	local XS, ZS, first, count = self.BREACH_X, self.BREACH_Z, self.breachCount, self.breachCount
 	local path = self.breachPaths + 1
 	for _, i in ipairs(CELLS) do
 		local POS = grid.CELLS[i].POS
-		if not staticam:InBases(POS.x, POS.z) and buildingstm:InLane(POS.x, POS.z) then
+		if not staticam:InBases(POS.x, POS.z) and tactictm:InLane(POS.x, POS.z) then
 			if self:coveredAt(POS.x, POS.z) then
 				for n = first + 1, count do
 					SEEN[grid:RawPosToIndex(XS[n], ZS[n])] = nil
@@ -169,13 +169,13 @@ end
 --reached, StaticAM:Reached) in CHOKE_X, CHOKE_Z, CHOKE_W
 function StaticTM:laneChokes()
 	self.chokeCount, self.chokesInLane = 0, 0
-	local zonesgm, buildingstm = self.ai.zonesgm, self.ai.buildingstm ---@type table?, table
+	local zonesgm, tactictm = self.ai.zonesgm, self.ai.tactictm ---@type table?, table
 	if not zonesgm then
 		return
 	end
 	for _, CHOKE in ipairs(zonesgm:Chokes()) do
 		local ZONE = zonesgm:Zone(CHOKE.a)
-		if ZONE and ZONE.kind == "land" and buildingstm:InLane(CHOKE.x, CHOKE.z) then
+		if ZONE and ZONE.kind == "land" and tactictm:InLane(CHOKE.x, CHOKE.z) then
 			self.chokesInLane = self.chokesInLane + 1
 			local i = self.ai.gridgm:RawPosToIndex(CHOKE.x, CHOKE.z)
 			if i and self.ai.staticam:Reached(i) and not self:coveredAt(CHOKE.x, CHOKE.z) then
@@ -197,7 +197,7 @@ function StaticTM:addCell(i, d)
 	if areaR and (POS.x - self.voteAreaX) ^ 2 + (POS.z - self.voteAreaZ) ^ 2 > areaR * areaR then
 		return
 	end
-	if d > 1 and not self.voteFree and self.ai.buildingstm:BehindLine(POS.x, POS.z) == false then
+	if d > 1 and not self.voteFree and self.ai.tactictm:BehindLine(POS.x, POS.z) == false then
 		return
 	end
 	local D = self.VOTE_D
@@ -222,7 +222,7 @@ end
 
 --the cells where the team may work (anywhere with anywhere) from which a tower of range reaches x, z, as candidates
 function StaticTM:addReaching(x, z, range, CELLS, count, anywhere)
-	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
+	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
 	local here = grid:RawPosToIndex(x, z)
 	if not here then
 		return
@@ -233,7 +233,7 @@ function StaticTM:addReaching(x, z, range, CELLS, count, anywhere)
 		for cellZ = math.max(1, Z - R), math.min(grid.gridSideZ, Z + R) do
 			local i = grid:GridToIndex(cellX, cellZ)
 			local POS = grid.CELLS[i].POS
-			local may = anywhere or buildingstm:MayWork(POS.x, POS.z)
+			local may = anywhere or tactictm:MayWork(POS.x, POS.z)
 			if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range and may then
 				self:addCell(i, fromSection(grid, i, CELLS, count))
 			end
@@ -246,8 +246,8 @@ function StaticTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOTE_
 	for n = #LIST, 1, -1 do
 		D[LIST[n]], LIST[n] = nil, nil
 	end
-	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
-	local CELLS, count = buildingstm:LineCells()
+	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
+	local CELLS, count = tactictm:LineCells()
 	if self.voteMexX then --the tower of an extractor: the cells from which it covers it
 		self:addReaching(self.voteMexX, self.voteMexZ, longest, CELLS, count, true)
 		return
@@ -261,7 +261,7 @@ function StaticTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOTE_
 				local d = math.sqrt((cellX - X) ^ 2 + (cellZ - Z) ^ 2)
 				local i = grid:GridToIndex(cellX, cellZ)
 				local POS = grid.CELLS[i].POS
-				if d <= cells and buildingstm:InLane(POS.x, POS.z) then
+				if d <= cells and tactictm:InLane(POS.x, POS.z) then
 					self:addCell(i, d)
 				end
 			end
@@ -304,7 +304,7 @@ end
 --the cells of our section of the line not covered with traffic in TREAD_X, TREAD_Z, TREAD_V (see the top, tread)
 function StaticTM:treadCells()
 	local staticam, grid, XS, ZS, VS = self.ai.staticam, self.ai.gridgm, self.TREAD_X, self.TREAD_Z, self.TREAD_V
-	local CELLS, cells = self.ai.buildingstm:LineCells()
+	local CELLS, cells = self.ai.tactictm:LineCells()
 	local count, most = 0, 0
 	for n = 1, cells do
 		local POS = grid.CELLS[CELLS[n]].POS
@@ -468,7 +468,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	self:redExtractors()
 	self.voteFree = builder.pairPush or builder.isCommander and builder.pushing --order 64: the push it follows
 	self:candidates(longest)
-	local income, grid, buildingstm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.buildingstm
+	local income, grid, tactictm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.tactictm
 	local VOTES, count, FORT, fortMost, mexMost = self.VOTES, 0, self.VOTE_FORT, 0, 0
 	local BX, BZ = grid:IndexToGrid(here)
 	for _, i in ipairs(self.VOTE_CELLS) do
@@ -487,12 +487,12 @@ function StaticTM:Vote(builder, onlyDefID)
 		if ratio > BALANCE_TOP then
 			self.voteStrong = self.voteStrong + 1
 			ratio = nil
-			local p = buildingstm:FootPart(i) or 0
+			local p = tactictm:FootPart(i) or 0
 			if p > vetoP then
 				vetoCell, vetoP = i, p
 			end
 		end
-		local p = buildingstm:FootPart(i)
+		local p = tactictm:FootPart(i)
 		local X, Z = grid:IndexToGrid(i)
 		local fromLine = self.VOTE_D[i] * grid.gridSize
 		local fromBuilder = math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) * grid.gridSize
@@ -542,7 +542,7 @@ function StaticTM:Vote(builder, onlyDefID)
 end
 
 --how close the cell is to the middle for the vote (order 73, pandaro): 2 p up to p = 0.5, beyond it 1 - (2 p - 1) * (1 -
---bold): bold 0 falls to 0 at their base, bold 1 stays at 1, 0.5 is 0.5 there; 0 without p (BuildingsTM:FootPart)
+--bold): bold 0 falls to 0 at their base, bold 1 stays at 1, 0.5 is 0.5 there; 0 without p (TacticTM:FootPart)
 function StaticTM.MiddleBold(p, bold)
 	if not p then
 		return 0
@@ -556,7 +556,7 @@ end
 --(BALANCE_TOP): "[SGO bb] <frame> <team> towerveto unit=12 post=static cells=3 voted=14 cell=812 p=0.62
 --balance=1.80 enemy=900 ours=500 bold=0.48 mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=-": the
 --builder and its post, the cells left and the ones voted; of the one left the most toward the enemy its cell, p (its
---length on foot from us over the sum with the one from them: BuildingsTM:FootPart), the balance and the metal that may
+--length on foot from us over the sum with the one from them: TacticTM:FootPart), the balance and the metal that may
 --fire there, theirs and ours (balanceParts); the boldness of the team as the line boldness, of the last signals of
 --ControlAM (BoldOf) with the target one of its push or gather (- if none)
 function StaticTM:towerVeto(builder, cell, p)

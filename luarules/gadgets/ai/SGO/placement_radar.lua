@@ -22,7 +22,7 @@ end
 --be 0 everywhere); else, of our extractors where the team may work and the point of pushRadar, the one of the highest
 --value (radarValue) over 0 (mex, push). The kind, x, z, d and the value; nil if none
 function PlacementTM:RadarPlace(defID)
-	local buildingstm = self.ai.buildingstm
+	local buildingstm, tactictm = self.ai.buildingstm, self.ai.tactictm
 	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
 	local baseX, baseZ = buildingstm:BaseCentre()
 	if baseX then
@@ -34,7 +34,7 @@ function PlacementTM:RadarPlace(defID)
 	local bestKind, bestX, bestZ, bestD, best = nil, nil, nil, 0, 0 ---@type string?, number?, number?, number, number
 	for k = 1, buildingstm:SpotCount() do
 		local x, z = buildingstm:Extractor(k)
-		if x and buildingstm:MayWork(x, z) then
+		if x and tactictm:MayWork(x, z) then
 			local value, distance = self:radarValue(x, z, reach)
 			if value > best then
 				bestKind, bestX, bestZ, bestD, best = "mex", x, z, distance, value
@@ -59,7 +59,7 @@ end
 --just behind the line, toward the base by the radius of the radar, on the front point closest to that spot, if from
 --there it covers it: its x, z; nil if not
 function PlacementTM:pushRadar(defID, reach)
-	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
+	local buildingstm, tactictm, grid = self.ai.buildingstm, self.ai.tactictm, self.ai.gridgm
 	local baseX, baseZ = buildingstm:BaseCentre()
 	if not baseX then
 		return nil
@@ -78,14 +78,14 @@ function PlacementTM:pushRadar(defID, reach)
 			local neutral = self.ai.controlam:TerritoryAt("G", i) == "neutral"
 			local unknown = not self.ai.scoutedam:Known(i, KNOWN_AGE)
 			local away = neutral and unknown and not self:ourSide(x, z, baseX, baseZ)
-			if away and buildingstm:MayWork(x, z) and not self:radarWithin(x, z, reach) then
+			if away and tactictm:MayWork(x, z) and not self:radarWithin(x, z, reach) then
 				bestX, bestZ, least = x, z, distance
 			end
 		end
 	end
 	local frontX, frontZ = nil, nil ---@type number?, number?
 	if bestX then
-		frontX, frontZ = buildingstm:ClosestFront(bestX, bestZ)
+		frontX, frontZ = tactictm:ClosestFront(bestX, bestZ)
 	end
 	if not frontX then
 		return nil

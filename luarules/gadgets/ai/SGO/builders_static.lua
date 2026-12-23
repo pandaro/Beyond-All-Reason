@@ -48,7 +48,7 @@ end
 --the nano turret where there are many towers (order 52, pandaro; order 44 before): of the cells around our towers of
 --the ground finished (the cell of each and the 8 next to it), the one whose middle has within the build distance of the
 --nano the most metal of towers that no nano turret of ours, built or under way, reaches (coverMetal); only behind the
---line (BuildingsTM:BehindLine; any without a line) and out of the fire of the known enemy towers (EnemyAM, static). Only
+--line (TacticTM:BehindLine; any without a line) and out of the fire of the known enemy towers (EnemyAM, static). Only
 --if that metal is more than the cost of the nano; the free place closest to the middle of the cell (PlaceNear with a
 --layer, TowerRoom) must still cover more than the cost, and be safe for the builder (safeTower). One under way at a
 --time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full over
@@ -70,7 +70,7 @@ function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 			return false
 		end
 	end
-	local reach, grid, buildingstm = NANO.buildDistance or 0, self.ai.gridgm, self.ai.buildingstm
+	local reach, grid, tactictm = NANO.buildDistance or 0, self.ai.gridgm, self.ai.tactictm
 	local enemyam, best, most = self.ai.enemyam, nil, NANO.metalCost ---@type table, integer?, number
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
 		local i = CARD.finished and CARD.x and (CARD.UNIT.RANGE.G or 0) > 0 and grid:RawPosToIndex(CARD.x, CARD.z)
@@ -81,7 +81,7 @@ function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 				local POS = grid.CELLS[cell].POS
 				local metal = self:coverMetal(POS.x, POS.z, reach)
 				local inArea = not areaR or (POS.x - areaX) ^ 2 + (POS.z - areaZ) ^ 2 <= areaR * areaR
-				if metal > most and inArea and buildingstm:BehindLine(POS.x, POS.z) ~= false then
+				if metal > most and inArea and tactictm:BehindLine(POS.x, POS.z) ~= false then
 					if enemyam:ThreatParts(builder.UNIT, cell) <= 0 then
 						best, most = cell, metal
 					end

@@ -2,7 +2,7 @@
 --crosses the line and goes past it calls a push to that point by itself. If a builder has the courage to go past it, then
 --the line moves: it is a push made by an action of building, else that action had not to be".
 --Who calls: every building order of a builder of ours, the commander too, with its place beyond the line when it is given
---(BuildersB.beyond, BuildingsTM:Beyond); not a help, a wreck, a way home; nobody without a line. The builder says it, it
+--(BuildersB.beyond, TacticTM:Beyond); not a help, a wreck, a way home; nobody without a line. The builder says it, it
 --does not ask: its courage has decided, and it does not wait for the army. The place is the one of the building; of an
 --extractor or a geothermal with its tower (BuildersTM:pairStart) the extractor, whichever of the two comes first.
 --A push as the others, that starts in another way: its place is a candidate of the vote (callCandidates) that goes with no
@@ -76,21 +76,21 @@ function TacticTM:turnCalls(frame)
 end
 
 function TacticTM:newCall(builder) --the order of the builder, beyond the line, calls a push, if it has not yet
-	local CALLS, buildingstm = self.BUILD_CALLS, self.ai.buildingstm
+	local CALLS = self.BUILD_CALLS
 	for _, CALL in ipairs(CALLS) do
 		if CALL.id == builder.id then
 			return
 		end
 	end
 	local x, z, defID, job = builder.x, builder.z, builder.defID, builder.job
-	if inPair(builder) and buildingstm:Beyond(builder.pairX, builder.pairZ) then
+	if inPair(builder) and self:Beyond(builder.pairX, builder.pairZ) then
 		x, z, defID, job = builder.pairX, builder.pairZ, builder.pairDef, builder.pairJob
 	end
-	local i = buildingstm:Beyond(x, z) and self.ai.gridgm:RawPosToIndex(x, z)
+	local i = self:Beyond(x, z) and self.ai.gridgm:RawPosToIndex(x, z)
 	if i then
 		local CALL =
 			{ id = builder.id, job = job, UNIT = self.ai.armygm.DEFS[defID], x = x, z = z, i = i, pushed = false }
-		CALL.depth = buildingstm:Ahead(x, z)
+		CALL.depth = self:Ahead(x, z)
 		CALLS[#CALLS + 1] = CALL
 	end
 end
@@ -99,7 +99,7 @@ end
 --first made; the point is the one of the building, and its material counts (power: of our builder)
 function TacticTM:callCandidates(power)
 	for _, CALL in ipairs(self.BUILD_CALLS) do
-		if not CALL.pushed and self.ai.buildingstm:Beyond(CALL.x, CALL.z) then
+		if not CALL.pushed and self:Beyond(CALL.x, CALL.z) then
 			local T, UNIT = self:pushTargetAt(CALL.i), CALL.UNIT
 			if not T.call then
 				local worth = (UNIT.extractsMetal or 0) > 0 and self:spotWorth(CALL.x, CALL.z) or 0
@@ -117,7 +117,7 @@ function TacticTM:callLines(frame)
 	end
 	for _, CALL in ipairs(self.BUILD_CALLS) do
 		local why = self.waitReason --of gatherStart: why nothing starts
-		if not self.ai.buildingstm:Beyond(CALL.x, CALL.z) then
+		if not self:Beyond(CALL.x, CALL.z) then
 			why = "line"
 		elseif self.gatherX and self.GATHER.call == CALL then
 			why = "-"

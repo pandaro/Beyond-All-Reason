@@ -917,7 +917,7 @@ describe("SGO TacticTM and ManagementTM", function()
 				return { CELL, OTHER }
 			end
 			world.territory[CELL], world.territory[OTHER] = "contested", "contested"
-			world.ai.buildingstm.MayWork = function(_, x)
+			world.ai.tactictm.MayWork = function(_, x)
 				return x < 768 -- not the entry at 896, 128
 			end
 			turnAt(0)

@@ -1,7 +1,7 @@
 --the lines of MilitaryTM on the posts (order 36; on the builders from decision 82, order 23): the units of a squad
 --that forms, with no mission, do not wait at its rally point. They are one group, the army (order 59, pandaro: one
 --group only, forward or back), at the front post (the cell of our section of the front closest to the enemy of the
---line: BuildingsTM:ClosestFront, enemyX, enemyZ); with no line (the opening) at our building closest to the enemy.
+--line: TacticTM:ClosestFront, enemyX, enemyZ); with no line (the opening) at our building closest to the enemy.
 --What the army does, its state and its push, is for TacticTM (order 90, tactic_push.lua); here, where its units stand:
 --line, on the cells of the section by their weights (order 50, linePlaces), by MOVE; push, the whole army by FIGHT to the
 --goal (TacticTM:pushPoint of its target); back, by MOVE on the same line moved back (order 88, backPoints); while it
@@ -10,7 +10,7 @@
 --of the lab while the army gathers or pushes do not go to it, they wait on the line (JOIN_KEY, a line of its own at the
 --cell of the section closest to the enemy), and go with the next push.
 --Order 88 (pandaro: once the line is drawn the units stay on it): out of the army that pushes no unit has an order
---beyond the line (BuildingsTM:Beyond): a place there is brought back onto it (linePlace), one of an arc there is not
+--beyond the line (TacticTM:Beyond): a place there is brought back onto it (linePlace), one of an arc there is not
 --given (arcPlaces, as order 84 for the hunts). Order 90: who may pass is asked to TacticTM (MayGo, tactic_push.lua), by
 --who chooses the place and last by MilitaryB before it gives the order (Gate).
 --Order 88 (pandaro: they go and come back all together; waitPlace): on the way to the target a unit closer to it than the
@@ -37,7 +37,7 @@
 --than LINE_MOVE. Order 84 (pandaro: in a hunt no FIGHT, never past our line): the ones of a hunt MOVE, and a place of
 --their arc beyond our line is not given: the unit is called no more, and takes its place; order 88: of every line but
 --the army that pushes. QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once.
---Order 43: only a blob in the lane of the team (BuildingsTM:InLane) or, order 88, across in its section of the line
+--Order 43: only a blob in the lane of the team (TacticTM:InLane) or, order 88, across in its section of the line
 --(InPart); a blob of the fight out of both ends it at once (out). The black
 --box has a line linefight at the end of every fight of a line (post: the spot while the army pushes, its cell without
 --one), a line spread every 30 seconds
@@ -110,15 +110,14 @@ end
 --post of who waits on the line (order 88: last, the new units go there; at the front too); without a line, our building
 --closest to the enemy
 function MilitaryTM:makePosts()
-	local tactictm = self.ai.tactictm
-	local buildingstm, count = self.ai.buildingstm, 0
-	local _, _, fronts = buildingstm:Line()
+	local tactictm, count = self.ai.tactictm, 0
+	local _, _, fronts = tactictm:Line()
 	if fronts > 0 then
 		local T = tactictm:pushKeep()
 		for _, HUNT in ipairs(tactictm.HUNTS) do --at its control point while in control (order 66)
 			count = self:addPost(count, HUNT.key, HUNT.controlX or HUNT.aimX, HUNT.controlZ or HUNT.aimZ)
 		end
-		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
+		local x, z = tactictm:ClosestFront(tactictm.enemyX, tactictm.enemyZ)
 		if T then
 			count = self:addPost(count, FRONT_KEY, tactictm:pushPoint(T.x, T.z))
 		else
@@ -357,10 +356,10 @@ function MilitaryTM:lineCentre(LINE)
 end
 
 --the blob is one of ours for a line: in the lane of the team (order 43), or across in its section of the line (order 88,
---the reviewer: BuildingsTM:InPart)
+--the reviewer: TacticTM:InPart)
 function MilitaryTM:lineOurs(BLOB)
-	local buildingstm, POS = self.ai.buildingstm, BLOB.POS
-	return buildingstm:InLane(POS.x, POS.z) or buildingstm:InPart(POS.x, POS.z)
+	local tactictm, POS = self.ai.tactictm, BLOB.POS
+	return tactictm:InLane(POS.x, POS.z) or tactictm:InPart(POS.x, POS.z)
 end
 
 --a blob of the ground in contact with the line or that comes toward it, the closest to its middle, nil if none (order
@@ -369,7 +368,7 @@ end
 function MilitaryTM:lineEnemy(LINE)
 	local tactictm = self.ai.tactictm
 	local x, z, reach, MEMBERS = LINE.x, LINE.z, LINE.reach, LINE.MEMBERS
-	local XS, ZS, points = self.ai.buildingstm:Line()
+	local XS, ZS, points = tactictm:Line()
 	if LINE.anchor == FRONT_KEY and tactictm.army == "back" then
 		XS, ZS, points = self:backPoints()
 	elseif LINE.anchor ~= FRONT_KEY or tactictm.army ~= "line" then
@@ -638,14 +637,14 @@ end
 --the most advanced builder of ours (order 50): of the builders of the team, the commander too, not fled, in our lane and
 --out of the base, the closest to the enemy (enemySide); x, z, its buildpower and ID; nil if none
 function MilitaryTM:advancedBuilder()
-	local builderstm, buildingstm = self.ai.builderstm, self.ai.buildingstm
+	local builderstm, tactictm = self.ai.builderstm, self.ai.tactictm
 	local bestX, bestZ, best, least = nil, nil, nil, HUGE ---@type number?, number?, table?, number
 	for _, builder in ipairs(builderstm.LIST) do
 		local x, _, z = nil, nil, nil
 		if not builder.home then
 			x, _, z = spGetUnitPosition(builder.id)
 		end
-		if x and buildingstm:InLane(x, z) and not builderstm:InBase(x, z) then
+		if x and tactictm:InLane(x, z) and not builderstm:InBase(x, z) then
 			local enemyX, enemyZ = self:enemySide(x, z)
 			local distance = enemyX and Toolbox.DistanceSquared(x, z, enemyX, enemyZ) or HUGE
 			if distance < least or not best then
@@ -789,7 +788,7 @@ end
 --cells points XS, ZS moved back by it along the way of the line (groundRange), and STEP_OUT more; 0 if none may. An enemy reaches a point moved back from its first to its
 --last depth: under the last one the line goes on to it, and all are looked at again
 function MilitaryTM:backDepth(XS, ZS, cells)
-	local wayX, wayZ = self.ai.buildingstm.wayX, self.ai.buildingstm.wayZ
+	local wayX, wayZ = self.ai.tactictm.wayX, self.ai.tactictm.wayZ
 	local depth, again = 0, cells > 0
 	while again do
 		again = false
@@ -817,9 +816,9 @@ function MilitaryTM:backPoints()
 		return BACK_X, BACK_Z, #BACK_X
 	end
 	self.backFrame = frame
-	local buildingstm = self.ai.buildingstm
-	local XS, ZS, cells = buildingstm:Line()
-	local wayX, wayZ = buildingstm.wayX, buildingstm.wayZ
+	local buildingstm, tactictm = self.ai.buildingstm, self.ai.tactictm
+	local XS, ZS, cells = tactictm:Line()
+	local wayX, wayZ = tactictm.wayX, tactictm.wayZ
 	local baseX, baseZ = buildingstm:BaseCentre()
 	self.depth = self:backDepth(XS, ZS, cells)
 	for k = 1, cells do
@@ -845,7 +844,7 @@ function MilitaryTM:linePoints(LINE)
 			ONE_X[1], ONE_Z[1] = tactictm.gatherX, tactictm.gatherZ
 			return ONE_X, ONE_Z, 1
 		end
-		local XS, ZS, cells = self.ai.buildingstm:Line()
+		local XS, ZS, cells = tactictm:Line()
 		if cells > 0 then
 			return XS, ZS, cells
 		end
@@ -935,7 +934,7 @@ function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 	local tactictm = self.ai.tactictm
 	local LINE, T = self.LINES[FRONT_KEY], tactictm.PUSH
 	local out = tactictm.army == "push" and T and not tactictm.pushArrived
-	local wait, wayX, wayZ = false, self.ai.buildingstm.wayX, self.ai.buildingstm.wayZ
+	local wait, wayX, wayZ = false, tactictm.wayX, tactictm.wayZ
 	if LINE and out then
 		local ahead = Toolbox.Distance(LINE.x, LINE.z, T.x, T.z) - Toolbox.Distance(unitX, unitZ, T.x, T.z)
 		wait = ahead > (behaviour.waitX and 0 or GATHER_REACH)
@@ -963,14 +962,13 @@ end
 
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the army that pushes (order 53,
 --pandaro: who fires from afar stops at its range, who has a short one goes on) only. Order 84 (pandaro): in a hunt by
---MOVE, never FIGHT; and a unit of a hunt past our line (BuildingsTM:BehindLine false) has its MOVE again at every turn,
+--MOVE, never FIGHT; and a unit of a hunt past our line (TacticTM:BehindLine false) has its MOVE again at every turn,
 --its place the same or not; the place. Order 88: where the unit may not go beyond the line (TacticTM:MayGo) it is
 --brought back onto it; one of the army may wait on its way (waitPlace). A
 --unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
 --its squad takes a mission
 function MilitaryTM:linePlace(behaviour, x, z, frame)
-	local tactictm = self.ai.tactictm
-	local far, post, buildingstm = LINE_MOVE * LINE_MOVE, behaviour.post, self.ai.buildingstm
+	local far, post, tactictm = LINE_MOVE * LINE_MOVE, behaviour.post, self.ai.tactictm
 	local pushing = post == FRONT_KEY and tactictm.army == "push"
 	x, z = tactictm:MayGo(behaviour, x, z)
 	x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
@@ -983,7 +981,7 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local moved = not behaviour.lineX or Toolbox.DistanceSquared(goX, goZ, behaviour.lineX, behaviour.lineZ) > far
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
-	local out = unitX and post and post < JOIN_KEY and buildingstm:BehindLine(unitX, unitZ) == false
+	local out = unitX and post and post < JOIN_KEY and tactictm:BehindLine(unitX, unitZ) == false
 	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
 		local timeout = behaviour:TimeoutTo(unitX, unitZ, goX, goZ)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout
@@ -1002,7 +1000,7 @@ function MilitaryTM:lineSpread(LINE, frame)
 		return
 	end
 	self.spreadFrame = frame
-	local XS, ZS, cells = self.ai.buildingstm:Line()
+	local XS, ZS, cells = self.ai.tactictm:Line()
 	local reach, MEMBERS, near = self.ai.gridgm.gridSize ^ 2, LINE.MEMBERS, 0
 	for k = 1, cells do
 		for n = 1, LINE.count do
@@ -1061,9 +1059,9 @@ function MilitaryTM:holdLine(frame)
 		return
 	end
 	self.holdFrame = frame
-	local buildingstm, LINE, back = self.ai.buildingstm, self.LINES[FRONT_KEY], tactictm.army == "back"
-	local XS, ZS, cells = buildingstm:Line()
-	local wayX, wayZ = buildingstm.wayX, buildingstm.wayZ
+	local LINE, back = self.LINES[FRONT_KEY], tactictm.army == "back"
+	local XS, ZS, cells = tactictm:Line()
+	local wayX, wayZ = tactictm.wayX, tactictm.wayZ
 	local low, high = 0, 0
 	for k = 1, cells do
 		local across = ZS[k] * wayX - XS[k] * wayZ

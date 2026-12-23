@@ -101,7 +101,7 @@ The files of a module, methods of its class:
 - `AlliesAM`: `allies_cover.lua` (what our turrets cover: `COVER`, that changes at the end of a round of the count, with the turrets that came and went).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides, the boldness of each team, our army that arrives first against the enemies at a place: `Outweighs`, the estimate of a fight by force, circle and layer: `Estimate`).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
-- `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order; `buildings_line.lua` (the front line of the alliance, the section and the lane of each team) is of `BuildingsTM` today, of `TacticTM` at the end.
+- `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders), `tactic_line.lua` (the front line of the alliance, the section and the lane of each team). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order.
 - `StaticTM`: `static_vote.lua` (the vote), `static_big.lua` (one big at a time), `static_air.lua` (the antiair).
 - `PlacementTM`: `placement_places.lua`, `placement_spots.lua`, `placement_radar.lua` (where the next radar goes: `RadarPlace`, `RadarDistance`).
 - `BuildersTM`: `builders_static.lua` (the jobs of a static builder), `builders_posts.lua` (the posts of the builders, who helps whom).
@@ -127,7 +127,7 @@ Perception:
 
 Decision:
 
-- The front line is in `BuildingsTM` (`buildings_line.lua`), looked at every frame, not in `TacticTM`; with it goes how far past the line an extractor may be taken (`BoldReach`, `MexMayWork`), that `PlacementTM` and `CommanderB` ask too: point 5.
+- The front line, of `TacticTM`, is not looked at in its turn: `BuildingsTM` calls it every frame (`TacticTM:lineTurn`): point 5.
 - `BuildingsTM` is still written as a perceiver, not as the register of the places in the family of `PlacementTM`: point 6.
 - `CommanderB`, a behaviour, chooses the steps of the commander (expander, front, extractors of level 2, home) and its flight; `CommanderTM` is not there: point 7.
 - `ManagementTM` chooses which nano turrets reclaim, and what; `NanosTM` is not there: point 7.
@@ -328,8 +328,8 @@ The widget "Shard Help: Draw and timer" (`luaui/Widgets/shard_help_draw.lua`, di
 | 4 | `damageam`, `staticam` (layers `traffic`, `entries`, `breach`, `weak`) |
 | 5 | `scoutedam` |
 | 6 | `alliesam` (layers `units`, and `cover`, off at first), `ecoam` |
-| 7 | `buildingstm` |
-| 8 | `tactictm` |
+| 7 | `buildingstm` (the cells of the front line are of `tactictm`) |
+| 8 | `tactictm` (the opening and the first intent over the base, the cells of our section of the front line) |
 | 9 | `militarytm` |
 
 ### Log lines

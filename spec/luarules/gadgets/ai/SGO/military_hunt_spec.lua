@@ -50,19 +50,19 @@ describe("SGO military_hunt", function()
 		M.atBase(list)
 		M.turn()
 		local XS, ZS = { 500, 700 }, { 500, 500 }
-		buildingstm.Line = function()
+		tactictm.Line = function()
 			return XS, ZS, 2
 		end
-		buildingstm.ClosestFront = function()
+		tactictm.ClosestFront = function()
 			return 700, 500, 0
 		end
 		buildingstm.BaseCentre = function()
 			return 300, 300
 		end
-		buildingstm.BehindLine = function(_, _, z)
+		tactictm.BehindLine = function(_, _, z)
 			return z < 512
 		end
-		buildingstm.InLane = function()
+		tactictm.InLane = function()
 			return true
 		end
 		militarytm.enemySide = function()
@@ -141,7 +141,7 @@ describe("SGO military_hunt", function()
 			blob(7, 2, 3, 20) -- not past the line: the line of the army does for it (order 71)
 			hunt()
 			assert.equal(0, #tactictm.HUNTS)
-			buildingstm.InLane = function(_, x)
+			tactictm.InLane = function(_, x)
 				return x > 512 -- the blob at 384: not our lane
 			end
 			blob(8, 2, 2, 20)

@@ -48,11 +48,11 @@ describe("SGO tactic_push", function()
 		unit = list[1]
 		M.moveTo(list, 600, 400)
 		M.turn()
-		buildingstm.wayX, buildingstm.wayZ = 0, 1
-		buildingstm.Ahead = function(_, _, z)
+		tactictm.wayX, tactictm.wayZ = 0, 1
+		tactictm.Ahead = function(_, _, z)
 			return z - 500
 		end
-		buildingstm.Line = function()
+		tactictm.Line = function()
 			return { 500, 700 }, { 500, 500 }, 2
 		end
 		world.env.DebugGM.BLACKBOX = true
@@ -87,7 +87,7 @@ describe("SGO tactic_push", function()
 		it("leaves an order on the line, or with no line", function()
 			unit.post = 0
 			assert.same({ 640, 640 }, { orderTo(unit, 640, 640, "place") })
-			buildingstm.Ahead = function()
+			tactictm.Ahead = function()
 				return nil
 			end
 			assert.same({ 640, 900 }, { orderTo(unit, 640, 900, "place") })
@@ -187,7 +187,7 @@ describe("SGO tactic_push", function()
 
 	it("a rez takes no wrecks beyond the line; a builder does", function()
 		local A = M.cell(3, 3) -- its middle at z 640, the line at 400
-		buildingstm.Ahead = function(_, _, z)
+		tactictm.Ahead = function(_, _, z)
 			return z - 400
 		end
 		world.wrecks, world.territory = { [A] = { 100, 0 } }, { [A] = "ours" }

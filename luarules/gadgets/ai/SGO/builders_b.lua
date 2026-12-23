@@ -127,7 +127,7 @@ function BuildersB:Build(job, key, defID, x, z)
 	self:Clear()
 	self.job, self.key, self.defID, self.x, self.z = job, key, defID, x, z
 	self.why = MilitaryTM.JobWhy(job)
-	self.beyond = self.ai.buildingstm:Beyond(x, z)
+	self.beyond = self.ai.tactictm:Beyond(x, z)
 	local PARAMS = self.BUILD_PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	PARAMS[4] = self.ai.buildingstm:FacingOf(key)

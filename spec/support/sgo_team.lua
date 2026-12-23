@@ -34,7 +34,7 @@ local SgoTeam = {
 	-- keep the code suspended, switched on
 	PINNED = {
 		["tactic_labs.lua"] = { AIR_LAB = true },
-		["buildings_line.lua"] = { AREAS_ON = true }, -- order 83: the areas of order 43 are off in the game
+		["tactic_line.lua"] = { AREAS_ON = true }, -- order 83: the areas of order 43 are off in the game
 	},
 }
 

@@ -3,7 +3,7 @@
 --makes, the patrol of the line of the fighters (the strike of the hidden mode is in military_bomb.lua). The kinds of
 --planes (AirKind, from the categories of ArmyGM): fighter (they shoot planes only), bomber (they hit the ground as they
 --pass), gunship (the other armed planes of the ground); the others (scouts, transports, torpedoers, drones) are none.
---The patrol of the line (the line mode): the fighters PATROL along a path of one point a point of our line (BuildingsTM:
+--The patrol of the line (the line mode): the fighters PATROL along a path of one point a point of our line (TacticTM:
 --Line, the section of the team; ORDER_RECORDS at most, evenly), in a loop. Every point is moved toward the middle of our
 --base (BuildingsTM:BaseCentre, its cell) by half the longest range on the air of the antiair the enemy can have (LINE_AA
 --of its sides: the T1 one and the flak, from the data); then LINE_STEP more at a time while the antiair of the enemy
@@ -431,7 +431,7 @@ function MilitaryTM:lookAirLine(UNIT)
 	end
 	local POS = grid.CELLS[base].POS --its cell: the middle of the base moves with every building
 	baseX, baseZ = POS.x, POS.z
-	local XS, ZS, count = self.ai.buildingstm:Line()
+	local XS, ZS, count = self.ai.tactictm:Line()
 	local back = self:airLineBack()
 	local n = count > 0 and mathMin(count, OrderQueue.ORDER_RECORDS) or 1
 	local X, Z, EXTRA = self.AIR_LINE_X, self.AIR_LINE_Z, self.AIR_LINE_EXTRA
