@@ -18,7 +18,7 @@ shard_include("builders_b")
 --spot under 0.5, as commanderPoints; with none it stays here, the towers of the line). It leaves the expansion for the front, never to come back, at an enemy tower between
 --it and the advance (order 65, pandaro: the expanders all there no more): in Expand, the first extractor in that order
 --not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its road is
---(PlacementTM:SafeRoad, static; towerAhead). Order 87: for home (4) and for the T2 of the extractors (3) as from any
+--(ControlAM:SafeRoad, static; towerAhead). Order 87: for home (4) and for the T2 of the extractors (3) as from any
 --other step
 --2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there
 --(its radius), the first it can do (CommanderTM:armyJob): with the army arrived at the goal of the push the extractor
@@ -42,7 +42,7 @@ shard_include("builders_b")
 --its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
 --ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;
 --with the army behind it it goes into the middle of the army, and stops there; with none, home. In the army, with no
---known enemy that may fire where it stands (fleeRatio nil) and its health not full, home to be repaired
+--known enemy that may fire where it stands (ControlAM:RatioAt nil) and its health not full, home to be repaired
 --(CommanderTM:fleeArmy).
 --Stopped, in the army or at home, it hides (fleeTurn, order 87, pandaro): cloaked till the flight is over, only with an
 --energy income of the team of CLOAK_INCOME or more, and at once no more under it or with the energy over, not again

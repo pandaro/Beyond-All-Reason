@@ -632,24 +632,23 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
 		end)
 
-		it("weighs the mobile enemies at a spot against our army that arrives first (order 43)", function()
+		it("weighs the mobile enemies at a spot against our army there (orders 43, 95)", function()
 			builderstm.helpJob = function() -- no extractor: it helps nobody here
 				return false
 			end
 			buildingstm:TakeSpot(1, ids.armmex, 103)
 			buildingstm:TakeSpot(2, ids.armmex, 104)
 			world.units[20].x, world.units[20].z = 600, 650 -- 400 elmos from the spot 3
-			world.mobileThreat[world.grid:RawPosToIndex(1000, 700)] = 270
 			local UNITS = world.ai.armygm.UNITS
 			world.enemies[1] = { id = 900, UNIT = UNITS.armwar, x = 1000, z = 800, INDEX = 1 } -- 270 of metal
 			builder:OwnerBuilt()
 			assert.are_not.equal(-ids.armmex, (orderOf(20))) -- none of ours
-			SgoTeam.place(world, 40, "armwar", 1, 1000, 600) -- 100 elmos away: it arrives first
+			SgoTeam.place(world, 40, "armwar", 1, 1000, 600) -- 100 elmos away: it may fire there
 			world.ai.alliesam.ALL = { world.ai.alliesam:Unit(40) }
 			world.ai.builderstm:Ready(builder)
-			assert.are_not.equal(-ids.armmex, (orderOf(20))) -- 270 against 270: not more
+			assert.are_not.equal(-ids.armmex, (orderOf(20))) -- 270 against 270: not 1.2 times
 			SgoTeam.place(world, 41, "armwar", 1, 950, 600)
-			SgoTeam.place(world, 42, "armwar", 1, 100, 100) -- it arrives after the builder: it does not count
+			SgoTeam.place(world, 42, "armwar", 1, 100, 100) -- too far to fire there: it does not count
 			world.ai.alliesam.ALL[2] = world.ai.alliesam:Unit(41)
 			world.ai.alliesam.ALL[3] = world.ai.alliesam:Unit(42)
 			world.ai.builderstm:Ready(builder)
@@ -824,7 +823,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			enemyam.LIST[1] = nil
 			builderstm:flee(world.frame)
 			assert.is_false(alliesam:Fled(20))
-			assert.same({ nil, 0 }, { builderstm:fleeRatio(x, z, true), builderstm:fleeRatio(x, z) })
+			local controlam = world.ai.controlam
+			assert.same({ nil, 0 }, { controlam:RatioAt(x, z, "mobile"), controlam:RatioAt(x, z) })
 		end)
 
 		it("says in the line bflee what fires where it leaves, and how far it goes (order 95)", function()
@@ -868,25 +868,24 @@ describe("SGO BuildersTM and BuildersB", function()
 			builder:OwnerBuilt()
 			local GOT = {}
 			for _, ratio in ipairs({ 0, 0.5, 1, 2 }) do
-				statictm.balanceParts = function()
-					return 100, 100 * ratio
+				world.ai.controlam.RatioAt = function()
+					return ratio
 				end
 				for _, health in ipairs({ 1, 0.6, 0.4, 0.1 }) do
 					GOT[#GOT + 1] = builderstm:fleesAt(builder, 384, 384, health) and 1 or 0
 				end
 			end
 			assert.same({ 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1 }, GOT)
-			statictm.balanceParts = function()
-				return 0, 500
+			world.ai.controlam.RatioAt = function()
+				return nil
 			end
 			local flees, ratio = builderstm:fleesAt(builder, 384, 384, 0.3)
 			assert.same({ false, nil }, { flees, ratio })
 			assert.is_true((builderstm:fleesAt(builder, 384, 384, 0.1)))
-			statictm.balanceParts = function()
-				return 100, 200 -- r 2, under 20%
+			world.ai.controlam.RatioAt = function()
+				return 2 -- under 20%
 			end
 			assert.is_true((builderstm:fleesAt(builder, 384, 384, 0.19)))
-			statictm.balanceParts = nil
 		end)
 
 		it("go to build by the road with no threat when the shortest one crosses a threat (order 31)", function()
@@ -1139,8 +1138,8 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("is not stuck before the arrival by the whole road, with its turns", function()
 				local straight = commander.arrivalFrame
-				world.ai.placementtm.SafeRoad = function(placementtm)
-					local ROAD = placementtm.SAFE_ROAD
+				world.ai.controlam.SafeRoad = function(controlam)
+					local ROAD = controlam.ROAD
 					ROAD[1], ROAD[2], ROAD[3], ROAD[4] = 3000, 3000, 300, 300
 					return 2
 				end
@@ -2033,7 +2032,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("the tower without a safe place: the extractor alone, one try", function()
-				builderstm.safeTower = function()
+				world.ai.controlam.SafeTo = function()
 					return false
 				end
 				take(0.15)
@@ -2759,7 +2758,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal(before, voted(ids.armllt, cell(3, 3)).score)
 			end)
 
-			-- order 50: who may fire there (reachPart, balanceParts)
+			-- order 50: who may fire there (reachPart, MetalAt)
 			it(
 				"who may fire: within the range, at 1.1, at 1.2 times and past it; an enemy tower; a dot of the radar",
 				function()
@@ -2775,8 +2774,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					STATICS[802] = { UNIT = world.DEFS[ids.armllt], POS = { x = 3000, z = 3000 } } -- too far
 					STATICS[803] = { UNIT = world.DEFS[ids.armrl], POS = { x = 640, z = 640 } } -- only against the air
 					STATICS[804] = { UNIT = world.DEFS[ids.armmex], POS = { x = 640, z = 640 } } -- no weapon
-					statictm:balanceUnits()
-					local foes, ours = statictm:balanceParts(640, 640)
+					local foes, ours = world.ai.controlam:MetalAt(640, 640)
 					assert.same({ 85, 0 }, { foes, ours }) -- the dot 900 away: past 1.2 times 600
 					SgoTeam.place(world, 901, "armhlt", 1, 640 + 682, 640) -- of ours, 440, range 620: 1.1 times
 					world.ai.alliesam.ALL[#world.ai.alliesam.ALL + 1] = {
@@ -2787,8 +2785,7 @@ describe("SGO BuildersTM and BuildersB", function()
 						z = 640,
 						finished = true,
 					}
-					statictm:balanceUnits()
-					foes, ours = statictm:balanceParts(640, 640)
+					foes, ours = world.ai.controlam:MetalAt(640, 640)
 					assert.near(220, ours, 1e-9)
 				end
 			)
@@ -2798,8 +2795,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local LIST = world.ai.enemyam.LIST
 				LIST[1] = { UNIT = world.DEFS[ids.armthund], x = 640, z = 640 } -- 145, range 180 on the ground
 				LIST[2] = { UNIT = world.DEFS[ids.armfig], x = 640, z = 640 }
-				statictm:balanceUnits()
-				assert.equal(145, (statictm:balanceParts(640, 640)))
+				assert.equal(145, (world.ai.controlam:MetalAt(640, 640)))
 			end)
 
 			it("fort: an advanced zone fortified wins over an empty wing, the rest the same", function()
@@ -2988,17 +2984,17 @@ describe("SGO BuildersTM and BuildersB", function()
 					world.threat[i] = 10 -- an enemy tower over every cell: not safe
 				end
 				local tried, count = {}, 0
-				local safeTower = builderstm.safeTower
-				builderstm.safeTower = function(self, unit, x, z)
+				local controlam = world.ai.controlam
+				local SafeTo = controlam.SafeTo
+				controlam.SafeTo = function(self, UNIT, unitID, x, z)
 					local i = world.grid:RawPosToIndex(x, z)
 					assert.is_nil(tried[i], "a cell given again")
 					tried[i], count = true, count + 1
-					return safeTower(self, unit, x, z)
+					return SafeTo(self, UNIT, unitID, x, z)
 				end
 				assert.is_false(builderstm:frontTower(builder, false))
 				assert.is_nil(builder.job)
 				assert.equal(world.grid.gridArea, count) -- every cell of the map is a candidate here
-				builderstm.safeTower = nil
 				statictm:lookLine(1800)
 				local text =
 					"towertry calls=1 made=0 strong=0 reach=0 unsafe=%d room=0 noplace=0 tower=%d mobile=0 road=0"
@@ -3006,29 +3002,32 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("why a place is not safe: a tower, the mobile enemies, the road (order 95)", function()
-				local static, mobile, outweighs = 0, 0, false
+				local static, controlam = 0, world.ai.controlam
 				world.ai.enemyam.ThreatParts = function()
-					return static, mobile
-				end
-				world.ai.controlam.Outweighs = function()
-					return outweighs
+					return static, 0
 				end
 				local road = 1 ---@type number?
-				world.ai.placementtm.SafeRoad = function()
+				controlam.SafeRoad = function()
 					return road
 				end
 				local POS = world.grid.CELLS[cell(2, 2)].POS
 				local function safe()
-					return { builderstm:safeTower(builder, POS.x, POS.z) }
+					return { controlam:SafeTo(builder.UNIT, 20, POS.x, POS.z) }
 				end
 				assert.same({ true }, safe())
-				mobile = 10
+				local WAR, ALL = world.ai.armygm.UNITS.armwar, world.ai.alliesam.ALL
+				world.ai.enemyam.LIST[1] = { UNIT = WAR, x = POS.x, z = POS.z }
 				assert.same({ false, "mobile" }, safe())
-				outweighs, road = true, nil
+				for n = 1, 2 do
+					SgoTeam.place(world, 800 + n, "armwar", 1, POS.x, POS.z)
+					ALL[#ALL + 1] = { id = 800 + n, team = SgoTeam.TEAM, UNIT = WAR, finished = true }
+				end
+				road = nil
 				assert.same({ false, "road" }, safe())
 				static = 10
 				assert.same({ false, "tower" }, safe())
-				assert.same({ false, "road" }, { builderstm:safeTower(builder, -500, -500) }) -- out of the map
+				assert.same({ false, "road" }, { controlam:SafeTo(builder.UNIT, 20, -500, -500) }) -- out of the map
+				assert.same({ false, "road" }, { controlam:SafeTo(builder.UNIT, 999, POS.x, POS.z) }) -- the builder gone
 			end)
 
 			it("the line towertry (order 45): the sums of frontTower in the minute, by reason, then zero", function()
@@ -3096,13 +3095,14 @@ describe("SGO BuildersTM and BuildersB", function()
 					return defID == ids.armclaw or builds(self, unit, defID)
 				end
 				foe("armwar", 640, 640) -- 270, within 900 of every cell
-				ours(801, "armwar", 640, 640) -- 270: 1
+				ours(801, "armwar", 640, 640)
+				ours(804, "armrock", 640, 640) -- 390: 0.69
 				assert.is_true(builderstm:frontTower(builder, false))
 				assert.same({ ids.armclaw, cell(3, 3), "static:tower" }, placed()) -- the dearer it holds
 				assert.truthy(
 					string.find(
 						world.echoes[#world.echoes],
-						"balance=1.00 mex=0.00 last=0.00 post=expansion vote=2.00",
+						"balance=0.69 mex=0.00 last=0.00 post=expansion vote=2.00",
 						1,
 						true
 					)
@@ -3111,11 +3111,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(voted(ids.armbeamer, cell(3, 3)))
 				assert.truthy(voted(ids.armllt, cell(3, 3)))
 				builder.job, builder.defID, builder.x = nil, nil, nil
-				ours(802, "armhlt", 400, 384) -- a tower finished: 710, 0.38
+				ours(802, "armhlt", 400, 384) -- a tower finished: 830, 0.33
 				ours(803, "armck", 640, 640) -- a builder: not counted
 				statictm:Vote(builder)
 				assert.same({ ids.armhlt, cell(3, 3) }, { statictm.VOTES[1].defID, statictm.VOTES[1].i })
-				assert.near(270 / 710, statictm.VOTES[1].balance, 1e-9)
+				assert.near(270 / 830, statictm.VOTES[1].balance, 1e-9)
 				assert.equal(0, statictm.voteStrong)
 			end)
 

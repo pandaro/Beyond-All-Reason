@@ -53,7 +53,7 @@ function EnemyAM:ThreatParts(UNIT, i) --the same, of the enemy turrets and of th
 	return self.THREAT_STATIC[layer]:Get(i), self.THREAT_MOBILE[layer]:Get(i)
 end
 
---the costs of a road of a unit of type UNIT (order 33, pandaro), for the second road of PlacementTM:SafeRoad (PathGM:
+--the costs of a road of a unit of type UNIT (order 33, pandaro), for the second road of ControlAM:SafeRoad (PathGM:
 --added to a step into the cell, a straight step is 12): in a cell, the metal of the enemy turrets that cover it
 --(THREAT_STATIC, whole up to their range); in a cell with only mobile enemies that shoot there, AVOID_COST; else 0.
 --Made again at another frame or for another type

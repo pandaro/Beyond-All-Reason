@@ -130,7 +130,7 @@ describe("SGO StaticTM", function()
 			builderstm.mayDefend = function()
 				return true
 			end
-			builderstm.safeTower = builderstm.mayDefend
+			world.ai.controlam.SafeTo = builderstm.mayDefend
 			for i = 1, #world.ai.gridgm.CELLS do
 				cell = i
 				assert.is_nil(statictm:LineTower(builder, false))

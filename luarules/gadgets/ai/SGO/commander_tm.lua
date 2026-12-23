@@ -151,7 +151,7 @@ end
 
 --the extractor of the expander (see the top of commander_b.lua): of the free spots of its lane (BuildingsTM:Spots) the
 --ones ahead first, then the others, of each the shortest road from it first, that has a road with no threat
---(PlacementTM:SafeRoad); order 87: only before the middle (FootPart under 0.5; with p nil any, as commanderPoints); one
+--(ControlAM:SafeRoad); order 87: only before the middle (FootPart under 0.5; with p nil any, as commanderPoints); one
 --stopped by a mobile enemy is left for the next, one by an enemy tower ends the expansion (towerAhead, false). Before
 --the areas the next extractor of the others (BuildersTM:expanderMex). True if taken: the place promised, and its
 --behaviour builds there
@@ -195,7 +195,7 @@ function CommanderTM:Expand(id)
 		local static = enemyam:ThreatParts(commander.UNIT, grid:RawPosToIndex(spotX, spotZ))
 		local road, threat = nil, static > 0 and "static" or nil ---@type integer?, string?
 		if not threat then
-			road, threat = self.ai.placementtm:SafeRoad(commander.UNIT, x, z, spotX, spotZ)
+			road, threat = self.ai.controlam:SafeRoad(commander.UNIT, x, z, spotX, spotZ)
 		end
 		if threat == "static" then
 			CARD.towerAhead = true --out of the expansion, for good (NextStep)
@@ -688,7 +688,7 @@ function CommanderTM:fleeArmy(CARD, frame)
 	if not x or not health then
 		return
 	end
-	local safe = B:stopped(frame) and health < most and not self.ai.builderstm:fleeRatio(x, z)
+	local safe = B:stopped(frame) and health < most and not self.ai.controlam:RatioAt(x, z)
 	if not armyX or safe then
 		if B.hidden then
 			B:hide(frame, false, "home") --it does not walk cloaked: ten times the energy

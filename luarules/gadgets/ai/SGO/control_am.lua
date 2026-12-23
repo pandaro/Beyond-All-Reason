@@ -49,6 +49,7 @@ function ControlAM:Init()
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self.FOOT_KEPT = {} ---@type table<string, (number|false)[]> ground and cells of the starts -> the lengths (FootFrom)
 	self:initQuota() --order 83: the territory and the quotas (control_quota.lua)
+	self:initSafe() --control_safe.lua
 end
 
 function ControlAM:Update() --the steps owed since the last turn; the quotas once a minute (order 83)
@@ -442,3 +443,4 @@ function ControlAM:drawPoints() --with their state, and the width of a choke
 end
 
 shard_include("control_quota")
+shard_include("control_safe")

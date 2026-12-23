@@ -695,14 +695,21 @@ local function newSpring(world)
 end
 
 -- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies,
--- ArmyRatio), the boldness (MakeBold) and the lengths on foot (FootFrom), the real ones, on CONTROL, a made-up
+-- ArmyRatio), the balance (MetalAt, RatioAt) and if a place is safe (SafeAt, SafeTo, SafeRoad), the boldness (MakeBold)
+-- and the lengths on foot (FootFrom), the real ones, on CONTROL, a made-up
 -- ControlAM of ai
 local PLACES = {
 	"WhereFor",
 	"Armies",
 	"ArmyRatio",
 	"FootFrom",
-	"Outweighs",
+	"MetalAt",
+	"RatioAt",
+	"SafeAt",
+	"SafeTo",
+	"SafeRoad",
+	"roadThreat",
+	"initSafe",
 	"Estimate",
 	"BoldOf",
 	"MakeBold",
@@ -718,6 +725,17 @@ local function withPlaces(world, ai, CONTROL)
 	end
 	CONTROL.ai, CONTROL.game = ai, world.game
 	CONTROL.FOOT_KEPT, CONTROL.BOLD = {}, {}
+	CONTROL:initSafe()
+	CONTROL.BALANCE = world.env.ControlAM.NewBalance({})
+	-- read at every call, not once a frame: a spec moves the units within a frame
+	function CONTROL.cellUnsafe(_, i)
+		CONTROL.UNSAFE_FRAME[i] = nil
+		return world.env.ControlAM.cellUnsafe(CONTROL, i)
+	end
+	function CONTROL.balance()
+		world.env.ControlAM.BalanceUnits(ai, CONTROL.BALANCE)
+		return CONTROL.BALANCE
+	end
 	CONTROL.LANE_CODE, CONTROL.HELD = {}, {} -- the territory, not made: a spec writes its cells
 	return CONTROL
 end

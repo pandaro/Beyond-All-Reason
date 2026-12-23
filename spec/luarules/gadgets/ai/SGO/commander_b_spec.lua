@@ -156,8 +156,12 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("passes to the next extractor at a mobile enemy on the first", function()
 			eastLane()
-			world.mobileThreat[cell(4, 2)] = 270
-			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armwar], x = 900, z = 500 }
+			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armpw], x = 900, z = 400 } -- it reaches 216
+			assert.is_true(world.ai.commandertm:Expand(10))
+			assert.same({ false, 1000, 700 }, { commander.CARD.towerAhead, commander.x, commander.z })
+			world.ai.alliesam:Unpromise(10)
+			buildingstm:Release(-3, 10)
+			world.threat[cell(4, 2)] = 85 -- under a tower too: the mobile enemy still says to pass on
 			assert.is_true(world.ai.commandertm:Expand(10))
 			assert.same({ false, 1000, 700 }, { commander.CARD.towerAhead, commander.x, commander.z })
 		end)
@@ -1120,7 +1124,7 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.mayDefend = function()
 				return true
 			end
-			builderstm.safeTower = function()
+			world.ai.controlam.SafeTo = function()
 				return true
 			end
 			statictm.voteLine = function() end
@@ -1168,7 +1172,7 @@ describe("SGO CommanderB (order 49)", function()
 				self.VOTES[1] = { i = world.grid:RawPosToIndex(750, 384) }
 				return 1
 			end
-			builderstm.mayDefend, builderstm.safeTower =
+			builderstm.mayDefend, world.ai.controlam.SafeTo =
 				function()
 					return true
 				end, function()

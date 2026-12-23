@@ -45,6 +45,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		}
 		control = setmetatable({ ai = ally, game = game }, { __index = world.env.ControlAM })
 		control:initQuota()
+		control:initSafe()
 	end)
 
 	-- the starts: ours on the west, the enemy on the east
@@ -270,64 +271,103 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		end)
 	end)
 
-	describe("Outweighs", function() -- a builder of the team 1 goes 1000 elmos to the east
+	-- order 95: one answer for every builder, on the balance of the alliance
+	describe("a safe place (control_safe.lua)", function()
+		local UNIT = { mtype = "bot", buildDistance = 100 } -- the builder
 		local ours ---@type table[]
+		local tower ---@type table<integer, number> cell -> the threat of the enemy towers that cover it
 
 		before_each(function()
-			ours = {}
+			ours, tower = {}, {}
 			world.ally.alliesam.ALL = ours
+			enemyam.ThreatParts = function(_, _, i)
+				return tower[i] or 0, 0
+			end
 		end)
 
-		local function outweighs()
-			return control:Outweighs(1, { speed = 100 }, 0, 100, 1000, 100) -- 10 seconds
+		local function safe(towers) -- at 1000, 100, a frame later: the balance is read once a frame
+			world.frame = world.frame + 1
+			return { control:SafeAt(UNIT, 1000, 100, towers) }
 		end
 
-		local function enemy(x, z, UNIT)
-			table.insert(enemyam.LIST, { x = x, z = z, UNIT = UNIT })
+		local function enemy(x, metal, range)
+			table.insert(enemyam.LIST, { x = x, z = 100, UNIT = { metalCost = metal, RANGE = { G = range } } })
 		end
 
-		local function army(unitID, team, x, SET)
-			local UNIT = { metalCost = 300, speed = 50, RANGE = { G = 300 }, mtype = "bot" }
+		local function army(unitID, team, x, metal, SET)
+			local ARMY = { metalCost = metal, RANGE = { G = 300 }, mtype = "bot" }
 			for key, value in pairs(SET or {}) do
-				UNIT[key] = value
+				ARMY[key] = value
 			end
 			world:place(unitID, "tank", team, 1)
 			world.units[unitID].x, world.units[unitID].z = x, 100
-			table.insert(ours, { id = unitID, team = team, UNIT = UNIT, finished = true })
+			table.insert(ours, { id = unitID, team = team, UNIT = ARMY, finished = true })
 		end
 
-		it("is true with no enemy that reaches the place or the road", function()
-			assert.is_true(outweighs())
-			enemy(500, 501, { metalCost = 200, RANGE = { G = 400 } })
-			enemy(500, 100, { metalCost = 200, RANGE = { G = 0 } })
-			assert.is_true(outweighs())
+		it("with no enemy that may fire there; never out of the map", function()
+			assert.same({ true }, safe())
+			enemy(1000, 200, 0)
+			enemy(1481, 200, 300) -- 300 and the 100 of the builder, 1.2 times: 480
+			assert.same({ true }, safe())
+			assert.same({ false, "road" }, { control:SafeAt(UNIT, -500, 100) })
 		end)
 
-		it("weighs an enemy on the road against our army that arrives first, of our team only", function()
-			enemy(500, 500, { metalCost = 200, RANGE = { G = 400 } })
-			assert.is_false(outweighs())
-			army(30, 1, 499) -- after the builder
-			army(31, 2, 900) -- of an ally
-			army(32, 1, 900, { isBuilder = true })
-			army(33, 1, 900, { isImmobile = true })
-			army(34, 1, 900, { mtype = "air" })
-			assert.is_false(outweighs())
-			army(35, 1, 501)
-			assert.is_true(outweighs())
-			enemy(1000, 100, { metalCost = 100, RANGE = { G = 400 } }) -- as much as ours: not more
-			assert.is_false(outweighs())
+		it("the enemies counted from where the builder may stand: their range and its build distance", function()
+			enemy(1399, 200, 300)
+			assert.same({ false, "mobile" }, safe())
+			UNIT.buildDistance = 0
+			assert.same({ true }, safe())
+			UNIT.buildDistance = 100
 		end)
 
-		it("counts a dot of the radar within 600 elmos", function()
-			enemyam.DotMetal = function()
-				return 150
+		it("with the army of an ally there, 1.2 times the enemy, 1.1 not; not one that does not reach it", function()
+			enemy(1000, 1000, 300)
+			army(31, ALLIED, 950, 1100) -- it is there: it does not have to arrive before the builder
+			army(32, OURS, 500, 5000)
+			army(33, OURS, 950, 5000, { isBuilder = true })
+			assert.same({ false, "mobile" }, safe())
+			army(34, OURS, 950, 100)
+			assert.same({ true }, safe())
+		end)
+
+		it("counts a dot of the radar within the range EnemyAM.UNKNOWN_RANGE", function()
+			table.insert(enemyam.LIST, { x = 1590, z = 100 }) -- 500 and 100: 600
+			assert.same({ false, "mobile" }, safe())
+		end)
+
+		it("never where an enemy tower covers it, however strong ours; with towers yes, but for the mobile", function()
+			tower[world.grid:RawPosToIndex(1000, 100)] = 100
+			army(31, OURS, 950, 1000)
+			assert.same({ false, "tower" }, safe())
+			assert.same({ true }, safe(true))
+			enemy(1000, 1000, 300)
+			assert.same({ false, "mobile" }, safe(true))
+		end)
+
+		it("says tower for one that covers only where the builder may stand", function()
+			enemyam.STATICS[900] = {
+				POS = { x = 1390, z = 100 },
+				UNIT = { category = "turret", metalCost = 100, RANGE = { G = 300 } },
+			}
+			assert.same({ false, "tower" }, safe())
+			assert.same({ false, "tower" }, safe(true))
+			enemyam.STATICS[900] = nil
+		end)
+
+		it("reads the units once a frame, whoever asks", function()
+			local ControlAM, reads = world.env.ControlAM, 0
+			local BalanceUnits = ControlAM.BalanceUnits
+			ControlAM.BalanceUnits = function(...)
+				reads = reads + 1
+				return BalanceUnits(...)
 			end
-			enemy(1000, 701)
-			assert.is_true(outweighs())
-			enemy(1000, 700)
-			assert.is_false(outweighs())
-			army(30, 1, 900)
-			assert.is_true(outweighs())
+			safe()
+			control:SafeAt(UNIT, 500, 100)
+			control:MetalAt(500, 500)
+			control:cellUnsafe(1)
+			assert.equal(1, reads)
+			safe()
+			assert.equal(2, reads)
 		end)
 	end)
 

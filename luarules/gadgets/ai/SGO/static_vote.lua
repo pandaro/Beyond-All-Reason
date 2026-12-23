@@ -42,9 +42,9 @@
 --Who may fire there (order 50, pandaro): a unit or a tower is worth its whole metal at a point
 --within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
 --balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
---ground known (EnemyAM, the dots of the radar too, as in ControlAM:Outweighs, with the range EnemyAM.UNKNOWN_RANGE)
+--ground known (EnemyAM, the dots of the radar too, with the range EnemyAM.UNKNOWN_RANGE)
 --and the known enemy towers of the ground, over ours (the army of the ground of the alliance, finished, and its towers
---of the ground finished; balanceParts); 0 with no enemy, huge with enemies and none of ours. Under
+--of the ground finished; ControlAM:MetalAt); 0 with no enemy, huge with enemies and none of ours. Under
 --BALANCE_BIG every tower; up to BALANCE_TOP the special one of the side (FactionLists) and the light ones (not big,
 --static_big.lua); over it none: the cell is left, and only that cell (order 46, rapporto-solo-cella: the cells
 --farther toward the enemy than it are voted as the others)
@@ -87,15 +87,13 @@ function StaticTM:initVote() --tables used again by every vote
 	self.VOTE_BLOCKED, self.VOTE_BIG = {}, {} ---@type table<integer, boolean>, table<integer, boolean> by tower, of a Vote
 	self.lookFrame = 0 ---@type integer the frame of the last line towerlook
 	--the sums of the calls of LineTower since the last line towertry, with the black box (order 45)
-	--strong (order 46): the cells left by the balance; tower, mobile, road: why unsafe (BuildersTM:safeTower)
+	--strong (order 46): the cells left by the balance; tower, mobile, road: why unsafe (ControlAM:SafeTo)
 	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
 	self.TOWER_TRY.tower, self.TOWER_TRY.mobile, self.TOWER_TRY.road = 0, 0, 0
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
 	self.voteBold = 0 ---@type number the boldness of the team at the last Vote (ControlAM:BoldNow)
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
 	self.VOTE_FORT = {} ---@type table<integer, number> cell -> the metal of fortMetal, of a Vote
-	--x, z, metal and range on the ground of the units of the balance, ours and the enemy ones, read again at every Vote
-	ControlAM.NewBalance(self) --OURS_*, FOES_*, oursCount, foesCount (order 83: ControlAM)
 	--the cells of the section not covered with traffic: centre and share of the most (order 54, treadCells)
 	self.TREAD_X, self.TREAD_Z, self.TREAD_V = {}, {}, {} ---@type number[], number[], number[]
 	self.treadCount = 0 ---@type integer
@@ -278,23 +276,11 @@ end
 
 -- the balance (order 46)
 
---order 83: the balance is counted by ControlAM (control_quota.lua: ReachPart, BalanceUnits, BalanceParts), for the
---cells contested too; here with the arrays of the team
 local reachPart = ControlAM.ReachPart
 StaticTM.ReachPart = reachPart
 
-function StaticTM:balanceUnits() --the units of the balance (ControlAM.BalanceUnits), in the arrays of the team
-	ControlAM.BalanceUnits(self.ai, self)
-end
-
---who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of balanceUnits (see the top); with
---mobile the enemy towers are not counted
-function StaticTM:balanceParts(x, z, mobile)
-	return ControlAM.BalanceParts(self, x, z, mobile)
-end
-
-function StaticTM:balanceAt(x, z) --the balance at x, z (see the top), of the units of balanceUnits
-	local foes, ours = self:balanceParts(x, z)
+function StaticTM:balanceAt(x, z) --the balance at x, z (see the top)
+	local foes, ours = self.ai.controlam:MetalAt(x, z)
 	if foes <= 0 then
 		return 0
 	end
@@ -479,7 +465,6 @@ function StaticTM:Vote(builder, onlyDefID)
 		FORT[i] = self:fortMetal(POS.x, POS.z)
 		fortMost = math.max(fortMost, FORT[i])
 	end
-	self:balanceUnits()
 	self.voteStrong = 0
 	local bold = self.ai.controlam:BoldNow(self.teamId)
 	self.voteBold = bold
@@ -560,12 +545,12 @@ end
 --balance=1.80 enemy=900 ours=500 bold=0.48 mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=-": the
 --builder and its post, the cells left and the ones voted; of the one left the most toward the enemy its cell, p (its
 --length on foot from us over the sum with the one from them: TacticTM:FootPart), the balance and the metal that may
---fire there, theirs and ours (balanceParts); the boldness of the team as the line boldness, of the last signals of
+--fire there, theirs and ours (ControlAM:MetalAt); the boldness of the team as the line boldness, of the last signals of
 --ControlAM (BoldOf) with the target one of its push or gather (- if none)
 function StaticTM:towerVeto(builder, cell, p)
 	local POS = self.ai.gridgm.CELLS[cell].POS
-	local foes, ours = self:balanceParts(POS.x, POS.z)
 	local tactictm, controlam = self.ai.tactictm, self.ai.controlam
+	local foes, ours = controlam:MetalAt(POS.x, POS.z)
 	local B = controlam:BoldOf(self.teamId)
 	local T = tactictm.PUSH or tactictm.gatherX and tactictm.GATHER
 	local target = T and T.target or 0

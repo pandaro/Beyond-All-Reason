@@ -50,7 +50,7 @@ end
 --nano the most metal of towers that no nano turret of ours, built or under way, reaches (coverMetal); only behind the
 --line (TacticTM:BehindLine; any without a line) and out of the fire of the known enemy towers (EnemyAM, static). Only
 --if that metal is more than the cost of the nano; the free place closest to the middle of the cell (PlaceNear with a
---layer, TowerRoom) must still cover more than the cost, and be safe for the builder (safeTower). One under way at a
+--layer, TowerRoom) must still cover more than the cost, and be safe for the builder (ControlAM:SafeTo). One under way at a
 --time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full over
 --FRONT_NANO_E. Order 64: with areaR, only a cell whose middle is within it of areaX, areaZ (the commander at the front,
 --CommanderTM:lineNano). A line frontnano. True if taken
@@ -99,7 +99,7 @@ function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 		return false
 	end
 	local metal, towers = self:coverMetal(placeX, placeZ, reach)
-	if metal <= NANO.metalCost or not self:safeTower(builder, placeX, placeZ) then
+	if metal <= NANO.metalCost or not self.ai.controlam:SafeTo(builder.UNIT, builder.id, placeX, placeZ) then
 		self.ai.buildingstm:Release(key, builder.id)
 		return false
 	end
@@ -173,27 +173,6 @@ function BuildersTM:AntiairJob(builder)
 	end
 	builder:Build("defence", key, defID, x, z)
 	builder.need, builder.antiair = "antiair:" .. where, true
-	return true
-end
-
---order 43 (pandaro): the place x, z of a tower is safe for the builder as a spot is: no enemy tower covers it
---(EnemyAM, static), its mobile enemies outweighed by our army (ControlAM:Outweighs), and a safe road (SafeRoad). If
---not, what is in the way: tower, mobile, road (the line towertry)
-function BuildersTM:safeTower(builder, x, z)
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	local builderX, _, builderZ = spGetUnitPosition(builder.id)
-	if not i or not builderX then
-		return false, "road"
-	end
-	local teamId, controlam = self.teamId, self.ai.controlam
-	local static, mobile = self.ai.enemyam:ThreatParts(builder.UNIT, i)
-	if static > 0 then
-		return false, "tower"
-	elseif mobile > 0 and not controlam:Outweighs(teamId, builder.UNIT, builderX, builderZ, x, z) then
-		return false, "mobile"
-	elseif self.ai.placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) == nil then
-		return false, "road"
-	end
 	return true
 end
 

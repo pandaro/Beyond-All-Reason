@@ -1,0 +1,110 @@
+shard_include("toolbox")
+
+--is a place safe for a builder (order 95, pandaro: one answer for an extractor, a geothermal, a tower, a radar), methods
+--of ControlAM, on the balance of control_quota.lua: no tower of the enemy known covers the place nor the road to it
+--(order 43), and the units and the towers of the alliance that may fire there are worth SAFE_ENTER times the enemies
+--that may. The type of the builder and where it is are given by who asks
+
+local SAFE_ENTER = 1.2 --@tune 1 1.5 ours over the enemy from which a builder goes there; over 1, where it is lost
+ControlAM.SAFE_ENTER = SAFE_ENTER
+
+function ControlAM:initSafe()
+	self.ROAD = {} ---@type number[] the turns of the last road of SafeRoad: x, z in a row
+	self.UNSAFE = {} ---@type table<integer, boolean> cell -> the enemies outweigh us at its centre (cellUnsafe)
+	self.UNSAFE_FRAME = {} ---@type table<integer, integer> cell -> the frame it was asked
+end
+
+--a builder of type UNIT may work at x, z: true; else false and what is in the way: tower, mobile, road (out of the
+--map). The range of the enemies is longer by its build distance: it may stand so far from x, z. With towers a place
+--that a tower covers is good, if the mobile enemies are not too many (CommanderTM:Expand, to tell that it is there)
+function ControlAM:SafeAt(UNIT, x, z, towers)
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	if not i then
+		return false, "road"
+	end
+	local covered = self.ai.enemyam:ThreatParts(UNIT, i) > 0
+	if covered and not towers then
+		return false, "tower"
+	end
+	local margin = UNIT.buildDistance or 0
+	local ratio = self:RatioAt(x, z, covered and "mobile" or nil, margin)
+	if not ratio or ratio >= SAFE_ENTER then
+		return true
+	end
+	ratio = self:RatioAt(x, z, "mobile", margin)
+	return false, ratio and ratio < SAFE_ENTER and "mobile" or "tower"
+end
+
+--the same for the builder unitID of type UNIT that goes there from where it is: the place, then the road
+function ControlAM:SafeTo(UNIT, unitID, x, z)
+	local unitX, _, unitZ = Spring.GetUnitPosition(unitID)
+	if not unitX then
+		return false, "road"
+	end
+	local safe, why = self:SafeAt(UNIT, x, z)
+	if safe and self:SafeRoad(UNIT, unitX, unitZ, x, z) == nil then
+		return false, "road"
+	end
+	return safe, why
+end
+
+-- the road of a builder (P7, order 31)
+
+--the road of a builder of type UNIT from x, z to toX, toZ: what is on the cells it crosses, but the cell where it
+--stands (it leaves it anyway). With threat on the shortest road, the road where a step into a cell with threat costs
+--more (EnemyAM:RoadCosts), if that one crosses none. In ROAD x and z of its turns (PathGM, turnsOnly), the last at
+--toX, toZ: how many; 0 when the shortest road crosses no threat (or there is none: the order goes as before); nil when
+--that second road crosses a threat too (it is the cheapest by those costs: a longer one with no threat may be there),
+--and the threat of the last road (roadThreat: static, an enemy tower, or mobile; order 50)
+function ControlAM:SafeRoad(UNIT, x, z, toX, toZ)
+	local pathgm, ROAD, LAB_LIST = self.ai.pathgm, self.ROAD, self.ai.alliesam.LAB_LIST
+	local count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, nil, true)
+	local first = count > 0 and self:roadThreat(UNIT, x, z, count)
+	if not first then
+		return 0
+	end
+	count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, self.ai.enemyam:RoadCosts(UNIT), true)
+	local threat = count > 0 and self:roadThreat(UNIT, x, z, count)
+	if count > 0 and not threat then
+		return count
+	end
+	return nil, threat or first
+end
+
+--a cell with threat for UNIT on the count turns of ROAD from x, z, but the cell of x, z: looked at every half cell.
+--Order 50: static at the first cell that an enemy tower covers, else mobile if one is lost to the mobile enemies
+--(cellUnsafe), else false. The towers only by the cells they cover: the second road passes close to them
+function ControlAM:roadThreat(UNIT, x, z, count)
+	local grid, enemyam, ROAD = self.ai.gridgm, self.ai.enemyam, self.ROAD
+	local start, step = grid:RawPosToIndex(x, z), grid.gridSizeHalf
+	local found = false ---@type string|false
+	local lastX, lastZ = x, z
+	for k = 1, count do
+		local pointX = ROAD[2 * k - 1] --[[@as number]]
+		local pointZ = ROAD[2 * k] --[[@as number]]
+		local steps = math.max(1, math.ceil(Toolbox.Distance(pointX, pointZ, lastX, lastZ) / step))
+		for s = 1, steps do
+			local i = grid:RawPosToIndex(lastX + (pointX - lastX) * s / steps, lastZ + (pointZ - lastZ) * s / steps)
+			if i and i ~= start then
+				if enemyam:ThreatParts(UNIT, i) > 0 then
+					return "static"
+				elseif not found and self:cellUnsafe(i) then
+					found = "mobile"
+				end
+			end
+		end
+		lastX, lastZ = pointX, pointZ
+	end
+	return found
+end
+
+--ours are under SAFE_ENTER times the mobile enemies at the centre of the cell i; worked out once a frame
+function ControlAM:cellUnsafe(i)
+	local frame = self.game:Frame()
+	if self.UNSAFE_FRAME[i] ~= frame then
+		local POS = self.ai.gridgm.CELLS[i].POS
+		local ratio = self:RatioAt(POS.x, POS.z, "mobile")
+		self.UNSAFE_FRAME[i], self.UNSAFE[i] = frame, ratio ~= nil and ratio < SAFE_ENTER
+	end
+	return self.UNSAFE[i]
+end

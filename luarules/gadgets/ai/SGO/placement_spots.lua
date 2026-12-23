@@ -1,5 +1,5 @@
---where a builder of BuildersTM builds when its job says what and not where: the spot of an extractor (and if it and its
---road are safe: SafeSpots, SafeRoad), the place near the middle of the base, the middle of the nano turrets. BuildersTM
+--where a builder of BuildersTM builds when its job says what and not where: the spot of an extractor (free and safe,
+--its road too: ControlAM), the place near the middle of the base, the middle of the nano turrets. BuildersTM
 --gives the builder (its BuildersB) and makes it build there; PlacementTM chooses and promises the place (BuildingsTM)
 
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
@@ -12,7 +12,6 @@ function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_DISTANCE = {} ---@type number[] the distance of the spots of SPOT_LIST in Mex2, by their place there
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
-	self.SAFE_ROAD = {} ---@type number[] the turns of the last road of SafeRoad: x, z in a row
 	self.SAFE_LIST = {} ---@type integer[] the free and safe spots at the last SafeSpots
 	self.safeFrame, self.safeCount = -1, 0 ---@type integer, integer
 end
@@ -45,8 +44,8 @@ end
 --the next extractor of a builder, the commander too (order 42, pandaro: «il mex più vicino a me è libero? Vado. No?
 --Faccio altro»): one spot only, the closest to the builder that it reaches with no extractor of the alliance on it nor
 --promised to another builder, where the team may work (BuildingsTM:ClosestSpot, order 43). It takes it if it is free
---and safe as before: free for EcoAM and with no threat for it (BuildingsTM:Spots: no enemy extractor, no building of
---another team), and with a road without threat (safeSpot). Else no extractor: the builder does something else. Order 87
+--and safe: free for EcoAM (no enemy extractor, no building of another team) and safe for it (BuildingsTM:Spots), and
+--with a safe road (safeSpot). Else no extractor: the builder does something else. Order 87
 --(pandaro): the commander only before the middle (TacticTM:FootPart under 0.5)
 function PlacementTM:nextMex(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
@@ -146,68 +145,10 @@ function PlacementTM:behindLine(SPOTS, count)
 	return kept
 end
 
--- the road of a builder (P7, order 31)
-
---the builder at x, z reaches the spot k by a road with no threat for it (SafeRoad): else the spot is left as one with
---threat
+--the builder at x, z reaches the spot k, safe (BuildingsTM), by a safe road too (ControlAM:SafeRoad)
 function PlacementTM:safeSpot(builder, x, z, k)
 	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
-	return self:SafeRoad(builder.UNIT, x, z, spotX, spotZ) ~= nil
-end
-
---the road of a builder of type UNIT from x, z to toX, toZ: the threat of EnemyAM for it on the cells it crosses, but
---the cell where it stands (it leaves it anyway). With threat on the shortest road, the road where a step into a cell
---with threat costs more (EnemyAM:RoadCosts), if that one crosses none. In SAFE_ROAD x and z of its turns (PathGM,
---turnsOnly), the last at toX, toZ: how many; 0 when the shortest road crosses no threat (or there is none: the order
---goes as before); nil when that second road crosses a threat too (it is the cheapest by those costs: a longer one with
---no threat may be there), and the threat of the last road (roadThreat: static, an enemy tower, or mobile; order 50)
-function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
-	local pathgm, ROAD, LAB_LIST = self.ai.pathgm, self.SAFE_ROAD, self.ai.alliesam.LAB_LIST
-	local count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, nil, true)
-	local first = count > 0 and self:roadThreat(UNIT, x, z, count)
-	if not first then
-		return 0
-	end
-	count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, self.ai.enemyam:RoadCosts(UNIT), true)
-	local threat = count > 0 and self:roadThreat(UNIT, x, z, count)
-	if count > 0 and not threat then
-		return count
-	end
-	return nil, threat or first
-end
-
---a cell with threat for UNIT on the count turns of SAFE_ROAD from x, z, but the cell of x, z: looked at every half cell.
---Order 43: a cell with only mobile threat does not count if our army outweighs the enemies (ControlAM:Outweighs), asked
---once.
---Order 50: static at the first cell with the threat of an enemy tower, else mobile if a cell has the other, else false
-function PlacementTM:roadThreat(UNIT, x, z, count)
-	local grid, enemyam, ROAD = self.ai.gridgm, self.ai.enemyam, self.SAFE_ROAD
-	local start, step = grid:RawPosToIndex(x, z), grid.gridSizeHalf
-	local toX, toZ = ROAD[2 * count - 1], ROAD[2 * count]
-	local weighed, found = nil, false ---@type boolean?, string|false
-	local lastX, lastZ = x, z
-	for k = 1, count do
-		local pointX = ROAD[2 * k - 1] --[[@as number]]
-		local pointZ = ROAD[2 * k] --[[@as number]]
-		local steps = math.max(1, math.ceil(Toolbox.Distance(pointX, pointZ, lastX, lastZ) / step))
-		for s = 1, steps do
-			local i = grid:RawPosToIndex(lastX + (pointX - lastX) * s / steps, lastZ + (pointZ - lastZ) * s / steps)
-			local static, mobile = 0, 0
-			if i and i ~= start then
-				static, mobile = enemyam:ThreatParts(UNIT, i)
-			end
-			if static > 0 then
-				return "static"
-			elseif mobile > 0 then
-				if weighed == nil then
-					weighed = self.ai.controlam:Outweighs(self.teamId, UNIT, x, z, toX, toZ)
-				end
-				found = not weighed and "mobile" or found
-			end
-		end
-		lastX, lastZ = pointX, pointZ
-	end
-	return found
+	return self.ai.controlam:SafeRoad(builder.UNIT, x, z, spotX, spotZ) ~= nil
 end
 
 --of the first count spots of the list, in order, the ones where the team may work (TacticTM:MayWork, order 43: the

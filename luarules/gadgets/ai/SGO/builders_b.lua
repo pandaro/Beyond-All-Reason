@@ -209,7 +209,7 @@ function BuildersB:Bind(buildingID) --its building is there: the place is no mor
 end
 
 --a builder in a block of ours that goes to another cell leaves it first, to the corridor. To build, it goes by the road
---with no threat of PlacementTM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first. The
+--with no threat of ControlAM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first. The
 --frame it arrives, by all the turns, and where it is now (order 57: BuildersTM:stuck). Refused by the outbox: counted
 function BuildersB:order(cmdID, params, toX, toZ)
 	local x, _, z = spGetUnitPosition(self.id)
@@ -223,15 +223,15 @@ function BuildersB:order(cmdID, params, toX, toZ)
 		freeX, freeZ =
 			pathgm:NearestFree(self.UNIT.mtype, self.ai.alliesam.LAB_LIST, corridorX, corridorZ, nil, reach, half)
 	end
-	local placementtm = self.ai.placementtm
-	local road = x and cmdID < 0 and placementtm:SafeRoad(self.UNIT, x, z, toX, toZ) or 0
+	local controlam = self.ai.controlam
+	local road = x and cmdID < 0 and controlam:SafeRoad(self.UNIT, x, z, toX, toZ) or 0
 	local frame = spGetGameFrame()
 	self.stuckX, self.stuckZ, self.stuckFrame = x or toX, z or toZ, frame
 	local length, lastX, lastZ = 0, x or toX, z or toZ
 	if freeX then
 		length, lastX, lastZ = Toolbox.Distance(lastX, lastZ, freeX, freeZ), freeX, freeZ
 	end
-	local ROAD = placementtm.SAFE_ROAD
+	local ROAD = controlam.ROAD
 	for k = 1, road - 1 do
 		length = length + Toolbox.Distance(lastX, lastZ, ROAD[2 * k - 1], ROAD[2 * k])
 		lastX, lastZ = ROAD[2 * k - 1], ROAD[2 * k]

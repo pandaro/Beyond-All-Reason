@@ -18,7 +18,7 @@ shard_include("debug_gm")
 --AREA_FOOT of TacticTM) over the alliances at the start; of the extractors, the metal spots (EcoAM) over the
 --alliances; of a team, the one of the alliance over our teams alive. What we hold, once a minute (lookQuota): the
 --extractors finished and alive, by team and in all; the held cells a bot reaches, each worth ours over ours plus theirs
---of the metal that may fire at its centre (BalanceParts, the count of the balance of StaticTM, order 50), 1 with no
+--of the metal that may fire at its centre (MetalAt, the balance, order 50), 1 with no
 --enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
 --line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
@@ -33,14 +33,13 @@ shard_include("debug_gm")
 --level of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1
 --with none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
 --of a player do not fear more than one).
---Outweighs: our army that arrives first against the enemies at a place, for who sends a builder there.
+--The balance: who may fire at a point, of the alliance and of the enemy (MetalAt, RatioAt); if a builder may go there is
+--in control_safe.lua.
 --Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer, with the armies of the other
 --teams of the alliance there if who asks wants them; who asks keeps the result
 
 local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
---order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
-local DOT_REACH = 600 --@tune 300 1200
 --the ratio of the armies (ArmyRatio): the metal added to both, so that it is about 1 while both are small
 local ADVANTAGE_EVEN = 300 --@tune 150 600
 local KINDS = { "STATIC", "G", "A", "S" } --the blobs of EnemyAM
@@ -119,20 +118,46 @@ function ControlAM.BalanceUnits(ai, B)
 	B.oursCount, B.foesCount = ours, foes
 end
 
-local function metalAt(XS, ZS, MS, RS, count, x, z) --the metal of the first count units that may fire at x, z
+--the metal of the units first to last that may fire at x, z, with their range longer by margin
+local function metalAt(XS, ZS, MS, RS, first, last, x, z, margin)
 	local metal = 0
-	for n = 1, count do
-		metal = metal + MS[n] * reachPart(RS[n], (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2)
+	for n = first, last do
+		metal = metal + MS[n] * reachPart(RS[n] + margin, (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2)
 	end
 	return metal
 end
 
---who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of BalanceUnits in B; with mobile
---the enemy towers are not counted
-function ControlAM.BalanceParts(B, x, z, mobile)
-	local count = mobile and B.foesMobile or B.foesCount
-	local foes = metalAt(B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, count, x, z)
-	return foes, metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, B.oursCount, x, z)
+function ControlAM:balance() --the units of the balance now, once a frame for all the teams that ask
+	local frame, B = self.game:Frame(), self.BALANCE
+	if self.balanceFrame ~= frame then
+		self.balanceFrame = frame
+		ControlAM.BalanceUnits(self.ai, B)
+	end
+	return B
+end
+
+--the metal of the enemies known that may fire at x, z (order 50); which: nil all of them, "mobile" not the towers
+local function foesAt(B, x, z, which, margin)
+	local last = which == "mobile" and B.foesMobile or B.foesCount
+	return metalAt(B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, 1, last, x, z, margin)
+end
+
+local function oursAt(B, x, z) --and of the alliance
+	return metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 1, B.oursCount, x, z, 0)
+end
+
+--who may fire at x, z: the metal of the enemies (which: see foesAt) and of ours
+function ControlAM:MetalAt(x, z, which)
+	local B = self:balance()
+	return foesAt(B, x, z, which, 0), oursAt(B, x, z)
+end
+
+--ours over the enemies (which: see foesAt) that may fire at x, z, nil with no enemy; with margin, elmos, the range of
+--the enemies is longer by it: for one that may stand anywhere so far from x, z
+function ControlAM:RatioAt(x, z, which, margin)
+	local B = self:balance()
+	local foes = foesAt(B, x, z, which, margin or 0)
+	return foes > 0 and oursAt(B, x, z) / foes or nil
 end
 
 -- the armies
@@ -227,46 +252,7 @@ function ControlAM:BoldNow(teamId) --with no target (order 73); 0 before the fir
 	return self:BoldFor(teamId, 0)
 end
 
--- a place and a fight
-
-local function toSegment(px, pz, ax, az, bx, bz) --the distance squared from p to the segment a - b
-	local dx, dz = bx - ax, bz - az
-	local length = dx * dx + dz * dz
-	local s = length > 0 and math.max(0, math.min(1, ((px - ax) * dx + (pz - az) * dz) / length)) or 0 ---@type number
-	return (px - ax - s * dx) ^ 2 + (pz - az - s * dz) ^ 2
-end
-
---order 43 (pandaro): the enemy at a place is weighed against our units that arrive there first. A builder of type UNIT
---of the team at x, z going to toX, toZ: the metal of the mobile enemies whose range on the ground (DOT_REACH
---for a dot of the radar) reaches the place or the straight road to it, against the metal of the army of the ground of the
---team (finished, mobile, armed on the ground, not builders) that arrives at the place, in a straight line at its speed,
---before the builder. True if ours is more
-function ControlAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
-	local enemyam, enemy = self.ai.enemyam, 0
-	for _, ENEMY in ipairs(enemyam.LIST) do
-		local reach = ENEMY.UNIT and ENEMY.UNIT.RANGE.G or DOT_REACH
-		if ENEMY.x and reach > 0 and toSegment(ENEMY.x, ENEMY.z, x, z, toX, toZ) <= reach * reach then
-			enemy = enemy + (ENEMY.UNIT and ENEMY.UNIT.metalCost or enemyam:DotMetal(ENEMY))
-		end
-	end
-	if enemy <= 0 then
-		return true
-	end
-	local time, ours = Toolbox.Distance(x, z, toX, toZ) / math.max(UNIT.speed or 0, 1), 0
-	for _, CARD in ipairs(self.ai.alliesam.ALL) do
-		local ARMY = CARD.UNIT
-		if CARD.team == teamId and CARD.finished and not ARMY.isImmobile and not ARMY.isBuilder then
-			local unitX, _, unitZ = nil, nil, nil
-			if ARMY.RANGE.G > 0 and ARMY.mtype ~= "air" and (ARMY.speed or 0) > 0 then
-				unitX, _, unitZ = spGetUnitPosition(CARD.id)
-			end
-			if unitX and Toolbox.Distance(unitX, unitZ, toX, toZ) / ARMY.speed < time then
-				ours = ours + ARMY.metalCost
-			end
-		end
-	end
-	return ours > enemy
-end
+-- a fight
 
 --a fight, in metal: who asks for the estimates (Estimate) keeps it and uses it again
 function ControlAM.NewFight()
@@ -382,7 +368,8 @@ function ControlAM:initQuota()
 	self.quotaFrame = -HUGE ---@type number of the last lookQuota
 	self.allyMex, self.allyArea = 0, 0 ---@type number, number held by the alliance at the last minute
 	self.contested, self.contestedValue = 0, 0 ---@type integer, number
-	self.BALANCE = ControlAM.NewBalance({})
+	self.BALANCE = ControlAM.NewBalance({}) ---@type table the units of the balance (balance)
+	self.balanceFrame = nil ---@type integer? the frame they were read
 	self.BOLD = {} ---@type table<integer, table> team -> the signals of its boldness (BoldOf)
 end
 
@@ -634,7 +621,7 @@ end
 --what the alliance holds (see the top)
 function ControlAM:lookQuota()
 	self:territoryCheck()
-	local alliesam, grid, B = self.ai.alliesam, self.ai.gridgm, self.BALANCE
+	local alliesam, grid, B = self.ai.alliesam, self.ai.gridgm, self:balance()
 	local NETWORKS = self.ai.mapgm.NETWORKS[QUOTA_FOOT]
 	self.allyMex, self.allyArea = 0, 0
 	for _, team in ipairs(alliesam.TEAMS) do
@@ -647,7 +634,6 @@ function ControlAM:lookQuota()
 		self.HOLD_MEX[team], self.HOLD_AREA[team] = mex, 0
 		self.allyMex = self.allyMex + mex
 	end
-	ControlAM.BalanceUnits(self.ai, B)
 	local contested, contestedValue = 0, 0
 	for i = 1, grid.gridArea do
 		local team = self.LABEL[i]
@@ -655,7 +641,7 @@ function ControlAM:lookQuota()
 			local value = 1
 			if B.foesCount > 0 then
 				local POS = grid.CELLS[i].POS
-				local foes, ours = ControlAM.BalanceParts(B, POS.x, POS.z)
+				local foes, ours = self:MetalAt(POS.x, POS.z)
 				if foes > 0 then
 					value = ours / (ours + foes)
 					contested, contestedValue = contested + 1, contestedValue + value

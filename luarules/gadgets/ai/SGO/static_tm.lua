@@ -59,11 +59,11 @@ end
 -- the answers to who builds
 
 --a tower of the ground on the line by the vote (order 44): the pairs from the best, only the urgent ones with urgent; of
---a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (safeTower, order 43), the free
+--a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (ControlAM:SafeTo, order 43), the free
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
 --safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
 --x, z; nil if none. A line towervote. With the
---black box, the sums of the line towertry: reach and unsafe by cell (and why unsafe: safeTower), room and noplace by
+--black box, the sums of the line towertry: reach and unsafe by cell (and why unsafe: SafeTo), room and noplace by
 --pair (order 45)
 function StaticTM:LineTower(builder, urgent)
 	local count = self:Vote(builder)
@@ -84,7 +84,7 @@ function StaticTM:LineTower(builder, urgent)
 			local why, safe, cause = nil, nil, nil ---@type string?, boolean?, string?
 			local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
 			if may then
-				safe, cause = builderstm:safeTower(builder, POS.x, POS.z)
+				safe, cause = self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
 			end
 			if not may then
 				LEFT[i], why = true, "reach"
@@ -141,7 +141,7 @@ function StaticTM:ExtractorTower(builder, x, z)
 		if
 			allowed
 			and builderstm:mayDefend(builder, defID, POS.x, POS.z)
-			and builderstm:safeTower(builder, POS.x, POS.z)
+			and self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
 		then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, V.i, "G")
 			if key then
@@ -155,7 +155,7 @@ end
 
 --an LLT by the vote in the area of the commander (order 59): the pairs from the best (Vote, only the LLT) of the cells
 --whose middle is within radius of x, z (order 60: the others never voted, addCell); as LineTower, a cell it may make
---(mayDefend), safe (safeTower), where it may work (CommanderTM:MayWork), with a free place (PlacementTM:PlaceInCell):
+--(mayDefend), safe (SafeTo), where it may work (CommanderTM:MayWork), with a free place (PlacementTM:PlaceInCell):
 --promised, its key, the tower and x, z; nil if none; a line towervote
 function StaticTM:AreaTower(builder, x, z, radius)
 	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
@@ -171,7 +171,7 @@ function StaticTM:AreaTower(builder, x, z, radius)
 		local i = self.VOTES[n].i
 		local POS = grid.CELLS[i].POS
 		local may = commandertm:MayWork(builder.id, POS.x, POS.z) and builderstm:mayDefend(builder, defID, POS.x, POS.z)
-		if may and builderstm:safeTower(builder, POS.x, POS.z) then
+		if may and self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z) then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 			if key then
 				self:voteLine(n, count, false, builder)

@@ -86,17 +86,31 @@ describe("SGO PlacementTM", function()
 		it("goes straight without threat, else by the road of the costs if it has none, else there is none", function()
 			local UNIT = world.ai.armygm.UNITS.armck
 			local x, z = world.units[20].x, world.units[20].z
-			assert.equal(0, placementtm:SafeRoad(UNIT, x, z, 900, 650))
+			local controlam = world.ai.controlam
+			assert.equal(0, controlam:SafeRoad(UNIT, x, z, 900, 650))
 			threatAt((x + 900) / 2, (z + 650) / 2)
 			world.costPaths["900 650"] = { 900, 128 }
-			assert.equal(2, placementtm:SafeRoad(UNIT, x, z, 900, 650))
-			assert.same({ 900, 128, 900, 650 }, placementtm.SAFE_ROAD)
+			assert.equal(2, controlam:SafeRoad(UNIT, x, z, 900, 650))
+			assert.same({ 900, 128, 900, 650 }, controlam.ROAD)
 			threatAt(900, 128)
-			assert.is_nil(placementtm:SafeRoad(UNIT, x, z, 900, 650))
+			assert.is_nil(controlam:SafeRoad(UNIT, x, z, 900, 650))
 			-- the cell where it stands does not count
 			world.threat = {}
 			threatAt(x, z)
-			assert.equal(0, placementtm:SafeRoad(UNIT, x, z, 900, 650))
+			assert.equal(0, controlam:SafeRoad(UNIT, x, z, 900, 650))
+		end)
+
+		it("does not cross a cell lost to the mobile enemies, unless our army is stronger there (order 95)", function()
+			local UNIT, controlam = world.ai.armygm.UNITS.armck, world.ai.controlam
+			local WAR = world.ai.armygm.UNITS.armwar
+			local x, z = world.units[20].x, world.units[20].z
+			world.enemies[1] = { UNIT = WAR, x = (x + 900) / 2, z = (z + 650) / 2 }
+			assert.same({ nil, "mobile" }, { controlam:SafeRoad(UNIT, x, z, 900, 650) })
+			for n = 1, 2 do
+				SgoTeam.place(world, 40 + n, "armwar", 1, (x + 900) / 2, (z + 650) / 2)
+				world.ai.alliesam.ALL[n] = world.ai.alliesam:Unit(40 + n)
+			end
+			assert.equal(0, controlam:SafeRoad(UNIT, x, z, 900, 650))
 		end)
 
 		it("leaves a spot that it reaches only through a threat", function()
