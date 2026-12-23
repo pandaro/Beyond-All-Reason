@@ -342,7 +342,8 @@ function MilitaryTM:woundedFor(support)
 end
 
 --the wounded unit at toX, toZ is of another rez: one heals it, or a free one of the same network is closer to it than
---far (squared) and takes it at its turn. The rez that reclaims (Reclaimer) keeps no one away: it has its wrecks
+--far (squared), reaches it from where it is, and takes it at its turn. The rez that reclaims (Reclaimer) keeps no one
+--away: it has its wrecks
 function MilitaryTM:healTaken(support, behaviour, toX, toZ, far)
 	local first = self:Reclaimer()
 	for _, OTHER in ipairs(self.SUPPORTS) do
@@ -351,7 +352,8 @@ function MilitaryTM:healTaken(support, behaviour, toX, toZ, far)
 				return true
 			elseif not OTHER.heals and OTHER ~= first and OTHER.UNIT.mtype == support.UNIT.mtype then
 				local x, z = OTHER:Position()
-				if x and Toolbox.DistanceSquared(x, z, toX, toZ) < far then
+				local closer = x and Toolbox.DistanceSquared(x, z, toX, toZ) < far
+				if closer and self.ai.mapgm:Reachable(OTHER.UNIT.mtype, x, z, toX, toZ) then
 					return true
 				end
 			end

@@ -306,6 +306,19 @@ describe("SGO military_rez", function()
 			assert.same({ false, far.id }, { third.heals and true or false, second.heals.id })
 		end)
 
+		it("is not kept from the others by a closer free rez that cannot reach it (order 95)", function()
+			local third = M.unit("armrectr", 700, 100) -- closer
+			world.ai.mapgm.Reachable = function(_, _, x) -- from where the third is, nothing
+				return x ~= 700
+			end
+			local wounded = line(0, { 900, 40 }).MEMBERS[1]
+			militarytm:turnSupports()
+			assert.is_nil(third.heals)
+			assert.equal(wounded, second.heals)
+			local FIGHT = M.ordersOf(CMD.FIGHT)[1] -- the second; the third goes behind the army
+			assert.same({ second.id, 900, 100 }, { FIGHT.unit, FIGHT.params[1][1], FIGHT.params[1][3] })
+		end)
+
 		it("is another one near the first, dead: a new FIGHT with the rez on its way", function()
 			local LINE = line(0, { 900, 40 }, { 950, 40 })
 			militarytm:turnSupports()
