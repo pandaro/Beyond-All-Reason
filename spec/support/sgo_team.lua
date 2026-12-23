@@ -404,6 +404,7 @@ local function withCards(world, alliesam)
 		"ArmyMetal",
 		"ArmyByUnit",
 		"AntiairMetal",
+		"ArtilleryMetal",
 		"AirMetal",
 		"SetFled",
 		"FledOver",

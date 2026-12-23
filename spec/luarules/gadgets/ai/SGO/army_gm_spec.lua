@@ -751,6 +751,26 @@ describe("SGO ArmyGM", function()
 		assert.same({ 5, 1, false }, { FEATURES.rock.metal, FEATURES.rock.energy, FEATURES.rock.blocking })
 	end)
 
+	it("marks as artillery the army of the ground from 900 elmos of range, no ship, none of level 3", function()
+		local function shooter(name, range, changes)
+			return unit(name, merged({ class = "bot2", weapons = { gun({ range = range }) } }, changes))
+		end
+		local UNITS = newArmy({
+			shooter("armfar", 900),
+			shooter("armnear", 899),
+			shooter("armship", 1500, { class = "boat5" }),
+			shooter("armgiant", 1400, { params = { techlevel = "3" } }),
+			unit("armflak", { class = "bot2", weapons = { flak({ range = 1200 }) } }),
+			shooter("raptorfar", 1500),
+			building("armtower", { weapons = { gun({ range = 1300 }) } }),
+		}).UNITS
+		local FOUND = {}
+		for name, UNIT in pairs(UNITS) do
+			FOUND[#FOUND + 1] = UNIT.artillery and name or nil
+		end
+		assert.same({ "armfar" }, FOUND)
+	end)
+
 	it("marks as raider the army of the ground fast and cheap for its level and mtype, that hits the ground", function()
 		local function bot(name, speed, metal, changes)
 			return unit(

@@ -106,6 +106,9 @@ describe("SGO AlliesAM: the units by purpose", function()
 		assert.same({ 0, 790 }, { alliesam:AntiairMetal(1) })
 		world.DEFS[ids.bot2].category = "antiair"
 		assert.same({ 500, 790 }, { alliesam:AntiairMetal(1) })
+		assert.same({ 0, 790 }, { alliesam:ArtilleryMetal(1) })
+		world.DEFS[ids.bot2].artillery = true
+		assert.same({ 500, 790 }, { alliesam:ArtilleryMetal(1) })
 		dead(11)
 		assert.same({ 250, 540 }, { alliesam:ArmyMetal(1, ids.bot2) })
 	end)

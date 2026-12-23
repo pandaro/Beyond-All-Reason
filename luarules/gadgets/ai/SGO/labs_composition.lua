@@ -61,6 +61,8 @@ local LOT_MAX = 5 --@tune 3 10
 local INCOME_LEAST = 1 --@tune 0.5 2 metal a second: the income under it counts as this
 local NO_TOWERS = 2 --@tune 1 4 the outrange when no tower is seen: over every curve
 local HEAVY = 0.5 --@tune 0.25 0.75 of heavy: how much less the cheapest unit is worth once we know everything
+--order 95: the part of the metal of the army of the team, alive or in a lab, that is of mobile artillery (artilleryUnit)
+local ARTILLERY_SHARE = 0.15 --@tune 0.05 0.25
 local LAYERS = { "G", "A", "S" } ---@type string[] of the mobile enemies, as EnemyAM counts them
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -141,6 +143,11 @@ function LabsTM:Choose(rec, purpose)
 		if defId then
 			return defId, count, huntId
 		end
+	end
+	local artillery = purpose == "army" and not air and self:artilleryUnit(CANDIDATES, advanced)
+	if artillery then
+		self:unreached(rec, purpose, false)
+		return artillery, 1
 	end
 	local listed = purpose == "army" and not air and ArmyList.ON and self:fromList(CANDIDATES, advanced)
 	if listed then
@@ -257,22 +264,39 @@ function LabsTM:T3Unit(rec, CANDIDATES)
 	return best
 end
 
+--the metal a unit of the army may cost: the seconds of metal income where the cost of the vote ends (to of cost: 11 at
+--level 1, T2_COST_TO at 2)
+function LabsTM:mostCost(advanced)
+	local seconds = advanced and T2_COST_TO or LIST_SECONDS
+	return seconds * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST)
+end
+
+--order 95: the mobile artillery (UNIT.artillery of ArmyGM) that the lab makes now, whether the lab votes or has the
+--list; nil if none. One that reaches a target, of a cost admitted (mostCost), with which the artillery is at most
+--ARTILLERY_SHARE of the metal of the army: so never before the army it stands with. Not while the mobile antiair
+--lacks (aaLack), nor in a lot of a hunt. Of more, the one the army has the least metal of (leastHeld)
+function LabsTM:artilleryUnit(CANDIDATES, advanced)
+	local held, army = self.ai.alliesam:ArtilleryMetal(self.teamId)
+	local room = (ARTILLERY_SHARE * army - held) / (1 - ARTILLERY_SHARE) --the metal of one with which it is the share
+	if room <= 0 or self.aaLackPart > 0 then
+		return nil
+	end
+	return self:leastHeld(CANDIDATES, "artillery", math.min(room, self:mostCost(advanced)))
+end
+
 --order 53 (pandaro, a test): the unit of the army of a lab of bots from the list (ArmyList.UNITS), nil if none
 --of its candidates is listed and reaches a target (reachOf): the vote. With the mobile antiair lacking (aaLack), the
 --antiair of the lab that reaches, as before by its share. Else of the listed ones admitted the one the army has the
---least metal of, alive or in a lab (ArmyMetal), of two the cheapest: admitted when it costs at most the seconds
---of metal income where the cost of the vote ends (to of cost: 11 at level 1, T2_COST_TO at 2) and, of its kind, one
---(none of the team alive or in a lab), metal (the metal stored over ManagementTM.ENERGY_FULL of the storage), energy (so
---the energy, and at most one every ArmyList.SNIPE units of the army). None admitted: the cheapest base
+--least metal of, alive or in a lab (ArmyMetal), of two the cheapest: admitted when it costs at most mostCost and, of its
+--kind, one (none of the team alive or in a lab), metal (the metal stored over ManagementTM.ENERGY_FULL of the storage),
+--energy (so the energy, and at most one every ArmyList.SNIPE units of the army). None admitted: the cheapest base
 function LabsTM:fromList(CANDIDATES, advanced)
 	local LIST, DEFS = ArmyList.UNITS, self.ai.armygm.DEFS
-	local antiair = self.aaLackPart > 0 and self:leastHeld(CANDIDATES, true, 0)
+	local antiair = self.aaLackPart > 0 and self:leastHeld(CANDIDATES, "antiair", 0)
 	if antiair then
 		return antiair
 	end
-	local seconds = advanced and T2_COST_TO or LIST_SECONDS
-	local best =
-		self:leastHeld(CANDIDATES, false, seconds * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST))
+	local best = self:leastHeld(CANDIDATES, "list", self:mostCost(advanced))
 	if best then
 		return best
 	end
@@ -286,17 +310,24 @@ function LabsTM:fromList(CANDIDATES, advanced)
 	return cheapest
 end
 
---of the candidates that reach a target (reachOf), of the category antiair (antiair true), or listed (ArmyList) and
---admitted (listAdmits) with a cost of metal at most most: the one the army has the least metal of, of two the cheapest,
---then the lowest ID; nil if none
-function LabsTM:leastHeld(CANDIDATES, antiair, most)
+--of the candidates that reach a target (reachOf), the ones wanted: antiair, of the category; list, listed (ArmyList) and
+--admitted (listAdmits); artillery, listed or not, if admitted, but with no wait for the metal full (kind metal), as its
+--share is its limit; the last two of a cost of metal at most most. The one the army has the least metal of, of two the
+--cheapest, then the lowest ID; nil if none
+function LabsTM:leastHeld(CANDIDATES, want, most)
 	local DEFS, LIST = self.ai.armygm.DEFS, ArmyList.UNITS
 	local best, held, cost = nil, math.huge, math.huge ---@type integer?, number, number
 	for _, defId in ipairs(CANDIDATES) do
 		local UNIT = DEFS[defId]
 		local kind = LIST[UNIT.name]
-		local fit = antiair and UNIT.category == "antiair"
-			or not antiair and kind and UNIT.metalCost <= most and self:listAdmits(defId, kind)
+		local fit = false
+		if want == "antiair" then
+			fit = UNIT.category == "antiair"
+		elseif UNIT.metalCost <= most and want == "artillery" then
+			fit = UNIT.artillery and (not kind or kind == "metal" or self:listAdmits(defId, kind))
+		elseif UNIT.metalCost <= most then
+			fit = kind and self:listAdmits(defId, kind)
+		end
 		if fit and self:reachOf(UNIT.mtype) > 0 then
 			local metal = self.ai.alliesam:ArmyMetal(self.teamId, defId)
 			if metal < held or metal == held and (UNIT.metalCost < cost or UNIT.metalCost == cost and defId < best) then

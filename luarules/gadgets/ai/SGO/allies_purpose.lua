@@ -122,6 +122,18 @@ function AlliesAM:AntiairMetal(teamId)
 	return metal, COUNTS.armyMetal
 end
 
+--the metal of the mobile artillery of the army of the team (UNIT.artillery of ArmyGM), alive or in a lab, and of all the
+--army
+function AlliesAM:ArtilleryMetal(teamId)
+	local COUNTS, DEFS, metal = self.PURPOSES[teamId], self.ai.armygm.DEFS, 0 ---@type table, table, number
+	for defId, part in pairs(COUNTS.ARMY_METAL) do
+		if DEFS[defId].artillery then
+			metal = metal + part
+		end
+	end
+	return metal, COUNTS.armyMetal
+end
+
 --the metal of the planes of the army of the team, alive or in a lab, and of its bombers (with damage on the ground)
 function AlliesAM:AirMetal(teamId)
 	local DEFS, air, bombers = self.ai.armygm.DEFS, 0, 0 ---@type table, number, number

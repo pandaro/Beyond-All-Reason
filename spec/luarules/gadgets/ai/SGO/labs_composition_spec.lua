@@ -459,6 +459,86 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end)
 	end)
 
+	-- order 95, 26: a share of mobile artillery, armrock (120) here
+	describe("the artillery", function()
+		local HELD ---@type table<integer, number> unit def ID -> metal of the army
+		local COUNTS ---@type table
+
+		local function army(metal, artillery)
+			HELD[ids.armpw], HELD[ids.armrock], COUNTS.armyMetal = metal - artillery, artillery, metal
+		end
+
+		before_each(function()
+			world.env.ArmyList.ON = true
+			world.DEFS[ids.armrock].artillery = true
+			COUNTS = world.ai.alliesam.PURPOSES[SgoTeam.TEAM]
+			HELD = COUNTS.ARMY_METAL
+			income(20)
+			choose() -- it looks around: the targets of the reach
+		end)
+
+		it("is made, one, up to 0.15 of the metal of the army with it, by the list and by the vote", function()
+			army(679, 0) -- 120 of 799: over 0.15
+			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
+			for _, on in ipairs({ true, false }) do
+				world.env.ArmyList.ON = on
+				army(681, 0)
+				assert.same({ "armrock", 1 }, { choose() })
+				army(1479, 120) -- 240 of 1599
+				assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
+				army(1481, 120)
+				assert.same({ "armrock", 1 }, { choose() })
+			end
+		end)
+
+		it("is not made while the antiair lacks, if dear for the income, out of reach, or not of the lab", function()
+			army(2000, 0)
+			income(10) -- 11 seconds: 110
+			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
+			assert.equal(ids.armrock, labstm:artilleryUnit({ ids.armrock }, true)) -- 40 seconds in an advanced lab
+			income(20)
+			assert.equal("armrock", (choose()))
+			assert.is_nil(labstm:artilleryUnit({ ids.armpw, ids.armham }, false))
+			labstm.REACH.bot = 0
+			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
+			world.DEFS[ids.armjeth].category = "antiair"
+			world.ai.militarytm.AAWant = function()
+				return 200
+			end
+			assert.equal("armjeth", (choose()))
+		end)
+
+		it("needs no place in the list, nor the metal full; one of kind energy asks the energy as before", function()
+			local UNITS = world.env.ArmyList.UNITS
+			local kind = UNITS.armrock
+			finally(function()
+				UNITS.armrock = kind
+			end)
+			army(2000, 0)
+			HELD[ids.armrock], HELD[ids.armham] = 1, 0 -- not the one the list would give
+			UNITS.armrock = nil
+			assert.equal("armrock", (choose()))
+			UNITS.armrock = "metal"
+			assert.equal("armrock", (choose()))
+			UNITS.armrock = "energy"
+			local NOW = world.ai.economytm.NOW
+			NOW.energy.level, NOW.energy.storage = 700, 1000
+			assert.not_equal("armrock", (choose()))
+			NOW.energy.level = 800
+			assert.equal("armrock", (choose()))
+		end)
+
+		it("is not in a lot of a hunt, nor among the scouts", function()
+			army(2000, 0)
+			world.DEFS[ids.armham].raider = true
+			world.ai.tactictm.HuntGap = function()
+				return 12, 130, -3
+			end
+			assert.equal("armham", (choose()))
+			assert.equal("armflea", (choose("scout")))
+		end)
+	end)
+
 	describe("the draw", function()
 		it("is among the first TOP with a score over 0", function()
 			world.env.math.random = function()
