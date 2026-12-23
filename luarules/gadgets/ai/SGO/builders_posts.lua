@@ -92,24 +92,26 @@ function BuildersTM:allBuilders() --the builders of level 1 and 2 out, not the c
 end
 
 --the posts again (see the top) after the opening: the ones left, the empty ones taken. finisher: the builder that
---finished a job (Ready), the expanders with no extractor look again
+--finished a job (Ready), the expanders with no extractor look again. With the opening open the ones of level 1 stay as
+--they are; the ones of level 2, that do not play it, go on (order 95)
 function BuildersTM:posts(finisher)
-	if not self.ai.managementtm:OpeningOver() then
-		return
-	end
+	local over = self.ai.managementtm:OpeningOver()
 	local gift = self.ai.labstm.T2.GIFT.unitID
 	for _, builder in ipairs(self.LIST) do
-		if builder.id == gift and builder.post then
+		local looked = builder.post and (over or levelOf(builder) == 2)
+		if looked and builder.id == gift then
 			self:leavePost(builder, "gift")
-		elseif self.ai.alliesam:Fled(builder.id) and builder.post and builder.post ~= "expansion" then
+		elseif looked and builder.post ~= "expansion" and self.ai.alliesam:Fled(builder.id) then
 			self:leavePost(builder, "fled")
 		end
 	end
-	self:fill(1, "eco", 1)
-	self:fill(1, "expansion", FIRST_EXPANDERS)
-	self:fill(1, "static", 1)
-	if self:allBuilders() > SECOND_ECO then
-		self:fill(1, "eco", 2)
+	if over then
+		self:fill(1, "eco", 1)
+		self:fill(1, "expansion", FIRST_EXPANDERS)
+		self:fill(1, "static", 1)
+		if self:allBuilders() > SECOND_ECO then
+			self:fill(1, "eco", 2)
+		end
 	end
 	for count = 1, self:holders(2, nil) + self:holders(2, "mex") do --order 72: one more of each, until none is left
 		self:fill(2, "mex", count)

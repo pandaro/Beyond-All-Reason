@@ -1959,7 +1959,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(world.ai.signalsam.COMMANDER_X[SgoTeam.TEAM])
 		end)
 
-		it("open again, is over when the last that can play it dies: a builder of level 2 has a post", function()
+		it("open again, a builder of level 2 has a post; over when the last that can play it dies", function()
 			start()
 			throughStart()
 			local first = out(21)
@@ -1976,13 +1976,41 @@ describe("SGO BuildersTM and BuildersB", function()
 			SgoTeam.place(world, 40, "armack", cell(2, 2))
 			local advanced = SgoTeam.behaviour(world, 40)
 			advanced:OwnerBuilt()
-			assert.is_nil(advanced.post)
-			first:OwnerDead()
-			SgoTeam.dead(world, 21)
+			assert.are.equal("mex", advanced.post) -- at once: it does not play the opening
+			local second = out(22)
+			assert.is_nil(second.post) -- of level 1: not while it is open
+			for unitID, dying in pairs({ [21] = first, [22] = second }) do
+				dying:OwnerDead()
+				SgoTeam.dead(world, unitID)
+			end
 			needsAt(world.frame + 60)
 			assert.is_true(managementtm:OpeningOver())
-			builderstm:Ready(advanced) -- its job is over
-			assert.is_not_nil(advanced.post)
+		end)
+
+		it("open again, the post of a builder of level 2 dead or fled is taken, of level 1 not (order 95)", function()
+			start()
+			throughStart()
+			local first = out(21)
+			throughBase()
+			local ADVANCED = {}
+			for unitID = 40, 43 do
+				SgoTeam.place(world, unitID, "armack", cell(2, 2))
+				ADVANCED[unitID] = SgoTeam.behaviour(world, unitID)
+				ADVANCED[unitID]:OwnerBuilt()
+			end
+			assert.are.same({ "mex", "eco", "mex" }, { ADVANCED[40].post, ADVANCED[41].post, ADVANCED[43].post })
+			managementtm.OpeningOver = function()
+				return false
+			end
+			local post = first.post
+			assert.is_not_nil(post)
+			SgoTeam.fled(world, 21, true)
+			SgoTeam.fled(world, 41, true)
+			builderstm:posts(nil)
+			assert.are.same({ post, nil }, { first.post, ADVANCED[41].post })
+			SgoTeam.fled(world, 41, false)
+			builderstm:posts(nil)
+			assert.are.equal("eco", ADVANCED[41].post)
 		end)
 
 		it("is followed by the commander taking the closest spot where the team may work (order 43)", function()
