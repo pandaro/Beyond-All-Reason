@@ -540,7 +540,7 @@ function CommanderTM:Flee(id)
 			CARD.fleeStop = "army"
 			B:walkTo(armyX, armyZ, "flee")
 			return "army"
-		elseif B.fleeRatio >= 0 and self.ai.tactictm:HuntCall(id, x, z) then --an enemy that may fire at it
+		elseif B.fleeRatio >= 0 and self.ai.tactictm:HuntCall(id, x, z) then --a group that may fire at it
 			to = "call"
 		end
 	end

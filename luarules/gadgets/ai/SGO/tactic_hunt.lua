@@ -22,7 +22,8 @@
 --another name (order 54ter): the hunt follows it. Order 68: the blob lost, a radar that reaches where it was last if none
 --does (order 84: at every turn, not once; huntRadar).
 --Order 87 (pandaro: the units are the defence of the commander): the commander that flees with the army ahead of it calls
---it (HuntCall): the blob of the ground closest to it (the reviewer) is hunted as one past the line, even if it is not
+--it (HuntCall): the blob of the ground closest to it (the reviewer), of the ones with a mobile enemy that may fire at it
+--(order 95, ControlAM:BlobFiring), with none no call, is hunted as one past the line, even if it is not
 --(huntWanted), by the rules above; till those end the hunt, or the flight is over (home). The lab makes nothing more
 --for it (HuntGap: only past the line). In the line hunt event=start passed=call.
 --A line hunt in the black box at the start, at every control (event=control, why weak or lost, with r, the wait point and
@@ -45,10 +46,10 @@ function TacticTM:initHunt()
 	self.CALLS = {} ---@type table<integer, integer?> commander that flees -> the blob it calls the army on (order 87)
 end
 
---order 87: the commander unitID, that flees at x, z, calls the army on the blob of the ground closest to it: true, false
---without a blob; without x its flight is over, no more call
+--order 87: the commander unitID, that flees at x, z, calls the army on the blob of the ground closest to it that may fire
+--at it (order 95, ControlAM:BlobFiring): true, false without one; without x its flight is over, no more call
 function TacticTM:HuntCall(unitID, x, z)
-	local BLOB = x and self.ai.enemyam:ClosestBlob("G", x, z)
+	local BLOB = x and self.ai.controlam:BlobFiring(x, z)
 	self.CALLS[unitID] = BLOB and BLOB.id or nil
 	return BLOB ~= nil
 end

@@ -149,11 +149,18 @@ describe("SGO military_hunt", function()
 			assert.same({ 1, { -3, -3, 0, 0 } }, { #tactictm.HUNTS, posts() })
 		end)
 
+		local function shooter(X, Z, range) -- an armed enemy in sight at the centre of the cell
+			local x, z = centre(X, Z)
+			world.enemies[#world.enemies + 1] = { x = x, z = z, UNIT = { metalCost = 20, RANGE = { G = range } } }
+		end
+
 		-- order 87 (pandaro): the commander that flees calls the army on the blob closest to it, past the line or not
 		it("called: the blob closest to the commander not past the line; home when the flight is over", function()
 			local x, z = centre(2, 3)
 			blob(6, 4, 3, 20)
 			blob(7, 2, 3, 20)
+			shooter(4, 3, 600)
+			shooter(2, 3, 300)
 			hunt()
 			assert.equal(0, #tactictm.HUNTS)
 			assert.is_true(tactictm:HuntCall(10, x, z - 100))
@@ -173,6 +180,20 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=end .* how=home"))
 			world.blobs.G = {}
 			assert.is_false(tactictm:HuntCall(10, x, z)) -- no blob
+		end)
+
+		it("called: only on a blob that may fire at the commander, not on a closer one (order 95)", function()
+			local x, z = centre(2, 3)
+			blob(6, 4, 3, 20)
+			blob(7, 2, 3, 0) -- unarmed
+			shooter(4, 3, 300) -- at 512: out of range
+			assert.is_false(tactictm:HuntCall(10, x, z))
+			hunt()
+			assert.equal(0, #tactictm.HUNTS)
+			shooter(4, 3, 600)
+			assert.is_true(tactictm:HuntCall(10, x, z))
+			hunt(110)
+			assert.same({ 1, 6 }, { #tactictm.HUNTS, tactictm.HUNTS[1].blobId })
 		end)
 
 		it("on the radar only: seen=radar", function()
