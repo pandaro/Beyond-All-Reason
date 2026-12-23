@@ -974,9 +974,9 @@ function ManagementTM:LabToReclaim()
 	end
 	local LABS, making, left = self.ai.labstm:Labs(), false, 0 ---@type table, boolean, number
 	for _, rec in pairs(LABS) do
-		if TacticTM.IsAdvanced(rec.UNIT) and rec.ready then
+		if LotsGM.IsAdvanced(rec.UNIT) and rec.ready then
 			making = making or spGetUnitIsBuilding(rec.id) ~= nil
-		elseif TacticTM.IsAdvanced(rec.UNIT) then
+		elseif LotsGM.IsAdvanced(rec.UNIT) then
 			local _, progress = spGetUnitIsBeingBuilt(rec.id)
 			left = math.max(left, rec.UNIT.metalCost * (1 - (progress or 1)))
 		end
@@ -984,7 +984,7 @@ function ManagementTM:LabToReclaim()
 	local finish, found = nil, nil ---@type integer?, integer?
 	local UNITS = self.ai.armygm.UNITS
 	for _, rec in pairs(LABS) do
-		if rec.ready and not TacticTM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
+		if rec.ready and not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
 			found = (not found or rec.id < found) and rec.id or found
 			local enough = left > 0 and rec.UNIT.metalCost >= left
 			finish = enough and (not finish or rec.id < finish) and rec.id or finish

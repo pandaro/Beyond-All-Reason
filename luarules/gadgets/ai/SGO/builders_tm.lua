@@ -269,7 +269,7 @@ function BuildersTM:Ready(builder)
 		self:extractorDone(builder)
 	end
 	self:release(builder)
-	local advanced = TacticTM.IsAdvanced(builder.UNIT)
+	local advanced = LotsGM.IsAdvanced(builder.UNIT)
 	local team = built and advanced and self.ai.tactictm:GiftOut(builder)
 	if team then --0 is a team too
 		builder:GiveTo(team)
@@ -472,7 +472,7 @@ function BuildersTM:assign(builder)
 			builder:Wait()
 		end
 		return
-	elseif TacticTM.IsAdvanced(builder.UNIT) and not builder.isCommander and self:resumeYard(builder) then
+	elseif LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander and self:resumeYard(builder) then
 		return --order 89: the big yard that nobody works on, before any other job
 	elseif self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
 		return
@@ -484,7 +484,7 @@ function BuildersTM:assign(builder)
 		return
 	elseif self.FACTION and self:AntiairJob(builder) then --order 91: with a threat of the air, before the other jobs
 		return
-	elseif self.FACTION and TacticTM.IsAdvanced(builder.UNIT) and not builder.isCommander then
+	elseif self.FACTION and LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander then
 		if self:roleJob(builder) then
 			self:pairStart(builder)
 		else
@@ -519,7 +519,7 @@ function BuildersTM:roleJob(builder)
 	local managementtm = self.ai.managementtm
 	if self:tryReclaimLab(builder) then
 		return true
-	elseif TacticTM.IsAdvanced(builder.UNIT) then
+	elseif LotsGM.IsAdvanced(builder.UNIT) then
 		return self:advancedJob(builder)
 	elseif not managementtm:OpeningOver() then
 		return self:intentJob(builder, false)
@@ -975,7 +975,7 @@ function BuildersTM:intentJob(builder, noMex)
 	local limit = self:limitOf(builder)
 	local far = limit ~= "eco" and self:farFromBase(builder)
 	--after the opening a builder of level 1 makes energy by its role (roleJob), not for the option
-	local noEnergy = self.ai.managementtm:OpeningOver() and not TacticTM.IsAdvanced(builder.UNIT)
+	local noEnergy = self.ai.managementtm:OpeningOver() and not LotsGM.IsAdvanced(builder.UNIT)
 	for n = 1, count do
 		local INTENT = INTENTS[n]
 		local job = INTENT.job
@@ -1439,9 +1439,9 @@ end
 --level 2 helps only one of level 2 (pandaro: the T1 help the T2, not the other way)
 function BuildersTM:builderToHelp(builder, x, z)
 	local count = 0
-	local advanced = TacticTM.IsAdvanced(builder.UNIT)
+	local advanced = LotsGM.IsAdvanced(builder.UNIT)
 	for unitID, other in pairs(self.BUILDERS) do
-		local level = not advanced or TacticTM.IsAdvanced(other.UNIT)
+		local level = not advanced or LotsGM.IsAdvanced(other.UNIT)
 		if other ~= builder and other.defID ~= nil and level and self:sameRole(builder, other) then
 			local targetX, _, targetZ = spGetUnitPosition(unitID)
 			local UNIT = self.ai.armygm.DEFS[other.defID]
@@ -2022,7 +2022,7 @@ function BuildersTM:pushRepair()
 		local free = builder.ready
 			and builder.waiting
 			and not builder.home
-			and not TacticTM.IsAdvanced(builder.UNIT) --order 72: a builder of level 2 waits where it is
+			and not LotsGM.IsAdvanced(builder.UNIT) --order 72: a builder of level 2 waits where it is
 			and (builder.post ~= "expansion" or expander)
 		local front = free
 			and unitX

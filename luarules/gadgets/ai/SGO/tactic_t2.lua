@@ -84,10 +84,6 @@ function TacticTM:T2Lab()
 	return found or nil
 end
 
-function TacticTM.IsAdvanced(UNIT) --a unit of level 2 or more
-	return (UNIT.techLevel or 1) >= 2
-end
-
 -- the inputs
 
 function INPUTS.t2Labs(self) --our advanced labs, built, under way or promised to a builder
@@ -153,7 +149,7 @@ end
 --second comes at once by the cadence (LabsTM:nextBatch). nil: the utility
 function TacticTM:T2Batch(rec, executor)
 	local T2 = self.T2
-	if not TacticTM.IsAdvanced(rec.UNIT) then
+	if not LotsGM.IsAdvanced(rec.UNIT) then
 		return nil
 	end
 	T2.LAB = T2.LAB or rec
@@ -189,7 +185,7 @@ local T1_PURPOSES = { "builder", "scout", "rez" } ---@type string[] the order co
 
 function TacticTM:T2Finished() --an advanced lab of ours finished
 	for _, rec in pairs(self.ai.labstm:Labs()) do
-		if rec.ready and TacticTM.IsAdvanced(rec.UNIT) then
+		if rec.ready and LotsGM.IsAdvanced(rec.UNIT) then
 			return true
 		end
 	end
@@ -215,13 +211,13 @@ function TacticTM:T1Again()
 		return nil
 	end
 	for _, rec in pairs(self.ai.labstm:Labs()) do
-		if not TacticTM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
+		if not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
 			return nil
 		end
 	end
 	for _, builder in ipairs(builderstm.LIST) do
 		local UNIT = builder.job == "lab" and builder.defID and DEFS[builder.defID]
-		if UNIT and not TacticTM.IsAdvanced(UNIT) and not Toolbox.MakesAir(UNIT, UNITS) then
+		if UNIT and not LotsGM.IsAdvanced(UNIT) and not Toolbox.MakesAir(UNIT, UNITS) then
 			return nil
 		end
 	end
@@ -235,7 +231,7 @@ end
 --the batch of a T1 lab with an advanced lab of ours finished (see T1_SCOUTS_LEAST): the first of T1_PURPOSES wanted
 --that executor:Accept(BATCH, rec) takes, false if none; nil for an advanced lab or without an advanced lab finished
 function TacticTM:T1Batch(rec, executor)
-	if TacticTM.IsAdvanced(rec.UNIT) or not self:T2Finished() then
+	if LotsGM.IsAdvanced(rec.UNIT) or not self:T2Finished() then
 		return nil
 	end
 	local labstm = self.ai.labstm
@@ -269,7 +265,7 @@ local ENGINEER_BATCH = { type = "engineer", size = 1 } ---@type table
 function TacticTM:T1Ready() --a T1 lab of ours finished, not of planes
 	local UNITS = self.ai.armygm.UNITS
 	for _, rec in pairs(self.ai.labstm:Labs()) do
-		if rec.ready and not TacticTM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
+		if rec.ready and not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
 			return true
 		end
 	end
@@ -278,7 +274,7 @@ end
 
 --the batch of engineers of the advanced lab rec (see ENGINEERS_MOST) that executor:Accept takes; nil if none
 function TacticTM:EngineerBatch(rec, executor)
-	if not TacticTM.IsAdvanced(rec.UNIT) or self:T1Ready() then
+	if not LotsGM.IsAdvanced(rec.UNIT) or self:T1Ready() then
 		return nil
 	end
 	local labstm = self.ai.labstm
@@ -478,9 +474,6 @@ end
 -- the cell of PlacementTM:T3Place. Order 68 (pandaro): it has LabsB
 -- (behaviours.lua), so LabsTM knows it built and finished (T3Labs: one a team), and it no more stops the pushes. Its
 -- army: LabsTM:T3Unit. Lines t3 of the black box: due, start, finished
-function TacticTM.IsT3(UNIT) --a lab of level 3 or more
-	return UNIT.isFactory and (UNIT.techLevel or 1) >= 3
-end
 
 --the unit def ID of the lab of level 3 that the builder builds: the cheapest of level 3 or more that makes no planes;
 --nil if none
@@ -492,7 +485,7 @@ function TacticTM:T3Lab(builder)
 		local BEST = nil ---@type table?
 		for _, name in ipairs(builder.UNIT.BUILDS or NONE) do
 			local LAB = UNITS[name] ---@type table?
-			if LAB and TacticTM.IsT3(LAB) and not Toolbox.MakesAir(LAB, UNITS) then
+			if LAB and LotsGM.IsT3(LAB) and not Toolbox.MakesAir(LAB, UNITS) then
 				BEST = (not BEST or LAB.metalCost < BEST.metalCost) and LAB or BEST
 			end
 		end
@@ -507,13 +500,13 @@ end
 function TacticTM:T3Labs()
 	local count, building, DEFS = 0, 0, self.ai.armygm.DEFS
 	for _, rec in pairs(self.ai.labstm:Labs()) do
-		if TacticTM.IsT3(rec.UNIT) then
+		if LotsGM.IsT3(rec.UNIT) then
 			count, building = count + 1, building + (rec.ready and 0 or 1)
 		end
 	end
 	for _, builder in ipairs(self.ai.builderstm.LIST) do
 		local UNIT = builder.job == "lab" and not builder.buildingID and builder.defID and DEFS[builder.defID]
-		if UNIT and TacticTM.IsT3(UNIT) then
+		if UNIT and LotsGM.IsT3(UNIT) then
 			count, building = count + 1, building + 1
 		end
 	end
@@ -557,7 +550,7 @@ end
 
 function TacticTM:t3Line(defId, event) --the lab of level 3 started or finished: a line t3 of the black box
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
-	if UNIT and TacticTM.IsT3(UNIT) and DebugGM.BLACKBOX then
+	if UNIT and LotsGM.IsT3(UNIT) and DebugGM.BLACKBOX then
 		local text = string.format(
 			"event=%s name=%s cell=%d nanos=%s",
 			event,

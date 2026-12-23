@@ -538,7 +538,7 @@ function CommanderTM:armyMex(CARD, x, z, radius)
 	end
 	for _, builder in ipairs(builderstm.LIST) do
 		local builderX, _, builderZ = spGetUnitPosition(builder.id)
-		local level1 = not builder.isCommander and not TacticTM.IsAdvanced(builder.UNIT) and builder.ready
+		local level1 = not builder.isCommander and not LotsGM.IsAdvanced(builder.UNIT) and builder.ready
 		if level1 and builderX and Toolbox.DistanceSquared(x, z, builderX, builderZ) <= radius * radius then
 			return false
 		end

@@ -217,6 +217,24 @@ describe("SGO LotsGM", function()
 		end)
 	end)
 
+	describe("the level of a unit", function()
+		it("is advanced from level 2 on, a unit without a level is of level 1", function()
+			local IsAdvanced = env.LotsGM.IsAdvanced
+			assert.is_false(IsAdvanced({}))
+			assert.is_false(IsAdvanced({ techLevel = 1.5 }))
+			assert.is_true(IsAdvanced({ techLevel = 2 }))
+			assert.is_true(IsAdvanced({ techLevel = 3 }))
+		end)
+
+		it("is the third only for a lab of level 3 or more", function()
+			local IsT3 = env.LotsGM.IsT3
+			assert.is_true(IsT3({ isFactory = true, techLevel = 3 }))
+			assert.is_false(IsT3({ isFactory = true, techLevel = 2 }))
+			assert.is_false(IsT3({ isFactory = true }))
+			assert.is_falsy(IsT3({ techLevel = 3 }))
+		end)
+	end)
+
 	describe("the candidates of a lab", function()
 		it("are the units of each purpose, the cheapest first", function()
 			assert.same({ "armck" }, names("armlab", "builder"))

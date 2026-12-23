@@ -1365,6 +1365,7 @@ end
 -- over at once unless world.opening is true
 function SgoTeam.load(world)
 	local env = world.env
+	env.VFS.Include(ROOT .. "SGO/lots_gm.lua") -- its functions on a unit; world.ai.lotsgm is the fake until loadLabs
 	env.VFS.Include(ROOT .. "SGO/places_gm.lua")
 	local placesgm = newModule(world, "PlacesGM")
 	world.ai.placesgm = placesgm

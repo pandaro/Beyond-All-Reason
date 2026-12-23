@@ -47,7 +47,7 @@ function BuildersTM:initPosts()
 end
 
 local function levelOf(builder)
-	return TacticTM.IsAdvanced(builder.UNIT) and 2 or 1
+	return LotsGM.IsAdvanced(builder.UNIT) and 2 or 1
 end
 
 -- the roles
@@ -64,7 +64,7 @@ end
 function BuildersTM:BuilderRole(builder)
 	if builder.isCommander then
 		return self.ai.commandertm:Step(builder.id) == 1 and "expansion" or "commander"
-	elseif TacticTM.IsAdvanced(builder.UNIT) then
+	elseif LotsGM.IsAdvanced(builder.UNIT) then
 		return "advanced"
 	elseif not self.ai.managementtm:OpeningOver() then
 		return "opening"

@@ -265,7 +265,7 @@ end
 
 --of a lab, the level of the labs that wait with it (hold): 1 of level 1, 2 of level 2 but of planes (order 72), else 0
 function LabsTM:holdLevelOf(UNIT)
-	if not TacticTM.IsAdvanced(UNIT) then
+	if not LotsGM.IsAdvanced(UNIT) then
 		return 1
 	elseif (UNIT.techLevel or 1) < 3 and not Toolbox.MakesAir(UNIT, self.ai.armygm.UNITS) then
 		return 2

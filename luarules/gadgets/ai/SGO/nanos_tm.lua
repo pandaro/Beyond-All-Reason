@@ -110,7 +110,7 @@ function NanosTM:oldEnergy(nano)
 			local taken = self.NANO_TAKEN[CARD.id]
 			local free = CARD.finished and not CARD.dead and (not taken or taken == nano.id)
 			local distance = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 or math.huge
-			if free and not TacticTM.IsAdvanced(CARD.UNIT) and distance <= least then
+			if free and not LotsGM.IsAdvanced(CARD.UNIT) and distance <= least then
 				best, least = CARD, distance
 			end
 		end

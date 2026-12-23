@@ -71,7 +71,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 0 | `PathGM` | global | shortest paths on the cells; a path with no costs is kept until the room for them is full, one with costs is searched every time; who asks gives the labs that are in the way (`AlliesAM.LAB_LIST`) |
 | 0 | `BuildGM` | global | where the terrain lets every building stand, by the engine's rule |
 | 0 | `PlacesGM` | global | where a building of a role may stand in a cell |
-| 0 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army, engineer); the kind of a unit (its mobility and its level) and of a scout (ground, air, radar) |
+| 0 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army, engineer); the kind of a unit (its mobility and its level) and of a scout (ground, air, radar); if a unit is of level 2, if a lab is of level 3 |
 | 1 | `EnemyAM` | ally | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen); where they shoot, in metal, by layer; the enemies in lumps (the blobs) and the speed of a lump; the intruders of each team, only for the black box |
 | 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); what our turrets cover, in metal, by layer; the purpose of each unit that a lab of a team of SGO makes, and the counts by purpose (`LabsTM` tells it); at the end of the order, the flight of a builder too |
 | 1 | `DamageAM` | ally | where our units are hit |

@@ -347,7 +347,7 @@ function TacticTM:BuildersDue(rec)
 	local alive, since = labstm:Builders(kind), rec.sinceBuilder or 0
 	local after = alive + BUILDERS_AFTER
 	if alive < BUILDERS_FIRST then
-		after = TacticTM.IsAdvanced(rec.UNIT) and 0 or 1
+		after = LotsGM.IsAdvanced(rec.UNIT) and 0 or 1
 	end
 	return since >= after, alive, since
 end

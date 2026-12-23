@@ -1226,7 +1226,7 @@ function TacticTM:pushBuilder()
 	for _, builder in ipairs(builderstm.LIST) do
 		if builder.isCommander then
 			commander = builder.ready and not builder.home
-		elseif not TacticTM.IsAdvanced(builder.UNIT) then
+		elseif not LotsGM.IsAdvanced(builder.UNIT) then
 			t1 = true
 			if builder.post == "expansion" and builder.ready and not builder.home then
 				return true

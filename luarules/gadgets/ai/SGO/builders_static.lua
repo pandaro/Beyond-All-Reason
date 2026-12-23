@@ -267,7 +267,7 @@ function BuildersTM:HuntRadar(x, z, nearX, nearZ)
 			and builder.post ~= "eco"
 			and builder.id ~= self.pushExpanderID
 			and not builder.pairNext
-			and not TacticTM.IsAdvanced(builder.UNIT)
+			and not LotsGM.IsAdvanced(builder.UNIT)
 		local far = fit and (unitX - x) ^ 2 + (unitZ - z) ^ 2 or math.huge
 		if far < least and self:builds(builder, defID) and mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, x, z) then
 			best, least = builder, far

@@ -1,6 +1,7 @@
 --the purpose of every unit that a lab makes, from its data (ArmyGM), and for every lab the units of each purpose that it
---can build, the cheapest first; the kind of a unit (KindOfUnit) and of a scout (ScoutKind). They depend only on the unit
---data, so they are made once for the game; which unit to make is for LabsTM, when to make it for TacticTM
+--can build, the cheapest first; the kind of a unit (KindOfUnit) and of a scout (ScoutKind), and if a unit is of level 2
+--(IsAdvanced) or a lab of level 3 (IsT3). They depend only on the unit data; which unit to make is for LabsTM, when to
+--make it for TacticTM
 LotsGM = class(Module)
 
 LotsGM.PURPOSES = { "builder", "rez", "scout", "army", "engineer" } ---@type string[]
@@ -138,6 +139,14 @@ function LotsGM.KindOfUnit(UNIT)
 	KIND_NAMES[mtype] = NAMES
 	NAMES[level] = NAMES[level] or mtype .. level
 	return NAMES[level], level
+end
+
+function LotsGM.IsAdvanced(UNIT) --a unit of level 2 or more
+	return (UNIT.techLevel or 1) >= 2
+end
+
+function LotsGM.IsT3(UNIT) --a lab of level 3 or more
+	return UNIT.isFactory and (UNIT.techLevel or 1) >= 3
 end
 
 --for every lab (a factory of ArmyGM): what it builds of each purpose, by metal cost; of the builders, the ones that
