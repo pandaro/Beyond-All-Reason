@@ -13,7 +13,8 @@ shard_include("utility")
 --fight of the army under START_ESTIMATE, our advanced lab not being built (t2Building); where it builds, a builder
 --that may take it (an expander of level 1 or the commander, alive and not fled: pushBuilder). First it gathers at the cell
 --of the section closest to the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of
---it, never before (order 88); it gathers only while GATHER_SHARE of the metal of the army of the ground of the team is of
+--it (gathered: farther for a wide row), never before (order 88); it gathers only while GATHER_SHARE of the metal of
+--the army of the ground of the team is of
 --the army of the line (armySparse, why sparsi); while it gathers the vote is made again at every turn and another target
 --that wins takes its place, none and the gather falls (why=estimate, nobuilder, spots); when the gather starts the scout
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
@@ -1068,8 +1069,14 @@ function TacticTM:pushEnd(LINE, event, frame, estimate, quiet)
 	end
 end
 
-function TacticTM:gathered(LINE, x, z) --GATHER_SHARE of the units of the line are near x, z (unitsNear, order 42)
-	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z) >= GATHER_SHARE * LINE.count
+--GATHER_SHARE of the units of the line are near x, z (unitsNear, order 42), within GATHER_REACH; with row (the gather,
+--order 95) as far as the places of that share in a row whose middle is there, if farther: over 20 units
+function TacticTM:gathered(LINE, x, z, row)
+	local share, reach = GATHER_SHARE * LINE.count, MilitaryTM.GATHER_REACH
+	if row then
+		reach = math.max(reach, share * MilitaryTM.LINE_SPACING / 2 + MilitaryTM.LINE_MOVE)
+	end
+	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z, reach) >= share
 end
 
 --the army starts a push (order 53): no push going, units in the army (one is enough), nothing that blocks it
@@ -1108,7 +1115,7 @@ function TacticTM:pushStart(frame)
 	if not self.gatherX and not self:gatherStart(LINE, count, frame) then
 		return
 	end
-	if not self:gathered(LINE, self.gatherX, self.gatherZ) then
+	if not self:gathered(LINE, self.gatherX, self.gatherZ, true) then
 		return
 	end
 	local T = copyTarget(self.GATHER, self.PUSH_TARGET)

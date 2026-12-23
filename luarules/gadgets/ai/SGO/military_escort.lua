@@ -1235,8 +1235,8 @@ function MilitaryTM:armyLeaves(frame)
 	return ARMY
 end
 
-function MilitaryTM:unitsNear(LINE, x, z) --how many units of the line are within GATHER_REACH of x, z (order 42)
-	local there, far = 0, GATHER_REACH * GATHER_REACH
+function MilitaryTM:unitsNear(LINE, x, z, reach) --how many units of the line are within reach of x, z (order 42)
+	local there, far = 0, reach * reach
 	for n = 1, LINE.count do
 		local unitX, unitZ = LINE.MEMBERS[n]:Position()
 		there = there + ((unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) <= far) and 1 or 0)

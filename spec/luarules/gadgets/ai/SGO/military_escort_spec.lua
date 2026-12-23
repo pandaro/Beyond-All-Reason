@@ -1199,6 +1199,27 @@ describe("SGO military_escort", function()
 			end
 		)
 
+		it("a big army at its places in the row of the gather, wider than GATHER_REACH: it goes (order 95)", function()
+			list = M.army(30)
+			postTurn()
+			local LINE = frontLine(30)
+			M.moveTo(list, 2000, 2000)
+			tactictm:pushStart(100)
+			assert.same({ 700, 500 }, { tactictm.gatherX, tactictm.gatherZ })
+			militarytm:linePlaces(LINE, 100)
+			for n, behaviour in ipairs(list) do
+				M.moveTo(list, behaviour.lineX + 1000, behaviour.lineZ + 1000, n, n) -- in its row, on the way
+			end
+			tactictm:pushStart(150)
+			assert.is_nil(pushed())
+			for n, behaviour in ipairs(list) do
+				M.moveTo(list, behaviour.lineX, behaviour.lineZ, n, n)
+			end
+			assert.is_false(tactictm:gathered(LINE, 700, 500)) -- fewer than 23 within 600
+			tactictm:pushStart(200)
+			assert.equal(5, pushed())
+		end)
+
 		it("writes at the start the estimate of now, not the one of the start of the gather", function()
 			postTurn()
 			frontLine(4)
