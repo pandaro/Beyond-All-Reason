@@ -29,6 +29,7 @@ end
 function ScoutedAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.SCOUTED = self.ai.gridgm:NewDense() --the last frame the centre of the cell was in los, 0 if never
+	self.SEEN = self.ai.gridgm:NewDense() --the same, never made older by Unscout (SeenAge)
 	self.cursor = 0 ---@type integer the last cell looked at
 	self.lastFrame = nil ---@type integer? of the last turn
 	self.oldCells = 0 ---@type integer the cells unscouted in the sweep so far
@@ -72,6 +73,7 @@ function ScoutedAM:look(i, frame)
 	local POS = self.ai.gridgm.CELLS[i].POS ---@type table
 	if spIsPosInLos(POS.x, POS.y, POS.z, self.ai.allyId) then
 		self.SCOUTED:Set(i, frame)
+		self.SEEN:Set(i, frame)
 	elseif frame - self.SCOUTED:Get(i) > UNSCOUTED_AGE then
 		self.oldCells = self.oldCells + 1
 	end
@@ -85,9 +87,14 @@ function ScoutedAM:Age(i) --the frames since the cell i was last seen, the whole
 	return self.game:Frame() - self.SCOUTED:Get(i)
 end
 
+--as Age, but a cell to explore again (Unscout) is as old as it is: the age of what we know of it (the vote of the push)
+function ScoutedAM:SeenAge(i)
+	return self.game:Frame() - self.SEEN:Get(i)
+end
+
 --order 85: the cell i is to be explored again (a unit of the memory of EnemyAM was last there): seen longer than
---UNSCOUTED_AGE ago, at the start of the game at most, and Seen stays true (the vote of the push does not change, order
---67). Nothing for a cell never seen
+--UNSCOUTED_AGE ago, at the start of the game at most, and Seen and SeenAge stay as they are (the vote of the push does not
+--change, orders 67 and 95). Nothing for a cell never seen
 function ScoutedAM:Unscout(i)
 	local seen = self.SCOUTED:Get(i)
 	if seen > 0 then

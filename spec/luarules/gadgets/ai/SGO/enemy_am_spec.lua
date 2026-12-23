@@ -570,6 +570,7 @@ describe("SGO EnemyAM", function()
 			enemyam:Update()
 			assert.same({ 100, 1 }, { enemyam:PileMetal() })
 			assert.same({ 5401, true, 3300 }, { scoutedam:Age(LAND), scoutedam:Seen(LAND), scoutedam:Age(2) })
+			assert.equal(3300, scoutedam:SeenAge(LAND)) -- what we know of it is not older (order 95)
 		end)
 
 		it("stays, a building, until it dies", function()

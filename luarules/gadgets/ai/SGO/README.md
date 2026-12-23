@@ -246,7 +246,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 
 ### The cells not seen
 
-`ScoutedAM` looks at every cell once in `SWEEP_FRAMES` frames, whatever the cadence of its turns, and keeps the frame it was last seen (`Age`). At the end of a sweep, `Unscouted()` is the part of the cells not seen for `UNSCOUTED_AGE` frames. It is the input `unscouted` of `LabsTM`. `Covered()` is the part of the cells in our sight or radar now, counted at every call: `ControlAM` asks it at most once a minute for each team, for the boldness (`MakeBold`, when `TacticTM` calls it).
+`ScoutedAM` looks at every cell once in `SWEEP_FRAMES` frames, whatever the cadence of its turns, and keeps the frame it was last seen (`Age`; a cell to explore again is made older, `Unscout`, but not for the vote of the push: `SeenAge`). At the end of a sweep, `Unscouted()` is the part of the cells not seen for `UNSCOUTED_AGE` frames. It is the input `unscouted` of `LabsTM`. `Covered()` is the part of the cells in our sight or radar now, counted at every call: `ControlAM` asks it at most once a minute for each team, for the boldness (`MakeBold`, when `TacticTM` calls it).
 
 ## The path of a decision
 
@@ -316,7 +316,7 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 | `THREAT_STATIC`, `THREAT_MOBILE` | `EnemyAM` | ally | metal that can hit each cell, by layer `G`, `A`, `S`, `W` |
 | `COVER` | `AlliesAM` | ally | the same, from our turrets |
 | `DAMAGE`, `DEALT` | `DamageAM` | ally | damage taken by our units, and dealt by them, in metal; both fade |
-| `SCOUTED` | `ScoutedAM` | ally | last frame the cell was in line of sight |
+| `SCOUTED`, `SEEN` | `ScoutedAM` | ally | last frame the cell was in line of sight; `SCOUTED` older for a cell to explore again |
 | `AT` | `AlliesAM` | ally | the cards of the buildings of the alliance, by cell |
 | blobs | `EnemyAM` | ally | lumps of enemies |
 | cells taken | `SignalsAM` | ally | the cells of each team; drawn by `EcoAM` |

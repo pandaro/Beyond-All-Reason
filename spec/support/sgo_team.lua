@@ -955,6 +955,9 @@ local function newAI(world)
 		Age = function()
 			return 0
 		end,
+		SeenAge = function()
+			return 0
+		end,
 		-- order 67: every cell was seen, but the ones of world.unseen
 		Seen = function(_, i)
 			return not (world.unseen and world.unseen[i])
@@ -1820,6 +1823,9 @@ function SgoTeam.military()
 	})
 	world.ai.scoutedam = withCovered(world, world.ai, {
 		Age = function(_, i)
+			return world.ages[i] or 100
+		end,
+		SeenAge = function(_, i)
 			return world.ages[i] or 100
 		end,
 		Seen = function(_, i) -- order 67: every cell was seen, but the ones of world.unseen

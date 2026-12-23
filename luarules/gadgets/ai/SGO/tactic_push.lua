@@ -72,7 +72,7 @@ shard_include("utility")
 
 --The vote (order 67, 3; pushVote), for every candidate:
 --  appetite = log(1 + material) / log(1 + the highest material of the candidates) + choke (1 or 0) + breach (1 or 0);
---  trust = 1 - the age of what we know of the cell (ScoutedAM:Age; 0 if its centre is in our sight or radar now, as
+--  trust = 1 - the age of what we know of the cell (ScoutedAM:SeenAge; 0 if its centre is in our sight or radar now, as
 --  ScoutedAM:Known: order 68), (1 - age / the time of the game) * arrival / (arrival + age), from 0 to 1 (order 73,
 --  pandaro: a cell never seen is 0; arrival = the seconds the closest enemy army takes to come there (the closest
 --  blob of the ground that hits the ground, its distance over its speed: EnemyAM:Speed); 1 with no enemy army
@@ -559,7 +559,7 @@ function TacticTM:pushSuccess(LINE, T)
 	local estimate, enemy, blobs = self:pushEstimate(LINE, T.x, T.z)
 	local scoutedam = self.ai.scoutedam
 	local seen = scoutedam:Known(T.i, 0)
-	local age = seen and 0 or scoutedam:Age(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
+	local age = seen and 0 or scoutedam:SeenAge(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
 	local arrival = self:enemyArrival(T.x, T.z)
 	local trust = hasBuilding(T) and 1 or TacticTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND, arrival)
 	T.estimate, T.enemy, T.trust = estimate, enemy, trust
