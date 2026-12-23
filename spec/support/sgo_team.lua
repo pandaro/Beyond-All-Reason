@@ -901,6 +901,9 @@ local function newAI(world)
 		TeamCovers = function(self, ...)
 			return world.env.AlliesAM.TeamCovers(self, ...)
 		end,
+		HasFinished = function(self, ...)
+			return world.env.AlliesAM.HasFinished(self, ...)
+		end,
 		InRadar = function(self, ...)
 			return world.env.AlliesAM.InRadar(self, ...)
 		end,

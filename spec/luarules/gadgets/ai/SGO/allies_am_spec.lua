@@ -288,6 +288,24 @@ describe("SGO AlliesAM", function()
 			})
 		end)
 
+		it("has finished a building of the team with a key, on a layer; no more once it is dead", function()
+			world.DEFS[world.ids.turret].category = "turret"
+			world:place(10, "turret", 1, LAND)
+			world:place(11, "turret", 2, LAND).nanoframe = true
+			for unitID = 10, 11 do
+				alliesam:UnitCreated(world:engineUnit(unitID), world.ids.turret, unitID - 9)
+			end
+			assert.same({ true, true, false, false, false }, {
+				alliesam:HasFinished(1, "turret"),
+				alliesam:HasFinished(1, "turret", "G"),
+				alliesam:HasFinished(1, "turret", "A"),
+				alliesam:HasFinished(1, "factory"),
+				alliesam:HasFinished(2, "turret"), -- under way
+			})
+			alliesam:UnitDead(world:engineUnit(10))
+			assert.is_false(alliesam:HasFinished(1, "turret"))
+		end)
+
 		it("a unit given, finished or not: it came from another team", function()
 			world:place(10, "lab", 1, LAND)
 			world:place(11, "nano", 1, 5).nanoframe = true

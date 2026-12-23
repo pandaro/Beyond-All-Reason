@@ -402,6 +402,16 @@ function AlliesAM:List(teamId, key)
 	return TEAM_LISTS and TEAM_LISTS[key] or EMPTY
 end
 
+--a building of the team with the key (List) is finished; with layer, one with a range on it
+function AlliesAM:HasFinished(teamId, key, layer)
+	for _, CARD in ipairs(self:List(teamId, key)) do
+		if CARD.finished and (not layer or CARD.UNIT.RANGE[layer] > 0) then
+			return true
+		end
+	end
+	return false
+end
+
 local function inRange(CARD, layer, x, z)
 	local range = CARD.UNIT.RANGE[layer]
 	return range > 0 and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= range * range

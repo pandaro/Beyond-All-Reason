@@ -319,7 +319,7 @@ function BuildersTM:Doing(job) --the builders on the job of the opening
 	return count
 end
 
---the opening changed (ManagementTM:OpeningEvent): the builders that help or wait take their next job, the others when their
+--the opening changed (ManagementTM:LookOpening): the builders that help or wait take their next job, the others when their
 --building is done
 function BuildersTM:OpeningChanged()
 	for _, builder in ipairs(self.LIST) do
@@ -869,7 +869,8 @@ end
 --another lab of the kind of LabsTM (NewLab, its intent); in the opening, the lab of FactionLists in a cell of its own
 function JOBS.lab(self, builder, INTENT)
 	if not INTENT then
-		return self:tryPlace(builder, "lab", self.DEFS.lab)
+		local defID = self.DEFS.lab
+		return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, "lab", defID)
 	end
 	return self:tryLabOf(builder, INTENT, "NewLab")
 end
@@ -2001,14 +2002,8 @@ function BuildersTM:openingEvent(defID)
 	end
 end
 
---a building of ours that dies: the nano turret dead before it was finished is lost for the opening; its card is read
---until the next turn of AlliesAM
-function BuildersTM:UnitDead(unit)
+function BuildersTM:UnitDead(unit) --a building of ours that dies
 	local unitID = unit:ID()
-	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
-	if CARD and CARD.team == self.teamId and not CARD.finished and CARD.defId == self.DEFS.nano then
-		self.ai.managementtm:NanoLost()
-	end
 	self.ai.statictm:bigOver(unitID, "dead")
 	self:freeBound(unitID)
 end

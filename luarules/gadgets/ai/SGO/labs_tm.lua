@@ -308,7 +308,6 @@ function LabsTM:Ready(behaviour) --built: the first batch
 	local rec = self.LABS[behaviour.id]
 	if rec then
 		rec.ready = true
-		self.ai.managementtm:OpeningLab(rec)
 		self:ask(rec)
 	end
 end
@@ -320,7 +319,6 @@ function LabsTM:Remove(behaviour) --dead: what was in its queue is gone
 		self:clear(rec)
 		self.LABS[rec.id] = nil
 		self:Release(rec)
-		self.ai.managementtm:LabGone(rec)
 		self.UNREACHED[rec.id] = nil
 	end
 end

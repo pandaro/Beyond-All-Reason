@@ -532,23 +532,48 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.is_true(managementtm:EnergyUp())
 		end)
 
-		it("is over when the nano and the light laser tower are finished, in any order", function()
-			open()
-			managementtm:OpeningEvent("llt")
-			assert.is_false(managementtm:OpeningOver())
-			managementtm:OpeningEvent("nano")
-			assert.is_true(managementtm:OpeningOver())
+		-- order 95: the factors, each a building of the team or an income
+		local FACTORS = { "lab", "energy", "tower", "nano" }
+		local BUILDINGS = { lab = "armlab", tower = "armllt", nano = "armnanotc" }
+		local function gives(name, unitID)
+			if BUILDINGS[name] then
+				SgoTeam.place(world, unitID, BUILDINGS[name], 5)
+			else
+				world.ai.economytm.NOW.energy.income = 40
+			end
+		end
+
+		it("is over with a lab, 40 of energy, a tower and a nano turret, whatever the one missing before", function()
+			for last, missing in ipairs(FACTORS) do
+				open()
+				for n, name in ipairs(FACTORS) do
+					if n ~= last then
+						gives(name, 600 + n)
+					end
+				end
+				managementtm:LookOpening(nil)
+				assert.same({ missing, false }, { missing, managementtm:OpeningOver() })
+				assert.is_true(OPENING.MISSING[missing])
+				gives(missing, 600 + last)
+				managementtm:LookOpening(nil)
+				assert.same({ missing, true }, { missing, managementtm:OpeningOver() })
+				world.ai.economytm.NOW.energy.income = 10 -- over for good
+				managementtm:LookOpening(nil)
+				assert.is_true(managementtm:OpeningOver())
+			end
 		end)
 
-		it("is over when its lab is let go", function()
+		it("lacks what is under way, an antiair tower, 39 of energy; a tower given by an ally counts", function()
 			open()
-			local LAB = {}
-			managementtm:OpeningLab(LAB) -- the first one finished
-			managementtm:OpeningLab({})
-			managementtm:LabGone({})
-			assert.is_false(managementtm:OpeningOver())
-			managementtm:LabGone(LAB)
-			assert.is_true(managementtm:OpeningOver())
+			world.ai.economytm.NOW.energy.income = 39
+			SgoTeam.place(world, 601, "armlab", 5).beingBuilt = true
+			SgoTeam.place(world, 602, "armnanotc", 5).beingBuilt = true
+			SgoTeam.place(world, 603, "armrl", 5)
+			managementtm:LookOpening(nil)
+			assert.same({ lab = true, energy = true, tower = true, nano = true }, OPENING.MISSING)
+			SgoTeam.place(world, 604, "armllt", 5).given = true
+			managementtm:LookOpening(nil)
+			assert.is_false(OPENING.MISSING.tower)
 		end)
 	end)
 

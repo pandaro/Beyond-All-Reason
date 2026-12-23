@@ -42,6 +42,11 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 	end
 
+	local function armckLabs() -- armck builds the lab too, as in the game
+		local UNIT = world.ai.armygm.UNITS.armck
+		UNIT.BUILDS = { "armlab", unpack(UNIT.BUILDS) }
+	end
+
 	local function hasLab() -- the team has its lab: none to make again (order 95)
 		world.ai.labstm.T1Again = function()
 			return nil
@@ -1685,7 +1690,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(managementtm:OpeningSlot(out(24))) -- the two are taken
 		end)
 
-		it("is over when the nano dies while it is built: the utility asks for it", function()
+		-- order 95: the opening goes by its factors
+		it("goes on when the nano dies while it is built: the first builder makes it again", function()
 			start()
 			throughStart()
 			out(21)
@@ -1693,7 +1699,56 @@ describe("SGO BuildersTM and BuildersB", function()
 			create(700, world.DEFS[-cmdID].name, x, z, 21) -- started, nobody helps it: it decays
 			assert.is_false(managementtm:OpeningOver())
 			SgoTeam.dead(world, 700)
+			assert.is_false(managementtm:OpeningOver())
+			assert.are.same({ -ids.armnanotc }, { (jobOf(21)) })
+			throughBase()
 			assert.is_true(managementtm:OpeningOver())
+		end)
+
+		it("goes on when the lab is lost: the commander makes it again, a builder without the commander", function()
+			start()
+			armckLabs()
+			throughStart()
+			SgoTeam.dead(world, LAB)
+			assert.is_false(managementtm:OpeningOver())
+			assert.are.same({ -ids.armlab, "lab" }, { (jobOf(10)), commander.need })
+			local other = done(10)
+			local first = out(21)
+			commander:OwnerDead()
+			SgoTeam.dead(world, 10)
+			SgoTeam.dead(world, other)
+			done(21) -- the nano, that it was making
+			assert.are.same({ -ids.armlab, "lab" }, { (jobOf(21)), first.need })
+		end)
+
+		it("goes on when the tower is lost before the nano: it is made again", function()
+			start()
+			throughStart()
+			local first = out(21)
+			create(650, "armllt", 600, 500)
+			SgoTeam.finished(world, 650)
+			SgoTeam.dead(world, 650)
+			done(21) -- the nano
+			assert.is_false(managementtm:OpeningOver())
+			done(10) -- the radar
+			assert.are.same({ -ids.armllt, "llt" }, { (jobOf(21)), first.need })
+			done(21)
+			assert.is_true(managementtm:OpeningOver())
+		end)
+
+		it("has the commander make energy with its income under 40, but while the metal stalls", function()
+			start()
+			throughStart()
+			out(21)
+			world.flows.energy.income, world.flows.energy.pull = 30, 10
+			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 10
+			needsAt(20 * 30)
+			assert.equal("metal", managementtm:OpeningPause())
+			assert.equal("assistNano", commander.need)
+			world.metal = 500
+			needsAt(40 * 30)
+			assert.is_nil(managementtm:OpeningPause())
+			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
 		end)
 
 		it("goes on when the builder of the nano dies but the nano is finished: its event as always", function()
@@ -2561,25 +2616,6 @@ describe("SGO BuildersTM and BuildersB", function()
 
 	describe("the buildings of ours under way, from the register", function()
 
-		it(
-			"tell the opening of a nano turret lost before it was finished, not of one finished nor of an ally",
-			function()
-				local LOST = 0
-				world.ai.managementtm.NanoLost = function()
-					LOST = LOST + 1
-				end
-				create(500, "armnanotc", 900, 600)
-				create(501, "armnanotc", 1000, 600)
-				SgoTeam.finished(world, 501)
-				SgoTeam.place(world, 502, "armnanotc", 1, 1100, 600, SgoTeam.TEAM + 1).beingBuilt = true
-				SgoTeam.dead(world, 501)
-				SgoTeam.dead(world, 502)
-				assert.equal(0, LOST)
-				SgoTeam.dead(world, 500)
-				assert.equal(1, LOST)
-			end
-		)
-
 		it("place the nano turret by the lab finished first, else by the one under way, else the base", function()
 			local placementtm = world.ai.placementtm
 			local baseX, baseZ = world.ai.buildingstm:BaseCentre()
@@ -2685,6 +2721,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 
 		it("are these, of every job", function()
+			armckLabs()
 			energyFine()
 			GOT = {}
 			spy(world.ai.placementtm, {
