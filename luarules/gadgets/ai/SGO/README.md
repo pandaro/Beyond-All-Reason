@@ -60,7 +60,7 @@ How to read it:
   - `DamageAM` asks `ControlAM` whose the ground is (`TerritoryAt`, the line `lost`) and `EnemyAM` the blob of a tower (`BlobAt`, its field `known`);
   - `EcoAM` has `SignalsAM` draw the cells taken (`DrawClaims`, in `DrawDebug`);
   - the line `[SGO economy]` is written by `EconomyTM`, but `ManagementTM` asks for it (`WriteStats`) and passes what the deciders do, so `EconomyTM` reads none of them.
-- The notices of perception give nothing back to who tells them. `DamageAM` tells `AlliesAM` and `EnemyAM` a big damage (`AddEvent`), and `EnemyAM` an enemy that hits us (`UnknownHit`), if it hits a building or a builder of ours or still hits the army (`Struck`), and a hit of ours (`BBResponse`, black box). `AlliesAM` and `EnemyAM` tell `ControlAM` which cells the towers began or ceased to reach (`Changed`), `EnemyAM` tells `ScoutedAM` a cell to explore again (`Unscout`). To `SignalsAM`, `EnemyAM` tells a lump that is gone (`BlobGone`), `EcoAM` a team that is gone (`TeamGone`).
+- The notices of perception give nothing back to who tells them. `DamageAM` tells `AlliesAM` and `EnemyAM` a big damage (`AddEvent`), and `EnemyAM` an enemy that hits us (`UnknownHit`), if it hits a building or a builder of ours or still hits the army (`Struck`), and a hit of ours (`BBResponse`, black box). `AlliesAM` and `EnemyAM` tell `ControlAM` which cells the towers began or ceased to reach (`Changed`), `EnemyAM` tells `ScoutedAM` a cell to explore again (`Unscout`). To `SignalsAM`, `EnemyAM` tells a lump that is gone (`BlobGone`), `EcoAM` a team that is gone or alive again (`TeamGone`, `TeamBack`).
 - The deciders may read one another, tactics and parts, in the two ways. The pairs that do are known, and listed in [Who calls whom](#who-calls-whom).
 - Perceptions are in the perceivers, decisions in the deciders. Only what is born and used inside one decider stays there. An account made from more than one module, or read by more than one, is in perception: with one source, inside the perceiver of that source; with more, in the module of level 2 that fits it best. Who asks for it second moves it out, and does not write it again. What is left in the deciders is in [What stays in the deciders](#what-stays-in-the-deciders).
 - Only the behaviours give orders to the engine.
@@ -259,7 +259,7 @@ The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `Unit
 
 The modules after `AlliesAM` in `modules.lua` (all the ones that hear these events but `EnemyAM`) hear an event after it, so the card is already right. A dead unit leaves the lists at once; its card stays readable, with `dead` true, until the next turn of `AlliesAM`.
 
-A team is dead (`DEAD`, `players.lua`) when it has no unit alive, from minute `DEAD_FROM` (4) on; one that has a unit again is alive again. `AlliesAM` looks at our teams, `EnemyAM` at theirs, at every turn, and every module asks that one test: the start of a dead team is no base, no target and no side of the enemy, and the army of an enemy team on average leaves it out.
+A team is dead (`DEAD`, `players.lua`) when it has no unit alive, from minute `DEAD_FROM` (4) on; one that has a unit again is alive again, and takes back its cells that no other team took (`SignalsAM:TeamBack`). `AlliesAM` looks at our teams, `EnemyAM` at theirs, at every turn, and every module asks that one test: the start of a dead team is no base, no target and no side of the enemy, and the army of an enemy team on average leaves it out.
 
 | Reading | What |
 | --- | --- |

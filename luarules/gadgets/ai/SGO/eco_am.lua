@@ -238,6 +238,7 @@ function EcoAM:newTeam(teamId)
 	TEAM.hadLab = false --a lab of it was finished: the anchor stays there
 	self.TEAMS[teamId] = TEAM
 	self.TEAM_LIST[#self.TEAM_LIST + 1] = TEAM
+	self.ai.signalsam:TeamBack(teamId)
 end
 
 function EcoAM:isOurs(teamId) --an AI of SGO that runs here

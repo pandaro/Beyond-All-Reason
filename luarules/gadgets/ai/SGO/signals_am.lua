@@ -2,7 +2,7 @@ shard_include("toolbox")
 
 --the register of the engagements of the alliance: which team of SGO took what, for the others to see. Intentions, not
 --facts, so no perceiver holds them; and no choice is made here: who chooses writes, who asks reads. It has no turn: who
---sees an owner go away tells it (TeamGone, EcoAM; BlobGone, EnemyAM). It keeps too, for the lines of the
+--sees an owner go away or come back tells it (TeamGone, TeamBack, EcoAM; BlobGone, EnemyAM). It keeps too, for the lines of the
 --black box only, the base and the builders that each team tells (ControlAM:WhereFor)
 SignalsAM = class(Module)
 
@@ -28,6 +28,7 @@ function SignalsAM:Init()
 	self.CLAIM = {} ---@type table<integer, integer?> index -> the team that took it (Claim)
 	self.CLAIM_ROLE = {} ---@type table<integer, string?> index -> its role, for the drawing
 	self.CLAIMED = {} ---@type integer[] the cells taken, in order
+	self.FREED = {} ---@type table<integer, table?> team dead -> the cells freed at its death, each with its role after it
 	--order 49: the commander of every team of SGO that expands or is the static, a point of its front line (CommanderAt)
 	self.COMMANDER_X, self.COMMANDER_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	--order 53: the spot of the push of every team of SGO, from its arrive to its end, a point of its front line (PushAt)
@@ -50,17 +51,33 @@ function SignalsAM:Owner(i) --the team that took the cell i, nil if none
 	return self.CLAIM[i]
 end
 
-function SignalsAM:TeamGone(teamId) --dead, or no longer here (EcoAM:dropTeam): its cells are free, its hunts over
+--dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its hunts over
+function SignalsAM:TeamGone(teamId)
+	local FREED = {} ---@type table
 	for k = #self.CLAIMED, 1, -1 do
 		local i = self.CLAIMED[k]
 		if self.CLAIM[i] == teamId then
+			FREED[#FREED + 1] = i
+			FREED[#FREED + 1] = self.CLAIM_ROLE[i]
 			self.CLAIM[i], self.CLAIM_ROLE[i] = nil, nil
 			table.remove(self.CLAIMED, k)
 		end
 	end
+	self.FREED[teamId] = FREED
 	for _, H in pairs(self.HUNTED) do
 		H.METAL[teamId], H.COUNT[teamId], H.ORDERED[teamId] = nil, nil, nil
 	end
+end
+
+--alive again (EcoAM:newTeam): the cells freed at its death are its own again, but the ones that another team took since
+function SignalsAM:TeamBack(teamId)
+	local FREED = self.FREED[teamId]
+	for k = 1, FREED and #FREED or 0, 2 do
+		if not self.CLAIM[FREED[k]] then
+			self:Claim(FREED[k], teamId, FREED[k + 1])
+		end
+	end
+	self.FREED[teamId] = nil
 end
 
 function SignalsAM:DrawClaims(map, channel) --the cells taken, with their role and team, in the drawing of EcoAM

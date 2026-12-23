@@ -42,6 +42,19 @@ describe("SGO SignalsAM", function()
 			signalsam:Claim(3, OURS, "fusion") -- free for another
 			assert.equal(OURS, signalsam:Owner(3))
 		end)
+
+		it("freed at the death of a team are its own again when it is back, but the ones taken since", function()
+			signalsam:Claim(3, ALLIED, "solar")
+			signalsam:Claim(5, ALLIED, "lab")
+			signalsam:TeamGone(ALLIED)
+			signalsam:Claim(3, OURS, "fusion")
+			signalsam:TeamBack(ALLIED)
+			assert.same({ OURS, ALLIED }, { signalsam:Owner(3), signalsam:Owner(5) })
+			assert.equal("lab", signalsam.CLAIM_ROLE[5])
+			assert.equal(2, #signalsam.CLAIMED)
+			signalsam:TeamBack(ALLIED) -- once
+			assert.equal(2, #signalsam.CLAIMED)
+		end)
 	end)
 
 	describe("the points of the front line", function()
