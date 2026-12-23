@@ -127,21 +127,29 @@ describe("SGO ManagementTM", function()
 	end)
 
 	describe("the big yard", function()
-		it("a fusion under way, or a builder that goes to it: no advanced one, no T3", function()
+		it("a fusion that a builder goes to: no other fusion; under way: no advanced one, no T3", function()
 			local other = builder("armack", 420, 400, "mex")
 			assert.is_true(builderstm:tryFusion(other)) -- it goes to it
-			for _ = 1, 2 do
-				assert.is_false(managementtm:YardFree(ids.armafus, eco))
-				assert.is_false(builderstm:tryFusion(eco))
-				assert.is_true(labstm:T3Due()) -- due, but the yard is not free
-				assert.is_false(labstm:T3Due(eco))
-				assert.is_false(builderstm:tryT3(eco))
-				if not other.buildingID then
-					start(other)
-				end
-			end
+			assert.is_false(managementtm:YardFree(ids.armfus, eco))
+			assert.is_false(builderstm:tryFusion(eco))
+			assert.is_true(managementtm:YardFree(ids.armafus, eco)) -- order 95: taken, it stops only its own kind
+			assert.is_true(labstm:T3Due(eco))
+			start(other)
+			assert.is_false(managementtm:YardFree(ids.armafus, eco))
+			assert.is_false(builderstm:tryFusion(eco))
+			assert.is_true(labstm:T3Due()) -- due, but the yard is not free
+			assert.is_false(labstm:T3Due(eco))
+			assert.is_false(builderstm:tryT3(eco))
 			SgoTeam.finished(world, other.buildingID)
 			assert.is_true(labstm:T3Due(eco))
+		end)
+
+		-- order 95: the T3 taken kept the fusions waiting for the whole road of its builder
+		it("the T3 only taken by a builder: a fusion all the same", function()
+			local other = builder("armack", 420, 400, "mex")
+			other:Build("lab", 1, T3, 900, 200)
+			assert.equal(1, #managementtm:Yards())
+			assert.is_true(builderstm:tryFusion(eco))
 		end)
 
 		it("the T3 under way: no fusion; finished, a fusion", function()
