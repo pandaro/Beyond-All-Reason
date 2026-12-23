@@ -186,8 +186,6 @@ describe("SGO military_escort", function()
 			killedAll = 0,
 			x = 650,
 			z = 650,
-			placeX = 660,
-			placeZ = 650,
 			holdFrame = 0,
 			lostAll = 0,
 			fighting = false,
@@ -224,7 +222,6 @@ describe("SGO military_escort", function()
 			for n = 1, 4 do -- order 59: on the line, none ahead
 				assert.equal(500, list[n].lineZ)
 			end
-			assert.same({ 600, 500 }, { LINE.placeX, LINE.placeZ })
 		end)
 
 		it("sparse at the start: one unit on two cells, three cells for two units", function()
@@ -1681,7 +1678,6 @@ describe("SGO military_escort", function()
 			local LINE = spotLine(3)
 			militarytm:linePush(LINE, 1000) -- not the push: no point
 			assert.is_nil(signalsam.PUSH_X[team])
-			LINE.arriveFrame = nil
 			setPush(5)
 			militarytm:linePush(LINE, 1100)
 			assert.same({ true, 600, 600 }, { tactictm.pushArrived, signalsam.PUSH_X[team], signalsam.PUSH_Z[team] })
@@ -2129,7 +2125,6 @@ describe("SGO military_escort", function()
 
 		it("arrives with its units spread, GATHER_SHARE of them within GATHER_REACH of the spot", function()
 			local LINE = spotLine(4)
-			LINE.placeX, LINE.placeZ = 1500, 1500 -- its middle far from its places
 			setPush(5)
 			M.moveTo(list, 2000, 2000)
 			M.moveTo(list, 600, 900, 1, 2) -- 2 of 4 within 600: not there
@@ -2141,18 +2136,26 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=4"))
 		end)
 
-		it("just out, its middle still on the places of the gather: not arrived, until its units are there", function()
+		it("just out: not arrived, wherever its places are, until its units are at the target (order 95)", function()
 			local LINE = spotLine(4)
-			LINE.x, LINE.z, LINE.placeX, LINE.placeZ = 2000, 2000, 2000, 2000
+			LINE.x, LINE.z = 2000, 2000
 			M.moveTo(list, 2000, 2000)
 			setPush(5)
 			militarytm:armyOut(LINE, 600, 600)
 			militarytm:linePush(LINE, 1000)
-			assert.same({ nil, false }, { LINE.arriveFrame, tactictm.pushArrived })
+			LINE.x, LINE.z = 600, 600 -- its middle on its places, at the tower say, its units not at the target
+			militarytm:linePlaces(LINE, 1000)
+			militarytm:linePush(LINE, 1000)
+			assert.is_false(tactictm.pushArrived)
 			assert.equal(0, #M.lines("event=arrive"))
-			M.moveTo(list, 600, 900, 1, 3) -- 3 of 4, with no new places yet
+			M.moveTo(list, 600, 900, 1, 3) -- 3 of 4
 			militarytm:linePush(LINE, 1001)
-			assert.same({ 1001, true }, { LINE.arriveFrame, tactictm.pushArrived })
+			assert.same({ 1001, true }, { LINE.holdFrame, tactictm.pushArrived })
+			M.moveTo(list, 2000, 2000) -- away and back: it is arrived once
+			militarytm:linePush(LINE, 5000)
+			M.moveTo(list, 600, 900)
+			militarytm:linePush(LINE, 5001)
+			assert.same({ 1, 1 }, { #M.lines("event=arrive"), #M.lines("event=hold") })
 		end)
 
 		it("arrived, its spot free and no expander alive: it ends (nobuilder), the next target another", function()

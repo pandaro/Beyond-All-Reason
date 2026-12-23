@@ -304,9 +304,6 @@ local function newLine(anchor)
 		hitFrame = 0, --for Circle: a line keeps no hit
 		hitRange = 0,
 		holdFrame = 0, --its last line push arrive or hold
-		placeX = nil, --the middle of its places, at its last linePlaces; nil after armyOut, until the new ones
-		placeZ = nil,
-		arriveFrame = nil, --at its spot since, nil if not there
 		lostAll = 0, --metal of its units dead, fight or not (the black box)
 		killedAll = 0, --metal of the enemies killed in its fights (the black box, order 53)
 	}
@@ -985,7 +982,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	local pushing = LINE.anchor == FRONT_KEY and self.ai.tactictm.army == "push"
 	local under, STATIC = self:underTowers(LINE), self.ai.enemyam.THREAT_STATIC.G
-	local sumX, sumZ, placed, first, before = 0, 0, 0, 1, 0
+	local first, before = 1, 0
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
 		local point = points > 1 and self:weightPoint((before + after) / 2, metal, total, points) or 1
@@ -1014,15 +1011,11 @@ function MilitaryTM:linePlaces(LINE, frame)
 					elseif i and STATIC:Get(i) > 0 then --the target is out of their fire: there, not back toward the base
 						x, z = anchorX, anchorZ
 					end
-					x, z = self:linePlace(MEMBERS[n], x, z, frame)
-					sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
+					self:linePlace(MEMBERS[n], x, z, frame)
 				end
 			end
 		end
 		first, before = last + 1, after
-	end
-	if placed > 0 then
-		LINE.placeX, LINE.placeZ = sumX / placed, sumZ / placed
 	end
 end
 
@@ -1267,9 +1260,6 @@ function MilitaryTM:armyLeaves(frame)
 		self:endLineFight(ARMY, "left", frame)
 	end
 	self.repairFrame = nil --order 57-bis: the commander and the rez back to their jobs at once
-	if ARMY then
-		ARMY.arriveFrame = nil
-	end
 	return ARMY
 end
 
@@ -1286,8 +1276,7 @@ end
 --their new places, the metal killed and lost is of this push (the black box). Order 58: the post of who waits on the
 --line is one at once, not only at the next lookPosts (React runs between)
 function MilitaryTM:armyOut(LINE, x, z)
-	LINE.killedAll, LINE.lostAll, LINE.arriveFrame = 0, 0, nil
-	LINE.placeX, LINE.placeZ = nil, nil --the old places say nothing of the target (linePush)
+	LINE.killedAll, LINE.lostAll = 0, 0
 	local frontX, frontZ = self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY]
 	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x, z
 	if frontX and not self.POST_ORDER[JOIN_KEY] then
@@ -1314,25 +1303,19 @@ function MilitaryTM:armyMetal()
 	return metal
 end
 
---the army that pushes at its target: arrives (its middle within LINE_MOVE of the middle of its places, or GATHER_SHARE
---of its units within GATHER_REACH of the point: order 57-bis; it leaves past twice that, and not so many there), and
---holds it: a line push hold once a minute while there. With no new places yet (armyOut) only its units say it
+--the army that pushes arrives, once for a target (TacticTM.pushArrived), when GATHER_SHARE of its units are within
+--GATHER_REACH of the point of the target (order 57-bis), wherever its places are: at the tower that covers it they may
+--be far from it. Then it holds it: a line push hold once a minute while there
 function MilitaryTM:linePush(LINE, frame)
 	local tactictm = self.ai.tactictm
 	local T = tactictm.PUSH
-	if LINE.anchor ~= FRONT_KEY or not T then
-		LINE.arriveFrame = nil
+	if LINE.anchor ~= FRONT_KEY or not T or not tactictm:gathered(LINE, T.x, T.z) then
 		return
-	end
-	local distance = LINE.placeX and Toolbox.DistanceSquared(LINE.x, LINE.z, LINE.placeX, LINE.placeZ) or HUGE
-	local there = tactictm:gathered(LINE, T.x, T.z) --order 57-bis: spread, but there
-	if LINE.arriveFrame and distance > 4 * LINE_MOVE * LINE_MOVE and not there then
-		LINE.arriveFrame = nil
-	elseif not LINE.arriveFrame and (distance <= LINE_MOVE * LINE_MOVE or there) then
-		LINE.arriveFrame, LINE.holdFrame = frame, frame
+	elseif not tactictm.pushArrived then
+		LINE.holdFrame = frame
 		tactictm:pushArrives(T)
 		tactictm:pushLine(LINE, T, "arrive", frame, 0)
-	elseif LINE.arriveFrame and frame - LINE.holdFrame >= Toolbox.MINUTE then
+	elseif frame - LINE.holdFrame >= Toolbox.MINUTE then
 		LINE.holdFrame = frame
 		tactictm:pushLine(LINE, T, "hold", frame, 0)
 	end
