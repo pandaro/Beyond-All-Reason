@@ -1621,6 +1621,23 @@ describe("SGO CommanderB (order 49)", function()
 			pushes(world.orders[1], 1000, 640, 250)
 		end)
 
+		it("the expander of the push that flees goes home, not back to the spot of the push (order 95)", function()
+			SgoTeam.place(world, 21, "armck", 1, 1000, 650)
+			local builder = SgoTeam.behaviour(world, 21)
+			builder.ready, builder.waiting, builder.post = true, true, "expansion"
+			tactictm.pushSpot, tactictm.pushArrived, tactictm.PUSH = 3, true, {}
+			builderstm.pushExpanderID = 21
+			builderstm:assign(builder)
+			assert.same({ "mex", "push", 1000, 700 }, { builder.job, builder.need, builder.x, builder.z })
+			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armwar], x = 1000, z = 650 }
+			builderstm:flee(world.frame)
+			assert.same({ true, "home" }, { world.ai.alliesam:Fled(21), builder.fleeTo })
+			assert.are_not.equal("push", builder.need)
+			assert.are_not.equal(1000, builder.x)
+			assert.equal(0, buildingstm.SPOT_STATE[3]) -- free for another
+			world.ai.enemyam.LIST[1] = nil
+		end)
+
 		it("the expander of the push is chosen again when it dies or flees; none with a building of its own", function()
 			SgoTeam.place(world, 21, "armck", 1, 700, 384)
 			SgoTeam.place(world, 22, "armck", 1, 300, 384)

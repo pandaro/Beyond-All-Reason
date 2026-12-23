@@ -466,7 +466,12 @@ function BuildersTM:assign(builder)
 		return --order 89: the big yard that nobody works on, before any other job
 	elseif self:resumeLab(builder) then
 		return --order 95: then the lab that nobody works on
-	elseif self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
+	elseif
+		self.FACTION
+		and builder.id == self.pushExpanderID
+		and not self.ai.alliesam:Fled(builder.id) --order 95: it flees from there
+		and self:pushJob(builder)
+	then
 		return
 	elseif self.FACTION and self:pairJob(builder) then
 		return
