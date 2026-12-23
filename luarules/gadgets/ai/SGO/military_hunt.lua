@@ -2,7 +2,8 @@
 --(tactic_hunt.lua: which, with how much force, till when), in place of the defense of the squad that forms.
 --Who goes (huntUnits), the units added one at a time until they are enough (TacticTM:huntEnough): the units of the army
 --on the line, on their way to it, or that wait there while it gathers or pushes (order 88), and the scouts of the ground
---that are armed (order 71: not a plane, a radar plane, one with a squad or on the trip of a push), each only to the blob
+--that are armed (order 71: not a plane, a radar plane, one with a squad or on the trip of a push) if nothing of the blob
+--shoots (pandaro: a scout attacks only a prey that cannot answer; huntScoutFree), each only to the blob
 --that lacks hunters closest to it (order 84, huntClosest), the first to arrive first (order 84: the distance over the
 --speed: the slow ones go last, none is left out). A scout counts its metal as every hunter (order 72) and leaves its
 --trip, to scout again when the hunt is over (huntScout; a line hunt event=scout). Never the units of the push, from the
@@ -95,7 +96,7 @@ function MilitaryTM:huntKinds(key, BLOB)
 		if unitX and scout.hunt and scout.post == key then
 			hunters, force = hunters + 1, force + scout.UNIT.metalCost
 			HUNTERS.MEMBERS[hunters] = scout
-		elseif not unitX or not self:huntScoutFree(scout) then
+		elseif not unitX or not self:huntScoutFree(scout, BLOB) then
 			other = other + (scout.hunt and 1 or 0) --the ones that never hunt are not counted
 		elseif not mapgm:Reachable(scout.UNIT.mtype, unitX, unitZ, x, z) then
 			unreach = unreach + 1
@@ -277,9 +278,11 @@ function MilitaryTM:HuntDead(behaviour)
 end
 
 --a scout of the ground that may hunt (order 71, pandaro): armed, not a plane, a radar plane, one on the trip of a push,
---nor one already in a hunt
-function MilitaryTM:huntScoutFree(scout)
-	return scout.armed and not scout.hunt and not scout.radarPlane and not scout.pushTrip and scout.UNIT.mtype ~= "air"
+--nor one already in a hunt; only a blob with nothing that shoots (pandaro: a prey that cannot answer; EnemyAM.ArmedMetal:
+--a dot of the radar counts as armed)
+function MilitaryTM:huntScoutFree(scout, BLOB)
+	local free = scout.armed and not scout.hunt and not scout.radarPlane and not scout.pushTrip
+	return free and scout.UNIT.mtype ~= "air" and EnemyAM.ArmedMetal(BLOB) <= 0
 end
 
 --a scout enters the hunt (order 71): it leaves its attack and its trip, and takes the post of the hunt as the others;

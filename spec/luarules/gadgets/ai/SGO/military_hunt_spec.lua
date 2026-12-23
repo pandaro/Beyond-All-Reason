@@ -622,6 +622,12 @@ describe("SGO military_hunt", function()
 	describe("the scouts", function()
 		local scout ---@type table
 
+		local function prey() -- 25 of metal with nothing that shoots
+			local BLOB = blob(7, 2, 2, 25)
+			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 0, 25
+			return BLOB
+		end
+
 		before_each(function()
 			inLine(1, 2, 3, 4)
 			scout = M.unit("armflea", 400, 380)
@@ -630,7 +636,7 @@ describe("SGO military_hunt", function()
 		end)
 
 		it("the armed scout closest goes in, its trip left; it counts its metal; at the end it scouts again", function()
-			blob(7, 2, 2, 25) -- 50 of the metal: the scout and the closest of the line, for twice its units
+			prey() -- the scout and the closest of the line, for twice its units
 			scout.TRIP.on, scout.TRIP.cell = true, 1
 			hunt()
 			assert.same({ tactictm.HUNTS[1], -3, false }, { scout.hunt, scout.post, scout.TRIP.on })
@@ -645,22 +651,40 @@ describe("SGO military_hunt", function()
 		end)
 
 		it("not a plane, a radar plane, one on the trip of a push, nor unarmed", function()
-			blob(7, 2, 2, 25)
+			local BLOB = prey()
 			for _, how in ipairs({ "radarPlane", "pushTrip" }) do
 				scout[how] = true
-				assert.is_false(militarytm:huntScoutFree(scout) == true, how)
+				assert.is_false(militarytm:huntScoutFree(scout, BLOB) == true, how)
 				scout[how] = false
 			end
 			scout.armed = false
-			assert.is_false(militarytm:huntScoutFree(scout) == true)
+			assert.is_false(militarytm:huntScoutFree(scout, BLOB) == true)
 			scout.armed = true
-			assert.is_true(militarytm:huntScoutFree(scout))
+			assert.is_true(militarytm:huntScoutFree(scout, BLOB))
 			scout.UNIT = { mtype = "air" }
-			assert.is_false(militarytm:huntScoutFree(scout))
+			assert.is_false(militarytm:huntScoutFree(scout, BLOB))
+		end)
+
+		-- pandaro, 23 December: a scout attacks only a prey that cannot answer
+		it("not to a group with something that shoots, a dot of the radar too; one in the hunt stays", function()
+			local BLOB = prey()
+			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 5, 20
+			hunt()
+			assert.same({ false, { -3, -3, 0, 0 } }, { scout.hunt, posts() }) -- the line goes, not the closer scout
+			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 0, 25
+			list[1].post, list[2].post = 0, 0
+			hunt(110)
+			assert.equal(-3, scout.post)
+			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 25, 0
+			hunt(120)
+			assert.equal(-3, scout.post)
+			world.blobs.G = {}
+			local DOT = blob(8, 3, 1, 120, true)
+			assert.is_false(militarytm:huntScoutFree({ armed = true, UNIT = scout.UNIT }, DOT))
 		end)
 
 		it("the army back: the scout goes all the same, alone (order 95)", function()
-			blob(7, 2, 2, 25)
+			prey()
 			tactictm.army = "back"
 			hunt()
 			assert.same({ tactictm.HUNTS[1], -3 }, { scout.hunt, scout.post })
@@ -668,7 +692,7 @@ describe("SGO military_hunt", function()
 		end)
 
 		it("a scout in a hunt does not scout: no pick, no danger", function()
-			blob(7, 2, 2, 25)
+			prey()
 			hunt()
 			scout.targetCell = nil
 			militarytm:turnScouts(200)
@@ -939,7 +963,8 @@ describe("SGO military_hunt", function()
 		it("who goes: free, from the push, a scout", function()
 			inBase = true
 			list[1].post = -2 -- it waits on the line
-			blob(7, 2, 1, 300)
+			local BLOB = blob(7, 2, 1, 300)
+			BLOB.KNOWN.count, BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 3, 0, 300 -- six by the number; the scout may go
 			local scout = M.unit("armflea", 1000, 1000)
 			scout.armed = true
 			tactictm.PUSH = M.spotTarget(5, 600, 600)
