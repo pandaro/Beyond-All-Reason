@@ -585,6 +585,34 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.is_nil(firing())
 			enemyam.STATICS[900] = nil
 		end)
+
+		local function gunship(x, range)
+			local UNIT = enemy(x, range)
+			UNIT.mtype, UNIT.DPS = "air", { G = 10 }
+		end
+
+		it("not the armed group under a gunship, out of range itself; the one that reaches, yes (order 95)", function()
+			local UNDER = blob(1100, 100)
+			gunship(1100, 300)
+			local UNIT = enemy(1100, 50) -- of the group: 60 at most, it is at 100
+			assert.is_nil(firing())
+			local FAR = blob(1700, 100)
+			enemy(1700, 800)
+			assert.equal(FAR, firing()) -- the group under the gunship is closer
+			UNIT.RANGE.G = 200
+			assert.equal(UNDER, firing()) -- a unit of its own fires
+		end)
+
+		it("one of an enemy remembered that takes the place of a gunship in the balance (order 95)", function()
+			local UNDER = blob(1100, 100)
+			gunship(1100, 300)
+			assert.is_nil(firing())
+			table.remove(enemyam.LIST)
+			enemyam.MEMORY[95] =
+				{ id = 95, metal = 100, UNIT = { RANGE = { G = 300 } }, layer = "G", x = 1100, z = 100 }
+			assert.equal(UNDER, firing())
+			enemyam.MEMORY[95] = nil
+		end)
 	end)
 
 	describe("the estimate of a fight", function() -- of a force of 648 at 200, 100, on the ground
