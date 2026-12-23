@@ -605,15 +605,17 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 
 			local function played(name) -- out of the opening, with the builder 20
 				open()
+				local builder
 				if name then
 					SgoTeam.place(world, 20, name, 5)
-					SgoTeam.behaviour(world, 20)
+					builder = SgoTeam.behaviour(world, 20)
 				end
 				for n, factor in ipairs(FACTORS) do
 					gives(factor, 600 + n)
 				end
 				managementtm:LookOpening()
 				assert.is_true(managementtm:OpeningOver())
+				return builder
 			end
 
 			it("is open again without three of the four, until all are back", function()
@@ -642,6 +644,26 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				assert.is_true(lose(601, 603, 604))
 				played("armcom")
 				assert.is_false(lose(601, 603, 604))
+			end)
+
+			it("open again, is over once nobody can play it, and open again with a new builder", function()
+				local builder = played("armck")
+				assert.is_false(lose(601, 603, 604))
+				gives("lab", 605)
+				gives("tower", 606)
+				builder:OwnerDead()
+				assert.is_true(lose(20))
+				SgoTeam.place(world, 21, "armck", 5)
+				SgoTeam.behaviour(world, 21)
+				assert.is_true(lose()) -- the energy and two more are there
+				assert.is_false(lose(605, 606))
+			end)
+
+			it("the first one is not over with nobody to play it: the lab makes who does", function()
+				open()
+				gives("lab", 601)
+				assert.is_false(lose())
+				assert.is_false(lose())
 			end)
 		end)
 

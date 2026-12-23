@@ -252,6 +252,7 @@ end
 ---@class SgoOpening
 ---@field MISSING table<string, boolean?>
 ---@field over boolean
+---@field again boolean open again, the base lost (LookOpening)
 ---@field pause string? the resource that stalls in the opening (watchPause)
 ---@field pauseFrame integer? the frame of the last change of pause
 
@@ -278,6 +279,7 @@ function ManagementTM:initOpening()
 	self.OPENING = {
 		MISSING = {}, --factor -> the team lacks it (LookOpening)
 		over = false,
+		again = false,
 		pause = nil, --the resource that stalls, the lab waits (OpeningPause, order 75)
 		pauseFrame = 0, --when pause changed
 	}
@@ -334,8 +336,8 @@ end
 
 --the factors of the opening again (HAS), in the turn and when a building of ours is finished: with all of them it is over,
 --and the utility decides from then on; without REOPEN of them the base is lost and it is open again (order 95), until all
---are back, if somebody can play it: the commander or a builder of level 1. At a change the builders that help or wait look
---again
+--are back, while somebody can play it: the commander or a builder of level 1. The first opening does not ask:
+--its lab makes them. At a change the builders that help or wait look again
 function ManagementTM:LookOpening()
 	local OPENING, changed, missing = self.OPENING, false, 0
 	for _, name in ipairs(FACTORS) do
@@ -345,11 +347,12 @@ function ManagementTM:LookOpening()
 		missing = missing + (gone and 1 or 0)
 	end
 	local was, over = OPENING.over, missing == 0
-	if was and missing > 0 then
+	if missing > 0 and (was or OPENING.again) then
 		local builderstm = self.ai.builderstm
 		local _, alive = builderstm:LegalBuilders()
-		over = missing < self.REOPEN or alive == 0 and not builderstm:Commander()
+		over = was and missing < self.REOPEN or alive == 0 and not builderstm:Commander()
 	end
+	OPENING.again = not over and (was or OPENING.again)
 	if over ~= was or changed and not over then
 		OPENING.over = over
 		self:openingLine(over and "over" or was and "again" or "factors")

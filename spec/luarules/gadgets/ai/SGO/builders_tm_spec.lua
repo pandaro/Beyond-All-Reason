@@ -1959,6 +1959,32 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(world.ai.signalsam.COMMANDER_X[SgoTeam.TEAM])
 		end)
 
+		it("open again, is over when the last that can play it dies: a builder of level 2 has a post", function()
+			start()
+			throughStart()
+			local first = out(21)
+			local tower = throughBase()
+			commander:OwnerDead()
+			SgoTeam.dead(world, 10)
+			for unitID, unit in pairs(world.units) do
+				if unitID == tower or unitID == LAB or unit.name == "armnanotc" then
+					SgoTeam.dead(world, unitID)
+				end
+			end
+			needsAt(world.frame + 60)
+			assert.is_false(managementtm:OpeningOver())
+			SgoTeam.place(world, 40, "armack", cell(2, 2))
+			local advanced = SgoTeam.behaviour(world, 40)
+			advanced:OwnerBuilt()
+			assert.is_nil(advanced.post)
+			first:OwnerDead()
+			SgoTeam.dead(world, 21)
+			needsAt(world.frame + 60)
+			assert.is_true(managementtm:OpeningOver())
+			builderstm:Ready(advanced) -- its job is over
+			assert.is_not_nil(advanced.post)
+		end)
+
 		it("is followed by the commander taking the closest spot where the team may work (order 43)", function()
 			start()
 			world.ai.tactictm.MayWork = function(_, x)
