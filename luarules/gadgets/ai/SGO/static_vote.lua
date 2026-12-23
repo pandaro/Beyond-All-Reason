@@ -72,7 +72,7 @@ local spGetGameFrame = Spring.GetGameFrame
 
 function StaticTM:initVote() --tables used again by every vote
 	self.VOTE_D = {} ---@type table<integer, number?> candidate cell -> cells from the section
-	--the candidates past the line too (order 59: the push; order 64: the commander that follows it, CommanderB:pushTurn)
+	--the candidates past the line too (order 59: the push; order 64: the commander that follows it, CommanderTM:Pushing)
 	self.voteFree = false ---@type boolean
 	self.VOTE_CELLS = {} ---@type integer[] the candidate cells
 	self.VOTES = {} ---@type table[] the pairs voted, the best first: i, defID, score, cost, distance, the items
@@ -466,7 +466,8 @@ function StaticTM:Vote(builder, onlyDefID)
 	self:laneChokes()
 	self:treadCells()
 	self:redExtractors()
-	self.voteFree = builder.pairPush or builder.isCommander and builder.pushing --order 64: the push it follows
+	--order 64: the push it follows
+	self.voteFree = builder.pairPush or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
 	self:candidates(longest)
 	local income, grid, tactictm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.tactictm
 	local VOTES, count, FORT, fortMost, mexMost = self.VOTES, 0, self.VOTE_FORT, 0, 0

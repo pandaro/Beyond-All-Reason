@@ -135,11 +135,11 @@ end
 
 --an LLT by the vote in the area of the commander (order 59): the pairs from the best (Vote, only the LLT) of the cells
 --whose middle is within radius of x, z (order 60: the others never voted, addCell); as LineTower, a cell it may make
---(mayDefend), safe (safeTower), where it may work (CommanderB:mayWork), with a free place (PlacementTM:PlaceInCell):
+--(mayDefend), safe (safeTower), where it may work (CommanderTM:MayWork), with a free place (PlacementTM:PlaceInCell):
 --promised, its key, the tower and x, z; nil if none; a line towervote
 function StaticTM:AreaTower(builder, x, z, radius)
 	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
-	local builderstm = self.ai.builderstm
+	local builderstm, commandertm = self.ai.builderstm, self.ai.commandertm
 	local defID = builderstm.DEFS.llt
 	if not defID or not builderstm:builds(builder, defID) then
 		return nil
@@ -150,7 +150,7 @@ function StaticTM:AreaTower(builder, x, z, radius)
 	for n = 1, count do
 		local i = self.VOTES[n].i
 		local POS = grid.CELLS[i].POS
-		local may = builder:mayWork(POS.x, POS.z) and builderstm:mayDefend(builder, defID, POS.x, POS.z)
+		local may = commandertm:MayWork(builder.id, POS.x, POS.z) and builderstm:mayDefend(builder, defID, POS.x, POS.z)
 		if may and builderstm:safeTower(builder, POS.x, POS.z) then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 			if key then

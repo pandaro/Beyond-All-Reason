@@ -943,7 +943,7 @@ describe("SGO CommanderB (order 49)", function()
 				local unit = world.units[10]
 				local function place(z) -- the commander at 0, z
 					unit.x, unit.z = 0, z
-					local x, placeZ = commander:armyPlace()
+					local x, placeZ = world.ai.commandertm:ArmyPlace(10)
 					return { x, placeZ }
 				end
 				assert.same({ 850, 150 }, place(0)) -- the stretch: from 150 to 850
@@ -1072,29 +1072,29 @@ describe("SGO CommanderB (order 49)", function()
 		it("follows a push in advantage, with no enemy of level 2 and safe; not with one of them", function()
 			tactictm.army, tactictm.pushSpot = "push", 3
 			world.pushAdvantage = { 3, false } -- the estimate under the start
-			assert.same({ 2, false }, { turn(), commander.pushing })
+			assert.same({ 2, false }, { turn(), commander.CARD.pushing })
 			commander:Job() -- a push it does not follow: at the line, no FIGHT with the army
 			assert.same({ "commander:wait", nil }, { commander.need, fightAt() })
 			world.pushAdvantage = { 3, true }
 			world.armyLevel = 2
 			turn()
-			assert.is_false(commander.pushing)
+			assert.is_false(commander.CARD.pushing)
 			world.armyLevel = 1
 			local unsafe = true
 			builderstm.fleesAt = function()
 				return unsafe
 			end
 			turn()
-			assert.is_false(commander.pushing)
+			assert.is_false(commander.CARD.pushing)
 			unsafe = false
 			turn()
-			assert.same({ true, true }, { commander.pushing, commander.waiting })
+			assert.same({ true, true }, { commander.CARD.pushing, commander.waiting })
 			assert.equal(1, lines("commanderpush unit=10 event=follow why=go spot=3 x=384 z=384 armyx=900 armyz=384"))
 			commander:Job()
 			assert.same({ 750, 384 }, { fightAt() })
 			world.armyLevel = 2 -- an enemy of level 2 seen: it leaves the push
 			turn()
-			assert.is_false(commander.pushing)
+			assert.is_false(commander.CARD.pushing)
 			assert.equal(1, lines("commanderpush unit=10 event=leave why=t2"))
 			world.armyLevel, world.pushAdvantage = 1, nil -- the push over: none to leave again
 			turn()
@@ -1110,20 +1110,20 @@ describe("SGO CommanderB (order 49)", function()
 				tactictm.army, world.pushAdvantage = "push", { 3, true }
 				army({ 1000, 300 }, { 1000, 468 }) -- the middle 1000, 384
 				turn()
-				local x, z = commander:armyPlace()
-				assert.same({ true, 850, 384 }, { commander.pushing, x, z })
+				local x, z = world.ai.commandertm:ArmyPlace(10)
+				assert.same({ true, 850, 384 }, { commander.CARD.pushing, x, z })
 				PASSED = false -- past the line: no matter in the push
-				assert.is_true(commander:mayWork(990, 600))
-				assert.is_false(commander:mayWork(1010, 384))
+				assert.is_true(world.ai.commandertm:MayWork(10, 990, 600))
+				assert.is_false(world.ai.commandertm:MayWork(10, 1010, 384))
 				tactictm.pushSpot, tactictm.pushArrived = 3, true -- 1000, 700: farther than the middle along the way
 				buildingstm.SPOT_STATE = { [3] = 0 }
 				buildingstm.TakeSpot = function()
 					return 99, 1000, 700
 				end
 				army({ 1100, 600 }, { 900, 800 }) -- the middle 1000, 700: the spot as far as it
-				commander:armyPlace()
-				assert.is_true(commander:mayWork(999, 700))
-				assert.is_false(commander:mayWork(1001, 700))
+				world.ai.commandertm:ArmyPlace(10)
+				assert.is_true(world.ai.commandertm:MayWork(10, 999, 700))
+				assert.is_false(world.ai.commandertm:MayWork(10, 1001, 700))
 			end
 		)
 
@@ -1246,10 +1246,10 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm:assign(commander)
 			assert.equal("commander:army", commander.need)
 			tactictm.army = "push" -- the army pushes, the commander does not follow
-			assert.is_false(commander.pushing)
+			assert.is_false(commander.CARD.pushing)
 			local free ---@type boolean?
 			statictm.Vote = function(self, builder)
-				free = builder.pairPush or builder.isCommander and builder.pushing
+				free = builder.pairPush or builder.isCommander and builder.CARD.pushing
 				return 0
 			end
 			commander:Job()

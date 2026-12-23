@@ -1279,7 +1279,7 @@ function TacticTM:gatherFalls(count)
 	return self:pushBlock(false)
 end
 
---order 64: the push for the commander (CommanderB:mayPush): the cell of its target, and the army in advantage there
+--order 64: the push for the commander (CommanderTM:MayPush): the cell of its target, and the army in advantage there
 --(order 67: its success over START_ESTIMATE, as at its start); nil out of a push
 function TacticTM:PushAdvantage()
 	local T, LINE = self.PUSH, self.ai.militarytm.LINES[FRONT_KEY]

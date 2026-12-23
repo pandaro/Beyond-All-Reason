@@ -285,14 +285,14 @@ describe("SGO tactic_call", function()
 	it("the commander with a building beyond the line does not leave it to follow the push", function()
 		local commander = newBuilder("armcom")
 		commander.CARD.step = 2
-		commander.mayPush = function()
+		world.ai.commandertm.MayPush = function()
 			return true
 		end
 		mex(commander, 600, 700)
 		commander:pushTurn(1)
-		assert.same({ "mex", false }, { commander.job, commander.pushing })
+		assert.same({ "mex", false }, { commander.job, commander.CARD.pushing })
 		mex(commander, 600, 400)
 		commander:pushTurn(2)
-		assert.is_true(commander.pushing)
+		assert.is_true(commander.CARD.pushing)
 	end)
 end)
