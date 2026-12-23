@@ -1776,7 +1776,8 @@ function BuildersTM:recheck(builder, frame)
 end
 
 --its command is not there: the order failed (the engine drops a build order on a blocked place without a word), or a
---construction it was bound to stopped; or a building of another team stands now where it goes to build (placeTaken)
+--construction it was bound to stopped; or a building of another team stands now where it goes to build (placeTaken).
+--A build order that the outbox refused never left: the place has no fault, it is given again, once
 function BuildersTM:check(builder)
 	local cmdID = spGetUnitCurrentCommand(builder.id)
 	local counts = self.counts
@@ -1810,6 +1811,8 @@ function BuildersTM:check(builder)
 		end
 	elseif self:placeTaken(builder) then
 		self:Ready(builder)
+	elseif builder.refused == 1 then
+		builder:BuildAgain()
 	elseif cmdID == CMD.RECLAIM then --the engine reclaims the wreck on the place before it builds (order 53): it waits
 		return
 	elseif cmdID ~= -builder.defID and cmdID ~= CMD.MOVE then

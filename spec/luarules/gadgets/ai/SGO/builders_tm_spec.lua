@@ -1021,6 +1021,49 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal(1, builderstm.counts.failed)
 		end)
 
+		-- order 95, 6c: a refused order never left, the place has no fault
+		describe("that the outbox refused", function()
+			local key, orders
+
+			before_each(function()
+				key = commander.key
+				world.refuseOrders = true
+				commander:Build("mex", key, ids.armmex, 300, 300)
+				commander.need = "mex"
+				orders = #world.orders
+			end)
+
+			it("is given again once, its place not failed, its job kept, whatever it does meanwhile", function()
+				world.refuseOrders = false
+				world.units[10].cmd = CMD.MOVE -- the order before
+				world.frame = ORDER_GRACE
+				builderstm:Update()
+				assert.are.equal(orders, #world.orders) -- not before the time of an order
+				world.frame = ORDER_GRACE + 1
+				builderstm:Update()
+				assert.are.equal(orders + 1, #world.orders)
+				assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(10) })
+				assert.are.same({ "mex", "mex", key }, { commander.job, commander.need, commander.key })
+				assert.are.equal(0, builderstm.counts.failed)
+				world.units[10].cmd = nil -- taken by the outbox, dropped by the engine: the place failed, as ever
+				world.frame = 2 * ORDER_GRACE + 2
+				builderstm:Update()
+				assert.are.equal(1, builderstm.counts.failed)
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
+			end)
+
+			it("and refused again: failed, the next job", function()
+				world.frame = ORDER_GRACE + 1
+				builderstm:Update()
+				assert.are.same({ 0, 2, 300 }, { builderstm.counts.failed, commander.refused, commander.x })
+				world.refuseOrders = false
+				world.frame = 2 * ORDER_GRACE + 2
+				builderstm:Update()
+				assert.are.equal(1, builderstm.counts.failed)
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
+			end)
+		end)
+
 		-- order 53: the engine puts a RECLAIM of the wreck on the place in front of the build, from afar too
 		it("waits while the engine reclaims the wreck on the place; another command or none: failed", function()
 			world.units[10].cmd = CMD.RECLAIM
