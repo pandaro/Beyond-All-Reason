@@ -1558,6 +1558,33 @@ describe("SGO CommanderB (order 49)", function()
 				end
 				assert.equal(30, takes(commander))
 			end)
+
+			-- after the cross-reading
+			it("the one of level 2 where it would flee, or out of the base: it takes the orphan of level 1", function()
+				local fleesAt, inBase = builderstm.fleesAt, builderstm.InBase
+				local function assigned()
+					builderstm:release(commander)
+					builderstm:assign(commander)
+					return { commander.job, commander.buildingID, commander.need }
+				end
+				assert.equal(4, turn()) -- home
+				for _, nobody in ipairs({ false, true }) do
+					if nobody then
+						builderstm:release(maker)
+					end
+					builderstm.fleesAt = function(_, _, x, z)
+						return x == 200 and z == 640
+					end
+					assert.same({ "assist", 30, "resumelab" }, assigned())
+					builderstm.fleesAt = fleesAt
+					builderstm.InBase = function(_, x, z)
+						return not (x == 200 and z == 640)
+					end
+					assert.same({ "assist", 30, "resumelab" }, assigned())
+					builderstm.InBase = inBase
+					assert.equal(40, assigned()[2]) -- it may help it again
+				end
+			end)
 		end)
 
 		it("no other module gives it a job: not the vote past the line, not a leader", function()
