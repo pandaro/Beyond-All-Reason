@@ -63,7 +63,7 @@ end
 --(BuildersB.post)
 function BuildersTM:BuilderRole(builder)
 	if builder.isCommander then
-		return builder.step == 1 and "expansion" or "commander" --CommanderB
+		return self.ai.commandertm:Step(builder.id) == 1 and "expansion" or "commander"
 	elseif TacticTM.IsAdvanced(builder.UNIT) then
 		return "advanced"
 	elseif not self.ai.managementtm:OpeningOver() then
@@ -394,7 +394,8 @@ function BuildersTM:leaderOf(kind, helper)
 		return second
 	end
 	local commander = kind == "static" and not second and self:Commander() --order 49: the commander is the static
-	return commander and commander.step == 2 and self:leads(commander) and commander or nil
+	local front = commander and self.ai.commandertm:Step(commander.id) == 2
+	return front and self:leads(commander) and commander or nil
 end
 
 --the need of kind at leader, 0 to 1 (see the top)
@@ -564,12 +565,12 @@ function BuildersTM:secondEco() --the eco of level 1 out second, nil if none
 	return second
 end
 
-function BuildersTM:commanderText() --what the commander does, for the line posts: home, else its step (CommanderB)
+function BuildersTM:commanderText() --what the commander does, for the line posts: home, else its step (CommanderTM)
 	local commander = self:Commander()
 	if not commander then
 		return "none"
 	end
-	return commander.home and "home" or commander:StepName()
+	return commander.home and "home" or self.ai.commandertm:StepName(commander.id)
 end
 
 -- the builders of level 2

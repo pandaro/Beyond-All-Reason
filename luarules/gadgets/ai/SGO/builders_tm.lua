@@ -437,7 +437,7 @@ function BuildersTM:BBDead(builder)
 		self:BuilderRole(builder),
 		base,
 		base < 0 and -1 or base / diagonal,
-		builder.step or 0 --of the commander (CommanderB)
+		self.ai.commandertm:Step(builder.id) or 0 --of the commander
 	)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "bdead", text)
 end
@@ -1029,7 +1029,7 @@ function BuildersTM:limitOf(builder)
 	if builder.home then
 		return "home"
 	elseif builder.isCommander then
-		return builder.step == 4 and "home" or nil --order 64: home (CommanderB)
+		return self.ai.commandertm:Step(builder.id) == 4 and "home" or nil --order 64: home
 	end
 	local role = self:BuilderRole(builder)
 	return (role == "eco" or role == "expansion" or role == "static") and role or nil

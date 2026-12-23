@@ -284,7 +284,7 @@ describe("SGO tactic_call", function()
 
 	it("the commander with a building beyond the line does not leave it to follow the push", function()
 		local commander = newBuilder("armcom")
-		commander.step = 2
+		commander.CARD.step = 2
 		commander.mayPush = function()
 			return true
 		end

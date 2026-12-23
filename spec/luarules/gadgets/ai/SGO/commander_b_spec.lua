@@ -132,11 +132,11 @@ describe("SGO CommanderB (order 49)", function()
 			eastLane()
 			world.threat[cell(4, 2)] = 85
 			assert.is_false(commander:expand())
-			assert.is_true(commander.towerAhead)
-			world.threat[cell(4, 2)], commander.towerAhead = nil, false
+			assert.is_true(commander.CARD.towerAhead)
+			world.threat[cell(4, 2)], commander.CARD.towerAhead = nil, false
 			world.threat[cell(3, 2)] = 85 -- on the road, every road
 			assert.is_false(commander:expand())
-			assert.is_true(commander.towerAhead)
+			assert.is_true(commander.CARD.towerAhead)
 		end)
 
 		it("goes on with an enemy tower in its lane not in the way", function()
@@ -144,7 +144,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.threat[cell(4, 4)] = 85
 			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armllt], x = 896, z = 896 }
 			assert.is_true(commander:expand())
-			assert.same({ false, 900, 500 }, { commander.towerAhead, commander.x, commander.z })
+			assert.same({ false, 900, 500 }, { commander.CARD.towerAhead, commander.x, commander.z })
 		end)
 
 		it("passes to the next extractor at a mobile enemy on the first", function()
@@ -152,7 +152,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.mobileThreat[cell(4, 2)] = 270
 			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armwar], x = 900, z = 500 }
 			assert.is_true(commander:expand())
-			assert.same({ false, 1000, 700 }, { commander.towerAhead, commander.x, commander.z })
+			assert.same({ false, 1000, 700 }, { commander.CARD.towerAhead, commander.x, commander.z })
 		end)
 
 		it("takes no spot of its lane out of its area, with no boldness (order 74)", function()
@@ -167,11 +167,11 @@ describe("SGO CommanderB (order 49)", function()
 			eastLane()
 			PART[cell(4, 2)], PART[cell(4, 3)] = 0.5, 0.49 -- the spot 4, the closest, at the middle; 3 before it
 			assert.is_true(commander:expand())
-			assert.same({ false, 1000, 700 }, { commander.towerAhead, commander.x, commander.z })
+			assert.same({ false, 1000, 700 }, { commander.CARD.towerAhead, commander.x, commander.z })
 			world.ai.alliesam:Unpromise(10)
 			PART[cell(4, 3)] = 0.7
 			assert.is_false(commander:expand())
-			assert.is_false(commander.towerAhead)
+			assert.is_false(commander.CARD.towerAhead)
 		end)
 
 		-- order 87: the way of the games now: with the areas off (order 83) the lane has no centre (PlacementTM:nextMex)
@@ -316,7 +316,7 @@ describe("SGO CommanderB (order 49)", function()
 		local function turn()
 			world.frame = world.frame + 30
 			commander:Turn(world.frame)
-			return commander.step, commander.job == "follow" and commander.leaderID or 0
+			return commander.CARD.step, commander.job == "follow" and commander.leaderID or 0
 		end
 
 		-- order 65 (pandaro): no more out of the expansion with the expanders all there
@@ -331,7 +331,7 @@ describe("SGO CommanderB (order 49)", function()
 		-- order 64: then at the front (no army: it waits at the line)
 		it("leaves the expansion at an enemy tower ahead", function()
 			out(21)
-			commander.towerAhead = true
+			commander.CARD.towerAhead = true
 			assert.same({ 2, 0 }, { turn() })
 			assert.same({ "commander:wait" }, { commander.need })
 			assert.equal(1, lines("commander unit=10 step=2 name=front from=1 why=tower x=384 z=384 armyx=0 armyz=0"))
@@ -340,7 +340,7 @@ describe("SGO CommanderB (order 49)", function()
 		-- order 65 (pandaro): it never leaves a job half done
 		it("an enemy tower ahead with a tower of its own under way: to the front only once it is finished", function()
 			out(21)
-			commander.towerAhead = true
+			commander.CARD.towerAhead = true
 			commander.job, commander.need, commander.buildingID = "frontTower", "frontTower", 950
 			assert.same({ 1, 0 }, { turn() })
 			assert.same({ "frontTower", 950 }, { commander.job, commander.buildingID })
@@ -350,7 +350,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("its extractor finished, the tower of the pair to make: the tower first", function()
 			out(21)
-			commander.towerAhead = true
+			commander.CARD.towerAhead = true
 			commander.job, commander.buildingID, commander.pairNext = "mex", 950, "tower"
 			assert.same({ 1, 0 }, { turn() })
 			commander:Clear() -- the extractor finished: the tower of the pair ordered (pairJob)
@@ -388,7 +388,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("helping, it does not wait", function()
 			out(21)
-			commander.towerAhead = true
+			commander.CARD.towerAhead = true
 			commander.job, commander.buildingID = "assist", 950
 			assert.same({ 2, 0 }, { turn() })
 		end)
@@ -405,17 +405,32 @@ describe("SGO CommanderB (order 49)", function()
 			world.units[10].x = 700
 			turn()
 			assert.same({ 640, version + 1 }, { signalsam.COMMANDER_X[SgoTeam.TEAM], signalsam.commanderVersion })
-			commander.towerAhead = true
+			commander.CARD.towerAhead = true
 			turn()
-			assert.same({ 2, nil }, { commander.step, signalsam.COMMANDER_X[SgoTeam.TEAM] })
+			assert.same({ 2, nil }, { commander.CARD.step, signalsam.COMMANDER_X[SgoTeam.TEAM] })
 			commander:OwnerDead()
 			assert.is_nil(signalsam.COMMANDER_X[SgoTeam.TEAM])
+		end)
+
+		it("its card is there from its birth to its death, the line of the death with its step", function()
+			local commandertm = world.ai.commandertm
+			assert.same({ 1, nil }, { commandertm:Step(10), commandertm:Step(21) }) -- 21 is no commander
+			commander.CARD.towerAhead = true
+			turn()
+			assert.equal(2, commandertm:Step(10))
+			commander:OwnerDead()
+			local step ---@type string?
+			for _, line in ipairs(world.echoes) do
+				step = line:match("bdead unit=10 .* step=(%d)") or step
+			end
+			assert.equal("2", step)
+			assert.is_nil(commandertm:Step(10))
 		end)
 
 		it("writes its step in the line posts", function()
 			out(21)
 			assert.equal("expansion", builderstm:commanderText())
-			commander.towerAhead = true
+			commander.CARD.towerAhead = true
 			turn()
 			assert.equal("front", builderstm:commanderText())
 		end)
@@ -868,7 +883,7 @@ describe("SGO CommanderB (order 49)", function()
 		local function turn()
 			world.frame = world.frame + 30
 			commander:Turn(world.frame)
-			return commander.step
+			return commander.CARD.step
 		end
 
 		before_each(function()
@@ -903,7 +918,7 @@ describe("SGO CommanderB (order 49)", function()
 			statictm.openBreach = function()
 				return 0
 			end
-			commander.step = 2
+			commander.CARD.step = 2
 			world.orders = {}
 		end)
 
@@ -1265,7 +1280,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.tactictm.PushBuilds = function() -- order 67: the push builds there, its expander goes
 				return PUSH ~= nil
 			end
-			commander.step = 2
+			commander.CARD.step = 2
 			world.orders = {}
 		end)
 

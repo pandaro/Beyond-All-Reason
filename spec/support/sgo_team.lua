@@ -1,4 +1,4 @@
--- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, StaticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
+-- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, StaticTM, BuildersTM, CommanderTM, BuildersB, LabsTM, LabsB and CompositionTM
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
 -- modules they ask (BuildGM, MapGM, EcoAM, PathGM, ControlAM, ScoutedAM, EnemyAM;
 -- LotsGM, LabsTM and MilitaryTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
@@ -1344,7 +1344,7 @@ local function armyFakes(world)
 	}
 end
 
--- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, StaticTM and BuildersTM, with their Init done on the world as it is. The opening is
+-- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, StaticTM, BuildersTM and CommanderTM, with their Init done on the world as it is. The opening is
 -- over at once unless world.opening is true
 function SgoTeam.load(world)
 	local env = world.env
@@ -1360,6 +1360,7 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the rez adds its option to TacticTM before its Init
 	env.VFS.Include(ROOT .. "SGO/static_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/commander_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/commander_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
@@ -1371,6 +1372,7 @@ function SgoTeam.load(world)
 		"TacticTM",
 		"StaticTM",
 		"BuildersTM",
+		"CommanderTM",
 	}) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module

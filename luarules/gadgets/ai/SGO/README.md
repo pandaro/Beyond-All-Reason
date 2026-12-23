@@ -83,7 +83,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 3 | `TacticTM` | team | the front line; whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted, the calls of the builders |
 | 3 | `SignalsAM` | ally | the register of the engagements of the alliance: who took what (the cells taken by each team: `Claim`, `Owner`; the points of the front line, the spot of a push and the commander that expands: `PushAt`, `CommanderAt`; the hunters on each lump and the raiders made for it: `SetHunters`, `SetOrdered`, `Hunters`), and, only for the black box, the base and the builders of each team (`TeamBase`, `TeamBuilder`). No choice in it, no turn of its own |
 | 4 | `BuildersTM` | team | which builder does what and how: the first intent of `ManagementTM` and of the labs (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders |
-| 4 | `CommanderTM` (not there yet) | team | the choices of the commander: its steps after the opening, a card for each commander |
+| 4 | `CommanderTM` | team | the choices of the commander: its steps after the opening, a card for each commander, and the point it gives to the front line. `CommanderB` asks it and gives the orders. No turn of its own |
 | 4 | `LabsTM` | team | which lab, when, and what it makes; the lots, the level 2; the batches of the labs |
 | 4 | `CompositionTM` → `LabsTM` | team | which unit a lab makes and how many, which builder |
 | 4 | `NanosTM` (not there yet) | team | which nano turrets reclaim, and what |
@@ -127,7 +127,7 @@ Perception:
 
 Decision:
 
-- `CommanderB`, a behaviour, chooses the steps of the commander (expander, front, extractors of level 2, home) and its flight; `CommanderTM` is not there: point 7.
+- `CommanderB`, a behaviour, still chooses whether the commander follows a push, its place with the army, its extractor of the expansion, its job at each step and its flight, not `CommanderTM`: point 7.
 - `ManagementTM` chooses which nano turrets reclaim, and what; `NanosTM` is not there: point 7.
 - `CompositionTM` is a module of its own, not a part of `LabsTM`: point 7.
 - `RadarEconomy` and `T3Economy` have one source, `EconomyTM`, and are in `ManagementTM`: point 7.

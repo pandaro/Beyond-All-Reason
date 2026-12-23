@@ -5,8 +5,8 @@ shard_include("builders_b")
 --(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
 --open breach of the vote of the towers: StaticTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
 --step, or of following the push, waits while a building of its own is under way, or the other one of its pair of
---extractor and tower (BuildersTM:pairStart) is still to make (busy); only its flight leaves it. Its steps (nextStep),
---with a line commander at every change:
+--extractor and tower (BuildersTM:pairStart) is still to make (busy); only its flight leaves it. Its steps
+--(chosen by CommanderTM:NextStep), with a line commander at every change:
 --1 expander (order 51): among the free and safe extractors of its lane, of the ones ahead of it (a shorter road to the
 --centre of the lane than its own; the centre, order 66 (pandaro): half way straight ahead of its start, toward the
 --enemy start in front, the cell of the lane within a cell of that line that it reaches with the highest
@@ -34,7 +34,7 @@ shard_include("builders_b")
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (stepTower, order 88), behind the army at its place as
 --always.
---A point of the front line of the alliance as expander (SignalsAM:CommanderAt, TacticTM:makeLine).
+--A point of the front line of the alliance as expander (CommanderTM:LinePoint, TacticTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50). Where (order 87, pandaro: the units are its defence; Flee),
 --by the distance from the middle of the base, its own and that of the middle of the army (armyMiddle): with the army
 --ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;
@@ -48,7 +48,6 @@ shard_include("builders_b")
 --the black box (order 53, dgunNo)
 CommanderB = class(BuildersB)
 
-local STEPS = { "expansion", "front", "t2mex", "home" } --the names of the steps, for the lines
 --order 64 (pandaro): behind the row of the army and in from its flanks by this part of its build distance (armyPlace)
 local BEHIND_PART = 0.75
 --order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
@@ -76,10 +75,11 @@ function CommanderB:internalName()
 end
 
 function CommanderB:Init()
-	self.step = 1 ---@type integer its step (see the top)
+	--its card, with its step: made first, BuildersB.Init adds it to BuildersTM, that asks its step
+	local id = self.unit:Internal():ID() ---@type integer
+	self.CARD = self.ai.commandertm:Add(id, self) ---@type table read here, written by CommanderTM
 	self.SPOTS, self.COST = {}, {} ---@type integer[], (number|false)[] the spots of its lane and their roads (expand)
 	self.AHEAD = {} ---@type boolean[] the spot is ahead of it (expand)
-	self.towerAhead = false ---@type boolean expand found an enemy tower between it and its next extractor
 	--order 66: the centre of the expansion (laneCentre), and TacticTM.areaDead when it was made
 	self.centreX, self.centreZ, self.centreDead = nil, nil, nil ---@type number?, number?, integer?
 	--the dgun: the allies by it (x, z, metal; stripMetal), and the shot given, for its line (dgunLine)
@@ -95,7 +95,6 @@ function CommanderB:Init()
 	self.voteNoX, self.voteNoZ, self.voteNoFrame = nil, nil, 0 ---@type number?, number?, integer
 	self.pushing = false ---@type boolean order 64: it follows the push (pushTurn)
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
-	self.breachNext, self.breachOpen = 0, false ---@type integer, boolean the breach looked at (t2MexLeader)
 	self.stepRetreat = 0 ---@type integer the retreat of the army (TacticTM.retreats) of its last LLT (stepTower)
 	--the last armyPlace: the middle of the base, the way to the army (a unit vector), the middle of the army from the base
 	--along it (mayWork)
@@ -116,47 +115,7 @@ function CommanderB:OwnerDead() --no more a point of the front line
 	end
 	self.ai.tactictm:HuntCall(self.id)
 	BuildersB.OwnerDead(self)
-end
-
-function CommanderB:StepName()
-	return STEPS[self.step]
-end
-
---the step that can be now, and why it changes (see the top): tower (out of the expansion); t3 (home); t2mex; line
---(home no more), none or breach (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from the
---expansion too
-function CommanderB:nextStep(frame)
-	if self.ai.enemyam:ArmyLevel() >= 3 then
-		return 4, "t3"
-	end
-	local leader, why = self:t2MexLeader(frame)
-	if leader then
-		return 3, "t2mex"
-	end
-	if self.step == 4 then
-		return 2, "line"
-	elseif self.towerAhead then
-		return 2, self.step == 1 and "tower" or why
-	end
-	return self.step == 2 and 2 or 1, why
-end
-
---the T2 of the extractors it follows (step 3): one that leads (BuildersTM:leads), then alive and not fled, while the
---breach is closed; else nil, and why: none, breach
-function CommanderB:t2MexLeader(frame)
-	local builderstm = self.ai.builderstm
-	local leader = builderstm.t2Mex ---@type table?
-	local alive = leader and builderstm.BUILDERS[leader.id] == leader and not leader.home
-	if not alive or self.step ~= 3 and not builderstm:leads(leader) then
-		return nil, "none"
-	end
-	if frame >= self.breachNext then
-		self.breachNext, self.breachOpen = frame + BuildersTM.HELP_RECHECK, self.ai.statictm:openBreach() > 0
-	end
-	if self.breachOpen then
-		return nil, "breach"
-	end
-	return leader, nil
+	self.ai.commandertm:Remove(self.id)
 end
 
 --its turn (BuildersTM:Update), after the opening: out of home its step, and the push; then its point of the front line
@@ -174,7 +133,7 @@ function CommanderB:Turn(frame)
 		self:stepTurn(frame)
 		self:pushTurn(frame)
 	end
-	self:linePoint()
+	self.ai.commandertm:LinePoint(self.id)
 end
 
 --order 65 (pandaro): a building of its own under way (begun, not helped nor reclaimed), or the extractor or the tower
@@ -188,10 +147,10 @@ function CommanderB:busy()
 end
 
 function CommanderB:stepTurn(frame)
-	local step, why = self:nextStep(frame)
-	if step ~= self.step and not self:busy() then
-		self:stepLine(frame, step, why)
-		self.step = step
+	local commandertm = self.ai.commandertm
+	local step, why = commandertm:NextStep(self.id, frame)
+	if step ~= self.CARD.step and not self:busy() then
+		commandertm:SetStep(self.id, frame, step, why)
 		local builderstm = self.ai.builderstm
 		builderstm:release(self)
 		builderstm:posts(nil)
@@ -204,7 +163,7 @@ end
 --the push, to follow it
 function CommanderB:pushTurn(frame)
 	local follows, why = false, "step"
-	if self.step == 2 then
+	if self.CARD.step == 2 then
 		follows, why = self:mayPush()
 	end
 	if follows ~= self.pushing and not self:busy() and not (follows and self.beyond) then
@@ -235,25 +194,17 @@ function CommanderB:mayPush()
 	return true, nil
 end
 
-function CommanderB:linePoint() --expander, out of home: the centre of its cell a point of the line; else none
-	local x, _, z = spGetUnitPosition(self.id)
-	local grid = self.ai.gridgm
-	local i = x and not self.home and self.step == 1 and grid:RawPosToIndex(x, z)
-	local POS = i and grid.CELLS[i].POS or nil
-	self.ai.signalsam:CommanderAt(self.ai.builderstm.teamId, POS and POS.x, POS and POS.z)
-end
-
 --its job after the opening, out of home (BuildersTM:assign): true. Expander its extractor (expand), else the towers of
 --the line as before (order 44: frontNano, frontTower); an enemy tower ahead (towerAhead): it waits for its turn, out of
 --the expansion. Then the T1 lab without an eco (order 60); t2mex it follows the T2 of the extractors; home its jobs
 --there (homeJob); front its jobs with the army (armyJob); else to the cell of its section of the line closest to it
 --(TacticTM:ClosestFront) if it is not in it, where it waits
 function CommanderB:Job()
-	local builderstm = self.ai.builderstm
-	if self.step == 1 then
+	local builderstm, step = self.ai.builderstm, self.CARD.step
+	if step == 1 then
 		if self:expand() then
 			return true
-		elseif self.towerAhead then
+		elseif self.CARD.towerAhead then
 			self:Wait()
 			self.need = "commander:tower"
 			return true
@@ -264,11 +215,11 @@ function CommanderB:Job()
 		end
 	elseif not builderstm:EcoAlive() and builderstm:tryT1Again(self) then --order 60: the T1 lab, without an eco
 		return true
-	elseif self.step == 3 and builderstm.t2Mex then
+	elseif step == 3 and builderstm.t2Mex then
 		builderstm:follow(self, builderstm.t2Mex)
 		self.need = "commander:t2mex"
 		return true
-	elseif self.step == 4 then
+	elseif step == 4 then
 		return self:homeJob()
 	elseif self:stepTower() or self:armyJob() then
 		return true
@@ -572,7 +523,7 @@ function CommanderB:expand()
 			road, threat = self.ai.placementtm:SafeRoad(self.UNIT, x, z, spotX, spotZ)
 		end
 		if threat == "static" then
-			self.towerAhead = true
+			self.ai.commandertm:TowerAhead(self.id)
 			return false
 		elseif road then
 			local key
@@ -959,18 +910,6 @@ function CommanderB:dgunLine(frame)
 		DebugGM.BB(frame, self.ai.builderstm.teamId, "dgun", text)
 	end
 	self.dgunID = nil
-end
-
---a line commander: its step changes (why: see nextStep), where it is, the middle of the army (0, 0 without one)
-function CommanderB:stepLine(frame, step, why)
-	if DebugGM.BLACKBOX then
-		local x, _, z = spGetUnitPosition(self.id)
-		local armyX, armyZ = self:armyMiddle()
-		local text = "unit=%d step=%d name=%s from=%d why=%s x=%d z=%d armyx=%d armyz=%d"
-		local line =
-			string.format(text, self.id, step, STEPS[step], self.step, why, x or 0, z or 0, armyX or 0, armyZ or 0)
-		DebugGM.BB(frame, self.ai.builderstm.teamId, "commander", line)
-	end
 end
 
 --order 66, a line commander event=centre: the centre of the expansion made (laneCentre), 0, 0 without one
