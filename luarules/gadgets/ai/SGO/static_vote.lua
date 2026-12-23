@@ -287,9 +287,10 @@ function StaticTM:balanceUnits() --the units of the balance (ControlAM.BalanceUn
 	ControlAM.BalanceUnits(self.ai, self)
 end
 
---who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of balanceUnits (see the top)
-function StaticTM:balanceParts(x, z)
-	return ControlAM.BalanceParts(self, x, z)
+--who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of balanceUnits (see the top); with
+--mobile the enemy towers are not counted
+function StaticTM:balanceParts(x, z, mobile)
+	return ControlAM.BalanceParts(self, x, z, mobile)
 end
 
 function StaticTM:balanceAt(x, z) --the balance at x, z (see the top), of the units of balanceUnits

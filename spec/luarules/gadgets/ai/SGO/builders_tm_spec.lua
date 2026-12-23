@@ -799,6 +799,26 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		)
 
+		-- order 95: a tower does not go away, so it does not keep the builder in flight; it counts to flee
+		it("comes back with its health full to a place under an enemy tower, not under a mobile enemy", function()
+			local alliesam, enemyam = world.ai.alliesam, world.ai.enemyam
+			energyFine()
+			builder:OwnerBuilt()
+			local x, z = 1500, 1500
+			world.units[20].x, world.units[20].z, world.units[20].health = x, z, 50
+			enemyam.STATICS[801] = { UNIT = world.DEFS[ids.armllt], POS = { x = x, z = z } }
+			builderstm:flee(world.frame)
+			assert.is_true(alliesam:Fled(20)) -- the tower counted: ours over it 0
+			world.units[20].x, world.units[20].z, world.units[20].health = 384, 384, 100
+			enemyam.LIST[1] = { UNIT = world.DEFS[ids.armwar], x = x, z = z }
+			builderstm:flee(world.frame)
+			assert.is_true(alliesam:Fled(20))
+			enemyam.LIST[1] = nil
+			builderstm:flee(world.frame)
+			assert.is_false(alliesam:Fled(20))
+			assert.same({ nil, 0 }, { builderstm:fleeRatio(x, z, true), builderstm:fleeRatio(x, z) })
+		end)
+
 		it("says in the line bflee what fires where it leaves, and how far it goes (order 95)", function()
 			world.env.DebugGM.BLACKBOX = true
 			energyFine()

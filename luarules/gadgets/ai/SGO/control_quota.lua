@@ -63,11 +63,12 @@ local function reachPart(range, distance)
 end
 ControlAM.ReachPart = reachPart
 
---the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, FOES_*, oursCount, foesCount
+--the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, FOES_*, oursCount, foesCount; of the enemies the first
+--foesMobile are the mobile ones, the towers after
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
-	B.oursCount, B.foesCount = 0, 0 ---@type integer, integer
+	B.oursCount, B.foesCount, B.foesMobile = 0, 0, 0 ---@type integer, integer, integer
 	return B
 end
 
@@ -90,6 +91,7 @@ function ControlAM.BalanceUnits(ai, B)
 			FR[foes] = UNIT and range or ai.enemyam.UNKNOWN_RANGE
 		end
 	end
+	B.foesMobile = foes
 	for _, BUILDING in pairs(enemyam.STATICS or {}) do --a building seen is not in LIST
 		local UNIT, POS = BUILDING.UNIT, BUILDING.POS
 		if UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0 then
@@ -124,9 +126,11 @@ local function metalAt(XS, ZS, MS, RS, count, x, z) --the metal of the first cou
 	return metal
 end
 
---who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of BalanceUnits in B
-function ControlAM.BalanceParts(B, x, z)
-	local foes = metalAt(B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, B.foesCount, x, z)
+--who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of BalanceUnits in B; with mobile
+--the enemy towers are not counted
+function ControlAM.BalanceParts(B, x, z, mobile)
+	local count = mobile and B.foesMobile or B.foesCount
+	local foes = metalAt(B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, count, x, z)
 	return foes, metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, B.oursCount, x, z)
 end
 

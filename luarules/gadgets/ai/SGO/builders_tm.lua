@@ -1600,9 +1600,9 @@ function BuildersTM:ecoDrop(builder)
 end
 
 --ours over the enemy that may fire at x, z (StaticTM:balanceParts of the units of balanceUnits: the army and the towers, the
---commander not counted, order 51); nil with no enemy
-function BuildersTM:fleeRatio(x, z)
-	local foes, ours = self.ai.statictm:balanceParts(x, z)
+--commander not counted, order 51); nil with no enemy; with mobile the enemy towers are not counted
+function BuildersTM:fleeRatio(x, z, mobile)
+	local foes, ours = self.ai.statictm:balanceParts(x, z, mobile)
 	if foes <= 0 then
 		return nil
 	end
@@ -1621,7 +1621,8 @@ end
 --it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. The commander
 --(order 87, pandaro): to the army, or home (CommanderTM:Flee). With its health full
 --it is back, if at the place it left we are at least as strong as the enemy (order 87, pandaro: fleeRatio there 1 or
---more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again.
+--more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again. The
+--enemy towers there do not count for that: a tower does not go away, and it would never come back.
 --The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd): who asks if a builder
 --fled asks AlliesAM:Fled.
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy);
@@ -1641,7 +1642,7 @@ function BuildersTM:flee(frame)
 				flees, ratio = self:fleesAt(builder, x, z, part)
 			elseif fled and part >= 1 then
 				local fledX, fledZ = alliesam:FledFrom(builder.id)
-				ratio = fledX and self:fleeRatio(fledX, fledZ) or nil
+				ratio = fledX and self:fleeRatio(fledX, fledZ, true) or nil
 			end
 			if flees then
 				builder.fleeRatio = ratio or -1
