@@ -537,9 +537,9 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.equal("lab", before(3, 2))
 			assert.equal("lab", jobs(builder, {}))
 
-			assert.equal("assistLab llt", jobs(commander, { labs = 1 }))
-			assert.equal("energyShort assistLab llt", jobs(commander, { labs = 1, energyWanted = 1 }))
-			assert.equal("energyStall assistLab llt", jobs(commander, { labs = 1, energyMissing = 1 }))
+			assert.equal("expand assistLab llt", jobs(commander, { labs = 1 }))
+			assert.equal("expand energyShort assistLab llt", jobs(commander, { labs = 1, energyWanted = 1 }))
+			assert.equal("energyStall expand assistLab llt", jobs(commander, { labs = 1, energyMissing = 1 }))
 			assert.equal("nano expand llt", jobs(builder, { labs = 1, metalIncome = 6.6 }))
 			assert.equal("expand nano llt", jobs(builder, { labs = 1, metalIncome = 4 }))
 			assert.equal("expand assistNano llt", jobs(builder, { labs = 1, metalIncome = 6.6, openingNanos = 1 }))
@@ -548,12 +548,13 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				jobs(builder, { labs = 1, openingNanos = 1, nanoLeft = 1 })
 			)
 			local THERE = { labs = 1, openingNanos = 1, nanoThere = 1 }
-			assert.equal("baseRadar llt assistLab", jobs(commander, THERE))
+			assert.equal("expand baseRadar llt assistLab", jobs(commander, THERE))
 			assert.equal("baseRadar llt expand", jobs(builder, THERE))
 			THERE.radars, THERE.towers = 1, 1
-			assert.equal("assistLab", jobs(commander, THERE))
+			assert.equal("expand assistLab", jobs(commander, THERE))
 
 			far = true -- with another builder in the base
+			assert.equal("expand energyStall assistLab llt", jobs(commander, { labs = 1, energyMissing = 1 }))
 			assert.equal("expand nano llt", jobs(builder, { labs = 1, metalIncome = 6.6 }))
 			SgoTeam.fled(world, 10, true) -- in flight only the jobs of the base
 			SgoTeam.fled(world, 20, true)

@@ -40,7 +40,8 @@ Openings = {
 		{ type = "builder", size = 1 },
 		{ type = "builder", size = 1, after = "mex" },
 	},
-	--the weights of the commander before the lab keep its order: the extractors, the energy, the lab
+	--the weights of the commander before the lab keep its order: the extractors, the energy, the lab; after it the
+	--extractors come before the radar, the tower and the energy (order 95), but not before the energy that is missing
 	OPTIONS = {
 		{
 			job = "startMex",
@@ -109,7 +110,7 @@ Openings = {
 		},
 		{
 			job = "expand",
-			WEIGHT = { builder = 0.6 }, --@tune 0.4 1
+			WEIGHT = { commander = 0.8, builder = 0.6 }, --@tune 0.4 1
 			CONSIDERATIONS = { WITH_LAB },
 		},
 		{
