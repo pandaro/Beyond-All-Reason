@@ -574,6 +574,14 @@ local function newSpring(world)
 			end
 			return count
 		end,
+		GetTeamUnitDefCount = function(teamId, defID) -- the same, of one type
+			local count = 0
+			for _, unit in pairs(world.units) do
+				local counts = unit.team == teamId and not unit.dead and world.ids[unit.name] == defID
+				count = count + (counts and 1 or 0)
+			end
+			return count
+		end,
 		GetTeamUnits = function(teamId)
 			local list = {}
 			for unitID, unit in pairs(world.units) do
@@ -816,7 +824,7 @@ local function newAI(world)
 		id = SgoTeam.TEAM,
 		allyId = SgoTeam.ALLY,
 		gridgm = world.grid,
-		armygm = { DEFS = world.DEFS, UNITS = {}, FEATURES = world.FEATURES, raidRange = 261 }, -- of leggob
+		armygm = { DEFS = world.DEFS, UNITS = {}, LIVING = {}, FEATURES = world.FEATURES, raidRange = 261 }, -- of leggob
 		Name = function()
 			return "SGO"
 		end,
@@ -826,6 +834,11 @@ local function newAI(world)
 	}
 	for _, UNIT in ipairs(world.DEFS) do
 		ai.armygm.UNITS[UNIT.name] = UNIT
+	end
+	for defId, UNIT in ipairs(world.DEFS) do -- as ArmyGM:living
+		if UNIT.isFactory or not UNIT.isImmobile and UNIT.category ~= "object" then
+			ai.armygm.LIVING[#ai.armygm.LIVING + 1] = defId
+		end
 	end
 	ai.buildgm = newBuildGM(world)
 	ai.mapgm = newMapGM(world)

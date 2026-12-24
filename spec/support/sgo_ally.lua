@@ -214,6 +214,14 @@ local function newSpring(world)
 			end
 			return count
 		end,
+		GetTeamUnitDefCount = function(teamId, defID) -- the same, of one type
+			local count = 0
+			for _, unit in pairs(world.units) do
+				local counts = unit.team == teamId and not unit.dead and world.ids[unit.name] == defID
+				count = count + (counts and 1 or 0)
+			end
+			return count
+		end,
 		GetTeamUnitsByDefs = function(teamId, defIDs) -- from the highest unit ID: the engine's order is no one's
 			local wanted, list = {}, {}
 			for _, defID in ipairs(defIDs) do
@@ -341,7 +349,7 @@ local function newAlly(world)
 		allyId = SgoAlly.ALLY,
 		gridgm = world.grid,
 		AIs = { { id = 1 } }, -- team 2 of the alliance is not of SGO
-		armygm = { DEFS = world.DEFS, UNITS = {} },
+		armygm = { DEFS = world.DEFS, UNITS = {}, LIVING = {} },
 		mapgm = { TERRAIN = { DEPTH = world.grid:NewDense() } },
 		Name = function()
 			return "ShardAlly"
@@ -367,6 +375,11 @@ local function newAlly(world)
 	}
 	for _, UNIT in ipairs(world.DEFS) do
 		ally.armygm.UNITS[UNIT.name] = UNIT
+	end
+	for defId, UNIT in ipairs(world.DEFS) do -- as ArmyGM:living
+		if UNIT.isFactory or not UNIT.isImmobile and UNIT.category ~= "object" then
+			ally.armygm.LIVING[#ally.armygm.LIVING + 1] = defId
+		end
 	end
 	ally.mapgm.TERRAIN.DEPTH:Set(SgoAlly.DEEP, 100)
 	ally.mapgm.TERRAIN.DEPTH:Set(SgoAlly.SHALLOW, 20)

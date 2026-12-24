@@ -13,7 +13,7 @@ local ADVANCED_FUSION_ENERGY = 2000 --@tune 1000 4000
 --the energy of the first tier; every tier after it doubles: 500, 1000, 2000, 4000... (the user, 9 December 2026).
 --Under it a player is in tier 0, and is not compared with the others
 local ENERGY_FIRST = 500 --@tune 250 1000
---minutes: from here on a team without a unit alive is dead. Before, its units may not be there yet
+--minutes: from here on a team without a mobile unit nor a lab is dead. Before, its units may not be there yet
 local DEAD_FROM = 4 --@tune 3 6
 local MAX_EVENTS = 256 --kept, the oldest go
 --a test game switches the lines [SGO event] on (DebugGM.LINES.event) with the mod option sgo_event_lines = 1 in the
@@ -37,6 +37,7 @@ local spGetUnitRulesParam = Spring.GetUnitRulesParam
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnitCount = Spring.GetTeamUnitCount
+local spGetTeamUnitDefCount = Spring.GetTeamUnitDefCount
 
 ---@class PlayerFacts what a type of unit says of the player that has it
 ---@field level integer 1, 2 or 3
@@ -197,6 +198,7 @@ function Players:initPlayers(TEAMS) --a card for every team
 	self.PLAYERS = {} ---@type table<integer, PlayerCard>
 	self.STARTS = {} ---@type table<integer, table?> team -> { x, z }, its start; nil without one
 	self.DEAD = {} ---@type table<integer, true?> team -> it is dead (lookDead); never false
+	self.LIVING_DEF = {} ---@type table<integer, integer?> team -> the type that kept it alive at the last look (hasLiving)
 	for _, teamId in ipairs(TEAMS) do
 		local x, _, z = spGetTeamStartPosition(teamId)
 		self.STARTS[teamId] = x and x >= 0 and { x = x, z = z } or nil
@@ -247,13 +249,35 @@ local function dataText(DATA) --the data of an event in a line: key=value, in th
 	return table.concat(KEYS, " ")
 end
 
---which of TEAMS are dead (DEAD), at every turn: no unit alive, from DEAD_FROM on. The one test of
---SGO: for the engine a team with nothing left is alive until its alliance falls. One that has a unit again is alive
+--the team has a unit that keeps it alive (pandaro, 24 December): a mobile unit, builder or army, or a lab
+--(ArmyGM.LIVING). Asked to the engine by type, no list of its units: first the type found at the last look, so a team
+--alive costs one question; all the types only when that one is gone, and at every look for a team with only buildings
+function Players:hasLiving(team)
+	local last = self.LIVING_DEF[team]
+	if last and spGetTeamUnitDefCount(team, last) > 0 then
+		return true
+	end
+	self.LIVING_DEF[team] = nil
+	if spGetTeamUnitCount(team) == 0 then
+		return false
+	end
+	for _, defId in ipairs(self.ai.armygm.LIVING) do
+		if spGetTeamUnitDefCount(team, defId) > 0 then
+			self.LIVING_DEF[team] = defId
+			return true
+		end
+	end
+	return false
+end
+
+--which of TEAMS are dead (DEAD), at every turn: no mobile unit and no lab (hasLiving), from DEAD_FROM on: with only
+--towers, extractors, walls or mines it is dead. The one test of
+--SGO: for the engine a team with nothing left is alive until its alliance falls. One that has such a unit again is alive
 --again. The line teamdead of the black box: dead 1 or 0, ally the alliance that looks
 function Players:lookDead(TEAMS)
 	local over = self.game:Frame() >= DEAD_FROM * Toolbox.MINUTE
 	for _, team in ipairs(TEAMS) do
-		local dead = over and spGetTeamUnitCount(team) == 0 or nil
+		local dead = over and not self:hasLiving(team) or nil
 		if dead ~= self.DEAD[team] then
 			self.DEAD[team] = dead
 			if DebugGM.BLACKBOX then

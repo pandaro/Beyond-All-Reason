@@ -910,9 +910,12 @@ describe("SGO EnemyAM", function()
 		assert.is_nil(enemyam:ClosestStart(400, 140))
 	end)
 
-	it("an enemy team is dead without a unit alive, from minute 4, whether we saw it or not (order 95)", function()
+	-- order 95: without a unit alive; pandaro, 24 December: without a mobile unit, builder or army, nor a lab
+	it("an enemy team is dead without a mobile unit nor a lab, from minute 4, whether we saw it or not", function()
 		world.env.DebugGM.BLACKBOX = true
-		world:place(20, "tank", ENEMY, LAND) -- never seen; the other enemy team has nothing
+		world:place(20, "tank", ENEMY, LAND) -- never seen; the other enemy team has only a tower and an extractor
+		world:place(22, "turret", SgoAlly.ENEMY_TEAM2, LAND)
+		world:place(23, "mex", SgoAlly.ENEMY_TEAM2, LAND)
 		world.frame = 7199
 		enemyam:Update()
 		assert.same({}, enemyam.DEAD)
@@ -923,7 +926,10 @@ describe("SGO EnemyAM", function()
 		world.units[20] = nil
 		enemyam:Update()
 		assert.same({ [ENEMY] = true, [SgoAlly.ENEMY_TEAM2] = true }, enemyam.DEAD)
-		world:place(21, "mex", ENEMY, LAND)
+		world:place(21, "mex", ENEMY, LAND) -- a building that is no lab: still dead
+		enemyam:Update()
+		assert.same({ [ENEMY] = true, [SgoAlly.ENEMY_TEAM2] = true }, enemyam.DEAD)
+		world:place(24, "lab", ENEMY, LAND)
 		enemyam:Update()
 		assert.same({ [SgoAlly.ENEMY_TEAM2] = true }, enemyam.DEAD)
 		local LINES = {}

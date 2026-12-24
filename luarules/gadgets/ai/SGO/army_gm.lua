@@ -59,6 +59,7 @@ function ArmyGM:Init()
 	self:units()
 	self:builds()
 	self:classify()
+	self:living()
 	self:threats()
 	self:raiders()
 	self:features()
@@ -542,6 +543,17 @@ end
 function ArmyGM:classify() --the category, from the data
 	for defId, UNIT in ipairs(self.DEFS) do
 		UNIT.category = self:categoryOf(UNIT, UnitDefs[defId])
+	end
+end
+
+--the types that keep a team alive (pandaro, 24 December; Players:lookDead): the mobile units, builders or army, and the
+--labs. Not the things that nobody fights (object), nor any other building: towers, extractors, nano turrets, walls, mines
+function ArmyGM:living()
+	self.LIVING = {} ---@type integer[] unit def IDs
+	for defId, UNIT in ipairs(self.DEFS) do
+		if UNIT.isFactory or not UNIT.isImmobile and UNIT.category ~= "object" then
+			self.LIVING[#self.LIVING + 1] = defId
+		end
 	end
 end
 

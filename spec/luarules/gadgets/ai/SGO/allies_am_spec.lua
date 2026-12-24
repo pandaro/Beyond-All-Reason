@@ -642,19 +642,33 @@ describe("SGO AlliesAM", function()
 			return KINDS
 		end
 
-		it("a team without a unit alive is dead, from minute 4, until it has one again (order 95)", function()
-			world:place(20, "mex", 1, LAND) -- a building is enough
+		-- order 95: without a unit alive; pandaro, 24 December: without a mobile unit, builder or army, nor a lab
+		it("a team without a mobile unit nor a lab is dead, from minute 4, until it has one again", function()
+			world:place(20, "con", 1, LAND) -- a builder is enough
 			world:place(21, "tank", 2, LAND)
 			world.units[21].dead = true
+			for unitID, name in pairs({ [22] = "turret", [23] = "mex", [24] = "nano", [25] = "hat" }) do
+				world:place(unitID, name, 2, LAND) -- no building but a lab keeps it alive
+			end
 			world.frame = 7199
 			alliesam:Update()
 			assert.same({}, alliesam.DEAD)
 			world.frame = 7200
 			alliesam:Update()
 			assert.same({ [2] = true }, alliesam.DEAD)
+			world:place(26, "lab", 2, LAND)
+			alliesam:Update()
+			assert.same({}, alliesam.DEAD)
+			world.units[26].dead = true
+			alliesam:Update()
+			assert.same({ [2] = true }, alliesam.DEAD)
 			world.units[21].dead = nil -- one given to it
 			alliesam:Update()
 			assert.same({}, alliesam.DEAD)
+			world.units[20].dead = true -- our builder: of the type asked first, gone
+			world:place(27, "turret", 1, LAND)
+			alliesam:Update()
+			assert.same({ [1] = true }, alliesam.DEAD)
 		end)
 
 		it("follows the labs and the economy of the allies from their events", function()

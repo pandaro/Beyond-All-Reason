@@ -581,6 +581,23 @@ describe("SGO ArmyGM", function()
 			assert.same({}, UNITS.armmex.BUILDS)
 		end)
 
+		-- pandaro, 24 December: a team with none of these is dead (Players:lookDead)
+		it("lists the types that keep a team alive: the mobile units and the labs, no other building", function()
+			local army = newArmy({
+				unit("armck", { isBuilder = true, canAssist = true, builds = { "armlab" } }),
+				building("armnanotc", { isBuilder = true, canAssist = true }),
+				building("armlab", { isBuilder = true, isFactory = true, builds = { "armck" } }),
+				building("armmex", { extractsMetal = 0.001 }),
+				building("armllt", { weapons = { gun() } }),
+				building("armdrag", { params = { objectify = "1" } }),
+				building("armmine1", { params = { mine = "1" }, weapons = { gun() } }),
+				unit("armpw", { weapons = { gun() } }),
+				unit("critter_ant", { params = { iscritter = "1" } }),
+			})
+
+			assert.same({ 1, 3, 8 }, army.LIVING)
+		end)
+
 		it("tells factories, builders and the others apart", function()
 			local UNITS = builders()
 
