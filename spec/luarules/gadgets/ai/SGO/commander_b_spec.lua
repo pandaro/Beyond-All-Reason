@@ -234,10 +234,10 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ 1, 0 }, { turn() })
 				builderstm:assign(commander)
 				assert.same({ "defence", -9, 1 }, { commander.job, commander.key, votes })
-				for _ = 1, 3 do -- three looks: closed by its own promise
+				for _ = 1, 3 do -- three looks: its own promise would close it
 					world.frame = world.frame + builderstm.HELP_RECHECK
 					assert.same({ 1, 0 }, { turn() })
-					assert.is_false(commander.CARD.breachOpen)
+					assert.is_true(commander.CARD.breachOpen)
 					assert.same({ "defence", -9, 900 }, { commander.job, commander.key, commander.x })
 				end
 				assert.same({ 0, 1 }, { lines("commander unit=10 step="), votes })
@@ -249,6 +249,19 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ 3, "follow", 41, 1 }, { commander.CARD.step, commander.job, commander.leaderID, votes })
 				assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=1 why=t2mex"))
 			end)
+
+			it(
+				"its tower lost on the way: the breach is open, it stays out for it, not one look after the T2",
+				function()
+					assert.same({ 1, 0 }, { turn() })
+					builderstm:assign(commander)
+					world.frame = world.frame + builderstm.HELP_RECHECK
+					assert.same({ 1, 0 }, { turn() })
+					builderstm:Ready(commander) -- its job over with no tower (BuildersTM:dropLost, check)
+					assert.same({ 1, "defence", 2 }, { commander.CARD.step, commander.job, votes })
+					assert.equal(0, lines("commander unit=10 step="))
+				end
+			)
 
 			it("first the tower that closes the breach; with no T2 to follow, the extractor", function()
 				local urgent ---@type boolean?

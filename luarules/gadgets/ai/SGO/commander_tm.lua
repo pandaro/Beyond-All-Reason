@@ -223,14 +223,17 @@ end
 
 --the T2 of the extractors it follows (step 3): one that leads (BuildersTM:leads: alive, not fled, with a job; block 2,
 --pandaro: only while it leads, as every helper, and not beside one that waits), while the breach is closed; else nil,
---and why: none, breach
+--and why: none, breach. The breach is not looked at while a tower of its own is promised, that closes it only for who
+--looks: the tower begun, or left, it is looked at at once
 function CommanderTM:t2MexLeader(CARD, frame)
 	local builderstm = self.ai.builderstm
 	local leader = builderstm.t2Mex ---@type table?
 	if not builderstm:leads(leader) then
 		return nil, "none"
 	end
-	if frame >= CARD.breachNext then
+	if Toolbox.TowerPromised(CARD.B) then
+		CARD.breachNext = frame
+	elseif frame >= CARD.breachNext then
 		CARD.breachNext, CARD.breachOpen =
 			frame + BuildersTM.HELP_RECHECK, self.ai.staticam:OpenBreach(self.teamId).count > 0
 	end
@@ -420,7 +423,7 @@ function CommanderTM:Job(id)
 			return true
 		elseif builderstm:frontNano(B) then
 			return true
-		elseif builderstm:frontTower(B, true) or builderstm:frontTower(B, false) then
+		elseif why ~= "breach" and builderstm:frontTower(B, true) or builderstm:frontTower(B, false) then
 			return true
 		end
 	elseif step == 3 and builderstm.t2Mex then

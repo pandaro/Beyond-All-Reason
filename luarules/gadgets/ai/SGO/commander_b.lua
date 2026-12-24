@@ -9,7 +9,8 @@ shard_include("builders_b")
 --step, or of following the push, waits while a building of its own is under way (busy); only its flight leaves it.
 --Block 2 (pandaro): to follow the T2 of the extractors it does not leave a building it took either, not begun yet
 --(taken): the tower it voted for a breach is a place promised, that closes the breach for who looks (StaticAM), and
---leaving it opened it again, back and forth with no tower made. Free, it looks at its step before its next job
+--leaving it opened it again, back and forth with no tower made; so the breach is not looked at meanwhile
+--(CommanderTM:t2MexLeader). Free, it looks at its step before its next job
 --(CommanderTM:Job). Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
 --1 expander: out for an open breach, with a T2 of the extractors to follow, first the urgent tower of the line, that
