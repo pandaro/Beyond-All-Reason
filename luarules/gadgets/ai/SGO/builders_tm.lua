@@ -92,8 +92,6 @@ local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
---order 53 (pandaro): the tower of the push before its extractor with the metal stored over this part of the storage
-local GROUP_TOWER_METAL = 0.1 --@tune 0.05 0.3
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
@@ -781,7 +779,7 @@ end
 
 --the builder took an extractor or a geothermal (not of the start, not an eco builder): its place, for its radar
 --(expanderRadar). Of the push it makes there the tower too, before another job (order 53, pandaro: «you are there for that,
---you do not leave without the mex and the tower»): with the metal stored over GROUP_TOWER_METAL of the storage the tower
+--you do not leave without the mex and the tower»): with the metal stored that pays the tower (order 96) the tower
 --first, else the extractor first. The tower by the vote (StaticTM:PushTower, order 57); one try, if it has none the
 --builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
 --let go while the tower is made), the tower if the extractor is alive. The other extractors have no
@@ -796,7 +794,8 @@ function BuildersTM:pairStart(builder)
 	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = push and "tower" or nil, x, z, key
 	builder.pairDef, builder.pairJob, builder.pairID = defID, kind, false
 	builder.pairPush = push
-	if not push or self.ai.economytm:Part("metal", 0) <= GROUP_TOWER_METAL then
+	local TOWER = self.ai.armygm.DEFS[self.DEFS.llt or 0] ---@type table?
+	if not push or not TOWER or self.ai.economytm:Now("metal", "level") < TOWER.metalCost then
 		return
 	end
 	if self:mexTower(builder, x, z) then

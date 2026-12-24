@@ -2839,7 +2839,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				return { ids.armllt }
 			end
 			builder.ready = true
-			world.metal, world.metalStorage = 50, 1000 -- under GROUP_TOWER_METAL (0.1): the extractor first
+			world.metal, world.metalStorage = 50, 1000 -- under the 85 of the armllt: the extractor first
 			needsAt(0)
 		end)
 
@@ -2918,8 +2918,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			end
 
-			it("at 5% the extractor, then the tower; at 0% the same", function()
-				for _, part in ipairs({ 0.05, 0 }) do
+			it("with less metal than the tower costs the extractor, then the tower; with none the same", function()
+				for _, part in ipairs({ 0.084, 0 }) do
 					take(part)
 					assert.same({ "mex", "tower", ids.armmex }, { builder.job, builder.pairNext, builder.defID }) -- (the tower of before is a block: out of it first)
 					done()
@@ -2930,8 +2930,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			end)
 
-			it("at 15% the tower, then the extractor, on its place", function()
-				take(0.15)
+			it("with the metal of the tower the tower, then the extractor, on its place", function()
+				take(0.085)
 				assert.same({ "defence", "mex", -ids.armllt }, { builder.job, builder.pairNext, (orderOf(20)) })
 				done()
 				local cmdID, x, z = orderOf(20)
@@ -2939,14 +2939,14 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(builder.pairNext)
 			end)
 
-			it("at 15% the tower, then the extractor where an enemy came too (order 95)", function()
+			it("the tower first, then the extractor where an enemy came too (order 95)", function()
 				take(0.15)
 				assert.same({ "defence", "mex" }, { builder.job, builder.pairNext })
 				world.enemies[1] = { UNIT = world.DEFS[ids.armwar], x = 500, z = 300 }
 				assert.is_true(builderstm:pairJob(builder))
 			end)
 
-			it("at 15% the tower, then no extractor past the line with the army back (order 95)", function()
+			it("the tower first, then no extractor past the line with the army back (order 95)", function()
 				local tactictm = world.ai.tactictm
 				local function pair(army, behind) -- the extractor taken after the tower, the army and the line so by then
 					tactictm.BehindLine = function() end -- no line when the tower is taken
