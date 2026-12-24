@@ -14,9 +14,8 @@
 --line (TacticTM:BehindLine), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
 --the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
 --(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
---the classes of the builder (order 96: Vote), but a heavy one while another is under way (heavyBlocked), and the ones the income does
---not hold (metal income under cost * TOWER_INCOME) while it holds one of the others (order 95: nearly every item grows
---with the range, so the dearest would win); with none held every one.
+--the classes of the builder (order 96: Vote), but a heavy one while another is under way (heavyBlocked), or that the
+--income does not hold (held).
 --vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1 times its weight, none a veto:
 --line (order 50, pandaro): 1 - the distance from the section / the range of the tower voted, at least 0: 1 on the
 --line, 0.5 at half its range; breach: 1 if the tower from the cell covers a cell of the
@@ -59,12 +58,8 @@ local W_NANO = 1 --@tune 0 8
 local W_TREAD = 1 --@tune 0 8
 local W_MEX = 1 --@tune 0 8
 local W_LAST = 1 --@tune 0 8
---the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
---of 85 asks 4.25, an armhlt of 440 asks 22
-local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
-StaticTM.TOWER_INCOME = TOWER_INCOME --for the nano turret of the towers (BuildersTM:frontNano)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
@@ -369,14 +364,12 @@ function StaticTM:Vote(builder, onlyDefID)
 	local ALL, DEFS = self:byCost(builder.UNIT, "G"), self.ai.armygm.DEFS
 	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
 	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
-	local income, held = self.ai.economytm:Now("metal", "income"), false ---@type number, boolean
 	local free, blocked = false, self:heavyBlocked() --one of the towers may be made; no heavy one
 	for _, defID in ipairs(ALL) do --the cheapest first
 		longest = math.max(longest, DEFS[defID].RANGE.G)
-		local holds = income >= DEFS[defID].metalCost * TOWER_INCOME
 		local out = onlyDefID and defID ~= onlyDefID or not onlyDefID and self:classOf(defID) == "light" --order 96
-		BLOCKED[defID] = out or held and not holds or blocked and self:classOf(defID) == "heavy"
-		held = held or holds and not BLOCKED[defID]
+		local heavy = self:classOf(defID) == "heavy"
+		BLOCKED[defID] = out or heavy and (blocked or not self:held(DEFS[defID]))
 		free = free or not BLOCKED[defID]
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special

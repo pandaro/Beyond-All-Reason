@@ -3,6 +3,7 @@
 
 --the nano turret where there are many towers (order 52, frontNano): the energy full over it
 local FRONT_NANO_E = 0.1 --@tune 0.05 0.3
+local FRONT_NANO_M = 1 / 20 --@tune 0.02 0.1 the metal income over its metal cost that it asks
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
 local TURRET_KEY = "turret" --the same of a tower
 
@@ -55,7 +56,7 @@ end
 --line (TacticTM:BehindLine; any without a line) and out of the fire of the known enemy towers (EnemyAM, static). Only
 --if that metal is more than the cost of the nano; the free place closest to the middle of the cell (PlaceNear with a
 --layer, TowerRoom) must still cover more than the cost, and be safe for the builder (ControlAM:SafeTo). One under way at a
---time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full over
+--time for the team; only if the metal income is FRONT_NANO_M of the cost of the nano and the energy full over
 --FRONT_NANO_E. Order 64: with areaR, only a cell whose middle is within it of areaX, areaZ (the commander at the front,
 --CommanderTM:lineNano). A line frontnano. True if taken
 function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
@@ -66,7 +67,7 @@ function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 	end
 	local NANO, economytm = self.ai.armygm.DEFS[defID], self.ai.economytm
 	local income = economytm:Now("metal", "income")
-	if income < NANO.metalCost * StaticTM.TOWER_INCOME or economytm:Part("energy", 0) <= FRONT_NANO_E then
+	if income < NANO.metalCost * FRONT_NANO_M or economytm:Part("energy", 0) <= FRONT_NANO_E then
 		return false
 	end
 	for _, other in ipairs(self.LIST) do

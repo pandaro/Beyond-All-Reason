@@ -2,7 +2,7 @@
 --the front when there is a threat of the air"). The threat is there from the first plane, or lab of planes, of the enemy
 --seen (EnemyAM:AirThreat), and does not go away with it. Every builder that looks for a job asks, before its other
 --jobs (BuildersTM:AntiairJob). In the base, near the lab of the highest level (AlliesAM:NanoCentre): the light one, then
---the next dearer one, up to the dearest that the income holds. At the front: a light one, or the flak of a builder of
+--the next dearer one, up to the flak; a heavy one that the income does not hold (StaticTM:held) is skipped (order 96). At the front: a light one, or the flak of a builder of
 --level 2, where the planes that cross the line are taken: its range behind the line, toward the base. A point is
 --covered by a tower of the air of ours as dear, or dearer, that reaches it. Methods of StaticTM (static_tm.lua)
 
@@ -62,16 +62,14 @@ function StaticTM:PlaceWithin(role, defID, builder, x, z, range, layer)
 	return key, placeX, placeZ
 end
 
---the tower of the base: the cheapest that is not there yet, nor a dearer one, and the point; nil if none, or if the
---income does not hold it
+--the tower of the base: the cheapest that is not there yet, nor a dearer one, and the point; nil if none. A heavy one
+--that the income does not hold is skipped, and the next is looked at (order 96, pandaro)
 function StaticTM:airBase(builder)
 	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.buildingstm:BaseCentre())
 	for _, defID in ipairs(x and self:byCost(builder.UNIT, "A") or {}) do
-		if self:airOpen(builder, defID, x, z) then
-			if self:airHolds(builder, defID) then
-				return defID, x, z
-			end
-			return nil
+		local held = self:classOf(defID) ~= "airheavy" or self:held(self.ai.armygm.DEFS[defID])
+		if held and self:airOpen(builder, defID, x, z) then
+			return defID, x, z
 		end
 	end
 	return nil
@@ -83,7 +81,7 @@ function StaticTM:airFront(builder, x, z)
 	local buildingstm = self.ai.buildingstm
 	local defID = self:byCost(builder.UNIT, "A")[1]
 	local baseX, baseZ = buildingstm:BaseCentre()
-	if not defID or not baseX or not self:airHolds(builder, defID) then
+	if not defID or not baseX then
 		return nil
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
@@ -99,12 +97,6 @@ function StaticTM:airFront(builder, x, z)
 		end
 	end
 	return bestX and defID, bestX, bestZ
-end
-
-function StaticTM:airHolds(builder, defID) --the light one of level 1 always, the others if the income holds them
-	local UNIT = self.ai.armygm.DEFS[defID]
-	return (UNIT.techLevel or 1) < 2 and defID == self:byCost(builder.UNIT, "A")[1]
-		or self.ai.economytm:Now("metal", "income") >= UNIT.metalCost * StaticTM.TOWER_INCOME
 end
 
 --the point x, z wants the tower of the air defID and the builder may make it there (mayDefend): a place was not missing

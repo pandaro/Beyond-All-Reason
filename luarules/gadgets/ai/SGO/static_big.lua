@@ -6,6 +6,9 @@
 
 local BIG_NEED = 2 --builders that make a tower big
 StaticTM.BIG_NEED = BIG_NEED --for the vote (static_vote.lua)
+--the income holds a heavy tower, of the ground or of the air, if the metal income is at least this part of its metal cost
+--over its level (order 96, pandaro): an armhlt of 440 asks 17.6, an armcir of 750 30. The others do not ask it
+local HEAVY_INCOME = 1 / 25 --@tune 0.02 0.1
 
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetGameFrame = Spring.GetGameFrame
@@ -21,6 +24,10 @@ function StaticTM:towerNeed(builder, defID)
 	local cost = cheapest and self.ai.armygm.DEFS[cheapest].metalCost or 0
 	local need = cost > 0 and math.floor(UNIT.metalCost / cost + 0.5) or 0
 	return (UNIT.techLevel or 1) >= 2 and math.max(need, BIG_NEED) or need
+end
+
+function StaticTM:held(UNIT) --the income holds the heavy tower (HEAVY_INCOME)
+	return self.ai.economytm:Now("metal", "income") >= UNIT.metalCost * HEAVY_INCOME / (UNIT.techLevel or 1)
 end
 
 function StaticTM:heavyBlocked() --a heavy tower of ours is started, or a builder of ours goes to make one: no other

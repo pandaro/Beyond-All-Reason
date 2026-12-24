@@ -3492,13 +3492,17 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(statictm:Antiair(builder))
 			end)
 
-			it("in the base the next dearer one, if the income holds it; the light one always", function()
-				local BIG = 9999
-				world.DEFS[BIG] =
-					{ defId = BIG, name = "big", metalCost = 400, techLevel = 1, RANGE = { A = 500, G = 0 } }
-				world.ai.armygm.DEFS[BIG] = world.DEFS[BIG]
+			-- order 96 (pandaro): only the heavy one asks the income, and not held it is skipped
+			it("in the base the next dearer one; a heavy one that the income does not hold is skipped", function()
+				local HEAVY, FLAK = 9999, 9998
+				world.DEFS[HEAVY] =
+					{ defId = HEAVY, name = "armcir", metalCost = 750, techLevel = 1, RANGE = { A = 500, G = 0 } }
+				world.DEFS[FLAK] =
+					{ defId = FLAK, name = "armflak", metalCost = 800, techLevel = 2, RANGE = { A = 500, G = 0 } }
+				world.ai.armygm.DEFS[HEAVY], world.ai.armygm.DEFS[FLAK] = world.DEFS[HEAVY], world.DEFS[FLAK]
+				local LIST = { ids.armrl, HEAVY }
 				statictm.byCost = function()
-					return { ids.armrl, BIG }
+					return LIST
 				end
 				builderstm.mayDefend = function()
 					return true
@@ -3510,9 +3514,13 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal(ids.armrl, (statictm:airBase(builder)))
 				SgoTeam.place(world, 80, "armrl", cell(2, 2))
 				assert.is_nil(statictm:airBase(builder))
-				income = 20 -- a twentieth of its cost
-				assert.equal(BIG, (statictm:airBase(builder)))
-				ecoBuilder.job, ecoBuilder.defID, ecoBuilder.x, ecoBuilder.z = "defence", BIG, 400, 400
+				LIST[3] = FLAK
+				assert.equal(FLAK, (statictm:airBase(builder)))
+				income = 30 -- of its cost, 1 / 25
+				assert.equal(HEAVY, (statictm:airBase(builder)))
+				ecoBuilder.job, ecoBuilder.defID, ecoBuilder.x, ecoBuilder.z = "defence", HEAVY, 400, 400
+				assert.equal(FLAK, (statictm:airBase(builder)))
+				ecoBuilder.defID = FLAK
 				assert.is_nil(statictm:airBase(builder))
 			end)
 
@@ -3607,7 +3615,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		describe("frontTower", function()
 			local income
 			before_each(function()
-				income = 22 -- 440 / 20: it holds every one
+				income = 18 -- over 440 / 25: it holds the armhlt
 				world.ai.economytm.Now = function(_, resource, what)
 					return resource == "metal" and what == "income" and income or 0
 				end
@@ -3663,7 +3671,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it(
 				"puts the cheapest in the hole of the builder, inside the cell; a hole covered is no more one; the longest near",
 				function()
-					income = 5 -- it holds only the armllt
+					income = 5 -- it does not hold the armhlt
 					assert.is_true(builderstm:frontTower(builder, true))
 					assert.same({ ids.armllt, cell(3, 3), "static:hole" }, placed())
 					-- the tower that the builder goes to make covers its cell: the next hole
@@ -3671,7 +3679,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					builder:Clear()
 					world.cover[cell(3, 3)] = 100
 					builder.defID, builder.x = nil, nil
-					income = 22
+					income = 18
 					assert.is_true(builderstm:frontTower(builder, true))
 					-- order 50: a cell from the builder, near by the range of the tower: the armhlt the nearest
 					assert.same({ ids.armhlt, cell(3, 2), "static:hole" }, placed())
@@ -3699,7 +3707,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 last=0.00 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
 				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 				-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
-				income = 11 -- it holds the armbeamer, not the armhlt
+				income = 17 -- it does not hold the armhlt
 				builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
 				statictm:Vote(builder)
 				assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).line, 1e-9)
@@ -3713,7 +3721,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(voted(ids.armhlt, cell(3, 3)))
 			end)
 
-			it("a tower that the income does not hold is not voted if a cheaper one is held (order 95)", function()
+			-- order 96 (pandaro): the others do not ask the income
+			it("a heavy tower that the income does not hold is not voted, asked alone too", function()
 				local function types(onlyDefID) -- the towers voted, the cheapest first
 					statictm:Vote(builder, onlyDefID)
 					local IN = {}
@@ -3722,16 +3731,13 @@ describe("SGO BuildersTM and BuildersB", function()
 					end
 					return { IN[ids.armllt] == true, IN[ids.armbeamer] == true, IN[ids.armhlt] == true }
 				end
-				income = 5
-				assert.same({ true, false, false }, types())
-				assert.same({ false, false, true }, types(ids.armhlt)) -- asked alone: no other is held
-				income = 10
+				income = 0
 				assert.same({ true, true, false }, types())
-				income = 22
+				assert.same({ false, false, false }, types(ids.armhlt))
+				income = 17.5
+				assert.same({ true, true, false }, types())
+				income = 17.6 -- 440 / 25
 				assert.same({ true, true, true }, types())
-				income = 4 -- it holds none: every one, the cheaper first of two as voted
-				assert.same({ true, true, true }, types())
-				income = 22
 				statictm.HEAVY = { id = 700, defID = ids.armhlt } -- one under way: held, but not to be made
 				assert.same({ true, true, false }, types())
 				statictm.HEAVY = nil
@@ -4397,7 +4403,7 @@ describe("SGO BuildersTM and BuildersB", function()
 						return what == "storage" and 1000 or what == "level" and level or 0
 					end
 					builderstm.DEFS.nano = ids.armnanotc
-					income = 12 -- 230 x TOWER_INCOME 0.05: 11.5
+					income = 12 -- 230 x FRONT_NANO_M 0.05: 11.5
 				end)
 
 				local made = 900
