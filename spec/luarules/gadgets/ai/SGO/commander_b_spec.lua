@@ -250,6 +250,26 @@ describe("SGO CommanderB (order 49)", function()
 				assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=1 why=t2mex"))
 			end)
 
+			it("first the tower that closes the breach; with no T2 to follow, the extractor", function()
+				local urgent ---@type boolean?
+				local frontTower = builderstm.frontTower
+				builderstm.frontTower = function(self, unit, first)
+					urgent = urgent or first
+					return frontTower(self, unit)
+				end
+				builderstm.expanderMex = function(_, unit)
+					unit:Build("mex", -8, world.ids.armmex, 500, 300)
+					return true
+				end
+				assert.same({ 1, 0 }, { turn() })
+				builderstm:assign(commander)
+				assert.same({ "defence", true, 1 }, { commander.job, urgent, votes })
+				builderstm:release(commander)
+				builderstm:Remove(t2) -- no T2 to follow: the breach is of the vote of the towers, at its turn
+				builderstm:assign(commander)
+				assert.same({ "mex", 1 }, { commander.job, votes })
+			end)
+
 			it("an extractor taken as the T2 begins to lead: finished first; home at once for level 3", function()
 				world.breaches = {}
 				t2.waiting = true

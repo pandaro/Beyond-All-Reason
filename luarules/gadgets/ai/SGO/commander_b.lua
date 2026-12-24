@@ -12,7 +12,9 @@ shard_include("builders_b")
 --leaving it opened it again, back and forth with no tower made. Free, it looks at its step before its next job
 --(CommanderTM:Job). Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
---1 expander: the tower owed to an extractor of ours (BuildersTM:owedTower), then the next extractor, as every expander
+--1 expander: out for an open breach, with a T2 of the extractors to follow, first the urgent tower of the line, that
+--closes it (block 2, pandaro); then
+--the tower owed to an extractor of ours (BuildersTM:owedTower), then the next extractor, as every expander
 --(BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
 --safe). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:FootPart of the spot under 0.5, as
 --commanderPoints); with none it stays here, the towers of the line (frontNano, frontTower). It never goes to the front

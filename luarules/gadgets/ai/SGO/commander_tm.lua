@@ -392,7 +392,9 @@ end
 
 --its job after the opening, out of home (CommanderB:Job), given to its behaviour: true. First the T1 lab
 --(tryT1Again): at any step with no lab of ours at all (order 95), else out of the expansion without an eco (order 60).
---Expander the tower owed to an extractor of ours (BuildersTM:owedTower), its extractor (BuildersTM:expanderMex), else
+--Expander, out for an open breach (it would follow the T2 of the extractors: NextStep why breach), first the urgent
+--tower of the line, that covers it (frontTower urgent); then
+--the tower owed to an extractor of ours (BuildersTM:owedTower), its extractor (BuildersTM:expanderMex), else
 --the towers of the line as before (order 44: frontNano,
 --frontTower); t2mex it follows the T2 of
 --the extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
@@ -412,7 +414,9 @@ function CommanderTM:Job(id)
 		CARD.armyX = nil
 		return true
 	elseif step == 1 then
-		if builderstm:owedTower(B) or builderstm:expanderMex(B) then
+		if why == "breach" and builderstm:frontTower(B, true) then --block 2 (pandaro): the tower that closes it first
+			return true
+		elseif builderstm:owedTower(B) or builderstm:expanderMex(B) then
 			return true
 		elseif builderstm:frontNano(B) then
 			return true
