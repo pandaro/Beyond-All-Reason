@@ -202,10 +202,12 @@ def lost_text(lost):
 
 def leak_counts(rows):
     """of the rows leak (hunt in the old logs) of a team: the leaks, and the ones that at least one unit went to. An old
-    log has no event=go nor none: there a hunt started only with units, so every start counts"""
+    log has no event=go nor none: there a hunt started only with units, so every start counts. Not a go from=scout: it
+    goes to see the group, and answers nothing"""
     started = sum(d.get("event") == "start" for d in rows)
     told = any(d.get("event") in ("go", "none") for d in rows)
-    return started, len({d.get("key") for d in rows if d.get("event") == "go"}) if told else started
+    gone = {d.get("key") for d in rows if d.get("event") == "go" and d.get("from") != "scout"}
+    return started, len(gone) if told else started
 
 
 def leak_steps(*games):
