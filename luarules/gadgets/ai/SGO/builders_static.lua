@@ -11,8 +11,9 @@ local spGetGameFrame = Spring.GetGameFrame
 
 --the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
 --the radar first (order 54: with the breach open almost always it would do nothing else); the radar, whatever the
---energy stored (block 2: pandaro took the limit away); an urgent tower, if not looked at already; the tower of the line with the best vote. The antiair is not here:
---every builder makes it (AntiairJob, order 91). A line staticjob. True if taken
+--energy stored (block 2: pandaro took the limit away); an urgent tower, if not looked at already; the tower of the line
+--with the best vote. The antiair is not here: every builder makes it (AntiairJob, order 91). A line staticjob. True if
+--taken
 function BuildersTM:staticJob(builder)
 	local start = self:clock()
 	local nano = self:frontNano(builder)
@@ -234,7 +235,7 @@ function BuildersTM:staticRadar(builder)
 	if not defID or not x or not self:builds(builder, defID) then
 		return false
 	end
-	local kind, placeX, placeZ, distance, value = self.ai.placementtm:RadarPlace(defID)
+	local kind, placeX, placeZ, distance = self.ai.placementtm:RadarPlace(defID)
 	if not kind then
 		return false
 	end
@@ -247,7 +248,7 @@ function BuildersTM:staticRadar(builder)
 		taken, why = self:tryOutpost(builder, "radar", placeX, placeZ)
 	end
 	if taken then
-		self:radarLine(builder, who, kind, distance, value)
+		self:radarLine(builder, who, kind, distance)
 	else
 		self:RadarNo(builder, who, kind, placeX, placeZ, distance, why)
 	end
@@ -265,12 +266,12 @@ function BuildersTM:expanderRadar(builder)
 	if not self:builds(builder, defID) then
 		return false
 	end
-	local kind, x, z, distance, value = self.ai.placementtm:RadarPlace(defID)
+	local kind, x, z, distance = self.ai.placementtm:RadarPlace(defID)
 	if kind ~= "mex" or x ~= pairX or z ~= pairZ or not self:tryOutpost(builder, "radar", x, z) then
 		return false
 	end
 	builder.need = "radar"
-	self:radarLine(builder, "expander", kind, distance, value)
+	self:radarLine(builder, "expander", kind, distance)
 	return true
 end
 
@@ -342,27 +343,26 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 	return best, false
 end
 
---"[SGO bb] <frame> <team> radar who=static kind=mex unit=12 x=1500 z=2300 d=2400 value=0.86": a radar ordered (order
---58): who (expander, static, base), the kind of RadarPlace, where, d and the value
-function BuildersTM:radarLine(builder, who, kind, distance, value)
+--"[SGO bb] <frame> <team> radar who=static kind=mex unit=12 x=1500 z=2300 d=2400": a radar ordered (order 58): who
+--(expander, static, base, commander, leak, opening), the kind of RadarPlace, where, and how far the closest radar was
+function BuildersTM:radarLine(builder, who, kind, distance)
 	if DebugGM.BLACKBOX then
 		local text = string.format(
-			"who=%s kind=%s unit=%d x=%d z=%d d=%d value=%.2f",
+			"who=%s kind=%s unit=%d x=%d z=%d d=%d",
 			who,
 			kind,
 			builder.id,
 			builder.x or 0,
 			builder.z or 0,
-			math.min(distance, 99999),
-			value
+			math.min(distance, 99999)
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "radar", text)
 	end
 end
 
 --"[SGO bb] <frame> <team> radarno who=static kind=mex unit=12 x=1500 z=2300 d=2400 why=mobile": the place x, z of
---RadarPlace was asked for a radar and refused. Why: reach (the builder does not get there), cell, place, line, tower,
---mobile, road (tryOutpost). Once for the builder while the place and the reason are the same
+--RadarPlace was asked for a radar and refused. Why: reach (the builder does not get there), cell, place, line, near,
+--tower, mobile, road (tryOutpost). Once for the builder while the place and the reason are the same
 function BuildersTM:RadarNo(builder, who, kind, x, z, distance, why)
 	if builder.radarNoX == x and builder.radarNoZ == z and builder.radarNoWhy == why then
 		return

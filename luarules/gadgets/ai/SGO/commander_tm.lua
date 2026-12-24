@@ -602,7 +602,8 @@ function CommanderTM:armyTower(CARD, x, z, radius, move)
 	return true
 end
 
---the radar of PlacementTM:RadarPlace in the area (order 59), where it may work (MayWork); true if taken. A place in the area refused: a line radarno (BuildersTM:RadarNo)
+--the radar of PlacementTM:RadarPlace in the area (order 59), where it may work (MayWork); true if taken. A place in the
+--area refused: a line radarno (BuildersTM:RadarNo)
 function CommanderTM:armyRadar(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local builderstm = self.ai.builderstm
@@ -610,7 +611,7 @@ function CommanderTM:armyRadar(CARD, x, z, radius)
 	if not defID or not builderstm:builds(B, defID) then
 		return false
 	end
-	local kind, placeX, placeZ, distance, value = self.ai.placementtm:RadarPlace(defID)
+	local kind, placeX, placeZ, distance = self.ai.placementtm:RadarPlace(defID)
 	if not kind or Toolbox.DistanceSquared(x, z, placeX, placeZ) > radius * radius then
 		return false
 	elseif not self:MayWork(CARD.id, placeX, placeZ) then
@@ -622,7 +623,7 @@ function CommanderTM:armyRadar(CARD, x, z, radius)
 		return false
 	end
 	B.need = "commander:radar"
-	builderstm:radarLine(B, "commander", kind, distance, value)
+	builderstm:radarLine(B, "commander", kind, distance)
 	return true
 end
 

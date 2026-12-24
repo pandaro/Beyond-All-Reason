@@ -2378,7 +2378,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		)
 	end)
 
-	-- order 58 (pandaro): a radar is worth (2R - d) / R from R to 2R of the closest radar, 0 under R; the base first
+	-- block 2 (pandaro): none closer than half the reach to another; of the places, the farthest from them; the base first
 	describe("the radars", function()
 		local MEXES ---@type number[] x, z of our extractors, in a row
 
@@ -2403,20 +2403,50 @@ describe("SGO BuildersTM and BuildersB", function()
 			SgoTeam.finished(world, 70)
 		end)
 
-		it("is worth 0 under the reach, 1 just out of it, 0 at twice it", function()
-			assert.are.equal(0, (world.ai.placementtm:radarValue(300 + 199, 300, 200)))
-			assert.are.equal(1, (world.ai.placementtm:radarValue(300 + 200, 300, 200)))
-			assert.are.equal(0.5, (world.ai.placementtm:radarValue(300 + 300, 300, 200)))
-			assert.are.equal(0, (world.ai.placementtm:radarValue(300 + 400, 300, 200)))
+		it("a place at half the reach from the closest radar or more, however far; none closer", function()
+			local function at(d) -- the only extractor at d from the radar of the base
+				MEXES = { 300 + d, 300 }
+				return (world.ai.placementtm:RadarPlace(ids.armrad))
+			end
+			assert.same({ nil, "mex", "mex", "mex" }, { at(99), at(100), at(200), at(600) })
 		end)
 
-		it("two places: the one closest to the reach wins", function()
-			assert.are.same({ "mex", 550, 300, 250, 0.75 }, { world.ai.placementtm:RadarPlace(ids.armrad) })
+		it("two places: the farthest from every radar wins", function()
+			assert.are.same({ "mex", 650, 300, 350 }, { world.ai.placementtm:RadarPlace(ids.armrad) })
+			MEXES = { 650, 300, 550, 300 }
+			assert.are.same({ "mex", 650, 300, 350 }, { world.ai.placementtm:RadarPlace(ids.armrad) })
+		end)
+
+		-- the critique: what limits how many. Extractors in a row at 0.4 of the reach: one in two, no more
+		it("extractors in a row at 0.4 of the reach: a radar at one in two, then none", function()
+			MEXES = { 380, 300, 460, 300, 540, 300, 620, 300, 700, 300 }
+			local MADE = {}
+			for n = 1, 9 do
+				local kind, x, z = world.ai.placementtm:RadarPlace(ids.armrad)
+				if not kind then
+					break
+				end
+				MADE[n] = x
+				create(70 + n, "armrad", x, z, 99)
+			end
+			assert.same({ 700, 460 }, MADE)
+		end)
+
+		it("the place free too close to a radar: why=near, the place let go", function()
+			world.ai.placementtm.PlaceNear = function()
+				return 7, 390, 300
+			end
+			local FREED = {}
+			buildingstm.Release = function(_, key, id)
+				FREED[#FREED + 1] = { key, id }
+			end
+			assert.same({ false, "near" }, { builderstm:tryOutpost(builder, "radar", 400, 300) })
+			assert.same({ { 7, 20 } }, FREED)
 		end)
 
 		it("two builders: only one makes it", function()
 			assert.is_true(builderstm:staticRadar(builder))
-			assert.matches("radar who=static kind=mex unit=20 .* d=250 value=0.75", world.echoes[#world.echoes])
+			assert.matches("radar who=static kind=mex unit=20 .* d=350$", world.echoes[#world.echoes])
 			SgoTeam.place(world, 21, "armck", cell(2, 2))
 			assert.is_false(builderstm:staticRadar(SgoTeam.behaviour(world, 21)))
 		end)
@@ -2440,6 +2470,10 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		-- RAD-1 (pandaro: «or we find out what stops the radars»): a place refused says why, once
 		describe("a place refused", function()
+			before_each(function()
+				MEXES = { 550, 300 } -- only one
+			end)
+
 			local function lines() -- the lines radarno of the black box
 				local LINES = {}
 				for _, line in ipairs(world.echoes) do

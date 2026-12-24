@@ -1,54 +1,44 @@
---where the next radar goes, by what a radar is worth at each place: the middle of the base, an extractor of ours, the
---place of the push. Methods of PlacementTM (placement_tm.lua). Who makes it, and when, is for BuildersTM
+--where the next radar goes: the middle of the base, an extractor of ours, the place of the push. Methods of PlacementTM (placement_tm.lua). Who makes it, and when, is for BuildersTM
 --(builders_static.lua) and CommanderTM
 
 --the user (order 32): in the neutral territory we do not know a place not in radar nor in sight now and not seen in the
 --last KNOWN_AGE frames (ScoutedAM:Known): for the radar of the push (order 43: no more in keepArea)
 local KNOWN_AGE = 1800 --@tune 900 3600
 
---order 58 (pandaro): what a radar at x, z is worth, with d the distance from the closest radar of the alliance
---(AlliesAM:RadarDistance) and R the reach of ours: 0 under R, else (2R - d) / R, 1 just out of it and 0 at twice it and over;
---and d
-function PlacementTM:radarValue(x, z, reach)
+--a radar of type defID may go at x, z: how far the closest radar of the alliance is (AlliesAM:RadarDistance), if at half
+--its reach or more (block 2, pandaro: no radar closer than that to another), else nil
+function PlacementTM:RadarGap(defID, x, z)
+	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
 	local distance = self.ai.alliesam:RadarDistance(self.ai.id, x, z)
-	if distance < reach or reach <= 0 then
-		return 0, distance
-	end
-	return math.max((2 * reach - distance) / reach, 0), distance
+	return reach > 0 and distance >= reach / 2 and distance or nil
 end
 
---where the next radar goes (order 58): the middle of the base if no radar covers it (base, first: else the value would
---be 0 everywhere); else, of our extractors where the team may work and the point of pushRadar, the one of the highest
---value (radarValue) over 0 (mex, push). The kind, x, z, d and the value; nil if none
+--where the next radar goes (order 58): the middle of the base if no radar covers it (base); else, of our extractors where
+--the team may work and the point of pushRadar (mex, push), those far enough from every radar (RadarGap), the farthest
+--from them. The kind, x, z and how far the closest radar is; nil if none
 function PlacementTM:RadarPlace(defID)
 	local buildingstm, tactictm = self.ai.buildingstm, self.ai.tactictm
 	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
 	local baseX, baseZ = buildingstm:BaseCentre()
-	if baseX then
-		local value, distance = self:radarValue(baseX, baseZ, reach)
-		if distance >= reach then
-			return "base", baseX, baseZ, distance, value
-		end
+	local base = baseX and self:RadarGap(defID, baseX, baseZ)
+	if base and base >= reach then
+		return "base", baseX, baseZ, base
 	end
-	local bestKind, bestX, bestZ, bestD, best = nil, nil, nil, 0, 0 ---@type string?, number?, number?, number, number
+	local kind, bestX, bestZ, most = nil, nil, nil, 0 ---@type string?, number?, number?, number
 	for k = 1, buildingstm:SpotCount() do
 		local x, z = buildingstm:Extractor(k)
-		if x and tactictm:MayWork(x, z) then
-			local value, distance = self:radarValue(x, z, reach)
-			if value > best then
-				bestKind, bestX, bestZ, bestD, best = "mex", x, z, distance, value
-			end
+		local distance = x and tactictm:MayWork(x, z) and self:RadarGap(defID, x, z)
+		if distance and distance > most then
+			kind, bestX, bestZ, most = "mex", x, z, distance
 		end
 	end
 	local pushX, pushZ = self:pushRadar(defID, reach)
-	if pushX then
-		local value, distance = self:radarValue(pushX, pushZ, reach)
-		if value > best then
-			bestKind, bestX, bestZ, bestD, best = "push", pushX, pushZ, distance, value
-		end
+	local distance = pushX and self:RadarGap(defID, pushX, pushZ)
+	if distance and distance > most then
+		kind, bestX, bestZ, most = "push", pushX, pushZ, distance
 	end
-	if bestKind then
-		return bestKind, bestX, bestZ, bestD, best
+	if kind then
+		return kind, bestX, bestZ, most
 	end
 end
 

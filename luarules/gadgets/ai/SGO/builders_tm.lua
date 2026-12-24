@@ -909,7 +909,7 @@ function JOBS.baseRadar(self, builder)
 		and self:builds(builder, defID)
 		and self:tryPlace(builder, "radar", defID, "mix")
 	if taken then
-		self:radarLine(builder, builder.isCommander and "opening:commander" or "opening:builder", "base", 0, 0)
+		self:radarLine(builder, builder.isCommander and "opening:commander" or "opening:builder", "base", 0)
 	end
 	return taken
 end
@@ -951,9 +951,10 @@ end
 --the building of kind (llt, radar) in a cell of the role outpost, on the free place closest to x, z; a radar only
 --where it is safe for the builder (ControlAM:SafeTo), the others not where it would flee (dropUnsafe). A radar never
 --beyond the line as it is now, with the army back too (pandaro, block 2: «if it is fixed it is made behind the line»;
---TacticTM:Beyond, as the tower owed): there it would call a push. True if taken; else false and, of a radar, why not:
---builds (it does not make it), cell (no place, and the cell of x, z does not open: hostile, or its middle not safe for
---it), place (no place free), line (beyond the line), or what ControlAM:SafeTo says (tower, mobile, road)
+--TacticTM:Beyond, as the tower owed): there it would call a push; nor too close to another (PlacementTM:RadarGap). True
+--if taken; else false and, of a radar, why not: builds (it does not make it), cell (no place, and the cell of x, z does
+--not open: hostile, or its middle not safe for it), place (no place free), line (beyond the line), near (too close to
+--another), or what ControlAM:SafeTo says (tower, mobile, road)
 function BuildersTM:tryOutpost(builder, kind, x, z)
 	local defID = self.DEFS[kind]
 	if not defID or not self:builds(builder, defID) then
@@ -970,7 +971,9 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 		return false
 	elseif kind == "radar" then
 		local safe, why = not self.ai.tactictm:Beyond(placeX, placeZ), "line" ---@type boolean, string?
-		if safe then
+		if safe and not self.ai.placementtm:RadarGap(defID, placeX, placeZ) then
+			safe, why = false, "near"
+		elseif safe then
 			safe, why = controlam:SafeTo(builder.UNIT, builder.id, placeX, placeZ)
 		end
 		if not safe then
