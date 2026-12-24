@@ -2,7 +2,7 @@
 --no queue of its own (order 89: LabsTM:BuilderBatch, a soldier before each of the first two builders). Order 95
 --(pandaro): the opening is over by its factors, not by events (ManagementTM:LookOpening): a lab, a tower that fires at the
 --ground and a nano turret finished, and the energy income at ENERGY; from then on the utility decides alone, until the base is lost (REOPEN). A
---factor without a place does not keep it open (NO_PLACE, ManagementTM:OpeningRefused). Within it
+--factor without a place does not keep it open (NO_PLACE, ManagementTM:OpeningRefused), but the lab does. Within it
 --there are no steps: a free builder does the job of OPTIONS with the highest score that it can do (weights and curves of
 --Utility), whoever and however many they are; with none, the first intent. ManagementTM:OpeningJobs gives the scores,
 --BuildersTM:tryOpening says how each is done. An option has a job, its weight by who does it (none: it does not), its

@@ -280,9 +280,8 @@ local KINDS_OF = {
 	tower = { "llt" },
 	nano = { "nano" },
 } ---@type table<string, string[]>
---the factor that a job of Openings.OPTIONS makes
+--the factor that a job of Openings.OPTIONS makes; not the lab, always waited for (D95-45)
 local FACTOR_OF = {
-	lab = "lab",
 	startEnergy = "energy",
 	energyStall = "energy",
 	energyShort = "energy",
@@ -384,9 +383,9 @@ end
 --the factors of the opening again (HAS), in the turn and when a building of ours is finished: with all of them it is over,
 --and the utility decides from then on; without REOPEN of them the base is lost and it is open again (order 95), until all
 --are back, while somebody can play it: the commander or a builder of level 1. The first opening does not ask:
---its lab makes them. A factor without a place (OpeningRefused) is not waited for, until it is made or started; without
---one for the lab the opening is over, as its other jobs want a lab: the commander tries it again first (tryT1Again). At
---a change the builders that help or wait look again
+--its lab makes them. A factor without a place (OpeningRefused) is not waited for, until it is made or started; the lab
+--always is (D95-45 of pandaro): without a place for it the commander makes the intents of the economy and tries it again
+--at every job. At a change the builders that help or wait look again
 function ManagementTM:LookOpening()
 	local OPENING, changed, missing = self.OPENING, false, 0
 	for _, name in ipairs(FACTORS) do
@@ -398,7 +397,7 @@ function ManagementTM:LookOpening()
 		end
 		missing = missing + ((gone and not OPENING.NO_PLACE[name]) and 1 or 0)
 	end
-	local was, over = OPENING.over, missing == 0 or OPENING.NO_PLACE.lab == true
+	local was, over = OPENING.over, missing == 0
 	if not over and (was or OPENING.again) then
 		local builderstm = self.ai.builderstm
 		local _, alive = builderstm:LegalBuilders()
