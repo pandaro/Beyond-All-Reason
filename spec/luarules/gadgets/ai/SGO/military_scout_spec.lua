@@ -399,19 +399,28 @@ describe("SGO military_scout", function()
 			assert.equal(orders + 3, #world.orders)
 		end)
 
-		it("the cells refused are not looked at for DANGER_FRAMES: a cell after the first six is found", function()
+		-- pandaro, 23 December (D95-48): the cells that the threat cuts off take no place among the six
+		it("six better cells behind a wall of threat: the open one at the first pick, none refused", function()
 			worth(cell(3, 1), cell(4, 1), cell(3, 2), cell(4, 2), cell(3, 3), cell(4, 3))
 			world.ages[cell(1, 3)] = 1
 			for Z = 1, 3 do
 				world.threat[cell(2, Z)] = 1
 			end
-			assert.is_nil(pick())
 			assert.equal(cell(1, 3), pick())
+			assert.same({}, militarytm.REFUSED)
 			world.threat = {}
-			world.frame = world.frame + DANGER_FRAMES
-			assert.equal(cell(1, 3), pick())
-			world.frame = world.frame + 1
 			assert.equal(cell(3, 1), pick())
+		end)
+
+		it("six better cells that the scout does not reach: the one that it reaches", function()
+			worth(cell(3, 1), cell(4, 1), cell(3, 2), cell(4, 2), cell(3, 3), cell(4, 3))
+			world.ages[cell(1, 3)] = 1
+			for X = 3, 4 do
+				for Z = 1, 3 do
+					world.unreachable[(256 * X - 128) .. " " .. (256 * Z - 128)] = true
+				end
+			end
+			assert.equal(cell(1, 3), pick())
 		end)
 
 		it("hit by who is not seen it refuses no cell: another scout, its road free, takes it", function()
@@ -536,12 +545,11 @@ describe("SGO military_scout", function()
 				return false
 			end
 
-			-- the same with a search for every road, the cells cut off too
-			local function pickedAlone(x, z)
+			local function pickedAlone(x, z) -- the same with a search for every road
 				local Fan = pathgm.Fan
-				pathgm.Fan, militarytm.lookOpen = never, never
+				pathgm.Fan = never
 				local PICKED = picked(x, z)
-				pathgm.Fan, militarytm.lookOpen = Fan, nil
+				pathgm.Fan = Fan
 				return PICKED
 			end
 
@@ -552,12 +560,17 @@ describe("SGO military_scout", function()
 				end
 			end
 
+			-- a danger on every cell of the column X: it cuts off no cell (lookOpen), but no road through it is safe
+			local function dangers(X)
+				for Z = 1, 3 do
+					militarytm:addDanger(256 * X - 128, 256 * Z - 128, 130, world.frame)
+				end
+			end
+
 			it("six cells, the first five refused: the sixth, with two searches and not six", function()
 				world.env.DebugGM.BLACKBOX = true
 				worth(cell(3, 1), cell(4, 1), cell(3, 2), cell(4, 2), cell(3, 3), cell(1, 3))
-				for Z = 1, 3 do
-					world.threat[cell(2, Z)] = 1
-				end
+				dangers(2)
 				local ALONE = pickedAlone(100, 100)
 				assert.same({ 6, 0 }, { searches, fans })
 				searches = 0
@@ -598,9 +611,7 @@ describe("SGO military_scout", function()
 
 			it("no cell: the road home too is of that search, and nothing is read from it after", function()
 				worth(cell(4, 1), cell(4, 2), cell(4, 3))
-				for Z = 1, 3 do
-					world.threat[cell(2, Z)] = 1
-				end
+				dangers(2)
 				assert.equal(0, picked(100, 100)[1])
 				assert.same({ 2, 1 }, { searches, fans })
 				assert.same({ scout.id, CMD.MOVE, BASE_X, BASE_Z }, last())
@@ -645,30 +656,18 @@ describe("SGO military_scout", function()
 				end
 			)
 
-			-- order 95, 32: the cells that the threat cuts off are refused without a search
-			it("in the base, every cell cut off: the same ones refused, no order, one search and not two", function()
+			it("in the base, every cell cut off: none refused, no order and no search", function()
 				inBase = true
 				worth(cell(4, 1), cell(4, 2), cell(4, 3))
 				wall(2)
 				local orders = #world.orders
-				militarytm.lookOpen = never
-				local BEFORE = picked(100, 100)
-				assert.same({ 2, 1 }, { searches, fans })
-				militarytm.lookOpen = nil
-				searches, fans = 0, 0
-				assert.same(BEFORE, picked(100, 100))
-				assert.same({ 1, 0 }, { searches, fans })
-				local till = world.frame + DANGER_FRAMES
-				assert.same({ 0, { [cell(4, 1)] = till, [cell(4, 2)] = till, [cell(4, 3)] = till } }, BEFORE)
-				assert.equal(orders, #world.orders)
+				assert.same({ 0, {} }, picked(100, 100))
+				assert.same({ 0, 0, orders }, { searches, fans, #world.orders })
 			end)
 
-			it("one cell only: no look, the road home is a search of its own", function()
+			it("one cell only, refused: the road home is a search of its own", function()
 				worth(cell(4, 1))
-				wall(2)
-				militarytm.lookOpen = function()
-					error("looked")
-				end
+				dangers(2)
 				assert.equal(0, picked(100, 100)[1])
 				assert.same({ 2, 0 }, { searches, fans })
 			end)
@@ -779,120 +778,41 @@ describe("SGO military_scout", function()
 				end
 			)
 
-			it("two games with the same chances, one without the look: the same all along, with fewer roads", function()
+			-- the look only gives up cells whose road is not safe: what it finds more is found in the place of those
+			it("by chance: the same cell as without the look, or one where there was none, by a safe road", function()
 				local state = 11
 				local function chance(n) -- from 1 to n
 					state = (state * 1103515245 + 12345) % 2147483648
 					return math.floor(state / 65536) % n + 1
 				end
-				local GAMES = {}
-				for k = 1, 2 do
-					local G = SgoTeam.military()
-					local tm = G.militarytm
-					GAMES[k] = G
-					G.paths, G.searches, G.SCOUTS = 0, 0, {}
-					G.world.frame, G.world.env.DebugGM.BLACKBOX = 6000, true
-					for n = 1, 3 do
-						G.SCOUTS[n] = G.unit("armflea", 100, 100)
+				local same, more = 0, 0
+				for step = 1, 1000 do
+					militarytm.DANGERS, world.threat, world.mobileThreat = {}, {}, {}
+					local column = chance(4)
+					for i = 1, 12 do -- the best ones mostly far from the scout
+						local X = world.grid:IndexToGrid(i)
+						world.ages[i] = (X > 2 or chance(2) == 1) and chance(X > 2 and 5000 or 50) or 0
+						local wall = X == column and chance(12) > 1
+						world.threat[i] = (wall or chance(10) == 1) and 1 or nil
+						world.mobileThreat[i] = chance(20) == 1 and 1 or nil
 					end
-					local path = truePath(G.world)
-					local AStar, scoutPath = path.AStar, tm.scoutPath
-					path.AStar = function(...)
-						G.searches = G.searches + 1
-						return AStar(...)
+					if chance(3) == 1 then
+						militarytm:addDanger(chance(1000), chance(740), 60 + chance(200), world.frame)
 					end
-					tm.scoutPath = function(...)
-						G.paths = G.paths + 1
-						return scoutPath(...)
+					local x, z = chance(250 * chance(4)), chance(740)
+					militarytm.lookOpen = never
+					local BEFORE = picked(x, z)
+					militarytm.lookOpen = nil
+					local AFTER = picked(x, z)
+					if BEFORE[1] > 0 then
+						assert.equal(BEFORE[1], AFTER[1], "step " .. step)
+						same = same + 1
+					elseif AFTER[1] > 0 then
+						more = more + 1
 					end
-					G.world.ai.builderstm.InBase = function()
-						return G.inBase
-					end
-					G.world.ai.buildingstm.BaseCentre = function()
-						return BASE_X, BASE_Z
-					end
+					assert.is_true(AFTER[1] == 0 or militarytm:roadSafe(scout, x, z, world.frame), "step " .. step)
 				end
-				GAMES[1].militarytm.lookOpen = never
-
-				-- the same change in both games
-				local function each(Change)
-					for k = 1, 2 do
-						Change(GAMES[k], GAMES[k].world, GAMES[k].militarytm)
-					end
-				end
-
-				local found, none = 0, 0
-				for step = 1, 2000 do
-					local wait, n, base, order = chance(200), chance(3), chance(4) > 1, chance(4) == 1
-					local x, z, moves = chance(1000), chance(740), chance(2) == 1
-					each(function(G, w)
-						w.frame, G.inBase = w.frame + wait, base
-						local ENGINE = w.units[G.SCOUTS[n].id]
-						ENGINE.cmd = order and CMD.MOVE or nil
-						if moves then
-							ENGINE.x, ENGINE.z = x, z
-						end
-					end)
-					if chance(3) == 1 then -- a line of threat, some with a gap, and some cells on their own
-						local column = chance(4)
-						for i = 1, 12 do
-							local gap, still, mobile = chance(12) == 1, chance(10) == 1, chance(20) == 1
-							local line = GAMES[1].world.grid:IndexToGrid(i) == column and not gap
-							each(function(_, w)
-								w.threat[i] = (line or still) and 1 or nil
-								w.mobileThreat[i] = mobile and 1 or nil
-							end)
-						end
-					end
-					for i = 1, 12 do
-						local age = chance(2) == 1 and chance(5000) or 0
-						each(function(_, w)
-							w.ages[i] = age
-						end)
-					end
-					if chance(12) == 1 then
-						local dangerX, dangerZ, reach = chance(1000), chance(740), 60 + chance(200)
-						each(function(_, w, tm)
-							tm:addDanger(dangerX, dangerZ, reach, w.frame)
-						end)
-					end
-					if chance(10) == 1 then
-						local blobX, blobZ = chance(1000), chance(740)
-						each(function(G, w)
-							w.blobs.G[1] = G.newBlob(1, blobX, blobZ, 10)
-						end)
-					end
-					local STATES = {}
-					each(function(G, w, tm)
-						local one, orders, lines = G.SCOUTS[n], #w.orders, #w.echoes
-						local cellFound = tm:pickCell(one, one:Position())
-						local LINES = {}
-						for k = lines + 1, #w.echoes do
-							LINES[#LINES + 1] = w.echoes[k]
-						end
-						STATES[#STATES + 1] = {
-							found = cellFound,
-							cell = one.targetCell or 0,
-							homing = one.homing,
-							timeout = one.timeout or 0,
-							TRIP = one.TRIP,
-							ROUTE = #w.orders > orders and one.ROUTE or nil,
-							orders = #w.orders,
-							ORDER = w.orders[#w.orders] or false,
-							LINES = LINES,
-							REFUSED = tm.REFUSED,
-							CLAIMED = tm.CLAIMED,
-							DANGERS = tm.DANGERS,
-							costsFrame = tm.scoutCostsFrame,
-							COSTS = tm.SCOUT_COSTS and tm.SCOUT_COSTS.VALUES or false,
-						}
-					end)
-					assert.same(STATES[1], STATES[2], "step " .. step)
-					found, none = found + (STATES[1].found and 1 or 0), none + (STATES[1].found and 0 or 1)
-				end
-				local cut, spared = GAMES[1].paths - GAMES[2].paths, GAMES[1].searches - GAMES[2].searches
-				local counts = table.concat({ found, none, cut, spared }, " ")
-				assert.is_true(found > 500 and none > 100 and cut > 30 and spared > 5, counts)
+				assert.is_true(same > 300 and more > 10, same .. " " .. more)
 			end)
 		end)
 	end)

@@ -7,7 +7,8 @@
 --  (StaticAM:Entries); start: 1 + IMP_START for each of the commander and a lab of an enemy team alive not seen yet,
 --  within START_RADIUS of its start (the most of the starts there); never: IMP_NEVER for a cell never seen
 --  score = value / (frames to get there in a straight line at its speed + SCOUT_TIME)
---Of the SCOUT_CHOICES best cells that no other scout goes to, with no threat (EnemyAM) and out of a danger, the first
+--Of the SCOUT_CHOICES best cells that no other scout goes to, with no threat (EnemyAM), out of a danger, that a scout of
+--the ground reaches and that no threat cuts off from it (lookOpen; pandaro: they take no place among the best), the first
 --that it reaches by a road with no threat and no danger (roadSafe) is its goal (a plane: the first whose straight line
 --crosses none; PathGM sends planes straight). A cell whose road is not safe is not looked at for DANGER_FRAMES by the
 --scouts of the ground, but if the danger is on the scout itself; with no cell the scout goes back toward the base
@@ -387,17 +388,20 @@ local function topInsert(TOP, SCORE, VALUE, count, i, score, value)
 	return mathMin(count + 1, SCOUT_CHOICES)
 end
 
---the score of every cell for the scout at x, z; the SCOUT_CHOICES best in SCOUT_TOP, the best first: how many
-function MilitaryTM:scoutTop(scout, x, z, frame)
+--the score of every cell for the scout at x, z; the SCOUT_CHOICES best in SCOUT_TOP, the best first: how many. A scout of
+--the ground: only the ones that it reaches; with open, only the ones of the last look (lookOpen)
+function MilitaryTM:scoutTop(scout, x, z, frame, open)
 	local gridgm, scoutedam, enemyam = self.ai.gridgm, self.ai.scoutedam, self.ai.enemyam ---@type table, table, table
+	local mapgm, OPEN_AT, stamp = self.ai.mapgm, self.OPEN_AT, self.openStamp
 	local UNIT, CLAIMED, IMP, ARRIVED = scout.UNIT, self.CLAIMED, self.SCOUT_IMP, self.ARRIVED
-	local REFUSED = UNIT.mtype ~= "air" and self.REFUSED or EMPTY --the roads of the ground, not the line of a plane
+	local ground = UNIT.mtype ~= "air"
+	local REFUSED = ground and self.REFUSED or EMPTY --the roads of the ground, not the line of a plane
 	local TOP, SCORE = self.SCOUT_TOP, self.SCOUT_TOP_SCORE
 	local CELLS = gridgm.CELLS --[[@as table]]
 	local perFrame = (UNIT.speed or 0) / Toolbox.SECOND --elmos a frame
 	local count = 0
 	for i = 1, gridgm.gridArea do
-		if not CLAIMED[i] and (REFUSED[i] or -1) < frame then
+		if not CLAIMED[i] and (REFUSED[i] or -1) < frame and (not open or OPEN_AT[i] == stamp) then
 			local age = mathMin(scoutedam:Age(i), frame - (ARRIVED[i] or -math.huge))
 			local value = mathMin(age, SCOUT_AGE_MOST)
 				* (IMP[i] or 1)
@@ -407,7 +411,8 @@ function MilitaryTM:scoutTop(scout, x, z, frame)
 				local far = mathSqrt(Toolbox.DistanceSquared(x, z, POS.x, POS.z))
 				local score = value / ((perFrame > 0 and far / perFrame or 0) + SCOUT_TIME)
 				if (count < SCOUT_CHOICES or score > (SCORE[count] or 0)) and enemyam:ThreatFor(UNIT, i) <= 0 then
-					if not self:inDanger(POS.x, POS.z, frame) then
+					local reached = not ground or mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z)
+					if reached and not self:inDanger(POS.x, POS.z, frame) then
 						count = topInsert(TOP, SCORE, self.SCOUT_TOP_VALUE, count, i, score, value)
 					end
 				end
@@ -418,39 +423,26 @@ function MilitaryTM:scoutTop(scout, x, z, frame)
 end
 
 --of the best cells by score, the first that the scout reaches by a safe road (roadSafe; a plane: with no threat on its
---straight line): its goal, along its road; true if there is one, else the scout goes home. With the first road refused
---the cells that the threat cuts off are refused with no search (lookOpen), and one search gives the roads to the others and
---the one home, made when the first of them is needed (scoutFan)
+--straight line): its goal, along its road; true if there is one, else the scout goes home. One search gives the roads
+--after the first and the one home, made when the first of them is needed (scoutFan)
 function MilitaryTM:pickCell(scout, x, z)
 	self:release(scout)
 	local frame = spGetGameFrame()
 	self:scoutValues(frame)
 	local UNIT, CELLS = scout.UNIT, self.ai.gridgm.CELLS --[[@as table]]
 	local pathgm = self.ai.pathgm
-	local count = self:scoutTop(scout, x, z, frame)
-	local roads = 0 ---@type integer the roads looked at, those of the cells cut off too
-	local looked = false ---@type boolean OPEN_AT is of this pick
+	local ground = UNIT.mtype ~= "air"
+	local count = self:scoutTop(scout, x, z, frame, ground and self:lookOpen(UNIT, x, z))
+	local roads = 0 ---@type integer the roads looked at
 	for n = 1, count do
 		local i = self.SCOUT_TOP[n] --[[@as integer]]
 		local POS = CELLS[i].POS --[[@as table]]
-		local fine ---@type boolean
-		if UNIT.mtype == "air" then
-			fine = self:lineSafe(UNIT, x, z, POS.x, POS.z, frame)
-		else
-			fine = self.ai.mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z)
-		end
+		local fine = ground or self:lineSafe(UNIT, x, z, POS.x, POS.z, frame) ---@type boolean
 		if fine then
 			roads = roads + 1
-			if roads == 2 and UNIT.mtype ~= "air" then --the first road was refused: is there a way to the others?
-				looked = self:lookOpen(UNIT, x, z)
-			end
-			if looked and self.OPEN_AT[i] ~= self.openStamp then
-				fine = false
-			else
-				self:scoutFan(UNIT, x, z, roads, frame)
-				self:scoutPath(scout, x, z, POS.x, POS.z, frame)
-				fine = UNIT.mtype == "air" or self:roadSafe(scout, x, z, frame)
-			end
+			self:scoutFan(UNIT, x, z, roads, frame)
+			self:scoutPath(scout, x, z, POS.x, POS.z, frame)
+			fine = not ground or self:roadSafe(scout, x, z, frame)
 			if not fine and not self:dangerCloser(x, z, x, z, frame) then --a danger on the scout itself says nothing of the cell
 				self.REFUSED[i] = frame + DANGER_FRAMES
 			end
