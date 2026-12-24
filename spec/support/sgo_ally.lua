@@ -98,7 +98,7 @@ local UNITS = {
 	},
 	airscout = { LAYER = "A", mtype = "air", category = "airscout", metalCost = 30, maxRange = 0, RANGE = NO_RANGE },
 	aircon = { LAYER = "A", mtype = "air", category = "builder", metalCost = 110, maxRange = 0, RANGE = NO_RANGE },
-	drone = { LAYER = "A", mtype = "air", category = "drone", metalCost = 20 }, -- armed on the ground, no threat of the air
+	drone = { LAYER = "A", mtype = "air", category = "drone", metalCost = 20 }, -- armed on the ground
 }
 
 -- the index of a name is its unit def ID

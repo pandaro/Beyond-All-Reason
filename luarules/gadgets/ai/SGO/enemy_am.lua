@@ -172,7 +172,7 @@ function EnemyAM:drop(unitID, pile)
 	self.ENEMIES[unitID] = nil
 end
 
---a plane for the threat of the air: not a drone, that lives by its carrier and calls for no antiair
+--a plane for the threat of the air: not a drone, that lives by its carrier and calls for no tower of the antiair
 local function isPlane(UNIT)
 	return UNIT.mtype == "air" and UNIT.category ~= "object" and UNIT.category ~= "drone"
 end
@@ -284,7 +284,8 @@ end
 
 --order 63: the threat of the air, as the mobile antiair measures it (MilitaryTM:AAWant): the metal of the gunships
 --of the enemy seen at the last turn, in the los or a ghost on the radar, alive. A gunship: a plane with a weapon that
---hits the ground (gunships and bombers; not fighters, scouts, builders, transports, drones), read from the units
+--hits the ground (gunships, bombers and armed drones: D95-35; not fighters, scouts, builders, transports), read from
+--the units
 function EnemyAM:GunshipMetal()
 	return self.gunshipMetal
 end
@@ -945,7 +946,7 @@ function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
 	local kind = UNIT.maxRange > 0 and "ARMED" or "UNARMED"
 	ENEMY.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.ENEMY_MOBILE[kind][ENEMY.layer]:Add(i, UNIT.metalCost)
-	if isPlane(UNIT) and EnemyAM.Gunship(UNIT) then
+	if EnemyAM.Gunship(UNIT) then
 		self.gunshipMetal = self.gunshipMetal + UNIT.metalCost
 	end
 	if kind == "ARMED" and UNIT.category ~= "commander" then

@@ -303,6 +303,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
    - While a lab of level 3 is under way the labs of level 2 wait (`LabsTM:T2LabsHeld`, by `T3Building`); the pushes go on, the one open and a new one.
    - A tower that the metal income does not hold (`TOWER_INCOME` of its cost, `static_vote.lua`) is not voted while a cheaper one is held.
    - A share of the army is mobile ground artillery (`ARTILLERY_SHARE`, 0.15 of its metal, `LabsTM:artilleryUnit`), where a lab can make it: a unit of the army with a range on the ground of `ARTILLERY_RANGE` (900) or more, no ship, none of level 3 (`UNIT.artillery`). Not while the mobile antiair lacks, nor in a lot for a leak.
+   - The mobile antiair is wanted for the metal of the enemies in sight that hit the ground from the air: gunships, bombers and armed drones (`EnemyAM:GunshipMetal`, `MilitaryTM:AAWant`). A drone calls for no antiair tower.
 3. **`PlacementTM`** chooses the place of a building from the free ones of `BuildingsTM`, the register of the places of the same family; `EconomyTM` gives the facts of the economy.
 4. **The builders, the labs and the army** take it from there. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. The units of the army take a post in the lines as they come out of their lab (`military_escort.lua`).
 

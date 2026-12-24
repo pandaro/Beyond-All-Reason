@@ -623,17 +623,21 @@ describe("SGO EnemyAM", function()
 			assert.same({ 100 + 90, 90 }, { enemyam:ArmyMetal(), enemyam:AirMetal() }) -- the plane is remembered
 		end)
 
-		it("GunshipMetal: a gunship and a bomber count; a fighter, a scout, an air builder, a drone do not", function()
+		it("GunshipMetal: gunships, bombers, armed drones; no fighter, scout, air builder, unarmed drone", function()
 			seen(10, "gunship", LAND)
 			seen(11, "bomber", LAND)
 			seen(12, "fighter", LAND)
 			seen(13, "airscout", LAND)
 			seen(14, "aircon", LAND)
-			seen(16, "drone", LAND)
+			seen(16, "drone", LAND) -- D95-35
 			onRadar(15, "plane", LAND, 61) -- a dot: its type is not known
 			enemyam:Update()
-			assert.equal(150 + 140, enemyam:GunshipMetal())
+			assert.equal(150 + 140 + 20, enemyam:GunshipMetal())
 			enemyam:UnitDead(world:engineUnit(10))
+			enemyam:Update()
+			assert.equal(140 + 20, enemyam:GunshipMetal())
+			local DRONE = world.DEFS[world.ids.drone]
+			DRONE.DPS = { G = 0, A = 0, S = 0 }
 			enemyam:Update()
 			assert.equal(140, enemyam:GunshipMetal())
 		end)
@@ -852,14 +856,13 @@ describe("SGO EnemyAM", function()
 			assert.same({ 900, "lab" }, { enemyam:AirThreat() })
 		end)
 
-		-- order 95: nor is the drone the cheapest armed enemy of the ground; it may still fire at a builder (Gunship)
+		-- order 95: nor is the drone the cheapest armed enemy of the ground. D95-35: it counts for the mobile antiair
 		it("is not seen with a drone, a plane after it is", function()
 			local least = enemyam.leastArmed
 			seen(10, "drone", LAND)
 			enemyam:Update()
 			assert.is_nil(enemyam:AirThreat())
-			assert.same({ 0, least }, { enemyam:GunshipMetal(), enemyam.leastArmed })
-			assert.is_true(world.env.EnemyAM.Gunship(world.DEFS[world.ids.drone]))
+			assert.same({ 20, least }, { enemyam:GunshipMetal(), enemyam.leastArmed })
 			world.frame = 300
 			seen(11, "fighter", LAND)
 			assert.same({ 300, "plane" }, { enemyam:AirThreat() })

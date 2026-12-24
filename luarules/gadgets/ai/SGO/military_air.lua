@@ -41,8 +41,8 @@ local HUGE = math.huge
 
 --the metal of the mobile antiair wanted (order 63, pandaro): AA_PART of the threat of the air (EnemyAM:GunshipMetal), held
 --between AA_LEAST and AA_MOST of the metal of our army of the ground (AlliesAM: the army, alive or in a lab, without its
---planes); 0 without a gunship of the enemy seen. Again every AA_LOOK_FRAMES; a line aa at every change of the threat
---of a tenth (or from or to 0)
+--planes); 0 without a gunship of the enemy seen. An armed drone is one of them (D95-35), but calls for no tower
+--(EnemyAM:AirThreat). Again every AA_LOOK_FRAMES; a line aa at every change of the threat of a tenth (or from or to 0)
 function MilitaryTM:AAWant()
 	local frame = spGetGameFrame()
 	if frame - self.aaWantFrame < AA_LOOK_FRAMES then
