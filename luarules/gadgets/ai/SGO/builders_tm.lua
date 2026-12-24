@@ -88,6 +88,7 @@ local ECO_PLACED = {
 	mstorage = true,
 	converter = true,
 } ---@type table<string, boolean>
+local PAIR_JOBS = { mex = true, mex2 = true, geo = true } ---@type table<string, boolean> an extractor with its tower (pairStart)
 local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the buildings of the energy under way
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
@@ -273,7 +274,7 @@ function BuildersTM:Ready(builder)
 		builder.exit = builder.exit or self.exits
 	end
 	local extractor = builder.job == "mex" or builder.job == "geo"
-	if extractor and builder.key == builder.pairKey then --the extractor made, or not: its tower (pairJob), its radar next
+	if PAIR_JOBS[builder.job] and builder.key == builder.pairKey then --the extractor made, or not: its tower (pairJob), its radar next
 		builder.pairID = builder.buildingID or false
 	end
 	if extractor and builder.post == "expansion" then
@@ -778,50 +779,93 @@ function BuildersTM:closestExpansion(builder, defID, x, z)
 end
 
 --the builder took an extractor or a geothermal (not of the start, not an eco builder): its place, for its radar
---(expanderRadar). Of the push it makes there the tower too, before another job (order 53, pandaro: «you are there for that,
---you do not leave without the mex and the tower»): with the metal stored that pays the tower (order 96) the tower
---first, else the extractor first. The tower by the vote (StaticTM:PushTower, order 57); one try, if it has none the
---builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
---let go while the tower is made), the tower if the extractor is alive. The other extractors have no
---tower of their own (pandaro, 24 December): the towers are of the vote
+--(expanderRadar) and its tower, that it makes with it before another job (order 53, pandaro: «you are there for that, you
+--do not leave without the mex and the tower»). Of the push always, by the vote (StaticTM:PushTower). Of who expands, of
+--level 1 or 2 or the commander, in the opening too, only one that closes an open breach or choke (order 96, pandaro:
+--StaticTM:PairTower), and the two places are decided together. The metal stored says only which comes first: if it pays
+--the tower the tower, else the extractor. One try: with no place for the tower the extractor alone. Fled, it finishes
+--what is left when it is back (pairJob). Not of the commander with the army, that does not expand
 function BuildersTM:pairStart(builder)
 	local kind = builder.job
-	if kind ~= "mex" and kind ~= "geo" or builder.need == "startMex" or self:limitOf(builder) == "eco" then
+	if not PAIR_JOBS[kind] or builder.need == "startMex" or self:limitOf(builder) == "eco" then
 		return
 	end
-	local x, z, key, defID = builder.x, builder.z, builder.key, builder.defID
 	local push = builder.need == "push"
-	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = push and "tower" or nil, x, z, key
-	builder.pairDef, builder.pairJob, builder.pairID = defID, kind, false
+	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = nil, builder.x, builder.z, builder.key
+	builder.pairDef, builder.pairJob, builder.pairID = builder.defID, kind, false
 	builder.pairPush = push
-	local TOWER = self.ai.armygm.DEFS[self.DEFS.llt or 0] ---@type table?
-	if not push or not TOWER or self.ai.economytm:Now("metal", "level") < TOWER.metalCost then
-		return
-	end
-	if self:mexTower(builder, x, z) then
-		self.ai.buildingstm:Release(key, builder.id) --the place of the extractor let go: taken again after (pairJob)
-		builder.pairNext = "mex"
-	else
-		builder.pairNext = nil --the tower has no place: the extractor alone, its order stays
+	if push then
+		self:pushPair(builder)
+	elseif builder.post ~= "eco" and builder.need ~= "commander:mex" then
+		self:expanderPair(builder)
 	end
 end
 
+function BuildersTM:paysTower(defID) --the metal stored pays the tower: it comes before its extractor (order 96)
+	return self.ai.economytm:Now("metal", "level") >= self.ai.armygm.DEFS[defID].metalCost
+end
+
+function BuildersTM:pushPair(builder) --the tower of the extractor of a push (pairStart): first, or after
+	local x, z, key, tower = builder.x, builder.z, builder.key, self.DEFS.llt
+	if not tower or not self:paysTower(tower) then
+		builder.pairNext = "tower"
+	elseif self:mexTower(builder, x, z) then
+		self.ai.buildingstm:Release(key, builder.id) --the place of the extractor let go: taken again after (pairJob)
+		builder.pairNext = "mex"
+	end
+end
+
+--the tower of the extractor of who expands (pairStart), if it closes something: first, or after in the same cell. The
+--place of what comes after is let go: taken again then (pairJob)
+function BuildersTM:expanderPair(builder)
+	local start = self:clock()
+	local statictm, buildingstm, mexKey = self.ai.statictm, self.ai.buildingstm, builder.key
+	local key, defID, x, z, why, cell = statictm:PairTower(builder, builder.x, builder.z)
+	self:lap("pair", start)
+	local first = key and self:paysTower(defID)
+	self:pairLine(builder, key ~= nil, why, key and (first and "tower" or "mex") or "-", defID)
+	if not key then
+		return
+	end
+	builder.pairTower, builder.pairCell = defID, cell
+	if first then
+		self:buildPairTower(builder, key, defID, x, z)
+		buildingstm:Release(mexKey, builder.id)
+		builder.pairNext = "mex"
+	else
+		buildingstm:Release(key, builder.id)
+		builder.pairNext = "tower"
+	end
+end
+
+function BuildersTM:buildPairTower(builder, key, defID, x, z) --the order of the tower of the pair
+	builder:Build("defence", key, defID, x, z)
+	builder.need = "pairTower"
+end
+
 --the other one of the pair (pairStart) after one is done, out of home: true if it took it. The tower if the extractor
---made first is alive; the extractor if its place is free, not past the line with the army back (TacticTM:MexShut);
---not asked if it is safe, the push weighed it (PushAdvantage)
+--made first is alive; the extractor if its place is free, not past the line with the army back (TacticTM:MexShut). Of a
+--push not asked if it is safe, the push weighed it (PushAdvantage); of who expands asked again (SafeTo), and the
+--commander only while it still expands
 function BuildersTM:pairJob(builder)
-	local next = builder.pairNext
+	local next, push = builder.pairNext, builder.pairPush
 	if not next or self.ai.alliesam:Fled(builder.id) then
 		return false
 	end
 	builder.pairNext = nil
-	if next == "tower" then
+	if not push and builder.isCommander and not self:Expands(builder) then
+		return false
+	elseif next == "tower" then
 		local CARD = builder.pairID and self.ai.alliesam:Unit(builder.pairID) ---@type table?
 		if not CARD or CARD.dead then
 			return false
+		elseif push then
+			return self:mexTower(builder, builder.pairX, builder.pairZ)
 		end
-		return self:mexTower(builder, builder.pairX, builder.pairZ)
+		return self:expanderTowerAfter(builder)
 	elseif builder.pairJob == "mex" and self.ai.tactictm:MexShut(builder.pairX, builder.pairZ) then
+		return false
+	elseif not push and not self.ai.controlam:SafeTo(builder.UNIT, builder.id, builder.pairX, builder.pairZ) then
 		return false
 	end
 	local key, x, z = self.ai.buildingstm:Retake(builder.pairKey, builder.pairDef, builder.id)
@@ -831,6 +875,53 @@ function BuildersTM:pairJob(builder)
 	builder:Build(builder.pairJob, key, builder.pairDef, x, z)
 	builder.need = "pair"
 	return true
+end
+
+--the tower of who expands after its extractor, in the cell decided with it (expanderPair): true if taken. Else a line
+--"[SGO bb] <frame> <team> mextower event=lost unit=20 why=unsafe" (reach, unsafe, noplace)
+function BuildersTM:expanderTowerAfter(builder)
+	local defID = builder.pairTower
+	local key, x, z, why = self.ai.statictm:PairPlace(builder, defID, builder.pairCell)
+	if key then
+		self:buildPairTower(builder, key, defID, x, z)
+		return true
+	end
+	if DebugGM.BLACKBOX then
+		local text = string.format("event=lost unit=%d why=%s", builder.id, why)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "mextower", text)
+	end
+	return false
+end
+
+--"[SGO bb] <frame> <team> mextower event=taken unit=20 who=expander level=1 job=mex mex=armmex x=1500 z=2300 tower=yes
+--why=breach first=mex def=armllt metal=40 cost=85": an extractor or a geothermal taken by who expands (expanderPair): if
+--with a tower, what it closes (breach, choke, both; none, or noplace: it would close something, in no place it may
+--make), which of the two comes first (- with none), the metal stored and the cost of the tower
+function BuildersTM:pairLine(builder, tower, why, first, defID)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local DEFS = self.ai.armygm.DEFS
+	local TOWER = DEFS[defID or 0] ---@type table?
+	local text =
+		"event=taken unit=%d who=%s level=%d job=%s mex=%s x=%d z=%d tower=%s why=%s first=%s def=%s metal=%d cost=%d"
+	text = string.format(
+		text,
+		builder.id,
+		builder.isCommander and "commander" or "expander",
+		LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander and 2 or 1,
+		builder.job,
+		DEFS[builder.defID].name,
+		builder.x,
+		builder.z,
+		tower and "yes" or "no",
+		why,
+		first,
+		TOWER and TOWER.name or "-",
+		self.ai.economytm:Now("metal", "level"),
+		TOWER and TOWER.metalCost or 0
+	)
+	DebugGM.BB(spGetGameFrame(), self.teamId, "mextower", text)
 end
 
 --the build jobs of the opening, as intents of their own: what they build and how many may be under way
@@ -1144,7 +1235,7 @@ function BuildersTM:tryLabOf(builder, INTENT, choose)
 end
 
 --an advanced extractor on the spot of PlacementTM:Mex2: on an extractor of ours, that the engine reclaims when it is
---finished, or on an empty spot (order 58: a line emptymex of the black box; no tower of its own, the vote sees it)
+--finished, or on an empty spot (order 58: a line emptymex of the black box)
 function BuildersTM:tryMex2(builder)
 	local defID = self.DEFS.mex2
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -1894,7 +1985,7 @@ end
 
 function BuildersTM:leave(builder, part, frame)
 	local job = builder.job
-	if (job == "mex" or job == "geo") and builder.pairNext == "tower" then --its extractor, if begun: the tower after
+	if PAIR_JOBS[job] and builder.pairNext == "tower" then --its extractor, if begun: the tower after
 		builder.pairID = builder.buildingID or false
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -2316,11 +2407,11 @@ function BuildersTM:pushExpander(x, z)
 	end
 end
 
---order 53: a builder of ours has still to make the tower of the pair of the extractor key (pairStart: the extractor
+--order 53: a builder of ours has still to make the tower of the push of the extractor key (pairStart: the extractor
 --made first, the tower next); the end of a push (TacticTM:pushDone)
 function BuildersTM:PairPending(key)
 	for _, builder in ipairs(self.LIST) do
-		if builder.pairNext == "tower" and builder.pairKey == key then
+		if builder.pairPush and builder.pairNext == "tower" and builder.pairKey == key then
 			return true
 		end
 	end

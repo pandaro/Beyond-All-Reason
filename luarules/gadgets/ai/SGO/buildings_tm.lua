@@ -566,13 +566,18 @@ function BuildingsTM:GeoAt(g) --x, z of the geo spot g
 	return spot.x, spot.z
 end
 
---the place of key (of a spot or a geo spot, TakeSpot, TakeGeo) promised again to builderID for defID (order 53, the
+--the place of key (of a spot or a geo spot, TakeSpot, TakeUpgrade, TakeGeo) promised again to builderID for defID (order 53, the
 --extractor after its tower); its key and x, z, nil if it is not free
 function BuildingsTM:Retake(key, defID, builderID)
 	if key <= -GEO_KEY then
 		return self:TakeGeo(-key - GEO_KEY, defID, builderID)
 	end
-	return self:TakeSpot(-key, defID, builderID)
+	local k = -key
+	local level = self.ai.armygm.DEFS[defID].techLevel or 1
+	if self.SPOT_STATE[k] > 0 and level > 1 then --on the extractor of level 1 that it takes the place of
+		return self:TakeUpgrade(k, defID, builderID)
+	end
+	return self:TakeSpot(k, defID, builderID)
 end
 
 --order 74, the black box: a spot taken past the line by the boldness: "[SGO bb] <frame> <team> mexbold spot=12 p=0.62

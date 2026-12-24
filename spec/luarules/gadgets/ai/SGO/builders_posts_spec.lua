@@ -41,6 +41,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			return upgrades
 		end
 		-- the jobs, made up: every one taken
+		builderstm.expanderPair = function() end -- the extractors have no place: no tower to look for
 		builderstm.tryGeo = function()
 			return false
 		end

@@ -2861,15 +2861,133 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm:Ready(builder)
 		end
 
-		it("of another extractor none with it: its place for the radar, and no limit left out", function()
-			builder.pairNext, builder.pairPush = "tower", true -- of a push before
-			world.metal = 500
-			needsAt(1800)
-			builder:Build("mex", -2, ids.armmex, SPOTS[2].x, SPOTS[2].z)
-			builderstm:pairStart(builder)
-			assert.equal("mex", builder.job)
-			assert.is_nil(builder.pairNext)
-			assert.same({ false, 500, 300, -2 }, { builder.pairPush, builder.pairX, builder.pairZ, builder.pairKey })
+		it(
+			"of an extractor that closes nothing none with it: its place for the radar, and no limit left out",
+			function()
+				builder.pairNext, builder.pairPush = "tower", true -- of a push before
+				world.metal = 500
+				needsAt(1800)
+				builder:Build("mex", -2, ids.armmex, SPOTS[2].x, SPOTS[2].z)
+				builderstm:pairStart(builder)
+				assert.equal("mex", builder.job)
+				assert.is_nil(builder.pairNext)
+				assert.same(
+					{ false, 500, 300, -2 },
+					{ builder.pairPush, builder.pairX, builder.pairZ, builder.pairKey }
+				)
+			end
+		)
+
+		-- order 96 (pandaro): who expands makes it only where it closes a breach or a choke
+		describe("of who expands", function()
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+				world.metal = 500
+				needsAt(1800)
+				builder.post = "expansion"
+				world.breaches[1001] = { cell(3, 1) } -- 640, 128: 220 from the spot 2, at 500, 300
+			end)
+
+			local function takes(who, k, need) -- who takes the extractor of the spot k
+				local key, x, z = buildingstm:TakeSpot(k, ids.armmex, who.id)
+				who:Build("mex", key, ids.armmex, x, z)
+				who.need = need or "expansion"
+				builderstm:pairStart(who)
+			end
+
+			local function told() -- the last line mextower
+				for n = #world.echoes, 1, -1 do
+					if world.echoes[n]:find(" mextower ", 1, true) then
+						return world.echoes[n]
+					end
+				end
+			end
+
+			it("with the metal of the tower the tower first, that covers the extractor and the breach", function()
+				takes(builder, 2)
+				assert.same({ "defence", "pairTower", "mex", ids.armllt }, {
+					builder.job,
+					builder.need,
+					builder.pairNext,
+					builder.defID,
+				})
+				local POS = world.grid.CELLS[world.grid:RawPosToIndex(builder.x, builder.z)].POS
+				assert.is_true((POS.x - 500) ^ 2 + (POS.z - 300) ^ 2 <= 430 * 430)
+				assert.is_true((POS.x - 640) ^ 2 + (POS.z - 128) ^ 2 <= 430 * 430)
+				assert.equal(0, buildingstm.SPOT_STATE[2])
+				local text = "event=taken unit=20 who=expander level=1 job=mex mex=armmex x=500 z=300 tower=yes"
+					.. " why=breach first=tower def=armllt metal=500 cost=85"
+				assert.truthy(told():find(text, 1, true))
+				builderstm:Ready(builder)
+				assert.same({ "mex", "pair", 500, 300 }, { builder.job, builder.need, builder.x, builder.z })
+			end)
+
+			it("with less the extractor first, then the tower in the cell decided", function()
+				world.metal = 84
+				needsAt(3600)
+				takes(builder, 2)
+				assert.same({ "mex", "tower" }, { builder.job, builder.pairNext })
+				assert.truthy(told():find("tower=yes why=breach first=mex", 1, true))
+				local decided = builder.pairCell
+				world.breaches = {} -- closed meanwhile: the tower anyway
+				create(502, "armmex", 500, 300, 20)
+				SgoTeam.finished(world, 502)
+				assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
+				assert.equal(decided, world.grid:RawPosToIndex(builder.x, builder.z))
+			end)
+
+			it("the extractor first, then the cell no more safe: no tower, and a line lost", function()
+				world.metal = 0
+				needsAt(3600)
+				takes(builder, 2)
+				world.threat[builder.pairCell] = 85
+				create(502, "armmex", 500, 300, 20)
+				SgoTeam.finished(world, 502)
+				assert.are_not.equal("pairTower", builder.need)
+				local lines = table.concat(world.echoes, "\n") -- and then its next extractor
+				assert.truthy(lines:find("event=lost unit=20 why=unsafe", 1, true))
+			end)
+
+			it("the tower first, then the extractor no more safe: none", function()
+				takes(builder, 2)
+				world.threat[world.grid:RawPosToIndex(500, 300)] = 85
+				assert.is_false(builderstm:pairJob(builder))
+				assert.is_nil(builder.pairNext)
+			end)
+
+			it("no breach nor choke within the range from which it covers the extractor: none", function()
+				world.breaches[1001] = { cell(1, 1) }
+				takes(builder, 3) -- 1000, 700: over twice 430 from 128, 128
+				assert.same({ "mex", nil }, { builder.job, builder.pairNext })
+				assert.truthy(told():find("tower=no why=none first=- ", 1, true))
+				world.breaches = {}
+				takes(builder, 2)
+				assert.equal("mex", builder.job)
+			end)
+
+			it(
+				"not of the eco, of the start, nor of the commander with the army; of the commander that expands",
+				function()
+					builder.post = "eco"
+					takes(builder, 2)
+					assert.equal("mex", builder.job)
+					builderstm:release(builder)
+					builder.post = "expansion"
+					takes(builder, 2, "startMex")
+					assert.equal("mex", builder.job)
+					builderstm:release(builder)
+					takes(commander, 2, "commander:mex")
+					assert.equal("mex", commander.job)
+					builderstm:release(commander)
+					takes(commander, 2)
+					assert.same({ "defence", "pairTower" }, { commander.job, commander.need })
+					assert.truthy(told():find("who=commander level=1", 1, true))
+					builderstm.Expands = function() -- it changed step meanwhile
+						return false
+					end
+					assert.is_false(builderstm:pairJob(commander))
+				end
+			)
 		end)
 
 		-- order 57: the push always, the extractor not red
@@ -3669,7 +3787,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 
 			it(
-				"puts the cheapest in the hole of the builder, inside the cell; a hole covered is no more one; the longest near",
+				"puts the cheapest in the hole of the builder, inside the cell; a hole covered is no more one",
 				function()
 					income = 5 -- it does not hold the armhlt
 					assert.is_true(builderstm:frontTower(builder, true))
@@ -3681,8 +3799,8 @@ describe("SGO BuildersTM and BuildersB", function()
 					builder.defID, builder.x = nil, nil
 					income = 18
 					assert.is_true(builderstm:frontTower(builder, true))
-					-- order 50: a cell from the builder, near by the range of the tower: the armhlt the nearest
-					assert.same({ ids.armhlt, cell(3, 2), "static:hole" }, placed())
+					-- a cell from the builder; order 96: the metres are the same for every tower, so the cheaper
+					assert.same({ ids.armllt, cell(3, 2), "static:hole" }, placed())
 				end
 			)
 
@@ -3747,12 +3865,13 @@ describe("SGO BuildersTM and BuildersB", function()
 					local V = statictm.VOTES[n]
 					FAR.line, FAR.near = math.max(FAR.line, V.fromLine), math.max(FAR.near, V.fromBuilder)
 				end
-				assert.same({ 512, FAR.near }, { statictm.lineFar, statictm.nearFar }) -- the column 1
-				assert.equal(FAR.line, statictm.lineFar)
+				assert.same({ FAR.line, FAR.near }, { statictm.lineFar, statictm.nearFar })
+				assert.near(256 * math.sqrt(5), FAR.line, 1e-9) -- 1, 1 from 3, 2
 				for _, defID in ipairs({ ids.armllt, ids.armhlt }) do
 					local on, one, two = voted(defID, cell(3, 3)), voted(defID, cell(2, 3)), voted(defID, cell(1, 3))
-					assert.same({ 1, 0.5, 0 }, { on.line, one.line, two.line })
-					assert.equal(1, on.near)
+					assert.same({ 1, 1 }, { on.line, on.near })
+					assert.near(1 - 256 / FAR.line, one.line, 1e-9)
+					assert.near(1 - 512 / FAR.line, two.line, 1e-9)
 					assert.near(1 - 256 / FAR.near, one.near, 1e-9)
 				end
 			end)
@@ -3931,10 +4050,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.units[20].x, world.units[20].z = 384, 128 -- the builder as far from both: 2, 1
 				SgoTeam.place(world, 901, "armllt", 1, 1000, 300) -- 936 from the centre of 1, 3
 				statictm:Vote(builder)
-				local fortified, wing = voted(ids.armllt, cell(4, 2)), voted(ids.armllt, cell(1, 3))
+				-- the armbeamer: the armllt is not far from the one there (apart)
+				local fortified, wing = voted(ids.armbeamer, cell(4, 2)), voted(ids.armbeamer, cell(1, 3))
 				assert.same({ 1, 0, wing.line }, { fortified.fort, wing.fort, fortified.line })
 				assert.near(wing.near, fortified.near, 1e-9)
-				assert.equal(1, fortified.score - wing.score)
+				assert.near(1, fortified.score - wing.score, 1e-9)
 			end)
 
 			it(
@@ -4332,7 +4452,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.equal(count, cells + statictm.voteStrong) -- every candidate kept or left
 					assert.is_true(builderstm:frontTower(builder, false)) -- 3, 2: on the section, the cell 3, 3 left
 					assert.same(
-						{ ids.armhlt, cell(3, 2) }, -- order 50: the nearest by its range
+						{ ids.armllt, cell(3, 2) }, -- order 96: the cheaper
 						{ builder.defID, world.grid:RawPosToIndex(builder.x, builder.z) }
 					)
 					statictm:lookLine(1800)

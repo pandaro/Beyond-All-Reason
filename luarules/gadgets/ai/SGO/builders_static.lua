@@ -238,7 +238,7 @@ end
 
 --the radar of who has just made an extractor (pairStart), an expander or the commander, in the opening too (block 2,
 --pandaro: at once on their extractor), before its other jobs (assign): there, if the extractor is far enough from every
---radar (PlacementTM:RadarGap). Asked once, after its tower if it is of a push (pairJob), and only while it is still
+--radar (PlacementTM:RadarGap). Asked once, after its tower if it has one (pairJob), and only while it is still
 --there, within its build distance: nobody walks for it. Refused (a line radarno), or left by who fled, it is a place for
 --the others (RadarPlaces). A line radar. True if taken
 function BuildersTM:expanderRadar(builder)

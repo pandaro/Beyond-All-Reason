@@ -4,7 +4,7 @@
 --(heavyBlocked), nor if the income does not hold it (held: static_big.lua).
 --Which cells: the ones of our lane as far from our section of the line (TacticTM:LineCells) as the longest range of those
 --towers, and the ones where the team may work from which one closes an open breach or covers an open choke. Ahead of the
---line only the ones next to it by a side, but for a push (voteFree). For a tower asked at a place (voteMexX), the cells
+--line only the ones next to it by a side, but for a push or an extractor (voteFree). For a tower asked at a place (voteMexX), the cells
 --from which it covers that place; for the commander with the army, only the ones of its area (voteAreaR).
 --A cell is left, for the balance (balanceAt: the metal of the enemies known that may fire there over ours), over
 --BALANCE_TOP; from BALANCE_BIG only the special tower of the side and the light ones (not big: towerNeed) are voted.
@@ -32,7 +32,8 @@ local spGetGameFrame = Spring.GetGameFrame
 
 function StaticTM:initVote() --tables used again by every vote
 	self.VOTE_D = {} ---@type table<integer, number?> candidate cell -> cells from the section
-	--the candidates past the line too (order 59: the push; order 64: the commander that follows it, CommanderTM:Pushing)
+	--the candidates past the line too (order 59: the push; order 64: the commander that follows it, CommanderTM:Pushing;
+	--order 96: the tower of an extractor)
 	self.voteFree = false ---@type boolean
 	self.VOTE_ALONG = {} ---@type table<integer, boolean?> the candidates along the line, not only for a breach or a choke
 	--the metres of the last Vote: the farthest place voted from the line (of VOTE_ALONG), from the builder, from the
@@ -64,7 +65,7 @@ function StaticTM:initVote() --tables used again by every vote
 	--the towers of ours, built, under way or promised to another builder, of a Vote (ownTowers)
 	self.OWN_X, self.OWN_Z, self.OWN_DEF = {}, {}, {} ---@type number[], number[], integer[]
 	self.ownCount = 0 ---@type integer
-	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the place of the tower voted (PushTower)
+	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the place the tower covers (PushTower, PairTower)
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
 end
 
@@ -131,7 +132,7 @@ function StaticTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOTE_
 	end
 	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
 	local CELLS, count = tactictm:LineCells()
-	if self.voteMexX then --the tower of the push: the cells from which it covers its place
+	if self.voteMexX then --a tower asked at a place: the cells from which it covers it
 		self:addReaching(self.voteMexX, self.voteMexZ, longest, CELLS, count, true)
 		return
 	end
@@ -376,8 +377,10 @@ function StaticTM:Vote(builder, onlyDefID)
 	self:treadCells()
 	self:redExtractors()
 	self:ownTowers(builder.id)
-	--order 64: the push it follows
-	self.voteFree = builder.pairPush or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
+	--order 64: the push it follows; order 96: the tower of an extractor
+	self.voteFree = self.voteMexX ~= nil
+		or builder.pairPush
+		or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
 	self:candidates(longest)
 	local grid = self.ai.gridgm
 	local VOTES, count, FORT, fortMost = self.VOTES, 0, self.VOTE_FORT, 0

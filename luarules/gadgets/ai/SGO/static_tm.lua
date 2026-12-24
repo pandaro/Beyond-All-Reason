@@ -6,7 +6,7 @@ shard_include("debug_gm")
 --the armed towers (order 91, pandaro: "everything that is an armed tower is decided in StaticTM: the point to defend,
 --which tower"): whether to make one, which one and in what cell. Who builds says "I am here, for this" and has the
 --answer: the key of the place promised, the tower and x, z; nil if none. LineTower: on the line (the statics, the
---commander as expander); PushTower: of the push;
+--commander as expander); PushTower: of the push; PairTower, PairPlace: of the next extractor of who expands;
 --AreaTower: of the commander with the army;
 --RetreatTower: its one at a retreat; BaseTower: of the opening; Antiair: of the air (static_air.lua). The ones of the
 --ground by a vote (static_vote.lua), one heavy at a time (static_big.lua). PlacementTM finds the exact place in the cell,
@@ -167,6 +167,49 @@ function StaticTM:PushTower(builder, x, z)
 		end
 	end
 	return nil
+end
+
+--the tower of the extractor or geothermal at x, z that who expands is going to make (BuildersTM:pairStart; order 96,
+--pandaro: not one for every extractor): its own one (expanderTower), from the best vote of the cells that cover x, z,
+--ahead of the line too, only of those from which it closes an open breach or choke of our lane; a cell allowed as in
+--LineTower. The key of the place promised, the tower, x, z, why (breach, choke or both) and its cell; else nil, and as
+--why, the last, none (it closes nothing) or noplace. A line towervote
+function StaticTM:PairTower(builder, x, z)
+	local staticam, defID = self.ai.staticam, self:expanderTower(builder)
+	local breach, chokes = staticam:OpenBreach(self.teamId).count, staticam:OpenChokes(self.teamId).count
+	if not defID or breach + chokes == 0 then
+		return nil, defID, nil, nil, "none"
+	end
+	self.voteMexX, self.voteMexZ = x, z
+	local count = self:Vote(builder, defID)
+	self.voteMexX, self.voteMexZ = nil, nil
+	local why = "none"
+	for n = 1, count do
+		local PAIR = self.VOTES[n]
+		if PAIR.breach > 0 or PAIR.choke > 0 then
+			why = "noplace"
+			local key, placeX, placeZ = self:PairPlace(builder, defID, PAIR.i)
+			if key then
+				self:voteLine(n, count, false, builder)
+				why = PAIR.breach > 0 and (PAIR.choke > 0 and "both" or "breach") or "choke"
+				return key, defID, placeX, placeZ, why, PAIR.i
+			end
+		end
+	end
+	return nil, defID, nil, nil, why
+end
+
+--the free place for the tower defID in the cell i, that the builder may make and is safe for it: promised, its key and
+--x, z; else nil, and why the last: reach, unsafe, noplace
+function StaticTM:PairPlace(builder, defID, i)
+	local POS = self.ai.gridgm.CELLS[i].POS
+	if not self.ai.builderstm:mayDefend(builder, defID, POS.x, POS.z) then
+		return nil, nil, nil, "reach"
+	elseif not self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z) then
+		return nil, nil, nil, "unsafe"
+	end
+	local key, x, z = self.ai.placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
+	return key, x, z, "noplace"
 end
 
 --an LLT by the vote in the area of the commander (order 59): the pairs from the best (Vote, only the LLT) of the cells
