@@ -354,7 +354,7 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 	end
 	best:Build("radar", key, defID, placeX, placeZ)
 	best.need = "radar"
-	self:radarLine(best, "leak", "leak", distance, 0)
+	self:radarLine(best, "leak", "leak", distance)
 	return best, false
 end
 

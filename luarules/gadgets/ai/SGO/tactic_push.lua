@@ -475,7 +475,7 @@ end
 function TacticTM:pushSuccess(LINE, T)
 	local estimate, enemy, blobs = self:pushEstimate(LINE, T.x, T.z)
 	local scoutedam = self.ai.scoutedam
-	local seen = scoutedam:Known(T.i, 0)
+	local seen = scoutedam:Known(T.i)
 	local age = seen and 0 or scoutedam:SeenAge(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
 	local arrival = self:enemyArrival(T.x, T.z)
 	local trust = hasBuilding(T) and 1 or TacticTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND, arrival)

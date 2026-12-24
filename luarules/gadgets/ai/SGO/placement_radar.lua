@@ -78,7 +78,7 @@ function PlacementTM:pushRadar(defID, reach)
 			and self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "free"
 		then
 			local neutral = self.ai.controlam:TerritoryAt("G", i) == "neutral"
-			local unknown = not self.ai.scoutedam:Known(i, 0)
+			local unknown = not self.ai.scoutedam:Known(i)
 			local away = neutral and unknown and not self:ourSide(x, z, baseX, baseZ)
 			if away and tactictm:MayWork(x, z) and not self:radarWithin(x, z, reach) then
 				bestX, bestZ, least = x, z, distance

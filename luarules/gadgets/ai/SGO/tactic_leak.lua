@@ -338,7 +338,7 @@ end
 --(ScoutedAM:Known) and no blob of the ground is there: it is not there
 function TacticTM:leakEmpty(LEAK)
 	local i = self.ai.gridgm:RawPosToIndex(LEAK.blobX, LEAK.blobZ)
-	return i ~= nil and self.ai.scoutedam:Known(i, 0) and not self.ai.enemyam:BlobAt("G", i)
+	return i ~= nil and self.ai.scoutedam:Known(i) and not self.ai.enemyam:BlobAt("G", i)
 end
 
 --r: the force of the interceptors assigned of the alliance on the blob (leakForce) over the one that attacks where the

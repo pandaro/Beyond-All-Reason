@@ -1954,9 +1954,9 @@ function SgoTeam.military()
 		Seen = function(_, i) -- order 67: every cell was seen, but the ones of world.unseen
 			return not (world.unseen and world.unseen[i])
 		end,
-		-- order 68: seen in the last age frames (world.ages), or in our sight now (world.covered)
-		Known = function(_, i, age)
-			return (world.ages[i] or 100) <= age or world.covered ~= nil and world.covered[i] == true
+		-- in our sight now: seen 0 frames ago (world.ages), or world.covered
+		Known = function(_, i)
+			return (world.ages[i] or 100) <= 0 or world.covered ~= nil and world.covered[i] == true
 		end,
 		Unscouted = function()
 			return 0

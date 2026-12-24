@@ -34,22 +34,19 @@ describe("SGO ScoutedAM", function()
 		)
 	end)
 
-	it("knows a cell in sight or in radar now, or seen in the last frames given", function()
+	it("knows a cell in sight or in radar now, not one seen before", function()
 		world.visible = { [2] = true }
 		turnAt(40)
 		world.visible = {}
 		world.frame = 1000
-		assert.same(
-			{ true, false, false },
-			{ scoutedam:Known(2, 960), scoutedam:Known(2, 959), scoutedam:Known(3, 960) }
-		)
+		assert.same({ false, false }, { scoutedam:Known(2), scoutedam:Known(3) })
 		world.visible = { [3] = true }
-		assert.is_true(scoutedam:Known(3, 0))
+		assert.is_true(scoutedam:Known(3))
 		world.visible = {}
 		world.inRadar = function(x, z)
 			return world.grid:RawPosToIndex(x, z) == 3
 		end
-		assert.is_true(scoutedam:Known(3, 0))
+		assert.is_true(scoutedam:Known(3))
 	end)
 
 	it("knows the part of the cells in sight or in radar now, not kept", function()

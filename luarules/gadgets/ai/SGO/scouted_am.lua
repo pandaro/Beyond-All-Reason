@@ -106,13 +106,11 @@ function ScoutedAM:Seen(i) --the cell i was ever seen (order 67: a target never 
 	return self.SCOUTED:Get(i) > 0
 end
 
---we know the cell i (order 32): its centre is in our radar or in our sight now, or it was seen in the last age frames
-function ScoutedAM:Known(i, age)
+--we know the cell i (order 32): its centre is in our radar or in our sight now
+function ScoutedAM:Known(i)
 	local POS = self.ai.gridgm.CELLS[i].POS ---@type table
 	local allyId = self.ai.allyId
-	return self:Age(i) <= age
-		or spIsPosInLos(POS.x, POS.y, POS.z, allyId)
-		or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
+	return spIsPosInLos(POS.x, POS.y, POS.z, allyId) or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
 end
 
 --the part of the cells whose centre is in our sight or in our radar now, 0 to 1 (the boldness of ControlAM). Not kept:

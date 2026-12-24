@@ -3718,8 +3718,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.unknown = {}
 			assert.is_nil(world.ai.placementtm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
 			local seen = 0 -- block 2: how many frames ago
-			world.ai.scoutedam.Known = function(_, i, age)
-				return i ~= world.grid:RawPosToIndex(1000, 700) or seen <= age
+			world.ai.scoutedam.Known = function(_, i)
+				return i ~= world.grid:RawPosToIndex(1000, 700) or seen <= 0
 			end
 			assert.is_nil(world.ai.placementtm:pushRadar(ids.armrad, 1000))
 			seen = 1
