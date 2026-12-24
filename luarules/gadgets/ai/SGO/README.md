@@ -448,7 +448,7 @@ The mod option `sgo_event_lines = 1` in the `[MODOPTIONS]` of a start script tur
 
 Two switches stand apart, at the top of `debug_gm.lua`:
 
-- `DebugGM.BLACKBOX` (off in the commit): the black box, lines `[SGO bb] <frame> <team> <kind> key=value ...` of what happens in a game. Some of the kinds: hits, losses, kills, intruders, towers, towers owed with no place (`towerno`), radars ordered (`radar`) and places of a radar refused with why (`radarno`: `reach`, `cell`, `place`, `tower`, `mobile`, `road`), pushes, leaks, scouts, and a line `team` every minute; every kind says its fields where it is written. They are the measures of a test game.
+- `DebugGM.BLACKBOX` (off in the commit): the black box, lines `[SGO bb] <frame> <team> <kind> key=value ...` of what happens in a game. Some of the kinds: hits, losses, kills, intruders, towers, towers owed with no place (`towerno`), radars ordered (`radar`) and places of a radar refused with why (`radarno`: `reach`, `cell`, `place`, `line`, `tower`, `mobile`, `road`), pushes, leaks, scouts, and a line `team` every minute; every kind says its fields where it is written. They are the measures of a test game.
 - `REGISTER_COMMAND` (on): off, the command `sgodebug` is not registered, so the drawings cannot be switched on in the game. The lines, the markers and the black box have their own switches.
 
 `[SGO debug]` gives the answers of `sgodebug`. The framework writes its own lines (timers, memory, team stats): see `shard_runtime/loader/`.

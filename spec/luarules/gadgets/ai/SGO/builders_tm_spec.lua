@@ -2461,6 +2461,25 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same("who=static kind=mex unit=20 x=550 z=300 d=250 why=mobile", lines()[2])
 			end)
 
+			-- pandaro, block 2: «if it is fixed it is made behind the line»
+			it("beyond the line: why=line, the place let go, no order that would call a push", function()
+				local FREED = {}
+				local Release = buildingstm.Release
+				buildingstm.Release = function(self, key, id)
+					FREED[#FREED + 1] = id
+					return Release(self, key, id)
+				end
+				world.ai.tactictm.Beyond = function(_, x)
+					return x > 500
+				end
+				assert.is_false(builderstm:staticRadar(builder))
+				assert.same({ nil, { 20 } }, { builder.job, FREED })
+				assert.same({ "who=static kind=mex unit=20 x=550 z=300 d=250 why=line" }, lines())
+				world.ai.tactictm.Beyond = nil -- of the class again: no line, nothing is beyond
+				assert.is_true(builderstm:staticRadar(builder))
+				assert.is_false(builder.beyond)
+			end)
+
 			it("no place free: why=place; out of its reach: why=reach; taken: no line", function()
 				local PlaceNear = world.ai.placementtm.PlaceNear
 				world.ai.placementtm.PlaceNear = function() end

@@ -361,8 +361,8 @@ function BuildersTM:radarLine(builder, who, kind, distance, value)
 end
 
 --"[SGO bb] <frame> <team> radarno who=static kind=mex unit=12 x=1500 z=2300 d=2400 why=mobile": the place x, z of
---RadarPlace was asked for a radar and refused. Why: reach (the builder does not get there), cell, place, tower, mobile,
---road (tryOutpost). Once for the builder while the place and the reason are the same
+--RadarPlace was asked for a radar and refused. Why: reach (the builder does not get there), cell, place, line, tower,
+--mobile, road (tryOutpost). Once for the builder while the place and the reason are the same
 function BuildersTM:RadarNo(builder, who, kind, x, z, distance, why)
 	if builder.radarNoX == x and builder.radarNoZ == z and builder.radarNoWhy == why then
 		return

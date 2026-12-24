@@ -949,9 +949,11 @@ function BuildersTM:tryAssist(builder, defID)
 end
 
 --the building of kind (llt, radar) in a cell of the role outpost, on the free place closest to x, z; a radar only
---where it is safe for the builder (ControlAM:SafeTo), the others not where it would flee (dropUnsafe). True if taken;
---else false and, of a radar, why not: builds (it does not make it), cell (no place, and the cell of x, z does not open:
---hostile, or its middle not safe for it), place (no place free), or what ControlAM:SafeTo says (tower, mobile, road)
+--where it is safe for the builder (ControlAM:SafeTo), the others not where it would flee (dropUnsafe). A radar never
+--beyond the line as it is now, with the army back too (pandaro, block 2: «if it is fixed it is made behind the line»;
+--TacticTM:Beyond, as the tower owed): there it would call a push. True if taken; else false and, of a radar, why not:
+--builds (it does not make it), cell (no place, and the cell of x, z does not open: hostile, or its middle not safe for
+--it), place (no place free), line (beyond the line), or what ControlAM:SafeTo says (tower, mobile, road)
 function BuildersTM:tryOutpost(builder, kind, x, z)
 	local defID = self.DEFS[kind]
 	if not defID or not self:builds(builder, defID) then
@@ -967,7 +969,10 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 	elseif not key then
 		return false
 	elseif kind == "radar" then
-		local safe, why = controlam:SafeTo(builder.UNIT, builder.id, placeX, placeZ)
+		local safe, why = not self.ai.tactictm:Beyond(placeX, placeZ), "line" ---@type boolean, string?
+		if safe then
+			safe, why = controlam:SafeTo(builder.UNIT, builder.id, placeX, placeZ)
+		end
 		if not safe then
 			self.ai.buildingstm:Release(key, builder.id)
 			return false, why
