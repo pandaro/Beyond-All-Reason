@@ -3547,9 +3547,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				CALLS[#CALLS + 1] = urgent and "hole" or "tower"
 				return urgent
 			end
-			world.ai.economytm.RadarEconomy = function()
-				return true
-			end
+			world.energy = 0 -- block 2, RAD-2: no limit of energy on a radar
 			builderstm.staticRadar = function()
 				CALLS[#CALLS + 1] = "radar"
 				return radar

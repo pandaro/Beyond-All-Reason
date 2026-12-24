@@ -10,8 +10,8 @@ local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
 
 --the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
---the radar first (order 54: with the breach open almost always it would do nothing else); the radar, if the economy
---lets it; an urgent tower, if not looked at already; the tower of the line with the best vote. The antiair is not here:
+--the radar first (order 54: with the breach open almost always it would do nothing else); the radar, whatever the
+--energy stored (block 2: pandaro took the limit away); an urgent tower, if not looked at already; the tower of the line with the best vote. The antiair is not here:
 --every builder makes it (AntiairJob, order 91). A line staticjob. True if taken
 function BuildersTM:staticJob(builder)
 	local start = self:clock()
@@ -26,7 +26,7 @@ function BuildersTM:staticJob(builder)
 	HOLE[builder.id] = nil
 	if not afterHole and self:staticHole(builder) then
 		return true
-	elseif self.ai.economytm:RadarEconomy() and self:staticRadar(builder) then
+	elseif self:staticRadar(builder) then
 		builder.need = builder.need or "static:radar"
 		self:staticLine(builder, "radar")
 		return true
@@ -255,15 +255,14 @@ function BuildersTM:staticRadar(builder)
 end
 
 --order 58 (pandaro): an expander that finished an extractor (pairStart) makes a radar there first, after a tower owed, if
---that extractor is the place of RadarPlace, with the economy of a radar (EconomyTM:RadarEconomy); once for the
---extractor. A line radar
+--that extractor is the place of RadarPlace; once for the extractor. A line radar
 function BuildersTM:expanderRadar(builder)
 	local defID, pairX, pairZ = self.DEFS.radar, builder.pairX, builder.pairZ
 	if not defID or not pairX or builder.pairRadar == builder.pairKey or builder.pairNext then
 		return false
 	end
 	builder.pairRadar = builder.pairKey
-	if not self:builds(builder, defID) or not self.ai.economytm:RadarEconomy() then
+	if not self:builds(builder, defID) then
 		return false
 	end
 	local kind, x, z, distance, value = self.ai.placementtm:RadarPlace(defID)

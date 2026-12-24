@@ -1,8 +1,7 @@
 --how the economy of the team goes: now (a short average of what the engine says every second), the history (one entry
 --for every sample of the statistics of the engine, with the average level of the storage, that the engine does not
 --keep) and the trends (the slope of the history over a few windows); the wind and the tides of the map; and if it
---lets a radar (RadarEconomy) or a lab of level 3 (T3Economy) be made: facts, by thresholds. What to make of it is for
---ManagementTM
+--lets a lab of level 3 (T3Economy) be made: facts, by thresholds. What to make of it is for ManagementTM
 EconomyTM = class(Module)
 
 shard_include("toolbox")
@@ -13,8 +12,6 @@ local ENERGY_SHORT = 0.25 --@tune 0.125 0.5 part of the storage under which the 
 local RATIO_MINUTES = 1 --of the history: metal produced over spent, in the line [SGO economy] (WriteStats)
 --tidal generators in the water, for a builder that makes them, if the tides of the map (Game.tidal) are TIDAL_LEAST or more
 local TIDAL_LEAST = 15 --@tune 8 30
---the economy of the radar, of STAI: E full (level over storage)
-local RADAR_E_FULL = 0.5 --@tune 0.25 0.75 radar: E full over it
 --order 62 (pandaro): the economy of the lab of level 3 (T3Economy), the energy income at least T3_ENERGY ("the energy you
 --have counts, not where it comes from") and the metal income at least T3_INCOME - T3_STORED times the metal stored over
 --the storage
@@ -121,11 +118,6 @@ end
 
 function EconomyTM:Tidal() --the tides are enough for tidal generators, where the water is
 	return self.tidal >= TIDAL_LEAST
-end
-
---the economy lets a radar be made now (RADAR_E_FULL): of a static, of an expander, of the commander
-function EconomyTM:RadarEconomy()
-	return self:Part("energy", 0) > RADAR_E_FULL
 end
 
 --the economy is enough for the lab of level 3 (see T3_ENERGY); the incomes of energy and metal and the metal stored

@@ -43,19 +43,6 @@ describe("SGO EconomyTM", function()
 		end
 	)
 
-	it("RadarEconomy: the energy stored over half of the storage, not at half; no storage: no", function()
-		local storage = 1000
-		economytm.Now = function(_, resource, what)
-			return resource == "energy" and (what == "storage" and storage or what == "level" and world.energy) or 0
-		end
-		world.energy = 501
-		assert.is_true(economytm:RadarEconomy())
-		world.energy = 500
-		assert.is_false(economytm:RadarEconomy())
-		world.energy, storage = 501, 0
-		assert.is_false(economytm:RadarEconomy())
-	end)
-
 	describe("now", function()
 		it("is the average of the readings of the last 15 seconds, with the least and the most level", function()
 			world.flows.metal.income = 4

@@ -1095,9 +1095,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.placementtm.RadarPlace = function()
 				return nil
 			end
-			world.ai.economytm.RadarEconomy = function()
-				return true
-			end
+			world.energy = 0 -- block 2, RAD-2: no limit of energy on a radar
 			builderstm.frontNano = function()
 				return false
 			end
