@@ -95,6 +95,7 @@ describe("SGO EnemyAM", function()
 		it(
 			"finds the enemy that comes near a builder of ours, or in the base, at a look every BB_SCAN_FRAMES",
 			function()
+				world:place(40, "tank", SgoAlly.ENEMY_TEAM2, LAND) -- never seen; without it its team is dead (teamdead)
 				seen(10, "tank", LAND)
 				seen(11, "tank", LAND)
 				assert.same({}, world.echoes)
@@ -914,15 +915,12 @@ describe("SGO EnemyAM", function()
 	end)
 
 	-- order 95: without a unit alive; pandaro, 24 December: without a mobile unit, builder or army, nor a lab
-	it("an enemy team is dead without a mobile unit nor a lab, from minute 4, whether we saw it or not", function()
+	it("an enemy team is dead without a mobile unit nor a lab, whether we saw it or not", function()
 		world.env.DebugGM.BLACKBOX = true
 		world:place(20, "tank", ENEMY, LAND) -- never seen; the other enemy team has only a tower and an extractor
 		world:place(22, "turret", SgoAlly.ENEMY_TEAM2, LAND)
 		world:place(23, "mex", SgoAlly.ENEMY_TEAM2, LAND)
-		world.frame = 7199
-		enemyam:Update()
-		assert.same({}, enemyam.DEAD)
-		world.frame = 7200
+		world.frame = 1 -- from the first turn
 		enemyam:Update()
 		enemyam:Update()
 		assert.same({ [SgoAlly.ENEMY_TEAM2] = true }, enemyam.DEAD)
@@ -940,9 +938,9 @@ describe("SGO EnemyAM", function()
 			LINES[#LINES + 1] = string.find(line, " teamdead ", 1, true) and line or nil
 		end
 		assert.same({
-			"[SGO bb] 7200 3 teamdead dead=1 ally=1",
-			"[SGO bb] 7200 0 teamdead dead=1 ally=1",
-			"[SGO bb] 7200 0 teamdead dead=0 ally=1",
+			"[SGO bb] 1 3 teamdead dead=1 ally=1",
+			"[SGO bb] 1 0 teamdead dead=1 ally=1",
+			"[SGO bb] 1 0 teamdead dead=0 ally=1",
 		}, LINES)
 	end)
 
@@ -1220,6 +1218,7 @@ describe("SGO EnemyAM", function()
 
 		it("writes a line enemy every minute for the teams of SGO", function()
 			world.env.DebugGM.BLACKBOX = true
+			world:place(40, "tank", SgoAlly.ENEMY_TEAM2, LAND) -- never seen; without it its team is dead (teamdead)
 			seen(20, "tank2", LAND)
 			seen(21, "tank", LAND)
 			world:place(10, "tank", ENEMY, LAND)

@@ -643,17 +643,14 @@ describe("SGO AlliesAM", function()
 		end
 
 		-- order 95: without a unit alive; pandaro, 24 December: without a mobile unit, builder or army, nor a lab
-		it("a team without a mobile unit nor a lab is dead, from minute 4, until it has one again", function()
+		it("a team without a mobile unit nor a lab is dead, from the first turn, until it has one again", function()
 			world:place(20, "con", 1, LAND) -- a builder is enough
 			world:place(21, "tank", 2, LAND)
 			world.units[21].dead = true
 			for unitID, name in pairs({ [22] = "turret", [23] = "mex", [24] = "nano", [25] = "hat" }) do
 				world:place(unitID, name, 2, LAND) -- no building but a lab keeps it alive
 			end
-			world.frame = 7199
-			alliesam:Update()
-			assert.same({}, alliesam.DEAD)
-			world.frame = 7200
+			world.frame = 1
 			alliesam:Update()
 			assert.same({ [2] = true }, alliesam.DEAD)
 			world:place(26, "lab", 2, LAND)
