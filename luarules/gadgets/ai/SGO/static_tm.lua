@@ -9,7 +9,7 @@ shard_include("debug_gm")
 --commander as expander); PushTower: of the push;
 --AreaTower: of the commander with the army;
 --RetreatTower: its one at a retreat; BaseTower: of the opening; Antiair: of the air (static_air.lua). The ones of the
---ground by a vote (static_vote.lua), one big at a time (static_big.lua). PlacementTM finds the exact place in the cell,
+--ground by a vote (static_vote.lua), one heavy at a time (static_big.lua). PlacementTM finds the exact place in the cell,
 --and asks TowerRoom if it is far enough from the other towers; BuildersTM, BuildersB and CommanderB make the tower. It
 --gives no order. Not here: the radars and the nano turrets of the front (not armed: builders_static.lua), when the
 --commander and an expander go to a place
@@ -47,7 +47,7 @@ function StaticTM:Init()
 	self.BY_COST = {}
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
 	self.AA_FAILED = {} ---@type table<integer, integer?> cell -> when a tower of the air had no place near its point
-	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (static_big.lua): id, need, defID
+	self.HEAVY = nil ---@type table? the heavy tower of ours started and not finished (static_big.lua): id, defID
 	self.roomRefused = 0 ---@type integer places refused by TowerRoom, with the black box (line towertry)
 	self:initVote() --static_vote.lua
 end
@@ -147,7 +147,7 @@ end
 function StaticTM:PushTower(builder, x, z)
 	local builderstm = self.ai.builderstm
 	local defID = builderstm.DEFS.llt
-	if not defID or not builderstm:builds(builder, defID) or self:bigBlocked(builder, defID) then
+	if not defID or not builderstm:builds(builder, defID) then
 		return nil
 	end
 	self.voteMexX, self.voteMexZ = x, z

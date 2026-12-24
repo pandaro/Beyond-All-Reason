@@ -14,7 +14,7 @@
 --line (TacticTM:BehindLine), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
 --the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
 --(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
---the classes of the builder (order 96: Vote), but a big one while another is under way (bigBlocked), and the ones the income does
+--the classes of the builder (order 96: Vote), but a heavy one while another is under way (heavyBlocked), and the ones the income does
 --not hold (metal income under cost * TOWER_INCOME) while it holds one of the others (order 95: nearly every item grows
 --with the range, so the dearest would win); with none held every one.
 --vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1 times its weight, none a veto:
@@ -352,28 +352,9 @@ local function better(A, B)
 	return A.distance < B.distance
 end
 
---no tower of the builder may be made now: a vote would give no pair. The line, the territory and the balance are made
---again by the first who asks: they are asked here too, as the vote does, or they would be made in another frame. False if
---the vote would not ask them: it is counted as ever
-function StaticTM:nothingToVote()
-	if self.voteAreaR or self.voteMexX then
-		return false
-	end
-	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
-	local CELLS, count = tactictm:LineCells()
-	for n = 1, count do
-		local POS = grid.CELLS[CELLS[n]].POS
-		if tactictm:InLane(POS.x, POS.z) then
-			self:balanceAt(POS.x, POS.z)
-			return true
-		end
-	end
-	return false
-end
-
 --the vote of every candidate (see the top), in VOTES the best first; only defID if given, else the classes of a static,
---every one of TowerClasses of the ground it makes but the light (order 96, pandaro). How many: 0 at once with every
---tower closed (nothingToVote), and then no cell is counted in voteStrong
+--every one of TowerClasses of the ground it makes but the light (order 96, pandaro). How many: 0 at once with no tower to
+--vote, and then no cell is counted in voteStrong
 function StaticTM:Vote(builder, onlyDefID)
 	self.voteCount, self.voteStrong = 0, 0
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
@@ -385,18 +366,18 @@ function StaticTM:Vote(builder, onlyDefID)
 	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
 	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
 	local income, held = self.ai.economytm:Now("metal", "income"), false ---@type number, boolean
-	local free = false --one of the towers may be made
+	local free, blocked = false, self:heavyBlocked() --one of the towers may be made; no heavy one
 	for _, defID in ipairs(ALL) do --the cheapest first
 		longest = math.max(longest, DEFS[defID].RANGE.G)
 		local holds = income >= DEFS[defID].metalCost * TOWER_INCOME
 		local out = onlyDefID and defID ~= onlyDefID or not onlyDefID and self:classOf(defID) == "light" --order 96
-		BLOCKED[defID] = out or held and not holds or self:bigBlocked(builder, defID)
+		BLOCKED[defID] = out or held and not holds or blocked and self:classOf(defID) == "heavy"
 		held = held or holds and not BLOCKED[defID]
 		free = free or not BLOCKED[defID]
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
 	end
-	if not free and self:nothingToVote() then
+	if not free then
 		return 0
 	end
 	self.BREACH = self.ai.staticam:OpenBreach(self.teamId)

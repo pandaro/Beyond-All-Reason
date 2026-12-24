@@ -591,8 +591,9 @@ function BuildersTM:labFinisher(CARD)
 	return false
 end
 
---order 95: the big tower of ours under way (StaticTM.BIG) that no builder works on (its own died, or fled): the builder
---finishes it before it votes another (frontTower), or it would keep the other big ones of its level closed; only if it
+--order 95: a tower of the ground of ours under way that no builder works on (its own died, or fled), the first of the
+--list: the builder finishes it before it votes another (frontTower). Not a light one (order 96: as before, but it is no
+--more only the one that kept the others closed); only if it
 --may make that tower there (mayDefend), the place is safe (ControlAM:SafeAt) and so is the shortest road (it goes by a
 --guard, straight). Not one fled. True if taken, a line bigtower resume
 function BuildersTM:resumeTower(builder)
@@ -601,18 +602,18 @@ function BuildersTM:resumeTower(builder)
 		return false
 	end
 	local statictm, controlam = self.ai.statictm, self.ai.controlam
-	for level = 1, 2 do
-		local BIG = statictm.BIG[level]
-		local CARD = BIG and not self:builderOf(BIG.id) and self.ai.alliesam:Unit(BIG.id) ---@type table?
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
+		local class = CARD.x and not CARD.finished and statictm:classOf(CARD.UNIT.defId)
+		local left = (class == "medium" or class == "heavy" or class == "popup") and not self:builderOf(CARD.id)
 		if
-			CARD
-			and self:mayDefend(builder, BIG.defID, CARD.x, CARD.z)
+			left
+			and self:mayDefend(builder, CARD.UNIT.defId, CARD.x, CARD.z)
 			and controlam:SafeAt(builder.UNIT, CARD.x, CARD.z)
 			and controlam:SafeRoad(builder.UNIT, x, z, CARD.x, CARD.z) == 0
 		then
-			builder:Assist(BIG.id, false)
+			builder:Assist(CARD.id, false)
 			builder.need = "resumetower"
-			statictm:bigLine("resume", BIG.id, "by=" .. builder.id)
+			statictm:bigLine("resume", CARD.id, "by=" .. builder.id)
 			return true
 		end
 	end

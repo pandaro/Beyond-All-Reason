@@ -3701,7 +3701,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 					-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 					income = 11 -- it holds the armbeamer, not the armhlt
-					builder.job, builder.defID, builder.x = nil, nil, nil -- no big one under way (bigBlocked)
+					builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
 					statictm:Vote(builder)
 					assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).line, 1e-9)
 					assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).near, 1e-9)
@@ -3735,9 +3735,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ true, true, true }, types())
 				assert.is_false(statictm.VOTES[1].holds)
 				income = 22
-				statictm.BIG[1] = { id = 700, need = 5, defID = ids.armhlt } -- one under way: held, but not to be made
-				assert.same({ true, false, false }, types())
-				statictm.BIG[1] = nil
+				statictm.HEAVY = { id = 700, defID = ids.armhlt } -- one under way: held, but not to be made
+				assert.same({ true, true, false }, types())
+				statictm.HEAVY = nil
 			end)
 
 			-- order 50: the line and near, 1 on the line, 0.5 at half the range of the tower voted, 0 at its range
@@ -4473,11 +4473,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("a big tower: the lines start and done (order 40; nobody is called to it, order 46)", function()
 				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt
 				create(700, "armhlt", 600, 600, 20)
-				assert.equal(5, statictm.BIG[1].need)
+				assert.equal(700, statictm.HEAVY.id)
 				local text = "bigtower event=start tower=700 def=armhlt need=5"
 				assert.truthy(string.find(world.echoes[#world.echoes], text, 1, true))
 				SgoTeam.finished(world, 700)
-				assert.is_nil(statictm.BIG[1])
+				assert.is_nil(statictm.HEAVY)
 				text = "bigtower event=done tower=700 progress=1.00 workers=1"
 				assert.truthy(string.find(table.concat(world.echoes, "\n"), text, 1, true))
 			end)
@@ -4518,8 +4518,17 @@ describe("SGO BuildersTM and BuildersB", function()
 					string.find(world.echoes[#world.echoes], "bigtower event=resume tower=700 by=20", 1, true)
 				)
 				SgoTeam.finished(world, 700)
-				assert.is_nil(statictm.BIG[1])
+				assert.is_nil(statictm.HEAVY)
 				assert.are_not.equal(700, builder.buildingID)
+			end)
+
+			it("a medium one left under way is taken up again too, a light one not (order 96)", function()
+				statictm.classOf = nil
+				create(700, "armllt", 600, 600, 99)
+				assert.is_false(builderstm:resumeTower(builder))
+				create(701, "armbeamer", 640, 700, 99)
+				assert.is_true(builderstm:resumeTower(builder))
+				assert.equal(701, builder.buildingID)
 			end)
 
 			-- order 48: the tower of level 2 of the defence of level 2
@@ -4561,124 +4570,54 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ true, true }, { voted(ids.armpb, cell(3, 3)) == nil, statictm.voteStrong > 0 })
 			end)
 
-			-- order 95: with every tower closed no cell is counted; the vote itself, counted whole, is the one of before
-			describe("the vote with every tower closed", function()
-				it("gives the same pairs, in the same order, as counted whole: cases by chance", function()
-					local t2, nothingToVote = advanced(), statictm.nothingToVote
-					local random, NAMES = math.random, { "armwar", "armpw", "armrock", "armllt" }
-					math.randomseed(31)
-					local function pairsOf(unit)
-						local OUT = { statictm:Vote(unit) }
-						for n = 1, statictm.voteCount do
-							local V = statictm.VOTES[n]
-							OUT[n + 1] = string.format("%d:%d:%.17g", V.i, V.defID, V.vote)
-						end
-						return OUT
-					end
-					local none, some, early = 0, 0, 0
-					for case = 1, 300 do
-						world.ai.enemyam.LIST, world.ai.alliesam.ALL = {}, {}
-						for _ = 1, random(0, 3) do
-							foe(NAMES[random(3)], random(1, 1000), random(1, 760))
-						end
-						for n = 1, random(0, 4) do
-							ours(800 + n, NAMES[random(4)], random(1, 1000), random(1, 760))
-						end
-						statictm.BIG[1] = random() < 0.5 and { id = 700, need = 5, defID = ids.armhlt } or nil
-						statictm.BIG[2] = random() < 0.6 and { id = 701, need = 2, defID = ids.armpb } or nil
-						income = random(0, 40)
-						local unit = random() < 0.6 and t2 or builder
-						world.units[unit.id].x, world.units[unit.id].z = random(1, 1000), random(1, 760)
-						statictm.nothingToVote = function()
-							return false
-						end
-						local WHOLE = pairsOf(unit)
-						statictm.nothingToVote = function(self)
-							early = early + 1
-							return nothingToVote(self)
-						end
-						assert.same(WHOLE, pairsOf(unit), "case " .. case)
-						none, some = none + (WHOLE[1] == 0 and 1 or 0), some + (WHOLE[1] > 0 and 1 or 0)
-					end
-					statictm.nothingToVote = nil
-					assert.is_true(none >= 50 and some >= 50 and early >= 50)
-				end)
-
-				it("asks the line, the lane and the balance once, as the vote did; else it is counted whole", function()
-					local t2, ASKED = advanced(), {}
-					local function count(module, name)
-						local real = module[name]
-						module[name] = function(...)
-							ASKED[name] = (ASKED[name] or 0) + 1
-							return real(...)
-						end
-					end
-					count(world.ai.tactictm, "LineCells")
-					count(world.ai.tactictm, "InLane")
-					count(statictm, "balanceAt")
-					count(statictm, "treadCells")
-					statictm.BIG[2] = { id = 701, need = 2, defID = ids.armpb }
-					assert.equal(0, statictm:Vote(t2))
-					assert.same({ LineCells = 1, InLane = 1, balanceAt = 1 }, ASKED)
-					local function whole()
-						ASKED.treadCells = nil
-						return statictm:Vote(t2) == 0 and ASKED.treadCells == 1
-					end
-					statictm.voteAreaX, statictm.voteAreaZ, statictm.voteAreaR = 640, 640, 300
-					assert.is_true(whole())
-					statictm.voteAreaR = nil
-					statictm.voteMexX, statictm.voteMexZ = 640, 640
-					assert.is_true(whole())
-					statictm.voteMexX, statictm.voteMexZ = nil, nil
-					assert.is_false(whole())
-					world.lanes = {}
-					for i = 1, world.grid.gridArea do -- the section out of the lane: the vote would ask no balance
-						world.lanes[i] = 0
-					end
-					assert.is_true(whole())
-				end)
-			end)
-
-			it("a big one of level 1 and one of level 2 under way together; two of level 2 not", function()
+			it("one heavy under way for the team, of level 1 and 2 together; the others go on (order 96)", function()
 				local t2 = advanced()
-				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt -- it goes to make a big one
-				assert.is_false(statictm:bigBlocked(t2, ids.armpb))
-				assert.is_true(statictm:bigBlocked(builder, ids.armhlt))
-				create(700, "armhlt", 600, 600, 20)
-				t2.job, t2.key, t2.defID = "defence", 2, ids.armpb
-				assert.is_true(statictm:bigBlocked(t2, ids.armpb)) -- it goes to make one
-				create(701, "armpb", 640, 640, 40)
-				assert.same({ 700, 701 }, { statictm.BIG[1].id, statictm.BIG[2].id })
-				t2.buildingID = nil
-				t2:Clear()
-				assert.is_true(statictm:bigBlocked(t2, ids.armpb)) -- started
+				statictm.byCost = function(_, UNIT)
+					return UNIT.techLevel >= 2 and { ids.armpb, ids.armanni }
+						or { ids.armllt, ids.armbeamer, ids.armhlt }
+				end
+				income = 1000
+				local function heavies() -- a heavy one voted by the static of level 1, by the one of level 2; the others
+					local OUT = {}
+					for n, unit in ipairs({ builder, t2 }) do
+						statictm:Vote(unit)
+						OUT[n], OUT[n + 2] = false, false
+						for k = 1, statictm.voteCount do
+							local heavy = statictm:classOf(statictm.VOTES[k].defID) == "heavy"
+							OUT[n], OUT[n + 2] = OUT[n] or heavy, OUT[n + 2] or not heavy
+						end
+					end
+					return OUT
+				end
+				t2.post = "static"
+				assert.same({ true, true, true, true }, heavies())
+				builder.job, builder.key, builder.defID = "defence", 1, ids.armbeamer -- a medium one holds nobody
+				assert.is_false(statictm:heavyBlocked())
+				builder.defID = ids.armhlt -- it goes to make a heavy one
+				assert.is_true(statictm:heavyBlocked())
+				create(700, "armhlt", 600, 600, 20) -- started
+				assert.equal(700, statictm.HEAVY.id)
+				assert.same({ false, false, true, true }, heavies())
 				SgoTeam.finished(world, 700)
-				assert.same({ false, true }, {
-					statictm:bigBlocked(builder, ids.armhlt),
-					statictm:bigBlocked(t2, ids.armpb),
-				})
-				SgoTeam.finished(world, 701)
-				assert.is_false(statictm:bigBlocked(t2, ids.armpb))
+				assert.is_false(statictm:heavyBlocked())
+				t2.job, t2.key, t2.defID = "defence", 2, ids.armpb
+				assert.is_false(statictm:heavyBlocked())
+				t2.defID = ids.armanni
+				assert.is_true(statictm:heavyBlocked())
+				create(701, "armanni", 640, 640, 40)
+				t2:Clear()
+				assert.is_true(statictm:heavyBlocked()) -- started, its builder gone
+				SgoTeam.dead(world, 701)
+				assert.is_false(statictm:heavyBlocked())
 			end)
 
-			it(
-				"a big tower: its builders by its cost over the cheapest; one at a time for the team (order 40)",
-				function()
-					assert.same({ 1, 2, 5 }, {
-						statictm:towerNeed(builder, ids.armllt),
-						statictm:towerNeed(builder, ids.armbeamer),
-						statictm:towerNeed(builder, ids.armhlt),
-					})
-					income = 22
-					SgoTeam.place(world, 901, "armllt", 1, 400, 384) -- a tower of ours: fort
-					SgoTeam.place(world, 21, "armck", cell(3, 3))
-					local other = SgoTeam.behaviour(world, 21)
-					other.job, other.defID = "defence", ids.armhlt -- it goes to make a big one
-					assert.is_true(builderstm:frontTower(builder, false))
-					assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed())
-					assert.is_nil(voted(ids.armbeamer, cell(3, 3))) -- armbeamer is big too
-				end
-			)
+			it("what a tower needs: its cost over the cheapest, for the balance (order 40)", function()
+				assert.same({ 1, 2, 5 }, {
+					statictm:towerNeed(builder, ids.armllt),
+					statictm:towerNeed(builder, ids.armbeamer),
+					statictm:towerNeed(builder, ids.armhlt),
+				})
+			end)
 		end)
 	end)
 
