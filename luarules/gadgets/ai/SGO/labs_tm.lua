@@ -9,7 +9,7 @@
 --the units that die, the labs themselves (LabsB). The units that are there, alive or in a lab, are counted by purpose in
 --AlliesAM (allies_purpose.lua), that is told here; the ones ordered and not in a lab yet are counted here. A lab never
 --waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while the metal stored
---does not finish our advanced lab under way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
+--does not finish our advanced lab under way, and the one of the labs of level 2 for our lab of level 3 (hold)
 shard_include("toolbox")
 shard_include("chooser")
 shard_include("debug_gm")
@@ -171,7 +171,8 @@ end
 --the head of their queue, that unwait leaves), then they go on: unwait takes the WAIT away at once, in this turn (one
 --switch: the order reaches the lab later); in every turn, not on the events. The lines [SGO t2] hold and release, with
 --level=1. Order 72 (pandaro): the same for our labs of level 2 but the ones of planes while T2LabsHeld (our lab
---of level 3 under way), level=2. Order 75 (pandaro): the T1 labs wait too in the opening while the team stalls
+--of level 3 under way), level=2. Both by one rule (yardLacksMetal): the metal stored is less than what the lab under way
+--lacks. Order 75 (pandaro): the T1 labs wait too in the opening while the team stalls
 --(ManagementTM:OpeningPause), with no line t2 (ManagementTM writes openpause); the release after a hold for the level 2 has
 --its line (order 82)
 function LabsTM:hold(frame)

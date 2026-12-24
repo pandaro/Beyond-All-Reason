@@ -126,14 +126,14 @@ function INPUTS.t2Building(self) --our advanced labs started and not finished
 	return started
 end
 
---the metal stored (EconomyTM: its short average) is less than what the advanced labs of ours under way (T2Lab, the ones of
---t2Building) lack to be finished, the metal cost of each x its part not built yet (pandaro, 24 December 2026); false with
---none under way
-function LabsTM:yardLacksMetal()
-	local left, t2 = 0, self:T2Lab()
+--the metal stored (EconomyTM: its short average) is less than what our labs of the level under way lack to be finished,
+--the metal cost of each x its part not built yet (pandaro, 24 December 2026); false with none under way. Level 2: the
+--advanced lab of the team (T2Lab, the one of t2Building); level 3: the ones of T3Labs
+function LabsTM:yardLacksMetal(level)
+	local left, t2 = 0, level == 2 and self:T2Lab()
 	for _, rec in pairs(self.LABS) do
 		local UNIT = rec.UNIT
-		if not rec.ready and UNIT.defId == t2 then
+		if not rec.ready and (UNIT.defId == t2 or level == 3 and LotsGM.IsT3(UNIT)) then
 			local _, progress = spGetUnitIsBeingBuilt(rec.id)
 			left = left + UNIT.metalCost * (1 - (progress or 0))
 		end
@@ -143,7 +143,7 @@ end
 
 --the T1 labs wait: the metal stored does not finish the advanced lab of ours under way (yardLacksMetal)
 function LabsTM:T1LabsHeld()
-	return self:yardLacksMetal()
+	return self:yardLacksMetal(2)
 end
 
 --the threat on the base over the force of our strongest group: 0 under BASE_SAFE, at most BASE_DANGER_MAX, that also
@@ -550,10 +550,10 @@ function LabsTM:T3Building()
 	return building > 0
 end
 
---the labs of level 2 wait (order 72, pandaro: hold, as the T1 ones for the T2): while T3Building, with no
---condition on the metal stored
+--the labs of level 2 wait (order 72, pandaro: hold, as the T1 ones for the T2; 24 December 2026: by the same rule): the
+--metal stored does not finish the lab of level 3 of ours under way (yardLacksMetal)
 function LabsTM:T2LabsHeld()
-	return self:T3Building()
+	return self:yardLacksMetal(3)
 end
 
 --the lab of level 3 is due (see above); the first time a line t3 due. With builder, who would make it, also the big yard

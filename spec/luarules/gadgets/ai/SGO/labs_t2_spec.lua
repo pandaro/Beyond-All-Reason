@@ -982,8 +982,8 @@ describe("SGO the level 2", function()
 			assert.is_false(labstm:T3Due())
 		end)
 
-		-- order 72 (pandaro): while the lab of level 3 is built the labs of level 2 wait, with no condition on the metal
-		it("the labs of level 2 wait while it is built, not the T1 nor the ones of planes; then go on", function()
+		-- order 72 (pandaro), and 24 December 2026: only while the metal stored does not finish it (it costs 3500)
+		it("the labs of level 2 wait while the metal does not finish it, not the T1 nor the ones of planes", function()
 			local DEFS = world.DEFS
 			local AIR = #DEFS + 1
 			DEFS[AIR] = { defId = AIR, name = "armaap", isImmobile = true, isFactory = true, techLevel = 2 }
@@ -1019,11 +1019,24 @@ describe("SGO the level 2", function()
 			assert.same({ 0, 1, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=2 labs=1 metal_level=0%.00"))
 			world.units[T2.id].queue = { { id = CMD.WAIT } }
+			world.units[yard].progress = 0.9 -- 350 to go
+			economy3(0.34, 10, 100)
+			labstm:Update()
+			assert.same({ 0, 1, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
+			economy3(0.36, 10, 100) -- the metal is there: they work, the lab still under way
+			labstm:Update()
+			assert.same({ 0, 2, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
+			assert.are.equal(1, #lines("event=release level=2 labs=1 metal_level=0%.36 seconds=%d+"))
+			world.units[T2.id].queue = {}
+			economy3(0, 10, 100)
+			labstm:Update()
+			assert.same({ 0, 3, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
+			world.units[T2.id].queue = { { id = CMD.WAIT } }
 			SgoTeam.finished(world, yard)
 			T3Lab:OwnerBuilt()
 			assert.is_false(labstm:T3Building())
 			labstm:Update()
-			assert.same({ 0, 2, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
+			assert.same({ 0, 4, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			assert.are.equal(1, #lines("event=release level=2 labs=1 metal_level=0%.00 seconds=%d+"))
 		end)
 
