@@ -206,11 +206,62 @@ describe("SGO CommanderB (order 49)", function()
 				end
 				assert.same({ 3, 41 }, { turn() })
 				assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=1 why=t2mex"))
-				builderstm.t2Mex = nil
+				builderstm:Remove(t2) -- dead: the posts are made again at its next job (CommanderTM:Job looks at its step)
 				assert.equal(1, (turn()))
 				assert.equal(1, lines("commander unit=10 step=1 name=expansion from=3 why=none"))
 			end
 		)
+
+		-- block 2 (pandaro: it finishes the job it took): the real breach (StaticAM:OpenBreach), that a tower promised closes
+		describe("out for a breach, with a T2 of the extractors that leads", function()
+			local t2 ---@type table
+			local votes ---@type integer
+
+			before_each(function()
+				t2 = out(41, "armack")
+				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
+				builderstm.t2Mex = t2
+				world.breaches[cell(1, 1)] = { cell(4, 2) } -- a free path to our base: the breach is open
+				votes = 0
+				builderstm.frontTower = function(_, unit) -- the tower that covers it, taken
+					votes = votes + 1
+					unit:Build("defence", -9, world.ids.armllt, 900, 384)
+					return true
+				end
+			end)
+
+			it("its tower taken closes the breach for who looks: it makes it, then follows the T2", function()
+				assert.same({ 1, 0 }, { turn() })
+				builderstm:assign(commander)
+				assert.same({ "defence", -9, 1 }, { commander.job, commander.key, votes })
+				for _ = 1, 3 do -- three looks: closed by its own promise
+					world.frame = world.frame + builderstm.HELP_RECHECK
+					assert.same({ 1, 0 }, { turn() })
+					assert.is_false(commander.CARD.breachOpen)
+					assert.same({ "defence", -9, 900 }, { commander.job, commander.key, commander.x })
+				end
+				assert.same({ 0, 1 }, { lines("commander unit=10 step="), votes })
+				SgoTeam.place(world, 950, "armllt", 1, 900, 384).beingBuilt = true -- the tower is born
+				commander.buildingID = 950
+				assert.same({ 1, 0 }, { turn() })
+				SgoTeam.finished(world, 950)
+				builderstm:Ready(commander) -- finished: the step before the next job, no other vote
+				assert.same({ 3, "follow", 41, 1 }, { commander.CARD.step, commander.job, commander.leaderID, votes })
+				assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=1 why=t2mex"))
+			end)
+
+			it("an extractor taken as the T2 begins to lead: finished first; home at once for level 3", function()
+				world.breaches = {}
+				t2.waiting = true
+				assert.same({ 1, 0 }, { turn() })
+				commander:Build("mex", -9, world.ids.armmex, 500, 300)
+				t2.waiting = false
+				assert.same({ 1, "mex", -9 }, { turn(), commander.job, commander.key })
+				world.armyLevel = 3
+				assert.same({ 4, "intentJob" }, { (turn()), commander.job })
+				assert.equal(1, lines("commander unit=10 step="))
+			end)
+		end)
 
 		-- block 2 (pandaro: S32 off): no more home for a lab of level 2 of ours under way
 		it("a lab of level 2 of ours under way: it stays at its step, in its turn and at its next job", function()

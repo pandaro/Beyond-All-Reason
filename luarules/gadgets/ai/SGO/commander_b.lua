@@ -6,7 +6,11 @@ shard_include("builders_b")
 --the questions of the two
 --(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
 --open breach of the vote of the towers: StaticAM:OpenBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
---step, or of following the push, waits while a building of its own is under way (busy); only its flight leaves it. Its steps
+--step, or of following the push, waits while a building of its own is under way (busy); only its flight leaves it.
+--Block 2 (pandaro): to follow the T2 of the extractors it does not leave a building it took either, not begun yet
+--(taken): the tower it voted for a breach is a place promised, that closes the breach for who looks (StaticAM), and
+--leaving it opened it again, back and forth with no tower made. Free, it looks at its step before its next job
+--(CommanderTM:Job). Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
 --1 expander: the tower owed to an extractor of ours (BuildersTM:owedTower), then the next extractor, as every expander
 --(BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
@@ -126,10 +130,16 @@ function CommanderB:busy()
 	return self.buildingID ~= nil
 end
 
+--block 2 (pandaro: it finishes the job it took): a building of its own taken, begun or not (its place promised). It
+--holds it only from the step of the T2 of the extractors (stepTurn): for home and for the push it is as busy says
+function CommanderB:taken()
+	return self.key ~= nil and self.job ~= "reclaim"
+end
+
 function CommanderB:stepTurn(frame)
 	local commandertm = self.ai.commandertm
 	local step, why = commandertm:NextStep(self.id, frame)
-	if step ~= self.CARD.step and not self:busy() then
+	if step ~= self.CARD.step and not self:busy() and not (step == 3 and self:taken()) then
 		commandertm:SetStep(self.id, frame, step, why)
 		local builderstm = self.ai.builderstm
 		builderstm:release(self)

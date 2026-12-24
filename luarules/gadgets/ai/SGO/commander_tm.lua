@@ -240,7 +240,7 @@ function CommanderTM:t2MexLeader(CARD, frame)
 	return leader, nil
 end
 
---it changes to the step of NextStep (CommanderB:stepTurn), with its line; its FIGHT behind the army is given again
+--it changes to the step of NextStep (CommanderB:stepTurn, Job), with its line; its FIGHT behind the army is given again
 --when it is back there
 function CommanderTM:SetStep(id, frame, step, why)
 	local CARD = self.CARDS[id]
@@ -397,10 +397,16 @@ end
 --frontTower); t2mex it follows the T2 of
 --the extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
---(mayGo)
+--(mayGo). Block 2: free, the step is looked at first (NextStep), so no job is taken at a step that is over, to be left
+--at the next turn; the posts of the builders do not read its step, they stay
 function CommanderTM:Job(id)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table
+	local frame = spGetGameFrame()
+	local next, why = self:NextStep(id, frame)
+	if next ~= CARD.step then
+		self:SetStep(id, frame, next, why)
+	end
 	local builderstm, step = self.ai.builderstm, CARD.step
 	if builderstm:tryT1Again(B, step == 1 or builderstm:EcoAlive()) then
 		CARD.armyX = nil
