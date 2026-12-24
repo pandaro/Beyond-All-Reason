@@ -13,8 +13,8 @@ shard_include("builders_b")
 --(CommanderTM:t2MexLeader). Free, it looks at its step before its next job
 --(CommanderTM:Job). Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
---1 expander: out for an open breach, with a T2 of the extractors to follow, first the urgent tower of the line, that
---closes it (block 2, pandaro); then
+--1 expander: out for an open breach, with a T2 of the extractors to follow, first the tower of the vote that covers
+--it, no other (block 2, pandaro); then
 --the next extractor (BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
 --safe). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:FootPart of the spot under 0.5, as
 --commanderPoints); with none it stays here: the tower owed to an extractor of ours (BuildersTM:owedTower; block 2: the

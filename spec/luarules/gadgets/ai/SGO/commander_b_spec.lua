@@ -264,7 +264,7 @@ describe("SGO CommanderB (order 49)", function()
 			)
 
 			it("first the tower that closes the breach; with no T2 to follow, the extractor", function()
-				local urgent ---@type boolean?
+				local urgent ---@type boolean|string?
 				local frontTower = builderstm.frontTower
 				builderstm.frontTower = function(self, unit, first)
 					urgent = urgent or first
@@ -276,7 +276,7 @@ describe("SGO CommanderB (order 49)", function()
 				end
 				assert.same({ 1, 0 }, { turn() })
 				builderstm:assign(commander)
-				assert.same({ "defence", true, 1 }, { commander.job, urgent, votes })
+				assert.same({ "defence", "breach", 1 }, { commander.job, urgent, votes })
 				builderstm:release(commander)
 				builderstm:Remove(t2) -- no T2 to follow: the breach is of the vote of the towers, at its turn
 				builderstm:assign(commander)

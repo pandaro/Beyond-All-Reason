@@ -4499,6 +4499,49 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			-- order 52: the nano where there are many towers (armnanotc 230 of metal, 400 of build distance)
+			-- block 2, after the check: out for an open breach the first tower is one that covers it, no other urgent one
+			it("of the commander out for a breach: the one that covers it, or its extractor", function()
+				income = 5 -- only the armllt
+				world.ai.controlam.groundOf = function()
+					return { mtype = "bot" }
+				end
+				world.ai.controlam.NearNetwork = function(_, _, i)
+					return i
+				end
+				world.ai.controlam.FootPart = function()
+					return 0.2
+				end
+				world.breaches[cell(2, 2)] = { cell(4, 1) }
+				world.ai.tactictm.LineCells = function()
+					return { cell(1, 3), cell(2, 3) }, 2 -- its section, with no defence: urgent too
+				end
+				world.units[10].x, world.units[10].z = 128, 640 -- the commander in 1, 3
+				SgoTeam.place(world, 41, "armack", 1, 384, 384)
+				local t2 = SgoTeam.behaviour(world, 41)
+				t2.ready, t2.waiting, t2.job, t2.post = true, false, "mex2", "mex"
+				builderstm.t2Mex = t2
+				commander.ready, commander.CARD.step = true, 1
+				builderstm.expanderMex = function(_, unit)
+					unit:Build("mex", -1, ids.armmex, 300, 300)
+					return true
+				end
+				local function votes()
+					world.echoes = {}
+					builderstm:release(commander)
+					commander:Job()
+					return table.concat(world.echoes, "\n"):match("towervote .- breach=(%d)")
+				end
+				assert.same({ "1", "defence" }, { votes(), commander.job })
+				for X = 2, 4 do
+					for Z = 1, 3 do
+						world.threat[cell(X, Z)] = 85 -- no cell that covers it is safe
+					end
+				end
+				world.frame = world.frame + 200
+				assert.is_nil(votes())
+				assert.equal("mex", commander.job)
+			end)
+
 			describe("the nano of the towers", function()
 				local level
 				before_each(function()
