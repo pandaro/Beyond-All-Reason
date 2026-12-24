@@ -526,13 +526,12 @@ function LabsTM:T3Lab(builder)
 	return found or nil
 end
 
---our labs of level 3, alive or under way, and the ones a builder of ours is taking; and of them the ones started and not
---finished: one only taken is none of these (order 95: only a yard stops the rest)
+--how many are our labs of level 3, alive or under way, and the ones a builder of ours is taking
 function LabsTM:T3Labs()
-	local count, building, DEFS = 0, 0, self.ai.armygm.DEFS
+	local count, DEFS = 0, self.ai.armygm.DEFS
 	for _, rec in pairs(self:Labs()) do
 		if LotsGM.IsT3(rec.UNIT) then
-			count, building = count + 1, building + (rec.ready and 0 or 1)
+			count = count + 1
 		end
 	end
 	for _, builder in ipairs(self.ai.builderstm.LIST) do
@@ -541,14 +540,7 @@ function LabsTM:T3Labs()
 			count = count + 1
 		end
 	end
-	return count, building
-end
-
---a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one started and not finished. The labs of level
---2 wait (T2LabsHeld); the pushes go on (pandaro, 24 December)
-function LabsTM:T3Building()
-	local _, building = self:T3Labs()
-	return building > 0
+	return count
 end
 
 --the labs of level 2 wait (order 72, pandaro: hold, as the T1 ones for the T2; 24 December 2026: by the same rule): the

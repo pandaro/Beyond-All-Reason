@@ -974,11 +974,11 @@ describe("SGO the level 2", function()
 			local con = builder("armack", 400, 300) -- one taken by a builder: not again
 			con.job, con.defID = "lab", T3
 			assert.is_false(labstm:T3Due())
-			assert.same({ 1, 0 }, { labstm:T3Labs() }) -- order 95: taken, not under way
+			assert.equal(1, labstm:T3Labs()) -- taken
 			con.job = nil
 			assert.is_true(labstm:T3Due())
 			lab("armshltx", cell(2, 3)) -- one alive, finished (order 68: LabsB, behaviours.lua)
-			assert.same({ 1, 0 }, { labstm:T3Labs() })
+			assert.equal(1, labstm:T3Labs())
 			assert.is_false(labstm:T3Due())
 		end)
 
@@ -1007,14 +1007,12 @@ describe("SGO the level 2", function()
 			assert.same({ 0, 0, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			local con = builder("armack", 400, 300) -- order 95: the lab of level 3 only taken stops nothing
 			con.job, con.defID = "lab", T3
-			assert.is_false(labstm:T3Building())
 			labstm:Update()
 			assert.same({ 0, 0, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			con.key = 1
 			local yard = make("armshltx", 600, 600, con.id, true)
 			local T3Lab = SgoTeam.arrived(world, yard, "LabsB")
-			assert.same({ 1, 1 }, { labstm:T3Labs() })
-			assert.is_true(labstm:T3Building())
+			assert.equal(1, labstm:T3Labs())
 			labstm:Update()
 			assert.same({ 0, 1, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=2 labs=1 metal_level=0%.00"))
@@ -1034,7 +1032,6 @@ describe("SGO the level 2", function()
 			world.units[T2.id].queue = { { id = CMD.WAIT } }
 			SgoTeam.finished(world, yard)
 			T3Lab:OwnerBuilt()
-			assert.is_false(labstm:T3Building())
 			labstm:Update()
 			assert.same({ 0, 4, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
 			assert.are.equal(1, #lines("event=release level=2 labs=1 metal_level=0%.00 seconds=%d+"))
@@ -1126,7 +1123,7 @@ describe("SGO the level 2", function()
 				builderstm.fleesAt, buildingstm.Release = fleesAt, Release
 				assert.is_true(builderstm:tryT3(con))
 				assert.are.same({ "lab", T3, "t3lab" }, { con.job, con.defID, con.need })
-				assert.same({ 1, 0 }, { labstm:T3Labs() })
+				assert.equal(1, labstm:T3Labs())
 				local other = builder("armack", 500, 300)
 				assert.is_false(builderstm:tryT3(other)) -- not the eco, with an eco of level 2
 				make("armshltx", 600, 600, con.id, true)

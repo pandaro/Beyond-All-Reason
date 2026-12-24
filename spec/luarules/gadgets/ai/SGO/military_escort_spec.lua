@@ -2329,9 +2329,8 @@ describe("SGO military_escort", function()
 			M.moveTo(list, 700, 500)
 			frontLine(3)
 			world.ai.labstm.T3Labs = function()
-				return 1, 1 -- one, under way
+				return 1 -- under way
 			end
-			assert.is_true(world.ai.labstm:T3Building())
 			assert.is_nil(tactictm:pushBlock(true))
 			tactictm:pushStart(100)
 			assert.same({ 5, "push" }, { pushed(), tactictm.army })
