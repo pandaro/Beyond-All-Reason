@@ -230,7 +230,10 @@ function MilitaryTM:turnScouts(frame)
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
-		if scout.leak then --it is on a leak
+		if scout.leak then --it sees a leak: it does not scout
+			if x then
+				self:scoutLeak(scout, x, z, frame)
+			end
 			x, scout.homing = nil, false
 		end
 		if x and scout.radarPlane then

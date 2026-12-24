@@ -321,11 +321,6 @@ function MilitaryTM:turnLines(frame)
 			end
 		end
 	end
-	for _, scout in ipairs(self.SCOUTS) do --the scouts on a leak (order 71)
-		if scout.leak then
-			self:lineAdd(scout, scout.UNIT, turn)
-		end
-	end
 	for anchor, LINE in pairs(LINES) do
 		if LINE.turn ~= turn then
 			LINE.count = 0

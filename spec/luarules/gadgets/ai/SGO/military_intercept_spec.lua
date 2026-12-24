@@ -364,7 +364,7 @@ describe("SGO military_intercept", function()
 			assert.is_nil(militarytm.LINES[0])
 			assert.equal("back", tactictm.army)
 			local scout = M.unit("armflea", 400, 380)
-			scout.leak, scout.post = tactictm.LEAKS[1], -3
+			scout.leak = tactictm.LEAKS[1]
 			for _, behaviour in ipairs(list) do
 				militarytm:Remove(behaviour)
 			end
@@ -682,14 +682,24 @@ describe("SGO military_intercept", function()
 		)
 	end)
 
-	-- order 71 (pandaro): the scouts of the ground go to the leaks; order 72: a scout counts its metal
+	-- order 71 (pandaro): the scouts of the ground go to the leaks; 24 December: to see them, in no account
 	describe("the scouts", function()
 		local scout ---@type table
 
-		local function prey() -- 25 of metal with nothing that shoots
-			local BLOB = blob(7, 2, 2, 25)
-			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 0, 25
-			return BLOB
+		local function moves() -- the MOVEs of the scout: how many, and x, z of the last one
+			local count, x, z = 0, nil, nil
+			for _, order in ipairs(M.ordersOf(SgoTeam.CMD.MOVE)) do
+				if order.unit == scout.id then
+					count, x, z = count + 1, order.params[1][1], order.params[1][3]
+				end
+			end
+			return count, x, z
+		end
+
+		local function wounded() -- nobody else to go
+			for _, behaviour in ipairs(list) do
+				behaviour.wounded = true
+			end
 		end
 
 		before_each(function()
@@ -699,82 +709,109 @@ describe("SGO military_intercept", function()
 			world.DEFS[world.ids.armflea].metalCost = 60
 		end)
 
-		it("the armed scout closest goes in, its trip left; it counts its metal; at the end it scouts again", function()
-			prey() -- the scout and the closest of the line, for twice its units
+		it("it goes to a group that shoots, its trip left, and counts for nothing; then it scouts again", function()
+			blob(7, 2, 2, 25)
 			scout.TRIP.on, scout.TRIP.cell = true, 1
-			look()
-			assert.same({ tactictm.LEAKS[1], -3, false }, { scout.leak, scout.post, scout.TRIP.on })
-			assert.same({ -3, 0, 0, 0 }, posts())
+			militarytm:lookPosts(100)
+			backToFront()
+			assert.same({ tactictm.LEAKS[1], nil, false }, { scout.leak, scout.post, scout.TRIP.on })
+			assert.same({ -3, -3, 0, 0 }, posts()) -- two of the line all the same: twice its units
 			assert.equal(1, #M.lines("leak event=go key=%-3 .* unit=" .. scout.id .. " def=armflea from=scout "))
-			assert.equal(1, #M.lines("leak event=start .* force=114"))
+			assert.equal(1, #M.lines("leak event=start .* force=108"))
+			assert.same({ 108, 2, 0 }, { world.ai.signalsam:Interceptors(7) })
+			assert.same({ 2, 2 }, { tactictm.LEAKS[1].members, militarytm:interceptLeft(-3) })
+			militarytm:turnLines(100)
+			assert.equal(2, militarytm.LINES[-3].count)
 			world.blobs.G = {}
 			look(150)
+			assert.equal(tactictm.LEAKS[1], scout.leak)
 			world.covered = { [cell(2, 2)] = true }
 			look(160)
-			assert.same({ false, nil }, { scout.leak, scout.post })
+			assert.is_false(scout.leak)
+		end)
+
+		it("alone on it nobody answers, for the allies and for the labs; the group lost, the leak ends", function()
+			wounded()
+			local BLOB = blob(7, 2, 2, 25, true) -- a dot
+			look()
+			assert.equal(tactictm.LEAKS[1], scout.leak)
+			assert.same({ 0, 0, 0 }, { world.ai.signalsam:Interceptors(7) })
+			assert.same({ 7, 4 * 25, -3 }, { tactictm:LeakGap() })
+			assert.equal(0, (tactictm:leakRatio(BLOB)))
+			tactictm:leakLacks()
+			assert.is_true(tactictm.LEAK_LACK[7])
+			assert.equal(1, #M.lines("leak event=none blob=7 .* why=other .* other=4$"))
+			world.blobs.G = {}
+			look(110)
+			assert.same({ 0, false }, { #tactictm.LEAKS, scout.leak })
+			assert.equal(1, #M.lines("leak event=end .* how=unseen .* units=0 .* left=0 "))
+		end)
+
+		it("one a group, each to the closest that none sees; none with enough interceptors", function()
+			wounded()
+			local far, other = M.unit("armflea", 400, 100), M.unit("armflea", 700, 200)
+			blob(7, 2, 2, 25)
+			look()
+			look(110)
+			assert.same({ tactictm:leakOf(7), false, false }, { scout.leak, far.leak, other.leak })
+			blob(8, 3, 1, 25) -- 640, 128
+			look(120)
+			assert.same({ tactictm:leakOf(7), false, tactictm:leakOf(8) }, { scout.leak, far.leak, other.leak })
+			militarytm:removeScout(scout) -- dead: another one goes
+			look(130)
+			assert.equal(tactictm:leakOf(7), far.leak)
+			world.ai.signalsam:SetInterceptors(5, 9, 108, 2) -- of an ally
+			blob(9, 1, 1, 25)
+			local last = M.unit("armflea", 128, 128)
+			look(140)
+			assert.is_false(last.leak)
 		end)
 
 		it("not a plane, a radar plane, one on the trip of a push, nor unarmed", function()
-			local BLOB = prey()
 			for _, how in ipairs({ "radarPlane", "pushTrip" }) do
 				scout[how] = true
-				assert.is_false(militarytm:interceptScoutFree(scout, BLOB) == true, how)
+				assert.is_false(militarytm:interceptScoutFree(scout) == true, how)
 				scout[how] = false
 			end
 			scout.armed = false
-			assert.is_false(militarytm:interceptScoutFree(scout, BLOB) == true)
+			assert.is_false(militarytm:interceptScoutFree(scout) == true)
 			scout.armed = true
-			assert.is_true(militarytm:interceptScoutFree(scout, BLOB))
+			assert.is_true(militarytm:interceptScoutFree(scout))
 			scout.UNIT = { mtype = "air" }
-			assert.is_false(militarytm:interceptScoutFree(scout, BLOB))
+			assert.is_false(militarytm:interceptScoutFree(scout))
 		end)
 
-		-- pandaro, 23 December: a scout attacks only a prey that cannot answer
-		it("not to a group with something that shoots, a dot of the radar too; one on the leak stays", function()
-			local BLOB = prey()
-			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 5, 20
+		it("it stands where it sees the group from, 450 from it, by MOVE; again once the group moved", function()
+			world.units[scout.id].x, world.units[scout.id].z = 1000, 384
+			local BLOB = blob(7, 2, 2, 100) -- 384, 384
 			look()
-			assert.same({ false, { -3, -3, 0, 0 } }, { scout.leak, posts() }) -- the line goes, not the closer scout
-			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 0, 25
-			list[1].post, list[2].post = 0, 0
+			militarytm:turnScouts(100)
+			assert.same({ 1, 384 + 450, 384 }, { moves() }) -- its sight, 600, less LINE_MOVE, 150
+			BLOB.POS.x = 484
 			look(110)
-			assert.equal(-3, scout.post)
-			BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 25, 0
+			militarytm:turnScouts(110)
+			assert.equal(1, (moves()))
+			world.units[scout.id].x = 834
+			BLOB.POS.x = 550 -- it comes: the scout goes back in front of it
 			look(120)
-			assert.equal(-3, scout.post)
-			world.blobs.G = {}
-			local DOT = blob(8, 3, 1, 120, true)
-			assert.is_false(militarytm:interceptScoutFree({ armed = true, UNIT = scout.UNIT }, DOT))
-		end)
-
-		it("a closer group that shoots does not hold it: it goes to the closest one that does not", function()
-			for _, behaviour in ipairs(list) do -- both groups lack interceptors
-				behaviour.wounded = true
-			end
-			blob(8, 2, 2, 100)
-			local PREY = blob(7, 3, 1, 25)
-			PREY.KNOWN.armed, PREY.KNOWN.unarmed = 0, 25
-			look()
-			assert.equal(tactictm:leakOf(7), scout.leak)
-			assert.equal(0, #M.lines("leak event=none blob=7 "))
-			scout.leak, scout.post = false, nil
-			local CLOSER = blob(9, 3, 2, 25)
-			CLOSER.KNOWN.armed, CLOSER.KNOWN.unarmed = 0, 25
-			world.units[scout.id].x = 600
-			look(110)
-			assert.equal(tactictm:leakOf(9), scout.leak)
+			militarytm:turnScouts(120)
+			assert.same({ 2, 1000, 384 }, { moves() })
+			world.blobs.G = {} -- lost: where it was last
+			look(130)
+			militarytm:turnScouts(130)
+			assert.same({ 2, 1000, 384 }, { moves() })
 		end)
 
 		it("the army back: the scout goes all the same, alone (order 95)", function()
-			prey()
+			blob(7, 2, 2, 25)
 			tactictm.army = "back"
 			look()
-			assert.same({ tactictm.LEAKS[1], -3 }, { scout.leak, scout.post })
+			assert.equal(tactictm.LEAKS[1], scout.leak)
 			assert.same({ 0, 0, 0, 0 }, posts())
 		end)
 
 		it("a scout on a leak does not scout: no pick, no danger", function()
-			prey()
+			blob(7, 2, 2, 25)
 			look()
 			scout.targetCell = nil
 			militarytm:turnScouts(200)
@@ -1226,7 +1263,7 @@ describe("SGO military_intercept", function()
 			inBase = true
 			list[1].post = -2 -- it waits on the line
 			local BLOB = blob(7, 2, 1, 300)
-			BLOB.KNOWN.count, BLOB.KNOWN.armed, BLOB.KNOWN.unarmed = 3, 0, 300 -- six by the number; the scout may go
+			BLOB.KNOWN.count = 3 -- six by the number
 			local scout = M.unit("armflea", 1000, 1000)
 			scout.armed = true
 			tactictm.PUSH = M.spotTarget(5, 600, 600)

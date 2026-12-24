@@ -1,12 +1,9 @@
 --the interceptors of MilitaryTM (order 54): a post of the lines (military_escort.lua) for every leak, an enemy group in
 --our land (tactic_leak.lua: which, with how much force, till when), in place of the defense of the squad that forms.
 --Who goes (interceptUnits), the units added one at a time until they are enough (TacticTM:leakEnough): the units of the
---army on the line, on their way to it, or that wait there while it gathers or pushes (order 88), and the scouts of the
---ground that are armed (order 71: not a plane, a radar plane, one with a squad or on the trip of a push) if nothing of
---the blob shoots (pandaro: a scout attacks only a prey that cannot answer; interceptScoutFree), each only to the blob
+--army on the line, on their way to it, or that wait there while it gathers or pushes (order 88), each only to the blob
 --that lacks interceptors closest to it (order 84, closestLeak), the first to arrive first (order 84: the distance over
---the speed: the slow ones go last, none is left out). A scout counts its metal as every interceptor (order 72) and
---leaves its trip, to scout again when the leak is over (interceptScout). Never the units of the push, from the
+--the speed: the slow ones go last, none is left out). Never the units of the push, from the
 --gather to its end (all the army, order 95: also who is not at its place yet, or the gather falls with its units
 --sparse), nor the ones in line of an army that stands back (order 95: they are what holds the enemy); but with the blob
 --in our base (BuildersTM:InBase) and the others under the metal they come the same way (from the push a line push
@@ -14,8 +11,13 @@
 --none left (TacticTM:pushRecalled). Under the metal all that may go, in the base or out of it, as many as they are
 --(order 66). Where they stand, and whether they attack, is for TacticTM (leakPost, LeakStands): the post of the leak,
 --where its units go by MOVE (order 84: never FIGHT) and stay (a row of LINE_SPACING between two units, across the way
---to the enemy); the line of one that attacks fights what comes as every line. The black box: a line leak event=go for
---every unit that goes (interceptGo), a line leakdead when a unit on a leak dies (InterceptorDead, order 70)
+--to the enemy); the line of one that attacks fights what comes as every line.
+--A scout of the ground that is armed (order 71: not a plane, a radar plane, one on the trip of a push) goes to a blob that
+--lacks interceptors, whatever shoots there, but to see it (pandaro, 24 December: a scout does one job, it scouts): one a
+--blob (interceptScout), that stays where it sees it from (scoutLeak) and scouts again when the leak is over. It is no
+--interceptor: in no account of who answers, not in the metal nor in the number, in no line, and it attacks nobody.
+--The black box: a line leak event=go for every unit that goes (interceptGo; from=scout: the one that sees), a line
+--leakdead when an interceptor dies (InterceptorDead, order 70)
 
 local FIRST_KEY = -3 --the post of the first leak: the army 0, a building -1, who goes to the army -2
 local FRONT_KEY, JOIN_KEY = 0, -2
@@ -43,13 +45,13 @@ local function lacksInterceptors(militarytm, BLOB, x, z, mtype, ASKED)
 	return (BLOB == ASKED or ai.tactictm.LEAK_LACK[BLOB.id]) and ai.mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z)
 end
 
---the same for a scout: only a blob it may go to, with nothing that shoots (interceptScoutFree)
+--the same for a scout: only a blob that no other one of the team sees
 local function lacksScouts(militarytm, BLOB, x, z, mtype, ASKED)
-	return EnemyAM.ArmedMetal(BLOB) <= 0 and lacksInterceptors(militarytm, BLOB, x, z, mtype, ASKED)
+	return not militarytm:scoutOn(BLOB.id) and lacksInterceptors(militarytm, BLOB, x, z, mtype, ASKED)
 end
 
 --order 84 (pandaro: every unit to the leak closest to it): of the blobs of LEAK_LACK and ASKED, that mtype reaches,
---ASKED is the closest to x, z; for a scout, of the ones it may go to
+--ASKED is the closest to x, z; for a scout, of the ones without a scout
 function MilitaryTM:closestLeak(mtype, x, z, ASKED, isScout)
 	local Lacks = isScout and lacksScouts or lacksInterceptors
 	return self.ai.enemyam:ClosestBlob("G", x, z, nil, nil, Lacks, self, mtype, ASKED) == ASKED
@@ -61,7 +63,7 @@ local function held(tactictm)
 end
 
 --who may go to BLOB, the ones that reach it, the first to arrive first (interceptTime): in INTERCEPT_FREE the units of
---the lines and the scouts whose closest blob that lacks interceptors it is (closestLeak), in INTERCEPT_PUSH all the
+--the lines whose closest blob that lacks interceptors it is (closestLeak), in INTERCEPT_PUSH all the
 --front while a push gathers or goes and its units in line with the army back (order 95); the ones on the leak of the
 --post key in INTERCEPTORS. How many may not go, by why, in INTERCEPTORS.WHY, for the black box (interceptWhyNone)
 function MilitaryTM:interceptKinds(key, BLOB)
@@ -94,23 +96,6 @@ function MilitaryTM:interceptKinds(key, BLOB)
 					elsewhere = elsewhere + 1
 				end
 			end
-		end
-	end
-	for _, scout in ipairs(self.SCOUTS) do --the scouts of the ground (order 71): on the leak, or free for it
-		local unitX, unitZ = scout:Position()
-		if unitX and scout.leak and scout.post == key then
-			interceptors, force = interceptors + 1, force + scout.UNIT.metalCost
-			INTERCEPTORS.MEMBERS[interceptors] = scout
-		elseif not unitX or not self:interceptScoutFree(scout, BLOB) then
-			other = other + (scout.leak and 1 or 0) --the ones that never go to a leak are not counted
-		elseif not mapgm:Reachable(scout.UNIT.mtype, unitX, unitZ, x, z) then
-			unreach = unreach + 1
-		elseif self:closestLeak(scout.UNIT.mtype, unitX, unitZ, BLOB, true) then
-			scout.interceptTime = self:interceptTime(scout, Toolbox.DistanceSquared(unitX, unitZ, x, z))
-			frees = frees + 1
-			FREE[frees] = scout
-		else
-			elsewhere = elsewhere + 1
 		end
 	end
 	Toolbox.ClearTail(FREE, frees)
@@ -157,7 +142,8 @@ function MilitaryTM:interceptAdd(BLOB, behaviour)
 end
 
 --the units on the leak (see the top), from the units of the lines: they take its post; how many it has. Order 84: the
---ones of the other teams of the alliance on the blob count, and ours go in its account (SignalsAM:SetInterceptors)
+--ones of the other teams of the alliance on the blob count, and ours go in its account (SignalsAM:SetInterceptors). If
+--the ones there before this turn are not enough, a scout goes to see it too (interceptScout), in none of these counts
 function MilitaryTM:interceptUnits(LEAK, BLOB, frame)
 	local tactictm, signalsam = self.ai.tactictm, self.ai.signalsam
 	self:interceptKinds(LEAK.key, BLOB)
@@ -165,7 +151,7 @@ function MilitaryTM:interceptUnits(LEAK, BLOB, frame)
 	local MEMBERS, old = INTERCEPTORS.MEMBERS, #INTERCEPTORS.MEMBERS
 	INTERCEPTORS.others, INTERCEPTORS.otherCount = signalsam:Interceptors(BLOB.id, self.teamId)
 	local enough = self:interceptAdd(BLOB, nil)
-	local frees, pushes = 0, 0
+	local lacks, frees, pushes = not enough, 0, 0
 	while not enough and frees < #FREE do
 		frees = frees + 1
 		enough = self:interceptAdd(BLOB, FREE[frees])
@@ -179,36 +165,32 @@ function MilitaryTM:interceptUnits(LEAK, BLOB, frame)
 	for n = old + 1, #MEMBERS do --in line it stays (order 54ter)
 		local behaviour = MEMBERS[n]
 		behaviour.post, behaviour.lineX = LEAK.key, nil
-		if behaviour.isScout then
-			self:interceptScout(behaviour, LEAK, frame)
-		end
 	end
 	local why = held(tactictm) and "push" or "back"
 	if pushes > 0 and why == "push" then
 		self:interceptRecall(pushes, frame)
 	end
 	tactictm:LeakGrew(LEAK, BLOB, #MEMBERS - old, frame)
-	self:interceptGo(LEAK, old, frees, why, frame) --after the line event=start
+	for n = old + 1, #MEMBERS do --after the line event=start
+		self:interceptGo(LEAK, MEMBERS[n], n - old <= frees and "free" or why, frame)
+	end
+	if lacks then
+		self:interceptScout(LEAK, BLOB, frame)
+	end
 	return #MEMBERS
 end
 
---the black box only: the units that go to the leak now, the ones of INTERCEPTORS after the old ones: "[SGO bb] <frame>
---<team> leak event=go key=-3 blob=12 unit=4021 def=armpw from=free secs=7.4": free (the first frees), called back from
---the push or the army back (why) for a blob in our base, or a scout, in the order they were added; the seconds to where
---the blob is, in a straight line (interceptTime)
-function MilitaryTM:interceptGo(LEAK, old, frees, why, frame)
+--the black box only: a unit that goes to the leak now: "[SGO bb] <frame> <team> leak event=go key=-3 blob=12 unit=4021
+--def=armpw from=free secs=7.4": free, called back from the push or the army back (push, back) for a blob in our base, or
+--scout, one that goes to see it and does not count; the seconds to where the blob is, in a straight line (interceptTime)
+function MilitaryTM:interceptGo(LEAK, behaviour, from, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local MEMBERS = self.INTERCEPTORS.MEMBERS
-	for n = old + 1, #MEMBERS do
-		local behaviour = MEMBERS[n]
-		local from = behaviour.isScout and "scout" or n - old <= frees and "free" or why
-		local text = "event=go key=%d blob=%d unit=%d def=%s from=%s secs=%.1f"
-		local name, secs = behaviour.UNIT.name or "?", behaviour.interceptTime
-		local line = string.format(text, LEAK.key, LEAK.blobId, behaviour.id, name, from, secs)
-		DebugGM.BB(frame, self.teamId, "leak", line)
-	end
+	local text = "event=go key=%d blob=%d unit=%d def=%s from=%s secs=%.1f"
+	local name, secs = behaviour.UNIT.name or "?", behaviour.interceptTime
+	local line = string.format(text, LEAK.key, LEAK.blobId, behaviour.id, name, from, secs)
+	DebugGM.BB(frame, self.teamId, "leak", line)
 end
 
 --back units of the push came back for a leak in the base (order 54ter): how many stay (the units of its line still at
@@ -224,16 +206,14 @@ function MilitaryTM:interceptRecall(back, frame)
 	tactictm:pushRecalled(back, left, count, metal, frame)
 end
 
---how many units are on the leak of the post key now, its scouts too; to ask before interceptOver, that takes their post
+--how many units are on the leak of the post key now, not the scout that sees it; to ask before interceptOver, that takes
+--their post
 function MilitaryTM:interceptLeft(key)
 	local left = 0
 	for _, SQUAD in ipairs(self.SQUADS) do
 		for _, behaviour in ipairs(SQUAD.MEMBERS) do
 			left = left + (behaviour.post == key and 1 or 0)
 		end
-	end
-	for _, scout in ipairs(self.SCOUTS) do
-		left = left + (scout.post == key and 1 or 0)
 	end
 	return left
 end
@@ -249,12 +229,12 @@ function MilitaryTM:ArmyOnLeak() --a unit of the army, not a scout, is on a leak
 	return false
 end
 
---the interceptors of the leak that ends: its scouts scout again (order 71); what its line killed and lost, no more of
+--the interceptors of the leak that ends: its scout scouts again (order 71); what its line killed and lost, no more of
 --the line, for TacticTM (leakEnd); 0, 0 without a line
 function MilitaryTM:interceptOver(LEAK)
 	for _, scout in ipairs(self.SCOUTS) do
 		if scout.leak == LEAK then
-			scout.leak, scout.post, scout.lineX = false, nil, nil
+			scout.leak = false
 		end
 	end
 	local LINE = self.LINES[LEAK.key]
@@ -298,19 +278,56 @@ function MilitaryTM:InterceptorDead(behaviour)
 end
 
 --a scout of the ground that may go to a leak (order 71, pandaro): armed, not a plane, a radar plane, one on the trip of
---a push, nor one already on a leak; only a blob with nothing that shoots (pandaro: a prey that cannot answer;
---EnemyAM.ArmedMetal: a dot of the radar counts as armed)
-function MilitaryTM:interceptScoutFree(scout, BLOB)
+--a push, nor one already on a leak
+function MilitaryTM:interceptScoutFree(scout)
 	local free = scout.armed and not scout.leak and not scout.radarPlane and not scout.pushTrip
-	return free and scout.UNIT.mtype ~= "air" and EnemyAM.ArmedMetal(BLOB) <= 0
+	return free and scout.UNIT.mtype ~= "air"
 end
 
---a scout goes on the leak (order 71): it leaves its attack and its trip, and takes the post of the leak as the others
-function MilitaryTM:interceptScout(scout, LEAK, frame)
-	if scout.aggress then
-		self:endAggress(scout, "leak", frame)
+function MilitaryTM:scoutOn(blobId) --a scout of the team is on the leak of the blob
+	for _, scout in ipairs(self.SCOUTS) do
+		if scout.leak and scout.leak.blobId == blobId then
+			return true
+		end
 	end
-	self:endScoutTrip(scout, "leak", frame)
-	self:release(scout)
-	scout.leak = LEAK
+	return false
+end
+
+--a scout goes to see the blob of the leak (see the top), if none is on it: of the free ones whose closest blob without a
+--scout, of the ones that lack interceptors, it is (closestLeak), the first to arrive. It leaves its attack and its trip
+function MilitaryTM:interceptScout(LEAK, BLOB, frame)
+	if self:scoutOn(BLOB.id) then
+		return
+	end
+	local best, least = nil, HUGE ---@type table?, number
+	for _, scout in ipairs(self.SCOUTS) do
+		local x, z = scout:Position()
+		if x and self:interceptScoutFree(scout) and self:closestLeak(scout.UNIT.mtype, x, z, BLOB, true) then
+			scout.interceptTime = self:interceptTime(scout, Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z))
+			if scout.interceptTime < least then
+				best, least = scout, scout.interceptTime
+			end
+		end
+	end
+	if not best then
+		return
+	end
+	if best.aggress then
+		self:endAggress(best, "leak", frame)
+	end
+	self:endScoutTrip(best, "leak", frame)
+	self:release(best)
+	best.leak, best.lineX = LEAK, nil
+	self:interceptGo(LEAK, best, "scout", frame)
+end
+
+--the scout at x, z on a leak, at every turn: a MOVE (linePlace: again only once the place moved more than LINE_MOVE) to
+--where it sees the blob from, or where the blob was last if it is lost, and no closer: on its side of it, at its sight
+--less LINE_MOVE, that the blob may move before the next MOVE; so it goes back in front of one that comes
+function MilitaryTM:scoutLeak(scout, x, z, frame)
+	local blobX, blobZ = scout.leak.blobX, scout.leak.blobZ
+	local far = math.max(0, (scout.UNIT.sightDistance or 0) - MilitaryTM.LINE_MOVE)
+	local distance = Toolbox.Distance(x, z, blobX, blobZ)
+	local t = distance > 0 and far / distance or 0
+	self:linePlace(scout, blobX + (x - blobX) * t, blobZ + (z - blobZ) * t, frame)
 end
