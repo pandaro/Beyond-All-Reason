@@ -407,6 +407,17 @@ function TacticTM:LeakStands(key) --the interceptors of the leak of the post key
 	return LEAK ~= nil and LEAK.control == "stand"
 end
 
+--the way the row of the interceptors of the leak of the post key lies across while they attack, their post being the
+--group itself: from the point (leakPoint) to the post, the way they stand on while weak; 0, 0 with no finished building
+--of the alliance; nil if they do not attack, or with no leak of that post
+function TacticTM:LeakWay(key)
+	local LEAK = self:LeakAt(key)
+	if LEAK and LEAK.control == "attack" then
+		return LEAK.controlX - LEAK.pointX, LEAK.controlZ - LEAK.pointZ
+	end
+	return nil, nil
+end
+
 --the black box only: the post of the leak is farther than MilitaryTM.LINE_MOVE from the one last written
 function TacticTM:leakMoved(LEAK)
 	local move = MilitaryTM.LINE_MOVE

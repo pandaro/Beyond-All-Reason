@@ -892,7 +892,10 @@ end
 --point of linePoints to the last: lineKey; by their place, else where they are), so they do not cross and keep their
 --order; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
 --of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
---the enemy (EnemyAM:Side), a unit every LINE_SPACING; every place out of the fire of the enemy towers (clearOfTowers,
+--the enemy (EnemyAM:Side), a unit every LINE_SPACING; on a leak that attacks, whose post is the group itself, across
+--the way from our building to the group (TacticTM:LeakWay: it does not turn with the units as they arrive), and with
+--no way at all (no finished building: the enemy is on the point) all on the point, no row; every place out of the
+--fire of the enemy towers (clearOfTowers,
 --order 61: every place, not only the middle), but of the army that pushes: with a tower over its target they stay
 --(underTowers), else one under fire is on the point of the target. A MOVE only to a unit whose place moved more than LINE_MOVE since its
 --last one, or that is farther than LINE_MOVE from it once that order is over
@@ -926,6 +929,8 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	local pushing = LINE.anchor == FRONT_KEY and self.ai.tactictm.army == "push"
 	local under = self:underTowers(LINE)
+	local leak = LINE.anchor < JOIN_KEY
+	local wayX, wayZ = self.ai.tactictm:LeakWay(LINE.anchor)
 	local first, before = 1, 0
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
@@ -941,9 +946,14 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local anchorX, anchorZ = XS[point], ZS[point]
 		local enemyX, enemyZ = self.ai.enemyam:Side(anchorX, anchorZ)
 		local dx, dz = (enemyX or anchorX) - anchorX, (enemyZ or anchorZ) - anchorZ
+		if wayX then
+			dx, dz = wayX, wayZ
+		end
 		local length = mathSqrt(dx * dx + dz * dz)
 		if length > 0 then
 			dx, dz = dx / length, dz / length
+		end
+		if length > 0 or leak and enemyX then --on a leak with the enemy on the point: all there, dx and dz are 0
 			for n = first, last do
 				if not LINE.fighting or MEMBERS[n].called ~= LINE.fightId then --the called fight (order 56)
 					local side = (n - (first + last) / 2) * LINE_SPACING

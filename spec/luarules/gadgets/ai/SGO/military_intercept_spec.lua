@@ -969,6 +969,186 @@ describe("SGO military_intercept", function()
 		end)
 	end)
 
+	-- 24 December, from the replays of 23 December (raid defence, D2b): the post of a leak that attacks is the group itself,
+	-- so from the post the enemy is at no distance, and linePlaces gave no place: who was sent from afar had no order
+	describe("who attacks from afar", function()
+		local BLOB ---@type table
+
+		before_each(function()
+			SgoTeam.place(world, M.newID(), "armllt", 1, 200, 200) -- our finished building closest to the group
+			for n in ipairs(list) do -- at x 850, 900, 950, 1000: out of their sight (429) of every place of the group here
+				M.moveTo(list, 800 + 50 * n, 480, n, n)
+			end
+			part = 0 -- in our base: they attack at once, with who is there
+			BLOB = blob(7, 1, 1, 20) -- a scout at (128, 128): the two closest go, the units 1 and 2
+		end)
+
+		local function turn() -- a turn of the army: the place of the MOVE each of the two had in it, false with none
+			local before, MOVES = #world.orders, { false, false }
+			M.turn(57)
+			for n = before + 1, #world.orders do
+				local order = world.orders[n]
+				for k = 1, 2 do
+					if order.unit == list[k].id and order.commands[1] == SgoTeam.CMD.MOVE then
+						MOVES[k] = { order.params[1][1], order.params[1][3] }
+					end
+				end
+			end
+			return MOVES
+		end
+
+		-- both have a MOVE: a row of LINE_SPACING, 60, with the group in its middle, across the way from our building,
+		-- (200, 200), to it: the way they stand on while weak (TacticTM:leakPoint)
+		local function row(MOVES)
+			assert.is_table(MOVES[1], "the unit 1 has no MOVE")
+			assert.is_table(MOVES[2], "the unit 2 has no MOVE")
+			local x, z = BLOB.POS.x, BLOB.POS.z
+			local wideX, wideZ = MOVES[2][1] - MOVES[1][1], MOVES[2][2] - MOVES[1][2]
+			assert.near(x, (MOVES[1][1] + MOVES[2][1]) / 2, 1e-6)
+			assert.near(z, (MOVES[1][2] + MOVES[2][2]) / 2, 1e-6)
+			assert.near(60, math.sqrt(wideX ^ 2 + wideZ ^ 2), 1e-6)
+			assert.near(0, wideX * (x - 200) + wideZ * (z - 200), 1e-6)
+		end
+
+		it("a MOVE to the group at the turn they are sent; again once it moved more than LINE_MOVE", function()
+			local MOVES = turn()
+			assert.same({ -3, -3, 0, 0 }, posts())
+			local POST =
+				"leak event=post key=%-3 x=200 z=200 why=attack r=1.00 need=0.00 postx=128 postz=128 bx=128 bz=128"
+			assert.equal(1, #M.lines(POST))
+			row(MOVES)
+			assert.same({ false, false }, turn()) -- the group still: the order they have holds
+			BLOB.POS.x, BLOB.POS.z = 384.3, 128.6 -- 256 farther, not on whole numbers: the middle of a group is not
+			row(turn())
+			BLOB.POS.z = 228.6 -- 100 more: less than LINE_MOVE, 150
+			assert.same({ false, false }, turn())
+			BLOB.POS.z = 328.6 -- 200 from their last order
+			row(turn())
+			assert.same({ false, "attack" }, { militarytm.LINES[-3].fighting, tactictm.LEAKS[1].control }) -- never in contact
+		end)
+
+		local function orders(before) -- how many orders the units of the list had after the first before ones
+			local count = 0
+			for n = before + 1, #world.orders do
+				for _, behaviour in ipairs(list) do
+					count = count + (world.orders[n].unit == behaviour.id and 1 or 0)
+				end
+			end
+			return count
+		end
+
+		-- the units walk 165 a turn (87 a second) to the place of their last order, for 40 turns: how many orders they
+		-- had in all, and in the turns after the one where the last of them was at its place
+		local function walk()
+			local PLACE, total, after = {}, 0, 0
+			for _ = 1, 40 do
+				local before, arrived = #world.orders, true
+				M.turn(57)
+				total, after = total + orders(before), after + orders(before)
+				for n = before + 1, #world.orders do
+					PLACE[world.orders[n].unit] = world.orders[n].params[1]
+				end
+				for _, behaviour in ipairs(list) do
+					local U, TO = world.units[behaviour.id], PLACE[behaviour.id]
+					local far = TO and math.sqrt((TO[1] - U.x) ^ 2 + (TO[3] - U.z) ^ 2) or 0
+					if far > 0 then
+						local step = math.min(165, far)
+						U.x, U.z = U.x + (TO[1] - U.x) * step / far, U.z + (TO[3] - U.z) * step / far
+					end
+					arrived = arrived and TO ~= nil and far <= 165
+				end
+				after = arrived and after or 0
+			end
+			return total, after
+		end
+
+		local function outOfLane(units) -- a group of as many as half the units, in the lane of an ally: never a contact
+			tactictm.InLane = function()
+				return false
+			end
+			tactictm.InPart = function()
+				return false
+			end
+			BLOB.metal, BLOB.KNOWN.armed, BLOB.KNOWN.THREAT.G, BLOB.KNOWN.count = 40, 40, 40, units / 2
+		end
+
+		-- 24 December (the check of the first fix): the row was across the way from the middle of its units to the group;
+		-- once they were there that way was a few elmos long, in any direction, the row turned and from four units on the
+		-- places moved more than LINE_MOVE: 4 orders a turn for 33 turns to a row of 8
+		it("a row of 4 on a group that is still, out of the lane: a MOVE each, none once they are there", function()
+			outOfLane(4)
+			local total, after = walk()
+			assert.same({ -3, -3, -3, -3 }, posts())
+			assert.same({ 4, 0 }, { total, after })
+			assert.is_false(militarytm.LINES[-3].fighting)
+		end)
+
+		it("a row of 8 on a group that is still, out of the lane: a MOVE each, none once they are there", function()
+			for n = 5, 8 do
+				list[n] = M.unit("armpw", 800 + 50 * n, 480)
+			end
+			outOfLane(8)
+			local total, after = walk()
+			for n = 1, 8 do
+				assert.equal(-3, list[n].post)
+			end
+			assert.same({ 8, 0 }, { total, after })
+			assert.is_false(militarytm.LINES[-3].fighting)
+		end)
+	end)
+
+	describe("who attacks, the others of its row", function()
+		local function moves() -- a turn of the army: the place of the MOVE each unit of the list had in it, false with none
+			local before, MOVES = #world.orders, {}
+			M.turn(57)
+			for k, behaviour in ipairs(list) do
+				MOVES[k] = false
+				for n = before + 1, #world.orders do
+					local order = world.orders[n]
+					if order.unit == behaviour.id and order.commands[1] == SgoTeam.CMD.MOVE then
+						MOVES[k] = { order.params[1][1], order.params[1][3] }
+					end
+				end
+			end
+			return MOVES
+		end
+
+		it("no finished building of the alliance: no way for a row, both on the group", function()
+			for n in ipairs(list) do
+				M.moveTo(list, 800 + 50 * n, 480, n, n)
+			end
+			part = 0
+			blob(7, 1, 1, 20)
+			local MOVES = moves()
+			assert.same({ -3, -3, 0, 0 }, posts())
+			assert.equal("attack", tactictm.LEAKS[1].control)
+			assert.same({ { 128, 128 }, { 128, 128 } }, { MOVES[1], MOVES[2] })
+			MOVES = moves()
+			assert.same({ false, false }, { MOVES[1], MOVES[2] }) -- the group still
+		end)
+
+		-- in contact the fight calls who is enough for the group (fightTarget), on its arc; who is not called has the
+		-- place of the row, here 30 from the middle of the group whatever its range. Before the fix it had no order
+		it("in contact: the one not called has its place in the row, by the group", function()
+			SgoTeam.place(world, M.newID(), "armllt", 1, 200, 200)
+			part = 0
+			local BLOB = blob(7, 1, 1, 20)
+			BLOB.metal, BLOB.KNOWN.armed, BLOB.KNOWN.THREAT.G = 10, 10, 10
+			world.DEFS[world.ids.armpw].maxRange = 600
+			M.moveTo(list, 300, 128, 1, 1)
+			M.moveTo(list, 330, 200, 2, 2)
+			M.moveTo(list, 900, 480, 3, 4)
+			local MOVES = moves()
+			assert.same({ -3, -3, 0, 0 }, posts())
+			assert.same({ true, list[1].called, nil }, { militarytm.LINES[-3].fighting, 1, list[2].called })
+			assert.near(0.8 * 600, math.sqrt((MOVES[1][1] - 128) ^ 2 + (MOVES[1][2] - 128) ^ 2), 1e-6) -- its arc
+			assert.near(30, math.sqrt((MOVES[2][1] - 128) ^ 2 + (MOVES[2][2] - 128) ^ 2), 1e-6)
+			assert.near(0, (MOVES[2][1] - 128) * (128 - 200) + (MOVES[2][2] - 128) * (128 - 200), 1e-6) -- across the way
+			MOVES = moves()
+			assert.same({ false, false }, { MOVES[1], MOVES[2] })
+		end)
+	end)
+
 	describe("the black box (raid defence, D1)", function()
 		local NONE = "leak event=none blob=7 "
 
