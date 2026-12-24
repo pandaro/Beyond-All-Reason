@@ -274,7 +274,7 @@ function BuildersTM:Ready(builder)
 		builder.exit = builder.exit or self.exits
 	end
 	local extractor = builder.job == "mex" or builder.job == "geo"
-	if extractor and builder.pairNext == "tower" then --the extractor made, or not: its tower next (pairJob)
+	if extractor and builder.key == builder.pairKey then --the extractor made, or not: its tower (pairJob), its radar next
 		builder.pairID = builder.buildingID or false
 	end
 	if extractor and builder.post == "expansion" then
@@ -461,6 +461,7 @@ function BuildersTM:release(builder)
 end
 
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help.
+--Block 2: who has just made an extractor first its radar there (expanderRadar), the commander too.
 --Order 64: the commander after the opening, out of home, only its own jobs (CommanderTM:Job). Order 72 (pandaro): a
 --builder of level 2 only the jobs of its post (roleJob: t2Job), no help, no job of the opening. With nothing, it waits: written once, and the turns look for
 --a job again
@@ -481,7 +482,7 @@ function BuildersTM:assign(builder)
 		and self:pushJob(builder)
 	then
 		return
-	elseif self.FACTION and self:pairJob(builder) then
+	elseif self.FACTION and (self:pairJob(builder) or self:expanderRadar(builder)) then
 		return
 	elseif
 		self.FACTION
@@ -686,12 +687,10 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---an expander (order 49): the tower owed to an extractor of ours (owedTower), the radar of its last extractor
---(expanderRadar, order 58), a geothermal or an extractor, else it keeps its post and helps (helpJob)
+--an expander (order 49): the tower owed to an extractor of ours (owedTower), a geothermal or an extractor, else it keeps
+--its post and helps (helpJob). The radar of its last extractor comes before (assign)
 function BuildersTM:expansionJob(builder)
-	if self:owedTower(builder) or self:expanderRadar(builder) then
-		return true
-	elseif self:tryGeo(builder) or self:expanderMex(builder) then
+	if self:owedTower(builder) or self:tryGeo(builder) or self:expanderMex(builder) then
 		return true
 	end
 	return self:helpJob(builder)

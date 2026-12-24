@@ -2939,6 +2939,127 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
+	-- block 2, RAD-6 (pandaro: expander and commander, at once on their extractor, in the opening too)
+	describe("the radar on the extractor just made", function()
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			world.energy = 0
+			world.ai.armygm.DEFS[ids.armrad].radarDistance = 400
+			world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+			create(70, "armrad", 200, 300, 99) -- at 300 from the spot 2, half the reach is 200
+			SgoTeam.finished(world, 70)
+			builder.ready, commander.ready = true, true
+			builder.UNIT.buildDistance, commander.UNIT.buildDistance = 130, 145
+			needsAt(0)
+		end)
+
+		-- who makes the extractor of the spot k and stands beside it; not finished: it leaves it under way
+		local function makes(who, k, unfinished)
+			local key, x, z = buildingstm:TakeSpot(k, ids.armmex, who.id)
+			who:Build("mex", key, ids.armmex, x, z)
+			who.need = "expansion"
+			builderstm:pairStart(who)
+			world.units[who.id].x, world.units[who.id].z = x + 40, z
+			create(500 + k, "armmex", x, z, who.id)
+			if unfinished then
+				builderstm:Ready(who)
+			else
+				SgoTeam.finished(world, 500 + k)
+			end
+		end
+
+		local function radarThere(who, x, z) -- its job is the radar near x, z
+			assert.same({ "radar", "radar", -ids.armrad }, { who.job, who.need, (orderOf(who.id)) })
+			assert.is_true((who.x - x) ^ 2 + (who.z - z) ^ 2 <= 256 ^ 2)
+		end
+
+		it("of an expander: before the energy, the tower owed and a farther place; the next job after it", function()
+			builderstm.roleJob = function()
+				error("the radar comes first")
+			end
+			create(599, "armmex", 1000, 700, 99) -- farther from the radar
+			SgoTeam.finished(world, 599)
+			makes(builder, 2)
+			radarThere(builder, 500, 300)
+			assert.matches("radar who=expander kind=mex unit=20 .* d=300$", world.echoes[#world.echoes])
+			builderstm.roleJob = nil
+			create(71, "armrad", builder.x, builder.z, 20)
+			SgoTeam.finished(world, 71)
+			assert.are_not.equal("radar", builder.job)
+		end)
+
+		it("under half the reach from a radar: none", function()
+			create(71, "armrad", 700 - 1, 300, 99)
+			makes(builder, 2)
+			assert.are_not.equal("radar", builder.job)
+		end)
+
+		it("refused: a line radarno, its other jobs, and not asked again", function()
+			local SafeTo = world.ai.controlam.SafeTo
+			world.ai.controlam.SafeTo = function()
+				return false, "road"
+			end
+			makes(builder, 2)
+			assert.are_not.equal("radar", builder.job)
+			local said = false
+			for _, line in ipairs(world.echoes) do
+				said = said
+					or string.find(line, "radarno who=expander kind=mex unit=20 x=500 z=300 d=300 why=road", 1, true)
+			end
+			assert.is_truthy(said)
+			world.ai.controlam.SafeTo = SafeTo
+			builderstm:release(builder)
+			assert.is_false(builderstm:expanderRadar(builder))
+		end)
+
+		it("no more there: none, nobody walks for it; nor with the extractor left under way or dead", function()
+			local far = world.units[20]
+			local assign = builderstm.assign
+			builderstm.assign = function() end -- another job came first
+			makes(builder, 2)
+			builderstm.assign = assign
+			far.x, far.z = 1000, 700
+			assert.is_false(builderstm:expanderRadar(builder))
+			SgoTeam.dead(world, 502)
+			buildingstm.SPOT_STATE[2] = 0
+			makes(builder, 2, true)
+			assert.are_not.equal("radar", builder.job)
+			assert.is_false(builderstm:expanderRadar(ecoBuilder)) -- of one that made none
+		end)
+
+		it("of the commander: in the opening, and after it before the jobs of its step", function()
+			makes(commander, 2)
+			radarThere(commander, 500, 300)
+			assert.matches("radar who=commander kind=mex unit=10 ", world.echoes[#world.echoes])
+			builderstm:release(commander)
+			world.ai.managementtm.OpeningOver = function()
+				return true
+			end
+			commander.Job = function()
+				error("the radar comes first")
+			end
+			makes(commander, 3)
+			radarThere(commander, 1000, 700)
+		end)
+
+		it("of a push: its tower first, then the radar", function()
+			world.metal, world.metalStorage = 50, 1000
+			needsAt(1800)
+			statictm.byCost = function()
+				return { ids.armllt }
+			end
+			local start = builderstm.pairStart
+			builderstm.pairStart = function(self, who)
+				who.need = who.job == "mex" and "push" or who.need
+				start(self, who)
+			end
+			makes(builder, 2)
+			assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
+			builderstm:Ready(builder)
+			radarThere(builder, 500, 300)
+		end)
+	end)
+
 	-- the raids: an extractor with no light tower close enough has one owed (StaticAM:Exposed), until it is there
 	describe("the tower owed to an extractor exposed", function()
 		local NEAR = 430 - 261 -- the range of armllt less raidRange

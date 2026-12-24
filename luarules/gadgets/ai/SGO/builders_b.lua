@@ -44,7 +44,8 @@ function BuildersB:Init()
 	self.arrivalFrame = 0 ---@type integer
 	self.stuckX, self.stuckZ, self.stuckFrame = 0, 0, 0 ---@type number, number, integer
 	--its last extractor (BuildersTM:pairStart): the place, the key and the type; of the push, that makes there its tower
-	--too (order 53), what comes next, tower or mex (nil none), and the extractor made first (false if none)
+	--too (order 53), what comes next, tower or mex (nil none), and the extractor made (false if none, or once its radar
+	--is asked: BuildersTM:expanderRadar)
 	self.pairNext = nil ---@type string?
 	self.pairX, self.pairZ, self.pairKey, self.pairDef, self.pairJob = 0, 0, 0, 0, "mex" ---@type number, number, integer, integer, string
 	self.pairID = false ---@type integer|false

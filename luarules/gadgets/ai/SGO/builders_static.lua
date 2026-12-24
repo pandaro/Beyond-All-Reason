@@ -255,23 +255,37 @@ function BuildersTM:staticRadar(builder)
 	return false
 end
 
---order 58 (pandaro): an expander that finished an extractor (pairStart) makes a radar there first, after a tower owed, if
---that extractor is the first of RadarPlaces; once for the extractor. A line radar
+--the radar of who has just made an extractor (pairStart), an expander or the commander, in the opening too (block 2,
+--pandaro: at once on their extractor), before its other jobs (assign): there, if the extractor is far enough from every
+--radar (PlacementTM:RadarGap). Asked once, after its tower if it is of a push (pairJob), and only while it is still
+--there, within its build distance: nobody walks for it. Refused (a line radarno), or left by who fled, it is a place for
+--the others (RadarPlaces). A line radar. True if taken
 function BuildersTM:expanderRadar(builder)
-	local defID, pairX, pairZ = self.DEFS.radar, builder.pairX, builder.pairZ
-	if not defID or not pairX or builder.pairRadar == builder.pairKey or builder.pairNext then
+	local alliesam, defID = self.ai.alliesam, self.DEFS.radar
+	if not builder.pairID or builder.pairNext or alliesam:Fled(builder.id) then
 		return false
 	end
-	builder.pairRadar = builder.pairKey
-	if not self:builds(builder, defID) then
+	local CARD = alliesam:Unit(builder.pairID) ---@type table?
+	builder.pairID = false
+	local made = CARD and CARD.finished and not CARD.dead and builder.pairJob == "mex"
+	local x, _, z = spGetUnitPosition(builder.id)
+	if not CARD or not made or not x or not defID or not self:builds(builder, defID) then
 		return false
 	end
-	local PLACE = self.ai.placementtm:RadarPlaces(defID)[1]
-	if not PLACE or PLACE.x ~= pairX or PLACE.z ~= pairZ or not self:tryOutpost(builder, "radar", pairX, pairZ) then
+	local mexX, mexZ = CARD.x, CARD.z
+	local there = Toolbox.Distance(x, z, mexX, mexZ) <= (builder.UNIT.buildDistance or 0) + (CARD.UNIT.radius or 0)
+	local distance = there and self.ai.placementtm:RadarGap(defID, mexX, mexZ)
+	if not distance then
+		return false
+	end
+	local who = builder.isCommander and "commander" or "expander"
+	local taken, why = self:tryOutpost(builder, "radar", mexX, mexZ)
+	if not taken then
+		self:RadarNo(builder, who, "mex", mexX, mexZ, distance, why)
 		return false
 	end
 	builder.need = "radar"
-	self:radarLine(builder, "expander", PLACE.kind, PLACE.distance)
+	self:radarLine(builder, who, "mex", distance)
 	return true
 end
 
