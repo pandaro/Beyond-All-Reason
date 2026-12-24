@@ -308,6 +308,37 @@ describe("SGO ManagementTM", function()
 			end)
 		end
 
+		-- D95-21 (pandaro): as the lab to make again (S8), of level 1 or 2
+		it("not by the commander while a builder can finish it; by it when none can", function()
+			SgoTeam.place(world, 10, "armcom", 1, 380, 300)
+			local commander = SgoTeam.behaviour(world, 10)
+			eco:OwnerDead()
+			SgoTeam.dead(world, eco.id)
+			for _, name in ipairs({ "armlab", "armalab" }) do
+				local maker = builder("armck", 380, 400, "eco")
+				local lab = make(name, 400, 300, nil, false)
+				maker.job, maker.buildingID = "lab", lab
+				local con = builder("armck", 400, 420, "eco")
+				maker:Clear() -- it left it
+				con.job = "solar" -- it comes when that is done
+				assert.is_false(builderstm:resumeLab(commander))
+				maker:OwnerDead()
+				SgoTeam.dead(world, maker.id)
+				assert.is_false(builderstm:resumeLab(commander))
+				con.post = "static" -- not in the base, where the lab is
+				assert.is_true(builderstm:resumeLab(commander))
+				assert.same({ "assist", lab, "resumelab" }, { commander.job, commander.buildingID, commander.need })
+				commander:Clear()
+				con.post = "eco"
+				SgoTeam.fled(world, con.id, true)
+				assert.is_true(builderstm:resumeLab(commander))
+				commander:Clear()
+				con:OwnerDead()
+				SgoTeam.dead(world, con.id)
+				SgoTeam.dead(world, lab)
+			end
+		end)
+
 		it("by an eco that follows and by a builder that helps too, at their next look", function()
 			local lab = leave("armalab")
 			local con = builder("armck", 400, 420, "eco")
