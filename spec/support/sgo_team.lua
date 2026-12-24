@@ -1582,7 +1582,7 @@ function SgoTeam.load(world)
 	end
 	if not world.opening then
 		world.ai.managementtm.OPENING.over = true
-		world.ai.managementtm.REOPEN = math.huge -- the worlds of the specs have no base: it would be open again
+		world.ai.managementtm.LookOpening = function() end -- the worlds of the specs have no lab: it would be open again
 	end
 	return world.ai.buildingstm, world.ai.builderstm
 end

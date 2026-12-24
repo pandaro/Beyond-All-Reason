@@ -194,7 +194,8 @@ end
 --army (T1Batch). A T1 lab is made again (T1Again) when it is wanted (T1Want: the builders of level 1 under the legal
 --number, or a fusion of ours finished) and none of ours, not of planes, is alive, under way or taken by a builder; while
 --it is wanted no T1 lab is reclaimed (ManagementTM:LabToReclaim). Order 95: with no lab at all, before level 2 too, it is
---made again whether wanted or not, or the team makes no more units; an advanced one under way is waited for
+--made again whether wanted or not, or the team makes no more units (S8: by a builder, BuildersTM:makeLab, or by the
+--commander in the opening open again); an advanced one under way is waited for
 local T1_SCOUTS_LEAST = 2
 local T1_SCOUTS_MOST = 3
 local T1_BATCH = { type = "builder", size = 1 } ---@type table the batch of T1Batch, used again

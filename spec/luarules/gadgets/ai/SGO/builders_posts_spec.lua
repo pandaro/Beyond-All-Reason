@@ -24,6 +24,9 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		local _
 		_, builderstm = SgoTeam.load(world)
 		managementtm = world.ai.managementtm
+		world.ai.labstm.T1Again = function() -- the team has its lab: none to make again (S8)
+			return nil
+		end
 		world.env.DebugGM.BLACKBOX = true
 		local UNITS = world.ai.armygm.UNITS
 		UNITS.armck.buildSpeed, UNITS.armack.buildSpeed, UNITS.armcom.buildSpeed = 90, 180, 300

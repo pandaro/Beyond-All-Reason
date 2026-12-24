@@ -1421,29 +1421,32 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("step=1 name=expansion from=3 why=breach"))
 		end)
 
-		-- order 95: the T1 lab, with no lab of ours at all
-		it("with no lab at all it makes the T1 lab at any step, with an eco alive too", function()
+		-- S8 (pandaro): with no lab at all it is of a builder, or of the opening open again
+		it("out of the opening it makes the T1 lab only without an eco, never with no lab at all", function()
+			local eco = true
 			builderstm.EcoAlive = function()
-				return true
+				return eco
 			end
-			builderstm.expanderMex = function()
-				error("the expansion before the lab")
-			end
-			t1Again = "nolab"
-			for step = 1, 4 do
+			local function needAt(step, why)
+				t1Again = why
 				builderstm:release(commander)
 				commander.CARD.step = step
 				commander:Job()
-				assert.same({ "lab", world.ids.armlab, "t1lab" }, { commander.job, commander.defID, commander.need })
+				return commander.need
 			end
-			t1Again = "builders" -- with an advanced lab it is of the eco
-			builderstm:release(commander)
-			commander.CARD.step = 2
-			commander:Job()
-			assert.equal("commander:army", commander.need)
+			for step = 1, 4 do
+				assert.are_not.equal("t1lab", needAt(step, "nolab"))
+			end
+			assert.are_not.equal("t1lab", needAt(2, "builders")) -- it is of the eco
+			eco = false
+			for step = 1, 4 do
+				assert.are_not.equal("t1lab", needAt(step, "nolab"))
+			end
+			assert.are_not.equal("t1lab", needAt(1, "builders"))
+			assert.equal("t1lab", needAt(2, "builders"))
 		end)
 
-		it("with no lab at all it leaves the one it follows", function()
+		it("with no lab at all it goes on with the one it follows", function()
 			SgoTeam.place(world, 41, "armack", 1, 600, 384)
 			local t2 = SgoTeam.behaviour(world, 41)
 			t2.ready, t2.waiting, t2.job, t2.post = true, false, "mex2", "mex"
@@ -1451,8 +1454,7 @@ describe("SGO CommanderB (order 49)", function()
 			assert.same({ 3, "follow" }, { turn(), commander.job })
 			assert.same({ 3, "follow" }, { turn(), commander.job })
 			t1Again = "nolab"
-			assert.same({ 3, "lab", "t1lab" }, { turn(), commander.job, commander.need })
-			assert.is_nil(commander.leaderID)
+			assert.same({ 3, "follow", 41 }, { turn(), commander.job, commander.leaderID })
 		end)
 
 		-- order 68 (pandaro): no more home with the army back; order 88: an LLT on its line, once a retreat

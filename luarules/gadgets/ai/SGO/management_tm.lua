@@ -251,7 +251,7 @@ end
 ---@field MISSING table<string, boolean?>
 ---@field NO_PLACE table<string, boolean?>
 ---@field over boolean
----@field again boolean open again, the base lost (LookOpening)
+---@field again boolean open again, with no lab (LookOpening)
 ---@field pause string? the resource that stalls in the opening (watchPause)
 ---@field pauseFrame integer? the frame of the last change of pause
 
@@ -301,7 +301,6 @@ function ManagementTM:initOpening()
 	for _, name in ipairs(FACTORS) do
 		self.OPENING.MISSING[name] = true
 	end
-	self.REOPEN = Openings.REOPEN ---@type integer
 	self.JOBS = {} ---@type string[] what OpeningJobs gives
 	self.RECORDS = {} ---@type table[] the options of the opening, by their scores for the last builder that asked
 	for rank, OPTION in ipairs(Openings.OPTIONS) do
@@ -374,11 +373,12 @@ function ManagementTM:OpeningRefused(job)
 end
 
 --the factors of the opening again (HAS), in the turn and when a building of ours is finished: with all of them it is over,
---and the utility decides from then on; without REOPEN of them the base is lost and it is open again (order 95), until all
---are back, while somebody can play it: the commander or a builder of level 1. The first opening does not ask:
---its lab makes them. A factor without a place (OpeningRefused) is not waited for, until it is made or promised; the lab
---always is (D95-45 of pandaro): without a place for it the commander makes the intents of the economy and tries it again
---at every job. At a change the builders that help or wait look again
+--and the utility decides from then on. S8 (pandaro): the lab says if the start lacks. With no lab at all (LabsTM:T1Again)
+--and no builder that can make it (BuildersTM:MakesLab) it is open again, until a lab is finished, while somebody can play
+--it: the commander or a builder of level 1; if a builder can, it stays over and one makes it (BuildersTM:LabGone). The
+--first opening does not ask: its lab makes them. A factor without a place (OpeningRefused) is not waited for, until it is
+--made or promised; the lab always is (D95-45 of pandaro): without a place for it the commander makes the intents of the
+--economy and tries it again at every job. At a change the builders that help or wait look again
 function ManagementTM:LookOpening()
 	local OPENING, changed, missing = self.OPENING, false, 0
 	for _, name in ipairs(FACTORS) do
@@ -390,17 +390,21 @@ function ManagementTM:LookOpening()
 		end
 		missing = missing + ((gone and not OPENING.NO_PLACE[name]) and 1 or 0)
 	end
+	local builderstm = self.ai.builderstm
+	local noLab = OPENING.MISSING.lab and select(2, self.ai.labstm:T1Again()) == "nolab"
 	local was, over = OPENING.over, missing == 0
 	if not over and (was or OPENING.again) then
-		local builderstm = self.ai.builderstm
 		local _, alive = builderstm:LegalBuilders()
-		over = was and missing < self.REOPEN or alive == 0 and not builderstm:Commander()
+		local nobody = alive == 0 and not builderstm:Commander()
+		over = nobody or was and (not noLab or builderstm:MakesLab()) or OPENING.again and not OPENING.MISSING.lab
 	end
 	OPENING.again = not over and (was or OPENING.again)
 	if over ~= was or changed and not over then
 		OPENING.over = over
 		self:openingLine(over and "over" or was and "again" or "factors")
-		self.ai.builderstm:OpeningChanged()
+		builderstm:OpeningChanged()
+	elseif noLab then
+		builderstm:LabGone()
 	end
 end
 
@@ -516,6 +520,7 @@ end
 --the same frame see what the first one was promised
 ManagementTM.GROUP_INPUTS = {
 	labs = true,
+	labMaker = true,
 	mexes = true,
 	generators = true,
 	openingNanos = true,
@@ -529,6 +534,11 @@ ManagementTM.GROUP_INPUTS = {
 function INPUTS.labs(self) --the labs of ours, promised, under way and given too
 	local LIST = self.ai.alliesam:List(self.teamId, "factory") ---@type table[]
 	return math.max((self.ai.buildingstm:Count("lab")), #LIST)
+end
+
+function INPUTS.labMaker(self) --S8: 1 if the lab is of a builder: one can make it, or there is no commander; else 0
+	local builderstm = self.ai.builderstm
+	return (builderstm:MakesLab() or not builderstm:Commander()) and 1 or 0
 end
 
 function INPUTS.mexes(self) --the extractors, promised too

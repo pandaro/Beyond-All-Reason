@@ -2013,6 +2013,63 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(commander.opening)
 		end)
 
+		-- S8 (pandaro): the lab lost is of a builder, if one can make it; else of the commander, that goes back to the start
+		describe("over, the lab lost,", function()
+			local first ---@type table the builder 21
+			before_each(function()
+				start()
+				armckLabs()
+				throughStart()
+			end)
+
+			local function lost(nanos) -- the lab dies, the nano turrets too without nanos; a turn after
+				first = out(21)
+				throughBase()
+				assert.is_true(managementtm:OpeningOver())
+				world.ai.labstm.T1Again = nil -- the one of LabsTM
+				for unitID, unit in pairs(world.units) do
+					if unitID == LAB or unit.name == "armnanotc" and not nanos then
+						SgoTeam.dead(world, unitID)
+					end
+				end
+				needsAt(world.frame + 60)
+			end
+
+			it("is made again by the builder that helps, where the nano turret reaches it", function()
+				lost(true)
+				assert.is_true(managementtm:OpeningOver())
+				assert.are.same({ "lab", ids.armlab, "t1lab" }, { first.job, first.defID, first.need })
+				local _, x, z = jobOf(21)
+				assert.is_true(world.ai.alliesam:NanoDistance(SgoTeam.TEAM, x, z) <= 400)
+				assert.are_not.equal("lab", commander.job)
+			end)
+
+			it("is made by a builder with a building of its own only when that is done", function()
+				first = out(21)
+				throughBase()
+				first:Clear()
+				first.job, first.buildingID = "mex", 999
+				world.ai.labstm.T1Again = nil
+				SgoTeam.dead(world, LAB)
+				needsAt(world.frame + 60)
+				assert.is_true(managementtm:OpeningOver())
+				assert.are.equal("mex", first.job)
+				builderstm:Ready(first)
+				assert.are.equal("t1lab", first.need)
+			end)
+
+			it("without a nano turret opens the opening again: the commander makes it, not the builder", function()
+				lost(false)
+				assert.is_false(managementtm:OpeningOver())
+				assert.are_not.equal("lab", first.job)
+				builderstm:Ready(commander)
+				assert.are.same({ -ids.armlab, "lab" }, { (jobOf(10)), commander.need })
+				done(10)
+				needsAt(world.frame + 60)
+				assert.is_true(managementtm:OpeningOver()) -- the lab is there, not the nano turret
+			end)
+		end)
+
 		it("open again takes who follows and the point of the commander, and leaves the posts as they are", function()
 			start()
 			armckLabs()
@@ -2027,6 +2084,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					SgoTeam.dead(world, unitID)
 				end
 			end
+			world.ai.labstm.T1Again = nil -- the one of LabsTM: no lab at all
 			needsAt(world.frame + 60)
 			assert.is_false(managementtm:OpeningOver())
 			assert.are.same({ true, "eco" }, { first.opening, first.post })
@@ -2047,6 +2105,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					SgoTeam.dead(world, unitID)
 				end
 			end
+			world.ai.labstm.T1Again = nil -- the one of LabsTM: no lab at all
 			needsAt(world.frame + 60)
 			assert.is_false(managementtm:OpeningOver())
 			SgoTeam.place(world, 40, "armack", cell(2, 2))

@@ -394,7 +394,8 @@ end
 -- its job (order 64)
 
 --its job after the opening, out of home (CommanderB:Job), given to its behaviour: true. First the T1 lab
---(tryT1Again): at any step with no lab of ours at all (order 95), else out of the expansion without an eco (order 60).
+--(tryT1Again), out of the expansion without an eco (order 60); with no lab of ours at all it is of a builder, or the
+--opening is open again and the commander plays it (S8, ManagementTM:LookOpening).
 --Expander, out for an open breach (it would follow the T2 of the extractors: NextStep why breach), first the
 --tower of the vote that covers it, no other (frontTower "breach"); then
 --its extractor (BuildersTM:expanderMex), then, with none to take, the tower owed to an extractor of ours
@@ -414,7 +415,7 @@ function CommanderTM:Job(id)
 		self:SetStep(id, frame, next, why)
 	end
 	local builderstm, step = self.ai.builderstm, CARD.step
-	if builderstm:tryT1Again(B, step == 1 or builderstm:EcoAlive()) then
+	if step ~= 1 and not builderstm:EcoAlive() and builderstm:tryT1Again(B, false) then
 		CARD.armyX = nil
 		return true
 	elseif step == 1 then

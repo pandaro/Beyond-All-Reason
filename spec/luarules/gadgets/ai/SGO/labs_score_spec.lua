@@ -506,6 +506,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			local function jobs(who, DATA)
 				for _, name in ipairs({
 					"labs",
+					"labMaker",
 					"mexes",
 					"generators",
 					"openingNanos",
@@ -535,7 +536,11 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.equal("startMex startEnergy lab", before(2, 1)) -- the third is out of reach: the energy
 			assert.equal("startMex lab", before(2, 2))
 			assert.equal("lab", before(3, 2))
-			assert.equal("lab", jobs(builder, {}))
+			-- S8: the lab is of the commander only if no builder can make it
+			assert.equal("", jobs(builder, {}))
+			assert.equal("lab", jobs(builder, { labMaker = 1 }))
+			assert.equal("startMex startEnergy", jobs(commander, { labMaker = 1 }))
+			assert.equal("lab", jobs(commander, { mexes = 3, generators = 2, openingNanos = 1 })) -- not the nano turret
 
 			assert.equal("baseRadar expand assistLab llt", jobs(commander, { labs = 1 }))
 			assert.equal("baseRadar expand energyShort assistLab llt", jobs(commander, { labs = 1, energyWanted = 1 }))
@@ -597,7 +602,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			end
 		end)
 
-		-- order 95: the base lost
+		-- S8 (pandaro): the lab says if the start lacks
 		describe("over, with a builder,", function()
 			local function lose(...)
 				for _, unitID in ipairs({ ... }) do
@@ -609,10 +614,13 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 
 			local function played(name) -- out of the opening, with the builder 20
 				open()
+				local UNIT = world.ai.armygm.UNITS.armck
+				UNIT.BUILDS = { "armlab", unpack(UNIT.BUILDS) } -- as in the game
 				local builder
 				if name then
 					SgoTeam.place(world, 20, name, 5)
 					builder = SgoTeam.behaviour(world, 20)
+					builder.exit = 1 -- out of its lab
 				end
 				for n, factor in ipairs(FACTORS) do
 					gives(factor, 600 + n)
@@ -622,23 +630,43 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				return builder
 			end
 
-			it("is open again without three of the four, until all are back", function()
-				played("armck")
-				assert.is_true(lose(603, 604)) -- the tower, the nano
-				assert.is_false(lose(601)) -- the lab
-				gives("lab", 605)
-				gives("tower", 606)
-				assert.is_false(lose())
-				gives("nano", 607)
-				assert.is_true(lose())
-			end)
-
-			it("is not open again with the energy only, nor with REOPEN at 5", function()
+			it("is not open again with a lab, whatever else is lost", function()
 				played("armck")
 				world.ai.economytm.NOW.energy.income = 0
-				assert.is_true(lose())
-				managementtm.REOPEN = 5
-				assert.is_true(lose(601, 603, 604))
+				assert.is_true(lose(603, 604)) -- the tower, the nano turret
+			end)
+
+			it("without a lab stays over while a builder can make it: with a nano turret", function()
+				played("armck")
+				assert.is_true(lose(601, 603))
+				assert.is_true(world.ai.builderstm:MakesLab())
+				assert.is_false(lose(604)) -- the nano turret
+				gives("nano", 607)
+				assert.is_false(lose()) -- not over before the lab
+				gives("lab", 605)
+				assert.is_true(lose()) -- with no tower
+			end)
+
+			it("is open again with an engineer only, a builder in flight or one that does not build it", function()
+				for _, change in ipairs({ "none", "engineer", "fled", "list" }) do
+					local builder = played("armck")
+					if change == "engineer" then
+						builder.engineer = true
+					elseif change == "fled" then
+						SgoTeam.fled(world, 20, true)
+					elseif change == "list" then
+						world.ai.builderstm.CAN_BUILD[ids.armck] = {}
+					end
+					assert.same({ change, change == "none" }, { change, lose(601) })
+				end
+			end)
+
+			it("is not open again with a lab under way or promised", function()
+				played("armck")
+				world.ai.labstm.T1Again = function()
+					return nil
+				end
+				assert.is_true(lose(601, 604))
 			end)
 
 			it("is not open again with nobody to play it; with the commander alone it is", function()
@@ -647,20 +675,17 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				played("armack") -- of level 2: it has jobs of its own
 				assert.is_true(lose(601, 603, 604))
 				played("armcom")
-				assert.is_false(lose(601, 603, 604))
+				assert.is_false(lose(601))
 			end)
 
 			it("open again, is over once nobody can play it, and open again with a new builder", function()
 				local builder = played("armck")
-				assert.is_false(lose(601, 603, 604))
-				gives("lab", 605)
-				gives("tower", 606)
+				assert.is_false(lose(601, 604))
 				builder:OwnerDead()
 				assert.is_true(lose(20))
 				SgoTeam.place(world, 21, "armck", 5)
 				SgoTeam.behaviour(world, 21)
-				assert.is_true(lose()) -- the energy and two more are there
-				assert.is_false(lose(605, 606))
+				assert.is_false(lose())
 			end)
 
 			it("the first one is not over with nobody to play it: the lab makes who does", function()
@@ -727,21 +752,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				assert.is_true(refused("llt"))
 				gives("tower", 603)
 				managementtm:LookOpening()
-				for _, unitID in ipairs({ 601, 603, 604 }) do
-					world.units[unitID] = nil
-				end
-				managementtm:LookOpening()
-				assert.is_false(managementtm:OpeningOver()) -- three missing
-			end)
-
-			it("the tower, does not count for the base lost", function()
-				gives("lab", 601)
-				gives("energy")
-				gives("nano", 604)
-				assert.is_true(refused("llt"))
-				world.units[601], world.units[604] = nil, nil
-				managementtm:LookOpening()
-				assert.is_true(managementtm:OpeningOver())
+				assert.same({}, OPENING.NO_PLACE)
 			end)
 
 			it("the nano turret, does not have the tower wait for it", function()

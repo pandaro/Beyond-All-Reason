@@ -476,6 +476,8 @@ function BuildersTM:assign(builder)
 		return --order 89: the big yard that nobody works on, before any other job
 	elseif self:resumeLab(builder) then
 		return --order 95: then the lab that nobody works on
+	elseif self:makeLab(builder) then
+		return --S8: with no lab at all, the lab
 	elseif
 		self.FACTION
 		and builder.id == self.pushExpanderID
@@ -563,13 +565,13 @@ function BuildersTM:ecoJob(builder)
 end
 
 --the T1 lab made again (order 60, LabsTM:T1Again), in a cell of the labs: true if taken, a line t1lab of the black box.
---By the eco of level 1 (ecoJob: after the T2, before the nano turrets), the commander without an eco, and with no lab at
---all at any step of its (CommanderTM:Job; CommanderB:stepTurn if it follows). With noLab only when we have no lab at all
+--By the eco of level 1 (ecoJob: after the T2, before the nano turrets), or the commander without an eco (CommanderTM:Job).
+--noLab: true only with no lab of ours at all (makeLab), false only with one; nil: either
 function BuildersTM:tryT1Again(builder, noLab)
 	local defID, why = self.ai.labstm:T1Again()
 	if
 		not defID
-		or noLab and why ~= "nolab"
+		or noLab ~= nil and noLab ~= (why == "nolab")
 		or not self:builds(builder, defID)
 		or not self:tryPlace(builder, "lab", defID)
 	then
@@ -582,6 +584,40 @@ function BuildersTM:tryT1Again(builder, noLab)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "t1lab", text)
 	end
 	return true
+end
+
+--S8 (pandaro: «any builder makes it again as soon as it can», 22 December 2026): a builder of ours can make the lab of the
+--team: one that goes for it (counted: not the commander, nor an engineer, nor one in flight) and builds it, and we have
+--a nano turret finished
+function BuildersTM:MakesLab()
+	local defID = self.DEFS.lab
+	if not defID or not self.ai.alliesam:HasFinished(self.teamId, "nano") then
+		return false
+	end
+	for _, builder in ipairs(self.LIST) do
+		if self:counted(builder) and self:builds(builder, defID) then
+			return true
+		end
+	end
+	return false
+end
+
+--S8: with no lab of ours at all, the lab, by the builder, of any post and level, before its other jobs: true if taken. Not
+--in the opening while no builder can make it (MakesLab): there it is of the commander (Openings.OPTIONS)
+function BuildersTM:makeLab(builder)
+	local may = self:counted(builder) and (self.ai.managementtm:OpeningOver() or self:MakesLab())
+	return may and self:tryT1Again(builder, true)
+end
+
+--at every turn with no lab at all (ManagementTM:LookOpening): the first builder that waits, helps or follows and can make
+--it goes now; the others when their building is done (assign)
+function BuildersTM:LabGone()
+	for _, builder in ipairs(self.LIST) do
+		local free = builder.waiting or builder.job == "assist" or builder.job == "follow"
+		if builder.ready and free and self:makeLab(builder) then
+			return
+		end
+	end
 end
 
 function BuildersTM:EcoAlive() --a builder of the post eco, of level 1 or 2
