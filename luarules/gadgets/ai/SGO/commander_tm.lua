@@ -51,7 +51,6 @@ function CommanderTM:Add(id, commander)
 		B = commander, ---@type table its CommanderB
 		step = 1, ---@type integer its step (NextStep)
 		fieldStep = nil, ---@type integer? home for the lab of level 2 (t2Yard): the step it goes back to
-		towerAhead = false, ---@type boolean an enemy tower ahead: out of the expansion (NextStep). Nobody sets it now
 		breachNext = 0, ---@type integer when the breach is looked at again (t2MexLeader)
 		breachOpen = false, ---@type boolean the breach looked at
 		pushing = false, ---@type boolean order 64: it follows the push (SetPush)
@@ -212,8 +211,7 @@ function CommanderTM:t2Yard()
 	return CommanderTM.T2_YARD_HOME and self.ai.labstm:Input("t2Building") > 0
 end
 
---the step that can be now, and why it changes (see the top of commander_b.lua): tower (out of the expansion); t3, t2lab
---(home); t2mex; line (home no more: after t2lab to the step it had, after t3 to the front), none or breach (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from
+--the step that can be now, and why it changes (see the top of commander_b.lua): t3, t2lab (home); t2mex; line (home no more: after t2lab to the step it had, after t3 to the front), none or breach (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from
 --the expansion too
 function CommanderTM:NextStep(id, frame)
 	local CARD = self.CARDS[id]
@@ -229,8 +227,6 @@ function CommanderTM:NextStep(id, frame)
 	end
 	if CARD.step == 4 then
 		return CARD.fieldStep or 2, "line"
-	elseif CARD.towerAhead then
-		return 2, CARD.step == 1 and "tower" or why
 	end
 	return CARD.step == 2 and 2 or 1, why
 end
@@ -259,7 +255,7 @@ end
 function CommanderTM:SetStep(id, frame, step, why)
 	local CARD = self.CARDS[id]
 	self:stepLine(CARD, frame, step, why)
-	local field = (CARD.step == 2 or CARD.towerAhead) and 2 or 1 --from t2mex as when that is over
+	local field = CARD.step == 2 and 2 or 1 --from t2mex as when that is over
 	CARD.fieldStep = why == "t2lab" and field or nil
 	CARD.step, CARD.armyX = step, nil
 end
@@ -410,7 +406,7 @@ end
 --(tryT1Again): at any step with no lab of ours at all (order 95), else out of the expansion without an eco (order 60).
 --Expander the tower owed to an extractor of ours (BuildersTM:owedTower), its extractor (BuildersTM:expanderMex), else
 --the towers of the line as before (order 44: frontNano,
---frontTower); an enemy tower ahead (towerAhead): it waits for its turn, out of the expansion; t2mex it follows the T2 of
+--frontTower); t2mex it follows the T2 of
 --the extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
 --(mayGo). A lab of level 2 under way sends it home from here too (t2Yard), at its next job, as stepTurn does while it
@@ -427,10 +423,6 @@ function CommanderTM:Job(id)
 		return true
 	elseif step == 1 then
 		if builderstm:owedTower(B) or builderstm:expanderMex(B) then
-			return true
-		elseif CARD.towerAhead then
-			B:Wait()
-			B.need = "commander:tower"
 			return true
 		elseif builderstm:frontNano(B) then
 			return true

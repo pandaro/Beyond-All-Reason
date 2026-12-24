@@ -154,6 +154,13 @@ describe("SGO CommanderB (order 49)", function()
 			return commander.CARD.step, commander.job == "follow" and commander.leaderID or 0
 		end
 
+		local function toFront() -- the only way there: home for an enemy of level 3 seen, then seen no more
+			world.armyLevel = 3
+			turn()
+			world.armyLevel = 1
+			turn()
+		end
+
 		-- order 65 (pandaro): no more out of the expansion with the expanders all there
 		it("stays in the expansion with all the expanders of level 1 out", function()
 			for unitID = 21, 24 do -- eco, three expanders
@@ -163,31 +170,12 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(0, lines("commander unit=10 step=2"))
 		end)
 
-		-- order 64: then at the front (no army: it waits at the line)
-		it("leaves the expansion at an enemy tower ahead", function()
-			out(21)
-			commander.CARD.towerAhead = true
-			assert.same({ 2, 0 }, { turn() })
-			assert.same({ "commander:wait" }, { commander.need })
-			assert.equal(1, lines("commander unit=10 step=2 name=front from=1 why=tower x=384 z=384 armyx=0 armyz=0"))
-		end)
-
 		-- order 65 (pandaro): it never leaves a job half done
-		it("an enemy tower ahead with a tower of its own under way: to the front only once it is finished", function()
-			out(21)
-			commander.CARD.towerAhead = true
-			commander.job, commander.need, commander.buildingID = "frontTower", "frontTower", 950
-			assert.same({ 1, 0 }, { turn() })
-			assert.same({ "frontTower", 950 }, { commander.job, commander.buildingID })
-			commander:Clear() -- finished
-			assert.same({ 2, 0 }, { turn() })
-		end)
-
 		it("the tower owed not begun yet does not hold it (the debt stays)", function()
 			out(21)
-			commander.CARD.towerAhead = true
+			world.armyLevel = 3
 			commander.job, commander.need = "defence", "owedTower"
-			assert.same({ 2, 0 }, { turn() })
+			assert.same({ 4, 0 }, { turn() })
 		end)
 
 		it("walking to an extractor not begun yet it changes step; once begun it finishes it", function()
@@ -245,12 +233,8 @@ describe("SGO CommanderB (order 49)", function()
 				assert.equal(2, lines("commander unit=10 step="))
 			end)
 
-			it("home from the front, and back to it; from the expansion with an enemy tower ahead too", function()
+			it("home from the front, and back to it", function()
 				commander.CARD.step = 2
-				assert.equal(4, (turn()))
-				yard = 0
-				assert.equal(2, (turn()))
-				commander.CARD.step, commander.CARD.towerAhead, yard = 1, true, 1
 				assert.equal(4, (turn()))
 				yard = 0
 				assert.equal(2, (turn()))
@@ -300,9 +284,9 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("helping, it does not wait", function()
 			out(21)
-			commander.CARD.towerAhead = true
+			world.armyLevel = 3
 			commander.job, commander.buildingID = "assist", 950
-			assert.same({ 2, 0 }, { turn() })
+			assert.same({ 4, 0 }, { turn() })
 		end)
 
 		it("is a point of the line as expander, not with the army nor dead", function()
@@ -317,8 +301,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.units[10].x = 700
 			turn()
 			assert.same({ 640, version + 1 }, { signalsam.COMMANDER_X[SgoTeam.TEAM], signalsam.commanderVersion })
-			commander.CARD.towerAhead = true
-			turn()
+			toFront()
 			assert.same({ 2, nil }, { commander.CARD.step, signalsam.COMMANDER_X[SgoTeam.TEAM] })
 			commander:OwnerDead()
 			assert.is_nil(signalsam.COMMANDER_X[SgoTeam.TEAM])
@@ -327,8 +310,7 @@ describe("SGO CommanderB (order 49)", function()
 		it("its card is there from its birth to its death, the line of the death with its step", function()
 			local commandertm = world.ai.commandertm
 			assert.same({ 1, nil }, { commandertm:Step(10), commandertm:Step(21) }) -- 21 is no commander
-			commander.CARD.towerAhead = true
-			turn()
+			toFront()
 			assert.equal(2, commandertm:Step(10))
 			commander:OwnerDead()
 			local step ---@type string?
@@ -342,8 +324,7 @@ describe("SGO CommanderB (order 49)", function()
 		it("writes its step in the line posts", function()
 			out(21)
 			assert.equal("expansion", builderstm:commanderText())
-			commander.CARD.towerAhead = true
-			turn()
+			toFront()
 			assert.equal("front", builderstm:commanderText())
 		end)
 	end)
