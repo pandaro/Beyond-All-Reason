@@ -26,8 +26,8 @@ shard_include("builders_b")
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers
 --is closed (OpenBreach, looked at every HELP_RECHECK); with none to follow any more back to 1 (order 87, the reviewer)
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
---3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 95: also while a lab of level 2 of ours is under way, that it
---helps (CommanderTM:t2Yard, T2_YARD_HOME); then to 1 or 2, as it was, or 3. Order 68 (pandaro): no more home with the army back: at the front,
+--3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Not for a lab of level 2 of ours under way: its builder and the nano
+--turrets make it. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at
 --its place as always.
 --Order 95: with no lab of ours at all it makes the T1 lab again, at any step, before the jobs of the step.

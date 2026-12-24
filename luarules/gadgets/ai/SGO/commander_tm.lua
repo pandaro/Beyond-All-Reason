@@ -14,8 +14,6 @@ local STEPS = { "expansion", "front", "t2mex", "home" } --the names of the steps
 local BEHIND_PART = 0.75
 --order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
 local CLOAK_INCOME = 1000 --@tune 500 2000
---order 95, a trial: home while a lab of level 2 of ours is under way, to help it; false: home only for t3
-CommanderTM.T2_YARD_HOME = true --@tune false true
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
@@ -50,7 +48,6 @@ function CommanderTM:Add(id, commander)
 		id = id, ---@type integer
 		B = commander, ---@type table its CommanderB
 		step = 1, ---@type integer its step (NextStep)
-		fieldStep = nil, ---@type integer? home for the lab of level 2 (t2Yard): the step it goes back to
 		breachNext = 0, ---@type integer when the breach is looked at again (t2MexLeader)
 		breachOpen = false, ---@type boolean the breach looked at
 		pushing = false, ---@type boolean order 64: it follows the push (SetPush)
@@ -206,27 +203,20 @@ function CommanderTM:dgunNoLine(CARD, frame, id, TARGET, why, energy, near, x, z
 	DebugGM.BB(frame, self.teamId, "dgunno", text)
 end
 
---a lab of level 2 of ours is under way (LabsTM: started, not only taken by a builder; order 95, T2_YARD_HOME)
-function CommanderTM:t2Yard()
-	return CommanderTM.T2_YARD_HOME and self.ai.labstm:Input("t2Building") > 0
-end
-
---the step that can be now, and why it changes (see the top of commander_b.lua): t3, t2lab (home); t2mex; line (home no more: after t2lab to the step it had, after t3 to the front), none or breach (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from
---the expansion too
+--the step that can be now, and why it changes (see the top of commander_b.lua): t3 (home); t2mex; line (home no more:
+--to the front), none or breach (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from the
+--expansion too
 function CommanderTM:NextStep(id, frame)
 	local CARD = self.CARDS[id]
 	if self.ai.enemyam:ArmyLevel() >= 3 then
-		CARD.fieldStep = nil --after it to the front, also if it came home for the lab
 		return 4, "t3"
-	elseif self:t2Yard() then
-		return 4, "t2lab"
 	end
 	local leader, why = self:t2MexLeader(CARD, frame)
 	if leader then
 		return 3, "t2mex"
 	end
 	if CARD.step == 4 then
-		return CARD.fieldStep or 2, "line"
+		return 2, "line"
 	end
 	return CARD.step == 2 and 2 or 1, why
 end
@@ -250,13 +240,11 @@ function CommanderTM:t2MexLeader(CARD, frame)
 	return leader, nil
 end
 
---it changes to the step of NextStep (CommanderB:stepTurn, Job), with its line; its FIGHT behind the army is given again
+--it changes to the step of NextStep (CommanderB:stepTurn), with its line; its FIGHT behind the army is given again
 --when it is back there
 function CommanderTM:SetStep(id, frame, step, why)
 	local CARD = self.CARDS[id]
 	self:stepLine(CARD, frame, step, why)
-	local field = CARD.step == 2 and 2 or 1 --from t2mex as when that is over
-	CARD.fieldStep = why == "t2lab" and field or nil
 	CARD.step, CARD.armyX = step, nil
 end
 
@@ -409,14 +397,10 @@ end
 --frontTower); t2mex it follows the T2 of
 --the extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
---(mayGo). A lab of level 2 under way sends it home from here too (t2Yard), at its next job, as stepTurn does while it
---walks to an extractor or a tower: it is busy only with a building of its own begun (CommanderB:busy)
+--(mayGo)
 function CommanderTM:Job(id)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table
-	if CARD.step ~= 4 and self:t2Yard() then
-		self:SetStep(id, spGetGameFrame(), 4, "t2lab")
-	end
 	local builderstm, step = self.ai.builderstm, CARD.step
 	if builderstm:tryT1Again(B, step == 1 or builderstm:EcoAlive()) then
 		CARD.armyX = nil
@@ -473,15 +457,14 @@ function CommanderTM:halt(CARD) --it stops where it is, if an order is still und
 	end
 end
 
---home (step 4): a job of the eco in the base, the lab of level 2 under way (t2Yard: before a lab of level 1 that makes
---something, that tryHelp takes first), or it helps there (limitOf home), else it walks to the middle of the base and
---waits there; true
+--home (step 4): a job of the eco in the base, or it helps there (limitOf home), else it walks to the middle of the base
+--and waits there; true
 function CommanderTM:homeJob(CARD)
 	local B = CARD.B ---@type table
 	local builderstm = self.ai.builderstm
 	if builderstm:intentJob(B, true) then
 		return true
-	elseif self:t2Yard() and builderstm:resumeLab(B, true) or builderstm:tryHelp(B) then
+	elseif builderstm:tryHelp(B) then
 		return true
 	end
 	CARD.armyX = nil
