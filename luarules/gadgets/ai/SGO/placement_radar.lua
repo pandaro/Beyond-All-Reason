@@ -1,10 +1,6 @@
 --where the next radar goes: the middle of the base, an extractor or a tower of ours, the place of the push. Methods of PlacementTM (placement_tm.lua). Who makes it, and when, is for BuildersTM
 --(builders_static.lua) and CommanderTM
 
---the user (order 32): in the neutral territory we do not know a place not in radar nor in sight now and not seen in the
---last KNOWN_AGE frames (ScoutedAM:Known): for the radar of the push (order 43: no more in keepArea)
-local KNOWN_AGE = 1800 --@tune 900 3600
-
 local function fartherFirst(A, B) --of the places of RadarPlaces; of two as far (all, with no radar) the first found
 	if A.distance ~= B.distance then
 		return A.distance > B.distance
@@ -61,9 +57,8 @@ function PlacementTM:RadarPlaces(defID)
 end
 
 --the radar of the push (order 36, pandaro: a spot stays known because a radar covers it): the next spot not known (free,
---neutral, past our side, not known, where the team may work (order 43), not covered by a radar of the alliance, the
---closest to the middle of the base); the radar
---just behind the line, toward the base by the radius of the radar, on the front point closest to that spot, if from
+--neutral, past our side, not in our sight nor on our radar now (ScoutedAM:Known), where the team may work (order 43),
+--not covered by a radar of the alliance, the closest to the middle of the base); the radar just behind the line, toward the base by the radius of the radar, on the front point closest to that spot, if from
 --there it covers it: its x, z; nil if not
 function PlacementTM:pushRadar(defID, reach)
 	local buildingstm, tactictm, grid = self.ai.buildingstm, self.ai.tactictm, self.ai.gridgm
@@ -83,7 +78,7 @@ function PlacementTM:pushRadar(defID, reach)
 			and self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "free"
 		then
 			local neutral = self.ai.controlam:TerritoryAt("G", i) == "neutral"
-			local unknown = not self.ai.scoutedam:Known(i, KNOWN_AGE)
+			local unknown = not self.ai.scoutedam:Known(i, 0)
 			local away = neutral and unknown and not self:ourSide(x, z, baseX, baseZ)
 			if away and tactictm:MayWork(x, z) and not self:radarWithin(x, z, reach) then
 				bestX, bestZ, least = x, z, distance

@@ -3610,6 +3610,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(world.ai.placementtm:pushRadar(ids.armrad, 200)) -- it does not cover the spot from there
 			world.unknown = {}
 			assert.is_nil(world.ai.placementtm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
+			local seen = 0 -- block 2: how many frames ago
+			world.ai.scoutedam.Known = function(_, i, age)
+				return i ~= world.grid:RawPosToIndex(1000, 700) or seen <= age
+			end
+			assert.is_nil(world.ai.placementtm:pushRadar(ids.armrad, 1000))
+			seen = 1
+			assert.equal(x, (world.ai.placementtm:pushRadar(ids.armrad, 1000))) -- no more in sight: a place at once
 		end)
 
 		-- order 91 (pandaro): the antiair in the base and at the front, from the first plane seen, by every builder
