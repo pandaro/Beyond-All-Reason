@@ -1,8 +1,7 @@
 --the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
 --the best is made.
---One vote (order 57, pandaro): the item mex: the extractors and geothermals of ours not covered
---(AlliesAM:Covered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
---most of the pairs voted. A choke counts only while open: a cell of it reached (StaticAM:OpenChokes), so
+--One vote (order 57, pandaro): the item mex: 1 if the tower covers one (order 96) of the extractors and geothermals of ours not covered
+--(AlliesAM:Covered) and red (StaticAM:Reached: a bot of the enemy comes there). A choke counts only while open: a cell of it reached (StaticAM:OpenChokes), so
 --one closed farther on does not count. The tower of the push (PushTower) is voted too, only the LLT and only the
 --cells from which it covers the place of the push. Methods of StaticTM (static_tm.lua), for its answers (LineTower, PushTower, AreaTower).
 --The candidates, made again when a builder asks: the cells of our lane (TacticTM:InLane) within the longest range of
@@ -243,14 +242,14 @@ function StaticTM:isRed(x, z) --a bot of the enemy comes to x, z (StaticAM:Reach
 	return i ~= nil and self.ai.staticam:Reached(i)
 end
 
-function StaticTM:mexCovered(x, z, range) --how many of redExtractors a tower of range at x, z covers
-	local covered, XS, ZS = 0, self.MEX_X, self.MEX_Z
+function StaticTM:mexItem(x, z, range) --1 if a tower of range at x, z covers one of redExtractors
+	local XS, ZS = self.MEX_X, self.MEX_Z
 	for k = 1, self.mexCount do
 		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
-			covered = covered + 1
+			return 1
 		end
 	end
-	return covered
+	return 0
 end
 
 function StaticTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
@@ -347,7 +346,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	self.voteFree = builder.pairPush or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
 	self:candidates(longest)
 	local grid = self.ai.gridgm
-	local VOTES, count, FORT, fortMost, mexMost = self.VOTES, 0, self.VOTE_FORT, 0, 0
+	local VOTES, count, FORT, fortMost = self.VOTES, 0, self.VOTE_FORT, 0
 	local BX, BZ = grid:IndexToGrid(here)
 	for _, i in ipairs(self.VOTE_CELLS) do
 		local POS = grid.CELLS[i].POS
@@ -388,17 +387,11 @@ function StaticTM:Vote(builder, onlyDefID)
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.tread = self:treadItem(POS.x, POS.z, range)
-				V.mexCount = self:mexCovered(POS.x, POS.z, range)
-				mexMost = math.max(mexMost, V.mexCount)
-				V.vote = line + V.breach + V.choke + middle + V.fort + near + nano + V.tread
+				V.mex = self:mexItem(POS.x, POS.z, range)
+				V.vote = line + V.breach + V.choke + middle + V.fort + near + nano + V.tread + V.mex
+				V.score = V.vote
 			end
 		end
-	end
-	for n = 1, count do --the item mex, over the most
-		local V = VOTES[n]
-		V.mex = mexMost > 0 and V.mexCount / mexMost or 0
-		V.vote = V.vote + V.mex
-		V.score = V.vote
 	end
 	Utility.Sort(VOTES, count, better)
 	self.voteCount = count
@@ -481,7 +474,7 @@ function StaticTM:voteLine(n, count, urgent, builder)
 		end
 	end
 	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " mex=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
+		.. " mex=%d post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,

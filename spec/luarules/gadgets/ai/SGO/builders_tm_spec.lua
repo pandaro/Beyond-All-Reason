@@ -3704,7 +3704,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local LINE = world.echoes[#world.echoes]
 				assert.truthy(string.find(LINE, " tie=armllt>armbeamer", 1, true))
 				local text = "towervote def=armllt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
+					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
 				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 				-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 				income = 17 -- it does not hold the armhlt
@@ -4079,14 +4079,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true(near.line > far.line and near.vote > far.vote)
 			end)
 
-			-- order 57: the item mex, the red extractors of ours not covered, over the most
-			it("the mex: the red extractors not covered it covers over the most; a green one does not count", function()
+			-- order 57: the item mex, the red extractors of ours not covered; order 96: yes or no
+			it("the mex: 1 if it covers a red extractor not covered, one or two; a green one does not count", function()
 				for unitID, x in pairs({ [601] = 300, [602] = 500 }) do
 					create(unitID, "armmex", x, 300, 99)
 					SgoTeam.finished(world, unitID)
 				end
 				statictm:Vote(builder)
-				assert.same({ 1, 0.5 }, { voted(ids.armllt, cell(2, 3)).mex, voted(ids.armllt, cell(3, 3)).mex })
+				assert.same({ 1, 1 }, { voted(ids.armllt, cell(2, 3)).mex, voted(ids.armllt, cell(3, 3)).mex })
+				assert.equal(0, voted(ids.armllt, cell(4, 3)).mex)
 				world.reached[world.grid:RawPosToIndex(300, 300)] = false -- both green: their cell is not reached
 				statictm:Vote(builder)
 				assert.same({ 0, 0 }, { voted(ids.armllt, cell(2, 3)).mex, voted(ids.armllt, cell(3, 3)).mex })
@@ -4231,7 +4232,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed()) -- the cheaper
 				assert.truthy(voted(ids.armclaw, cell(3, 3)))
 				assert.truthy(
-					string.find(world.echoes[#world.echoes], "balance=0.69 mex=0.00 post=static vote=2.00", 1, true)
+					string.find(world.echoes[#world.echoes], "balance=0.69 mex=0 post=static vote=2.00", 1, true)
 				)
 				assert.is_nil(voted(ids.armhlt, cell(3, 3)))
 				assert.is_nil(voted(ids.armbeamer, cell(3, 3)))
