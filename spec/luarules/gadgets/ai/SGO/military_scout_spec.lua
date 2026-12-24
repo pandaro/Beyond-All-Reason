@@ -965,6 +965,20 @@ describe("SGO military_scout", function()
 			assert.equal(3, #militarytm.DANGERS)
 		end)
 
+		it("on a leak: no danger more inside one there is, of an enemy seen or that hits it", function()
+			local ARMED = { THREAT = { G = 10 }, RANGE = { G = 100 } }
+			scout.leak = {}
+			for _ = 1, 3 do -- the enemies of the group, one after the other
+				world.frame = world.frame + 15
+				militarytm:ScoutSeen(ARMED, 300, 100, world.frame)
+				militarytm:ScoutHit(scout, nil)
+			end
+			assert.equal(1, #militarytm.DANGERS)
+			world.frame = world.frame + 1000 -- the danger is over
+			militarytm:ScoutHit(scout, nil)
+			assert.equal(world.frame, militarytm.DANGERS[#militarytm.DANGERS].frame)
+		end)
+
 		it("scoutDanger: a radar plane looks at its point again, one on the trip of a push goes on", function()
 			scout.radarPlane, scout.radarLook = true, 50
 			militarytm:scoutDanger(scout, world.frame, "hit")

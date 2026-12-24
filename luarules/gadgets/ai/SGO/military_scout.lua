@@ -731,14 +731,16 @@ local function segmentDistanceSquared(px, pz, ax, az, bx, bz) --of the point p f
 end
 
 --the enemy UNIT at x, z, come into sight: a danger for every scout that it can hit, within its range and DANGER_MARGIN
---of the scout or of the road ahead of it (MilitaryTM:UnitEnteredLos)
+--of the scout or of the road ahead of it (MilitaryTM:UnitEnteredLos). Of a scout on a leak, that picks no cell and so knows
+--none (knownDanger), only out of the dangers there are: it sees a whole group, and stays
 function MilitaryTM:ScoutSeen(UNIT, x, z, frame)
 	local added = false
 	for _, scout in ipairs(self.SCOUTS) do
 		local layer = scout.UNIT.mtype == "air" and "A" or "G"
 		if (UNIT.THREAT[layer] or 0) > 0 then
 			local reach = (UNIT.RANGE[layer] or 0) + DANGER_MARGIN
-			if not self:knownDanger(scout, x, z) and self:onRoad(scout, x, z, reach) then
+			local known = scout.leak and self:inDanger(x, z, frame) or self:knownDanger(scout, x, z)
+			if not known and self:onRoad(scout, x, z, reach) then
 				if not added then
 					self:addDanger(x, z, reach, frame)
 					added = true
@@ -793,7 +795,7 @@ function MilitaryTM:routeStep(scout, x, z)
 	return math.min(best + 1, scout.routeCount)
 end
 
---the scout is hit (MilitaryB): a danger around it, where the attacker is if it is known
+--the scout is hit (MilitaryB): a danger around it, where the attacker is if it is known; of one on a leak as in ScoutSeen
 function MilitaryTM:ScoutHit(scout, attacker)
 	local frame = spGetGameFrame()
 	local x, z = scout:Position()
@@ -801,7 +803,7 @@ function MilitaryTM:ScoutHit(scout, attacker)
 	if attacker then
 		ax, az = self.ai.enemyam:Where(attacker:ID())
 	end
-	if not x then
+	if not x or scout.leak and self:inDanger(ax or x, az or z, frame) then
 		return
 	end
 	self:addDanger(ax or x, az or z, DANGER_HIT, frame)
