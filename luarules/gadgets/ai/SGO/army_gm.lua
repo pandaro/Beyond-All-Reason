@@ -159,6 +159,7 @@ function ArmyGM:body(UNIT, unitDef, PARAMS)
 	UNIT.sonarStealth = unitDef.sonarStealth
 	UNIT.isTransport = unitDef.isTransport
 	UNIT.isLRPC = PARAMS.islrpc ~= nil --long range plasma cannon
+	UNIT.drone = PARAMS.drone ~= nil --it lives by its carrier; the assist drones by ArmyExceptions
 end
 
 function ArmyGM:movement(UNIT, unitDef)
@@ -389,14 +390,14 @@ local function isObject(UNIT, PARAMS, CATEGORIES) --things that nobody fights or
 		or startsWith(UNIT.name, "loot")
 end
 
-local function anyCategory(UNIT, PARAMS, unitDef) --nil if it is none of these
+local function anyCategory(UNIT, PARAMS, unitDef) --nil if it is none of these; a drone also by ArmyExceptions
 	if isObject(UNIT, PARAMS, unitDef.modCategories) then
 		return "object"
 	elseif PARAMS.iscommander then
 		return "commander"
 	elseif PARAMS.isdecoycommander then
 		return "decoy"
-	elseif PARAMS.drone then
+	elseif UNIT.drone then
 		return "drone"
 	end
 end

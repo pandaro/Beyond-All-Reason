@@ -9,4 +9,9 @@ ArmyExceptions = {
 	leganavybattleship = { mtype = "shp" },
 	--hovers on the water and on the ground: the torpedoes hit it only in the water (Toolbox.ThreatLayerAt)
 	legfloat = { floats = true },
+	--the drones of the commander that fly (mod option assistdronesenabled): planes that build, without the parameter
+	--drone of the others. Drones as them (D95-35): no tower of the antiair for them
+	armassistdrone = { drone = true },
+	corassistdrone = { drone = true },
+	legassistdrone = { drone = true },
 }

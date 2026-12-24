@@ -702,6 +702,28 @@ describe("SGO ArmyGM", function()
 			assert.same({ "shp", "attack" }, { UNITS.armshipx.mtype, UNITS.armshipx.category })
 		end)
 
+		-- D95-35: the drones of the commander have no parameter drone; as planes that build they called for antiair
+		it("make the assist drones of the commander drones, their scavenger copies too", function()
+			local plane = { canFly = true, isBuilder = true, canAssist = true, builds = { "armmex", "armap" } }
+			local UNITS = newArmy({
+				unit("armassistdrone", plane),
+				unit("corassistdrone_scav", plane),
+				unit("legassistdrone", plane),
+				unit("armca", plane),
+				building("armmex", { extractsMetal = 0.001 }),
+				building("armap", { isBuilder = true, isFactory = true, builds = { "armca" } }),
+				unit("armdrone", { canFly = true, params = { drone = "1" }, weapons = { gun() } }),
+			}).UNITS
+
+			assert.same({ "drone", "drone", "drone", "con", "drone" }, {
+				UNITS.armassistdrone.category,
+				UNITS.corassistdrone_scav.category,
+				UNITS.legassistdrone.category,
+				UNITS.armca.category,
+				UNITS.armdrone.category,
+			})
+		end)
+
 		it("name units of the game and fields of UNIT", function()
 			local army, env = newArmy({ unit("armx") })
 			local files = {}
