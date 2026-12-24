@@ -405,6 +405,37 @@ describe("SGO TacticTM", function()
 			assert.is_false(tactictm:MayWork(1000, 700)) -- not held, past the line
 		end)
 
+		-- block 2, RAD-5 (pandaro: a radar at the front, «on our tower»): with the line and the lanes as they are
+		it("a tower of the line is a place for a radar, finished, of the ground, in our lane", function()
+			world.ai.armygm.DEFS[ids.armrad].radarDistance = 400
+			SgoTeam.place(world, 105, "armrad", 1, 384, 384)
+			tactictm:lineTurn()
+			local tower = world.units[104] -- the line, at 432 from the radar
+			assert.is_true(tactictm:MayWork(tower.x, tower.z))
+			assert.is_false(tactictm:Beyond(tower.x, tower.z))
+			local function kinds()
+				local OUT = {}
+				for n, PLACE in ipairs(world.ai.placementtm:RadarPlaces(ids.armrad)) do
+					OUT[n] = { PLACE.kind, PLACE.x, PLACE.z }
+				end
+				return OUT
+			end
+			assert.same({ { "tower", 800, 500 } }, kinds())
+			tower.beingBuilt = true
+			assert.same({}, kinds())
+			tower.beingBuilt = nil
+			world.lanes[world.grid:RawPosToIndex(800, 500)] = 0 -- of an ally
+			assert.same({}, kinds())
+			world.lanes[world.grid:RawPosToIndex(800, 500)] = nil
+			local RANGE = world.DEFS[ids.armllt].RANGE
+			local range = RANGE.G
+			RANGE.G = 0 -- a tower of the air
+			assert.same({}, kinds())
+			RANGE.G = range
+			SgoTeam.place(world, 106, "armrad", 1, 610, 500) -- at 190, under half the reach
+			assert.same({}, kinds())
+		end)
+
 		it("takes an extractor past the line by the boldness (order 74)", function()
 			world.held[cell(4, 3)] = false
 			tactictm:lineTurn()

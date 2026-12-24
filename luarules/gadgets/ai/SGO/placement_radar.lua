@@ -1,4 +1,4 @@
---where the next radar goes: the middle of the base, an extractor of ours, the place of the push. Methods of PlacementTM (placement_tm.lua). Who makes it, and when, is for BuildersTM
+--where the next radar goes: the middle of the base, an extractor or a tower of ours, the place of the push. Methods of PlacementTM (placement_tm.lua). Who makes it, and when, is for BuildersTM
 --(builders_static.lua) and CommanderTM
 
 --the user (order 32): in the neutral territory we do not know a place not in radar nor in sight now and not seen in the
@@ -21,8 +21,9 @@ function PlacementTM:RadarGap(defID, x, z)
 end
 
 --where the next radar may go (order 58), in order, for who asks to take the first that it can: the middle of the base if
---no radar covers it (base); then, of our extractors where the team may work and the point of pushRadar (mex, push),
---those far enough from every radar (RadarGap), the farthest from them first. If it is safe there, and if there is a free
+--no radar covers it (base); then, of our extractors and our towers of the ground finished (block 2, pandaro: «on our
+--tower»; the line is made of these two) where the team may work, and the point of pushRadar (mex, tower, push), those
+--far enough from every radar (RadarGap), the farthest from them first. If it is safe there, and if there is a free
 --place, is asked by who takes it (BuildersTM:tryOutpost)
 ---@return table[] of { kind, x, z, distance, n }, distance to the closest radar
 function PlacementTM:RadarPlaces(defID)
@@ -39,6 +40,11 @@ function PlacementTM:RadarPlaces(defID)
 		local x, z = buildingstm:Extractor(k)
 		if x and tactictm:MayWork(x, z) then
 			add("mex", x, z)
+		end
+	end
+	for _, CARD in ipairs(self.ai.alliesam:List(self.ai.id, "turret")) do
+		if CARD.finished and CARD.x and CARD.UNIT.RANGE.G > 0 and tactictm:MayWork(CARD.x, CARD.z) then
+			add("tower", CARD.x, CARD.z)
 		end
 	end
 	local pushX, pushZ = self:pushRadar(defID, reach)
