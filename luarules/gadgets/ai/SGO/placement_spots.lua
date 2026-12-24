@@ -44,12 +44,15 @@ end
 --Faccio altro»): one spot only, the closest to the builder that it reaches with no extractor of the alliance on it nor
 --promised to another builder, where the team may work (BuildingsTM:ClosestSpot, order 43). It takes it if it is free
 --and safe: free for EcoAM (no enemy extractor, no building of another team) and safe for it (BuildingsTM:Spots), and
---with a safe road (safeSpot). Else no extractor: the builder does something else. Order 87
---(pandaro): the commander only before the middle (ControlAM:FootPart under 0.5)
+--with a safe road (safeSpot). Else no extractor: the builder does something else. The commander by its own rule
+--(frontMex)
 function PlacementTM:nextMex(builder, defID)
+	if builder.isCommander then
+		return self:frontMex(builder, defID)
+	end
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local x, _, z = Spring.GetUnitPosition(builder.id)
-	local k = x and buildingstm:ClosestSpot(builder.UNIT, x, z, builder.isCommander and 0.5 or nil)
+	local k = x and buildingstm:ClosestSpot(builder.UNIT, x, z)
 	local free = false
 	if k then --only that spot is looked at
 		local spotX, spotZ = buildingstm:SpotAt(k)
@@ -61,6 +64,34 @@ function PlacementTM:nextMex(builder, defID)
 		return nil
 	end
 	return buildingstm:TakeSpot(k, defID, builder.id)
+end
+
+--the next extractor of the commander (pandaro, 24 December): of the spots that it may take now (free, safe and reached:
+--BuildingsTM:Spots; where the team may work: keepArea; by the line: behindLine; order 87: before the middle, p under
+--0.5) the one of the highest value, near times ahead. near: 1 the closest to it, the others the distance of the closest
+--over their own. ahead: 1 the one closest to the middle on foot between us and the enemy, 0 at our start: p
+--(ControlAM:FootPart) over the highest of the list. The two that divide are the same for the whole list, so the value
+--is p over the distance: the way toward the front that each elmo of walk gives. If its road is not safe none, as nextMex
+function PlacementTM:frontMex(builder, defID)
+	local buildingstm, controlam, SPOTS = self.ai.buildingstm, self.ai.controlam, self.SPOT_LIST
+	if not Spring.GetUnitPosition(builder.id) then
+		return nil
+	end
+	local count, x, z = self:spotsFor(builder)
+	count = self:behindLine(SPOTS, self:keepArea(SPOTS, count))
+	local best, most = nil, -1 ---@type integer?, number
+	for n = 1, count do
+		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
+		local p = controlam:FootPart(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
+		local value = p / math.max(Toolbox.Distance(x, z, spotX, spotZ), 1)
+		if p < 0.5 and value > most then
+			best, most = SPOTS[n], value
+		end
+	end
+	if not best or not self:safeSpot(builder, x, z, best) then
+		return nil
+	end
+	return buildingstm:TakeSpot(best, defID, builder.id)
 end
 
 --the spot for the advanced extractor defID of the builder at x, z (order 58, pandaro: the closest, no precedence): on an

@@ -423,9 +423,8 @@ end
 --work (MexMayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
 --TakenBy, and PromisedFirst as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
 --(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (BehindLine; any without a
---line), or ahead of it as far as the boldness lets (BoldReach, order 74).
---Order 87: with most, only the spots whose ControlAM:FootPart is under it (with p nil any)
-function BuildingsTM:ClosestSpot(UNIT, x, z, most)
+--line), or ahead of it as far as the boldness lets (BoldReach, order 74)
+function BuildingsTM:ClosestSpot(UNIT, x, z)
 	local ecoam, mapgm, tactictm = self.ai.ecoam, self.ai.mapgm, self.ai.tactictm ---@type table, table, table
 	local frame = spGetGameFrame()
 	local best, least = nil, math.huge ---@type integer?, number
@@ -434,10 +433,6 @@ function BuildingsTM:ClosestSpot(UNIT, x, z, most)
 		local state = distance < least and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
 		local open = state and state ~= "ours" and state ~= "ally" and not self:failedLately(-k)
 		open = open and tactictm:MexMayWork(spot.x, spot.z)
-		if open and most then
-			local p = self.ai.controlam:FootPart(self.ai.gridgm:RawPosToIndex(spot.x, spot.z))
-			open = not (p and p >= most)
-		end
 		open = open and (tactictm:BehindLine(spot.x, spot.z) ~= false or tactictm:BoldReach(spot.x, spot.z))
 		open = open and not ecoam:PromisedFirst(self.teamId, UNIT, x, z, spot, frame)
 		local _, whose = nil, nil ---@type string?, string?

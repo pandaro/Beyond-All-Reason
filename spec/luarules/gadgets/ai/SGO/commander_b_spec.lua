@@ -71,6 +71,28 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		end)
 
+		-- pandaro, 24 December: near it times toward the front
+		it("takes the spot with the most way toward the front for its walk", function()
+			local SPOTS = buildingstm.SPOTS
+			world.units[10].x, world.units[10].z = 900, 384
+			local near, far ---@type number, number the closest spot, and the one at 1000, 700
+			for _, spot in ipairs(SPOTS) do
+				local distance = math.sqrt((spot.x - 900) ^ 2 + (spot.z - 384) ^ 2)
+				near = math.min(near or distance, distance)
+				far = spot.x == 1000 and spot.z == 700 and distance or far
+			end
+			for i = 1, world.grid.gridArea do
+				PART[i] = 0.1
+			end
+			for _, case in ipairs({ { 0.9, false }, { 1.1, true } }) do
+				PART[cell(4, 3)] = 0.1 * far / near * case[1] -- as good as the closest, a little less, a little more
+				assert.is_true(builderstm:expanderMex(commander))
+				assert.equal(case[2], commander.x == 1000 and commander.z == 700)
+				buildingstm:Release(commander.key, 10)
+				world.ai.alliesam:Unpromise(10)
+			end
+		end)
+
 		it("takes the closest spot before the middle, none past it (order 87)", function()
 			world.units[10].x, world.units[10].z = 900, 384
 			PART[cell(4, 2)] = 0.5 -- the spot 4, the closest
@@ -83,9 +105,15 @@ describe("SGO CommanderB (order 49)", function()
 			assert.is_false(builderstm:expanderMex(commander))
 		end)
 
-		it("takes no other spot with an enemy tower on the closest, and stays in the expansion", function()
+		it("takes another spot with an enemy tower on the closest; with none stays in the expansion", function()
 			world.units[10].x, world.units[10].z = 900, 384
 			world.threat[cell(4, 2)] = 85
+			assert.is_true(builderstm:expanderMex(commander))
+			assert.same({ 1000, 700 }, { commander.x, commander.z })
+			world.ai.alliesam:Unpromise(10)
+			for i = 1, world.grid.gridArea do
+				world.threat[i] = 85
+			end
 			assert.is_false(builderstm:expanderMex(commander))
 			assert.same({ 1, "none" }, { world.ai.commandertm:NextStep(10, world.frame) })
 		end)

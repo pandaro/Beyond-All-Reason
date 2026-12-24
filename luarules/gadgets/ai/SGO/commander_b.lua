@@ -15,8 +15,8 @@ shard_include("builders_b")
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
 --1 expander: out for an open breach, with a T2 of the extractors to follow, first the tower of the vote that covers
 --it, no other (block 2, pandaro); then
---the next extractor (BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
---safe). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:FootPart of the spot under 0.5, as
+--the next extractor (BuildersTM:expanderMex, PlacementTM:frontMex: of the ones it
+--may take, near it and toward the front). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:FootPart of the spot under 0.5, as
 --commanderPoints); with none it stays here: the towers of the line (frontNano, frontTower). It never goes
 --to the front from here by itself: only after home. Order 87: for home (4) and for the T2 of the extractors (3) as from
 --any other step
