@@ -15,12 +15,12 @@ shard_include("builders_b")
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
 --1 expander: out for an open breach, with a T2 of the extractors to follow, first the urgent tower of the line, that
 --closes it (block 2, pandaro); then
---the tower owed to an extractor of ours (BuildersTM:owedTower), then the next extractor, as every expander
---(BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
+--the next extractor (BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
 --safe). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:FootPart of the spot under 0.5, as
---commanderPoints); with none it stays here, the towers of the line (frontNano, frontTower). It never goes to the front
---from here by itself: only after home. Order 87: for home (4) and for the T2 of the extractors (3) as from any other
---step
+--commanderPoints); with none it stays here: the tower owed to an extractor of ours (BuildersTM:owedTower; block 2: the
+--other expanders make it before the next extractor), then the towers of the line (frontNano, frontTower). It never goes
+--to the front from here by itself: only after home. Order 87: for home (4) and for the T2 of the extractors (3) as from
+--any other step
 --2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there
 --(its radius), the first it can do (CommanderTM:armyJob): with the army arrived at the goal of the push the extractor
 --of the spot, if no builder of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area

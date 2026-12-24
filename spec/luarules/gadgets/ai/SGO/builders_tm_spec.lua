@@ -2853,14 +2853,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			extractor(501, 1)
 			for _, ask in ipairs({
 				function()
-					return builderstm:tryOpening(commander, "expand"), commander
+					return builderstm:tryOpening(builder, "expand"), builder
 				end,
 				function()
 					return builderstm:expansionJob(builder), builder
-				end,
-				function()
-					commander.CARD.step = 1
-					return commander:Job(), commander
 				end,
 				function()
 					builder.job = "follow"
@@ -2879,6 +2875,34 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(owed(commander))
 			SgoTeam.dead(world, 503) -- begun and left, or destroyed: owed again
 			assert.equal(1, owed(commander))
+		end)
+
+		-- block 2: of the commander the extractor first; the builders as above
+		it("is made by the commander only with no extractor to take, in the opening and after it", function()
+			extractor(501, 1)
+			local placementtm = world.ai.placementtm
+			local Mex = placementtm.Mex
+			for _, ask in ipairs({
+				function()
+					return builderstm:tryOpening(commander, "expand")
+				end,
+				function()
+					commander.CARD.step = 1
+					return commander:Job()
+				end,
+			}) do
+				placementtm.Mex = Mex
+				assert.is_true(ask())
+				assert.equal("mex", commander.job)
+				builderstm:release(commander)
+				placementtm.Mex = function()
+					return nil
+				end
+				assert.is_true(ask())
+				assert.same({ "defence", "owedTower" }, { commander.job, commander.need })
+				assert.is_true(distance(1, commander) <= NEAR and commander.x > SPOTS[1].x)
+				builderstm:release(commander)
+			end
 		end)
 
 		it("is not in the intent of an extractor", function()

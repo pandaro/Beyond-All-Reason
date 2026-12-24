@@ -177,7 +177,8 @@ function BuildersTM:mexTower(builder, x, z)
 end
 
 --the tower owed to an extractor of ours exposed (StaticTM:OwedTower) made by the builder, one at a time for the team;
---asked before every extractor of the expansion: what we have is saved before we take more. True if taken
+--asked before every extractor of the expansion: what we have is saved before we take more; by the commander after them
+--(block 2: the extractors first, CommanderTM:Job, JOBS.expand). True if taken
 function BuildersTM:owedTower(builder)
 	for _, other in ipairs(self.LIST) do
 		if other ~= builder and other.need == "owedTower" then

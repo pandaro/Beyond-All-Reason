@@ -853,7 +853,12 @@ function JOBS.mex(self, builder)
 	return self:tryMex(builder)
 end
 
-function JOBS.expand(self, builder) --the tower owed to an extractor of ours, then a new extractor
+--the tower owed to an extractor of ours, then a new extractor; the commander (block 2) the extractor first, the tower
+--with none to take, as after the opening (CommanderTM:Job)
+function JOBS.expand(self, builder)
+	if builder.isCommander then
+		return self:tryMex(builder) or self:owedTower(builder)
+	end
 	return self:owedTower(builder) or self:tryMex(builder)
 end
 
