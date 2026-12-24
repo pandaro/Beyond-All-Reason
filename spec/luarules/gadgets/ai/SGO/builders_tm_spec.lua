@@ -2438,6 +2438,45 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(builderstm:tryOutpost(builder, "radar", 550, 300))
 		end)
 
+		-- RAD-1 (pandaro: «or we find out what stops the radars»): a place refused says why, once
+		describe("a place refused", function()
+			local function lines() -- the lines radarno of the black box
+				local LINES = {}
+				for _, line in ipairs(world.echoes) do
+					LINES[#LINES + 1] = string.match(line, "radarno (.*)")
+				end
+				return LINES
+			end
+
+			it("not safe there: why=cell with the cell shut, the reason of SafeTo with a place; once", function()
+				world.enemies[1] = { UNIT = world.DEFS[ids.armwar], x = 550, z = 300 }
+				assert.is_false(builderstm:staticRadar(builder))
+				assert.same({ "who=static kind=mex unit=20 x=550 z=300 d=250 why=cell" }, lines())
+				assert.is_false(builderstm:staticRadar(builder)) -- the same place, the same reason: no new line
+				assert.equal(1, #lines())
+				world.ai.placementtm.PlaceNear = function()
+					return 7, 550, 300
+				end
+				assert.is_false(builderstm:staticRadar(builder)) -- a place, not safe: the reason changed
+				assert.same("who=static kind=mex unit=20 x=550 z=300 d=250 why=mobile", lines()[2])
+			end)
+
+			it("no place free: why=place; out of its reach: why=reach; taken: no line", function()
+				local PlaceNear = world.ai.placementtm.PlaceNear
+				world.ai.placementtm.PlaceNear = function() end
+				assert.same({ false, "place" }, { builderstm:tryOutpost(builder, "radar", 550, 300) })
+				assert.is_false(builderstm:staticRadar(builder))
+				assert.same({ "who=static kind=mex unit=20 x=550 z=300 d=250 why=place" }, lines())
+				world.ai.placementtm.PlaceNear = PlaceNear
+				world.unreachable["550 300"] = true
+				assert.is_false(builderstm:staticRadar(builder))
+				assert.same("who=static kind=mex unit=20 x=550 z=300 d=250 why=reach", lines()[2])
+				world.unreachable["550 300"] = nil
+				assert.is_true(builderstm:staticRadar(builder))
+				assert.equal(2, #lines())
+			end)
+		end)
+
 		-- the energy of an expander in an outpost already open, that an enemy tower covers after
 		it("no building in an outpost where the builder would flee: the place not promised (order 95)", function()
 			local FREED = {}

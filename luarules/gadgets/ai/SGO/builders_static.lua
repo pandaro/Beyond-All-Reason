@@ -226,7 +226,8 @@ function BuildersTM:AntiairJob(builder)
 end
 
 --the radar of the static (order 58): the place of PlacementTM:RadarPlace, if it reaches it; the radar of the base in a
---cell of the role mix near the middle of the base, the others in a cell of the role outpost (tryOutpost). A line radar
+--cell of the role mix near the middle of the base, the others in a cell of the role outpost (tryOutpost). A line radar,
+--or a line radarno with why not (RadarNo)
 function BuildersTM:staticRadar(builder)
 	local defID = self.DEFS.radar
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -234,13 +235,21 @@ function BuildersTM:staticRadar(builder)
 		return false
 	end
 	local kind, placeX, placeZ, distance, value = self.ai.placementtm:RadarPlace(defID)
-	if not kind or not self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, placeX, placeZ) then
+	if not kind then
 		return false
 	end
-	local taken = kind == "base" and self:tryPlace(builder, "radar", defID, "mix")
-		or kind ~= "base" and self:tryOutpost(builder, "radar", placeX, placeZ)
+	local who = kind == "base" and "base" or "static"
+	local taken, why = false, "reach" ---@type boolean, string?
+	local reached = self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, placeX, placeZ)
+	if reached and kind == "base" then
+		taken, why = self:tryPlace(builder, "radar", defID, "mix"), "place"
+	elseif reached then
+		taken, why = self:tryOutpost(builder, "radar", placeX, placeZ)
+	end
 	if taken then
-		self:radarLine(builder, kind == "base" and "base" or "static", kind, distance, value)
+		self:radarLine(builder, who, kind, distance, value)
+	else
+		self:RadarNo(builder, who, kind, placeX, placeZ, distance, why)
 	end
 	return taken
 end
@@ -349,6 +358,21 @@ function BuildersTM:radarLine(builder, who, kind, distance, value)
 			value
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "radar", text)
+	end
+end
+
+--"[SGO bb] <frame> <team> radarno who=static kind=mex unit=12 x=1500 z=2300 d=2400 why=mobile": the place x, z of
+--RadarPlace was asked for a radar and refused. Why: reach (the builder does not get there), cell, place, tower, mobile,
+--road (tryOutpost). Once for the builder while the place and the reason are the same
+function BuildersTM:RadarNo(builder, who, kind, x, z, distance, why)
+	if builder.radarNoX == x and builder.radarNoZ == z and builder.radarNoWhy == why then
+		return
+	end
+	builder.radarNoX, builder.radarNoZ, builder.radarNoWhy = x, z, why
+	if DebugGM.BLACKBOX then
+		local text = "who=%s kind=%s unit=%d x=%d z=%d d=%d why=%s"
+		text = string.format(text, who, kind, builder.id, x, z, math.min(distance, 99999), tostring(why))
+		DebugGM.BB(spGetGameFrame(), self.teamId, "radarno", text)
 	end
 end
 

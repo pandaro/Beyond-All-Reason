@@ -949,19 +949,30 @@ function BuildersTM:tryAssist(builder, defID)
 end
 
 --the building of kind (llt, radar) in a cell of the role outpost, on the free place closest to x, z; a radar only
---where it is safe for the builder (ControlAM:SafeTo), the others not where it would flee (dropUnsafe)
+--where it is safe for the builder (ControlAM:SafeTo), the others not where it would flee (dropUnsafe). True if taken;
+--else false and, of a radar, why not: builds (it does not make it), cell (no place, and the cell of x, z does not open:
+--hostile, or its middle not safe for it), place (no place free), or what ControlAM:SafeTo says (tower, mobile, road)
 function BuildersTM:tryOutpost(builder, kind, x, z)
 	local defID = self.DEFS[kind]
 	if not defID or not self:builds(builder, defID) then
-		return false
+		return false, "builds"
 	end
+	local controlam = self.ai.controlam
 	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
-	if not key then
+	if not key and kind == "radar" then
+		local i = self.ai.gridgm:RawPosToIndex(x, z)
+		local POS = i and self.ai.gridgm.CELLS[i].POS
+		local opens = POS and not controlam:IsHostile("G", i) and controlam:SafeAt(builder.UNIT, POS.x, POS.z)
+		return false, opens and "place" or "cell"
+	elseif not key then
 		return false
-	elseif kind == "radar" and not self.ai.controlam:SafeTo(builder.UNIT, builder.id, placeX, placeZ) then
-		self.ai.buildingstm:Release(key, builder.id)
-		return false
-	elseif kind ~= "radar" and self:dropUnsafe(builder, key, placeX, placeZ) then
+	elseif kind == "radar" then
+		local safe, why = controlam:SafeTo(builder.UNIT, builder.id, placeX, placeZ)
+		if not safe then
+			self.ai.buildingstm:Release(key, builder.id)
+			return false, why
+		end
+	elseif self:dropUnsafe(builder, key, placeX, placeZ) then
 		return false
 	end
 	builder:Build(kind, key, defID, placeX, placeZ)

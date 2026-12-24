@@ -603,7 +603,7 @@ function CommanderTM:armyTower(CARD, x, z, radius, move)
 end
 
 --the radar of PlacementTM:RadarPlace in the area (order 59), where it may work (MayWork), with the economy of a radar
---(EconomyTM:RadarEconomy); true if taken
+--(EconomyTM:RadarEconomy); true if taken. A place in the area refused: a line radarno (BuildersTM:RadarNo)
 function CommanderTM:armyRadar(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local builderstm = self.ai.builderstm
@@ -616,7 +616,10 @@ function CommanderTM:armyRadar(CARD, x, z, radius)
 		return false
 	elseif not self:MayWork(CARD.id, placeX, placeZ) then
 		return false
-	elseif not builderstm:tryOutpost(B, "radar", placeX, placeZ) then
+	end
+	local taken, why = builderstm:tryOutpost(B, "radar", placeX, placeZ)
+	if not taken then
+		builderstm:RadarNo(B, "commander", kind, placeX, placeZ, distance, why)
 		return false
 	end
 	B.need = "commander:radar"
