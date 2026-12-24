@@ -1,6 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
+shard_include("faction_lists")
 
 --where the enemies shoot, in metal, by the layer they hit, methods of EnemyAM: the buildings by the events, the mobile
 --enemies in the steps of UpdateThreat, a turn of its own in the calendar (ai.lua)
@@ -22,6 +23,7 @@ function EnemyAM:initThreat()
 	self.THREAT_CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
 	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
 	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
+	self.lightRange = nil ---@type number? the least range of the light towers (TowerMayCover)
 	self:makeThreatMobile()
 end
 
@@ -90,6 +92,27 @@ function EnemyAM:TowersAt(x, z, UNIT)
 		return 0
 	end
 	return UNIT and (self:ThreatParts(UNIT, i)) or self.THREAT_STATIC.G:Get(i)
+end
+
+--an enemy tower may fire at x, z on the ground (pandaro, 24 December): one known (TowersAt), or a building of which the
+--radar gives only the place (UNKNOWN_STATIC), by the range of a light tower: the least of the ones of the factions
+function EnemyAM:TowerMayCover(x, z)
+	if self:TowersAt(x, z) > 0 then
+		return true
+	end
+	if not self.lightRange then
+		self.lightRange = UNKNOWN_RANGE
+		for _, FACTION in pairs(FactionLists) do
+			local UNIT = self.ai.armygm.UNITS[FACTION.llt] ---@type table?
+			self.lightRange = math.min(self.lightRange, UNIT and UNIT.RANGE.G or UNKNOWN_RANGE)
+		end
+	end
+	for _, ENEMY in ipairs(self.UNKNOWN_STATIC) do
+		if ENEMY.x and Toolbox.DistanceSquared(x, z, ENEMY.x, ENEMY.z) <= self.lightRange * self.lightRange then
+			return true
+		end
+	end
+	return false
 end
 
 --of the enemy buildings seen that cover the cell of x, z on the ground, as THREAT_STATIC counts them (whole cells), the

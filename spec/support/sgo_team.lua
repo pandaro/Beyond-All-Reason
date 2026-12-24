@@ -1162,6 +1162,10 @@ local function newAI(world)
 		TowersAt = function(self, ...) -- its own, on ThreatParts and THREAT_STATIC
 			return world.env.EnemyAM.TowersAt(self, ...)
 		end,
+		UNKNOWN_STATIC = {}, -- the buildings of which the radar gives only the place: a spec writes them
+		TowerMayCover = function(self, x, z)
+			return world.env.EnemyAM.TowerMayCover(self, x, z)
+		end,
 		TowerOver = function(self, x, z, farX, farZ)
 			return world.env.EnemyAM.TowerOver(self, x, z, farX, farZ)
 		end,

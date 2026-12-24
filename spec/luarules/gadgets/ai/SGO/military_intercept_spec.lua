@@ -802,6 +802,34 @@ describe("SGO military_intercept", function()
 			assert.same({ 2, 1000, 384 }, { moves() })
 		end)
 
+		it("it stops out of the range of a tower; the dot of a building fires as far as a light one", function()
+			world.units[scout.id].x, world.units[scout.id].z = 1000, 128
+			blob(7, 1, 1, 100) -- 128, 128: it would stand at 578
+			world.threat[cell(3, 1)] = 85 -- from 512 to 768: a tower known
+			look()
+			militarytm:turnScouts(100)
+			local count, x, z = moves()
+			assert.same({ 1, 128 }, { count, z })
+			assert.is_true(x >= 768 and x < 768 + 128, x)
+
+			world.threat[cell(3, 1)] = nil
+			world.ai.enemyam.UNKNOWN_STATIC[1] = { x = 500, z = 128 } -- 500 + 430
+			scout.lineX = nil
+			militarytm:turnScouts(110)
+			count, x = moves()
+			assert.equal(2, count)
+			assert.is_true(x > 930 and x <= 1000, x)
+		end)
+
+		it("under a tower already: it goes out, on its way or else toward the base", function()
+			world.threat[cell(4, 1)] = 85 -- it starts there: from 768 to 1024
+			assert.same({ 578, 128 }, { militarytm:outOfTowers(1000, 128, 578, 128) })
+			world.threat[cell(3, 1)] = 85
+			local x, z = militarytm:outOfTowers(1000, 128, 578, 128)
+			assert.same({ militarytm:clearOfTowers(1000, 128) }, { x, z })
+			assert.equal(0, world.ai.enemyam:TowersAt(x, z))
+		end)
+
 		it("the army back: the scout goes all the same, alone (order 95)", function()
 			blob(7, 2, 2, 25)
 			tactictm.army = "back"

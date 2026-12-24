@@ -146,6 +146,26 @@ describe("SGO EnemyAM, the threat", function()
 			end)
 		end)
 
+		it("TowerMayCover: a tower known, or a dot that never moved within the range of the light tower", function()
+			world.ally.armygm.UNITS.armllt = { RANGE = { G = 430 } }
+			world.ally.armygm.UNITS.corllt = { RANGE = { G = 435 } }
+			local POS = world.grid.CELLS[LAND].POS
+			local function may(dx)
+				return enemyam:TowerMayCover(POS.x + dx, POS.z)
+			end
+			assert.is_false(may(0))
+			world.frame = 1800
+			world:place(10, "mex", ENEMY, LAND)
+			enemyam:UnitEnteredRadar(10, ENEMY)
+			round()
+			assert.equal(10, enemyam.UNKNOWN_STATIC[1].id)
+			assert.same({ true, true, false }, { may(0), may(430), may(431) }) -- not UNKNOWN_RANGE, 600
+			seen(10, "mex", LAND) -- it is no tower
+			assert.is_false(may(0))
+			seen(20, "turret", LAND) -- its own range
+			assert.same({ true, false }, { may(431), may(3 * 256) })
+		end)
+
 		it("has the torpedoes in S and W, and the depth charges only in S", function()
 			seen(20, "torpedoes", LAND)
 			assert.same({ 0, 0, 180, 180 }, at(enemyam.THREAT_STATIC, LAND))
