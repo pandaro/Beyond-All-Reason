@@ -14,13 +14,13 @@ shard_include("openings")
 --is there so that no value at 0 blocks it alone. With 3 nano turrets and our army as the enemy's it starts earlier than the rule before (32 - 7 x the metal
 --stored over the storage: 28 of income with the storage empty, not 32); with the army at 0.66 (ours at minute 10 in
 --the base of order 81) it wants 35 of income with the storage empty, or 30 at half. While it is under way, no push
---starts (t2Building: pushBlock) and the T1 labs wait while the metal stored is under T1_HOLD_LEVEL of the storage
---(T1LabsHeld, hold): there the metal is what limits the advanced lab, over it the build power is
+--starts (t2Building: pushBlock) and the T1 labs wait while the metal stored is less than what it lacks to be finished
+--(T1LabsHeld, hold; pandaro, 24 December 2026: no threshold of ours, "if we have all the metal that builds it, the rest
+--we may spend"): there the metal is what limits the advanced lab, over it the build power is
 local T2_ARMY_LOW = 0.5 --@tune 0.25 0.75
 local T2_ARMY_HIGH = 1 --@tune 0.75 1.5
 local T2_BASE = 0.1 --@tune 0 0.25 added to each of the four
 local T2_SUM = 2.7 --@tune 2 3.5
-local T1_HOLD_LEVEL = 0.1 --@tune 0.05 0.25
 local BASE_SAFE = 100 --@tune 50 200 the threat on the base under which it is not in danger at all (baseDanger)
 local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: a veto all the same
 local GIFT_GRACE = 90 --@tune 45 180 frames for a builder given to an ally to leave the team: later the gift failed, and it is ours
@@ -32,6 +32,7 @@ local spGetUnitPosition = Spring.GetUnitPosition
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
+local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 
 local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 local NONE = {} ---@type table[]
@@ -125,9 +126,24 @@ function INPUTS.t2Building(self) --our advanced labs started and not finished
 	return started
 end
 
---the T1 labs wait: an advanced lab of ours is under way and the metal stored is under T1_HOLD_LEVEL of the storage
+--the metal stored (EconomyTM: its short average) is less than what the advanced labs of ours under way (T2Lab, the ones of
+--t2Building) lack to be finished, the metal cost of each x its part not built yet (pandaro, 24 December 2026); false with
+--none under way
+function LabsTM:yardLacksMetal()
+	local left, t2 = 0, self:T2Lab()
+	for _, rec in pairs(self.LABS) do
+		local UNIT = rec.UNIT
+		if not rec.ready and UNIT.defId == t2 then
+			local _, progress = spGetUnitIsBeingBuilt(rec.id)
+			left = left + UNIT.metalCost * (1 - (progress or 0))
+		end
+	end
+	return left > 0 and self.ai.economytm:Now("metal", "level") < left
+end
+
+--the T1 labs wait: the metal stored does not finish the advanced lab of ours under way (yardLacksMetal)
 function LabsTM:T1LabsHeld()
-	return self:Input("t2Building") > 0 and self.ai.managementtm:Input("metalLevel") < T1_HOLD_LEVEL
+	return self:yardLacksMetal()
 end
 
 --the threat on the base over the force of our strongest group: 0 under BASE_SAFE, at most BASE_DANGER_MAX, that also

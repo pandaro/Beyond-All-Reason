@@ -8,8 +8,8 @@
 --lab does not stop; a batch of one when its unit goes in. All from events: the units that go in and come out of the labs,
 --the units that die, the labs themselves (LabsB). The units that are there, alive or in a lab, are counted by purpose in
 --AlliesAM (allies_purpose.lua), that is told here; the ones ordered and not in a lab yet are counted here. A lab never
---waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our advanced lab is
---under way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
+--waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while the metal stored
+--does not finish our advanced lab under way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
 shard_include("toolbox")
 shard_include("chooser")
 shard_include("debug_gm")

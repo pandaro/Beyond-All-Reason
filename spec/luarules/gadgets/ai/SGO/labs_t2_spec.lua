@@ -306,7 +306,8 @@ describe("SGO the level 2", function()
 
 		local function underWay() -- an advanced lab started by the commander on a place of ours
 			local _, x, z = world.ai.placementtm:Place("lab", ids.armalab, 10, world.ai.armygm.UNITS.armck)
-			return make("armalab", x, z, 10, true)
+			local yard = make("armalab", x, z, 10, true)
+			return yard, SgoTeam.arrived(world, yard, "LabsB")
 		end
 
 		it("counts in t2Building, that stops a push (TacticTM:pushBlock)", function()
@@ -317,7 +318,8 @@ describe("SGO the level 2", function()
 			assert.are.equal(1, labstm.VALUES.t2Building)
 		end)
 
-		it("makes the T1 labs wait while the metal stored is under 10%, then they go on", function()
+		-- pandaro, 24 December 2026: no threshold; it costs 2600, the storage is 1000
+		it("makes the T1 labs wait while the metal stored does not finish it, then they go on", function()
 			labstm.Pick = function() -- no intent for the lab
 				return nil
 			end
@@ -325,28 +327,31 @@ describe("SGO the level 2", function()
 			economy(0.5, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(0, waitsTo(T1.id))
-			local T2 = underWay()
-			economy(0.5, 1, 34, 800)
+			local T2, LAB = underWay()
+			world.units[T2].progress = 0.9 -- 260 to go
+			economy(0.27, 1, 34, 800)
 			labstm:Update() -- the metal is there: they work
 			assert.are.equal(0, waitsTo(T1.id))
 			assert.are.equal(0, #lines("event=hold"))
-			economy(0.06, 1, 34, 800)
+			economy(0.25, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(1, waitsTo(T1.id))
-			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=1 labs=1 metal_level=0%.06"))
+			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=1 labs=1 metal_level=0%.25"))
 			world.units[T1.id].queue = { { id = CMD.WAIT } }
 			world.frame = world.frame + 300
 			labstm:Update() -- the WAIT stays: decision 62 does not take it away
 			assert.are.equal(1, waitsTo(T1.id))
-			economy(0.5, 1, 34, 800)
+			world.units[T2].progress = 0.95 -- the same metal is enough for the 130 left
+			economy(0.25, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(2, waitsTo(T1.id))
-			assert.are.equal(1, #lines("event=release level=1 labs=1 metal_level=0%.50 seconds=%d+"))
+			assert.are.equal(1, #lines("event=release level=1 labs=1 metal_level=0%.25 seconds=%d+"))
 			world.units[T1.id].queue = {}
 			economy(0.06, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(3, waitsTo(T1.id))
 			SgoTeam.finished(world, T2)
+			LAB:OwnerBuilt()
 			world.units[T1.id].queue = { { id = CMD.WAIT } }
 			economy(0.06, 1, 34, 800)
 			labstm:Update() -- finished: they go on
