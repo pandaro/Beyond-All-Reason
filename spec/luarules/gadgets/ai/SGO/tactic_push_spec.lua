@@ -106,11 +106,11 @@ describe("SGO tactic_push", function()
 			assert.same({ 640, 500 }, { orderTo(rez, 640, 900, "rez") })
 		end)
 
-		it("lets a scout pass, not one on a leak, and a plane", function()
+		it("lets a scout pass, one that sees a leak too, and a plane", function()
 			unit.isScout = true
 			assert.same({ 640, 900 }, { orderTo(unit, 640, 900) })
-			unit.leak, unit.post = {}, -3
-			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "leak") })
+			unit.leak = {} -- it stays on its side of the group, that has just passed the line
+			assert.same({ 640, 900 }, { orderTo(unit, 640, 900, "leak") })
 			assert.is_true(may({ UNIT = { mtype = "air" } }, 640, 900))
 		end)
 
