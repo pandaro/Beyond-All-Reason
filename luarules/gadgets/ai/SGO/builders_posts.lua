@@ -241,7 +241,9 @@ end
 function BuildersTM:expandAgain()
 	for _, builder in ipairs(self.LIST) do
 		if builder.post == "expansion" and builder.job == "follow" and levelOf(builder) == 1 then
-			local _ = self:owedTower(builder) or self:tryGeo(builder) or self:expanderMex(builder)
+			if self:owedTower(builder) or self:tryGeo(builder) or self:expanderMex(builder) then
+				self:pairStart(builder) --the extractor kept for its radar (expanderRadar), as in assign
+			end
 		end
 	end
 end

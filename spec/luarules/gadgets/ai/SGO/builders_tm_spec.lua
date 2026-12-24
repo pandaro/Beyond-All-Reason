@@ -3078,6 +3078,23 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are_not.equal("radar", builder.job)
 		end)
 
+		it("of an expander that helped and was given an extractor again (expandAgain) too", function()
+			builder.post, builder.job, builder.waiting = "expansion", "follow", false
+			builderstm.expanderMex = function(self, unit)
+				local key, x, z = buildingstm:TakeSpot(2, ids.armmex, unit.id)
+				unit:Build("mex", key, ids.armmex, x, z)
+				unit.need = "expansion"
+				return true
+			end
+			builderstm:expandAgain()
+			builderstm.expanderMex = nil
+			assert.equal("mex", builder.job)
+			world.units[20].x, world.units[20].z = builder.x + 40, builder.z
+			create(502, "armmex", builder.x, builder.z, 20)
+			SgoTeam.finished(world, 502)
+			radarThere(builder, 500, 300)
+		end)
+
 		it("under half the reach from a radar: none", function()
 			create(71, "armrad", 700 - 1, 300, 99)
 			makes(builder, 2)
