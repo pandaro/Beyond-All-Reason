@@ -190,6 +190,20 @@ describe("SGO PlacementTM", function()
 			assert.same({ i, true, key, {} }, { again, reached, same, TRIED })
 			assert.are_not.equal(i, (labPlace("armlab"))) -- its place promised: another one
 		end)
+
+		it("is not the cell of the dead lab where the builder would flee: another by the same nano turret", function()
+			nano(701, 1, 1)
+			world.DEFS[ids.armnanotc].buildDistance = 400
+			local _, _, deadX, deadZ, key = labPlace("armlab")
+			buildingstm:Release(key, 20) -- the lab dead
+			world.ai.builderstm.fleesAt = function(_, _, x, z)
+				return x == deadX and z == deadZ
+			end
+			local _, reached, x, z, other = labPlace("armlab")
+			assert.is_true(reached)
+			assert.is_true(away(701, x, z) <= 400)
+			assert.are_not.equal(key, other)
+		end)
 	end)
 
 	describe("the road of a builder (order 31)", function()

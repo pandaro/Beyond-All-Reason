@@ -143,18 +143,20 @@ end
 
 --S8 (pandaro, 24 December 2026), one rule for the labs of every level: the place of the lab defID for the builder,
 --promised, within the build distance of a nano turret that builds it (labNanos). The nano turrets are tried from the
---closest to the middle of them and of the base; for each the cell already open for that lab with its place free, else a
---new one (openLab). Without any, or with no room by any, the free place near the base (Place). Its key, x, z, and true if
+--closest to the middle of them and of the base; for each the cell already open for that lab with its place free, but
+--where the builder would flee (fleesAt: tryPlace lets that place go, and it would be given again at every try), else a new
+--one (openLab). Without any, or with no room by any, the free place near the base (Place). Its key, x, z, and true if
 --a nano turret reaches it; nil if none
 function PlacementTM:LabPlace(defID, builder)
-	local buildingstm, LIST = self.ai.buildingstm, self.LAB_NANOS
+	local buildingstm, builderstm, LIST = self.ai.buildingstm, self.ai.builderstm, self.LAB_NANOS
 	local OPEN = buildingstm.OPEN
 	for k = 1, self:labNanos(builder) do
 		local x, z, reach = LIST[k].x, LIST[k].z, LIST[k].reach
 		for _, i in ipairs(OPEN.LIST) do
 			local CELL = OPEN:Get(i)
 			local place = CELL.role == "lab" and CELL.defID == defID and CELL.PLACES
-			if place and (place[1] - x) ^ 2 + (place[2] - z) ^ 2 <= reach * reach then
+			local near = place and (place[1] - x) ^ 2 + (place[2] - z) ^ 2 <= reach * reach
+			if near and not builderstm:fleesAt(builder, place[1], place[2], 1) then
 				local key, placeX, placeZ = buildingstm:takePlace(i, CELL, builder.id)
 				if key then
 					return key, placeX, placeZ, true
