@@ -485,7 +485,8 @@ end
 -- order 62 (pandaro): the lab of level 3. One a team, with an advanced lab of ours finished and the economy for it
 -- (EconomyTM:T3Economy); made by a builder of level 2 that builds it, the eco of level 2 first (BuildersTM:tryT3), in
 -- the cell of PlacementTM:T3Place. Order 68 (pandaro): it has LabsB
--- (behaviours.lua), so it is among our labs, built and finished (T3Labs: one a team), and it no more stops the pushes. Its
+-- (behaviours.lua), so it is among our labs, built and finished (T3Labs: one a team). Under way it stops no push
+-- (pandaro, 24 December; it did in order 62 and from order 72), only the labs of level 2 (T2LabsHeld). Its
 -- army: T3Unit. Lines t3 of the black box: due, start, finished
 
 --the unit def ID of the lab of level 3 that the builder builds: the cheapest of level 3 or more that makes no planes;
@@ -526,8 +527,8 @@ function LabsTM:T3Labs()
 	return count, building
 end
 
---a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one started and not finished. No push (TacticTM:
---pushBlock, pushKeep) and the labs of level 2 wait (T2LabsHeld)
+--a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one started and not finished. The labs of level
+--2 wait (T2LabsHeld); the pushes go on (pandaro, 24 December)
 function LabsTM:T3Building()
 	local _, building = self:T3Labs()
 	return building > 0

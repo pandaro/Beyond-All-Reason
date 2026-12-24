@@ -39,7 +39,7 @@ shard_include("utility")
 --alliance is even there (MayCallOut, EvenThere). For the army, all that goes by MilitaryB, the rez too; not the builders
 --and the commander (by the boldness), nor the planes (the reviewer: the line is on the ground).
 --The black box: a line frontline at every change of state; a line push at every step of a push: gather, cancel, start,
---arrive, hold (once a minute), done, recall, t2, t3, leave, exit, dead, nobuilder (order 67: with the cell and the kinds
+--arrive, hold (once a minute), done, recall, t2, leave, exit, dead, nobuilder (order 67: with the cell and the kinds
 --of the target, and end= at its end); a line pushvote at every choice of the target, a line boldness once a minute
 
 --The targets of a push (order 67, pandaro: the pushes vote their target).
@@ -668,7 +668,7 @@ function TacticTM:armyReturns(LINE) --the army back from a push: until its middl
 	self.returning = self.returning and self:Beyond(LINE.x, LINE.z)
 end
 
---the army goes to the state to (line, push, back), why (vantaggio, svantaggio, vuoto, t2, t3, meta): its units to their
+--the army goes to the state to (line, push, back), why (vantaggio, svantaggio, vuoto, t2, meta): its units to their
 --new places at once; a line frontline "from=line to=back why=svantaggio units=20 estimate=0.62" and, with FIGHT, the
 --fight of that estimate (keepFight), " ours=1200 turrets=300 allies=900 enemy=2400 radius=700 blobs=2 known=1": the
 --metal of the army but its antiair, of our turrets, of the armies of the allies (0 to a push: not asked for) and of the
@@ -933,9 +933,9 @@ end
 
 --the target of the push if it still is one, else nil (order 67): it ends when it is done (pushFinished: done), its
 --estimate there (what we see now, pushNow: order 71) under 1 - the boldness of the target now (pushExitAt, order 72;
---exit: pandaro, the army goes back), our advanced lab starts (t2, order 59) or our lab of level 3 is built
---(t3: order 72, pandaro, back after order 68). A call (order 90): when its order is over (callOver), done or nobuilder.
---What is still to build there (pushNeeds) at every look
+--exit: pandaro, the army goes back) or our advanced lab starts (t2, order 59). Our lab of level 3 under way ends it no
+--more (pandaro, 24 December; it did from order 72). A call (order 90): when its order is over (callOver), done or
+--nobuilder. What is still to build there (pushNeeds) at every look
 function TacticTM:pushKeep()
 	local T = self.PUSH
 	if not T then
@@ -947,7 +947,6 @@ function TacticTM:pushKeep()
 		or ((over or not T.call and self:pushFinished(T)) and "done")
 		or (LINE and LINE.count > 0 and self:pushNow(LINE, T) < self:pushExitAt(T) and "exit")
 		or (self.ai.labstm:Input("t2Building") > 0 and "t2")
-		or (self.ai.labstm:T3Building() and "t3")
 		or nil
 	if event then
 		self:pushEnd(LINE, event, spGetGameFrame(), T.success or 0)
@@ -1032,7 +1031,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate, quiet)
 		self.ai.signalsam:PushAt(self.teamId, nil, nil)
 	end
 	local leave = event == "leave" or event == "exit"
-	local why = (leave and "svantaggio") or (event == "t2" and "t2") or (event == "t3" and "t3") or "meta"
+	local why = (leave and "svantaggio") or (event == "t2" and "t2") or "meta"
 	--the fight of that estimate, for the black box: of leave the one of armyFight, just made
 	local there, FIGHT = estimate, event == "leave" and self.ai.militarytm.FIGHT or nil
 	if event == "exit" and ARMY then
@@ -1176,14 +1175,13 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
 end
 
 --what keeps the army from a push (order 59), nil if nothing: not on the line (back), in a fight under START_ESTIMATE
---with start, under EXIT for the gather (fight, order 60), our advanced lab being built (t2), our lab of level 3 being
---built (t3: order 72, pandaro, back after order 68), the army on its way back from a push (rientro) or not together
---(sparsi: order 88). No builder for a target where it builds: the vote (order 67)
+--with start, under EXIT for the gather (fight, order 60), our advanced lab being built (t2), the army on its way back
+--from a push (rientro) or not together (sparsi: order 88). Our lab of level 3 being built keeps it no more (pandaro, 24
+--December; it did from order 72). No builder for a target where it builds: the vote (order 67)
 function TacticTM:pushBlock(start)
 	return (self.army ~= "line" and "back")
 		or (self:armyLosing(start and START_ESTIMATE or MilitaryTM.EXIT) and "fight")
 		or (self.ai.labstm:Input("t2Building") > 0 and "t2")
-		or (self.ai.labstm:T3Building() and "t3")
 		or (self.returning and "rientro")
 		or (self:armySparse() and "sparsi")
 		or nil
@@ -1230,7 +1228,7 @@ function TacticTM:gatherAt(T)
 end
 
 --a gather starts, if nothing stops it: true if so; else a line pushwait with the first reason (nofront, back, fight,
---t2, t3, rientro, sparsi, spots: no candidate, estimate: none tried, nobuilder: only where it builds and no builder)
+--t2, rientro, sparsi, spots: no candidate, estimate: none tried, nobuilder: only where it builds and no builder)
 function TacticTM:gatherStart(LINE, count, frame)
 	local reason = (count == 0 and "nofront") or self:pushBlock(true)
 	local candidates, best, why = 0, nil, nil ---@type integer, table?, string?
@@ -1396,7 +1394,7 @@ local WHY_EVENTS = { arrive = true, hold = true, leave = true, exit = true } --t
 --the units and their metal, the metal of the enemies killed in its fights and of its units dead (order 53; 0 for a
 --gather or a cancel), the estimate (of a gather, a start, a cancel or an end: the success there from order 67, else 0),
 --the units that repair; a cancel ends with why=<reason> (gatherFalls, pushVote). Order 67: the cell and the kinds of
---the target, and at its end why (end: finished, exit, t2, t3, dead, nobuilder, recall). Order 90: the builder that
+--the target, and at its end why (end: finished, exit, t2, dead, nobuilder, recall). Order 90: the builder that
 --called it (- if none)
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
 	local extra = WHY_EVENTS[event] and DebugGM.BLACKBOX and self:pushWhy(T) or nil
@@ -1429,7 +1427,7 @@ function TacticTM:pushWhy(T)
 	)
 end
 
-local END_OF = { done = "finished", leave = "exit", exit = "exit", t2 = "t2", t3 = "t3", dead = "dead" }
+local END_OF = { done = "finished", leave = "exit", exit = "exit", t2 = "t2", dead = "dead" }
 END_OF.nobuilder, END_OF.recall = "nobuilder", "recall"
 
 function TacticTM:pushText(T, event, frame, units, metal, killed, lost, estimate, why, extra)
