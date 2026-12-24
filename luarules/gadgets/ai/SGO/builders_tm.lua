@@ -73,7 +73,7 @@ local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (ro
 --the advanced solar of STAI (buildersbst.lua, specialFilter of _solar_; pandaro, order 15): an eco builder makes it
 --instead of the solar or the wind generator, in a cell of the role mix near the base (advancedSolar). Pandaro (order 19):
 --with the incomes able to pay it in ADVSOL_SECONDS (order 34: nothing on the stores); tied to its own cost, so to every
---faction and map. Not the wind: the solar is steady
+--faction and map. Not the wind: the solar is steady. Not while an advanced lab is under way (block 2, 22 December 2026)
 local ADVSOL_SECONDS = 30 --@tune 15 60
 --order 73: the kinds of the buildings of the economy that tryPlace puts near a nano turret finished (the extractors and the
 --geothermal have a fixed point)
@@ -1264,10 +1264,15 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	return self:tryPlace(builder, kind, defID)
 end
 
---an eco builder that makes it, the incomes over its costs in ADVSOL_SECONDS
+--an eco builder that makes it, the incomes over its costs in ADVSOL_SECONDS, no advanced lab under way
 function BuildersTM:advancedSolar(builder)
 	local economytm, defID = self.ai.economytm, self.DEFS.advsol
-	if not defID or self:limitOf(builder) ~= "eco" or not self:builds(builder, defID) then
+	if
+		not defID
+		or self:limitOf(builder) ~= "eco"
+		or not self:builds(builder, defID)
+		or self.ai.labstm:Input("t2Building") > 0
+	then
 		return false
 	end
 	local UNIT = self.ai.armygm.DEFS[defID] ---@type table

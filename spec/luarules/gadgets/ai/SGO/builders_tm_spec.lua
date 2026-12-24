@@ -272,6 +272,27 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(builderstm:advancedSolar(builder))
 		end)
 
+		-- block 2, pandaro on 22 December: advanced panels while the T2 is made are not intelligent
+		it("make no advanced solar while an advanced lab is under way", function()
+			world.ai.labstm.T2Lab = function()
+				return ids.armalab
+			end
+			SgoTeam.place(world, 40, "armack", cell(3, 3))
+			local _, x, z = world.ai.placementtm:Place("lab", ids.armalab, 40, world.ai.armygm.UNITS.armack)
+			advsolEconomy()
+			assert.is_true(builderstm:advancedSolar(builder)) -- only taken
+			SgoTeam.place(world, 60, "armalab", world.grid:RawPosToIndex(x, z), x, z)
+			SgoTeam.created(world, 60, 40)
+			world.frame = world.frame + 1 -- an input is read once a frame
+			assert.is_false(builderstm:advancedSolar(builder))
+			ecoAt(21)
+			builderstm.BUILDERS[21]:OwnerBuilt()
+			assert.are.same({ -ids.armsolar }, { (orderOf(21)) })
+			SgoTeam.finished(world, 60)
+			world.frame = world.frame + 1
+			assert.is_true(builderstm:advancedSolar(builder))
+		end)
+
 		it("make two solars, then wind generators in cells of their own, on a windy map", function()
 			world = SgoTeam.new(SPOTS)
 			world.env.Game.windMin, world.env.Game.windMax = 3, 10
