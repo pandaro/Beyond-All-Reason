@@ -6,9 +6,7 @@
 --it covers a cell of it; the open chokes, closed if it covers their whole width) over the open ways of our lane: one of
 --twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:OpenChokes), so
 --one closed farther on does not count. The tower of the push (PushTower) is voted too, only the LLT and only the
---cells from which it covers the place of the push. The one owed to an extractor exposed is not
---(StaticTM:OwedTower). Methods of StaticTM (static_tm.lua),
---for its answers (LineTower, PushTower, AreaTower).
+--cells from which it covers the place of the push. Methods of StaticTM (static_tm.lua), for its answers (LineTower, PushTower, AreaTower).
 --The candidates, made again when a builder asks: the cells of our lane (TacticTM:InLane) within the longest range of
 --the towers of the builder from our section of the line (TacticTM:LineCells), behind or ahead (order 50); and the
 --cells where the team may work

@@ -1,15 +1,11 @@
 --what is still open to the enemy in the lane of a team of the alliance (ControlAM:LaneCode): the open breach (OpenBreach),
---the open chokes (OpenChokes); and its extractors with no tower close enough (Exposed).
+--the open chokes (OpenChokes).
 --Methods of StaticAM (static_am.lua), asked by its AI (StaticTM, CommanderTM, TacticTM). Made again at every call, in
 --the same table of the team: who keeps it sees the last one
-
-local MTYPE = "bot" --the ground of the paths, as static_am.lua
-local EXPOSED_KEYS = { "mex", "geo" } ---@type string[] the lists of AlliesAM of Exposed
 
 function StaticAM:initOpen()
 	self.OPEN_BREACH = {} ---@type table<integer, table?> team -> its open breach (OpenBreach)
 	self.OPEN_CHOKES = {} ---@type table<integer, table?> team -> its open chokes (OpenChokes)
-	self.EXPOSED = {} ---@type table<integer, table?> team -> its extractors exposed (Exposed)
 end
 
 --the open breach of the team (order 54): the cells of the free paths (FreePath) to every base of the alliance, in their
@@ -83,54 +79,4 @@ function StaticAM:OpenChokes(teamId)
 		end
 	end
 	return OPEN
-end
-
---the extractors and geothermals of the team finished, that the enemy reaches on foot, with no tower of the ground of the
---alliance, there or promised, within near elmos (AlliesAM:TowerDistance; StaticTM:OwedTower says it). X, Z, PART how
---far each is toward the enemy (ControlAM:FootPart), the most toward it first, ID their unit IDs, count of them; none
---while the ground is not ready
-function StaticAM:Exposed(teamId, near)
-	local OPEN = self.EXPOSED[teamId] or { X = {}, Z = {}, PART = {}, ID = {} }
-	self.EXPOSED[teamId] = OPEN
-	OPEN.count = 0
-	local controlam, alliesam, grid = self.ai.controlam, self.ai.alliesam, self.ai.gridgm
-	local GROUND = controlam.GROUNDS[MTYPE] ---@type table?
-	if not GROUND or not GROUND.ready then
-		return OPEN
-	end
-	for _, key in ipairs(EXPOSED_KEYS) do
-		for _, CARD in ipairs(alliesam:List(teamId, key)) do
-			local i = CARD.finished and CARD.x and grid:RawPosToIndex(CARD.x, CARD.z)
-			if i and self:onFoot(GROUND, i) and alliesam:TowerDistance(CARD.x, CARD.z) > near then
-				self:addExposed(OPEN, CARD, controlam:FootPart(i) or 0)
-			end
-		end
-	end
-	return OPEN
-end
-
-function StaticAM:addExposed(OPEN, CARD, part) --in its place by part; of two as far, the first that came
-	local XS, ZS, PARTS, IDS, n = OPEN.X, OPEN.Z, OPEN.PART, OPEN.ID, OPEN.count + 1
-	while n > 1 and PARTS[n - 1] < part do
-		XS[n], ZS[n], PARTS[n], IDS[n] = XS[n - 1], ZS[n - 1], PARTS[n - 1], IDS[n - 1]
-		n = n - 1
-	end
-	XS[n], ZS[n], PARTS[n], IDS[n] = CARD.x, CARD.z, part, CARD.id
-	OPEN.count = OPEN.count + 1
-end
-
---a bot walks to the cell i from an enemy start, whatever our towers (Reached stops at the cells they hit: it would leave
---out an extractor in the range of a tower too far to save it); a cell out of the networks as the closest one in them
-function StaticAM:onFoot(GROUND, i)
-	local NETWORKS = GROUND.NETWORKS
-	local cell = NETWORKS:Get(i) > 0 and i or self.ai.controlam:NearNetwork(GROUND, i)
-	if not cell then
-		return false
-	end
-	for _, start in ipairs(self.REACH_FROM) do
-		if NETWORKS:Get(start) == NETWORKS:Get(cell) then
-			return true
-		end
-	end
-	return false
 end

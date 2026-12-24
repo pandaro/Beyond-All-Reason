@@ -30,7 +30,7 @@ local WITH_LAB = { input = "labs", curve = "linear", from = 0, to = 1 }
 Openings = {
 	START_MEX_LEAST = 2, --@tune 1 4 extractors of the start that are taken a longer walk away
 	MEX_WALK = 12, --@tune 6 24 seconds of walk of the commander to the next extractor of the start
-	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST; of any builder to a tower owed too (StaticTM:OwedTower)
+	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST
 	ENERGY = 40, --@tune 20 80 the energy income of a team out of its opening (STAI: energy over 40)
 	FAR = 0.1, --@tune 0.05 0.3 the part of the weight of a job of the base for who is far, with another builder there
 	--the level 2 (LabsTM, labs_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our

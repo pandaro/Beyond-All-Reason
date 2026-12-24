@@ -237,11 +237,11 @@ function BuildersTM:setPost(builder, post, why)
 	end
 end
 
---the expanders of level 1 that help, with no extractor: a tower owed, an extractor or a geothermal again if there is one
+--the expanders of level 1 that help, with no extractor: an extractor or a geothermal again if there is one
 function BuildersTM:expandAgain()
 	for _, builder in ipairs(self.LIST) do
 		if builder.post == "expansion" and builder.job == "follow" and levelOf(builder) == 1 then
-			if self:owedTower(builder) or self:tryGeo(builder) or self:expanderMex(builder) then
+			if self:tryGeo(builder) or self:expanderMex(builder) then
 				self:pairStart(builder) --the extractor kept for its radar (expanderRadar), as in assign
 			end
 		end

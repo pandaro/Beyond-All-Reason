@@ -1,13 +1,12 @@
 shard_include("toolbox")
 shard_include("faction_lists")
 shard_include("utility")
-shard_include("openings")
 shard_include("debug_gm")
 
 --the armed towers (order 91, pandaro: "everything that is an armed tower is decided in StaticTM: the point to defend,
 --which tower"): whether to make one, which one and in what cell. Who builds says "I am here, for this" and has the
 --answer: the key of the place promised, the tower and x, z; nil if none. LineTower: on the line (the statics, the
---commander as expander); OwedTower: of an extractor exposed; PushTower: of the push;
+--commander as expander); PushTower: of the push;
 --AreaTower: of the commander with the army;
 --RetreatTower: its one at a retreat; BaseTower: of the opening; Antiair: of the air (static_air.lua). The ones of the
 --ground by a vote (static_vote.lua), one big at a time (static_big.lua). PlacementTM finds the exact place in the cell,
@@ -27,7 +26,6 @@ local TOWER_APART = 130 --@tune 60 260
 local SAME_APART = 0.5 --@tune 0.3 1
 local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
 
-local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 
@@ -56,8 +54,6 @@ function StaticTM:Init()
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
 	self.AA_FAILED = {} ---@type table<integer, integer?> cell -> when a tower of the air had no place near its point
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (static_big.lua): id, need, defID
-	--the black box: why -> the extractors whose line towerno is written, since the last tower taken for them (OwedTower)
-	self.OWED_WHY = { noplace = {}, unsafe = {} } ---@type table<string, table<integer, true?>>
 	self.roomRefused = 0 ---@type integer places refused by TowerRoom, with the black box (line towertry)
 	self:initVote() --static_vote.lua
 end
@@ -177,86 +173,6 @@ function StaticTM:PushTower(builder, x, z)
 		end
 	end
 	return nil
-end
-
---the light tower owed to an extractor or geothermal of ours exposed (StaticAM:Exposed), the most toward the enemy first:
---of the ones within the walk of an extractor (Openings.MEX_WALK_LEAST, by the speed of the builder), where it may make a
---tower (mayDefend) and take an extractor (not TacticTM:MexShut; the commander only before the middle, as
---PlacementTM:nextMex), the first with a place (owedPlace). One without is left for the next one, and asked again by who
---comes after: the debt lasts until the tower is there. Promised: its key, the tower and x, z; nil if none. With the black
---box, a line towerno for the ones without.
---Close enough is the range of the light tower less the one of a raider (ArmyGM.raidRange): there it still hits a raider
---that shoots at the extractor from the other side; farther, the extractor is in its range and dies all the same
-function StaticTM:OwedTower(builder)
-	local builderstm, tactictm = self.ai.builderstm, self.ai.tactictm
-	local defID = builderstm.DEFS.llt
-	local unitX, _, unitZ = spGetUnitPosition(builder.id)
-	if not defID or not unitX or not builderstm:builds(builder, defID) then
-		return nil
-	end
-	local walk = Openings.MEX_WALK_LEAST * (builder.UNIT.speed or 0)
-	local armygm = self.ai.armygm
-	local near = armygm.DEFS[defID].RANGE.G - armygm.raidRange
-	local OWED = self.ai.staticam:Exposed(self.teamId, near)
-	for n = 1, OWED.count do
-		local x, z = OWED.X[n], OWED.Z[n]
-		local ours = not builder.isCommander or OWED.PART[n] < 0.5
-		local walks = ours and Toolbox.Distance(unitX, unitZ, x, z) <= walk
-		if walks and not tactictm:MexShut(x, z) and builderstm:mayDefend(builder, defID, x, z) then
-			local key, placeX, placeZ, why = self:owedPlace(builder, defID, x, z, near)
-			self:owedLine(OWED.ID[n], x, z, why)
-			if key then
-				return key, defID, placeX, placeZ
-			end
-		end
-	end
-	return nil
-end
-
---"[SGO bb] <frame> <team> towerno unit=1204 x=1376 z=5344 why=noplace" of an extractor whose tower owed has no place now,
---once for each why until one is taken for it; without a why it has one: they may be written again
-function StaticTM:owedLine(unitID, x, z, why)
-	local NOPLACE, UNSAFE = self.OWED_WHY.noplace, self.OWED_WHY.unsafe
-	if not why then
-		NOPLACE[unitID], UNSAFE[unitID] = nil, nil
-	elseif DebugGM.BLACKBOX and not self.OWED_WHY[why][unitID] then
-		self.OWED_WHY[why][unitID] = true
-		local text = string.format("unit=%d x=%d z=%d why=%s", unitID, x, z, why)
-		DebugGM.BB(spGetGameFrame(), self.teamId, "towerno", text)
-	end
-end
-
---the place of the tower owed to the extractor at x, z, within reach elmos of it: on the side of the enemy
---(ControlAM:EnemyWay), else around it. Not beyond the line, where it would call a push (TacticTM:Beyond), and safe at the
---middle of its cell (ControlAM:SafeTo, as LineTower). Promised: its key and x, z; if none nil and, the fourth, why:
---unsafe if a place was good but not safe, else noplace
-function StaticTM:owedPlace(builder, defID, x, z, reach)
-	local controlam, grid = self.ai.controlam, self.ai.gridgm
-	local placementtm, tactictm = self.ai.placementtm, self.ai.tactictm
-	local wayX, wayZ = controlam:EnemyWay()
-	local why = "noplace"
-	for try = wayX and 1 or 2, 2 do
-		local askX, askZ, range = x, z, reach
-		if try == 1 then
-			askX, askZ, range = x + wayX * reach / 2, z + wayZ * reach / 2, reach / 2
-		end
-		local key, placeX, placeZ =
-			placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, askX, askZ, "G", range)
-		if key then
-			local POS = grid.CELLS[grid:RawPosToIndex(placeX, placeZ)].POS
-			if
-				Toolbox.Distance(x, z, placeX, placeZ) <= reach --a cell just opened gives any place of its own
-				and not tactictm:Beyond(placeX, placeZ)
-			then
-				if controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z) then
-					return key, placeX, placeZ
-				end
-				why = "unsafe"
-			end
-			self.ai.buildingstm:Release(key, builder.id)
-		end
-	end
-	return nil, nil, nil, why
 end
 
 --an LLT by the vote in the area of the commander (order 59): the pairs from the best (Vote, only the LLT) of the cells

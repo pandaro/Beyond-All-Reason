@@ -17,8 +17,7 @@ shard_include("builders_b")
 --it, no other (block 2, pandaro); then
 --the next extractor (BuildersTM:expanderMex, PlacementTM:nextMex: the closest, if it is
 --safe). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:FootPart of the spot under 0.5, as
---commanderPoints); with none it stays here: the tower owed to an extractor of ours (BuildersTM:owedTower; block 2: the
---other expanders make it before the next extractor), then the towers of the line (frontNano, frontTower). It never goes
+--commanderPoints); with none it stays here: the towers of the line (frontNano, frontTower). It never goes
 --to the front from here by itself: only after home. Order 87: for home (4) and for the T2 of the extractors (3) as from
 --any other step
 --2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there

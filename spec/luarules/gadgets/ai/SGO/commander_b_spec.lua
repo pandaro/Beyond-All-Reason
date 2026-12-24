@@ -171,10 +171,10 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		-- order 65 (pandaro): it never leaves a job half done
-		it("the tower owed not begun yet does not hold it (the debt stays)", function()
+		it("a tower not begun yet does not hold it", function()
 			out(21)
 			world.armyLevel = 3
-			commander.job, commander.need = "defence", "owedTower"
+			commander.job, commander.need = "defence", "static:tower"
 			assert.same({ 4, 0 }, { turn() })
 		end)
 
@@ -436,7 +436,7 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("leaves its job half done only to flee (order 65)", function()
-			commander.job, commander.need, commander.buildingID = "defence", "owedTower", 950
+			commander.job, commander.need, commander.buildingID = "defence", "static:tower", 950
 			enemies(4)
 			assert.is_true(flee(100))
 			assert.is_nil(commander.job)

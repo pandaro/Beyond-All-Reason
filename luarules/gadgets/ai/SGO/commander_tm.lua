@@ -398,9 +398,7 @@ end
 --opening is open again and the commander plays it (S8, ManagementTM:LookOpening).
 --Expander, out for an open breach (it would follow the T2 of the extractors: NextStep why breach), first the
 --tower of the vote that covers it, no other (frontTower "breach"); then
---its extractor (BuildersTM:expanderMex), then, with none to take, the tower owed to an extractor of ours
---(BuildersTM:owedTower; block 2: for the commander after the extractor, for the builders before it), else
---the towers of the line as before (order 44: frontNano,
+--its extractor (BuildersTM:expanderMex), else the towers of the line as before (order 44: frontNano,
 --frontTower); t2mex it follows the T2 of
 --the extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
@@ -421,7 +419,7 @@ function CommanderTM:Job(id)
 	elseif step == 1 then
 		if why == "breach" and builderstm:frontTower(B, "breach") then --block 2 (pandaro): the tower that closes it first
 			return true
-		elseif builderstm:expanderMex(B) or builderstm:owedTower(B) then
+		elseif builderstm:expanderMex(B) then
 			return true
 		elseif builderstm:frontNano(B) then
 			return true

@@ -724,10 +724,9 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---an expander (order 49): the tower owed to an extractor of ours (owedTower), a geothermal or an extractor, else it keeps
---its post and helps (helpJob). The radar of its last extractor comes before (assign)
+--an expander (order 49): a geothermal or an extractor, else it keeps its post and helps (helpJob). The radar of its last extractor comes before (assign)
 function BuildersTM:expansionJob(builder)
-	if self:owedTower(builder) or self:tryGeo(builder) or self:expanderMex(builder) then
+	if self:tryGeo(builder) or self:expanderMex(builder) then
 		return true
 	end
 	return self:helpJob(builder)
@@ -785,8 +784,8 @@ end
 --you do not leave without the mex and the tower»): with the metal stored over GROUP_TOWER_METAL of the storage the tower
 --first, else the extractor first. The tower by the vote (StaticTM:PushTower, order 57); one try, if it has none the
 --builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
---let go while the tower is made), the tower if the extractor is alive. The tower of the other extractors is owed
---(owedTower)
+--let go while the tower is made), the tower if the extractor is alive. The other extractors have no
+--tower of their own (pandaro, 24 December): the towers are of the vote
 function BuildersTM:pairStart(builder)
 	local kind = builder.job
 	if kind ~= "mex" and kind ~= "geo" or builder.need == "startMex" or self:limitOf(builder) == "eco" then
@@ -893,14 +892,7 @@ function JOBS.mex(self, builder)
 	return self:tryMex(builder)
 end
 
---the tower owed to an extractor of ours, then a new extractor; the commander (block 2) the extractor first, the tower
---with none to take, as after the opening (CommanderTM:Job)
-function JOBS.expand(self, builder)
-	if builder.isCommander then
-		return self:tryMex(builder) or self:owedTower(builder)
-	end
-	return self:owedTower(builder) or self:tryMex(builder)
-end
+JOBS.expand = JOBS.mex --the job of the opening
 
 function JOBS.buildpower(self, builder, INTENT)
 	return self:tryBuildpower(builder, INTENT)
@@ -992,7 +984,7 @@ end
 --where it is safe for the builder (ControlAM: SafeAt x, z first, so no cell is opened nor road looked at for nothing;
 --then SafeTo the place), the others not where it would flee (dropUnsafe). A radar never
 --beyond the line as it is now, with the army back too (pandaro, block 2: «if it is fixed it is made behind the line»;
---TacticTM:Beyond, as the tower owed): there it would call a push; nor too close to another (PlacementTM:RadarGap). True
+--TacticTM:Beyond): there it would call a push; nor too close to another (PlacementTM:RadarGap). True
 --if taken; else false and, of a radar, why not: builds (it does not make it), cell (no place, and the cell of x, z does
 --not open: hostile, or its middle not safe for it), place (no place free), line (beyond the line), near (too close to
 --another), or what ControlAM:SafeTo says (tower, mobile, road)
@@ -1736,7 +1728,7 @@ end
 --the minute, then zero: the turns, the retries, the milliseconds of the turns and of the longest. flee, posts, push,
 --commander and loop are parts of turn, one after the other; assign, the retries, is inside loop (not ecoDrop). The others
 --are of a function whoever asks it, also out of the loop and out of the turn (the events): mex PlacementTM:Mex and Mex2,
---pair StaticTM:PushTower and OwedTower, resume resumeTower, nano frontNano for a static (not for the commander). As the
+--pair StaticTM:PushTower, resume resumeTower, nano frontNano for a static (not for the commander). As the
 --ms of the line towertry (LineTower), they are not to be taken from assign: what is missing is looked for on the whole of the
 --engine, the line Shard timer summary; that less turn is the events
 function BuildersTM:turnLine(frame, start)

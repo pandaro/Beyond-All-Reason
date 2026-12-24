@@ -4,8 +4,6 @@
 -- changes. The start of SGO with ArmyGM in it is in map_gm_spec.lua.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
-local RealUnitDefs = require("spec/support/real_unit_defs")
-
 local ROOT = "luarules/gadgets/ai/"
 local DEFAULT, VTOL, SUBS = 0, 7, 11
 
@@ -860,49 +858,5 @@ describe("SGO ArmyGM", function()
 		end
 		local army = newArmy(units)
 		assert.is_true(army.UNITS.armfastboat.raider and army.UNITS.armquick2.raider)
-		assert.equal(260, army.raidRange)
-		assert.equal(0, newArmy({}).raidRange)
-	end)
-
-	-- a real unit: what tells a raider and the range of a tower, the rest as PLAIN_UNIT
-	local function realUnit(name, def)
-		local weapons = {}
-		for _, mount in pairs(def.weapons or {}) do
-			for key, weaponDef in pairs(def.weapondefs or {}) do
-				local damage = string.lower(key) == string.lower(mount.def) and weaponDef.damage
-				if damage then
-					weapons[#weapons + 1] = weapon(string.lower(mount.onlytargetcategory or "surface"), {
-						range = weaponDef.range,
-						damages = { [DEFAULT] = damage.default, [VTOL] = damage.vtol },
-					})
-				end
-			end
-		end
-		return unit(name, {
-			params = def.customparams,
-			class = string.lower(def.movementclass or ""),
-			speed = def.speed or 0,
-			isImmobile = (def.speed or 0) == 0,
-			canFly = def.canfly == true,
-			isBuilder = def.builder == true,
-			metalCost = def.metalcost,
-			weapons = weapons,
-		})
-	end
-
-	it("with the real units, the light tower of each side saves an extractor from this far", function()
-		local units = {}
-		for name, def in pairs(RealUnitDefs.byName()) do
-			units[#units + 1] = realUnit(name, def)
-		end
-		local army, env = newArmy(units)
-		env.VFS.Include(ROOT .. "SGO/faction_lists.lua")
-		assert.is_true(army.UNITS.armpw.raider and army.UNITS.corak.raider and army.UNITS.leggob.raider)
-		assert.equal(army.UNITS.leggob.RANGE.G, army.raidRange)
-		local NEAR = {}
-		for side, FACTION in pairs(env.FactionLists) do
-			NEAR[side] = army.UNITS[FACTION.llt].RANGE.G - army.raidRange
-		end
-		assert.same({ arm = 169, cor = 174, leg = 169 }, NEAR)
 	end)
 end)
