@@ -97,8 +97,9 @@ FactionLists = {
 }
 
 --the towers that the builders make, by class (order 96, pandaro). Of the ground: light, medium, heavy of level 1; popup,
---that hides, and heavy of level 2. Of the air: airlight, airmedium, airheavy of level 1; flak of
---level 2. A tower that is not here is never made: the plasma, the antiair of long range of level 2. Who makes which:
+--that hides, and heavy of level 2. Of the air: airlight, airheavy of level 1; flak of level 2.
+--A tower that is not here is never made: the plasma, the antiair of middle size (armferret, cormadsam, legrhapsis;
+--pandaro) and the one of long range of level 2. Who makes which:
 --StaticTM:Vote, static_air.lua
 ---@type table<string, string> name -> class
 TowerClasses = {
@@ -122,9 +123,6 @@ TowerClasses = {
 	armrl = "airlight",
 	corrl = "airlight",
 	legrl = "airlight",
-	armferret = "airmedium",
-	cormadsam = "airmedium",
-	legrhapsis = "airmedium",
 	armcir = "airheavy",
 	corerad = "airheavy",
 	leglupara = "airheavy",

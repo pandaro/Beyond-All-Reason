@@ -62,7 +62,7 @@ describe("SGO StaticTM", function()
 			assert.same({}, statictm:byCost(world.DEFS[ids.armlab], "G"))
 		end)
 
-		it("without a class are never made: the plasma, the antiair of long range of level 2", function()
+		it("without a class are never made: the plasma, the antiair of middle size and of long range", function()
 			local ACK, CK, UNITS = world.DEFS[ids.armack], world.DEFS[ids.armck], world.ai.armygm.UNITS
 			local function add(BUILDER, name, metal, layer)
 				BUILDER.BUILDS[#BUILDER.BUILDS + 1] = name
@@ -75,8 +75,11 @@ describe("SGO StaticTM", function()
 			add(ACK, "armflak", 820, "A")
 			add(ACK, "armmercury", 1600, "A")
 			add(CK, "armguard", 1100, "G")
+			add(CK, "armferret", 330, "A")
+			add(CK, "armcir", 750, "A")
 			assert.same({ 9820 }, statictm:byCost(ACK, "A"))
 			assert.same({ ids.armllt, ids.armbeamer, ids.armhlt }, statictm:byCost(CK, "G"))
+			assert.same({ ids.armrl, 9750 }, statictm:byCost(CK, "A"))
 		end)
 
 		it("of an expander: the light one; of level 2 the one that hides; of the commander the light one", function()
