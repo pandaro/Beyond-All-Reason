@@ -602,8 +602,9 @@ function CommanderTM:armyTower(CARD, x, z, radius, move)
 	return true
 end
 
---the radar of PlacementTM:RadarPlace in the area (order 59), where it may work (MayWork); true if taken. A place in the
---area refused: a line radarno (BuildersTM:RadarNo)
+--the radar at the front: the first of PlacementTM:RadarPlaces in the area (order 59), where it may work (MayWork), that
+--it can take (block 2: one refused, the next); true if taken. If the first of those is refused, a line radarno
+--(BuildersTM:RadarNo)
 function CommanderTM:armyRadar(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local builderstm = self.ai.builderstm
@@ -611,20 +612,23 @@ function CommanderTM:armyRadar(CARD, x, z, radius)
 	if not defID or not builderstm:builds(B, defID) then
 		return false
 	end
-	local kind, placeX, placeZ, distance = self.ai.placementtm:RadarPlace(defID)
-	if not kind or Toolbox.DistanceSquared(x, z, placeX, placeZ) > radius * radius then
-		return false
-	elseif not self:MayWork(CARD.id, placeX, placeZ) then
-		return false
+	local refused = false
+	for _, PLACE in ipairs(self.ai.placementtm:RadarPlaces(defID)) do
+		local placeX, placeZ = PLACE.x, PLACE.z
+		local inside = Toolbox.DistanceSquared(x, z, placeX, placeZ) <= radius * radius
+		if inside and self:MayWork(CARD.id, placeX, placeZ) then
+			local taken, why = builderstm:tryOutpost(B, "radar", placeX, placeZ)
+			if taken then
+				B.need = "commander:radar"
+				builderstm:radarLine(B, "commander", PLACE.kind, PLACE.distance)
+				return true
+			elseif not refused then
+				refused = true
+				builderstm:RadarNo(B, "commander", PLACE.kind, placeX, placeZ, PLACE.distance, why)
+			end
+		end
 	end
-	local taken, why = builderstm:tryOutpost(B, "radar", placeX, placeZ)
-	if not taken then
-		builderstm:RadarNo(B, "commander", kind, placeX, placeZ, distance, why)
-		return false
-	end
-	B.need = "commander:radar"
-	builderstm:radarLine(B, "commander", kind, distance)
-	return true
+	return false
 end
 
 --it is behind the army by FIGHT (armyJob), for the line push (MilitaryTM:pushRepairers); false for a unit that is no

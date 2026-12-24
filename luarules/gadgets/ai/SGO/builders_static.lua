@@ -226,37 +226,37 @@ function BuildersTM:AntiairJob(builder)
 	return true
 end
 
---the radar of the static (order 58): the place of PlacementTM:RadarPlace, if it reaches it; the radar of the base in a
---cell of the role mix near the middle of the base, the others in a cell of the role outpost (tryOutpost). A line radar,
---or a line radarno with why not (RadarNo)
+--the radar of the static (order 58): the first of PlacementTM:RadarPlaces that it reaches and can take (block 2: one
+--refused, the next); the radar of the base in a cell of the role mix near the middle of the base, the others in a cell
+--of the role outpost (tryOutpost). A line radar; if the first is refused, a line radarno with why (RadarNo)
 function BuildersTM:staticRadar(builder)
 	local defID = self.DEFS.radar
 	local x, _, z = spGetUnitPosition(builder.id)
 	if not defID or not x or not self:builds(builder, defID) then
 		return false
 	end
-	local kind, placeX, placeZ, distance = self.ai.placementtm:RadarPlace(defID)
-	if not kind then
-		return false
+	for n, PLACE in ipairs(self.ai.placementtm:RadarPlaces(defID)) do
+		local kind, placeX, placeZ = PLACE.kind, PLACE.x, PLACE.z
+		local who = kind == "base" and "base" or "static"
+		local taken, why = false, "reach" ---@type boolean, string?
+		local reached = self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, placeX, placeZ)
+		if reached and kind == "base" then
+			taken, why = self:tryPlace(builder, "radar", defID, "mix"), "place"
+		elseif reached then
+			taken, why = self:tryOutpost(builder, "radar", placeX, placeZ)
+		end
+		if taken then
+			self:radarLine(builder, who, kind, PLACE.distance)
+			return true
+		elseif n == 1 then
+			self:RadarNo(builder, who, kind, placeX, placeZ, PLACE.distance, why)
+		end
 	end
-	local who = kind == "base" and "base" or "static"
-	local taken, why = false, "reach" ---@type boolean, string?
-	local reached = self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, placeX, placeZ)
-	if reached and kind == "base" then
-		taken, why = self:tryPlace(builder, "radar", defID, "mix"), "place"
-	elseif reached then
-		taken, why = self:tryOutpost(builder, "radar", placeX, placeZ)
-	end
-	if taken then
-		self:radarLine(builder, who, kind, distance)
-	else
-		self:RadarNo(builder, who, kind, placeX, placeZ, distance, why)
-	end
-	return taken
+	return false
 end
 
 --order 58 (pandaro): an expander that finished an extractor (pairStart) makes a radar there first, after a tower owed, if
---that extractor is the place of RadarPlace; once for the extractor. A line radar
+--that extractor is the first of RadarPlaces; once for the extractor. A line radar
 function BuildersTM:expanderRadar(builder)
 	local defID, pairX, pairZ = self.DEFS.radar, builder.pairX, builder.pairZ
 	if not defID or not pairX or builder.pairRadar == builder.pairKey or builder.pairNext then
@@ -266,12 +266,12 @@ function BuildersTM:expanderRadar(builder)
 	if not self:builds(builder, defID) then
 		return false
 	end
-	local kind, x, z, distance = self.ai.placementtm:RadarPlace(defID)
-	if kind ~= "mex" or x ~= pairX or z ~= pairZ or not self:tryOutpost(builder, "radar", x, z) then
+	local PLACE = self.ai.placementtm:RadarPlaces(defID)[1]
+	if not PLACE or PLACE.x ~= pairX or PLACE.z ~= pairZ or not self:tryOutpost(builder, "radar", pairX, pairZ) then
 		return false
 	end
 	builder.need = "radar"
-	self:radarLine(builder, "expander", kind, distance)
+	self:radarLine(builder, "expander", PLACE.kind, PLACE.distance)
 	return true
 end
 
@@ -344,7 +344,7 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 end
 
 --"[SGO bb] <frame> <team> radar who=static kind=mex unit=12 x=1500 z=2300 d=2400": a radar ordered (order 58): who
---(expander, static, base, commander, leak, opening), the kind of RadarPlace, where, and how far the closest radar was
+--(expander, static, base, commander, leak, opening), the kind of RadarPlaces, where, and how far the closest radar was
 function BuildersTM:radarLine(builder, who, kind, distance)
 	if DebugGM.BLACKBOX then
 		local text = string.format(
@@ -361,8 +361,9 @@ function BuildersTM:radarLine(builder, who, kind, distance)
 end
 
 --"[SGO bb] <frame> <team> radarno who=static kind=mex unit=12 x=1500 z=2300 d=2400 why=mobile": the place x, z of
---RadarPlace was asked for a radar and refused. Why: reach (the builder does not get there), cell, place, line, near,
---tower, mobile, road (tryOutpost). Once for the builder while the place and the reason are the same
+--RadarPlaces, the first of those asked, was refused for a radar. Why: reach (the builder does not get
+--there), cell, place, line, near, tower, mobile, road (tryOutpost). Once for the builder while the place and the reason
+--are the same
 function BuildersTM:RadarNo(builder, who, kind, x, z, distance, why)
 	if builder.radarNoX == x and builder.radarNoZ == z and builder.radarNoWhy == why then
 		return

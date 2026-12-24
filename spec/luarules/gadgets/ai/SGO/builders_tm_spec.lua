@@ -2403,18 +2403,25 @@ describe("SGO BuildersTM and BuildersB", function()
 			SgoTeam.finished(world, 70)
 		end)
 
+		local function first() -- of the places of the next radar: kind, x, z, how far the closest radar is
+			local PLACE = world.ai.placementtm:RadarPlaces(ids.armrad)[1]
+			if PLACE then
+				return PLACE.kind, PLACE.x, PLACE.z, PLACE.distance
+			end
+		end
+
 		it("a place at half the reach from the closest radar or more, however far; none closer", function()
 			local function at(d) -- the only extractor at d from the radar of the base
 				MEXES = { 300 + d, 300 }
-				return (world.ai.placementtm:RadarPlace(ids.armrad))
+				return (first())
 			end
 			assert.same({ nil, "mex", "mex", "mex" }, { at(99), at(100), at(200), at(600) })
 		end)
 
 		it("two places: the farthest from every radar wins", function()
-			assert.are.same({ "mex", 650, 300, 350 }, { world.ai.placementtm:RadarPlace(ids.armrad) })
+			assert.are.same({ "mex", 650, 300, 350 }, { first() })
 			MEXES = { 650, 300, 550, 300 }
-			assert.are.same({ "mex", 650, 300, 350 }, { world.ai.placementtm:RadarPlace(ids.armrad) })
+			assert.are.same({ "mex", 650, 300, 350 }, { first() })
 		end)
 
 		-- the critique: what limits how many. Extractors in a row at 0.4 of the reach: one in two, no more
@@ -2422,7 +2429,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			MEXES = { 380, 300, 460, 300, 540, 300, 620, 300, 700, 300 }
 			local MADE = {}
 			for n = 1, 9 do
-				local kind, x, z = world.ai.placementtm:RadarPlace(ids.armrad)
+				local kind, x, z = first()
 				if not kind then
 					break
 				end
@@ -2463,8 +2470,13 @@ describe("SGO BuildersTM and BuildersB", function()
 				FREED[#FREED + 1] = { key, id }
 			end
 			assert.is_false(builderstm:tryOutpost(builder, "radar", 550, 300))
-			assert.same({ { 7, 20 } }, FREED)
+			assert.same({}, FREED) -- refused before a place is taken
 			world.enemies[1] = nil
+			local SafeRoad = world.ai.controlam.SafeRoad
+			world.ai.controlam.SafeRoad = function() end
+			assert.same({ false, "road" }, { builderstm:tryOutpost(builder, "radar", 550, 300) })
+			assert.same({ { 7, 20 } }, FREED)
+			world.ai.controlam.SafeRoad = SafeRoad
 			assert.is_true(builderstm:tryOutpost(builder, "radar", 550, 300))
 		end)
 
@@ -2482,17 +2494,54 @@ describe("SGO BuildersTM and BuildersB", function()
 				return LINES
 			end
 
-			it("not safe there: why=cell with the cell shut, the reason of SafeTo with a place; once", function()
+			it("not safe there: the reason of SafeAt, no cell opened; the cell shut: why=cell; once", function()
+				local asked = 0
+				world.ai.placementtm.PlaceNear = function()
+					asked = asked + 1
+				end
 				world.enemies[1] = { UNIT = world.DEFS[ids.armwar], x = 550, z = 300 }
 				assert.is_false(builderstm:staticRadar(builder))
-				assert.same({ "who=static kind=mex unit=20 x=550 z=300 d=250 why=cell" }, lines())
+				assert.same({ "who=static kind=mex unit=20 x=550 z=300 d=250 why=mobile" }, lines())
 				assert.is_false(builderstm:staticRadar(builder)) -- the same place, the same reason: no new line
-				assert.equal(1, #lines())
-				world.ai.placementtm.PlaceNear = function()
-					return 7, 550, 300
+				assert.same({ 1, 0 }, { #lines(), asked })
+				world.enemies[1] = nil
+				world.ai.controlam.IsHostile = function()
+					return true
 				end
-				assert.is_false(builderstm:staticRadar(builder)) -- a place, not safe: the reason changed
-				assert.same("who=static kind=mex unit=20 x=550 z=300 d=250 why=mobile", lines()[2])
+				assert.is_false(builderstm:staticRadar(builder)) -- the reason changed
+				assert.same("who=static kind=mex unit=20 x=550 z=300 d=250 why=cell", lines()[2])
+			end)
+
+			-- RAD-4 (pandaro: if the place is refused, the next)
+			it("the next one; a line of the first only; all refused: none, each asked once", function()
+				MEXES = { 550, 300, 650, 300 }
+				local least, ASKED = 600, {} ---@type number, number[]
+				world.ai.controlam.SafeAt = function(_, _, x)
+					ASKED[#ASKED + 1] = x
+					return x < least, "tower"
+				end
+				world.ai.controlam.SafeTo = function()
+					return true
+				end
+				assert.is_true(builderstm:staticRadar(builder))
+				assert.is_true(builder.x < 600)
+				assert.same({ "who=static kind=mex unit=20 x=650 z=300 d=350 why=tower" }, lines())
+				builderstm:release(builder)
+				least, ASKED = 0, {}
+				assert.is_false(builderstm:staticRadar(builder))
+				assert.same({ 650, 550 }, ASKED)
+				assert.equal(1, #lines())
+			end)
+
+			it("no radar at all and no place in the base: the extractors, in the order found", function()
+				SgoTeam.dead(world, 70)
+				MEXES = { 550, 300, 650, 300 }
+				builderstm.tryPlace = function()
+					return false
+				end
+				assert.is_true(builderstm:staticRadar(builder))
+				assert.is_true(builder.x < 600)
+				assert.same({ "who=base kind=base unit=20 x=300 z=300 d=99999 why=place" }, lines())
 			end)
 
 			-- pandaro, block 2: «if it is fixed it is made behind the line»
@@ -2551,7 +2600,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("the radar of the base dead: that one first", function()
 			SgoTeam.dead(world, 70)
-			assert.are.equal("base", (world.ai.placementtm:RadarPlace(ids.armrad)))
+			assert.are.equal("base", (first()))
 			assert.is_true(builderstm:staticRadar(builder))
 			assert.are.same({ "radar", -ids.armrad }, { builder.job, (orderOf(20)) })
 			assert.matches("radar who=base kind=base unit=20", world.echoes[#world.echoes])

@@ -5,6 +5,13 @@
 --last KNOWN_AGE frames (ScoutedAM:Known): for the radar of the push (order 43: no more in keepArea)
 local KNOWN_AGE = 1800 --@tune 900 3600
 
+local function fartherFirst(A, B) --of the places of RadarPlaces; of two as far (all, with no radar) the first found
+	if A.distance ~= B.distance then
+		return A.distance > B.distance
+	end
+	return A.n < B.n
+end
+
 --a radar of type defID may go at x, z: how far the closest radar of the alliance is (AlliesAM:RadarDistance), if at half
 --its reach or more (block 2, pandaro: no radar closer than that to another), else nil
 function PlacementTM:RadarGap(defID, x, z)
@@ -13,33 +20,38 @@ function PlacementTM:RadarGap(defID, x, z)
 	return reach > 0 and distance >= reach / 2 and distance or nil
 end
 
---where the next radar goes (order 58): the middle of the base if no radar covers it (base); else, of our extractors where
---the team may work and the point of pushRadar (mex, push), those far enough from every radar (RadarGap), the farthest
---from them. The kind, x, z and how far the closest radar is; nil if none
-function PlacementTM:RadarPlace(defID)
+--where the next radar may go (order 58), in order, for who asks to take the first that it can: the middle of the base if
+--no radar covers it (base); then, of our extractors where the team may work and the point of pushRadar (mex, push),
+--those far enough from every radar (RadarGap), the farthest from them first. If it is safe there, and if there is a free
+--place, is asked by who takes it (BuildersTM:tryOutpost)
+---@return table[] of { kind, x, z, distance, n }, distance to the closest radar
+function PlacementTM:RadarPlaces(defID)
 	local buildingstm, tactictm = self.ai.buildingstm, self.ai.tactictm
 	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
-	local baseX, baseZ = buildingstm:BaseCentre()
-	local base = baseX and self:RadarGap(defID, baseX, baseZ)
-	if base and base >= reach then
-		return "base", baseX, baseZ, base
+	local PLACES = {} ---@type table[] a few, and only when a radar is asked
+	local function add(kind, x, z)
+		local distance = self:RadarGap(defID, x, z)
+		if distance then
+			PLACES[#PLACES + 1] = { kind = kind, x = x, z = z, distance = distance, n = #PLACES }
+		end
 	end
-	local kind, bestX, bestZ, most = nil, nil, nil, 0 ---@type string?, number?, number?, number
 	for k = 1, buildingstm:SpotCount() do
 		local x, z = buildingstm:Extractor(k)
-		local distance = x and tactictm:MayWork(x, z) and self:RadarGap(defID, x, z)
-		if distance and distance > most then
-			kind, bestX, bestZ, most = "mex", x, z, distance
+		if x and tactictm:MayWork(x, z) then
+			add("mex", x, z)
 		end
 	end
 	local pushX, pushZ = self:pushRadar(defID, reach)
-	local distance = pushX and self:RadarGap(defID, pushX, pushZ)
-	if distance and distance > most then
-		kind, bestX, bestZ, most = "push", pushX, pushZ, distance
+	if pushX then
+		add("push", pushX, pushZ)
 	end
-	if kind then
-		return kind, bestX, bestZ, most
+	table.sort(PLACES, fartherFirst)
+	local baseX, baseZ = buildingstm:BaseCentre()
+	local base = baseX and self:RadarGap(defID, baseX, baseZ)
+	if base and base >= reach then
+		table.insert(PLACES, 1, { kind = "base", x = baseX, z = baseZ, distance = base, n = 0 })
 	end
+	return PLACES
 end
 
 --the radar of the push (order 36, pandaro: a spot stays known because a radar covers it): the next spot not known (free,

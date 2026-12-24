@@ -1092,8 +1092,8 @@ describe("SGO CommanderB (order 49)", function()
 			statictm.Vote = function()
 				return 0
 			end
-			world.ai.placementtm.RadarPlace = function()
-				return nil
+			world.ai.placementtm.RadarPlaces = function()
+				return {}
 			end
 			world.energy = 0 -- block 2, RAD-2: no limit of energy on a radar
 			builderstm.frontNano = function()
@@ -1232,19 +1232,25 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.frontNano = function()
 				return false
 			end
-			local RADAR = { "mex", 1900, 1900 } -- out of the area: no radar
-			world.ai.placementtm.RadarPlace = function()
-				return RADAR[1], RADAR[2], RADAR[3], 2000, 0.5
+			local RADARS = { { kind = "mex", x = 1900, z = 1900, distance = 4000 } } -- out of the area: no radar
+			world.ai.placementtm.RadarPlaces = function()
+				return RADARS
 			end
-			builderstm.tryOutpost = function(_, unit)
+			local TRIED = {}
+			builderstm.tryOutpost = function(_, unit, _, x)
+				TRIED[#TRIED + 1] = x
+				if x == 800 then -- block 2, RAD-4: refused, the next
+					return false, "place"
+				end
 				unit.job = "radar"
 				return true
 			end
 			commander:Job()
 			assert.equal("commander:army", commander.need)
-			RADAR = { "mex", 850, 384 }
+			RADARS[2] = { kind = "mex", x = 800, z = 384, distance = 3000 } -- of the area, after the one out of it
+			RADARS[3] = { kind = "mex", x = 850, z = 384, distance = 2000 }
 			commander:Job()
-			assert.same({ "radar", "commander:radar" }, { commander.job, commander.need })
+			assert.same({ "radar", "commander:radar", { 800, 850 } }, { commander.job, commander.need, TRIED })
 		end)
 
 		it("on the line no job past it: neither a tower nor the radar", function()
@@ -1261,8 +1267,8 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.placementtm.PlaceInCell = function()
 				return 5, 750, 384
 			end
-			world.ai.placementtm.RadarPlace = function()
-				return "mex", 850, 384, 2000, 0.5
+			world.ai.placementtm.RadarPlaces = function()
+				return { { kind = "mex", x = 850, z = 384, distance = 2000 } }
 			end
 			builderstm.tryOutpost = function(_, unit)
 				unit.job = "radar"

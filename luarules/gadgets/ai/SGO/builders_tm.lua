@@ -949,7 +949,8 @@ function BuildersTM:tryAssist(builder, defID)
 end
 
 --the building of kind (llt, radar) in a cell of the role outpost, on the free place closest to x, z; a radar only
---where it is safe for the builder (ControlAM:SafeTo), the others not where it would flee (dropUnsafe). A radar never
+--where it is safe for the builder (ControlAM: SafeAt x, z first, so no cell is opened nor road looked at for nothing;
+--then SafeTo the place), the others not where it would flee (dropUnsafe). A radar never
 --beyond the line as it is now, with the army back too (pandaro, block 2: «if it is fixed it is made behind the line»;
 --TacticTM:Beyond, as the tower owed): there it would call a push; nor too close to another (PlacementTM:RadarGap). True
 --if taken; else false and, of a radar, why not: builds (it does not make it), cell (no place, and the cell of x, z does
@@ -961,6 +962,12 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 		return false, "builds"
 	end
 	local controlam = self.ai.controlam
+	if kind == "radar" then
+		local safe, why = controlam:SafeAt(builder.UNIT, x, z)
+		if not safe then
+			return false, why
+		end
+	end
 	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
 	if not key and kind == "radar" then
 		local i = self.ai.gridgm:RawPosToIndex(x, z)
