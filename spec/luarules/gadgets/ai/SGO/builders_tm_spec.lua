@@ -3704,7 +3704,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local LINE = world.echoes[#world.echoes]
 				assert.truthy(string.find(LINE, " tie=armllt>armbeamer", 1, true))
 				local text = "towervote def=armllt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
+					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0 apart=1.00 post=static vote=3.00 urgent=false second=armbeamer:%d:3.00"
 				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 				income = 17 -- it does not hold the armhlt
 				builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
@@ -4014,7 +4014,11 @@ describe("SGO BuildersTM and BuildersB", function()
 					voted(ids.armhlt, cell(3, 2)).tread, -- both: the best
 				})
 				local V = voted(ids.armllt, cell(2, 2))
-				assert.near(V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + 1, V.score, 1e-9)
+				assert.near(
+					V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + V.apart + 1,
+					V.score,
+					1e-9
+				)
 				SgoTeam.place(world, 905, "armllt", 1, 128, 640) -- covers 1, 2: it counts no more
 				statictm:Vote(builder)
 				assert.same({ 0, 1 }, { voted(ids.armllt, cell(2, 2)).tread, voted(ids.armllt, cell(3, 2)).tread })
@@ -4096,10 +4100,36 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.breaches[1001] = { cell(1, 1) }
 				statictm:Vote(builder)
 				local V = voted(ids.armllt, cell(2, 2))
-				local others = V.line + V.choke + V.middle + V.fort + V.near + V.nano + V.tread + V.mex
+				local others = V.line + V.choke + V.middle + V.fort + V.near + V.nano + V.tread + V.mex + V.apart
 				assert.equal(1, V.breach)
 				assert.near(others + 1, V.score, 1e-9)
 			end)
+
+			-- order 96 (pandaro): far from a tower of the same type
+			it(
+				"apart: 0 under 130 from one of its type, its part of the range, 1 from the range up and with none",
+				function()
+					local POS = world.grid.CELLS[cell(3, 3)].POS
+					local function apart(i, defID)
+						statictm:Vote(builder)
+						return voted(defID or ids.armllt, i).apart
+					end
+					assert.equal(1, apart(cell(3, 3)))
+					local CARD = SgoTeam.place(world, 905, "armllt", 1, POS.x + 129, POS.z)
+					assert.equal(0, apart(cell(3, 3)))
+					CARD.x = POS.x + 215 -- half its range
+					assert.near(0.5, apart(cell(3, 3)), 1e-9)
+					assert.equal(1, apart(cell(3, 3), ids.armbeamer)) -- of another type
+					CARD.x = POS.x + 430
+					assert.equal(1, apart(cell(3, 3)))
+					CARD.x = 5000
+					ecoBuilder.job, ecoBuilder.defID, ecoBuilder.x, ecoBuilder.z =
+						"defence", ids.armllt, POS.x + 215, POS.z -- promised to another builder
+					assert.near(0.5, apart(cell(3, 3)), 1e-9)
+					builder.job, builder.defID, builder.x, builder.z = "defence", ids.armllt, POS.x, POS.z -- its own
+					assert.near(0.5, apart(cell(3, 3)), 1e-9)
+				end
+			)
 
 			it("the part of the way to the enemy: by the lengths on foot from the starts, 0.5 half way", function()
 				local controlam = world.ai.controlam
@@ -4230,7 +4260,12 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed()) -- the cheaper
 				assert.truthy(voted(ids.armclaw, cell(3, 3)))
 				assert.truthy(
-					string.find(world.echoes[#world.echoes], "balance=0.69 mex=0 post=static vote=2.00", 1, true)
+					string.find(
+						world.echoes[#world.echoes],
+						"balance=0.69 mex=0 apart=1.00 post=static vote=3.00",
+						1,
+						true
+					)
 				)
 				assert.is_nil(voted(ids.armhlt, cell(3, 3)))
 				assert.is_nil(voted(ids.armbeamer, cell(3, 3)))

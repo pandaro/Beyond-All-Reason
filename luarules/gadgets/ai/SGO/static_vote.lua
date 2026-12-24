@@ -81,6 +81,9 @@ function StaticTM:initVote() --tables used again by every vote
 	self.treadCount = 0 ---@type integer
 	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (redExtractors)
 	self.mexCount = 0 ---@type integer
+	--the towers of ours, built, under way or promised to another builder, of a Vote (ownTowers)
+	self.OWN_X, self.OWN_Z, self.OWN_DEF = {}, {}, {} ---@type number[], number[], integer[]
+	self.ownCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the place of the tower voted (PushTower)
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
 end
@@ -242,6 +245,38 @@ function StaticTM:redExtractors()
 	return count
 end
 
+--the towers of ours, built, under way or that another builder of ours (not builderID) goes to make, as TowerRoom, in
+--OWN_X, OWN_Z, OWN_DEF
+function StaticTM:ownTowers(builderID)
+	local XS, ZS, DEFIDS, count = self.OWN_X, self.OWN_Z, self.OWN_DEF, 0
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
+		if CARD.x then
+			count = count + 1
+			XS[count], ZS[count], DEFIDS[count] = CARD.x, CARD.z, CARD.UNIT.defId
+		end
+	end
+	for _, other in ipairs(self.ai.builderstm.LIST) do
+		if other.id ~= builderID and Toolbox.TowerPromised(other) then
+			count = count + 1
+			XS[count], ZS[count], DEFIDS[count] = other.x, other.z, other.defID
+		end
+	end
+	self.ownCount = count
+end
+
+--how far from the closest tower of the same type (ownTowers): 0 under TOWER_APART, its part of the range, 1 from the
+--range up and with none (order 96, pandaro)
+function StaticTM:apartItem(x, z, defID, range)
+	local least, XS, ZS, DEFIDS = range * range, self.OWN_X, self.OWN_Z, self.OWN_DEF
+	for k = 1, self.ownCount do
+		if DEFIDS[k] == defID then
+			least = math.min(least, (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2)
+		end
+	end
+	local distance = math.sqrt(least)
+	return distance >= self.TOWER_APART and distance / range or 0
+end
+
 function StaticTM:isRed(x, z) --a bot of the enemy comes to x, z (StaticAM:Reached)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	return i ~= nil and self.ai.staticam:Reached(i)
@@ -354,6 +389,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	self.CHOKES = self.ai.staticam:OpenChokes(self.teamId)
 	self:treadCells()
 	self:redExtractors()
+	self:ownTowers(builder.id)
 	--order 64: the push it follows
 	self.voteFree = builder.pairPush or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
 	self:candidates(longest)
@@ -405,6 +441,7 @@ function StaticTM:Vote(builder, onlyDefID)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.tread = self:treadItem(POS.x, POS.z, range)
 				V.mex = self:mexItem(POS.x, POS.z, range)
+				V.apart = self:apartItem(POS.x, POS.z, defID, range)
 			end
 		end
 	end
@@ -412,7 +449,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	for n = 1, count do --the items over a metre, and the vote
 		local V = VOTES[n]
 		V.line, V.near = nearItem(V.fromLine, lineFar), nearItem(V.fromBuilder, nearFar)
-		V.vote = V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + V.tread + V.mex
+		V.vote = V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + V.tread + V.mex + V.apart
 		V.score = V.vote
 	end
 	Utility.Sort(VOTES, count, better)
@@ -496,7 +533,7 @@ function StaticTM:voteLine(n, count, urgent, builder)
 		end
 	end
 	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " mex=%d post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
+		.. " mex=%d apart=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -515,6 +552,7 @@ function StaticTM:voteLine(n, count, urgent, builder)
 			V.tread,
 			V.balance,
 			V.mex,
+			V.apart,
 			builder.isCommander and "commander" or builder.post or "helper",
 			V.vote,
 			tostring(urgent),

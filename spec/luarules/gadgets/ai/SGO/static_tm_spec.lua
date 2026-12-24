@@ -108,11 +108,10 @@ describe("SGO StaticTM", function()
 			SgoTeam.behaviour(world, 20) -- the side of the team
 		end)
 
-		it("is only out of half the range of the new one from our towers of its type (orders 34, 45)", function()
-			local range = world.DEFS[ids.armllt].RANGE.G * 0.5 -- SAME_APART on the ground
+		it("is only out of TOWER_APART, 130, from our towers of its type too (orders 34, 96)", function()
 			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
-			assert.is_false(statictm:TowerRoom(ids.armllt, "G", 1000, 900 - range))
-			assert.is_true(statictm:TowerRoom(ids.armllt, "G", 1000, 900 - range - 1))
+			assert.is_false(statictm:TowerRoom(ids.armllt, "G", 1000, 900 - 130))
+			assert.is_true(statictm:TowerRoom(ids.armllt, "G", 1000, 900 - 131))
 			local LIST = world.ai.builderstm.LIST
 			local planned = { id = 77, job = "defence", x = 200, z = 700, defID = ids.armllt } -- on its way to make one
 			LIST[#LIST + 1] = planned
@@ -140,11 +139,8 @@ describe("SGO StaticTM", function()
 			LIST[#LIST] = nil
 		end)
 
-		it("keeps two light laser towers 215 apart, two antiair towers their whole range (order 45)", function()
-			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+		it("keeps two antiair towers of a type their whole range apart (order 45)", function()
 			SgoTeam.place(world, 901, "armrl", 1, 3000, 900)
-			assert.is_false(statictm:TowerRoom(ids.armllt, "G", 1200, 900))
-			assert.is_true(statictm:TowerRoom(ids.armllt, "G", 1230, 900))
 			assert.is_false(statictm:TowerRoom(ids.armrl, "A", 3230, 900))
 		end)
 

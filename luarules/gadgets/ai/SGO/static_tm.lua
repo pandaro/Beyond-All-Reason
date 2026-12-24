@@ -16,10 +16,9 @@ shard_include("debug_gm")
 StaticTM = class(Module)
 
 local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
---order 44 (pandaro): elmos between two towers of different types, the radius of their explosion (TowerRoom)
+--order 44 (pandaro): elmos between two towers, the radius of their explosion (TowerRoom); under it the item apart is 0
 local TOWER_APART = 130 --@tune 60 260
---order 45 (pandaro): the part of its range between two towers of the same type on the ground (TowerRoom)
-local SAME_APART = 0.5 --@tune 0.3 1
+StaticTM.TOWER_APART = TOWER_APART --for the vote (static_vote.lua)
 local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -243,11 +242,11 @@ end
 
 -- the towers there are, and the room between two
 
---pandaro (orders 34, 35, 44, 45): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or
---that another builder of ours (not builderID) goes to make, is within the range of defID on the layer from there if of
---the same type (SAME_APART of it on the ground G), within TOWER_APART if of another type
+--pandaro (orders 34, 35, 44, 96): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or
+--that another builder of ours (not builderID) goes to make, is within TOWER_APART from there; one of the air of the same
+--type, within its whole range. On the ground the same type is a matter of the vote (apartItem)
 function StaticTM:TowerRoom(defID, layer, x, z, builderID)
-	local range = (self.ai.armygm.DEFS[defID].RANGE[layer] * (layer == "G" and SAME_APART or 1)) ^ 2
+	local range = (layer == "G" and TOWER_APART or self.ai.armygm.DEFS[defID].RANGE[layer]) ^ 2
 	local apart = TOWER_APART ^ 2
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TOWER_KEY)) do
 		local reach = CARD.UNIT.defId == defID and range or apart
