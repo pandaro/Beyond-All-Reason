@@ -294,7 +294,7 @@ end
 --(AlliesAM:RadarDistance: built, under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
 --(waiting, helping or following, as pushExpander; not the commander, an engineer, an eco builder, one fled home, the
 --expander of the push nor one with the pair of its extractor), in a cell of the role outpost (tryOutpost, as
---expanderRadar). The builder, nil if none (none free, no place, or not safe for it: ControlAM:SafeTo); and true if a radar reaches x, z. A line radar.
+--expanderRadar). The builder, nil if none (none free, no place, one beyond the line (as every fixed radar: tryOutpost), or not safe for it: ControlAM:SafeTo); and true if a radar reaches x, z. A line radar.
 --Order 84: x, z where the blob was last; the radar goes on the free place closest to nearX, nearZ (our building of the
 --post of the leak) from which its reach gets to x, z: the place of the outpost (PlacementTM:PlaceNear) closest to the
 --point of the way from x, z to nearX, nearZ at the reach from x, z (nearX, nearZ itself if within it); if that place does
@@ -342,7 +342,8 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 	if key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 >= reach * reach then
 		key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, best.id, best.UNIT, x, z)
 	end
-	if key and not self.ai.controlam:SafeTo(best.UNIT, best.id, placeX, placeZ) then
+	local beyond = key and self.ai.tactictm:Beyond(placeX, placeZ)
+	if beyond or key and not self.ai.controlam:SafeTo(best.UNIT, best.id, placeX, placeZ) then
 		self.ai.buildingstm:Release(key, best.id) --it goes on with what it does
 		return nil, false
 	end

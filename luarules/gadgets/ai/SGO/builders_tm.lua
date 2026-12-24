@@ -1090,8 +1090,7 @@ end
 
 --an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
 --for it: true if so. energy: a tidal generator in the water, else the solar or the wind generator (ManagementTM:EnergyKind);
---storage, mstorage, converter: near the middle of the base; radar: near the extractor or point out of radar closest to
---the builder
+--storage, mstorage, converter: near the middle of the base
 function BuildersTM:tryIntent(builder, INTENT)
 	return (JOBS[INTENT.job] or nearBase)(self, builder, INTENT)
 end

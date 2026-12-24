@@ -2643,6 +2643,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(builder.job)
 			end)
 
+			it("a place beyond the line: nothing, as every fixed radar", function()
+				world.ai.tactictm.Beyond = function(_, x)
+					return x > 450
+				end
+				assert.same({ nil, false }, { builderstm:LeakRadar(550, 300) })
+				assert.same({ true, nil }, { builder.waiting, builder.job })
+				assert.is_nil(world.promises[20])
+			end)
+
 			it("a place not safe: nothing, the builder goes on helping, the place free (order 95)", function()
 				local orders = #world.orders
 				world.ai.controlam.SafeTo = function(_, UNIT, unitID)
