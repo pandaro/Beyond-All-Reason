@@ -16,46 +16,75 @@ describe("SGO StaticTM", function()
 
 	describe("the towers of a builder", function()
 		local world, ids, statictm ---@type table, table<string, integer>, table
+		local KEPT ---@type table<table, string[]> the units of the specs are shared: what they build, given back
 
 		before_each(function()
 			world = SgoTeam.new({})
-			ids = world.ids
+			ids, KEPT = world.ids, {}
+			for _, name in ipairs({ "armck", "armack" }) do
+				local UNIT = world.DEFS[ids[name]]
+				KEPT[UNIT], UNIT.BUILDS = UNIT.BUILDS, { unpack(UNIT.BUILDS) }
+			end
 			SgoTeam.load(world)
 			SgoTeam.loadLabs(world)
 			statictm = world.ai.statictm
 		end)
 
-		it("of level 2 is only the pop-up laser, by cost and of an advanced builder (order 48)", function()
-			local ACK, CK = world.DEFS[ids.armack], world.DEFS[ids.armck]
-			assert.same({ ids.armpb }, statictm:byCost(ACK, "G"))
-			assert.same({}, statictm:byCost(ACK, "A"))
-			assert.same({}, statictm:towersOf(ACK, "G"))
-			for _, defId in ipairs(statictm:byCost(CK, "G")) do
-				assert.is_true(world.DEFS[defId].techLevel < 2)
+		after_each(function()
+			for UNIT, BUILDS in pairs(KEPT) do
+				UNIT.BUILDS = BUILDS
 			end
 		end)
 
-		it("are the ones that hit the layer, the cheapest first; none of a builder without", function()
-			local CK = world.DEFS[ids.armck]
-			local LIST = statictm:byCost(CK, "G")
-			assert.equal(ids.armllt, LIST[1])
-			assert.is_true(world.DEFS[LIST[#LIST]].metalCost > world.DEFS[ids.armllt].metalCost)
-			assert.equal(ids.armrl, statictm:byCost(CK, "A")[1])
+		-- order 96 (pandaro): the classes of the towers
+		it("every tower of the classes is a building of the game, of its level and layer", function()
+			for name, class in pairs(world.env.TowerClasses) do
+				local path = "units/ArmBuildings/LandDefenceOffence/" .. name .. ".lua"
+				path = VFS.FileExists(path) and path or path:gsub("Arm", "Cor", 1)
+				path = VFS.FileExists(path) and path or "units/Legion/Defenses/" .. name .. ".lua"
+				assert.is_true(VFS.FileExists(path), name)
+				local DEF = VFS.Include(path)[name]
+				local level = tonumber(DEF.customparams.techlevel) or 1
+				local high = class == "popup" or class == "flak" or class == "heavy" and DEF.metalcost >= 3000
+				assert.equal(high and 2 or 1, level, name)
+			end
+		end)
+
+		it("are the ones with a class that it makes and that hit the layer, the cheapest first", function()
+			local CK, ACK = world.DEFS[ids.armck], world.DEFS[ids.armack]
+			CK.BUILDS[#CK.BUILDS + 1] = "armclaw"
+			ACK.BUILDS[#ACK.BUILDS + 1] = "armanni"
+			assert.same({ ids.armllt, ids.armbeamer, ids.armclaw, ids.armhlt }, statictm:byCost(CK, "G"))
+			assert.same({ ids.armpb, ids.armanni }, statictm:byCost(ACK, "G"))
+			assert.same({ ids.armrl }, statictm:byCost(CK, "A"))
+			assert.same({}, statictm:byCost(ACK, "A"))
 			assert.same({}, statictm:byCost(CK, "S"))
 			assert.same({}, statictm:byCost(world.DEFS[ids.armlab], "G"))
 		end)
 
-		it("of the air of an advanced builder are its flak: the cheapest of level 2 (order 91)", function()
-			local ACK, UNITS = world.DEFS[ids.armack], world.ai.armygm.UNITS
-			for name, metal in pairs({ flak = 820, mercury = 1600 }) do
-				ACK.BUILDS[#ACK.BUILDS + 1] = name
-				local UNIT = { name = name, defId = 9000 + metal, metalCost = metal, techLevel = 2, isImmobile = true }
-				UNIT.category, UNIT.RANGE, UNIT.DPS = "turret", { A = 850, G = 0 }, { A = 100, G = 0, S = 0 }
+		it("without a class are never made: the plasma, the antiair of long range of level 2", function()
+			local ACK, CK, UNITS = world.DEFS[ids.armack], world.DEFS[ids.armck], world.ai.armygm.UNITS
+			local function add(BUILDER, name, metal, layer)
+				BUILDER.BUILDS[#BUILDER.BUILDS + 1] = name
+				local UNIT = { name = name, defId = 9000 + metal, metalCost = metal, isImmobile = true }
+				UNIT.category, UNIT.RANGE, UNIT.DPS = "turret", { A = 0, G = 0, S = 0 }, { A = 0, G = 0, S = 0 }
+				UNIT.RANGE[layer], UNIT.DPS[layer] = 1000, 100
 				rawset(UNITS, name, UNIT)
 				world.ai.armygm.DEFS[UNIT.defId] = UNIT
 			end
+			add(ACK, "armflak", 820, "A")
+			add(ACK, "armmercury", 1600, "A")
+			add(CK, "armguard", 1100, "G")
 			assert.same({ 9820 }, statictm:byCost(ACK, "A"))
-			assert.same({ ids.armpb }, statictm:byCost(ACK, "G"))
+			assert.same({ ids.armllt, ids.armbeamer, ids.armhlt }, statictm:byCost(CK, "G"))
+		end)
+
+		it("of an expander: the light one; of level 2 the one that hides; of the commander the light one", function()
+			local function made(name, isCommander)
+				local defID = statictm:expanderTower({ UNIT = world.DEFS[ids[name]], isCommander = isCommander })
+				return defID and world.DEFS[defID].name
+			end
+			assert.same({ "armllt", "armpb", "armllt" }, { made("armck"), made("armack"), made("armcom", true) })
 		end)
 	end)
 

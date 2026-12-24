@@ -299,7 +299,7 @@ UNITS[#UNITS + 1] = {
 	maxRange = 400,
 }
 
--- the tower of level 2 of Armada (FactionLists.t2tower, order 48), last: the IDs before stay; armack builds it
+-- the tower that hides of Armada (class popup, order 48), last: the IDs before stay; armack builds it
 UNITS[#UNITS + 1] = {
 	name = "armpb",
 	category = "turret",
@@ -318,6 +318,22 @@ UNITS[#UNITS + 1] = {
 -- the advanced geothermal of Armada (FactionLists.ageo, order 72), last: the IDs before stay; armack builds it
 UNITS[#UNITS + 1] =
 	{ name = "armageo", category = "geo", isImmobile = true, metalCost = 1100, xsize = 8, zsize = 8, techLevel = 2 }
+-- the heavy tower of level 2 of Armada (order 96), last: the IDs before stay; armack does not build it here
+UNITS[#UNITS + 1] = {
+	name = "armanni",
+	category = "turret",
+	isImmobile = true,
+	xsize = 4,
+	zsize = 4,
+	metalCost = 3500,
+	hp = 6000,
+	techLevel = 2,
+	RANGE = { G = 1400, A = 0, S = 0, W = 1400 },
+	DPS = { G = 400, A = 0, S = 0, W = 400 },
+	DPS_METAL = { G = 400 / 3500, A = 0, S = 0, W = 400 / 3500 },
+	hpMetal = 6000 / 3500,
+	maxRange = 1400,
+}
 
 local function newDefs()
 	local DEFS, ids = {}, {}

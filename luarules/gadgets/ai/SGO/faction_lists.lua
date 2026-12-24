@@ -22,8 +22,6 @@
 ---@field ageo string the advanced geothermal, that the eco of level 2 builds for the energy (order 72)
 ---@field aconverter string the advanced energy converter, that the advanced builders build
 ---@field special string the special tower of the ground, that the vote allows where the balance leaves the big ones
----@field t2tower string the tower of level 2 of the ground of the advanced builders, the pop-up laser (order 48): always
----big (StaticTM:towerNeed); the other towers of level 2 stay out (StaticTM:byCost)
 
 ---@type table<string, FactionList>
 FactionLists = {
@@ -49,7 +47,6 @@ FactionLists = {
 		ageo = "armageo",
 		aconverter = "armmmkr",
 		special = "armclaw",
-		t2tower = "armpb",
 	},
 	cor = {
 		commander = "corcom",
@@ -73,7 +70,6 @@ FactionLists = {
 		ageo = "corageo",
 		aconverter = "cormmkr",
 		special = "cormaw",
-		t2tower = "corvipe",
 	},
 	leg = {
 		commander = "legcom",
@@ -97,8 +93,44 @@ FactionLists = {
 		ageo = "legageo",
 		aconverter = "legadveconv",
 		special = "legdtr",
-		t2tower = "legapopupdef",
 	},
+}
+
+--the towers that the builders make, by class (order 96, pandaro). Of the ground: light, medium, heavy of level 1; popup,
+--that hides, and heavy of level 2. Of the air: airlight, airmedium, airheavy of level 1; flak of
+--level 2. A tower that is not here is never made: the plasma, the antiair of long range of level 2. Who makes which:
+--StaticTM:Vote, static_air.lua
+---@type table<string, string> name -> class
+TowerClasses = {
+	armllt = "light",
+	corllt = "light",
+	leglht = "light",
+	armbeamer = "medium",
+	armclaw = "medium",
+	corhllt = "medium",
+	cormaw = "medium",
+	legdtr = "medium",
+	armhlt = "heavy",
+	corhlt = "heavy",
+	legmg = "heavy",
+	armpb = "popup",
+	corvipe = "popup",
+	legapopupdef = "popup",
+	armanni = "heavy",
+	cordoom = "heavy",
+	legbastion = "heavy",
+	armrl = "airlight",
+	corrl = "airlight",
+	legrl = "airlight",
+	armferret = "airmedium",
+	cormadsam = "airmedium",
+	legrhapsis = "airmedium",
+	armcir = "airheavy",
+	corerad = "airheavy",
+	leglupara = "airheavy",
+	armflak = "flak",
+	corflak = "flak",
+	legflak = "flak",
 }
 
 --order 53 (pandaro, a test): the army of the ground of the labs of bots from a fixed list instead of the vote

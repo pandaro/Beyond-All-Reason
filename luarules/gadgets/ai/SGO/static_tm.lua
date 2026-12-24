@@ -16,10 +16,6 @@ shard_include("debug_gm")
 StaticTM = class(Module)
 
 local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
---the plasma (order 44, pandaro: better not to make it than to make it badly): off, the towers of the ground of level 1
---with a range of PLASMA_RANGE or more (armguard, corpun, legcluster: 1,000) are not towers of a builder (towersOf)
-local PLASMA_ON = false
-local PLASMA_RANGE = 1000
 --order 44 (pandaro): elmos between two towers of different types, the radius of their explosion (TowerRoom)
 local TOWER_APART = 130 --@tune 60 260
 --order 45 (pandaro): the part of its range between two towers of the same type on the ground (TowerRoom)
@@ -47,8 +43,6 @@ end
 
 function StaticTM:Init()
 	self.teamId = self.ai.id ---@type integer
-	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes that hit it
-	self.TOWERS = {}
 	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes by metal cost (byCost)
 	self.BY_COST = {}
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
@@ -60,7 +54,8 @@ end
 
 -- the answers to who builds
 
---a tower of the ground on the line by the vote (order 44): the pairs from the best, only the urgent ones with urgent
+--a tower of the ground on the line by the vote (order 44), of the classes of a static, or with who expands now
+--(BuildersTM:Expands) only its own (expanderTower; order 96): the pairs from the best, only the urgent ones with urgent
 --("breach": only the ones that cover the open breach); of
 --a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (ControlAM:SafeTo, order 43), the free
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
@@ -70,7 +65,7 @@ end
 --pair (order 45), and the milliseconds of the vote, of the roads and of the places (lap)
 function StaticTM:LineTower(builder, urgent)
 	local start = DebugGM.BLACKBOX and spGetTimerMicros() or nil
-	local count = self:Vote(builder)
+	local count = self:Vote(builder, self.ai.builderstm:Expands(builder) and self:expanderTower(builder) or nil)
 	local mark = self:lap("voteMs", start)
 	local placementtm, grid, LEFT, TRY = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT, self.TOWER_TRY
 	local builderstm = self.ai.builderstm
@@ -280,53 +275,35 @@ end
 
 -- the towers of a builder
 
---the towers of level 1 that a builder of type BUILDER makes and that hit the layer, made once for a builder and a layer
-function StaticTM:towersOf(BUILDER, layer)
-	local BY_LAYER = self.TOWERS[BUILDER.defId] or {}
-	self.TOWERS[BUILDER.defId] = BY_LAYER
-	local LIST = BY_LAYER[layer]
-	if LIST then
-		return LIST
-	end
-	LIST = {}
-	local UNITS = self.ai.armygm.UNITS
-	for _, name in ipairs(BUILDER.BUILDS) do
-		local UNIT = UNITS[name] ---@type table?
-		local tower = UNIT and UNIT.isImmobile and UNIT.category == TOWER_KEY and UNIT.techLevel < 2
-		local plasma = tower and not PLASMA_ON and (UNIT.RANGE.G or 0) >= PLASMA_RANGE
-		if UNIT and tower and not plasma and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0 then
-			LIST[#LIST + 1] = UNIT.defId
-		end
-	end
-	BY_LAYER[layer] = LIST
-	return LIST
+function StaticTM:classOf(defID) --the class of a tower (TowerClasses); nil if it is no tower that we make
+	return TowerClasses[self.ai.armygm.DEFS[defID].name]
 end
 
---the towers of towersOf by their metal cost, the cheapest first (of two, the lowest def ID); once a builder and a layer,
---with a line [SGO tactic] towers. Of an advanced builder (order 48) the tower of level 2 of its side too
---(FactionLists.t2tower), if it builds it and hits the layer; on the layer of the air its flak (flakOf)
+--the tower that an expander makes (order 96, pandaro): the light one, of a builder of level 2 the one that hides; the
+--first of its class it makes, nil if none
+function StaticTM:expanderTower(builder)
+	local wanted = LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander and "popup" or "light"
+	for _, defID in ipairs(self:byCost(builder.UNIT, "G")) do
+		if self:classOf(defID) == wanted then
+			return defID
+		end
+	end
+end
+
+--the towers with a class (TowerClasses) that a builder of type BUILDER makes and that hit the layer, by their metal
+--cost, the cheapest first (of two, the lowest def ID); once a builder and a layer, with a line [SGO tactic] towers
 function StaticTM:byCost(BUILDER, layer)
 	local BY_LAYER = self.BY_COST[BUILDER.defId] or {}
 	self.BY_COST[BUILDER.defId] = BY_LAYER
 	if BY_LAYER[layer] then
 		return BY_LAYER[layer]
 	end
-	local DEFS, ALL, NAMES = self.ai.armygm.DEFS, {}, {}
-	for n, defId in ipairs(self:towersOf(BUILDER, layer)) do
-		ALL[n] = defId
-	end
-	local FACTION = FactionLists[BUILDER.side] ---@type FactionList?
-	local T2 = FACTION and (BUILDER.techLevel or 1) >= 2 and self.ai.armygm.UNITS[FACTION.t2tower] ---@type table?
-	local builds = false
-	for _, name in ipairs(T2 and BUILDER.BUILDS or {}) do
-		builds = builds or name == FACTION.t2tower
-	end
-	if builds and T2.DPS[layer] > 0 and T2.RANGE[layer] > 0 then
-		ALL[#ALL + 1] = T2.defId
-	end
-	local flak = layer == "A" and self:flakOf(BUILDER)
-	if flak then
-		ALL[#ALL + 1] = flak.defId
+	local DEFS, UNITS, ALL, NAMES = self.ai.armygm.DEFS, self.ai.armygm.UNITS, {}, {}
+	for _, name in ipairs(BUILDER.BUILDS) do
+		local UNIT = TowerClasses[name] and UNITS[name] ---@type table?
+		if UNIT and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0 then
+			ALL[#ALL + 1] = UNIT.defId
+		end
 	end
 	table.sort(ALL, function(a, b)
 		local costA, costB = DEFS[a].metalCost, DEFS[b].metalCost
@@ -340,7 +317,7 @@ function StaticTM:byCost(BUILDER, layer)
 		local text = "[SGO tactic] team=%d towers builder=%s layer=%s by_cost=%s"
 		Spring.Echo(string.format(text, self.ai.id, BUILDER.name, layer, table.concat(NAMES, ",")))
 	end
-	return BY_LAYER[layer]
+	return ALL
 end
 
 shard_include("static_vote")

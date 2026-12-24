@@ -65,6 +65,12 @@ function BuildersTM:BuilderRole(builder)
 	return builder.post or "helper"
 end
 
+--the builder expands now, whatever unit it is (order 96, pandaro: the rules look at the role of the moment, not at the
+--name): the post of the extractors, of level 1 or 2, or the commander at that step
+function BuildersTM:Expands(builder)
+	return builder.post == "mex" or self:BuilderRole(builder) == "expansion"
+end
+
 --a builder of a post or a helper: not the commander, out (exit), not fled, not on its way to an ally
 function BuildersTM:counted(builder) --order 60: not an engineer (engineerJob)
 	return not builder.isCommander

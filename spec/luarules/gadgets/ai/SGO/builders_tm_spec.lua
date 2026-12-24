@@ -3619,7 +3619,41 @@ describe("SGO BuildersTM and BuildersB", function()
 					return { cell(3, 2), cell(3, 3) }, 2
 				end
 				world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
-				builder.ready = true
+				builder.ready, builder.post = true, "static"
+				-- the light one votes here too, as a medium: the items do not read the class (below, the case of the classes)
+				statictm.classOf = function(self, defID)
+					return defID == ids.armllt and "medium" or world.env.StaticTM.classOf(self, defID)
+				end
+			end)
+
+			-- order 96 (pandaro): who votes which
+			it("the classes: a static never the light one; who expands only its own", function()
+				statictm.classOf, statictm.byCost = nil, nil
+				local function types(unit) -- the towers voted when it asks for one
+					local IN = {}
+					statictm:LineTower(unit, false)
+					for n = 1, statictm.voteCount do
+						IN[world.DEFS[statictm.VOTES[n].defID].name] = true
+					end
+					builderstm:release(unit)
+					return IN
+				end
+				income = 1000
+				assert.same({ armbeamer = true, armhlt = true }, types(builder))
+				SgoTeam.place(world, 40, "armack", cell(3, 3))
+				local t2 = SgoTeam.behaviour(world, 40)
+				local ACK = t2.UNIT
+				local BUILDS = ACK.BUILDS
+				ACK.BUILDS = { "armanni", unpack(BUILDS) }
+				t2.ready, t2.post = true, "static"
+				local static2 = types(t2)
+				t2.post = "mex"
+				local expander2 = types(t2)
+				ACK.BUILDS = BUILDS
+				assert.same({ armpb = true, armanni = true }, static2)
+				assert.same({ armpb = true }, expander2)
+				commander.ready = true
+				assert.same({ armllt = true }, types(commander)) -- by what it does: it expands
 			end)
 
 			local function placed()
@@ -3663,7 +3697,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
 					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-						.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 last=0.00 post=expansion vote=2.00 urgent=false second=armbeamer:%d:2.00"
+						.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 last=0.00 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
 					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 					-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 					income = 11 -- it holds the armbeamer, not the armhlt
@@ -4195,7 +4229,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.truthy(
 					string.find(
 						world.echoes[#world.echoes],
-						"balance=0.69 mex=0.00 last=0.00 post=expansion vote=2.00",
+						"balance=0.69 mex=0.00 last=0.00 post=static vote=2.00",
 						1,
 						true
 					)
@@ -4266,7 +4300,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local LINES = vetoes()
 				assert.equal(1, #LINES)
 				local strong, voted = statictm.voteStrong, #statictm.VOTE_CELLS - statictm.voteStrong
-				local text = "towerveto unit=%d post=expansion cells=%d voted=%d cell="
+				local text = "towerveto unit=%d post=static cells=%d voted=%d cell="
 				assert.truthy(LINES[1]:find(string.format(text, builder.id, strong, voted), 1, true))
 				local i, p = LINES[1]:match("cell=(%d+) p=(%d+%.%d+)")
 				i = tonumber(i)

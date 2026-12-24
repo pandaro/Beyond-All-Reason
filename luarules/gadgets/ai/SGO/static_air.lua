@@ -12,19 +12,6 @@ local FAILED_FRAMES = 1800 --@tune 450 3600 a point without a place for a tower 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
 
---the flak of a builder of level 2: the cheapest tower of level 2 it makes that hits planes; nil if none
-function StaticTM:flakOf(BUILDER)
-	local UNITS, flak = self.ai.armygm.UNITS, nil ---@type table, table?
-	for _, name in ipairs(BUILDER.BUILDS) do
-		local UNIT = UNITS[name] ---@type table?
-		local tower = UNIT and UNIT.isImmobile and UNIT.category == TURRET_KEY and (UNIT.techLevel or 1) >= 2
-		if tower and UNIT.RANGE.A > 0 and UNIT.DPS.A > 0 and (not flak or UNIT.metalCost < flak.metalCost) then
-			flak = UNIT
-		end
-	end
-	return flak
-end
-
 --the antiair tower for the builder, with a threat of the air: of the base for one that is in it, else of the front. The
 --eco, the commander and one fled home stay in the base. Where (base or line), the key of the place promised, the tower
 --and x, z; nil if none

@@ -14,7 +14,7 @@
 --line (TacticTM:BehindLine), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
 --the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
 --(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
---level 1 the builder makes (byCost), but a big one while another is under way (bigBlocked), and the ones the income does
+--the classes of the builder (order 96: Vote), but a big one while another is under way (bigBlocked), and the ones the income does
 --not hold (metal income under cost * TOWER_INCOME) while it holds one of the others (order 95: nearly every item grows
 --with the range, so the dearest would win); with none held every one.
 --vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1 times its weight, none a veto:
@@ -371,7 +371,8 @@ function StaticTM:nothingToVote()
 	return false
 end
 
---the vote of every candidate (see the top), in VOTES the best first; only defID if given. How many: 0 at once with every
+--the vote of every candidate (see the top), in VOTES the best first; only defID if given, else the classes of a static,
+--every one of TowerClasses of the ground it makes but the light (order 96, pandaro). How many: 0 at once with every
 --tower closed (nothingToVote), and then no cell is counted in voteStrong
 function StaticTM:Vote(builder, onlyDefID)
 	self.voteCount, self.voteStrong = 0, 0
@@ -388,7 +389,8 @@ function StaticTM:Vote(builder, onlyDefID)
 	for _, defID in ipairs(ALL) do --the cheapest first
 		longest = math.max(longest, DEFS[defID].RANGE.G)
 		local holds = income >= DEFS[defID].metalCost * TOWER_INCOME
-		BLOCKED[defID] = onlyDefID and defID ~= onlyDefID or held and not holds or self:bigBlocked(builder, defID)
+		local out = onlyDefID and defID ~= onlyDefID or not onlyDefID and self:classOf(defID) == "light" --order 96
+		BLOCKED[defID] = out or held and not holds or self:bigBlocked(builder, defID)
 		held = held or holds and not BLOCKED[defID]
 		free = free or not BLOCKED[defID]
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
