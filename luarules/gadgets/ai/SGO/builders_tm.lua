@@ -1182,9 +1182,9 @@ function BuildersTM:tryAgeo(builder)
 end
 
 --the building defID for the job kind: in a cell of a role of its own (PlacementTM:Place: next to the base, decision 78);
---with role, on the free place of a cell of the role closest to the middle of the base (PlacementTM:NearBase); an advanced
---lab next to a nano turret (order 95, PlacementTM:T3Place), or its builder makes it almost alone. A big one only with
---the big yard free (order 89, ManagementTM:YardFree)
+--with role, on the free place of a cell of the role closest to the middle of the base (PlacementTM:NearBase); a lab,
+--of any level, where a nano turret reaches it (S8, PlacementTM:LabPlace), or its builder makes it almost alone. A big one
+--only with the big yard free (order 89, ManagementTM:YardFree)
 function BuildersTM:tryPlace(builder, kind, defID, role)
 	if not self.ai.managementtm:YardFree(defID, builder) then
 		return false
@@ -1194,12 +1194,12 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 	local eco = ECO_PLACED[kind]
 	if eco then --order 73 (pandaro): the economy on the place closest to a nano turret finished, if there is one
 		key, x, z = placementtm:EcoPlace(role or kind, defID, builder.id, builder.UNIT, role == nil)
-	elseif kind == "lab" and LotsGM.IsAdvanced(self.ai.armygm.DEFS[defID]) then
-		key, x, z = placementtm:T3Place(defID, builder)
+	elseif kind == "lab" then
+		key, x, z = placementtm:LabPlace(defID, builder)
 	end
 	if not key and role then
 		key, x, z = placementtm:NearBase(role, defID, builder)
-	elseif not key then
+	elseif not key and kind ~= "lab" then
 		key, x, z = placementtm:Place(kind, defID, builder.id, builder.UNIT)
 	end
 	self.noPlace = not key

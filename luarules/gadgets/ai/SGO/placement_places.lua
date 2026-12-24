@@ -4,6 +4,8 @@ shard_include("utility")
 --tells what may open and what is free, and keeps the state of the places (it opens a cell, promises a place, marks one
 --failed); PlacementTM chooses. A place is a key, cell * KEY_STEP + its place in the cell (BuildingsTM)
 
+local spGetUnitPosition = Spring.GetUnitPosition
+
 local NEAR_REACH = BuildingsTM.NEAR_REACH ---@type table<string, integer>
 local KEY_STEP = BuildingsTM.KEY_STEP ---@type integer
 
@@ -11,10 +13,15 @@ function PlacementTM:initPlaces() --tables used again by every call
 	self.NEAR_CELLS = {} ---@type integer[] the cells where PlaceNear looks
 	self.FREE_PLACES = {} ---@type table[] the free places of BuildingsTM:FreePlaces and NanoPlaces: i, n, x, z, score
 	self.ECO_CELLS = {} ---@type integer[] the cells that may open for EcoPlace
+	self.LAB_NANOS = {} ---@type table[] the nano turrets of labNanos: id, x, z, reach, score
 end
 
 local function lowerKey(a, b) --of two places as close, the lower key
 	return a.i * KEY_STEP + a.n < b.i * KEY_STEP + b.n
+end
+
+local function lowerId(a, b)
+	return a.id < b.id
 end
 
 --the first free place of the first cell opened for the role and defID that has one, promised to builderID; its key and
@@ -114,11 +121,19 @@ function PlacementTM:EcoPlace(role, defID, builderID, UNIT, same)
 end
 
 --x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT whose door opens
---on a way out (BuildingsTM:labExits, order 61), nil if none: nothing is taken
+--on a way out (labDoor), nil if none: nothing is taken
 function PlacementTM:LabSite(defID, UNIT)
 	local i = self:bestCandidate("lab", defID, UNIT)
-	local PLACES = i and self.ai.placesgm:Places("lab", defID, i)
-	local OPENS = i and self.ai.buildingstm:labExits(i, defID)
+	if i then
+		return self:labDoor(i, defID)
+	end
+end
+
+--x, z of the first place for the lab defID in the cell i whose door opens on a way out (BuildingsTM:labExits, order 61),
+--the one that BuildingsTM:open gives; nil if none
+function PlacementTM:labDoor(i, defID)
+	local PLACES = self.ai.placesgm:Places("lab", defID, i)
+	local OPENS = self.ai.buildingstm:labExits(i, defID)
 	for n = 1, PLACES and #PLACES / 2 or 0 do
 		if OPENS[n] then
 			return PLACES[2 * n - 1], PLACES[2 * n]
@@ -126,64 +141,96 @@ function PlacementTM:LabSite(defID, UNIT)
 	end
 end
 
---order 62 (pandaro): the cell of the lab of level 3, or of level 2 (order 95), defID for the builder, its place
---promised: a cell already open for that lab with its place free (openPlace), else a new one, opened: of the cells that
---may open for a lab (canOpen: its door on a way out, labExits), the ones next to the base first, else the ones
---around the middle of the base; a cell that touches a cell with a nano turret of ours first (touches), then the closest
---to AlliesAM:NanoCentre. Its key, x, z, the cell and touches; nil if none
-function PlacementTM:T3Place(defID, builder)
-	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
-	local nanoX, nanoZ = self.ai.alliesam:NanoCentre(self.teamId, buildingstm:BaseCentre())
-	if not nanoX then
-		return nil
-	end
-	local NANOS = self.ai.alliesam:List(self.teamId, "nano")
-	local openKey, openX, openZ = self:openPlace("lab", defID, builder.id)
-	if openKey then
-		local i = math.floor(openKey / KEY_STEP)
-		return openKey, openX, openZ, i, self:touchesNano(i, NANOS)
-	end
-	local best, bestTouches, least = nil, false, math.huge ---@type integer?, boolean, number
-	for pass = 1, 2 do
-		local count = pass == 1 and buildingstm:candidates("lab") or buildingstm:candidates("lab", nanoX, nanoZ, true)
-		for k = 1, count do
-			local i = buildingstm.CANDIDATES[k] --[[@as integer]]
-			if buildingstm:canOpen(i, "lab", defID, builder.UNIT) then
-				local POS = grid.CELLS[i].POS ---@type table
-				local touches = self:touchesNano(i, NANOS)
-				local distance = (POS.x - nanoX) ^ 2 + (POS.z - nanoZ) ^ 2
-				if touches and not bestTouches or touches == bestTouches and distance < least then
-					best, bestTouches, least = i, touches, distance
+--S8 (pandaro, 24 December 2026), one rule for the labs of every level: the place of the lab defID for the builder,
+--promised, within the build distance of a nano turret that builds it (labNanos). The nano turrets are tried from the
+--closest to the middle of them and of the base; for each the cell already open for that lab with its place free, else a
+--new one (openLab). Without any, or with no room by any, the free place near the base (Place). Its key, x, z, and true if
+--a nano turret reaches it; nil if none
+function PlacementTM:LabPlace(defID, builder)
+	local buildingstm, LIST = self.ai.buildingstm, self.LAB_NANOS
+	local OPEN = buildingstm.OPEN
+	for k = 1, self:labNanos(builder) do
+		local x, z, reach = LIST[k].x, LIST[k].z, LIST[k].reach
+		for _, i in ipairs(OPEN.LIST) do
+			local CELL = OPEN:Get(i)
+			local place = CELL.role == "lab" and CELL.defID == defID and CELL.PLACES
+			if place and (place[1] - x) ^ 2 + (place[2] - z) ^ 2 <= reach * reach then
+				local key, placeX, placeZ = buildingstm:takePlace(i, CELL, builder.id)
+				if key then
+					return key, placeX, placeZ, true
 				end
 			end
 		end
-		if best then
-			break
+		local i = self:openLab(defID, builder.UNIT, x, z, reach)
+		if i then
+			local key, placeX, placeZ = buildingstm:takePlace(i, OPEN:Get(i), builder.id)
+			if key then
+				return key, placeX, placeZ, true
+			end
+			break --one new cell at most at every try
 		end
 	end
-	if not best then
-		return nil
-	end
-	buildingstm:open(best, "lab", defID, bestTouches and "nano" or nil)
-	local key, x, z = buildingstm:takePlace(best, buildingstm.OPEN:Get(best), builder.id)
-	if key then
-		return key, x, z, best, bestTouches
-	end
+	local key, x, z = self:Place("lab", defID, builder.id, builder.UNIT)
+	return key, x, z, false
 end
 
-function PlacementTM:touchesNano(i, NANOS) --a nano turret of the list is in the cell i or in one next to it
-	local grid = self.ai.gridgm
-	local X, Z = grid:IndexToGrid(i)
-	for _, CARD in ipairs(NANOS) do
-		local j = CARD.x and grid:RawPosToIndex(CARD.x, CARD.z)
-		if j then
-			local nanoX, nanoZ = grid:IndexToGrid(j)
-			if math.abs(nanoX - X) <= 1 and math.abs(nanoZ - Z) <= 1 then
-				return true
+--the nano turrets of ours finished that the builder reaches, in LAB_NANOS, and how many: the ones of the front
+--(frontNano: in a cell of the role outpost) only without one in the base. The first is the closest to the middle of them
+--and of the middle of the base
+function PlacementTM:labNanos(builder)
+	local buildingstm, mapgm, grid, LIST = self.ai.buildingstm, self.ai.mapgm, self.ai.gridgm, self.LAB_NANOS
+	local builderX, _, builderZ = spGetUnitPosition(builder.id)
+	if not builderX then
+		return 0
+	end
+	local count, front, sumX, sumZ = 0, true, 0, 0
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "nano")) do
+		local x, z = CARD.x, CARD.z
+		if CARD.finished and x and mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
+			local i = grid:RawPosToIndex(x, z)
+			local CELL = i and buildingstm.OPEN:GetMarked(i)
+			local outpost = CELL ~= nil and CELL.role == "outpost"
+			if front and not outpost then --the first of the base: the ones of the front go
+				count, front, sumX, sumZ = 0, false, 0, 0
+			end
+			if outpost == front then
+				count = count + 1
+				LIST[count] = LIST[count] or {}
+				local NANO = LIST[count]
+				NANO.id, NANO.x, NANO.z, NANO.reach = CARD.id, x, z, CARD.UNIT.buildDistance or 0
+				sumX, sumZ = sumX + x, sumZ + z
 			end
 		end
 	end
-	return false
+	local baseX, baseZ = buildingstm:BaseCentre()
+	local points = count + (baseX and 1 or 0)
+	local x, z = (sumX + (baseX or 0)) / points, (sumZ + (baseZ or 0)) / points
+	for k = 1, count do
+		LIST[k].score = -((LIST[k].x - x) ^ 2 + (LIST[k].z - z) ^ 2)
+	end
+	Utility.Sort(LIST, count, lowerId)
+	return count
+end
+
+--of the cells that may open for the lab defID, the one whose place (labDoor) is the closest to x, z, within reach,
+--opened; nil if none
+function PlacementTM:openLab(defID, UNIT, x, z, reach)
+	local buildingstm = self.ai.buildingstm
+	local best, least = nil, reach * reach ---@type integer?, number
+	for k = 1, buildingstm:candidates("lab", x, z, nil, self.ai.gridgm:RangeInCells(reach)) do
+		local i = buildingstm.CANDIDATES[k] --[[@as integer]]
+		if buildingstm:canOpen(i, "lab", defID, UNIT) then
+			local placeX, placeZ = self:labDoor(i, defID)
+			local distance = placeX and (placeX - x) ^ 2 + (placeZ - z) ^ 2 or math.huge
+			if distance <= least then
+				best, least = i, distance
+			end
+		end
+	end
+	if best then
+		buildingstm:open(best, "lab", defID, "nano")
+	end
+	return best
 end
 
 --the same, on the free place closest to x, z: of the cells of the role opened (of any building: defID may take an extra

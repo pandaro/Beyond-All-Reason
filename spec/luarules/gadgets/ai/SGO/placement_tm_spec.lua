@@ -82,6 +82,116 @@ describe("SGO PlacementTM", function()
 		end
 	end)
 
+	-- S8 (pandaro, 24 December 2026): one rule for the labs of every level
+	describe("the place of a lab (LabPlace),", function()
+		local builder, buildingstm ---@type table, table
+		local TRIED ---@type string[] the nano turrets by which a place was looked for
+
+		local function nano(unitID, X, Z, front) -- finished in the middle of the cell X, Z; of the front: its cell an outpost
+			local i = world.grid:GridToIndex(X, Z)
+			if front then
+				buildingstm:open(i, "outpost", ids.armnanotc)
+			end
+			SgoTeam.place(world, unitID, "armnanotc", i)
+			SgoTeam.finished(world, unitID)
+		end
+
+		local function labPlace(name) -- the cell of the place, if a nano turret reaches it, and its distance from unitID
+			TRIED = {}
+			local key, x, z, reached = placementtm:LabPlace(ids[name], builder)
+			assert.is_truthy(key)
+			return math.floor(key / 256), reached, x, z, key
+		end
+
+		local function away(unitID, x, z)
+			return math.sqrt((world.units[unitID].x - x) ^ 2 + (world.units[unitID].z - z) ^ 2)
+		end
+
+		before_each(function()
+			buildingstm = world.ai.buildingstm
+			builder = world.ai.builderstm.BUILDERS[20]
+			world.DEFS[ids.armnanotc].buildDistance = 200 -- its cell, or a place on the near side of the next one
+			local openLab = placementtm.openLab
+			placementtm.openLab = function(self, defID, UNIT, x, z, reach)
+				TRIED[#TRIED + 1] = world.grid:RawPosToIndex(x, z)
+				return openLab(self, defID, UNIT, x, z, reach)
+			end
+		end)
+
+		it("without a nano turret finished, is the free one near the base", function()
+			SgoTeam.place(world, 701, "armnanotc", world.grid:GridToIndex(4, 3)).beingBuilt = true
+			local site = world.grid:RawPosToIndex(placementtm:LabSite(ids.armlab, builder.UNIT))
+			local i, reached = labPlace("armlab")
+			assert.same({ site, false }, { i, reached })
+			assert.same({}, TRIED)
+		end)
+
+		it("is within the build distance of the nano turret, for a lab of any level", function()
+			nano(701, 3, 2)
+			world.DEFS[ids.armnanotc].buildDistance = 400
+			for _, name in ipairs({ "armlab", "armalab" }) do
+				local _, reached, x, z = labPlace(name)
+				assert.is_true(reached)
+				assert.is_true(away(701, x, z) <= 400)
+			end
+		end)
+
+		it("is by the nano turret closest to the middle of them and of the base first, the front left out", function()
+			nano(701, 1, 1)
+			nano(702, 2, 1)
+			nano(703, 4, 3, true)
+			local i, reached = labPlace("armlab")
+			local closest = world.grid:GridToIndex(2, 1) -- the middle of the two and of the start: 2, 1.3
+			assert.same({ closest, true, { closest } }, { i, reached, TRIED })
+			local LIST = {}
+			for k = 1, placementtm:labNanos(builder) do
+				LIST[k] = placementtm.LAB_NANOS[k].id
+			end
+			assert.same({ 702, 701 }, LIST)
+		end)
+
+		it("is by the one of the front if the base has none", function()
+			nano(703, 4, 3, true)
+			world.DEFS[ids.armnanotc].buildDistance = 400
+			local _, reached, x, z = labPlace("armlab")
+			assert.is_true(reached)
+			assert.is_true(away(703, x, z) <= 400)
+		end)
+
+		it("is not by one that the builder does not reach", function()
+			nano(701, 4, 3)
+			world.unreachable[world.units[701].x .. " " .. world.units[701].z] = true
+			assert.is_false(select(2, labPlace("armlab")))
+			assert.same({}, TRIED)
+		end)
+
+		it("goes to the next nano turret with no room by the first, and to the free place with none by any", function()
+			nano(701, 1, 1)
+			nano(702, 2, 1)
+			nano(703, 4, 3, true)
+			local canOpen, SHUT = buildingstm.canOpen, { [world.grid:GridToIndex(2, 1)] = true }
+			buildingstm.canOpen = function(self, i, ...)
+				return not SHUT[i] and canOpen(self, i, ...)
+			end
+			world.DEFS[ids.armnanotc].buildDistance = 120
+			local first, second = world.grid:GridToIndex(2, 1), world.grid:GridToIndex(1, 1)
+			local i, reached = labPlace("armlab")
+			assert.same({ second, true, { first, second } }, { i, reached, TRIED })
+			i, reached = labPlace("armalab") -- not by the one of the front
+			assert.same({ false, { first, second } }, { reached, TRIED })
+			assert.are_not.equal(world.grid:GridToIndex(4, 3), i)
+		end)
+
+		it("is a cell already open for that lab with its place free, before a new one", function()
+			nano(701, 1, 1)
+			local i, _, _, _, key = labPlace("armlab")
+			buildingstm:Release(key, 20) -- left before it began, or the lab dead
+			local again, reached, _, _, same = labPlace("armlab")
+			assert.same({ i, true, key, {} }, { again, reached, same, TRIED })
+			assert.are_not.equal(i, (labPlace("armlab"))) -- its place promised: another one
+		end)
+	end)
+
 	describe("the road of a builder (order 31)", function()
 		local function threatAt(x, z)
 			world.threat[world.grid:RawPosToIndex(x, z)] = 10

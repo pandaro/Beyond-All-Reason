@@ -59,7 +59,7 @@ function LabsTM:initT2() --at the Init of LabsTM
 	}
 	self.T2_LABS = {} ---@type table<integer, integer|false> builder def ID -> its advanced lab, false if none
 	self.T3_LABS = {} ---@type table<integer, integer|false> builder def ID -> its lab of level 3, false if none
-	self.T3 = { due = false, cell = 0, touches = false } ---@type table the lab of level 3 (order 62): due once written
+	self.T3 = { due = false, cell = 0, reached = false } ---@type table the lab of level 3 (order 62): due once written
 end
 
 --the unit def ID of the advanced lab of the team: of the labs that the builder of our first lab builds, the cheapest of
@@ -500,7 +500,7 @@ end
 
 -- order 62 (pandaro): the lab of level 3. One a team, with an advanced lab of ours finished and the economy for it
 -- (EconomyTM:T3Economy); made by a builder of level 2 that builds it, the eco of level 2 first (BuildersTM:tryT3), in
--- the cell of PlacementTM:T3Place. Order 68 (pandaro): it has LabsB
+-- the place of every lab (PlacementTM:LabPlace). Order 68 (pandaro): it has LabsB
 -- (behaviours.lua), so it is among our labs, built and finished (T3Labs: one a team). Under way it stops no push
 -- (pandaro, 24 December; it did in order 62 and from order 72), only the labs of level 2 (T2LabsHeld). Its
 -- army: T3Unit. Lines t3 of the black box: due, start, finished
@@ -574,8 +574,8 @@ function LabsTM:T3Due(builder)
 	return not defId or self.ai.managementtm:YardFree(defId, builder)
 end
 
-function LabsTM:T3Taken(cell, touches) --a builder took the lab of level 3, in the cell
-	self.T3.cell, self.T3.touches = cell, touches
+function LabsTM:T3Taken(cell, reached) --a builder took the lab of level 3, in the cell; a nano turret reaches it
+	self.T3.cell, self.T3.reached = cell, reached
 end
 
 function LabsTM:t3Line(defId, event) --the lab of level 3 started or finished: a line t3 of the black box
@@ -586,7 +586,7 @@ function LabsTM:t3Line(defId, event) --the lab of level 3 started or finished: a
 			event,
 			UNIT.name,
 			self.T3.cell,
-			self.T3.touches and "yes" or "no"
+			self.T3.reached and "yes" or "no"
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "t3", text)
 	end

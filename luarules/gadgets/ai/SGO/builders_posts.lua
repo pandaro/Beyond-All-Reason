@@ -611,21 +611,21 @@ function BuildersTM:ecoWaits(builder, CARD)
 end
 
 --order 62 (pandaro): the lab of level 3 when it is due (LabsTM:T3Due), by a builder of level 2 that builds it, the eco
---of level 2 first (another only without one), in the cell of PlacementTM:T3Place, not where
---it would flee (dropUnsafe): true if taken
+--of level 2 first (another only without one), at the place of every lab (PlacementTM:LabPlace), not
+--where it would flee (dropUnsafe): true if taken
 function BuildersTM:tryT3(builder)
 	local labstm = self.ai.labstm
 	local defID = labstm:T3Lab(builder)
 	if not defID or builder.post ~= "eco" and self:holder(2, "eco") or not labstm:T3Due(builder) then
 		return false
 	end
-	local key, x, z, cell, touches = self.ai.placementtm:T3Place(defID, builder)
+	local key, x, z, reached = self.ai.placementtm:LabPlace(defID, builder)
 	if not key or self:dropUnsafe(builder, key, x, z) then
 		return false
 	end
 	builder:Build("lab", key, defID, x, z)
 	builder.need = "t3lab"
-	labstm:T3Taken(cell, touches)
+	labstm:T3Taken(math.floor(key / BuildingsTM.KEY_STEP), reached)
 	return true
 end
 

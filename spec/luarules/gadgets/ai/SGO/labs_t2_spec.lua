@@ -1102,53 +1102,8 @@ describe("SGO the level 2", function()
 					OPENED = i
 				end
 				buildingstm.takePlace = function(_, i)
-					return i * 100 + 1, 10, 20
+					return i * 256 + 1, 10, 20
 				end
-			end)
-
-			it("is the closest to the lab without nano turrets; one that touches a cell of them first", function()
-				local con = builder("armack", 400, 300)
-				assert.are.same({ A * 100 + 1, 10, 20, A, false }, { world.ai.placementtm:T3Place(T3, con) })
-				SgoTeam.place(world, 900, "armnanotc", cell(3, 3)) -- in C, next to B
-				SgoTeam.finished(world, 900)
-				assert.are.same({ B, true }, { select(4, world.ai.placementtm:T3Place(T3, con)) })
-				assert.are.equal(B, OPENED)
-			end)
-
-			it("leaves a cell whose door opens on no way out (canOpen)", function()
-				local con = builder("armack", 400, 300)
-				SgoTeam.place(world, 900, "armnanotc", cell(3, 3))
-				SgoTeam.finished(world, 900)
-				OK[B] = false
-				assert.are.same({ C, true }, { select(4, world.ai.placementtm:T3Place(T3, con)) })
-				OK[C] = false
-				assert.are.same({ A, false }, { select(4, world.ai.placementtm:T3Place(T3, con)) })
-			end)
-
-			-- order 95: a cell opened for a lab that was not made then was lost
-			it("is a cell already open for that lab with its place free, before a new one", function()
-				buildingstm.open, buildingstm.takePlace = nil, nil -- the true ones
-				local con = builder("armack", 400, 300)
-				local key, _, _, i, touches = world.ai.placementtm:T3Place(T3, con)
-				assert.are.same({ A, false }, { i, touches })
-				buildingstm:Release(key, con.id) -- left before it began
-				SgoTeam.place(world, 900, "armnanotc", cell(3, 3)) -- a new cell would be B
-				SgoTeam.finished(world, 900)
-				local again, _, _, same = world.ai.placementtm:T3Place(T3, con)
-				assert.are.same({ key, A }, { again, same })
-				local other = select(4, world.ai.placementtm:T3Place(T3, con)) -- its place promised: a new one
-				assert.are.equal(B, other)
-			end)
-
-			-- order 95: it went next to the base, out of the reach of the nano turrets
-			it("the lab of level 2 too next to a nano turret, not the one of level 1", function()
-				SgoTeam.place(world, 900, "armnanotc", cell(3, 3))
-				SgoTeam.finished(world, 900)
-				local con = builder("armck", 400, 300)
-				assert.is_true(builderstm:tryPlace(con, "lab", ids.armalab))
-				assert.are.same({ "lab", ids.armalab, B }, { con.job, con.defID, OPENED })
-				assert.is_true(builderstm:tryPlace(con, "lab", ids.armlab))
-				assert.are_not.equal(B, OPENED)
 			end)
 
 			it("is taken by the eco of level 2 when due, a line t3 start with the cell", function()
@@ -1166,7 +1121,7 @@ describe("SGO the level 2", function()
 					freed = key
 				end
 				assert.is_false(builderstm:tryT3(con)) -- where it would flee: the place let go (order 95)
-				assert.are.equal(A * 100 + 1, freed)
+				assert.are.equal(A * 256 + 1, freed)
 				assert.are_not.equal("lab", con.job)
 				builderstm.fleesAt, buildingstm.Release = fleesAt, Release
 				assert.is_true(builderstm:tryT3(con))
@@ -1176,6 +1131,11 @@ describe("SGO the level 2", function()
 				assert.is_false(builderstm:tryT3(other)) -- not the eco, with an eco of level 2
 				make("armshltx", 600, 600, con.id, true)
 				assert.are.equal(1, #lines("t3 event=start name=armshltx cell=" .. A .. " nanos=no"))
+				con:Clear()
+				SgoTeam.place(world, 900, "armnanotc", cell(3, 3)) -- S8: where a nano turret reaches it
+				SgoTeam.finished(world, 900)
+				assert.is_true(builderstm:tryT3(con))
+				assert.is_true(labstm.T3.reached)
 			end)
 		end)
 
