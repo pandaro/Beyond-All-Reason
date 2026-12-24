@@ -17,8 +17,8 @@ function PlacementTM:RadarGap(defID, x, z)
 end
 
 --where the next radar may go (order 58), in order, for who asks to take the first that it can: the middle of the base if
---no radar covers it (base); then, of our extractors and our towers of the ground finished (block 2, pandaro: «on our
---tower»; the line is made of these two) where the team may work, and the point of pushRadar (mex, tower, push), those
+--no radar covers it (base); then, of our extractors and our towers of the ground (block 2, pandaro: «on our tower»; the line is made of these two), finished (an extractor under way has its
+--builder there, that makes the radar once it is done: BuildersTM:expanderRadar), where the team may work, and the point of pushRadar (mex, tower, push), those
 --far enough from every radar (RadarGap), the farthest from them first. If it is safe there, and if there is a free
 --place, is asked by who takes it (BuildersTM:tryOutpost)
 ---@return table[] of { kind, x, z, distance, n }, distance to the closest radar
@@ -33,8 +33,8 @@ function PlacementTM:RadarPlaces(defID)
 		end
 	end
 	for k = 1, buildingstm:SpotCount() do
-		local x, z = buildingstm:Extractor(k)
-		if x and tactictm:MayWork(x, z) then
+		local x, z, finished = buildingstm:Extractor(k)
+		if finished and tactictm:MayWork(x, z) then
 			add("mex", x, z)
 		end
 	end

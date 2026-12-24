@@ -2418,6 +2418,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.same({ nil, "mex", "mex", "mex" }, { at(99), at(100), at(200), at(600) })
 		end)
 
+		it("an extractor under way is no place, its builder makes the radar once it is done", function()
+			buildingstm.Extractor = function(_, k)
+				return MEXES[2 * k - 1], MEXES[2 * k], k == 1 -- the second, farther, under way
+			end
+			assert.are.same({ "mex", 550, 300, 250 }, { first() })
+		end)
+
 		it("two places: the farthest from every radar wins", function()
 			assert.are.same({ "mex", 650, 300, 350 }, { first() })
 			MEXES = { 650, 300, 550, 300 }
