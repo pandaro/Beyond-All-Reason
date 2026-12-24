@@ -1,49 +1,28 @@
---the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
---the best is made.
---One vote (order 57, pandaro): the item mex: 1 if the tower covers one (order 96) of the extractors and geothermals of ours not covered
---(AlliesAM:Covered) and red (StaticAM:Reached: a bot of the enemy comes there). A choke counts only while open: a cell of it reached (StaticAM:OpenChokes), so
---one closed farther on does not count. The tower of the push (PushTower) is voted too, only the LLT and only the
---cells from which it covers the place of the push. Methods of StaticTM (static_tm.lua), for its answers (LineTower, PushTower, AreaTower).
---The candidates, made again when a builder asks: the cells of our lane (TacticTM:InLane) within the longest range of
---the towers of the builder from our section of the line (TacticTM:LineCells), behind or ahead (order 50); and the
---cells where the team may work
---(TacticTM:MayWork) from which a tower closes a breach or covers a choke. Order 59 (pandaro): a cell only behind the
---line (TacticTM:BehindLine), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
---the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
---(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
---the classes of the builder (order 96: Vote), but a heavy one while another is under way (heavyBlocked), or that the
---income does not hold (held).
---vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1, all of weight 1 (order 96), none a veto:
---line (order 96, pandaro): 1 - the distance from the section / the one of the farthest place voted along the line, 0 past
---it (a place only for a breach or a choke farther behind); breach: 1 if the tower from the cell covers a cell of the
---open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
---best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range, times the width of the
---narrowest of those chokes over its width (order 83, pandaro: a narrow choke is closed with few towers and takes a
---whole flank away, a wide one is worth little: there the units are needed; the narrowest is worth 1); middle:
---2 p up to p = 0.5 (p: ControlAM:FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
---pandaro: the bolder, the more a tower beyond the middle is worth; ControlAM:BoldNow); fort (order 49, where we
---fortified): the metal of the towers of the ground of ours finished that
---may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
---line, of the distance from the cell of the builder over the farthest place voted; nano
---(order 51, pandaro): 1 if a nano turret of ours finished covers the centre of the cell (within its build distance),
---else 0, two or more 1 too (nanoItem); tread (order 54, pandaro: where the enemy was seen passing helps to close): of
---the cells of our section of the line not covered (AlliesAM:Covered, of the alliance), the traffic in metal of StaticAM (TrafficMetal: the
---armed enemies seen entering, halved in 5 minutes, and the hits taken there) over the most of those cells, the best of
---the ones the tower covers from the cell; 0 with no traffic. The distances by cells, of their centres.
---The breach (order 54, pandaro: the bases must never be reached at cost 0): the free paths of StaticAM from the entries
---to the bases of every team of the alliance (FreePath: no cell covered out of the bases), in their part out of the bases
---(StaticAM:InBases) and in our lane; a path with a cell of that part covered now (AlliesAM:Covered: a tower promised since)
---is closed. The cells of the open breach are the ones of those parts (StaticAM:OpenBreach). Of two as voted the cheaper (order 96,
---pandaro), then the cell closer to the builder, then the lowest IDs.
---Who may fire there (order 50, pandaro): a unit or a tower is worth its whole metal at a point
---within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
---balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
---ground seen (EnemyAM, the dots of the radar too, with the range EnemyAM.UNKNOWN_RANGE)
---and the known enemy towers of the ground, over ours (the army of the ground of the alliance, finished, and its towers
---of the ground finished; ControlAM:MetalAt); 0 with no enemy, huge with enemies and none of ours. Under
---BALANCE_BIG every tower; up to BALANCE_TOP the special one of the side (FactionLists) and the light ones (not big,
---static_big.lua); over it none: the cell is left, and only that cell (order 46, rapporto-solo-cella: the cells
---farther toward the enemy than it are voted as the others)
+--the towers of the ground by a vote (order 44, pandaro): every pair of a cell and a tower gets one, and the best that can
+--be made is. Methods of StaticTM (static_tm.lua), for its answers (LineTower, PushTower, AreaTower).
+--Which towers: the classes of who builds, or the only one asked (Vote); a heavy one not while another is under way
+--(heavyBlocked), nor if the income does not hold it (held: static_big.lua).
+--Which cells: the ones of our lane as far from our section of the line (TacticTM:LineCells) as the longest range of those
+--towers, and the ones where the team may work from which one closes an open breach or covers an open choke. Ahead of the
+--line only the ones next to it by a side, but for a push (voteFree). For a tower asked at a place (voteMexX), the cells
+--from which it covers that place; for the commander with the army, only the ones of its area (voteAreaR).
+--A cell is left, for the balance (balanceAt: the metal of the enemies known that may fire there over ours), over
+--BALANCE_TOP; from BALANCE_BIG only the special tower of the side and the light ones (not big: towerNeed) are voted.
+--The vote is the sum of eleven items, each from 0 to 1, all of weight 1 (order 96, pandaro), none a veto:
+--  line    near our section of the line: 1 - the distance / the one of the farthest place voted along the line
+--  middle  toward the middle of the way to the enemy, and past it by the boldness (MiddleBold)
+--  breach  1 if it covers a cell of the open breach (StaticAM:OpenBreach)
+--  fort    the metal of our towers that may fire there over the most of the candidates (fortMetal)
+--  tread   the best share of the enemy traffic on the cells of the section not covered that it covers (treadCells)
+--  choke   the best part of the width of an open choke that it covers, the narrow ones worth more (chokeItem)
+--  near    near the builder: 1 - the distance / the one of the farthest place voted
+--  nano    1 if a nano turret of ours reaches the cell (nanoItem)
+--  mex     1 if it covers an extractor or geothermal of ours not covered where a bot of the enemy comes (redExtractors)
+--  apart   far from our towers of the same type: 0 under TOWER_APART, 1 from its range up (apartItem)
+--  away    far from the closest group of the enemies of the ground known: the distance / the most of the places voted;
+--          1 with none
+--The three metres (line, near, away) are the same for every tower. The distances of line and near are of the centres of
+--the cells. Of two as voted: the cheaper, then the closer to the builder, then the lowest IDs (better)
 
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
@@ -56,8 +35,9 @@ function StaticTM:initVote() --tables used again by every vote
 	--the candidates past the line too (order 59: the push; order 64: the commander that follows it, CommanderTM:Pushing)
 	self.voteFree = false ---@type boolean
 	self.VOTE_ALONG = {} ---@type table<integer, boolean?> the candidates along the line, not only for a breach or a choke
-	--the metres of the last Vote: the farthest place voted from the line (of VOTE_ALONG), from the builder
-	self.lineFar, self.nearFar = 0, 0 ---@type number, number
+	--the metres of the last Vote: the farthest place voted from the line (of VOTE_ALONG), from the builder, from the
+	--closest group of the enemy (0 with none)
+	self.lineFar, self.nearFar, self.awayFar = 0, 0, 0 ---@type number, number, number
 	self.VOTE_CELLS = {} ---@type integer[] the candidate cells
 	self.VOTES = {} ---@type table[] the pairs voted, the best first: i, defID, score, cost, distance, the items
 	self.voteCount = 0 ---@type integer
@@ -360,6 +340,12 @@ local function nearItem(distance, far)
 	return far > 0 and 1 - distance / far or 1
 end
 
+--from the centre of the closest group of the enemies of the ground known to x, z, whatever it carries; nil with none
+function StaticTM:enemyAway(x, z)
+	local BLOB, squared = self.ai.enemyam:ClosestBlob("G", x, z)
+	return BLOB and math.sqrt(squared)
+end
+
 --the vote of every candidate (see the top), in VOTES the best first; only defID if given, else the classes of a static,
 --every one of TowerClasses of the ground it makes but the light (order 96, pandaro). How many: 0 at once with no tower to
 --vote, and then no cell is counted in voteStrong
@@ -404,7 +390,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	local controlam = self.ai.controlam
 	local bold = controlam:BoldNow(self.teamId)
 	self.voteBold = bold
-	local lineFar, nearFar = 0, 0
+	local lineFar, nearFar, awayFar = 0, 0, 0
 	local vetoCell, vetoP = nil, -1 ---@type integer?, number the cell left the most toward the enemy (towerVeto)
 	for _, i in ipairs(self.VOTE_CELLS) do
 		local POS = grid.CELLS[i].POS
@@ -422,20 +408,21 @@ function StaticTM:Vote(builder, onlyDefID)
 		local fromLine = self.VOTE_D[i] * grid.gridSize
 		local fromBuilder = math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) * grid.gridSize
 		local middle, nano = StaticTM.MiddleBold(p, bold), self:nanoItem(POS.x, POS.z)
+		local away = ratio and self:enemyAway(POS.x, POS.z) ---@type number?
 		local distance = (POS.x - builderX) ^ 2 + (POS.z - builderZ) ^ 2
 		for _, defID in ipairs(ALL) do
 			local UNIT = DEFS[defID]
 			local range = UNIT.RANGE.G
 			if ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
 				count = count + 1
-				nearFar = math.max(nearFar, fromBuilder)
+				nearFar, awayFar = math.max(nearFar, fromBuilder), math.max(awayFar, away or 0)
 				if self.VOTE_ALONG[i] and fromLine < math.huge then
 					lineFar = math.max(lineFar, fromLine)
 				end
 				local V = VOTES[count] or {}
 				VOTES[count] = V
 				V.i, V.defID, V.cost, V.distance = i, defID, UNIT.metalCost, distance
-				V.fromLine, V.fromBuilder = fromLine, fromBuilder
+				V.fromLine, V.fromBuilder, V.fromEnemy = fromLine, fromBuilder, away
 				V.middle, V.balance, V.nano = middle, ratio, nano
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
@@ -445,11 +432,12 @@ function StaticTM:Vote(builder, onlyDefID)
 			end
 		end
 	end
-	self.lineFar, self.nearFar = lineFar, nearFar
+	self.lineFar, self.nearFar, self.awayFar = lineFar, nearFar, awayFar
 	for n = 1, count do --the items over a metre, and the vote
 		local V = VOTES[n]
 		V.line, V.near = nearItem(V.fromLine, lineFar), nearItem(V.fromBuilder, nearFar)
-		V.vote = V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + V.tread + V.mex + V.apart
+		V.away = V.fromEnemy and awayFar > 0 and V.fromEnemy / awayFar or 1
+		V.vote = V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + V.tread + V.mex + V.apart + V.away
 		V.score = V.vote
 	end
 	Utility.Sort(VOTES, count, better)
@@ -514,10 +502,11 @@ function StaticTM:towerVeto(builder, cell, p)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "towerveto", line)
 end
 
---"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 fort=0.00
---near=1.00 nano=1 tread=0.50 balance=0.30 vote=4.75 urgent=true second=armbeamer:813:3.10" (second: the next pair of
---another cell or tower, - if none; urgent=breach: only of the breach; tie=armbeamer>armhlt: the first two as voted in the
---same cell, and who wins, - if not)
+--"[SGO bb] <frame> <team> towervote def=armbeamer class=medium cell=812 line=1.00 breach=1 choke=0.40 middle=0.85
+--fort=0.00 near=1.00 nano=1 tread=0.50 balance=0.30 mex=1 apart=1.00 away=0.80 post=static vote=7.55 urgent=true
+--second=armhlt:813:6.10 bold=0.45 tie=- line_far=430 near_far=900 away_far=2100" (second: the next pair of another cell
+--or tower, - if none; urgent=breach: only of the breach; tie=armbeamer>armhlt: the first two as voted in the same cell,
+--and who wins, - if not; the three last the metres of line, near and away, 0 with no enemy group)
 function StaticTM:voteLine(n, count, urgent, builder)
 	if not DebugGM.BLACKBOX then
 		return
@@ -532,8 +521,9 @@ function StaticTM:voteLine(n, count, urgent, builder)
 			tie = DEFS[FIRST.defID].name .. ">" .. DEFS[OTHER.defID].name
 		end
 	end
-	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " mex=%d apart=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
+	local text = "def=%s class=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f"
+		.. " balance=%.2f mex=%d apart=%.2f away=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
+		.. " line_far=%d near_far=%d away_far=%d"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -541,6 +531,7 @@ function StaticTM:voteLine(n, count, urgent, builder)
 		string.format(
 			text,
 			DEFS[V.defID].name,
+			self:classOf(V.defID) or "-",
 			V.i,
 			V.line,
 			V.breach,
@@ -553,12 +544,16 @@ function StaticTM:voteLine(n, count, urgent, builder)
 			V.balance,
 			V.mex,
 			V.apart,
+			V.away,
 			builder.isCommander and "commander" or builder.post or "helper",
 			V.vote,
 			tostring(urgent),
 			second,
 			self.voteBold,
-			tie
+			tie,
+			self.lineFar,
+			self.nearFar,
+			self.awayFar
 		)
 	)
 end

@@ -3703,8 +3703,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed())
 				local LINE = world.echoes[#world.echoes]
 				assert.truthy(string.find(LINE, " tie=armllt>armbeamer", 1, true))
-				local text = "towervote def=armllt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0 apart=1.00 post=static vote=3.00 urgent=false second=armbeamer:%d:3.00"
+				local text = "towervote def=armllt class=medium cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
+					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0 apart=1.00 away=1.00 post=static vote=4.00 urgent=false second=armbeamer:%d:4.00"
 				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 				income = 17 -- it does not hold the armhlt
 				builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
@@ -4015,7 +4015,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				})
 				local V = voted(ids.armllt, cell(2, 2))
 				assert.near(
-					V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + V.apart + 1,
+					V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + V.apart + V.away + 1,
 					V.score,
 					1e-9
 				)
@@ -4100,7 +4100,16 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.breaches[1001] = { cell(1, 1) }
 				statictm:Vote(builder)
 				local V = voted(ids.armllt, cell(2, 2))
-				local others = V.line + V.choke + V.middle + V.fort + V.near + V.nano + V.tread + V.mex + V.apart
+				local others = V.line
+					+ V.choke
+					+ V.middle
+					+ V.fort
+					+ V.near
+					+ V.nano
+					+ V.tread
+					+ V.mex
+					+ V.apart
+					+ V.away
 				assert.equal(1, V.breach)
 				assert.near(others + 1, V.score, 1e-9)
 			end)
@@ -4128,6 +4137,25 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.near(0.5, apart(cell(3, 3)), 1e-9)
 					builder.job, builder.defID, builder.x, builder.z = "defence", ids.armllt, POS.x, POS.z -- its own
 					assert.near(0.5, apart(cell(3, 3)), 1e-9)
+				end
+			)
+
+			-- order 96 (pandaro): the enemy known pulls the towers back
+			it(
+				"away: the distance from the closest enemy group of the ground over the most of the places; 1 with none",
+				function()
+					statictm:Vote(builder)
+					assert.same({ 1, 0 }, { voted(ids.armllt, cell(3, 3)).away, statictm.awayFar })
+					world.blobs.G = { { POS = { x = 1152, z = 640 } }, { POS = { x = 1152, z = 5000 } } } -- on 5, 3
+					statictm:Vote(builder)
+					local most = 0
+					for n = 1, statictm.voteCount do
+						most = math.max(most, statictm.VOTES[n].fromEnemy)
+					end
+					assert.equal(most, statictm.awayFar)
+					assert.near(512 / most, voted(ids.armllt, cell(3, 3)).away, 1e-9)
+					assert.near(512 / most, voted(ids.armhlt, cell(3, 3)).away, 1e-9)
+					assert.near(1024 / most, voted(ids.armllt, cell(1, 3)).away, 1e-9)
 				end
 			)
 
@@ -4262,7 +4290,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.truthy(
 					string.find(
 						world.echoes[#world.echoes],
-						"balance=0.69 mex=0 apart=1.00 post=static vote=3.00",
+						"balance=0.69 mex=0 apart=1.00 away=1.00 post=static vote=4.00",
 						1,
 						true
 					)
