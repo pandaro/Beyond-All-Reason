@@ -272,6 +272,70 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		assert.is_true(B[43].waiting)
 	end)
 
+	-- block 2 (pandaro: «it helps the front: the static T2 at the front, if there is one»)
+	it("of level 2 on the extractors with no job follows the static of level 2 that leads; its jobs again", function()
+		outMany(21, 26)
+		local tower, upgrade = true, false
+		builderstm.frontTower = function(_, unit)
+			if tower and unit.post == "static" then
+				unit:Clear()
+				unit.job = "defence"
+			end
+			return tower and unit.post == "static"
+		end
+		builderstm.tryMex2 = function(_, unit)
+			if upgrade then
+				unit:Clear()
+				unit.job = "mex2"
+			end
+			return upgrade
+		end
+		for _, name in ipairs({ "tryAconverter", "tryFusion", "tryAgeo" }) do
+			builderstm[name] = function()
+				return false
+			end
+		end
+		for unitID = 41, 43 do
+			out(unitID, "armack")
+		end
+		assert.equal("mex,eco,static", posts(41, 42, 43))
+		assert.same({ true, true, "defence" }, { B[41].waiting, B[42].waiting, B[43].job }) -- out before the static
+		builderstm:assign(B[41]) -- looked at again (Update)
+		builderstm:assign(B[42])
+		assert.equal("43,0,0", follows(41, 42, 43)) -- not the eco
+		assert.same({ "help:t2static", true, false }, { B[41].need, B[41].helping, builderstm:leads(B[41]) })
+		assert.equal(1, lines("t2idle unit=41 post=mex why=notower")) -- the one of before
+		local orders, left = #world.orders, builderstm.counts.leftHelp
+		builderstm:recheck(B[41], 0) -- still none of its own: it goes on, no new order
+		assert.same({ "43", orders, left }, { follows(41), #world.orders, builderstm.counts.leftHelp })
+		upgrade = true
+		builderstm:recheck(B[41], 0)
+		assert.same({ "mex2", false, left + 1 }, { B[41].job, B[41].helping, builderstm.counts.leftHelp })
+		upgrade = false
+		builderstm:Ready(B[41])
+		assert.equal("43", follows(41))
+		local resumeYard = builderstm.resumeYard -- a big yard that nobody works on comes before the help, as for one that waits
+		builderstm.resumeYard = function(_, unit)
+			unit:Assist(960, false)
+			return true
+		end
+		builderstm:recheck(B[41], 0)
+		assert.same({ "assist", 960 }, { B[41].job, B[41].buildingID })
+		builderstm.resumeYard = resumeYard
+		SgoTeam.fled(world, 41, true) -- fled: not to the front
+		builderstm:release(B[41])
+		builderstm:assign(B[41])
+		assert.same({ true, "0" }, { B[41].waiting, follows(41) })
+		SgoTeam.fled(world, 41, false)
+		builderstm:assign(B[41])
+		assert.equal("43", follows(41))
+		tower = false -- the static with no tower to make: nobody to help, it waits as before
+		builderstm:Ready(B[43])
+		builderstm:postsTurn(0)
+		builderstm:assign(B[41])
+		assert.same({ true, true, "0,0" }, { B[41].waiting, B[43].waiting, follows(41, 43) })
+	end)
+
 	-- order 72 (pandaro): the eco of level 2
 	it("of level 2 on the eco: converters, else energy, else extractors; each under its condition", function()
 		outMany(21, 26)

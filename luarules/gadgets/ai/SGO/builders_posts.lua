@@ -3,7 +3,8 @@
 --Level 1, the commander not counted, filled in this order (order 57, pandaro): one eco; up to 3 expanders; one static; a
 --second eco, only with more than 5 builders in all (levels 1 and 2, the commander not counted); the others help. Level 2:
 --mex, eco, static (order 50, pandaro: one on mex); order 72
---(pandaro: no helper of level 2) then again mex, eco, static..., so that every builder of level 2 has one. A builder of a
+--(pandaro: no helper of level 2; block 2: but the one of the extractors with no job, that follows the static of level 2:
+--t2Job) then again mex, eco, static..., so that every builder of level 2 has one. A builder of a
 --post keeps it: it loses it dead, fled (AlliesAM:Fled), or given to an ally; an expander only dead or given (fled, it expands
 --again when back). An empty post is taken by the helper of its level closest to where the one that held it left it; an
 --expander by the helper closest to a free and safe spot (PlacementTM:SafeSpots); else by the first out. An expander with
@@ -631,7 +632,10 @@ end
 --the jobs of a builder of level 2 by its post (order 72, pandaro: «they are technology: they are helped, they do not
 --help»; no help, no job of level 1): for all the lab of level 3 first, when it is due (tryT3); mex the advanced
 --extractors, else the jobs of the static; static the tower of level 2 by the vote (frontTower): a place for a tower must
---be there, none is an error (notower); eco the economy of level 2 (t2EcoJob). True if taken; else false and a line t2idle (t2Idle)
+--be there, none is an error (notower); eco the economy of level 2 (t2EcoJob). Block 2 (pandaro: «it helps the front: the
+--static T2 at the front, if there is one; if there is none, strange!»): the one of the extractors with none of those
+--follows the static of level 2 that leads (follow, a guard), and looks at its own jobs again as every one that helps;
+--with no static that leads, or fled, it waits, as the others. True if taken; else false and a line t2idle (t2Idle)
 function BuildersTM:t2Job(builder)
 	local post = builder.post
 	if self:tryT3(builder) then
@@ -645,6 +649,10 @@ function BuildersTM:t2Job(builder)
 		return self:t2Idle(builder, "nopost", "")
 	elseif self:frontTower(builder, false) then
 		builder.need = "t2tower"
+		return true
+	elseif post == "mex" and self:leads(self.t2Static) and not self.ai.alliesam:Fled(builder.id) then
+		self:follow(builder, self.t2Static)
+		builder.need, builder.helping = "help:t2static", true --helping: its own jobs again every HELP_RECHECK (recheck)
 		return true
 	end
 	return self:t2Idle(builder, "notower", "")

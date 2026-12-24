@@ -1903,19 +1903,21 @@ function BuildersTM:FleeEnd(builder, how, frame)
 	end
 end
 
---a builder that helps takes a job that it can do now, else it goes on helping: a lab that nobody works on (resumeLab),
---an antiair tower, in the opening one of the jobs before its own, else a job of the opening or an intent
+--a builder that helps takes a job that it can do now, else it goes on helping: one of level 2 a big yard that nobody
+--works on (resumeYard), as in assign; a lab that nobody works on (resumeLab), an antiair tower, in the opening one of
+--the jobs before its own, else a job of the opening or an intent
 function BuildersTM:recheck(builder, frame)
 	builder.checkFrame = frame
 	local took ---@type boolean
-	if self:resumeLab(builder) or self:AntiairJob(builder) then
+	local level2 = LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander
+	if level2 and self:resumeYard(builder) or self:resumeLab(builder) or self:AntiairJob(builder) then
 		took = true
 	elseif builder.opening then
 		took = self:openingJob(builder, builder.need)
 	else
 		took = self:openingJob(builder, nil) or self:roleJob(builder)
 	end
-	if took then
+	if took and not builder.helping then --still helping: the T2 of the extractors that goes on after the static (t2Job)
 		self.counts.leftHelp = self.counts.leftHelp + 1
 		self:pairStart(builder)
 	end
