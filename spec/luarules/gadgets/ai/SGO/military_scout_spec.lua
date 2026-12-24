@@ -506,14 +506,66 @@ describe("SGO military_scout", function()
 				PICKS[one.id] = (PICKS[one.id] or 0) + 1
 				return pickCell(self, one, x, z)
 			end
-			for _ = 0, 20 do
+			for _ = 1, 20 do
 				militarytm:turnScouts(world.frame)
 				world.frame = world.frame + 57
 			end
 			assert.equal(5, #militarytm.SCOUTS)
 			for _, one in ipairs(militarytm.SCOUTS) do
-				assert.is_true((PICKS[one.id] or 0) >= 3)
+				assert.equal(4, PICKS[one.id])
 			end
+		end)
+
+		-- pandaro, 24 December: the six best closed, it goes on with the next ones; it waits once it looked at all of them
+		it("the six best roads cut: the next step it looks at the others, and goes to the one that is open", function()
+			for _ = 1, 2 do -- on their way
+				local other = M.unit("armflea", 100, 100)
+				other.targetCell, other.targetX, other.timeout = 0, 1000, math.huge
+			end
+			worth(cell(3, 1), cell(4, 1), cell(3, 2), cell(4, 2), cell(3, 3), cell(4, 3))
+			world.ages[cell(1, 3)] = 1
+			for Z = 1, 3 do -- no cell cut off from it: a wall of dangers
+				militarytm:addDanger(384, 256 * Z - 128, 130, world.frame)
+			end
+			militarytm:turnScouts(world.frame)
+			assert.is_nil(scout.targetCell)
+			world.frame = world.frame + 57
+			militarytm:turnScouts(world.frame)
+			assert.equal(cell(1, 3), scout.targetCell)
+		end)
+
+		it("all closed: no road is looked at any more, till one opens", function()
+			worth(cell(4, 1), cell(4, 2))
+			world.threat[cell(2, 1)], world.threat[cell(3, 2)] = 1, 1
+			local paths, scoutPath = 0, militarytm.scoutPath
+			militarytm.scoutPath = function(...)
+				paths = paths + 1
+				return scoutPath(...)
+			end
+			inBase = true
+			for _ = 1, 20 do
+				militarytm:turnScouts(world.frame)
+				world.frame = world.frame + 57
+			end
+			assert.same({ nil, 2 }, { scout.targetCell, paths })
+			world.threat[cell(2, 1)] = nil
+			militarytm:turnScouts(world.frame)
+			assert.equal(cell(4, 1), scout.targetCell)
+		end)
+
+		it("out of the base with no cell: sent home once, again after a danger or with its order gone", function()
+			worth()
+			world.units[scout.id].cmd = CMD.MOVE
+			local orders = #world.orders
+			for _ = 1, 3 do
+				pick()
+			end
+			assert.equal(orders + 1, #world.orders)
+			militarytm:ScoutSeen({ THREAT = { G = 10 }, RANGE = { G = 500 } }, 500, 128, world.frame)
+			assert.equal(orders + 2, #world.orders)
+			world.units[scout.id].cmd = nil
+			pick()
+			assert.equal(orders + 3, #world.orders)
 		end)
 
 		it("ScoutCosts: again with a new danger though an old one was forgotten, as many as before", function()

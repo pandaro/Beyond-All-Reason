@@ -12,7 +12,9 @@
 --that it reaches by a road with no threat and no danger (roadSafe) is its goal (a plane: the first whose straight line
 --crosses none; PathGM sends planes straight). A cell whose road is not safe is closed to all the scouts of the ground of
 --the team (pandaro, 23 December), but if the danger is on the scout itself, as long as a threat or a danger is where it
---cut that road (closed); with no cell the scout goes back toward the base (scoutHome).
+--cut that road (closed); with no cell the scout goes back toward the base (scoutHome), and at its next pick looks at the
+--next best ones, SCOUT_CHOICES a pick, till there is none that is not closed (pandaro): it waits for one to open. One
+--pick a step of Schedule for the team, to the scout that picked the longest ago (nextPick).
 --Danger: an enemy that can hit the scout comes into sight within its range and DANGER_MARGIN of the scout or of the
 --next DANGER_AHEAD elmos of its road, or the scout is hit: the place is avoided for DANGER_FRAMES and the scout picks
 --again at once, at most once every DANGER_GAP frames; an enemy within a danger known at the last pick of the scout,
@@ -172,7 +174,7 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	}
 	scout.ROUTE, scout.routeCount = {}, 0 ---@type number[], integer its waypoints, x and z in a row
 	scout.aggress, scout.aggressTimeout, scout.aggressLook = false, 0, 0 ---@type integer|false, integer, integer
-	scout.dangerFrame, scout.pickWait = -DANGER_GAP, 0 ---@type integer, integer
+	scout.dangerFrame = -DANGER_GAP ---@type integer
 	scout.homing = false ---@type boolean its last order is the one of scoutHome
 	scout.TRIP = { on = false, frame = 0, cell = 0, value = 0, road = 0, roads = 0, aggressFrame = 0, prey = "" }
 	scout.armed = (scout.UNIT.THREAT.G or 0) > 0 ---@type boolean it hits the ground
@@ -210,11 +212,9 @@ end
 -- the turn
 
 --an attack goes on or ends; a trip over (arrived, or its order dropped) picks again, one pick a step of
---Schedule.STEP frames (it looks at every cell; a scout that found none waits SCOUT_LOOK_FRAMES for each
---scout, so all the others pick before it does again); every SCOUT_LOOK_FRAMES an armed scout looks for prey
+--Schedule.STEP frames (it looks at every cell), in turn (nextPick); every SCOUT_LOOK_FRAMES an armed scout looks for prey
 function MilitaryTM:turnScouts(frame)
 	local picks = Schedule.Steps(self, "scoutStepFrame", frame) --the picks owed since the last turn
-	local picked = 0
 	local SCOUTS = self.SCOUTS
 	local look = frame - self.scoutPreyLook >= SCOUT_LOOK_FRAMES
 	if look then
@@ -255,14 +255,29 @@ function MilitaryTM:turnScouts(frame)
 			if look and scout.armed and not scout.aggress and not scout.pushTrip then
 				self:preyFor(scout, x, z, frame)
 			end
-			if not scout.aggress and not scout.targetCell and picked < picks and frame >= scout.pickWait then
-				picked = picked + 1
-				if not MISSION.Choose(self, scout, x, z) then --none for it now: the others pick first
-					scout.pickWait = frame + SCOUT_LOOK_FRAMES * #SCOUTS
-				end
-			end
 		end
 	end
+	for _ = 1, picks do
+		local scout = self:nextPick(frame)
+		if not scout then
+			break
+		end
+		MISSION.Choose(self, scout, scout:Position())
+	end
+end
+
+--of the scouts that go nowhere now the one that picked the longest ago (TRIP.frame, with a cell or none), so that all have
+--their turn; not one that picked in this frame; nil if none
+function MilitaryTM:nextPick(frame)
+	local best = nil ---@type table?
+	for _, scout in ipairs(self.SCOUTS) do
+		local picked = scout.TRIP.frame ---@type integer
+		local free = not (scout.leak or scout.radarPlane or scout.aggress or scout.targetCell)
+		if free and picked < frame and (not best or picked < best.TRIP.frame) and scout:Position() then
+			best = scout
+		end
+	end
+	return best
 end
 
 --a radar plane is a radar that flies: over the point of our line closest to the enemy (TacticTM:ClosestFront, order 90), or the first point on the way from
@@ -483,13 +498,16 @@ function MilitaryTM:pickCell(scout, x, z)
 end
 
 --no cell for the scout at x, z: back toward the middle of the base by its road, in place of the trip it had. In the base
---it is sent once, to drop an order that led out, and not at all if it has none. It picks again as any scout without a
---cell (turnScouts). roads: how many the pick looked at, for the black box
+--it is sent once, to drop an order that led out, and not at all if it has none; out of it once, till another order, or a
+--danger (scoutDanger). It picks again as any scout without a cell (nextPick). roads: how many the pick looked at, for the
+--black box
 function MilitaryTM:scoutHome(scout, x, z, frame, roads)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if not baseX or baseX < 0 then --only without a start
 		return
-	elseif self.ai.builderstm:InBase(x, z) and (scout.homing or not spGetUnitCurrentCommand(scout.id)) then
+	end
+	local idle = not spGetUnitCurrentCommand(scout.id)
+	if scout.homing and not idle or (scout.homing or idle) and self.ai.builderstm:InBase(x, z) then
 		return
 	end
 	self:scoutFan(scout.UNIT, x, z, roads, frame)
@@ -798,7 +816,7 @@ function MilitaryTM:scoutDanger(scout, frame, how)
 	elseif frame - scout.dangerFrame < DANGER_GAP then
 		return
 	end
-	scout.dangerFrame = frame
+	scout.dangerFrame, scout.homing = frame, false --its road home may be the one in danger
 	if scout.aggress then
 		self:endAggress(scout, how, frame)
 	end
