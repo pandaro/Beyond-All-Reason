@@ -221,13 +221,13 @@ function CommanderTM:NextStep(id, frame)
 	return CARD.step == 2 and 2 or 1, why
 end
 
---the T2 of the extractors it follows (step 3): one that leads (BuildersTM:leads), then alive and not fled, while the
---breach is closed; else nil, and why: none, breach
+--the T2 of the extractors it follows (step 3): one that leads (BuildersTM:leads: alive, not fled, with a job; block 2,
+--pandaro: only while it leads, as every helper, and not beside one that waits), while the breach is closed; else nil,
+--and why: none, breach
 function CommanderTM:t2MexLeader(CARD, frame)
 	local builderstm = self.ai.builderstm
 	local leader = builderstm.t2Mex ---@type table?
-	local alive = leader and builderstm.BUILDERS[leader.id] == leader and not self.ai.alliesam:Fled(leader.id)
-	if not alive or CARD.step ~= 3 and not builderstm:leads(leader) then
+	if not builderstm:leads(leader) then
 		return nil, "none"
 	end
 	if frame >= CARD.breachNext then

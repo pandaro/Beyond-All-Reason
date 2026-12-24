@@ -270,6 +270,30 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ "mex", 1 }, { commander.job, votes })
 			end)
 
+			-- block 2, item 7: no new swing between the T2 that waits and the one that leads
+			it(
+				"the T2 with no job: an expander again; the T2 leads again: its job taken first, then after it",
+				function()
+					world.breaches = {}
+					assert.same({ 3, 41 }, { turn() })
+					t2.waiting = true
+					assert.same({ 1, "defence", 1 }, { (turn()), commander.job, votes })
+					assert.equal(1, lines("commander unit=10 step=1 name=expansion from=3 why=none"))
+					for n = 1, 6 do -- the T2 takes a job and loses it, turn after turn
+						t2.waiting = n % 2 == 0
+						world.frame = world.frame + builderstm.HELP_RECHECK
+						assert.same({ 1, "defence", -9 }, { (turn()), commander.job, commander.key })
+					end
+					assert.same({ 2, 1 }, { lines("commander unit=10 step="), votes })
+					t2.waiting = false
+					builderstm:Ready(commander) -- its tower finished
+					assert.same(
+						{ 3, "follow", 41, 1 },
+						{ commander.CARD.step, commander.job, commander.leaderID, votes }
+					)
+				end
+			)
+
 			it("an extractor taken as the T2 begins to lead: finished first; home at once for level 3", function()
 				world.breaches = {}
 				t2.waiting = true
@@ -1368,7 +1392,11 @@ describe("SGO CommanderB (order 49)", function()
 			world.frame = world.frame + builderstm.HELP_RECHECK
 			assert.same({ 3, "follow", 41 }, { turn(), commander.job, commander.leaderID })
 			assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=2 why=t2mex"))
-			t2.waiting = true -- between two jobs: it stays with it
+			t2.waiting = true -- with no job: not beside it, an expander again (block 2)
+			assert.equal(1, turn())
+			assert.equal(1, lines("step=1 name=expansion from=3 why=none"))
+			t2.waiting = false
+			builderstm:release(commander)
 			assert.equal(3, turn())
 			open = 1
 			world.frame = world.frame + builderstm.HELP_RECHECK

@@ -29,7 +29,8 @@ shard_include("builders_b")
 --and safe at its place (ControlAM:StayRatio); then its place and its jobs never farther from our base than the middle
 --of the army (ArmyPlace, MayWork). Out of a push it does not follow: it waits at the cell of its section of the line
 --closest to it
---3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers
+--3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) while it leads (it has a job: BuildersTM:leads; block
+--2, pandaro: not beside one with no job), while the breach of the vote of the towers
 --is closed (OpenBreach, looked at every HELP_RECHECK); with none to follow any more back to 1 (order 87, the reviewer)
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Not for a lab of level 2 of ours under way: its builder and the nano
