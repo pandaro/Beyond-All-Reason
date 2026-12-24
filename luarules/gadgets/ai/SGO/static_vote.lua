@@ -1,10 +1,8 @@
 --the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
 --the best is made.
---One vote (order 57, pandaro): two items more, mex and last. mex: the extractors and geothermals of ours not covered
+--One vote (order 57, pandaro): the item mex: the extractors and geothermals of ours not covered
 --(AlliesAM:Covered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
---most of the pairs voted. last: the open ways the tower closes (the free paths of the open breach, one a road, closed if
---it covers a cell of it; the open chokes, closed if it covers their whole width) over the open ways of our lane: one of
---twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:OpenChokes), so
+--most of the pairs voted. A choke counts only while open: a cell of it reached (StaticAM:OpenChokes), so
 --one closed farther on does not count. The tower of the push (PushTower) is voted too, only the LLT and only the
 --cells from which it covers the place of the push. Methods of StaticTM (static_tm.lua), for its answers (LineTower, PushTower, AreaTower).
 --The candidates, made again when a builder asks: the cells of our lane (TacticTM:InLane) within the longest range of
@@ -16,7 +14,7 @@
 --(pairPush) nor the commander that follows the push (voteFree, order 64); with no line as before. For every cell every tower of the ground of
 --the classes of the builder (order 96: Vote), but a heavy one while another is under way (heavyBlocked), or that the
 --income does not hold (held).
---vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1 times its weight, none a veto:
+--vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1, all of weight 1 (order 96), none a veto:
 --line (order 50, pandaro): 1 - the distance from the section / the range of the tower voted, at least 0: 1 on the
 --line, 0.5 at half its range; breach: 1 if the tower from the cell covers a cell of the
 --open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
@@ -48,16 +46,6 @@
 --static_big.lua); over it none: the cell is left, and only that cell (order 46, rapporto-solo-cella: the cells
 --farther toward the enemy than it are voted as the others)
 
-local W_LINE = 1 --@tune 0 8
-local W_BREACH = 2 --@tune 0 8
-local W_CHOKE = 1 --@tune 0 8
-local W_MIDDLE = 1 --@tune 0 8
-local W_FORT = 1 --@tune 0 8
-local W_NEAR = 1 --@tune 0 8
-local W_NANO = 1 --@tune 0 8
-local W_TREAD = 1 --@tune 0 8
-local W_MEX = 1 --@tune 0 8
-local W_LAST = 1 --@tune 0 8
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
 
@@ -89,8 +77,6 @@ function StaticTM:initVote() --tables used again by every vote
 	--the cells of the section not covered with traffic: centre and share of the most (order 54, treadCells)
 	self.TREAD_X, self.TREAD_Z, self.TREAD_V = {}, {}, {} ---@type number[], number[], number[]
 	self.treadCount = 0 ---@type integer
-	self.PATH_HIT = {} ---@type integer[] free path -> the stamp of the last pair that covers it (lastItem)
-	self.hitStamp = 0 ---@type integer
 	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (redExtractors)
 	self.mexCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the place of the tower voted (PushTower)
@@ -267,30 +253,6 @@ function StaticTM:mexCovered(x, z, range) --how many of redExtractors a tower of
 	return covered
 end
 
---the open ways a tower of range at x, z closes over the open ways of our lane (see the top, last); 0 with none
-function StaticTM:lastItem(x, z, range)
-	local BREACH, CHOKES = self.BREACH, self.CHOKES
-	local open = BREACH.paths + CHOKES.count
-	if open == 0 then
-		return 0
-	end
-	self.hitStamp = self.hitStamp % Toolbox.MAX_VERSION + 1
-	local stamp, HIT, closed = self.hitStamp, self.PATH_HIT, 0
-	local XS, ZS, PS = BREACH.X, BREACH.Z, BREACH.PATH
-	for k = 1, BREACH.count do
-		if HIT[PS[k]] ~= stamp and (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
-			HIT[PS[k]], closed = stamp, closed + 1
-		end
-	end
-	XS, ZS = CHOKES.X, CHOKES.Z
-	for k = 1, CHOKES.count do
-		if 2 * range >= CHOKES.W[k] and (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
-			closed = closed + 1
-		end
-	end
-	return closed / open
-end
-
 function StaticTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
 	local XS, ZS = self.BREACH.X, self.BREACH.Z
 	for k = 1, self.BREACH.count do
@@ -427,24 +389,15 @@ function StaticTM:Vote(builder, onlyDefID)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.tread = self:treadItem(POS.x, POS.z, range)
 				V.mexCount = self:mexCovered(POS.x, POS.z, range)
-				V.last = self:lastItem(POS.x, POS.z, range)
 				mexMost = math.max(mexMost, V.mexCount)
-				V.vote = W_LINE * line
-					+ W_BREACH * V.breach
-					+ W_CHOKE * V.choke
-					+ W_MIDDLE * middle
-					+ W_FORT * V.fort
-					+ W_NEAR * near
-					+ W_NANO * nano
-					+ W_TREAD * V.tread
-					+ W_LAST * V.last
+				V.vote = line + V.breach + V.choke + middle + V.fort + near + nano + V.tread
 			end
 		end
 	end
 	for n = 1, count do --the item mex, over the most
 		local V = VOTES[n]
 		V.mex = mexMost > 0 and V.mexCount / mexMost or 0
-		V.vote = V.vote + W_MEX * V.mex
+		V.vote = V.vote + V.mex
 		V.score = V.vote
 	end
 	Utility.Sort(VOTES, count, better)
@@ -528,7 +481,7 @@ function StaticTM:voteLine(n, count, urgent, builder)
 		end
 	end
 	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " mex=%.2f last=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
+		.. " mex=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -547,7 +500,6 @@ function StaticTM:voteLine(n, count, urgent, builder)
 			V.tread,
 			V.balance,
 			V.mex,
-			V.last,
 			builder.isCommander and "commander" or builder.post or "helper",
 			V.vote,
 			tostring(urgent),

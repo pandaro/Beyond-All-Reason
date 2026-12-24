@@ -10,12 +10,12 @@ end
 
 --the open breach of the team (order 54): the cells of the free paths (FreePath) to every base of the alliance, in their
 --part out of the bases (InBases) and in the lane of the team, each cell once; a path with a cell of that part covered now
---(AlliesAM:Covered: a tower promised since) is closed, and gives none. X, Z the centres of the cells, PATH the number of
---the open path of each, count of the cells, paths open, free if there is a free path to a base, open or not
+--(AlliesAM:Covered: a tower promised since) is closed, and gives none. X, Z the centres of the cells, count of
+--them, free if there is a free path to a base, open or not
 function StaticAM:OpenBreach(teamId)
-	local OPEN = self.OPEN_BREACH[teamId] or { X = {}, Z = {}, PATH = {}, SEEN = {} }
+	local OPEN = self.OPEN_BREACH[teamId] or { X = {}, Z = {}, SEEN = {} }
 	self.OPEN_BREACH[teamId] = OPEN
-	OPEN.count, OPEN.paths, OPEN.free = 0, 0, false
+	OPEN.count, OPEN.free = 0, false
 	local SEEN = OPEN.SEEN
 	for i in pairs(SEEN) do
 		SEEN[i] = nil
@@ -33,8 +33,8 @@ end
 --the part of a free path out of the bases and in the lane of the team in OPEN; none if a cell of it is covered now
 function StaticAM:breachPart(teamId, OPEN, CELLS)
 	local controlam, alliesam, GRID = self.ai.controlam, self.ai.alliesam, self.ai.gridgm.CELLS
-	local XS, ZS, PATH, SEEN = OPEN.X, OPEN.Z, OPEN.PATH, OPEN.SEEN
-	local first, count, path = OPEN.count, OPEN.count, OPEN.paths + 1
+	local XS, ZS, SEEN = OPEN.X, OPEN.Z, OPEN.SEEN
+	local first, count = OPEN.count, OPEN.count
 	for _, i in ipairs(CELLS) do
 		local POS = GRID[i].POS
 		if not self:InBases(POS.x, POS.z) and controlam:LaneCode(teamId, i) > 0 then
@@ -47,11 +47,10 @@ function StaticAM:breachPart(teamId, OPEN, CELLS)
 			if not SEEN[i] then
 				SEEN[i] = true
 				count = count + 1
-				XS[count], ZS[count], PATH[count] = POS.x, POS.z, path
+				XS[count], ZS[count] = POS.x, POS.z
 			end
 		end
 	end
-	OPEN.paths = count > first and path or OPEN.paths
 	OPEN.count = count
 end
 

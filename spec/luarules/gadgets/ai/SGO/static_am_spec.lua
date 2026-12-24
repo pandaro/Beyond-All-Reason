@@ -636,7 +636,7 @@ describe("SGO StaticAM", function()
 			assert.is_true(static:InBases(position(X_BASE, 1).x, 128))
 			assert.is_false(static:InBases(position(X_BASE - 1, 1).x, 128))
 			local OPEN = static:OpenBreach(OURS)
-			assert.same({ X_BASE - 1, 1, true }, { OPEN.count, OPEN.paths, OPEN.free })
+			assert.same({ X_BASE - 1, true }, { OPEN.count, OPEN.free })
 			lane(OURS, 3, 5)
 			lane(2, 9, 16)
 			OPEN = static:OpenBreach(OURS)
@@ -648,7 +648,7 @@ describe("SGO StaticAM", function()
 			assert.is_false(OPEN == ALLY)
 			lane(2, 12, 16) -- in the base alone
 			ALLY = static:OpenBreach(2)
-			assert.same({ 0, 0, true }, { ALLY.count, ALLY.paths, ALLY.free })
+			assert.same({ 0, true }, { ALLY.count, ALLY.free })
 		end)
 
 		it("a path with a cell of the lane covered now is closed, the others not; a cell of two paths once", function()
@@ -661,27 +661,27 @@ describe("SGO StaticAM", function()
 			static.FREE[cell(8, 1)] = { cell(1, 1), cell(2, 1), cell(3, 1) }
 			static.FREE[cell(4, 1)] = { cell(4, 1) }
 			local OPEN = static:OpenBreach(OURS)
-			assert.same({ X_BASE - 1, 1 }, { OPEN.count, OPEN.paths }) -- the second has no cell of its own
+			assert.equal(X_BASE - 1, OPEN.count) -- the second has no cell of its own
 			local PROMISES = world.ally.alliesam.PROMISE_OF
 			PROMISES[50] = { team = 2, tower = turret, defID = turret, x = PROMISED, z = 128 }
 			assert.equal(X_BASE - 1, static:OpenBreach(OURS).count) -- of the other AI: it does not count here
 			PROMISES[50].team = OURS
 			OPEN = static:OpenBreach(OURS)
-			assert.same({ 3, 1, true }, { OPEN.count, OPEN.paths, OPEN.free }) -- the path of the ally only
-			assert.same({ position(3, 1).x, 1 }, { OPEN.X[3], OPEN.PATH[3] })
+			assert.same({ 3, true }, { OPEN.count, OPEN.free }) -- the path of the ally only
+			assert.equal(position(3, 1).x, OPEN.X[3])
 			lanes[OURS][cell(5, 1)], lanes[OURS][cell(6, 1)], lanes[OURS][cell(7, 1)] = 0, 0, 0
 			assert.equal(X_BASE - 4, static:OpenBreach(OURS).count) -- covered out of the lane alone: open
 			PROMISES[50] = nil
 			towers[2] = { { x = position(2, 1).x, z = 128, UNIT = world.DEFS[turret], finished = false } } -- of an ally
 			OPEN = static:OpenBreach(OURS)
-			assert.same({ 0, 0, true }, { OPEN.count, OPEN.paths, OPEN.free })
+			assert.same({ 0, true }, { OPEN.count, OPEN.free })
 		end)
 
 		it("no free path: none, and free is false", function()
 			towers[2] = { { x = PROMISED, z = 128, UNIT = { RANGE = { G = 300 } }, finished = true } }
 			static:Update()
 			local OPEN = static:OpenBreach(OURS)
-			assert.same({ 0, 0, false }, { OPEN.count, OPEN.paths, OPEN.free })
+			assert.same({ 0, false }, { OPEN.count, OPEN.free })
 		end)
 	end)
 

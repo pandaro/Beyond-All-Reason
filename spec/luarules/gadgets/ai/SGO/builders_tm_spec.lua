@@ -3704,7 +3704,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local LINE = world.echoes[#world.echoes]
 				assert.truthy(string.find(LINE, " tie=armllt>armbeamer", 1, true))
 				local text = "towervote def=armllt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 last=0.00 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
+					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
 				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 				-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 				income = 17 -- it does not hold the armhlt
@@ -4092,14 +4092,14 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ 0, 0 }, { voted(ids.armllt, cell(2, 3)).mex, voted(ids.armllt, cell(3, 3)).mex })
 			end)
 
-			-- order 57: the item last, the open ways it closes over the open ways of the lane
-			it("the last: the free paths it closes over the open ones", function()
-				world.breaches[1001], world.breaches[1002] = { cell(1, 1) }, { cell(4, 3) }
+			-- order 96 (pandaro): the breach weighs as the others, and no item for the last open way
+			it("the breach is worth 1, as every item", function()
+				world.breaches[1001] = { cell(1, 1) }
 				statictm:Vote(builder)
-				assert.equal(0.5, voted(ids.armllt, cell(2, 2)).last)
-				world.breaches[1002] = nil
-				statictm:Vote(builder)
-				assert.equal(1, voted(ids.armllt, cell(2, 2)).last)
+				local V = voted(ids.armllt, cell(2, 2))
+				local others = V.line + V.choke + V.middle + V.fort + V.near + V.nano + V.tread + V.mex
+				assert.equal(1, V.breach)
+				assert.near(others + 1, V.score, 1e-9)
 			end)
 
 			it("the part of the way to the enemy: by the lengths on foot from the starts, 0.5 half way", function()
@@ -4231,12 +4231,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed()) -- the cheaper
 				assert.truthy(voted(ids.armclaw, cell(3, 3)))
 				assert.truthy(
-					string.find(
-						world.echoes[#world.echoes],
-						"balance=0.69 mex=0.00 last=0.00 post=static vote=2.00",
-						1,
-						true
-					)
+					string.find(world.echoes[#world.echoes], "balance=0.69 mex=0.00 post=static vote=2.00", 1, true)
 				)
 				assert.is_nil(voted(ids.armhlt, cell(3, 3)))
 				assert.is_nil(voted(ids.armbeamer, cell(3, 3)))
