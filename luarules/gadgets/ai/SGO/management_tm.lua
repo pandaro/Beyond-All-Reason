@@ -249,7 +249,6 @@ end
 
 ---@class SgoOpening
 ---@field MISSING table<string, boolean?>
----@field REFUSED table<string, integer?>
 ---@field NO_PLACE table<string, boolean?>
 ---@field over boolean
 ---@field again boolean open again, the base lost (LookOpening)
@@ -293,7 +292,6 @@ function ManagementTM:initOpening()
 	---@type SgoOpening
 	self.OPENING = {
 		MISSING = {}, --factor -> the team lacks it (LookOpening)
-		REFUSED = {}, --factor -> the frame its job was refused first, not made nor started since (OpeningRefused)
 		NO_PLACE = {}, --factor -> it has no place: it does not keep the opening open
 		over = false,
 		again = false,
@@ -351,39 +349,34 @@ function ManagementTM:OpeningOver()
 	return self.OPENING.over
 end
 
---the buildings of a factor not finished, promised or under way, and of these the ones started
-local function underWay(self, name)
-	local DEFS, pending, started = self.ai.builderstm.DEFS, 0, 0
+local function underWay(self, name) --the buildings of a factor not finished, promised or under way
+	local DEFS, pending = self.ai.builderstm.DEFS, 0
 	for _, kind in ipairs(KINDS_OF[name]) do
 		if DEFS[kind] then
-			local _, waiting, begun = self.ai.buildingstm:CountOf(DEFS[kind])
-			pending, started = pending + waiting, started + begun
+			local _, waiting = self.ai.buildingstm:CountOf(DEFS[kind])
+			pending = pending + waiting
 		end
 	end
-	return pending, started
+	return pending
 end
 
---for BuildersTM: a job of the opening that a builder could not take. Refused again Openings.NO_PLACE seconds after the
---first time or later, with no building of it started meanwhile, its factor has no place; not while one is promised or
---under way (the energy is refused with enough of them). LookOpening reads it at the next turn: from here it would give
---jobs to the builders while one takes its own
+--for BuildersTM: the search of a place for a job of the opening found none (D95-46 of pandaro; not one closed by a threat
+--of now: BuildersTM:openingJob): its factor has no place, until one of its buildings is promised or made (LookOpening);
+--not while one is. LookOpening reads it at the next turn: from here it would give jobs to the builders while one takes
+--its own
 function ManagementTM:OpeningRefused(job)
-	local name, OPENING, frame = FACTOR_OF[job], self.OPENING, spGetGameFrame()
+	local name, OPENING = FACTOR_OF[job], self.OPENING
 	if not name or OPENING.NO_PLACE[name] or underWay(self, name) > 0 then
 		return
 	end
-	local first = OPENING.REFUSED[name] or frame
-	OPENING.REFUSED[name] = first
-	if frame - first >= Openings.NO_PLACE * Toolbox.SECOND then
-		OPENING.NO_PLACE[name] = true
-		self:openingLine("noplace:" .. name)
-	end
+	OPENING.NO_PLACE[name] = true
+	self:openingLine("noplace:" .. name)
 end
 
 --the factors of the opening again (HAS), in the turn and when a building of ours is finished: with all of them it is over,
 --and the utility decides from then on; without REOPEN of them the base is lost and it is open again (order 95), until all
 --are back, while somebody can play it: the commander or a builder of level 1. The first opening does not ask:
---its lab makes them. A factor without a place (OpeningRefused) is not waited for, until it is made or started; the lab
+--its lab makes them. A factor without a place (OpeningRefused) is not waited for, until it is made or promised; the lab
 --always is (D95-45 of pandaro): without a place for it the commander makes the intents of the economy and tries it again
 --at every job. At a change the builders that help or wait look again
 function ManagementTM:LookOpening()
@@ -392,8 +385,8 @@ function ManagementTM:LookOpening()
 		local gone = not HAS[name](self)
 		changed = changed or gone ~= OPENING.MISSING[name]
 		OPENING.MISSING[name] = gone
-		if OPENING.REFUSED[name] and (not gone or select(2, underWay(self, name)) > 0) then --it has a place
-			OPENING.REFUSED[name], OPENING.NO_PLACE[name] = nil, nil
+		if OPENING.NO_PLACE[name] and (not gone or underWay(self, name) > 0) then --it has a place
+			OPENING.NO_PLACE[name] = nil
 		end
 		missing = missing + ((gone and not OPENING.NO_PLACE[name]) and 1 or 0)
 	end

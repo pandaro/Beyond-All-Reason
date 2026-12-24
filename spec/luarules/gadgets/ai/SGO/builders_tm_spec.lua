@@ -1767,7 +1767,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 			done(10, LAB)
 			assert.are.equal("expand", commander.need)
-			assert.are.same({ {}, {} }, { managementtm.OPENING.REFUSED, managementtm.OPENING.NO_PLACE })
+			assert.are.same({}, managementtm.OPENING.NO_PLACE)
 			out(21)
 			done(21) -- the nano
 			assert.is_false(managementtm:OpeningOver())

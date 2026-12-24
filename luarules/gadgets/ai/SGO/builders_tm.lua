@@ -127,6 +127,7 @@ function BuildersTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.BUILDERS = {} ---@type table<integer, table?> unit ID -> its BuildersB
 	self.LIST = {} ---@type table[] the same in a row, in the order they came
+	self.noPlace = false ---@type boolean the last search of a place (tryPlace, tryBuildpower, tryTower) found none
 	self.retryLast = 0 ---@type integer the place in LIST of the last builder that looked for a job again (Update)
 	self.pushExpanderID = nil ---@type integer? the expander that goes with the push (pushExpander, order 53)
 	self.FACTION = nil ---@type FactionList? of the team: the side of its first builder
@@ -810,12 +811,16 @@ local OPENING_INTENTS = {
 local ASSISTS = { assistLab = true, assistNano = true }
 
 --the first job of the opening for the builder that it can do, taken: true if so. Of the ones before the job before,
---if given
+--if given. D95-46 (pandaro): a job not taken has no place (OpeningRefused) only if its search found none, not for another
+--reason: the builder is not in flight, and no cell was left for a threat, that passes (BuildingsTM:canOpen)
 function BuildersTM:openingJob(builder, before)
-	local managementtm = self.ai.managementtm
+	local managementtm, buildingstm = self.ai.managementtm, self.ai.buildingstm
 	local JOBS, count = managementtm:OpeningJobs(builder)
+	local fled = self.ai.alliesam:Fled(builder.id)
 	for n = 1, count do
 		local job = JOBS[n] --[[@as string]]
+		local threatened = buildingstm.threatened
+		self.noPlace = false
 		if job == before then
 			return false
 		elseif self:tryOpening(builder, job) then
@@ -825,7 +830,7 @@ function BuildersTM:openingJob(builder, before)
 			end
 			managementtm:OpeningLine(builder, builder.need)
 			return true
-		else
+		elseif self.noPlace and not fled and buildingstm.threatened == threatened then
 			managementtm:OpeningRefused(job)
 		end
 	end
@@ -1197,6 +1202,7 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 	elseif not key then
 		key, x, z = placementtm:Place(kind, defID, builder.id, builder.UNIT)
 	end
+	self.noPlace = not key
 	if not key or self:dropUnsafe(builder, key, x, z) then
 		return false
 	end
@@ -1336,6 +1342,7 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 			return true
 		end
 	end
+	self.noPlace = not key and not self:reclaiming() --a panel reclaimed makes room for it (ecoNano)
 	if not key or self:dropUnsafe(builder, key, placeX, placeZ) then
 		return false
 	end
@@ -1423,6 +1430,7 @@ end
 --the light laser tower of the base (StaticTM:BaseTower)
 function BuildersTM:tryTower(builder)
 	local key, defID, placeX, placeZ = self.ai.statictm:BaseTower(builder)
+	self.noPlace = not key
 	if not key then
 		return false
 	end

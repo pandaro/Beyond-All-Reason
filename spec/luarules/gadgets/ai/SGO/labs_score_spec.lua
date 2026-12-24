@@ -671,12 +671,12 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			end)
 		end)
 
-		-- order 95, after the close: a factor without a place
-		describe("with a job refused", function()
-			local SECOND = 30
+		-- D95-46 (pandaro): a factor without a place is one whose search found none
+		describe("with a job without a place", function()
+			local builder ---@type table
 
-			local function refused(job, seconds) -- refused at the second, then a turn: if the opening is over
-				world.frame = seconds * SECOND
+			local function refused(job) -- the search for its place found none, then a turn: if the opening is over
+				world.frame = world.frame + 1
 				managementtm:OpeningRefused(job)
 				managementtm:LookOpening()
 				return managementtm:OpeningOver()
@@ -697,7 +697,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			before_each(function()
 				open()
 				SgoTeam.place(world, 20, "armck", 5)
-				SgoTeam.behaviour(world, 20)
+				builder = SgoTeam.behaviour(world, 20)
 			end)
 
 			-- D95-45: without a lab the opening is not over, however long its place lacks
@@ -705,9 +705,9 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				gives("energy")
 				gives("tower", 603)
 				gives("nano", 604)
-				for _, seconds in ipairs({ 0, 60, 600 }) do
-					assert.is_false(refused("lab", seconds))
-				end
+				assert.is_false(refused("lab"))
+				world.frame = 600 * 30
+				assert.is_false(refused("lab"))
 				assert.same({}, OPENING.NO_PLACE)
 				started(601, "lab", "armlab")
 				managementtm:LookOpening()
@@ -718,20 +718,13 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				assert.is_true(managementtm:OpeningOver())
 			end)
 
-			it("once is not without a place, however long after", function()
-				refused("lab", 0)
-				world.frame = 600 * SECOND
-				managementtm:LookOpening()
-				assert.is_false(managementtm:OpeningOver())
-				assert.same({}, OPENING.NO_PLACE)
-			end)
-
-			it("the tower, is over with the other three; the tower made counts again", function()
+			it("the tower, is over with the other three, at once; the tower made counts again", function()
 				gives("lab", 601)
 				gives("energy")
 				gives("nano", 604)
-				assert.is_false(refused("llt", 0))
-				assert.is_true(refused("llt", 60))
+				managementtm:LookOpening()
+				assert.is_false(managementtm:OpeningOver())
+				assert.is_true(refused("llt"))
 				gives("tower", 603)
 				managementtm:LookOpening()
 				for _, unitID in ipairs({ 601, 603, 604 }) do
@@ -745,8 +738,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				gives("lab", 601)
 				gives("energy")
 				gives("nano", 604)
-				refused("llt", 0)
-				assert.is_true(refused("llt", 60))
+				assert.is_true(refused("llt"))
 				world.units[601], world.units[604] = nil, nil
 				managementtm:LookOpening()
 				assert.is_true(managementtm:OpeningOver())
@@ -755,37 +747,100 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			it("the nano turret, does not have the tower wait for it", function()
 				gives("lab", 601)
 				gives("energy")
-				refused("nano", 0)
 				assert.equal(0, managementtm.INPUTS.nanoThere(managementtm))
-				assert.is_false(refused("nano", 60)) -- the tower
+				assert.is_false(refused("nano")) -- the tower
 				assert.equal(1, managementtm.INPUTS.nanoThere(managementtm))
 				gives("tower", 603)
 				managementtm:LookOpening()
 				assert.is_true(managementtm:OpeningOver())
 			end)
 
-			it("the energy, has a place if one was started since the first time, or is promised", function()
+			it("the energy, has a place again once one is promised, before it is started", function()
 				gives("lab", 601)
 				gives("tower", 603)
-				gives("nano", 604)
-				refused("energyShort", 100)
-				started(610, "solar", "armsolar")
-				managementtm:LookOpening()
-				SgoTeam.finished(world, 610) -- the income is still under 40
-				assert.is_false(refused("energyStall", 170))
-				assert.same({}, OPENING.NO_PLACE)
+				refused("energyShort")
+				assert.same({ energy = true }, OPENING.NO_PLACE)
 				local key = promise("solar", "armsolar")
-				assert.is_false(refused("energyStall", 240)) -- enough under way: not a place that fails
+				managementtm:LookOpening()
+				assert.same({}, OPENING.NO_PLACE)
+				refused("energyStall") -- one is promised: not a place that fails
 				assert.same({}, OPENING.NO_PLACE)
 				world.ai.buildingstm:Release(key, 20)
-				assert.is_true(refused("startEnergy", 240))
+				refused("startEnergy")
+				assert.same({ energy = true }, OPENING.NO_PLACE)
 			end)
 
 			it("of a job that makes no factor changes nothing", function()
-				refused("expand", 0)
-				refused("baseRadar", 0)
-				assert.is_false(refused("expand", 100))
-				assert.same({ {}, {} }, { OPENING.REFUSED, OPENING.NO_PLACE })
+				assert.is_false(refused("expand"))
+				assert.is_false(refused("baseRadar"))
+				assert.same({}, OPENING.NO_PLACE)
+			end)
+
+			-- what BuildersTM:openingJob calls a search without a place: the tower, the only one missing
+			describe("asked by a builder,", function()
+				local danger ---@type boolean a cell is left for a threat
+				local builderstm ---@type table
+
+				before_each(function()
+					builderstm, danger = world.ai.builderstm, false
+					gives("lab", 601)
+					gives("energy")
+					gives("nano", 604)
+					managementtm:LookOpening()
+					managementtm.OpeningJobs = function()
+						return { "llt" }, 1
+					end
+					world.ai.enemyam.ThreatFor = function()
+						return danger and 1 or 0
+					end
+					world.ai.statictm.BaseTower = function(_, who) -- looks at the cells and finds none
+						world.ai.placementtm:openCell("mix", ids.armllt, who.UNIT)
+					end
+				end)
+
+				local function asks() -- the job is not taken: the factors without a place
+					assert.is_false(builderstm:openingJob(builder))
+					return OPENING.NO_PLACE
+				end
+
+				it("is the tower with no place found", function()
+					assert.same({ tower = true }, asks())
+				end)
+
+				it("is not one that another makes, or that it does not build", function()
+					builderstm.Doing = function()
+						return 1
+					end
+					assert.same({}, asks())
+					builderstm.Doing = nil
+					managementtm.OpeningJobs = function()
+						return { "nano" }, 1
+					end
+					builderstm.builds = function()
+						return false
+					end
+					assert.same({}, asks())
+				end)
+
+				it("is not one of a builder in flight, nor one with a cell left for a threat, that passes", function()
+					SgoTeam.fled(world, 20, true)
+					assert.same({}, asks())
+					SgoTeam.fled(world, 20, false)
+					danger = true
+					assert.same({}, asks())
+					danger = false
+					assert.same({ tower = true }, asks())
+				end)
+
+				it("is not one found where the builder would flee", function()
+					builderstm.dropUnsafe = function()
+						return true
+					end
+					managementtm.OpeningJobs = function()
+						return { "startEnergy" }, 1
+					end
+					assert.same({}, asks())
+				end)
 			end)
 		end)
 

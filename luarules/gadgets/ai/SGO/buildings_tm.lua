@@ -152,6 +152,7 @@ function BuildingsTM:Init()
 	self:scratch()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
 	self.LAB_EXITS = {} ---@type table<table, table<integer, boolean[]>> places of PlacesGM -> lab -> its exits (labExits)
+	self.threatened = 0 ---@type integer how many times canOpen left a cell for a threat (BuildersTM:openingJob)
 end
 
 function BuildingsTM:scratch() --tables used again by every call
@@ -1215,9 +1216,8 @@ function BuildingsTM:canOpen(i, role, defID, UNIT, weighed)
 			return false
 		end
 	end
-	if self.ai.controlam:IsHostile("G", i) then
-		return false
-	elseif role ~= "outpost" and self.ai.enemyam:ThreatFor(UNIT, i) > 0 then
+	if self.ai.controlam:IsHostile("G", i) or role ~= "outpost" and self.ai.enemyam:ThreatFor(UNIT, i) > 0 then
+		self.threatened = self.threatened + 1
 		return false
 	end
 	local start = self.ai.ecoam:StartOf(self.teamId)

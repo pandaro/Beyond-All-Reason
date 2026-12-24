@@ -2,7 +2,7 @@
 --no queue of its own (order 89: LabsTM:BuilderBatch, a soldier before each of the first two builders). Order 95
 --(pandaro): the opening is over by its factors, not by events (ManagementTM:LookOpening): a lab, a tower that fires at the
 --ground and a nano turret finished, and the energy income at ENERGY; from then on the utility decides alone, until the base is lost (REOPEN). A
---factor without a place does not keep it open (NO_PLACE, ManagementTM:OpeningRefused), but the lab does. Within it
+--factor without a place does not keep it open (ManagementTM:OpeningRefused), but the lab does. Within it
 --there are no steps: a free builder does the job of OPTIONS with the highest score that it can do (weights and curves of
 --Utility), whoever and however many they are; with none, the first intent. ManagementTM:OpeningJobs gives the scores,
 --BuildersTM:tryOpening says how each is done. An option has a job, its weight by who does it (none: it does not), its
@@ -33,9 +33,6 @@ Openings = {
 	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST; of any builder to a tower owed too (StaticTM:OwedTower)
 	ENERGY = 40, --@tune 20 80 the energy income of a team out of its opening (STAI: energy over 40)
 	REOPEN = 3, --@tune 2 5 of its four factors, the ones missing that open it again, the base lost (5: never)
-	--seconds from the first refusal of the job of a factor to the one that says it has no place, never started meanwhile:
-	--refusals, not a limit on the opening
-	NO_PLACE = 60, --@tune 40 120
 	FAR = 0.1, --@tune 0.05 0.3 the part of the weight of a job of the base for who is far, with another builder there
 	--the level 2 (LabsTM, labs_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder
