@@ -65,11 +65,10 @@ local SPARE_HELD = 0.6 --@tune 0.3 0.9
 local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
 local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one (the user: 2 to 4)
 --order 89 (pandaro): one big yard at a time a team. A big yard is a building of YARD_METAL of metal or more, by its cost,
---but the towers (category turret of ArmyGM): today the fusions and the lab of level 3. Open: started and not finished,
---or a builder of ours goes to make it: until it is started it holds back only another of its own kind (order 95: taken
---does not stop, started does). A second one with the metal stored over SECOND_METAL of the storage and the energy over
---SECOND_ENERGY. The limit counts the ones started, of any kind, and the ones taken of the same kind: with two of them no
---other; the ones taken of different kinds do not see each other and, once started, may be more than the limit
+--but the towers (category turret of ArmyGM): today the fusions and the lab of level 3. Open, of any kind: started and not
+--finished, or a builder of ours goes to make it (pandaro, 23 December 2026: taken holds back as started does), until it
+--dies, flees or takes another job (lookYards). A second one with the metal stored over SECOND_METAL of the storage and the
+--energy over SECOND_ENERGY, never a third
 local YARD_METAL = 3000 --@tune 2500 5000
 local SECOND_METAL = 0.9 --@tune 0.8 0.95
 local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
@@ -832,8 +831,8 @@ function ManagementTM:openYard(UNIT, builder, unitID)
 	self:yardChanged("open", YARD, builder)
 end
 
---builder may start a big yard: defID is not one, or none holds it back (of the ones not started, only one of its own kind
---that another builder goes to make), or one does and the storages are full enough (see YARD_METAL). The line blocked,
+--builder may start a big yard: defID is not one, or none is open (of any kind, but the one it goes to make itself), or one
+--is and the storages are full enough (see YARD_METAL). The line blocked,
 --once for every kind until the yards change
 function ManagementTM:YardFree(defID, builder)
 	local UNIT = self.ai.armygm.DEFS[defID] ---@type table
@@ -843,7 +842,7 @@ function ManagementTM:YardFree(defID, builder)
 	self:lookYards()
 	local open = 0
 	for _, YARD in ipairs(self.YARDS) do
-		open = open + ((YARD.id or YARD.UNIT == UNIT and YARD.builder ~= builder) and 1 or 0)
+		open = open + ((YARD.id or YARD.builder ~= builder) and 1 or 0)
 	end
 	local rich = self:Input("metalLevel") > SECOND_METAL and self:Input("energyLevel") > SECOND_ENERGY
 	if open == 0 or open == 1 and rich then

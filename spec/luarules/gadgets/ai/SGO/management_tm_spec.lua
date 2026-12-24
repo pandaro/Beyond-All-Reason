@@ -127,13 +127,15 @@ describe("SGO ManagementTM", function()
 	end)
 
 	describe("the big yard", function()
-		it("a fusion that a builder goes to: no other fusion; under way: no advanced one, no T3", function()
+		-- pandaro, 23 December 2026 (D95-28): taken holds back as started, of any kind
+		it("a fusion that a builder goes to, or under way: no other fusion, no advanced one, no T3", function()
 			local other = builder("armack", 420, 400, "mex")
 			assert.is_true(builderstm:tryFusion(other)) -- it goes to it
 			assert.is_false(managementtm:YardFree(ids.armfus, eco))
 			assert.is_false(builderstm:tryFusion(eco))
-			assert.is_true(managementtm:YardFree(ids.armafus, eco)) -- order 95: taken, it stops only its own kind
-			assert.is_true(labstm:T3Due(eco))
+			assert.is_false(managementtm:YardFree(ids.armafus, eco))
+			assert.is_false(labstm:T3Due(eco))
+			assert.is_true(managementtm:YardFree(ids.armafus, other)) -- the one that goes to it may change its mind
 			start(other)
 			assert.is_false(managementtm:YardFree(ids.armafus, eco))
 			assert.is_false(builderstm:tryFusion(eco))
@@ -144,12 +146,32 @@ describe("SGO ManagementTM", function()
 			assert.is_true(labstm:T3Due(eco))
 		end)
 
-		-- order 95: the T3 taken kept the fusions waiting for the whole road of its builder
-		it("the T3 only taken by a builder: a fusion all the same", function()
-			local other = builder("armack", 420, 400, "mex")
-			other:Build("lab", 1, T3, 900, 200)
-			assert.equal(1, #managementtm:Yards())
+		it("the T3 only taken by a builder: no fusion till it dies, flees or takes another job", function()
+			local function taken() -- a builder that goes to make the T3
+				local other = builder("armack", 420, 400, "mex")
+				other:Build("lab", 1, T3, 900, 200)
+				assert.equal(1, #managementtm:Yards())
+				assert.is_false(builderstm:tryFusion(eco))
+				return other
+			end
+			local other = taken()
+			SgoTeam.dead(world, other.id)
+			other:OwnerDead()
+			assert.is_true(managementtm:YardFree(ids.armfus, eco))
+			other = taken()
+			builderstm:leave(other, 1, world.frame)
+			assert.is_true(managementtm:YardFree(ids.armfus, eco))
+			other = taken()
+			other:Build("mex2", -1, ids.armmoho, 300, 700)
 			assert.is_true(builderstm:tryFusion(eco))
+		end)
+
+		it("one only taken, a second with the storages full enough; two taken, never a third", function()
+			builder("armack", 420, 400, "mex"):Build("lab", 1, T3, 900, 200)
+			assert.is_false(managementtm:YardFree(ids.armfus, eco))
+			stored(0.91, 0.51)
+			assert.is_true(builderstm:tryFusion(eco))
+			assert.is_false(managementtm:YardFree(ids.armfus, builder("armack", 440, 400, "static")))
 		end)
 
 		it("the T3 under way: no fusion; finished, a fusion", function()
