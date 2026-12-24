@@ -259,7 +259,7 @@ The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `Unit
 
 The modules after `AlliesAM` in `modules.lua` (all the ones that hear these events but `EnemyAM`) hear an event after it, so the card is already right. A dead unit leaves the lists at once; its card stays readable, with `dead` true, until the next turn of `AlliesAM`.
 
-A team is dead (`DEAD`, `players.lua`) when it has no mobile unit, builder or army, and no lab (`ArmyGM.LIVING`, `Players:hasLiving`), from minute `DEAD_FROM` (4) on: one left with only towers, extractors, walls or mines is dead; one that has such a unit again is alive again, and takes back its cells that no other team took (`SignalsAM:TeamBack`). `AlliesAM` looks at our teams, `EnemyAM` at theirs, at every turn, and every module asks that one test: the start of a dead team is no base, no target and no side of the enemy, and the army of an enemy team on average leaves it out.
+A team is dead (`DEAD`, `players.lua`) when it has no mobile unit, builder or army, and no lab (`ArmyGM.LIVING`, `Players:hasLiving`), from minute `DEAD_FROM` (4) on: one left with only towers (and the drones that they launch), extractors, walls or mines is dead; one that has such a unit again is alive again, and takes back its cells that no other team took (`SignalsAM:TeamBack`). `AlliesAM` looks at our teams, `EnemyAM` at theirs, at every turn, and every module asks that one test: the start of a dead team is no base, no target and no side of the enemy, and the army of an enemy team on average leaves it out.
 
 | Reading | What |
 | --- | --- |

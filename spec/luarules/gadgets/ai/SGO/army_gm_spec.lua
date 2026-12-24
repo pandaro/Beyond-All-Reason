@@ -582,7 +582,7 @@ describe("SGO ArmyGM", function()
 		end)
 
 		-- pandaro, 24 December: a team with none of these is dead (Players:lookDead)
-		it("lists the types that keep a team alive: the mobile units and the labs, no other building", function()
+		it("lists the types that keep a team alive: mobile units and labs, no other building, no drone", function()
 			local army = newArmy({
 				unit("armck", { isBuilder = true, canAssist = true, builds = { "armlab" } }),
 				building("armnanotc", { isBuilder = true, canAssist = true }),
@@ -593,6 +593,7 @@ describe("SGO ArmyGM", function()
 				building("armmine1", { params = { mine = "1" }, weapons = { gun() } }),
 				unit("armpw", { weapons = { gun() } }),
 				unit("critter_ant", { params = { iscritter = "1" } }),
+				unit("legdrone", { canFly = true, params = { drone = "1" }, weapons = { gun() } }),
 			})
 
 			assert.same({ 1, 3, 8 }, army.LIVING)

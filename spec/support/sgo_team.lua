@@ -836,7 +836,8 @@ local function newAI(world)
 		ai.armygm.UNITS[UNIT.name] = UNIT
 	end
 	for defId, UNIT in ipairs(world.DEFS) do -- as ArmyGM:living
-		if UNIT.isFactory or not UNIT.isImmobile and UNIT.category ~= "object" then
+		local own = not UNIT.isImmobile and UNIT.category ~= "object" and UNIT.category ~= "drone"
+		if UNIT.isFactory or own then
 			ai.armygm.LIVING[#ai.armygm.LIVING + 1] = defId
 		end
 	end
