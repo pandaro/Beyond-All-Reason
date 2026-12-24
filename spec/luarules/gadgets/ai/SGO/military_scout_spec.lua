@@ -423,6 +423,37 @@ describe("SGO military_scout", function()
 			assert.equal(cell(1, 3), pick())
 		end)
 
+		-- pandaro, 23 December (D95-37): closed to the whole team, till the threat that cut its road is gone
+		it(
+			"a cell whose road a threat cuts: closed to every scout as long as that threat is there, no longer",
+			function()
+				worth(cell(4, 1))
+				world.threat[cell(2, 1)], world.threat[cell(4, 3)] = 1, 1
+				assert.is_nil(pick())
+				local AT = militarytm.REFUSED[cell(4, 1)]
+				assert.equal(cell(2, 1), world.grid:RawPosToIndex(AT.x, AT.z))
+				local other = M.unit("armflea", 640, 128) -- its road is free
+				world.frame = world.frame + 10 * DANGER_FRAMES
+				assert.is_false(militarytm:pickCell(other, 640, 128))
+				world.threat[cell(4, 3)] = nil -- another threat: nothing
+				assert.is_false(militarytm:pickCell(other, 640, 128))
+				world.threat[cell(2, 1)] = nil
+				assert.is_true(militarytm:pickCell(other, 640, 128))
+				assert.same({ cell(4, 1), {} }, { other.targetCell, militarytm.REFUSED })
+			end
+		)
+
+		it("a cell whose road a danger cuts: till that danger is over, whatever comes elsewhere", function()
+			worth(cell(4, 1))
+			militarytm:addDanger(500, 128, 100, world.frame)
+			assert.is_nil(pick())
+			world.frame = world.frame + DANGER_FRAMES
+			militarytm:addDanger(128, 700, 50, world.frame)
+			assert.is_nil(pick())
+			world.frame = world.frame + 1
+			assert.equal(cell(4, 1), pick())
+		end)
+
 		it("hit by who is not seen it refuses no cell: another scout, its road free, takes it", function()
 			worth(cell(4, 3))
 			local other = M.unit("armflea", 640, 640)
@@ -454,7 +485,8 @@ describe("SGO military_scout", function()
 			world.unreachable["896 128"] = true
 			assert.is_nil(pick())
 			assert.same({}, militarytm.REFUSED)
-			militarytm.REFUSED[cell(4, 1)] = world.frame + DANGER_FRAMES
+			world.threat[cell(3, 2)] = 1
+			militarytm.REFUSED[cell(4, 1)] = { x = 640, z = 384 }
 			scout.UNIT = setmetatable({ mtype = "air" }, { __index = scout.UNIT })
 			assert.equal(cell(4, 1), pick())
 			world.threat[cell(2, 1)] = 1
@@ -689,12 +721,14 @@ describe("SGO military_scout", function()
 				world.threat[cell(1, 1)] = 1
 				wall(3)
 				assert.is_false(militarytm:lookOpen(scout.UNIT, 100, 100))
-				assert.same({ cell(1, 3), { [cell(4, 1)] = world.frame + DANGER_FRAMES } }, picked(100, 100))
+				local PICKED = picked(100, 100)
+				local AT = PICKED[2][cell(4, 1)]
+				assert.same({ cell(1, 3), cell(3, 1) }, { PICKED[1], world.grid:RawPosToIndex(AT.x, AT.z) })
 				assert.same({ 2, 1 }, { searches, fans })
 			end)
 
 			it(
-				"nothing of a pick is kept for the next one: whatever changes, it answers as without the look",
+				"of a pick only the cells closed are kept for the next one: whatever changes, it finds the cell",
 				function()
 					local function later()
 						world.frame = world.frame + DANGER_FRAMES + 1
@@ -707,7 +741,6 @@ describe("SGO military_scout", function()
 							end,
 							function()
 								world.threat = {}
-								later()
 							end,
 						},
 						{
@@ -719,7 +752,6 @@ describe("SGO military_scout", function()
 							end,
 							function()
 								world.mobileThreat = {}
-								militarytm.REFUSED = {}
 							end,
 						},
 						{
@@ -729,7 +761,6 @@ describe("SGO military_scout", function()
 							end,
 							function()
 								world.units[scout.id].x = 640
-								later()
 							end,
 						},
 						{
@@ -760,20 +791,15 @@ describe("SGO military_scout", function()
 							later,
 						},
 					}) do
-						local FOUND = {}
-						for k, look in ipairs({ never, false }) do
-							militarytm.lookOpen = look or nil
-							later()
-							militarytm.DANGERS, militarytm.REFUSED, militarytm.CLAIMED = {}, {}, {}
-							world.threat, world.mobileThreat = {}, {}
-							world.units[scout.id].x, scout.targetCell = 100, nil
-							worth(cell(4, 1), cell(4, 2), cell(4, 3))
-							CASE[2]()
-							assert.is_nil(pick(), n)
-							CASE[3]()
-							FOUND[k] = pick() or 0
-						end
-						assert.same({ CASE[1], CASE[1] }, FOUND, n)
+						later()
+						militarytm.DANGERS, militarytm.REFUSED, militarytm.CLAIMED = {}, {}, {}
+						world.threat, world.mobileThreat = {}, {}
+						world.units[scout.id].x, scout.targetCell = 100, nil
+						worth(cell(4, 1), cell(4, 2), cell(4, 3))
+						CASE[2]()
+						assert.is_nil(pick(), n)
+						CASE[3]()
+						assert.equal(CASE[1], pick(), n)
 					end
 				end
 			)
