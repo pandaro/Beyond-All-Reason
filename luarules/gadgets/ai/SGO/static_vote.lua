@@ -37,8 +37,8 @@
 --The breach (order 54, pandaro: the bases must never be reached at cost 0): the free paths of StaticAM from the entries
 --to the bases of every team of the alliance (FreePath: no cell covered out of the bases), in their part out of the bases
 --(StaticAM:InBases) and in our lane; a path with a cell of that part covered now (AlliesAM:Covered: a tower promised since)
---is closed. The cells of the open breach are the ones of those parts (StaticAM:OpenBreach). Of two as voted (order 46) the dearer first if
---the income holds them, else the cheaper; then the cell closer to the builder.
+--is closed. The cells of the open breach are the ones of those parts (StaticAM:OpenBreach). Of two as voted the cheaper (order 96,
+--pandaro), then the cell closer to the builder, then the lowest IDs.
 --Who may fire there (order 50, pandaro): a unit or a tower is worth its whole metal at a point
 --within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
 --balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
@@ -343,13 +343,17 @@ function StaticTM:nanoItem(x, z)
 	return 0
 end
 
---of two as voted: the dearer first if the income holds the towers voted (all of a vote or none), else the cheaper; then
---the closer
+--of two as voted: the cheaper (order 96, pandaro), then the closer to the builder, then the lowest IDs, of the tower and
+--of the cell
 local function better(A, B)
 	if A.cost ~= B.cost then
-		return A.holds and A.cost > B.cost or not A.holds and A.cost < B.cost
+		return A.cost < B.cost
+	elseif A.distance ~= B.distance then
+		return A.distance < B.distance
+	elseif A.defID ~= B.defID then
+		return A.defID < B.defID
 	end
-	return A.distance < B.distance
+	return A.i < B.i
 end
 
 --the vote of every candidate (see the top), in VOTES the best first; only defID if given, else the classes of a static,
@@ -426,7 +430,6 @@ function StaticTM:Vote(builder, onlyDefID)
 				VOTES[count] = V
 				V.i, V.defID, V.cost, V.distance = i, defID, UNIT.metalCost, distance
 				V.line, V.middle, V.near, V.balance, V.nano = line, middle, near, ratio, nano
-				V.holds = held
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.tread = self:treadItem(POS.x, POS.z, range)
@@ -515,19 +518,24 @@ end
 
 --"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 fort=0.00
 --near=1.00 nano=1 tread=0.50 balance=0.30 vote=4.75 urgent=true second=armbeamer:813:3.10" (second: the next pair of
---another cell or tower, - if none; urgent=breach: only of the breach)
+--another cell or tower, - if none; urgent=breach: only of the breach; tie=armbeamer>armhlt: the first two as voted in the
+--same cell, and who wins, - if not)
 function StaticTM:voteLine(n, count, urgent, builder)
 	if not DebugGM.BLACKBOX then
 		return
 	end
 	local DEFS, V = self.ai.armygm.DEFS, self.VOTES[n]
 	local SECOND = self.VOTES[n == 1 and 2 or 1]
-	local second = "-"
+	local second, tie = "-", "-"
 	if count >= 2 then
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.vote)
+		local FIRST, OTHER = self.VOTES[1], self.VOTES[2]
+		if FIRST.vote == OTHER.vote and FIRST.i == OTHER.i then
+			tie = DEFS[FIRST.defID].name .. ">" .. DEFS[OTHER.defID].name
+		end
 	end
 	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " mex=%.2f last=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f"
+		.. " mex=%.2f last=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f tie=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -551,7 +559,8 @@ function StaticTM:voteLine(n, count, urgent, builder)
 			V.vote,
 			tostring(urgent),
 			second,
-			self.voteBold
+			self.voteBold,
+			tie
 		)
 	)
 end

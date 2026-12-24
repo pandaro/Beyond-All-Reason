@@ -3688,32 +3688,30 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			end
 
-			it(
-				"with no urgent pair none first; then the best vote: of two as voted the dearest the income holds",
-				function()
-					world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
-					assert.is_false(builderstm:frontTower(builder, true))
-					assert.is_true(builderstm:frontTower(builder, false))
-					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
-					local LINE = world.echoes[#world.echoes]
-					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-						.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 last=0.00 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
-					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
-					-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
-					income = 11 -- it holds the armbeamer, not the armhlt
-					builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
-					statictm:Vote(builder)
-					assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).line, 1e-9)
-					assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).near, 1e-9)
-					assert.near(2 - 512 / 430, voted(ids.armllt, cell(2, 3)).score, 1e-9)
-					local ORDER = {} -- of the same vote: the dearer it holds
-					for n = 1, 2 do
-						ORDER[n] = statictm.VOTES[n].defID
-					end
-					assert.same({ ids.armbeamer, ids.armllt }, ORDER)
-					assert.is_nil(voted(ids.armhlt, cell(3, 3)))
+			it("with no urgent pair none first; then the best vote: of two as voted the cheapest (order 96)", function()
+				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
+				assert.is_false(builderstm:frontTower(builder, true))
+				assert.is_true(builderstm:frontTower(builder, false))
+				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed())
+				local LINE = world.echoes[#world.echoes]
+				assert.truthy(string.find(LINE, " tie=armllt>armbeamer", 1, true))
+				local text = "towervote def=armllt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
+					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 last=0.00 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
+				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
+				-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
+				income = 11 -- it holds the armbeamer, not the armhlt
+				builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
+				statictm:Vote(builder)
+				assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).line, 1e-9)
+				assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).near, 1e-9)
+				assert.near(2 - 512 / 430, voted(ids.armllt, cell(2, 3)).score, 1e-9)
+				local ORDER = {} -- of the same vote: the cheaper
+				for n = 1, 2 do
+					ORDER[n] = statictm.VOTES[n].defID
 				end
-			)
+				assert.same({ ids.armllt, ids.armbeamer }, ORDER)
+				assert.is_nil(voted(ids.armhlt, cell(3, 3)))
+			end)
 
 			it("a tower that the income does not hold is not voted if a cheaper one is held (order 95)", function()
 				local function types(onlyDefID) -- the towers voted, the cheapest first
@@ -3733,7 +3731,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ true, true, true }, types())
 				income = 4 -- it holds none: every one, the cheaper first of two as voted
 				assert.same({ true, true, true }, types())
-				assert.is_false(statictm.VOTES[1].holds)
 				income = 22
 				statictm.HEAVY = { id = 700, defID = ids.armhlt } -- one under way: held, but not to be made
 				assert.same({ true, true, false }, types())
@@ -4225,7 +4222,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				ours(801, "armwar", 640, 640)
 				ours(804, "armrock", 640, 640) -- 390: 0.69
 				assert.is_true(builderstm:frontTower(builder, false))
-				assert.same({ ids.armclaw, cell(3, 3), "static:tower" }, placed()) -- the dearer it holds
+				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed()) -- the cheaper
+				assert.truthy(voted(ids.armclaw, cell(3, 3)))
 				assert.truthy(
 					string.find(
 						world.echoes[#world.echoes],
@@ -4241,8 +4239,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				ours(802, "armhlt", 400, 384) -- a tower finished: 830, 0.33
 				ours(803, "armck", 640, 640) -- a builder: not counted
 				statictm:Vote(builder)
-				assert.same({ ids.armhlt, cell(3, 3) }, { statictm.VOTES[1].defID, statictm.VOTES[1].i })
-				assert.near(270 / 830, statictm.VOTES[1].balance, 1e-9)
+				assert.near(270 / 830, voted(ids.armhlt, cell(3, 3)).balance, 1e-9)
 				assert.equal(0, statictm.voteStrong)
 			end)
 
