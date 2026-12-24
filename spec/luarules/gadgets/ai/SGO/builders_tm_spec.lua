@@ -3706,13 +3706,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				local text = "towervote def=armllt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
 					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0 post=static vote=2.00 urgent=false second=armbeamer:%d:2.00"
 				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
-				-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 				income = 17 -- it does not hold the armhlt
 				builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
 				statictm:Vote(builder)
-				assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).line, 1e-9)
-				assert.near(1 - 256 / 430, voted(ids.armllt, cell(2, 3)).near, 1e-9)
-				assert.near(2 - 512 / 430, voted(ids.armllt, cell(2, 3)).score, 1e-9)
 				local ORDER = {} -- of the same vote: the cheaper
 				for n = 1, 2 do
 					ORDER[n] = statictm.VOTES[n].defID
@@ -3743,44 +3739,46 @@ describe("SGO BuildersTM and BuildersB", function()
 				statictm.HEAVY = nil
 			end)
 
-			-- order 50: the line and near, 1 on the line, 0.5 at half the range of the tower voted, 0 at its range
-			it("line and near: 1, 0.5 at half the range, 0 at the range, by the range of the tower voted", function()
-				local LLT, HLT = world.DEFS[ids.armllt].RANGE, world.DEFS[ids.armhlt].RANGE -- shared: given back at the end
-				local llt, hlt = LLT.G, HLT.G
-				LLT.G, HLT.G = 512, 1024
-				statictm:Vote(builder) -- the builder in 3, 3, on the section
-				assert.same({ 1, 1, 1, 1 }, {
-					voted(ids.armllt, cell(3, 3)).line,
-					voted(ids.armllt, cell(3, 3)).near,
-					voted(ids.armhlt, cell(3, 3)).line,
-					voted(ids.armhlt, cell(3, 3)).near,
-				})
-				assert.same({ 0.5, 0.5, 0.75, 0.75 }, { -- a cell away
-					voted(ids.armllt, cell(2, 3)).line,
-					voted(ids.armllt, cell(2, 3)).near,
-					voted(ids.armhlt, cell(2, 3)).line,
-					voted(ids.armhlt, cell(2, 3)).near,
-				})
-				assert.same({ 0, 0, 0.5, 0.5 }, { -- two cells away
-					voted(ids.armllt, cell(1, 3)).line,
-					voted(ids.armllt, cell(1, 3)).near,
-					voted(ids.armhlt, cell(1, 3)).line,
-					voted(ids.armhlt, cell(1, 3)).near,
-				})
-				HLT.G = 256 -- the candidates within the longest range: a cell from the section
-				statictm.byCost = function()
-					return { ids.armhlt }
+			-- order 96 (pandaro): the metre is the farthest place voted, not the range of the tower
+			it("line and near: 1 there, 0 at the farthest place voted, whatever the tower", function()
+				statictm:Vote(builder) -- the builder in 3, 3, on the section 3, 2 and 3, 3
+				local FAR = { line = 0, near = 0 }
+				for n = 1, statictm.voteCount do
+					local V = statictm.VOTES[n]
+					FAR.line, FAR.near = math.max(FAR.line, V.fromLine), math.max(FAR.near, V.fromBuilder)
 				end
-				statictm:Vote(builder)
-				local voted2, voted1 = voted(ids.armhlt, cell(2, 3)) ~= nil, voted(ids.armhlt, cell(1, 3)) ~= nil
-				if not voted2 or voted1 then
-					LLT.G, HLT.G = llt, hlt
+				assert.same({ 512, FAR.near }, { statictm.lineFar, statictm.nearFar }) -- the column 1
+				assert.equal(FAR.line, statictm.lineFar)
+				for _, defID in ipairs({ ids.armllt, ids.armhlt }) do
+					local on, one, two = voted(defID, cell(3, 3)), voted(defID, cell(2, 3)), voted(defID, cell(1, 3))
+					assert.same({ 1, 0.5, 0 }, { on.line, one.line, two.line })
+					assert.equal(1, on.near)
+					assert.near(1 - 256 / FAR.near, one.near, 1e-9)
 				end
-				assert.same({ true, false }, { voted2, voted1 })
-				local LINE = voted(ids.armhlt, cell(2, 3))
-				LLT.G, HLT.G = llt, hlt
-				assert.same({ 0, 0 }, { LINE.line, LINE.near })
 			end)
+
+			it(
+				"line: a place for a breach farther behind than the metre is worth 0; a metre of 0 is worth 1",
+				function()
+					statictm.byCost = function()
+						return { ids.armllt } -- 430: a cell from the section 4, 1
+					end
+					world.ai.tactictm.LineCells = function()
+						return { cell(4, 1) }, 1
+					end
+					world.breaches[1001] = { cell(1, 3) }
+					statictm:Vote(builder)
+					assert.near(256 * math.sqrt(2), statictm.lineFar, 1e-9)
+					local far = voted(ids.armllt, cell(1, 3))
+					assert.same({ 0, 1 }, { far.line, far.breach })
+					world.breaches = {}
+					statictm.voteAreaX, statictm.voteAreaZ, statictm.voteAreaR = 896, 128, 10 -- only 4, 1
+					statictm:Vote(builder)
+					statictm.voteAreaR = nil
+					assert.same({ 1, 0 }, { statictm.voteCount, statictm.lineFar })
+					assert.same({ 1, 0 }, { statictm.VOTES[1].line, statictm.VOTES[1].near })
+				end
+			)
 
 			-- order 59 (pandaro): at most a cell ahead of the line
 			it("a cell past the line only on it or next to it by a side; behind any; the push as before", function()
