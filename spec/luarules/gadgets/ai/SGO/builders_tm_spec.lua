@@ -801,6 +801,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.env.DebugGM.BLACKBOX = true
 				energyFine()
 				builder:OwnerBuilt()
+				world.ai.alliesam.Base = function()
+					return 384, 384
+				end
 				world.units[20].x, world.units[20].z = 1500, 1500
 				local LIST = world.ai.enemyam.LIST
 				local WAR = { UNIT = world.DEFS[ids.armwar], x = 1900, z = 1500 }
@@ -888,7 +891,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(flees(896, 640, 50))
 			assert.is_true(flees(896, 640, 100)) -- whole, still under it
 			assert.is_false(flees(384, 384, 100))
-			local baseX, baseZ = buildingstm:BaseCentre()
+			local baseX, baseZ = world.ai.alliesam:Base(SgoTeam.TEAM)
 			STATICS[801].UNIT = { category = "turret", metalCost = 5000, RANGE = { G = 4650 } } -- a long cannon
 			world.threat[world.grid:RawPosToIndex(baseX, baseZ)] = 5000
 			assert.is_false(flees(896, 640, 50)) -- nowhere to go from it
@@ -942,7 +945,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			builder:OwnerBuilt()
 			world.units[20].x, world.units[20].z, world.units[20].health = 900, 600, 15
 			SgoTeam.place(world, 500, "armnanotc", 1, 900, 400)
-			local baseX, baseZ = buildingstm:BaseCentre()
+			local baseX, baseZ = 384, 384
+			world.ai.alliesam.Base = function()
+				return baseX, baseZ
+			end
 			local home = math.floor(math.sqrt((900 - baseX) ^ 2 + (600 - baseZ) ^ 2))
 			local static, mobile = 0, 0
 			world.ai.enemyam.ThreatParts = function()
@@ -1007,7 +1013,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("do not flee within FLEE_HOME, 500, of the middle of the base; the commander does (order 95)", function()
 			local alliesam = world.ai.alliesam
-			buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return 300, 600
 			end
 			builder:OwnerBuilt()
@@ -1284,7 +1290,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.frame = 77
 			local job, need = commander.job, commander.need
 			local x, z = world.units[10].x, world.units[10].z
-			local baseX, baseZ = buildingstm:BaseCentre()
+			local baseX, baseZ = world.ai.alliesam:Base(SgoTeam.TEAM)
 			local base = math.sqrt((x - baseX) ^ 2 + (z - baseZ) ^ 2)
 			local diagonal = math.sqrt(world.grid.elmoMapSizeX ^ 2 + world.grid.elmoMapSizeZ ^ 2)
 			commander:OwnerDead()
@@ -2459,7 +2465,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		before_each(function()
 			world.env.DebugGM.BLACKBOX = true
 			world.ai.armygm.DEFS[ids.armrad].radarDistance = 200
-			buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return 300, 300
 			end
 			MEXES = { 550, 300, 650, 300 } -- d 250 and 350 from the radar of the base
@@ -3338,7 +3344,7 @@ describe("SGO BuildersTM and BuildersB", function()
 	describe("the buildings of ours under way, from the register", function()
 
 		it("place the nano turret by the lab finished first, else by the one under way, else the base", function()
-			local baseX, baseZ = world.ai.buildingstm:BaseCentre()
+			local baseX, baseZ = world.ai.alliesam:Base(SgoTeam.TEAM)
 			local function centre()
 				return { world.ai.alliesam:NanoCentre(SgoTeam.TEAM, baseX, baseZ) }
 			end
@@ -4283,7 +4289,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				local controlam = world.ai.controlam
 				controlam.FOOT_OURS[cell(3, 2)], controlam.FOOT_ENEMY[cell(3, 2)] = 300, 300
 				controlam.FOOT_OURS[cell(2, 2)], controlam.FOOT_ENEMY[cell(2, 2)] = 100, 300
-				assert.same({ 0.5, 0.25 }, { controlam:FootPart(cell(3, 2)), controlam:FootPart(cell(2, 2)) })
+				assert.same({ 0.5, 0.25 }, { controlam:Advance(cell(3, 2)), controlam:Advance(cell(2, 2)) })
 			end)
 
 			it("with every cell left (not safe, order 43): none, every cell looked at once", function()
@@ -4490,7 +4496,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				for _, cellI in ipairs(statictm.VOTE_CELLS) do
 					local CELL = world.grid.CELLS[cellI].POS
 					if (CELL.x - 640) ^ 2 + (CELL.z - 900) ^ 2 < 390 * 390 then
-						most = math.max(most, world.ai.controlam:FootPart(cellI) or 0)
+						most = math.max(most, world.ai.controlam:Advance(cellI) or 0)
 					end
 				end
 				assert.equal(string.format("%.2f", most), p) -- the most toward the enemy
@@ -4535,7 +4541,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.controlam.NearNetwork = function(_, _, i)
 					return i
 				end
-				world.ai.controlam.FootPart = function()
+				world.ai.controlam.Advance = function()
 					return 0.2
 				end
 				world.breaches[cell(2, 2)] = { cell(4, 1) }

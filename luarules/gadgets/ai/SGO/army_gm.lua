@@ -550,12 +550,17 @@ end
 --the types that keep a team alive (pandaro, 24 December; Players:lookDead): the mobile units, builders or army, and the
 --labs. Not the things that nobody fights (object), nor the drones, that live by a carrier that may be a tower (hive),
 --nor any other building: towers, extractors, nano turrets, walls, mines
+--commanderMetal: of the cheapest commander, the one that a team starts with (Players:Base)
 function ArmyGM:living()
 	self.LIVING = {} ---@type integer[] unit def IDs
+	self.commanderMetal = math.huge ---@type number
 	for defId, UNIT in ipairs(self.DEFS) do
 		local own = not UNIT.isImmobile and UNIT.category ~= "object" and UNIT.category ~= "drone"
 		if UNIT.isFactory or own then
 			self.LIVING[#self.LIVING + 1] = defId
+		end
+		if UNIT.category == "commander" then
+			self.commanderMetal = math.min(self.commanderMetal, UNIT.metalCost)
 		end
 	end
 end

@@ -304,7 +304,7 @@ describe("SGO military_scout", function()
 			world.ai.builderstm.InBase = function()
 				return inBase
 			end
-			world.ai.buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return BASE_X, BASE_Z
 			end
 		end)
@@ -1105,9 +1105,9 @@ describe("SGO military_scout", function()
 					return world.seen
 				end
 				world.seen = 0.3
-				world.ai.buildingstm.BaseCentre = function() end
+				world.ai.alliesam.Base = function() end
 				assert.equal(0, area())
-				world.ai.buildingstm.BaseCentre = function()
+				world.ai.alliesam.Base = function()
 					return 300, 200
 				end
 				assert.equal(0.3, area())

@@ -40,7 +40,7 @@
 --post why=lost how many of the units of the group are alive, in the los, on the radar, ghosts, in another blob
 
 local LEAK_TIMES = 2 --the metal of the interceptors, times the armed one of the blob, from which no more go (order 65, pandaro)
-local MIDDLE = 0.5 --p of the middle of the map (ControlAM:FootPart): from there on the interceptors attack at LEAK_TIMES
+local MIDDLE = 0.5 --p of the middle of the map (ControlAM:Advance): from there on the interceptors attack at LEAK_TIMES
 local FIRST_KEY = -3 --the post of the first leak: the army 0, a building -1, who goes to the army -2 (military_escort.lua)
 
 local HUGE = math.huge
@@ -347,7 +347,7 @@ end
 function TacticTM:leakRatio(BLOB)
 	local metal, count = self.ai.signalsam:Interceptors(BLOB.id)
 	local i = self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z)
-	local p = i and self.ai.controlam:FootPart(i) or MIDDLE --nil without the starts
+	local p = i and self.ai.controlam:Advance(i) or MIDDLE --nil without the starts
 	local need = LEAK_TIMES * math.min(p / MIDDLE, 1)
 	if count == 0 then
 		return 0, need

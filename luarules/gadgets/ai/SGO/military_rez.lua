@@ -162,7 +162,7 @@ end
 --(order 90: TacticTM:Beyond; an engineer goes by the rules of the builders)
 function MilitaryTM:RezCell(support)
 	local x, z = support:Position()
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if not x or not baseX then
 		return nil
 	end

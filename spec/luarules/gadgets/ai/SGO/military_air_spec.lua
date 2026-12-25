@@ -218,7 +218,7 @@ describe("SGO the air of the team", function()
 		-- the base in the cell 128, 640; a line of two points on the other side; the line mode
 		before_each(function()
 			local buildingstm = world.ai.buildingstm
-			buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return 100, 600
 			end
 			world.ai.tactictm.Line = function()

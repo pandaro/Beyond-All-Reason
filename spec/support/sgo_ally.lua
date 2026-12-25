@@ -349,7 +349,7 @@ local function newAlly(world)
 		allyId = SgoAlly.ALLY,
 		gridgm = world.grid,
 		AIs = { { id = 1 } }, -- team 2 of the alliance is not of SGO
-		armygm = { DEFS = world.DEFS, UNITS = {}, LIVING = {} },
+		armygm = { DEFS = world.DEFS, UNITS = {}, LIVING = {}, commanderMetal = 2700 },
 		mapgm = { TERRAIN = { DEPTH = world.grid:NewDense() } },
 		Name = function()
 			return "ShardAlly"

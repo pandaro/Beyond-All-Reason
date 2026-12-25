@@ -1,8 +1,9 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
---the part of EnemyAM and AlliesAM that knows the players (T63a, the user, 8-9 December 2026): a card for every team, its start
---and its death (STARTS, DEAD), and a list of events, one for every new thing. Not a module of its own: EnemyAM and AlliesAM are made from it
+--the part of EnemyAM and AlliesAM that knows the players (T63a, the user, 8-9 December 2026): a card for every team, its start,
+--its base and its death (STARTS, Base, DEAD), and a list of events, one for every new thing. Not a module of its own:
+--EnemyAM and AlliesAM are made from it
 Players = class(Module)
 
 --TEMPORARY, all the numbers. A building that shoots by itself or by order and costs more metal is a big project
@@ -34,6 +35,8 @@ local spEcho = Spring.Echo
 local spGetUnitRulesParam = Spring.GetUnitRulesParam
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local spIsPosInLos = Spring.IsPosInLos
+local spGetGroundHeight = Spring.GetGroundHeight
 local spGetTeamUnitCount = Spring.GetTeamUnitCount
 local spGetTeamUnitDefCount = Spring.GetTeamUnitDefCount
 
@@ -195,11 +198,15 @@ end
 function Players:initPlayers(TEAMS) --a card for every team
 	self.PLAYERS = {} ---@type table<integer, PlayerCard>
 	self.STARTS = {} ---@type table<integer, table?> team -> { x, z }, its start; nil without one
+	self.FIXED = {} ---@type table<integer, table<integer, table>> team -> unit ID -> { x, z, metal }: what Base is made of
+	self.START_SEEN = {} ---@type table<integer, true?> team -> the place of its start was in our sight (lookStarts)
+	self.BASES = {} ---@type table<integer, table?> team -> { x, z }, its base; nil: to be made again (Base)
 	self.DEAD = {} ---@type table<integer, true?> team -> it is dead (lookDead); never false
 	self.LIVING_DEF = {} ---@type table<integer, integer?> team -> the type that kept it alive at the last look (hasLiving)
 	for _, teamId in ipairs(TEAMS) do
 		local x, _, z = spGetTeamStartPosition(teamId)
 		self.STARTS[teamId] = x and x >= 0 and { x = x, z = z } or nil
+		self.FIXED[teamId] = {}
 		self.PLAYERS[teamId] = {
 			team = teamId,
 			LABS = {},
@@ -285,23 +292,75 @@ function Players:lookDead(TEAMS)
 	end
 end
 
---the start of a team alive closest to x, z: its x, z, and that distance squared; nil if none is known
-function Players:ClosestStart(x, z)
+--the building of type UNIT at x, z is of the base of the team, if it does not shoot: finished or not, an extractor too
+function Players:toBase(team, unitID, UNIT, x, z)
+	local FIXED = self.FIXED[team]
+	if FIXED and x and UNIT.isImmobile and (UNIT.maxRange or 0) <= 0 and UNIT.metalCost > 0 then
+		FIXED[unitID] = { x = x, z = z, metal = UNIT.metalCost }
+		self.BASES[team] = nil
+	end
+end
+
+function Players:offBase(team, unitID) --that building is dead, or of another team
+	local FIXED = self.FIXED[team]
+	if FIXED and FIXED[unitID] then
+		FIXED[unitID] = nil
+		self.BASES[team] = nil
+	end
+end
+
+function Players:lookStarts(TEAMS) --the starts whose place comes in our sight, at every turn: ours at the first
+	for _, team in ipairs(TEAMS) do
+		local START = not self.START_SEEN[team] and self.STARTS[team]
+		if START and spIsPosInLos(START.x, spGetGroundHeight(START.x, START.z), START.z, self.ai.allyId) then
+			self.START_SEEN[team] = true
+			self.BASES[team] = nil
+		end
+	end
+end
+
+--the base of a team, ours or of the enemy (order 102, pandaro): x, z in the middle, by their metal, of its fixed
+--buildings known that do not shoot (toBase), and of its start, worth a commander, until its place was seen; with no
+--such building the start; nil without a start
+function Players:Base(team)
+	local START, BASE = self.STARTS[team], self.BASES[team]
+	if not START then
+		return nil
+	elseif not BASE then
+		local x, z = START.x, START.z
+		local metal = self.START_SEEN[team] and 0 or self.ai.armygm.commanderMetal ---@type number
+		for _, BUILDING in pairs(self.FIXED[team]) do
+			metal = metal + BUILDING.metal --the middle moved one by one: a sum of metal by elmos is over what a float holds
+			local part = BUILDING.metal / metal
+			x, z = x + (BUILDING.x - x) * part, z + (BUILDING.z - z) * part
+		end
+		BASE = { x = x, z = z }
+		self.BASES[team] = BASE
+	end
+	return BASE.x, BASE.z
+end
+
+--the base of a team alive closest to x, z: its x, z, and that distance squared; nil if none is known
+function Players:ClosestBase(x, z)
 	local bestX, bestZ, least = nil, nil, nil ---@type number?, number?, number?
-	for team, START in pairs(self.STARTS) do
-		local distance = not self.DEAD[team] and Toolbox.DistanceSquared(x, z, START.x, START.z)
-		if distance and (not least or distance < least) then
-			bestX, bestZ, least = START.x, START.z, distance
+	for team in pairs(self.STARTS) do
+		if not self.DEAD[team] then
+			local baseX, baseZ = self:Base(team)
+			local distance = Toolbox.DistanceSquared(x, z, baseX, baseZ)
+			if not least or distance < least then
+				bestX, bestZ, least = baseX, baseZ, distance
+			end
 		end
 	end
 	return bestX, bestZ, least
 end
 
-function Players:MiddleStart() --the middle of the starts of the teams alive: x, z; nil without one
+function Players:MiddleBase() --the middle of the bases of the teams alive: x, z; nil without one
 	local x, z, count = 0, 0, 0
-	for team, START in pairs(self.STARTS) do
+	for team in pairs(self.STARTS) do
 		if not self.DEAD[team] then
-			x, z, count = x + START.x, z + START.z, count + 1
+			local baseX, baseZ = self:Base(team)
+			x, z, count = x + baseX, z + baseZ, count + 1
 		end
 	end
 	if count == 0 then

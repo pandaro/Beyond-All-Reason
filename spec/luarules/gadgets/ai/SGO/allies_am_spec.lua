@@ -257,6 +257,29 @@ describe("SGO AlliesAM", function()
 			assert.is_nil(alliesam:Unit(10))
 		end)
 
+		-- order 102: its own start is seen at the first turn
+		it("an unarmed building makes the base of its team, from its start on, till it dies or is given", function()
+			alliesam.STARTS[1], alliesam.STARTS[2] = { x = 5, z = 5 }, { x = 7, z = 7 }
+			alliesam.BASES = {}
+			world.inLos = function()
+				return true
+			end
+			world:turn(alliesam)
+			assert.same({ 5, 5, 7, 7 }, { (alliesam:Base(1)), (select(2, alliesam:Base(1))), alliesam:Base(2) })
+			world:place(10, "mex", 1, LAND).nanoframe = true
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.mex, 1)
+			world:place(11, "turret", 1, LAND + 1)
+			alliesam:UnitCreated(world:engineUnit(11), world.ids.turret, 1)
+			local X, Z = world.units[10].x, world.units[10].z
+			assert.same({ X, Z }, { alliesam:Base(1) })
+			world.units[10].team = 2
+			alliesam:UnitGiven(world:engineUnit(10), world.ids.mex, 2)
+			assert.same({ 5, 5 }, { alliesam:Base(1) })
+			assert.same({ X, Z }, { alliesam:Base(2) })
+			alliesam:UnitDead(world:engineUnit(10))
+			assert.same({ 7, 7 }, { alliesam:Base(2) })
+		end)
+
 		it("lists by the category of ArmyGM, and only the teams of the alliance", function()
 			world:place(10, "mex", 1, LAND)
 			world:place(11, "mex", 2, LAND)

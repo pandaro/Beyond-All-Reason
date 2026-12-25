@@ -65,7 +65,7 @@ end
 --the tower of the base: the cheapest that is not there yet, nor a dearer one, and the point; nil if none. A heavy one
 --that the income does not hold is skipped, and the next is looked at (order 96, pandaro)
 function StaticTM:airBase(builder)
-	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.buildingstm:BaseCentre())
+	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.alliesam:Base(self.teamId))
 	for _, defID in ipairs(x and self:byCost(builder.UNIT, "A") or {}) do
 		local held = self:classOf(defID) ~= "airheavy" or self:held(self.ai.armygm.DEFS[defID])
 		if held and self:airOpen(builder, defID, x, z) then
@@ -80,7 +80,7 @@ end
 function StaticTM:airFront(builder, x, z)
 	local buildingstm = self.ai.buildingstm
 	local defID = self:byCost(builder.UNIT, "A")[1]
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if not defID or not baseX then
 		return nil
 	end

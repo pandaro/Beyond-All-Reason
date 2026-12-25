@@ -63,7 +63,7 @@ describe("SGO tactic_call", function()
 		tactictm.ClosestFront = function()
 			return 600, 500, 0
 		end
-		buildingstm.BaseCentre = function()
+		world.ai.alliesam.Base = function()
 			return 300, 300
 		end
 		buildingstm.SPOTS, buildingstm.SPOT_STATE = { [5] = { x = 300, z = 700 } }, { [5] = 0 }

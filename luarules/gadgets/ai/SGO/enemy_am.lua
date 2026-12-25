@@ -91,6 +91,7 @@ end
 
 function EnemyAM:Update()
 	self:lookDead(self.ENEMY_LIST)
+	self:lookStarts(self.ENEMY_LIST)
 	self:lookMemory()
 	self:countMobiles()
 	self:enemyLine()
@@ -190,7 +191,7 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	end
 	if UNIT.isImmobile and UNIT.category ~= "object" then
 		self:drop(unitID)
-		self:addStatic(unitID, UNIT)
+		self:addStatic(unitID, UNIT, unitTeam)
 		if Toolbox.MakesAir(UNIT, self.ai.armygm.UNITS) then
 			self:airSeen("lab")
 		end
@@ -693,7 +694,7 @@ function EnemyAM:static() --the buildings seen, until they die: only the events 
 	self.ENEMY_STATIC = self.ai.gridgm:NewLayer(resetStatic)
 end
 
-function EnemyAM:addStatic(unitID, UNIT) --once
+function EnemyAM:addStatic(unitID, UNIT, team) --once
 	if self.STATICS[unitID] then
 		return
 	end
@@ -703,9 +704,10 @@ function EnemyAM:addStatic(unitID, UNIT) --once
 	if not i then
 		return
 	end
-	local BUILDING = { id = unitID, UNIT = UNIT, INDEX = i, POS = { x = x, y = y, z = z } }
+	local BUILDING = { id = unitID, UNIT = UNIT, INDEX = i, POS = { x = x, y = y, z = z }, team = team }
 	BUILDING.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.STATICS[unitID] = BUILDING
+	self:toBase(team, unitID, UNIT, x, z)
 	local CELL = self.ENEMY_STATIC:Get(i)
 	self.ENEMY_STATIC:Mark(i)
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
@@ -721,6 +723,7 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 	end
 	self.antiairFrame = -1 --Antiair is read again
 	self.STATICS[unitID] = nil
+	self:offBase(BUILDING.team, unitID)
 	self:staticChanged()
 	self:RemoveStaticThreat(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
@@ -1101,7 +1104,7 @@ function EnemyAM:HitAt(attackerID, team, UNIT, hit)
 	local ENEMY, frame = self.ENEMIES[attackerID], self.game:Frame()
 	local new = not ENEMY and not self.STATICS[attackerID]
 	if UNIT.isImmobile then
-		self:addStatic(attackerID, UNIT)
+		self:addStatic(attackerID, UNIT, team)
 	else
 		if not ENEMY then
 			self.MOVED[attackerID] = true

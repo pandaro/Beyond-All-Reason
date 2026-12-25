@@ -99,15 +99,15 @@ function EnemyAM:ClosestBlob(kind, x, z, least, layer, Takes, who, a, b)
 	return BEST, BEST and least
 end
 
---the side of the enemy from x, z: the closest blob of the ground if it is closer than the closest start of a team alive
---(ClosestStart), else that start: x, z; nil if none
+--the side of the enemy from x, z: the closest blob of the ground if it is closer than the closest base of a team alive
+--(ClosestBase), else that base: x, z; nil if none
 function EnemyAM:Side(x, z)
-	local startX, startZ, least = self:ClosestStart(x, z)
+	local baseX, baseZ, least = self:ClosestBase(x, z)
 	local BLOB = self:ClosestBlob("G", x, z, least)
 	if BLOB then
 		return BLOB.POS.x, BLOB.POS.z
 	end
-	return startX, startZ
+	return baseX, baseZ
 end
 
 -- kinds

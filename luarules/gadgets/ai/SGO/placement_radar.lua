@@ -48,7 +48,7 @@ function PlacementTM:RadarPlaces(defID)
 		add("push", pushX, pushZ)
 	end
 	table.sort(PLACES, fartherFirst)
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local base = baseX and self:RadarGap(defID, baseX, baseZ)
 	if base and base >= reach then
 		table.insert(PLACES, 1, { kind = "base", x = baseX, z = baseZ, distance = base, n = 0 })
@@ -62,7 +62,7 @@ end
 --there it covers it: its x, z; nil if not
 function PlacementTM:pushRadar(defID, reach)
 	local buildingstm, tactictm, grid = self.ai.buildingstm, self.ai.tactictm, self.ai.gridgm
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if not baseX then
 		return nil
 	end
@@ -106,12 +106,12 @@ function PlacementTM:radarWithin(x, z, reach)
 	return self.ai.alliesam:RadarDistance(self.ai.id, x, z) < reach
 end
 
---the revisore (order 35): x, z is closer to the middle of our base than to the start of every enemy team alive
---(EnemyAM:ClosestStart); false without a base
+--the revisore (order 35): x, z is closer to the middle of our base than to the base of every enemy team alive
+--(EnemyAM:ClosestBase); false without a base
 function PlacementTM:ourSide(x, z, baseX, baseZ)
 	if not baseX then
 		return false
 	end
-	local _, _, least = self.ai.enemyam:ClosestStart(x, z)
+	local _, _, least = self.ai.enemyam:ClosestBase(x, z)
 	return not least or least > Toolbox.DistanceSquared(x, z, baseX, baseZ)
 end

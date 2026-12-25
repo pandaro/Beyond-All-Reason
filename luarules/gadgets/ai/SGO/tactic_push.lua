@@ -214,7 +214,7 @@ function TacticTM:pushCandidates()
 	local buildingstm, builderstm = self.ai.buildingstm, self.ai.builderstm
 	local FACTION = builderstm and builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if not UNIT or not baseX then
 		return 0
 	end
@@ -544,7 +544,7 @@ function TacticTM:pushVote(LINE)
 	end
 	local frame = Spring.GetGameFrame()
 	self.ai.controlam:MakeBold(self.teamId, frame)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local TARGETS, most, armyMost, baseMost = self.PUSH_TARGETS, 0, 0, 0
 	for n = 1, count do
 		local T = TARGETS[n]
@@ -993,7 +993,7 @@ end
 function TacticTM:pushPoint(x, z)
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
-	local TOWER = UNIT and self.ai.enemyam:TowerOver(x, z, self.ai.buildingstm:BaseCentre())
+	local TOWER = UNIT and self.ai.enemyam:TowerOver(x, z, self.ai.alliesam:Base(self.teamId))
 	local POS = TOWER and TOWER.POS
 	if POS and self.ai.mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z) then
 		return POS.x, POS.z

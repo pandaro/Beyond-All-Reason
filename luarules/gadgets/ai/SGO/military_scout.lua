@@ -293,7 +293,7 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 	end
 	scout.radarLook = frame + RADAR_LOOK_FRAMES
 	local buildingstm = self.ai.buildingstm
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if not baseX then
 		return
 	end
@@ -505,7 +505,7 @@ end
 --danger (scoutDanger). It picks again as any scout without a cell (nextPick). roads: how many the pick looked at, for the
 --black box
 function MilitaryTM:scoutHome(scout, x, z, frame, roads)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if not baseX or baseX < 0 then --only without a start
 		return
 	end
@@ -945,7 +945,7 @@ function MilitaryTM:ScoutWant()
 		return self.scoutWant
 	end
 	self.scoutWantFrame = frame
-	local known, area, sight = self.ai.controlam:KnownPart(self:scoutType(), self.ai.buildingstm:BaseCentre())
+	local known, area, sight = self.ai.controlam:KnownPart(self:scoutType(), self.ai.alliesam:Base(self.teamId))
 	self.scoutArea, self.scoutSight, self.scoutKnown, self.scoutPush = area, sight, known, 1 - known
 	local DEATHS = self.SCOUT_DEATHS
 	while DEATHS[1] and DEATHS[1] <= frame - SCOUT_LOSS_FRAMES do

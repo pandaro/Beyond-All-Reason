@@ -89,7 +89,7 @@ end
 
 --order 74 (pandaro: the extractors past the line go with the boldness): x, z is a spot of our lane on the line or ahead
 --of it (BehindLine false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line)
---<= the boldness of the team (ControlAM:BoldNow), p as ControlAM:FootPart, the one of the line that of the cell of its closest
+--<= the boldness of the team (ControlAM:BoldNow), p as ControlAM:Advance, the one of the line that of the cell of its closest
 --point (ClosestFront). With the boldness 0, and without a line, never: as before
 function TacticTM:BoldReach(x, z)
 	if not self:InLane(x, z) or self:BehindLine(x, z) ~= false then
@@ -100,7 +100,7 @@ function TacticTM:BoldReach(x, z)
 	local line = lineX and grid:RawPosToIndex(lineX, lineZ)
 	local here = grid:RawPosToIndex(x, z)
 	local controlam = self.ai.controlam
-	local pLine, pHere = line and controlam:FootPart(line), here and controlam:FootPart(here)
+	local pLine, pHere = line and controlam:Advance(line), here and controlam:Advance(here)
 	if not (pLine and pHere) or pLine >= 1 then
 		return false
 	end
@@ -302,7 +302,7 @@ function TacticTM:commanderAhead(team)
 		return false
 	end
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	local p = i and self.ai.controlam:FootPart(i)
+	local p = i and self.ai.controlam:Advance(i)
 	return not (p and p >= 0.5)
 end
 
@@ -314,7 +314,7 @@ end
 
 --order 49: the commander of the team that expands or is the static (SignalsAM:CommanderAt) ahead of the line made
 --without it, a point too (a commander does not take the line back); order 53: so the spot of its push arrived
---(SignalsAM:PushAt); order 75: the commander only before the middle, p of its cell (ControlAM:FootPart) under 0.5 (with p nil
+--(SignalsAM:PushAt); order 75: the commander only before the middle, p of its cell (ControlAM:Advance) under 0.5 (with p nil
 --as before). Order 95: not the ones of the other teams of the alliance: they would move our section, and leave behind
 --it enemies that only the ally there has passed. How many points now
 function TacticTM:commanderPoints()

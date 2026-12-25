@@ -9,7 +9,7 @@ describe("SGO military_intercept", function()
 	local world, militarytm, tactictm, buildingstm ---@type table, table, table, table
 	local list ---@type table[] four armpw of the squad that forms, at the front post, at x 400, 500, 600, 700 and z 500
 	local inBase ---@type boolean the blob is in our base
-	local part ---@type number? how far the blob is from our start (ControlAM:FootPart): 0, 0.5 the middle of the map
+	local part ---@type number? how far the blob is from our start (ControlAM:Advance): 0, 0.5 the middle of the map
 
 	local function cell(X, Z)
 		return world.grid:GridToIndex(X, Z)
@@ -56,7 +56,7 @@ describe("SGO military_intercept", function()
 		tactictm.ClosestFront = function()
 			return 700, 500, 0
 		end
-		buildingstm.BaseCentre = function()
+		world.ai.alliesam.Base = function()
 			return 300, 300
 		end
 		tactictm.BehindLine = function(_, _, z)
@@ -65,11 +65,11 @@ describe("SGO military_intercept", function()
 		tactictm.InLane = function()
 			return true
 		end
-		world.ai.enemyam.ClosestStart = function(_, x, z)
+		world.ai.enemyam.ClosestBase = function(_, x, z)
 			return 896, 2000, (x - 896) ^ 2 + (z - 2000) ^ 2
 		end
 		inBase, part = false, 0.5
-		world.ai.controlam.FootPart = function()
+		world.ai.controlam.Advance = function()
 			return part
 		end
 		world.ai.alliesam.TEAMS = { SgoTeam.TEAM }

@@ -77,7 +77,7 @@ end
 --buildpower, and the buildpower of all
 function NanosTM:chooseNanos()
 	local LIST, DISTANCE, count, total = self.NANO_LIST, self.NANO_DISTANCE, 0, 0
-	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.buildingstm:BaseCentre())
+	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.alliesam:Base(self.teamId))
 	for id, nano in pairs(self.NANOS) do
 		local nanoX, _, nanoZ = spGetUnitPosition(id)
 		nano.chosen = false

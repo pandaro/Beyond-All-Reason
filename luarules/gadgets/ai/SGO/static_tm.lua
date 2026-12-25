@@ -271,7 +271,7 @@ end
 --if none
 function StaticTM:BaseTower(builder)
 	local defID = self.ai.builderstm.DEFS.llt
-	local x, z = self.ai.buildingstm:BaseCentre()
+	local x, z = self.ai.alliesam:Base(self.teamId)
 	if not x then
 		return nil
 	end

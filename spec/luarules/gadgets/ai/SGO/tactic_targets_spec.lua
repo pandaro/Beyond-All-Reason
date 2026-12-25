@@ -65,7 +65,7 @@ describe("SGO tactic_push, the targets", function()
 		end
 		SPOTS = {}
 		PUSHABLE = {}
-		buildingstm.BaseCentre = function()
+		world.ai.alliesam.Base = function()
 			return 300, 300
 		end
 		tactictm.BehindLine = function(_, _, z)

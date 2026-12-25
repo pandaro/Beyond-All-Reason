@@ -79,7 +79,7 @@ function TacticTM:DrawDebug()
 		return
 	end
 	self:drawLine()
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if baseX then
 		local POS = self.DRAW_POS
 		POS.x, POS.z = baseX, baseZ

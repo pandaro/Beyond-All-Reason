@@ -418,7 +418,7 @@ function BuildersTM:BBDead(builder)
 		self:FleeEnd(builder, "dead", spGetGameFrame())
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local base = -1
 	if x and baseX then
 		base = Toolbox.Distance(x, z, baseX, baseZ)
@@ -1176,7 +1176,7 @@ end
 
 --the builder is beyond BASE_REACH from the middle of the base, and another builder is within it
 function BuildersTM:FarFromBase(builder)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local reach = BASE_REACH * BASE_REACH
 	if not baseX or not x or (x - baseX) ^ 2 + (z - baseZ) ^ 2 <= reach then
@@ -1193,7 +1193,7 @@ end
 
 --x, z is in the base: within BASE_REACH from its middle (true without a middle)
 function BuildersTM:InBase(x, z)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	return not baseX or (x - baseX) ^ 2 + (z - baseZ) ^ 2 <= BASE_REACH * BASE_REACH
 end
 
@@ -1440,7 +1440,7 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 		return false
 	end
 	local placementtm = self.ai.placementtm
-	local x, z, lab = self.ai.alliesam:NanoCentre(self.teamId, self.ai.buildingstm:BaseCentre())
+	local x, z, lab = self.ai.alliesam:NanoCentre(self.teamId, self.ai.alliesam:Base(self.teamId))
 	if not x or not z then
 		return false
 	end
@@ -1910,7 +1910,7 @@ end
 --nano turret or to the middle of the base, -1 to the army
 function BuildersTM:flee(frame)
 	local alliesam, controlam, enter = self.ai.alliesam, self.ai.controlam, ControlAM.SAFE_ENTER
-	self.homeX, self.homeZ = self.ai.buildingstm:BaseCentre()
+	self.homeX, self.homeZ = self.ai.alliesam:Base(self.teamId)
 	self.homeFired = self:homeUnderFire()
 	for _, builder in ipairs(self.LIST) do
 		local health, most = spGetUnitHealth(builder.id)
@@ -1993,7 +1993,7 @@ function BuildersTM:leave(builder, part, frame)
 	self.ai.alliesam:SetFled(self.teamId, builder.id, builder.UNIT.defId, x, z, frame) --before the posts, that ask it
 	self.counts.home = self.counts.home + 1
 	self:release(builder)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local NANO ---@type table?
 	if builder.isCommander then
 		builder.fleeTo = builder:Flee()
@@ -2037,7 +2037,7 @@ end
 
 function BuildersTM:goHome(builder) --a job of the base, else to the middle of the base
 	self:assign(builder)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if builder.waiting and baseX then
 		builder:Move(baseX, baseZ, "flee")
 	end
@@ -2272,7 +2272,7 @@ function BuildersTM:writeStats(frame)
 	local buildingstm = self.ai.buildingstm
 	local mexes, mexPending = buildingstm:Count()
 	local working, waiting, helping, trapped, eco = 0, 0, 0, "", ""
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	for _, builder in ipairs(self.LIST) do
 		working = working + (builder.job and 1 or 0)
 		waiting = waiting + (builder.waiting and 1 or 0)

@@ -74,7 +74,7 @@ function PlacementTM:EcoPlace(role, defID, builderID, UNIT, same)
 			CELLS[count] = i
 		end
 	end
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local found = baseX and buildingstm:candidates(role) or 0
 	if baseX and found == 0 then
 		found = buildingstm:candidates(role, baseX, baseZ, true)
@@ -204,7 +204,7 @@ function PlacementTM:labNanos(builder)
 			end
 		end
 	end
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local points = count + (baseX and 1 or 0)
 	local x, z = (sumX + (baseX or 0)) / points, (sumZ + (baseZ or 0)) / points
 	for k = 1, count do
@@ -402,7 +402,7 @@ function PlacementTM:bestCandidate(role, defID, UNIT)
 	if first then
 		baseX, baseZ = buildingstm:basePoint()
 	else
-		baseX, baseZ = buildingstm:BaseCentre()
+		baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	end
 	if not baseX or not baseZ then
 		return

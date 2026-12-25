@@ -15,7 +15,7 @@ shard_include("debug_gm")
 --touch one of its (2); the border is of both (pandaro: the overlaps are wanted). The territory of a team: the cells of
 --its lane that are held.
 --The quota (fixed, from the start): of the cells, the cells of the map a bot reaches (MapGM.NETWORKS of QUOTA_FOOT, the
---AREA_FOOT of FootPart) over the alliances at the start; of the extractors, the metal spots (EcoAM) over the
+--AREA_FOOT of Advance) over the alliances at the start; of the extractors, the metal spots (EcoAM) over the
 --alliances; of a team, the one of the alliance over our teams alive. What we hold, once a minute (lookQuota): the
 --extractors finished and alive, by team and in all; the held cells a bot reaches, each worth ours over ours plus theirs
 --of the metal that may fire at its centre (MetalAt, the balance, order 50), 1 with no

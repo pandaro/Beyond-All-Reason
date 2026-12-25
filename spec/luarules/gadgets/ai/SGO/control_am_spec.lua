@@ -301,28 +301,40 @@ describe("SGO ControlAM", function()
 		end)
 	end)
 
-	it("EnemyWay: from the middle of our starts alive to the one of theirs, else to the mirror of ours", function()
+	local function fixed(PLAYERS, STARTS) -- the starts of a side, and no building
+		PLAYERS.STARTS, PLAYERS.BASES, PLAYERS.FIXED, PLAYERS.START_SEEN = STARTS, {}, {}, {}
+		for team in pairs(STARTS) do
+			PLAYERS.FIXED[team] = {}
+		end
+		return PLAYERS
+	end
+
+	local function players(STARTS) -- the players of our side, with their real bases (Players)
+		return fixed(setmetatable({ ai = world.ally, DEAD = {} }, { __index = enemyam }), STARTS)
+	end
+
+	it("EnemyWay: from the middle of our bases alive to the one of theirs, else to the mirror of ours", function()
 		open(8, 8) -- 2048 by 2048
 		load()
-		local alliesam = { STARTS = {}, DEAD = {}, MiddleStart = enemyam.MiddleStart }
+		local alliesam = players({})
 		world.ally.alliesam = alliesam
 		local function way()
 			return { control:EnemyWay() }
 		end
-		enemyam.STARTS = {}
+		fixed(enemyam, {})
 		assert.same({}, way()) -- nobody of ours
-		alliesam.STARTS = { [1] = { x = 1024, z = 200 } }
+		fixed(alliesam, { [1] = { x = 1024, z = 200 } })
 		assert.same({ 0, 1, 1024, 1848, false }, way()) -- no enemy known: the mirror
-		alliesam.STARTS = { [1] = { x = 100, z = 200 }, [2] = { x = 300, z = 200 } }
-		enemyam.STARTS = { [3] = { x = 400, z = 600 }, [4] = { x = 600, z = 600 } }
+		fixed(alliesam, { [1] = { x = 100, z = 200 }, [2] = { x = 300, z = 200 } })
+		fixed(enemyam, { [3] = { x = 400, z = 600 }, [4] = { x = 600, z = 600 } })
 		assert.same({ 0.6, 0.8, 500, 600, true }, way())
 		alliesam.DEAD, enemyam.DEAD = { [2] = true }, { [4] = true }
 		assert.same({ 0.6, 0.8, 400, 600, true }, way())
-		alliesam.STARTS[1] = enemyam.STARTS[3]
+		fixed(alliesam, { [1] = enemyam.STARTS[3] })
 		assert.same({ 1, 0, 400, 600, true }, way()) -- one on the other
 	end)
 
-	it("FootFrom: the lengths on foot from the starts alive, once for the same starts", function()
+	it("FootFrom: the lengths on foot from the bases alive, once while they are in the same cells", function()
 		map({ "......#.", "####..#." }) -- nobody arrives at 8, 1
 		make()
 		local pathgm, searches = SgoAlly.add(world, "path_gm", "PathGM"), 0
@@ -332,7 +344,7 @@ describe("SGO ControlAM", function()
 			return Dijkstra(...)
 		end
 		local GROUND = control:groundOf("bot")
-		local PLAYERS = { STARTS = { [1] = position(1, 1), [2] = position(5, 1), [3] = position(1, 2) }, DEAD = {} }
+		local PLAYERS = players({ [1] = position(1, 1), [2] = position(5, 1), [3] = position(1, 2) })
 		local size = world.grid.gridSize
 		local function across(OUT) -- the first row
 			local ROW = {}
@@ -345,7 +357,7 @@ describe("SGO ControlAM", function()
 		assert.same({ 0, size, 2 * size, size, 0, size, false, false }, across(BOTH))
 		assert.equal(17 * (size / 12), BOTH[cell(6, 2)]) -- a step across
 		assert.is_false(BOTH[cell(1, 2)])
-		assert.equal(BOTH, control:FootFrom({ STARTS = PLAYERS.STARTS, DEAD = {} }, GROUND))
+		assert.equal(BOTH, control:FootFrom(PLAYERS, GROUND))
 		assert.equal(1, searches)
 		PLAYERS.DEAD[2] = true
 		local ONE = control:FootFrom(PLAYERS, GROUND)
@@ -353,26 +365,30 @@ describe("SGO ControlAM", function()
 		assert.same({ 0, size, 2 * size, size, 0, size, false, false }, across(BOTH)) -- as it was
 		assert.equal(2, searches)
 		-- no start
-		assert.is_false(control:FootFrom({ STARTS = {}, DEAD = {} }, GROUND)[cell(1, 1)])
+		assert.is_false(control:FootFrom(players({}), GROUND)[cell(1, 1)])
 		assert.equal(2, searches)
+		-- order 102: a building moves the base to another cell
+		PLAYERS:toBase(1, 9, { isImmobile = true, maxRange = 0, metalCost = 100 }, position(3, 1).x, position(3, 1).z)
+		PLAYERS.START_SEEN[1] = true
+		assert.same({ 0, size, 0, size, 2 * size, 3 * size, false, false }, across(control:FootFrom(PLAYERS, GROUND)))
+		assert.equal(3, searches)
 	end)
 
-	it("FootPart: 0 at us, 1 at them, on foot; in a straight line where one does not arrive", function()
+	it("Advance: 0 at us, 1 at them, on foot; in a straight line where one does not arrive", function()
 		map({ ".....", "###..", ".#..." }) -- 1, 3 is reached by nobody on foot
 		make()
-		local PLAYERS = { ClosestStart = enemyam.ClosestStart, MiddleStart = enemyam.MiddleStart }
-		world.ally.alliesam = setmetatable({ STARTS = {}, DEAD = {} }, { __index = PLAYERS })
+		world.ally.alliesam = players({})
 		local alliesam, size = world.ally.alliesam, world.grid.gridSize
 		local function part(X, Z)
-			return control:FootPart(cell(X, Z))
+			return control:Advance(cell(X, Z))
 		end
-		enemyam.STARTS = {}
+		fixed(enemyam, {})
 		assert.is_nil(part(1, 1))
-		alliesam.STARTS = { [OURS] = position(1, 1) }
+		fixed(alliesam, { [OURS] = position(1, 1) })
 		control:lookFoot()
-		assert.is_nil(control.footDead) -- no enemy known: not taken
+		assert.same({}, control.FOOT_OURS) -- no enemy known: not taken
 		assert.is_nil(part(1, 1))
-		enemyam.STARTS = { [ENEMY] = position(5, 1) }
+		fixed(enemyam, { [ENEMY] = position(5, 1) })
 		local function straight(X, Z) -- the part by the straight lines
 			local ours, enemy = math.sqrt((X - 1) ^ 2 + (Z - 1) ^ 2), math.sqrt((X - 5) ^ 2 + (Z - 1) ^ 2)
 			return ours / (ours + enemy)
@@ -389,37 +405,28 @@ describe("SGO ControlAM", function()
 	it("the lengths on foot are taken once the ground is linked, and again when a team of a side dies", function()
 		open(5, 1)
 		load()
-		local OTHER, asked = ENEMY + 10, 0
-		local MiddleStart = enemyam.MiddleStart
-		local alliesam = { STARTS = { [OURS] = position(1, 1), [7] = position(2, 1) }, MiddleStart = MiddleStart }
-		world.ally.alliesam, alliesam.DEAD = alliesam, {}
-		enemyam.STARTS = { [ENEMY] = position(5, 1), [OTHER] = position(4, 1) }
-		local FootFrom = control.FootFrom
-		control.FootFrom = function(...)
-			asked = asked + 1
-			return FootFrom(...)
-		end
+		local OTHER = ENEMY + 10
+		local alliesam = players({ [OURS] = position(1, 1), [7] = position(2, 1) })
+		world.ally.alliesam = alliesam
+		fixed(enemyam, { [ENEMY] = position(5, 1), [OTHER] = position(4, 1) })
 		control:lookFoot()
-		assert.equal(0, asked) -- the ground is not linked
+		assert.same({}, control.FOOT_OURS) -- the ground is not linked
 		while not control.ready do
 			control:step()
 		end
 		control.quotaCheck = function() end -- not here
 		control:Update() -- at its turn
 		local FOOT_OURS, FOOT_ENEMY = control.FOOT_OURS, control.FOOT_ENEMY
-		assert.same({ 2, 0 }, { asked, FOOT_ENEMY[cell(4, 1)] })
+		assert.equal(0, FOOT_ENEMY[cell(4, 1)])
 		control:lookFoot()
-		assert.equal(2, asked)
 		assert.is_true(FOOT_OURS == control.FOOT_OURS and FOOT_ENEMY == control.FOOT_ENEMY)
 		enemyam.DEAD = { [OTHER] = true }
 		control:lookFoot()
-		control:lookFoot()
-		assert.same({ 4, world.grid.gridSize }, { asked, control.FOOT_ENEMY[cell(4, 1)] })
+		assert.equal(world.grid.gridSize, control.FOOT_ENEMY[cell(4, 1)])
 		assert.equal(FOOT_OURS, control.FOOT_OURS) -- the same starts, the same table
 		alliesam.DEAD[7] = true
 		control:lookFoot()
-		control:lookFoot()
-		assert.same({ 6, world.grid.gridSize }, { asked, control.FOOT_OURS[cell(2, 1)] })
+		assert.equal(world.grid.gridSize, control.FOOT_OURS[cell(2, 1)])
 	end)
 
 	describe("Points", function()

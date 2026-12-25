@@ -227,7 +227,7 @@ describe("SGO military_repair", function()
 			unit = list[1]
 			LINE = { anchor = 0, fighting = false, fightId = 0, count = 1, MEMBERS = { unit } }
 			militarytm.LINES[0], unit.post = LINE, 0
-			world.ai.buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return 100, 100
 			end
 			world.env.DebugGM.BLACKBOX = true
@@ -279,7 +279,7 @@ describe("SGO military_repair", function()
 		end)
 
 		it("clearOfTowers: all the map under towers, never a point out of it: the middle of the base", function()
-			world.ai.buildingstm.BaseCentre = function() -- out of the map too: the last points of the way are
+			world.ai.alliesam.Base = function() -- out of the map too: the last points of the way are
 				return 600, -900
 			end
 			for i = 1, world.grid.gridArea do

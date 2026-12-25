@@ -53,7 +53,6 @@ local NANO_PER_CELL = 16 --@tune 8 32 nano turrets at most in a cell of the role
 --cells around a point where a cell of the role may open, and where its cells opened count, for PlacementTM:PlaceNear: the role
 --outpost holds the buildings out of the base (radars, towers near the front)
 local NEAR_REACH = { outpost = 1 } ---@type table<string, integer>
-local OUT_OF_BASE = { mix = true, outpost = true } ---@type table<string, boolean> roles not in the middle of the base
 local AWAY = { outpost = true } ---@type table<string, boolean> roles not in the base: no cell grows next to them
 --the own places used of a cell of the role: one lab a cell, so that no other lab is before its door
 local ROLE_LIMIT = { nano = NANO_PER_CELL, lab = 1 } ---@type table<string, integer>
@@ -346,38 +345,6 @@ function BuildingsTM:countIn(CELL, defID)
 	return total, pending, started
 end
 
---x, z in the middle of the buildings of the base: the ones on the own places of our cells but the roles out of the base
---(OUT_OF_BASE), and our
---extractors near the start; the start if none. nil without a start
-function BuildingsTM:BaseCentre()
-	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
-	if not startX or not startZ then
-		return
-	end
-	local x, z, count = 0, 0, 0
-	for _, i in ipairs(self.OPEN.LIST) do
-		local CELL = self.OPEN:Get(i)
-		if not OUT_OF_BASE[CELL.role] then
-			for n, state in ipairs(CELL.STATE) do
-				if state > 0 and isOwnKind(CELL, n) then
-					local placeX, placeZ = placeAt(CELL, n)
-					x, z, count = x + placeX, z + placeZ, count + 1
-				end
-			end
-		end
-	end
-	for k, state in ipairs(self.SPOT_STATE) do
-		local spot = self.SPOTS[k] --[[@as table]]
-		if state > 0 and (spot.x - startX) ^ 2 + (spot.z - startZ) ^ 2 <= BASE_MEX_REACH * BASE_MEX_REACH then
-			x, z, count = x + spot.x, z + spot.z, count + 1
-		end
-	end
-	if count == 0 then
-		return startX, startZ
-	end
-	return x / count, z / count
-end
-
 --the spots free for a builder of type UNIT at the start position of the team, as Spots; 0 without one
 function BuildingsTM:StartSpots(UNIT, OUT)
 	local x, _, z = spGetTeamStartPosition(self.teamId)
@@ -581,7 +548,7 @@ function BuildingsTM:Retake(key, defID, builderID)
 end
 
 --order 74, the black box: a spot taken past the line by the boldness: "[SGO bb] <frame> <team> mexbold spot=12 p=0.62
---line=0.55 bold=0.40 ahead=300 army=line": p of the spot and of the line there (ControlAM:FootPart), the boldness of the team
+--line=0.55 bold=0.40 ahead=300 army=line": p of the spot and of the line there (ControlAM:Advance), the boldness of the team
 --(BoldReach), how far ahead of the line the spot is and the state of the army
 function BuildingsTM:boldLine(spot, k)
 	local tactictm = self.ai.tactictm
@@ -590,8 +557,8 @@ function BuildingsTM:boldLine(spot, k)
 	end
 	local grid, controlam = self.ai.gridgm, self.ai.controlam
 	local lineX, lineZ = tactictm:ClosestFront(spot.x, spot.z)
-	local pHere = controlam:FootPart(grid:RawPosToIndex(spot.x, spot.z))
-	local pLine = controlam:FootPart(grid:RawPosToIndex(lineX, lineZ))
+	local pHere = controlam:Advance(grid:RawPosToIndex(spot.x, spot.z))
+	local pLine = controlam:Advance(grid:RawPosToIndex(lineX, lineZ))
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,

@@ -66,7 +66,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		before_each(function()
 			PART = {}
-			world.ai.controlam.FootPart = function(_, i)
+			world.ai.controlam.Advance = function(_, i)
 				return PART[i] or 0.2
 			end
 		end)
@@ -505,7 +505,7 @@ describe("SGO CommanderB (order 49)", function()
 			local assigned ---@type integer the looks for a job of the base
 
 			before_each(function()
-				buildingstm.BaseCentre = function()
+				world.ai.alliesam.Base = function()
 					return 100, 384 -- the commander at 384, 284 from it
 				end
 				ARMY = { x = 700, z = 384 }
@@ -1105,7 +1105,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.managementtm.OpeningOver = function()
 				return true
 			end
-			buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return 0, 384
 			end
 			PASSED = nil
@@ -1190,7 +1190,7 @@ describe("SGO CommanderB (order 49)", function()
 		it(
 			"on a stretch 150 behind a row of 5 units 1000 wide, 150 in from each flank; a narrow row its middle",
 			function()
-				buildingstm.BaseCentre = function()
+				world.ai.alliesam.Base = function()
 					return 0, 500
 				end
 				army({ 1000, 0 }, { 1000, 250 }, { 1000, 500 }, { 1000, 750 }, { 1000, 1000 })
@@ -1397,7 +1397,7 @@ describe("SGO CommanderB (order 49)", function()
 			tactictm.army, world.pushAdvantage = "push", { 3, true }
 			tactictm.pushSpot, tactictm.pushArrived = 3, true -- 1000, 700
 			army({ 1100, 700 }) -- past the spot: the place 950, 700
-			buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return 0, 700
 			end
 			turn()

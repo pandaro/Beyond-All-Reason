@@ -86,6 +86,7 @@ end
 function AlliesAM:Update() --the dead of the last turn forgotten, the teams dead, then the steps owed since it
 	self:forgetDead()
 	self:lookDead(self.TEAMS)
+	self:lookStarts(self.TEAMS)
 	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
 		self:step()
 	end
@@ -246,6 +247,7 @@ function AlliesAM:linkTeam(CARD) --in the lists of its team
 	if not CARD.finished then
 		linkKey(TEAM_LISTS, "UNFINISHED", CARD)
 	end
+	self:toBase(CARD.team, CARD.id, CARD.UNIT, CARD.x, CARD.z)
 end
 
 function AlliesAM:unlinkTeam(CARD)
@@ -254,6 +256,7 @@ function AlliesAM:unlinkTeam(CARD)
 		unlinkKey(TEAM_LISTS, key, CARD)
 	end
 	unlinkKey(TEAM_LISTS, "UNFINISHED", CARD)
+	self:offBase(CARD.team, CARD.id)
 end
 
 --the place of a building, once: x, z, its cell, and the half sides of its footprint as it faces

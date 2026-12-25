@@ -413,7 +413,7 @@ function MilitaryTM:turn(which)
 end
 
 function MilitaryTM:planStart(frame) --before the squads: the zone of the base, the posts of the lines
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if baseX then
 		self:baseZoneAt(baseX, baseZ)
 	end

@@ -159,7 +159,7 @@ describe("SGO TacticTM", function()
 				local passed = tactictm:BehindLine(630, 630)
 				return { tactictm.pointCount, passed }
 			end
-			world.ai.controlam.FootPart = function() -- before the middle (order 75)
+			world.ai.controlam.Advance = function() -- before the middle (order 75)
 				return 0.4
 			end
 			assert.same({ 4, false }, state())
@@ -176,7 +176,7 @@ describe("SGO TacticTM", function()
 				finish(id)
 			end
 			local signalsam, p = world.ai.signalsam, 0.49
-			world.ai.controlam.FootPart = function()
+			world.ai.controlam.Advance = function()
 				return p
 			end
 			local function points() -- the points with the commander ahead of the line at 640, 640
@@ -229,7 +229,7 @@ describe("SGO TacticTM", function()
 			SgoTeam.place(world, 301, "armck", TEAM, 850, 560)
 			world.ai.tactictm.army = "line"
 			local grid, bold = world.ai.gridgm, 0
-			world.ai.controlam.FootPart = function(_, i) -- p grows across
+			world.ai.controlam.Advance = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
 			end
 			world.ai.controlam.BoldNow = function()
@@ -299,7 +299,7 @@ describe("SGO TacticTM", function()
 			end
 			local signalsam, OTHER = world.ai.signalsam, TEAM + 1
 			world.ai.alliesam.TEAMS = { TEAM, OTHER }
-			world.ai.controlam.FootPart = function() -- before the middle
+			world.ai.controlam.Advance = function() -- before the middle
 				return 0.4
 			end
 			signalsam:PushAt(OTHER, 1000, 700)
@@ -440,7 +440,7 @@ describe("SGO TacticTM", function()
 			world.held[cell(4, 3)] = false
 			tactictm:lineTurn()
 			local grid, bold = world.ai.gridgm, 0
-			world.ai.controlam.FootPart = function(_, i) -- p grows across
+			world.ai.controlam.Advance = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
 			end
 			tactictm.ClosestFront = function() -- the line in the third column
@@ -548,7 +548,7 @@ describe("SGO TacticTM", function()
 			it("a point ahead of both teams: no stretch of nobody (order 95)", function()
 				mexes({ { 200, TEAM }, { 300, TEAM + 1 }, { 400, TEAM }, { 500, TEAM + 1 } })
 				local EDGE, signalsam, p = math.huge, world.ai.signalsam, 0.4
-				world.ai.controlam.FootPart = function()
+				world.ai.controlam.Advance = function()
 					return p
 				end
 				local ONE, BOTH = { { -EDGE, 300 }, { 200, EDGE } }, { { -EDGE, 500 }, { 200, EDGE } }

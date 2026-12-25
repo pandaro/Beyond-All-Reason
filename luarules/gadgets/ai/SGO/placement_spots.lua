@@ -70,7 +70,7 @@ end
 --BuildingsTM:Spots; where the team may work: keepArea; by the line: behindLine; order 87: before the middle, p under
 --0.5) the one of the highest value, near times ahead. near: 1 the closest to it, the others the distance of the closest
 --over their own. ahead: 1 the one closest to the middle on foot between us and the enemy, 0 at our start: p
---(ControlAM:FootPart) over the highest of the list. The two that divide are the same for the whole list, so the value
+--(ControlAM:Advance) over the highest of the list. The two that divide are the same for the whole list, so the value
 --is p over the distance: the way toward the front that each elmo of walk gives. If its road is not safe none, as nextMex
 function PlacementTM:frontMex(builder, defID)
 	local buildingstm, controlam, SPOTS = self.ai.buildingstm, self.ai.controlam, self.SPOT_LIST
@@ -82,7 +82,7 @@ function PlacementTM:frontMex(builder, defID)
 	local best, most = nil, -1 ---@type integer?, number
 	for n = 1, count do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-		local p = controlam:FootPart(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
+		local p = controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
 		local value = p / math.max(Toolbox.Distance(x, z, spotX, spotZ), 1)
 		if p < 0.5 and value > most then
 			best, most = SPOTS[n], value
@@ -153,7 +153,7 @@ function PlacementTM:SafeSpots()
 	self.safeFrame = frame
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
-	local x, z = self.ai.buildingstm:BaseCentre()
+	local x, z = self.ai.alliesam:Base(self.teamId)
 	local count = 0
 	if UNIT and x then
 		count = self:keepArea(self.SAFE_LIST, self.ai.buildingstm:Spots(UNIT, x, z, self.SAFE_LIST))
@@ -219,10 +219,10 @@ function PlacementTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIS
 	return best
 end
 
---a place for defID in a cell of the role, the free one closest to the middle of the base (BuildingsTM:BaseCentre),
+--a place for defID in a cell of the role, the free one closest to the middle of the base (AlliesAM:Base),
 --promised to the builder: its key and x, z; nil if none
 function PlacementTM:NearBase(role, defID, builder)
-	local x, z = self.ai.buildingstm:BaseCentre()
+	local x, z = self.ai.alliesam:Base(self.teamId)
 	if not x then
 		return nil
 	end

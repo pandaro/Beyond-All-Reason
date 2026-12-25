@@ -401,12 +401,12 @@ function StaticTM:Vote(builder, onlyDefID)
 		if ratio > BALANCE_TOP then
 			self.voteStrong = self.voteStrong + 1
 			ratio = nil
-			local p = controlam:FootPart(i) or 0
+			local p = controlam:Advance(i) or 0
 			if p > vetoP then
 				vetoCell, vetoP = i, p
 			end
 		end
-		local p = controlam:FootPart(i)
+		local p = controlam:Advance(i)
 		local X, Z = grid:IndexToGrid(i)
 		local fromLine = self.VOTE_D[i] * grid.gridSize
 		local fromBuilder = math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) * grid.gridSize
@@ -452,7 +452,7 @@ function StaticTM:Vote(builder, onlyDefID)
 end
 
 --how close the cell is to the middle for the vote (order 73, pandaro): 2 p up to p = 0.5, beyond it 1 - (2 p - 1) * (1 -
---bold): bold 0 falls to 0 at their base, bold 1 stays at 1, 0.5 is 0.5 there; 0 without p (ControlAM:FootPart)
+--bold): bold 0 falls to 0 at their base, bold 1 stays at 1, 0.5 is 0.5 there; 0 without p (ControlAM:Advance)
 function StaticTM.MiddleBold(p, bold)
 	if not p then
 		return 0
@@ -466,7 +466,7 @@ end
 --(BALANCE_TOP): "[SGO bb] <frame> <team> towerveto unit=12 post=static cells=3 voted=14 cell=812 p=0.62
 --balance=1.80 enemy=900 ours=500 bold=0.48 mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=-": the
 --builder and its post, the cells left and the ones voted; of the one left the most toward the enemy its cell, p (its
---length on foot from us over the sum with the one from them: ControlAM:FootPart), the balance and the metal that may
+--length on foot from us over the sum with the one from them: ControlAM:Advance), the balance and the metal that may
 --fire there, theirs and ours (ControlAM:MetalAt); the boldness of the team as the line boldness, of the last signals of
 --ControlAM (BoldOf) with the target one of its push or gather (- if none)
 function StaticTM:towerVeto(builder, cell, p)

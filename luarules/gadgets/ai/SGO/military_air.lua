@@ -5,7 +5,7 @@
 --pass), gunship (the other armed planes of the ground); the others (scouts, transports, torpedoers, drones) are none.
 --The patrol of the line (the line mode): the fighters PATROL along a path of one point a point of our line (TacticTM:
 --Line, the section of the team; ORDER_RECORDS at most, evenly), in a loop. Every point is moved toward the middle of our
---base (BuildingsTM:BaseCentre, its cell) by half the longest range on the air of the antiair the enemy can have (LINE_AA
+--base (AlliesAM:Base, its cell) by half the longest range on the air of the antiair the enemy can have (LINE_AA
 --of its sides: the T1 one and the flak, from the data); then LINE_STEP more at a time while the antiair of the enemy
 --(EnemyAM, layer A, with what hit our units unseen: EnemyAM:HitAt) reaches a fighter there, the base at most. Looked at
 --every AIR_LOOK_FRAMES; given again only when a point changed. The black box: a line airline a minute
@@ -428,7 +428,7 @@ end
 --the points of the patrol (airLinePoint) for a fighter UNIT: one a point of the line, ORDER_RECORDS at most taken evenly;
 --the middle of the base alone without a line. Whether they changed (then the queue is made again); false without a base
 function MilitaryTM:lookAirLine(UNIT)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local grid = self.ai.gridgm
 	local base = baseX and grid:RawPosToIndex(baseX, baseZ)
 	if not base then

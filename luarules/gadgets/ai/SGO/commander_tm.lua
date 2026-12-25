@@ -322,7 +322,7 @@ end
 function CommanderTM:ArmyPlace(id)
 	local CARD = self.CARDS[id]
 	local LINE = self.ai.militarytm.LINES[0]
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local x, _, z = spGetUnitPosition(id)
 	local middleX, middleZ = self:ArmyMiddle()
 	if not middleX or not baseX or not x then
@@ -484,7 +484,7 @@ function CommanderTM:homeJob(CARD)
 	B:Wait()
 	B.need = "commander:home"
 	local x, _, z = spGetUnitPosition(CARD.id)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if x and baseX and not builderstm:InBase(x, z) then
 		B:walkTo(baseX, baseZ, "place")
 	end
@@ -645,7 +645,7 @@ function CommanderTM:Flee(id)
 	local B = CARD.B ---@type table
 	CARD.fleeStop, CARD.hideOver = nil, false
 	local x, _, z = spGetUnitPosition(id)
-	local baseX = self.ai.buildingstm:BaseCentre()
+	local baseX = self.ai.alliesam:Base(self.teamId)
 	local armyX, armyZ = self:ArmyMiddle()
 	local to = "home"
 	if x and baseX and armyX then
@@ -663,7 +663,7 @@ end
 
 --the middle of the army is not farther from the middle of our base than x, z
 function CommanderTM:armyBehind(x, z, armyX, armyZ)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if not baseX then
 		return false
 	end
@@ -690,7 +690,7 @@ end
 function CommanderTM:fleeHome(CARD)
 	local B = CARD.B ---@type table
 	local builderstm = self.ai.builderstm
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if baseX and self:mayHide(CARD) then
 		builderstm:release(B)
 		CARD.fleeStop = "home"

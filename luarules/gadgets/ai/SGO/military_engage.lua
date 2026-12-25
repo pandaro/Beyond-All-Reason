@@ -271,6 +271,6 @@ function MilitaryTM:fightForming(SQUAD)
 end
 
 function MilitaryTM:BaseDistance(x, z) --elmos from the base centre, -1 without one
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	return baseX and mathSqrt(Toolbox.DistanceSquared(x, z, baseX, baseZ)) or -1
 end

@@ -597,6 +597,15 @@ describe("SGO ArmyGM", function()
 			assert.same({ 1, 3, 8 }, army.LIVING)
 		end)
 
+		it("commanderMetal: of the cheapest commander", function()
+			local army = newArmy({
+				unit("armcomlvl4", { params = { iscommander = "1" }, metalCost = 4500 }),
+				unit("armcom", { params = { iscommander = "1" }, metalCost = 2700 }),
+				unit("armpw", { metalCost = 54 }),
+			})
+			assert.equal(2700, army.commanderMetal)
+		end)
+
 		it("tells factories, builders and the others apart", function()
 			local UNITS = builders()
 

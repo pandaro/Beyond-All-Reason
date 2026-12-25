@@ -737,14 +737,14 @@ end
 -- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies,
 -- ArmyRatio), the balance (MetalAt, RatioAt, BlobFiring), if a place is safe and a builder holds there (SafeAt, SafeTo,
 -- SafeRoad, StayRatio), the boldness (MakeBold), how much we know of the enemy (KnownPart) and the lengths on foot
--- (FootFrom, FootPart), the real ones, on CONTROL, a made-up ControlAM of ai
+-- (FootFrom, Advance), the real ones, on CONTROL, a made-up ControlAM of ai
 local PLACES = {
 	"WhereFor",
 	"Armies",
 	"ArmyRatio",
 	"EnemyWay",
 	"FootFrom",
-	"FootPart",
+	"Advance",
 	"MetalAt",
 	"RatioAt",
 	"BlobFiring",
@@ -963,11 +963,23 @@ local function newAI(world)
 		TEAMS = {}, -- the teams of the alliance, their starts and the dead ones (Players)
 		STARTS = {},
 		DEAD = {},
-		ClosestStart = function(self, x, z) -- its own (Players), on STARTS and DEAD
-			return world.env.EnemyAM.ClosestStart(self, x, z)
+		-- its own (Players:Base), on the buildings of world.units and on the start that the engine says
+		Base = function(self, team)
+			local STARTS, START = self.STARTS, world.starts[team]
+			self.BASES, self.FIXED, self.START_SEEN = {}, { [team] = {} }, { [team] = true }
+			for _, CARD in ipairs(registerList(world, team, "BUILDING")) do
+				world.env.AlliesAM.toBase(self, team, CARD.id, CARD.UNIT, CARD.x, CARD.z)
+			end
+			self.STARTS = { [team] = STARTS[team] or START }
+			local x, z = world.env.AlliesAM.Base(self, team)
+			self.STARTS = STARTS
+			return x, z
 		end,
-		MiddleStart = function(self)
-			return world.env.EnemyAM.MiddleStart(self)
+		ClosestBase = function(self, x, z) -- its own (Players), on STARTS and DEAD
+			return world.env.EnemyAM.ClosestBase(self, x, z)
+		end,
+		MiddleBase = function(self)
+			return world.env.EnemyAM.MiddleBase(self)
 		end,
 		TURRET_LIST = world.turrets,
 		ALL = {}, -- the cards in a row: a spec puts there the ones it needs
@@ -1135,11 +1147,15 @@ local function newAI(world)
 		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },
 		STARTS = {}, -- the starts of the enemy teams and the dead ones (Players)
 		DEAD = {},
-		ClosestStart = function(self, x, z) -- its own (Players), on STARTS and DEAD
-			return world.env.EnemyAM.ClosestStart(self, x, z)
+		Base = function(self, team) -- its own (Players), on STARTS
+			self.BASES, self.FIXED, self.START_SEEN = {}, { [team] = {} }, { [team] = true }
+			return world.env.EnemyAM.Base(self, team)
 		end,
-		MiddleStart = function(self)
-			return world.env.EnemyAM.MiddleStart(self)
+		ClosestBase = function(self, x, z) -- its own (Players), on STARTS and DEAD
+			return world.env.EnemyAM.ClosestBase(self, x, z)
+		end,
+		MiddleBase = function(self)
+			return world.env.EnemyAM.MiddleBase(self)
 		end,
 		Sighted = function() -- no commander seen, no lab
 			return false, false

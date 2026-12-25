@@ -79,7 +79,7 @@ describe("SGO military_escort", function()
 		tactictm.Line = function()
 			return XS, ZS, fronts
 		end
-		buildingstm.BaseCentre = function()
+		world.ai.alliesam.Base = function()
 			return 300, 300
 		end
 		tactictm.enemyX, tactictm.enemyZ = 1500, 1500
@@ -116,15 +116,15 @@ describe("SGO military_escort", function()
 		function()
 			local enemyam = world.ai.enemyam
 			world.ai.enemyam.STARTS = { [5] = { x = 900, z = 100 }, [6] = { x = 100, z = 900 } }
-			assert.same({ 900, 100, 200 ^ 2 }, { enemyam:ClosestStart(700, 100) })
-			assert.same({ 100, 900, 200 ^ 2 }, { enemyam:ClosestStart(100, 700) })
+			assert.same({ 900, 100, 200 ^ 2 }, { enemyam:ClosestBase(700, 100) })
+			assert.same({ 100, 900, 200 ^ 2 }, { enemyam:ClosestBase(100, 700) })
 			world.ai.enemyam.DEAD = { [5] = true }
-			assert.same({ 100, 900, 600 ^ 2 + 800 ^ 2 }, { enemyam:ClosestStart(700, 100) })
+			assert.same({ 100, 900, 600 ^ 2 + 800 ^ 2 }, { enemyam:ClosestBase(700, 100) })
 			world.ai.enemyam.DEAD[6] = true
-			assert.is_nil(enemyam:ClosestStart(700, 100))
+			assert.is_nil(enemyam:ClosestBase(700, 100))
 			world.ai.enemyam.DEAD = {}
 			world.ai.enemyam.STARTS = {}
-			assert.is_nil(enemyam:ClosestStart(100, 700))
+			assert.is_nil(enemyam:ClosestBase(100, 700))
 		end
 	)
 
@@ -1606,7 +1606,7 @@ describe("SGO military_escort", function()
 
 		it("goes first to the enemy tower that covers its spot, then to the spot", function()
 			local baseX, baseZ = 100, 100
-			world.ai.buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return baseX, baseZ
 			end
 			local function building(id, name, x, z)

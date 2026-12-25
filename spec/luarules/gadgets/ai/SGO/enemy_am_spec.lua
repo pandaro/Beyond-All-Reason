@@ -902,16 +902,56 @@ describe("SGO EnemyAM", function()
 		assert.same({ x = 768, z = 512 }, world.drawings[2][2])
 	end)
 
-	it("ClosestStart: the start closest to a point, of the teams alive, and its distance squared (order 95)", function()
+	-- order 102, pandaro
+	it("Base: the middle by metal of the unarmed buildings known, and the start till its place is seen", function()
+		local START, seeing = { x = 100, z = 100 }, false
+		enemyam.STARTS[ENEMY] = START
+		world.inLos = function(x)
+			return seeing and x == START.x
+		end
+		enemyam:Update()
+		assert.same({ 100, 100 }, { enemyam:Base(ENEMY) }) -- nothing known
+		local LAB, MEX = world.grid.CELLS[LAND].POS, world.grid.CELLS[LAND + 2].POS
+		local function middle(start) -- a lab of 700, an extractor of 50; the start as a commander
+			local sum = 750 + start
+			local x = (LAB.x * 700 + MEX.x * 50 + START.x * start) / sum
+			local z = (LAB.z * 700 + MEX.z * 50 + START.z * start) / sum
+			local baseX, baseZ = enemyam:Base(ENEMY)
+			assert.near(x, baseX, 1e-6)
+			assert.near(z, baseZ, 1e-6)
+		end
+		seen(10, "lab", LAND)
+		seen(11, "mex", LAND + 2)
+		seen(12, "turret", LAND + 3) -- it shoots
+		seen(13, "tank", LAND + 3) -- it moves
+		seen(14, "lab", LAND + 3, SgoAlly.ENEMY_TEAM2) -- of another team
+		middle(2700)
+		seeing = true
+		enemyam:Update()
+		middle(0) -- its place seen, for good
+		seeing = false
+		enemyam:Update()
+		middle(0)
+		world.units[10].dead = true
+		enemyam:removeStatic(10)
+		assert.same({ MEX.x, MEX.z }, { enemyam:Base(ENEMY) })
+		enemyam:removeStatic(11)
+		assert.same({ 100, 100 }, { enemyam:Base(ENEMY) }) -- none again
+		enemyam.STARTS[ENEMY] = nil
+		assert.is_nil(enemyam:Base(ENEMY))
+	end)
+
+	it("ClosestBase: the base closest to a point, of the teams alive, and its distance squared (order 95)", function()
 		enemyam.STARTS = { [ENEMY] = { x = 100, z = 100 }, [SgoAlly.ENEMY_TEAM2] = { x = 900, z = 100 } }
-		assert.same({ 100, 100, 300 ^ 2 + 40 ^ 2 }, { enemyam:ClosestStart(400, 140) })
-		assert.same({ 900, 100, 200 ^ 2 }, { enemyam:ClosestStart(700, 100) })
+		enemyam.BASES = {}
+		assert.same({ 100, 100, 300 ^ 2 + 40 ^ 2 }, { enemyam:ClosestBase(400, 140) })
+		assert.same({ 900, 100, 200 ^ 2 }, { enemyam:ClosestBase(700, 100) })
 		enemyam.DEAD = { [ENEMY] = true }
-		assert.same({ 900, 100, 500 ^ 2 + 40 ^ 2 }, { enemyam:ClosestStart(400, 140) })
+		assert.same({ 900, 100, 500 ^ 2 + 40 ^ 2 }, { enemyam:ClosestBase(400, 140) })
 		enemyam.DEAD[SgoAlly.ENEMY_TEAM2] = true
-		assert.is_nil(enemyam:ClosestStart(400, 140))
+		assert.is_nil(enemyam:ClosestBase(400, 140))
 		enemyam.STARTS, enemyam.DEAD = {}, {}
-		assert.is_nil(enemyam:ClosestStart(400, 140))
+		assert.is_nil(enemyam:ClosestBase(400, 140))
 	end)
 
 	-- order 95: without a unit alive; pandaro, 24 December: without a mobile unit, builder or army, nor a lab

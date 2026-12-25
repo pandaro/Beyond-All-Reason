@@ -259,7 +259,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.ai.tactictm.ClosestFront = function() -- the point of the line closest to the enemy
 				return 896, 640
 			end
-			world.ai.buildingstm.BaseCentre = function()
+			world.ai.alliesam.Base = function()
 				return 128, 128
 			end
 			world.threat[cell(4, 3)] = 100 -- the antiair at the front: a step of RADAR_BACK back, of three

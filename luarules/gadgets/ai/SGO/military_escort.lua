@@ -28,7 +28,7 @@
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
 --(clearOfTowers), but in a push (order 95: under the towers it has to destroy it stays, underTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
---closest blob of the ground if it is closer than the closest start of an enemy team, else that start (EnemyAM:Side).
+--closest blob of the ground if it is closer than the closest base of an enemy team, else that base (EnemyAM:Side).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
 --blobs in contact now, the closest to the line first; for each, from the unit closest to it, the units it needs to
@@ -160,12 +160,12 @@ function MilitaryTM:lookPosts(frame)
 	end
 end
 
---our building closest to the enemy (the start closest to the base centre, EnemyAM:ClosestStart): the unit ID, nil if none
+--our building closest to the enemy (its base closest to ours, EnemyAM:ClosestBase): the unit ID, nil if none
 function MilitaryTM:frontBuilding()
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local enemyX, enemyZ = nil, nil ---@type number?, number?
 	if baseX then
-		enemyX, enemyZ = self.ai.enemyam:ClosestStart(baseX, baseZ)
+		enemyX, enemyZ = self.ai.enemyam:ClosestBase(baseX, baseZ)
 	end
 	if not enemyX then
 		return nil
@@ -691,7 +691,7 @@ function MilitaryTM:lineFar(LINE)
 end
 
 --the most advanced builder of ours (order 50): of the builders of the team, the commander too, not fled, in our lane and
---out of the base, the closest to the enemy (EnemyAM:ClosestStart); x, z, its buildpower and ID; nil if none
+--out of the base, the closest to the enemy (EnemyAM:ClosestBase); x, z, its buildpower and ID; nil if none
 function MilitaryTM:advancedBuilder()
 	local builderstm, tactictm = self.ai.builderstm, self.ai.tactictm
 	local bestX, bestZ, best, least = nil, nil, nil, HUGE ---@type number?, number?, table?, number
@@ -701,7 +701,7 @@ function MilitaryTM:advancedBuilder()
 			x, _, z = spGetUnitPosition(builder.id)
 		end
 		if x and tactictm:InLane(x, z) and not builderstm:InBase(x, z) then
-			local _, _, toEnemy = self.ai.enemyam:ClosestStart(x, z)
+			local _, _, toEnemy = self.ai.enemyam:ClosestBase(x, z)
 			local distance = toEnemy or HUGE
 			if distance < least or not best then
 				bestX, bestZ, best, least = x, z, builder, distance
@@ -795,7 +795,7 @@ function MilitaryTM:clearOfTowers(x, z)
 	if enemyam:TowersAt(x, z) <= 0 then
 		return x, z
 	end
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre() --only here: it goes through our buildings (order 61)
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId) --only here: it goes through our buildings (order 61)
 	if not baseX then
 		return x, z
 	end
@@ -837,7 +837,7 @@ function MilitaryTM:backPoints()
 	local buildingstm, tactictm = self.ai.buildingstm, self.ai.tactictm
 	local XS, ZS, cells = tactictm:Line()
 	local wayX, wayZ = tactictm.wayX, tactictm.wayZ
-	local baseX, baseZ = buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local depth = self.ai.enemyam:BackDepth(XS, ZS, cells, wayX, wayZ)
 	self.depth = depth > 0 and depth + STEP_OUT or 0
 	for k = 1, cells do
@@ -1363,7 +1363,7 @@ function MilitaryTM:Behind()
 			range = math.max(range, MEMBER.UNIT.artillery and 0 or MEMBER.UNIT.RANGE.G or 0)
 		end
 	end
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if count == 0 or not baseX then
 		return nil
 	end

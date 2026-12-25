@@ -9,7 +9,7 @@ ControlAM = class(Module)
 --of MapGM, whose cells are linked: air goes straight, spider almost everywhere
 local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub" } ---@type string[]
 local BUILDER = "amp" --the mtype of the builder that is threatened at a point, on land or in the water
-local AREA_FOOT = "bot" --the mtype of the ground the lengths on foot of FootPart are measured on
+local AREA_FOOT = "bot" --the mtype of the ground the lengths on foot of Advance are measured on
 local BASE_REACH = 6 --@tune 3 12 cells: a base is on a network no farther than this, the size of a base
 local LINKS_SIZE = 2400 --@tune 1200 4800 cells linked in a step (a step every Schedule.STEP frames)
 local ROUND = 20 --@tune 10 40 steps, as EcoAM: that is who tells the bases and the spots
@@ -48,11 +48,10 @@ function ControlAM:Init()
 	self:bases()
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
-	self.FOOT_KEPT = {} ---@type table<string, (number|false)[]> ground and cells of the starts -> the lengths (FootFrom)
-	--the lengths on foot of every cell from our starts and from the enemy ones when they were taken (lookFoot), for
-	--FootPart (order 44); false where it does not arrive. The tables of FootFrom: read only
+	self.FOOT_KEPT = {} ---@type table<table, table> players -> the last lengths of FootFrom, and the key they are of
+	--the lengths on foot of every cell from our bases and from the enemy ones when they were taken (lookFoot), for
+	--Advance (order 44); false where it does not arrive. The tables of FootFrom: read only
 	self.FOOT_OURS, self.FOOT_ENEMY = {}, {} ---@type (number|false)[], (number|false)[]
-	self.footDead = nil ---@type integer? the teams dead, ours and of the enemy, when they were taken; nil before
 	self:initQuota() --order 83: the territory and the quotas (control_quota.lua)
 	self:initSafe() --control_safe.lua
 	self:initKnown() --control_known.lua
@@ -381,15 +380,15 @@ function ControlAM:NearNetwork(GROUND, i) --the cell of the networks closest to 
 	return best
 end
 
---the way toward the enemy, for the alliance: from the middle of its starts alive to the one of the enemy
---(Players:MiddleStart), of length 1; that middle of the enemy, and whether it is known (else the mirror of ours through
+--the way toward the enemy, for the alliance: from the middle of its bases alive to the one of the enemy
+--(Players:MiddleBase), of length 1; that middle of the enemy, and whether it is known (else the mirror of ours through
 --the middle of the map): wayX, wayZ, enemyX, enemyZ, known; nil without allies alive
 function ControlAM:EnemyWay()
-	local allyX, allyZ = self.ai.alliesam:MiddleStart()
+	local allyX, allyZ = self.ai.alliesam:MiddleBase()
 	if not allyX then
 		return nil
 	end
-	local enemyX, enemyZ = self.ai.enemyam:MiddleStart()
+	local enemyX, enemyZ = self.ai.enemyam:MiddleBase()
 	local known = enemyX ~= nil
 	if not known then
 		local grid = self.ai.gridgm
@@ -403,14 +402,14 @@ function ControlAM:EnemyWay()
 	return wayX / length, wayZ / length, enemyX, enemyZ, known
 end
 
---the length on foot from the starts alive of PLAYERS (AlliesAM, EnemyAM) to every cell, in elmos; false where it does not
---arrive. Worked out once for the same ground and the same cells of the starts (the links never change once the ground is
---ready), and kept: read only. With other starts another table
+--the length on foot from the bases alive of PLAYERS (AlliesAM, EnemyAM; order 102) to every cell, in elmos; false where
+--it does not arrive. Worked out again only with another ground or when a base is in another cell (the links never change
+--once the ground is ready): another table, read only
 function ControlAM:FootFrom(PLAYERS, GROUND)
 	local grid, pathgm = self.ai.gridgm, self.ai.pathgm
 	local SOURCES = {}
-	for team, START in pairs(PLAYERS.STARTS) do
-		local i = not PLAYERS.DEAD[team] and grid:RawPosToIndex(START.x, START.z)
+	for team in pairs(PLAYERS.STARTS) do
+		local i = not PLAYERS.DEAD[team] and grid:RawPosToIndex(PLAYERS:Base(team))
 		i = i and (GROUND.NETWORKS:Get(i) > 0 and i or self:NearNetwork(GROUND, i))
 		if i then
 			SOURCES[#SOURCES + 1] = i
@@ -418,11 +417,11 @@ function ControlAM:FootFrom(PLAYERS, GROUND)
 	end
 	table.sort(SOURCES)
 	local key = GROUND.mtype .. " " .. table.concat(SOURCES, " ")
-	local OUT = self.FOOT_KEPT[key]
-	if OUT then
-		return OUT
+	local KEPT = self.FOOT_KEPT[PLAYERS]
+	if KEPT and KEPT.key == key then
+		return KEPT.OUT
 	end
-	OUT = {} ---@type (number|false)[]
+	local OUT = {} ---@type (number|false)[]
 	for i = 1, grid.gridArea do
 		OUT[i] = false
 	end
@@ -431,19 +430,19 @@ function ControlAM:FootFrom(PLAYERS, GROUND)
 		local i = pathgm.ORDER[k]
 		OUT[i] = pathgm.DISTANCE[i] * scale
 	end
-	self.FOOT_KEPT[key] = OUT
+	self.FOOT_KEPT[PLAYERS] = { key = key, OUT = OUT }
 	return OUT
 end
 
-local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest start alive of PLAYERS
-	local _, _, least = PLAYERS:ClosestStart(x, z)
+local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest base alive of PLAYERS
+	local _, _, least = PLAYERS:ClosestBase(x, z)
 	return least and math.sqrt(least) or math.huge
 end
 
---how far the cell i is between us (0) and them (1): its length on foot from our starts over the sum of that from ours and
+--how far the cell i is between us (0) and them (1): its length on foot from our bases over the sum of that from ours and
 --from the enemy ones (FootFrom); where one side does not arrive on foot, or before the lengths are taken, in a
 --straight line; nil without the starts
-function ControlAM:FootPart(i)
+function ControlAM:Advance(i)
 	local ours, enemy = self.FOOT_OURS[i], self.FOOT_ENEMY[i]
 	if not ours or not enemy then
 		local POS = self.ai.gridgm.CELLS[i].POS
@@ -456,30 +455,16 @@ function ControlAM:FootPart(i)
 	return ours / sum
 end
 
-local function deadIn(PLAYERS) --the teams of PLAYERS dead
-	local count = 0
-	for _ in pairs(PLAYERS.DEAD) do
-		count = count + 1
-	end
-	return count
-end
-
---the lengths on foot from the starts of the two sides (FOOT_OURS, FOOT_ENEMY, for FootPart), at every turn: taken when a
---start of the enemy alive is known (EnemyWay), and again if a team died since, ours or of the enemy; not while the
---ground is not linked
+--the lengths on foot from the bases of the two sides (FOOT_OURS, FOOT_ENEMY, for Advance), at every turn, while a base of
+--the enemy alive is known (EnemyWay); not while the ground is not linked
 function ControlAM:lookFoot()
 	local GROUND = self:groundOf(AREA_FOOT)
 	if not GROUND then
 		return
 	end
 	local alliesam, enemyam = self.ai.alliesam, self.ai.enemyam
-	local dead = deadIn(alliesam) + deadIn(enemyam)
-	if self.footDead == dead then
-		return
-	end
 	local _, _, _, _, known = self:EnemyWay()
 	if known then
-		self.footDead = dead
 		self.FOOT_OURS, self.FOOT_ENEMY = self:FootFrom(alliesam, GROUND), self:FootFrom(enemyam, GROUND)
 	end
 end

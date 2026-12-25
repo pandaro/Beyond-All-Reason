@@ -299,7 +299,7 @@ end
 --the most threat on what is ours, or on the middle of the base for our builder (ControlAM:BaseThreat)
 function INPUTS.baseThreat(self)
 	local FACTION = self.ai.builderstm.FACTION
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	return self.ai.controlam:BaseThreat(FACTION and self.ai.armygm.UNITS[FACTION.builder], baseX, baseZ)
 end
 
