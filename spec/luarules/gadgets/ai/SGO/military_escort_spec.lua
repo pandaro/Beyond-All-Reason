@@ -33,6 +33,12 @@ describe("SGO military_escort", function()
 		return OUT
 	end
 
+	local function outrange() -- a tower on the line: who shoots from 900 is an artillery (order 103)
+		tactictm.TowerReach = function()
+			return 899
+		end
+	end
+
 	local function pushed() -- order 67: the first spot of the target of the push, nil without one
 		local T = tactictm.PUSH
 		return T and T.SPOTS[1]
@@ -308,11 +314,12 @@ describe("SGO military_escort", function()
 			local reach, range = LINE.reach, LINE.range
 			local behindX, behindZ = militarytm:Behind()
 			local FAR = setmetatable(
-				{ maxRange = 900, artillery = true, RANGE = { G = 900 } },
+				{ maxRange = 900, artilleryRange = 900, RANGE = { G = 900 } },
 				{ __index = list[1].UNIT }
 			)
 			local gun = LINE.MEMBERS[4]
 			gun.UNIT = FAR
+			outrange()
 			world.frame = world.frame + 1
 			militarytm:lineCentre(LINE)
 			assert.same({ reach, range }, { LINE.reach, LINE.range })
@@ -330,7 +337,8 @@ describe("SGO military_escort", function()
 			local LINE = frontLine(1)
 			LINE.force = 54
 			local gun = LINE.MEMBERS[1]
-			gun.UNIT = setmetatable({ maxRange = 1200, artillery = true }, { __index = gun.UNIT })
+			gun.UNIT = setmetatable({ maxRange = 1200, artilleryRange = 1200 }, { __index = gun.UNIT })
+			outrange()
 			M.moveTo(list, 500, 1200, 1, 1)
 			gun.lineX, gun.lineZ = 500, 1200
 			local BLOB = M.newBlob(9, 500, 1400, 10)
@@ -1058,7 +1066,8 @@ describe("SGO military_escort", function()
 
 			-- order 95, 26: at its place, out of the circle, it fires
 			it("an artillery is there from its own range: the others do not come back", function()
-				list[4].UNIT = setmetatable({ maxRange = 1200, artillery = true }, { __index = list[4].UNIT })
+				list[4].UNIT = setmetatable({ maxRange = 1200, artilleryRange = 1200 }, { __index = list[4].UNIT })
+				outrange()
 				militarytm:lineCentre(LINE)
 				turn(200)
 				assert.equal(3, LINE.out)

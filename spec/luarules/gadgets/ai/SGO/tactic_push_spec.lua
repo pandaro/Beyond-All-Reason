@@ -71,6 +71,52 @@ describe("SGO tactic_push", function()
 		return passes
 	end
 
+	-- order 103, 5: an artillery shoots farther than the enemy towers that cover the line or the target of the push. The
+	-- cells of the line at 500 and 700, 500
+	describe("the artillery", function()
+		local function tower(id, range, x, z, harmless)
+			local UNIT = { RANGE = { G = range }, THREAT = { G = harmless and 0 or 100 } }
+			world.statics[id] = { id = id, UNIT = UNIT, POS = { x = x, y = 0, z = z } }
+			world.frame = world.frame + 1
+			return tactictm:TowerReach()
+		end
+
+		it("the longest range of the towers that cover a cell of the line", function()
+			world.frame = world.frame + 1
+			assert.is_nil(tactictm:TowerReach())
+			assert.is_nil(tower(1, 600, 500, 1101))
+			assert.equal(601, tower(2, 601, 500, 1101))
+			assert.equal(601, tower(3, 500, 700, 600))
+			assert.equal(601, tower(4, 6000, 500, 600, true)) -- a gun that reaches everywhere
+			assert.equal(700, tower(5, 700, 700, 1200))
+			world.statics[5] = nil
+			assert.equal(700, tactictm:TowerReach()) -- once a frame
+			world.frame = world.frame + 1
+			assert.equal(601, tactictm:TowerReach())
+		end)
+
+		it("and of the ones that cover the target of the push, or of its gather", function()
+			assert.is_nil(tower(1, 600, 500, 3000))
+			tactictm.PUSH = { x = 500, z = 2400 }
+			assert.equal(600, tower(2, 500, 500, 5000))
+			tactictm.PUSH, tactictm.GATHER = nil, { x = 500, z = 4600 }
+			world.frame = world.frame + 1
+			assert.is_nil(tactictm:TowerReach())
+			tactictm.gatherX = 500
+			world.frame = world.frame + 1
+			assert.equal(500, tactictm:TowerReach())
+		end)
+
+		it("who shoots farther than that; nobody with no such tower", function()
+			assert.is_false(tactictm:Artillery({ artilleryRange = 1300 }))
+			tower(1, 700, 500, 600)
+			local function is(range)
+				return tactictm:Artillery({ artilleryRange = range })
+			end
+			assert.same({ false, false, true }, { is(0), is(700), is(701) })
+		end)
+	end)
+
 	describe("the gate", function()
 		it("brings back onto the line every order beyond it, whoever gave it", function()
 			for _, why in ipairs({ "place", "fight", "step", "rally" }) do
@@ -198,7 +244,7 @@ describe("SGO tactic_push", function()
 			tactictm.army = "push"
 			LINE.z = 1500
 			assert.is_false(may(unit, 600, 540, LINE)) -- 960 from the target
-			unit.UNIT = setmetatable({ maxRange = 1200, artillery = true }, { __index = unit.UNIT })
+			unit.UNIT = setmetatable({ maxRange = 1200, artilleryRange = 1200 }, { __index = unit.UNIT })
 			assert.is_true(may(unit, 600, 540, LINE))
 			assert.is_false(may(unit, 600, 290, LINE))
 		end)

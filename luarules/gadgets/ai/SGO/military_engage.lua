@@ -34,12 +34,13 @@ local mathMax = math.max
 --of an artillery, the sight or the radar of an armed unit), and the range of the enemy that hit it within
 --QUIET_FRAMES (Damaged)
 function MilitaryTM:Circle(SQUAD)
-	local MEMBERS, circle = SQUAD.MEMBERS, 0
+	local MEMBERS, circle, tactictm = SQUAD.MEMBERS, 0, self.ai.tactictm
 	if spGetGameFrame() - SQUAD.hitFrame < QUIET_FRAMES then
 		circle = SQUAD.hitRange
 	end
 	for n = 1, #MEMBERS do
-		local engage = MEMBERS[n].UNIT.engage
+		local UNIT = MEMBERS[n].UNIT
+		local engage = tactictm:Artillery(UNIT) and UNIT.look or UNIT.engage
 		if engage > circle then
 			circle = engage
 		end
@@ -81,9 +82,9 @@ function MilitaryTM.FightMetal(UNIT)
 end
 
 --the range of a unit of ours where the longest one makes wider a contact, a line or its weights: none of an artillery
---(UNIT.artillery of ArmyGM), that fires from behind. Its own place and fight are by its maxRange
-function MilitaryTM.ArmyRange(UNIT)
-	return UNIT.artillery and 0 or UNIT.maxRange or 0
+--(TacticTM:Artillery), that fires from behind. Its own place and fight are by its maxRange
+function MilitaryTM:ArmyRange(UNIT)
+	return self.ai.tactictm:Artillery(UNIT) and 0 or UNIT.maxRange or 0
 end
 
 --the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is), by ControlAM:Estimate, that knows no
@@ -112,7 +113,7 @@ function MilitaryTM:contactReach(SQUAD)
 	local MEMBERS, reach = SQUAD.MEMBERS, 0
 	for n = 1, #MEMBERS do
 		local UNIT = MEMBERS[n].UNIT
-		reach = mathMax(reach, MilitaryTM.ArmyRange(UNIT), UNIT.sightDistance or 0)
+		reach = mathMax(reach, self:ArmyRange(UNIT), UNIT.sightDistance or 0)
 	end
 	return reach
 end

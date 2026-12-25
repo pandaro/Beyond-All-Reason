@@ -801,7 +801,7 @@ describe("SGO ArmyGM", function()
 		assert.same({ 5, 1, false }, { FEATURES.rock.metal, FEATURES.rock.energy, FEATURES.rock.blocking })
 	end)
 
-	it("marks as artillery the army of the ground from 900 elmos of range, no ship, none of level 3", function()
+	it("gives the range as artillery to the army of the ground, no ship, none of level 3", function()
 		local function shooter(name, range, changes)
 			return unit(name, merged({ class = "bot2", weapons = { gun({ range = range }) } }, changes))
 		end
@@ -816,11 +816,11 @@ describe("SGO ArmyGM", function()
 		}).UNITS
 		local FOUND = {}
 		for name, UNIT in pairs(UNITS) do
-			FOUND[#FOUND + 1] = UNIT.artillery and name or nil
+			FOUND[name] = UNIT.artilleryRange > 0 and UNIT.artilleryRange or nil
 		end
-		assert.same({ "armfar" }, FOUND)
-		--where it fights: of an artillery its sight, of the others the range too
-		assert.same({ UNITS.armfar.sightDistance, 899 }, { UNITS.armfar.engage, UNITS.armnear.engage })
+		assert.same({ armfar = 900, armnear = 899 }, FOUND)
+		--where it fights: with its range, and without, as an artillery
+		assert.same({ 900, UNITS.armfar.sightDistance }, { UNITS.armfar.engage, UNITS.armfar.look })
 	end)
 
 	it("marks as raider the army of the ground fast and cheap for its level and mtype, that hits the ground", function()

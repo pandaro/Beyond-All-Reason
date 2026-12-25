@@ -132,12 +132,12 @@ function AlliesAM:AntiairMetal(teamId)
 	return metal, COUNTS.armyMetal
 end
 
---the metal of the mobile artillery of the army of the team (UNIT.artillery of ArmyGM), alive or in a lab, and of all the
---army
-function AlliesAM:ArtilleryMetal(teamId)
+--the metal of the units of the army of the team that are artillery against towers of that range (TacticTM:TowerReach,
+--UNIT.artilleryRange of ArmyGM), alive or in a lab, and of all the army
+function AlliesAM:ArtilleryMetal(teamId, range)
 	local COUNTS, DEFS, metal = self.PURPOSES[teamId], self.ai.armygm.DEFS, 0 ---@type table, table, number
 	for defId, part in pairs(COUNTS.ARMY_METAL) do
-		if DEFS[defId].artillery then
+		if DEFS[defId].artilleryRange > range then
 			metal = metal + part
 		end
 	end

@@ -1057,6 +1057,37 @@ function TacticTM:pushPoint(x, z)
 	return x, z
 end
 
+--the longest range on the ground of the enemy towers known that cover a cell of our section of the line, or the target of
+--the push or of its gather (order 103, 5, pandaro); nil with none. Once a frame
+function TacticTM:TowerReach()
+	local frame = spGetGameFrame()
+	if self.towerFrame == frame then
+		return self.towerReach
+	end
+	self.towerFrame, self.towerReach = frame, nil
+	local T = self.PUSH or self.gatherX and self.GATHER
+	local XS, ZS, count = self:Line()
+	for _, TOWER in pairs(self.ai.enemyam.STATICS) do
+		local range, POS = TOWER.UNIT.RANGE.G, TOWER.POS
+		if TOWER.UNIT.THREAT.G > 0 and range > (self.towerReach or 0) then
+			local covers = T and Toolbox.DistanceSquared(POS.x, POS.z, T.x, T.z) <= range * range
+			for n = 1, covers and 0 or count do
+				if Toolbox.DistanceSquared(POS.x, POS.z, XS[n], ZS[n]) <= range * range then
+					covers = true
+					break
+				end
+			end
+			self.towerReach = covers and range or self.towerReach
+		end
+	end
+	return self.towerReach
+end
+
+--the unit is an artillery now: it shoots farther than the towers that cover the line or the target (TowerReach)
+function TacticTM:Artillery(UNIT)
+	return UNIT.artilleryRange > (self:TowerReach() or math.huge)
+end
+
 --the push arrives at its target T (linePush). Order 53 (pandaro): at the first arrive its point is a point of our line,
 --not of the allies' (SignalsAM:PushAt), until the push ends, only where it builds (order 67: the line moves only with what we
 --build): the expander of the push builds there, the towers vote on the new line
@@ -1386,7 +1417,7 @@ function TacticTM:pushVoteLine(event, frame)
 end
 
 --"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=1.00 boldness=0.56
---mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00" once a minute (order 67): the signals of the
+--mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00 tower=620" (TowerReach, 0 with none) once a minute (order 67): the signals of the
 --boldness, the target one of the target of the push or of the gather (none: -, and the boldness without it); the
 --quotas of the team and of the alliance of mex and area (order 83). The signals are made again here for the game too
 --(BoldNow): with the black box off only the line is not written
@@ -1404,7 +1435,7 @@ function TacticTM:boldnessLine(frame)
 	local target = T and T.target or 0
 	local bold = controlam:BoldFor(self.teamId, target)
 	local text = "mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s boldness=%.2f"
-		.. " mexq=%.2f areaq=%.2f allymexq=%.2f allyareaq=%.2f"
+		.. " mexq=%.2f areaq=%.2f allymexq=%.2f allyareaq=%.2f tower=%d"
 	local line = string.format(
 		text,
 		B.mex,
@@ -1417,7 +1448,8 @@ function TacticTM:boldnessLine(frame)
 		B.mexQ,
 		B.areaQ,
 		B.allyMexQ,
-		B.allyAreaQ
+		B.allyAreaQ,
+		self:TowerReach() or 0
 	)
 	DebugGM.BB(frame, self.teamId, "boldness", line)
 end
