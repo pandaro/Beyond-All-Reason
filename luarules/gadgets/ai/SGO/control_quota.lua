@@ -70,13 +70,14 @@ ControlAM.ReachPart = reachPart
 --the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, OURS_V (the speed, elmos a second, 0 of a tower and of
 --a dot of the radar), OURS_TEAM (the team of a mobile unit, NONE of a tower), FOES_*, oursCount, foesCount; of the enemies the first
 --foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after. FOES_AIR: it is a
---gunship, up to foesMoving (not written for the towers)
+--gunship, up to foesMoving (not written for the towers); FOES_ID: their unit ID
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.OURS_V, B.FOES_V = {}, {} ---@type number[], number[]
 	B.OURS_TEAM = {} ---@type integer[]
 	B.FOES_AIR = {} ---@type boolean[]
+	B.FOES_ID = {} ---@type integer[]
 	B.oursCount, B.foesCount = 0, 0 ---@type integer, integer
 	B.foesMobile, B.foesMoving = 0, 0 ---@type integer, integer
 	return B
@@ -91,14 +92,14 @@ end
 function ControlAM.BalanceUnits(ai, B)
 	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
 	local FX, FZ, FM, FR, foes = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, 0
-	local OV, FV, FA = B.OURS_V, B.FOES_V, B.FOES_AIR
+	local OV, FV, FA, FI = B.OURS_V, B.FOES_V, B.FOES_AIR, B.FOES_ID
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		local range = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT)) and UNIT.RANGE.G or 0
 		local ground = range > 0 and not UNIT.isImmobile
 		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
 			foes = foes + 1
-			FX[foes], FZ[foes] = ENEMY.x, ENEMY.z
+			FX[foes], FZ[foes], FI[foes] = ENEMY.x, ENEMY.z, ENEMY.id
 			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
 			FR[foes] = UNIT and range or ai.enemyam.UNKNOWN_RANGE
 			FV[foes] = UNIT and UNIT.speed or 0
@@ -106,12 +107,12 @@ function ControlAM.BalanceUnits(ai, B)
 		end
 	end
 	B.foesMobile = foes
-	for _, GONE in pairs(enemyam.MEMORY or {}) do
+	for unitID, GONE in pairs(enemyam.MEMORY or {}) do
 		local range = EnemyAM.GoneRange(GONE)
 		if range > 0 then
 			foes = foes + 1
 			FX[foes], FZ[foes], FM[foes], FR[foes] = GONE.x, GONE.z, GONE.metal, range
-			FV[foes] = GONE.UNIT.speed or 0
+			FV[foes], FI[foes] = GONE.UNIT.speed or 0, unitID
 			FA[foes] = false --GoneRange: only of the ground
 		end
 	end
@@ -121,7 +122,7 @@ function ControlAM.BalanceUnits(ai, B)
 		if UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0 then
 			foes = foes + 1
 			FX[foes], FZ[foes], FM[foes], FR[foes] = POS.x, POS.z, UNIT.metalCost, UNIT.RANGE.G
-			FV[foes] = 0
+			FV[foes], FI[foes] = 0, BUILDING.id
 		end
 	end
 	for _, CARD in ipairs(ai.alliesam.ALL) do
@@ -188,6 +189,18 @@ end
 
 function ControlAM:FoesAt(x, z) --only the enemies of MetalAt, all of them
 	return foesAt(self:balance(), x, z, nil, 0, 0)
+end
+
+--an enemy known, but the unit ID but, may fire at x, z
+function ControlAM:MayFire(x, z, but)
+	local B = self:balance()
+	for n = 1, B.foesCount do
+		local distance = Toolbox.DistanceSquared(B.FOES_X[n], B.FOES_Z[n], x, z)
+		if B.FOES_ID[n] ~= but and reachPart(B.FOES_R[n], distance) > 0 then
+			return true
+		end
+	end
+	return false
 end
 
 --order 102: how the army of teamId would stand at x, z: its metal force, as if it were there, with our towers and the

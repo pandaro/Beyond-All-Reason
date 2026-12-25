@@ -536,13 +536,12 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_nil(next(militarytm.FAILED.aggress))
 		end)
 
-		it("does not attack what an armed blob near it defends", function()
+		it("does not attack what an armed enemy near it defends", function()
 			local scout = unit("armflea", 100, 100)
 			SgoTeam.place(world, 900, "armck", 1, 300, 300, SgoTeam.ENEMY_TEAM)
 			local ENEMY = { id = 900, set = "los", UNIT = world.DEFS[world.ids.armck] }
 			world.enemies[1], world.enemyUnits[900] = ENEMY, ENEMY
-			world.blobs.G[1] = newBlob(1, 350, 300, 200)
-			world.blobs.G[1].KNOWN.RANGE = { G = 180, A = 0, S = 0, W = 180 }
+			world.enemies[2] = { id = 901, set = "los", UNIT = world.DEFS[world.ids.armpw], x = 350, z = 300 }
 			turn()
 			assert.is_false(scout.aggress)
 		end)

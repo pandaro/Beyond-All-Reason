@@ -515,6 +515,27 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			enemyam.STATICS[900] = nil
 		end)
 
+		it("MayFire: an enemy known but the one named, in sight, remembered or a tower (order 103)", function()
+			assert.is_false(control:MayFire(1000, 100))
+			enemy(1000, 200, 300)
+			enemyam.LIST[1].id = 90
+			world.frame = world.frame + 1
+			assert.same({ true, false, false }, {
+				control:MayFire(1000, 100),
+				control:MayFire(1000, 100, 90),
+				control:MayFire(1000 + 360, 100), -- the range and REACH_FADE
+			})
+			enemyam.MEMORY[95] = { metal = 200, UNIT = { RANGE = { G = 300 } }, layer = "G", x = 1000, z = 100 }
+			world.frame = world.frame + 1
+			assert.same({ true, true }, { control:MayFire(1000, 100, 90), control:MayFire(1000, 100, 95) })
+			enemyam.LIST[1], enemyam.MEMORY[95] = nil, nil
+			local UNIT_TOWER = { category = "turret", metalCost = 100, RANGE = { G = 300 } }
+			enemyam.STATICS[900] = { id = 900, POS = { x = 1000, z = 100 }, UNIT = UNIT_TOWER }
+			world.frame = world.frame + 1
+			assert.same({ true, false }, { control:MayFire(1000, 100), control:MayFire(1000, 100, 900) })
+			enemyam.STATICS[900] = nil
+		end)
+
 		it("reads the units once a frame, whoever asks", function()
 			local ControlAM, reads = world.env.ControlAM, 0
 			local BalanceUnits = ControlAM.BalanceUnits

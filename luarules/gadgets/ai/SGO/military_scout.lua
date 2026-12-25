@@ -19,8 +19,8 @@
 --next DANGER_AHEAD elmos of its road, or the scout is hit: the place is avoided for DANGER_FRAMES and the scout picks
 --again at once, at most once every DANGER_GAP frames; an enemy within a danger known at the last pick of the scout,
 --with a cell or none, changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
---the start: times 1 + the push of ScoutWant) if the estimate of the scout alone there is SCOUT_ENTER or more (huge: nothing
---there hurts it), the builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
+--the start: times 1 + the push of ScoutWant) only if it hits it and nobody hits the scout (hitsSafe: order 103, 6), the
+--builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
 --option of LabsTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
 --and of every attack, and a line know every KNOW_FRAMES.
 --How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
@@ -32,7 +32,6 @@
 --  not made again
 
 --TEMPORARY: the numbers of the scouts
-local SCOUT_ENTER = 1.5 --@tune 1 3 estimate of the scout alone over which it attacks
 local SCOUT_REACH = 150 --@tune 75 300 elmos from its cell where a scout has arrived
 local SCOUT_AGE_MOST = 5400 --@tune 2700 10800 frames: an older cell is worth as much
 local SCOUT_TIME = 300 --@tune 150 900 frames added to the time to get to a cell: the closest cells are not all
@@ -163,15 +162,8 @@ function MilitaryTM:initScouts()
 	self.scoutStepFrame = nil ---@type integer? the frame the picks reached (Schedule.Steps)
 end
 
-function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for the estimate
+function MilitaryTM:addScout(scout) --it is there
 	self.SCOUTS[#self.SCOUTS + 1] = scout
-	scout.SOLO = {
-		MEMBERS = { scout },
-		force = scout.UNIT.metalCost,
-		UNIT = scout.UNIT,
-		hitRange = 0,
-		hitFrame = 0,
-	}
 	scout.ROUTE, scout.routeCount = {}, 0 ---@type number[], integer its waypoints, x and z in a row
 	scout.aggress, scout.aggressTimeout, scout.aggressLook = false, 0, 0 ---@type integer|false, integer, integer
 	scout.dangerFrame = -DANGER_GAP ---@type integer
@@ -240,7 +232,7 @@ function MilitaryTM:turnScouts(frame)
 			self:turnRadar(scout, x, z, frame)
 		elseif x then
 			if scout.aggress then
-				self:turnAggress(scout, frame)
+				self:turnAggress(scout, x, z, frame)
 			end
 			local over, arrived = false, false
 			if not scout.aggress and scout.targetCell then
@@ -834,8 +826,24 @@ end
 
 -- the aggression
 
---an enemy in sight (EnemyAM:InSight) within the reach of the armed scout that it beats alone (the prey first, then the
---closest): it attacks it; true if so
+--the scout at x, z fires at the enemy unitID of type UNIT at preyX, preyZ and nobody fires at it (pandaro): the prey is
+--unarmed on the ground or of a range shorter than its own, and no other enemy known (ControlAM:MayFire) reaches the
+--place it fires from: where it is, or at its range from the prey on the straight way there
+function MilitaryTM:hitsSafe(scout, x, z, unitID, UNIT, preyX, preyZ)
+	local range = scout.UNIT.RANGE.G
+	if UNIT.RANGE.G >= range then
+		return false
+	end
+	local distance = Toolbox.Distance(x, z, preyX, preyZ)
+	if distance > range then
+		local part = range / distance
+		x, z = preyX + (x - preyX) * part, preyZ + (z - preyZ) * part
+	end
+	return not self.ai.controlam:MayFire(x, z, unitID)
+end
+
+--an enemy in sight (EnemyAM:InSight) within the reach of the armed scout that it hits with nobody hitting it (hitsSafe;
+--the prey first, then the closest): it attacks it; true if so
 function MilitaryTM:preyFor(scout, x, z, frame)
 	local reach = (scout.UNIT.sightDistance or 0) * (1 + self.scoutPush)
 	local best, bestPrey, closest = nil, false, math.huge ---@type integer?, boolean, number
@@ -851,7 +859,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 				local category = UNIT.category ---@type string
 				local prey = PREY[category] == true
 				if distance <= reach * reach and (prey and not bestPrey or prey == bestPrey and distance < closest) then
-					if self:Estimate(scout.SOLO, ex, ez, nil) >= SCOUT_ENTER then
+					if self:hitsSafe(scout, x, z, ENEMY.id, UNIT, ex, ez) then
 						best, bestPrey, closest = ENEMY.id, prey, distance
 					end
 				end
@@ -865,7 +873,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 			local better = not bestPrey or distance < closest
 			local left = self:Failed("aggress", BUILDING.id, frame)
 			if better and distance <= reach * reach and not left then
-				if self:Estimate(scout.SOLO, POS.x, POS.z, nil) >= SCOUT_ENTER then
+				if self:hitsSafe(scout, x, z, BUILDING.id, BUILDING.UNIT, POS.x, POS.z) then
 					best, bestPrey, closest = BUILDING.id, true, distance
 				end
 			end
@@ -891,9 +899,9 @@ function MilitaryTM:aggress(scout, unitID, frame) --ATTACK it, for AGGRESS_FRAME
 	scout:OrderOnUnit(CMD.ATTACK, unitID, scout.aggressTimeout)
 end
 
---the prey is dead (killed), out of sight (gone), the attack lasted too long (timeout), or the scout no longer beats it
---(weak, looked at every SCOUT_LOOK_FRAMES)
-function MilitaryTM:turnAggress(scout, frame)
+--the prey is dead (killed), out of sight (gone), the attack lasted too long (timeout), or the scout may be hit
+--(weak: hitsSafe, looked at every SCOUT_LOOK_FRAMES)
+function MilitaryTM:turnAggress(scout, x, z, frame)
 	local unitID = scout.aggress --[[@as integer]]
 	local enemyam = self.ai.enemyam ---@type table
 	local how = nil ---@type string?
@@ -905,8 +913,9 @@ function MilitaryTM:turnAggress(scout, frame)
 		how = "timeout"
 	elseif frame - scout.aggressLook >= SCOUT_LOOK_FRAMES then
 		scout.aggressLook = frame
-		local x, z = enemyam:Where(unitID)
-		if x and self:Estimate(scout.SOLO, x, z, nil) < SCOUT_ENTER then
+		local preyX, preyZ = enemyam:Where(unitID)
+		local ENEMY = enemyam.STATICS[unitID] or enemyam.ENEMIES[unitID]
+		if preyX and not self:hitsSafe(scout, x, z, unitID, ENEMY.UNIT, preyX, preyZ) then
 			how = "weak"
 		end
 	end

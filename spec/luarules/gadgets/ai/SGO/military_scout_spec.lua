@@ -33,9 +33,14 @@ describe("SGO military_scout", function()
 		SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
 		local UNIT = world.DEFS[world.ids[name]]
 		UNIT.category = category or UNIT.category
-		local ENEMY = { id = id, set = "los", UNIT = UNIT }
+		local ENEMY = { id = id, set = "los", UNIT = UNIT, x = x, z = z }
 		world.enemies[#world.enemies + 1], world.enemyUnits[id] = ENEMY, ENEMY
 		return ENEMY
+	end
+
+	-- the same enemy with this range on the ground
+	local function ranged(ENEMY, range)
+		ENEMY.UNIT = setmetatable({ RANGE = { G = range } }, { __index = ENEMY.UNIT })
 	end
 
 	-- a building of the enemy seen at x, z
@@ -97,11 +102,8 @@ describe("SGO military_scout", function()
 			assert.equal(cell(2, 2), scout.targetCell) -- the age of cell(3, 2) for ScoutedAM is still 5000
 		end)
 
-		it("addScout: alone, a squad of one of its metal; armed if it hits the ground", function()
-			assert.same(
-				{ 21, { scout }, true, false, false, 0 },
-				{ scout.SOLO.force, scout.SOLO.MEMBERS, scout.armed, scout.radarPlane, scout.aggress, scout.routeCount }
-			)
+		it("addScout: armed if it hits the ground", function()
+			assert.same({ true, false, false, 0 }, { scout.armed, scout.radarPlane, scout.aggress, scout.routeCount })
 			assert.same({ -DANGER_GAP, false }, { scout.dangerFrame, scout.TRIP.on })
 		end)
 
@@ -991,7 +993,7 @@ describe("SGO military_scout", function()
 
 	describe("the aggression", function()
 		it("preyFor: a prey within the sight of the scout times 1 + push, the prey before the closest", function()
-			enemy(900, "armpw", 300, 100, "raider")
+			ranged(enemy(900, "armpw", 300, 100, "raider"), 100) -- under the 140 of the flea
 			enemy(901, "armck", 600, 100, "con")
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
 			assert.equal(901, scout.aggress)
@@ -1008,6 +1010,32 @@ describe("SGO military_scout", function()
 			scout.UNIT = setmetatable({ sightDistance = SIGHT + 10 }, { __index = scout.UNIT }) -- a scout that sees farther
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
 		end)
+
+		-- order 103, 6 (pandaro): only if it hits without being hit
+		it(
+			"hitsSafe: a prey of a shorter range, with no other enemy that reaches where the scout fires from",
+			function()
+				local function safe()
+					world.frame = world.frame + 1
+					local ENEMY = world.enemies[1]
+					return militarytm:hitsSafe(scout, 100, 100, 901, ENEMY.UNIT, ENEMY.x, ENEMY.z)
+				end
+				local PREY = enemy(901, "armck", 600, 100, "con")
+				assert.is_true(safe())
+				ranged(PREY, 140)
+				assert.is_false(safe())
+				ranged(PREY, 139)
+				assert.is_true(safe()) -- it fires from 460: the prey itself does not count
+				local OTHER = enemy(902, "armpw", 460, 100 + 215)
+				assert.is_false(safe()) -- its range is 180, 216 with the fade
+				OTHER.z = 100 + 217
+				assert.is_true(safe())
+				OTHER.x, OTHER.z = 100, 200 -- where the scout is now
+				assert.is_true(safe())
+				PREY.x = 240 -- within its range: it fires from there
+				assert.is_false(safe())
+			end
+		)
 
 		it("preyFor: not a plane, an object, one out of sight, nor one given up lately", function()
 			local ENEMY = enemy(900, "armck", 300, 100, "con")
@@ -1030,7 +1058,7 @@ describe("SGO military_scout", function()
 		it("preyFor: a building of the economy alive, the closest of the prey", function()
 			building(950, "armmex", 500, 100, "mex")
 			building(951, "armsolar", 300, 100, "solar")
-			building(952, "armllt", 200, 100, "turret")
+			building(952, "armllt", 200, 1600, "turret") -- far from the place it fires from
 			enemy(900, "armck", 400, 100, "con")
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
 			assert.same({ 951, "armsolar" }, { scout.aggress, scout.TRIP.prey })
@@ -1058,28 +1086,29 @@ describe("SGO military_scout", function()
 			local ENEMY = enemy(901, "armck", 600, 100, "con")
 			local frame = world.frame
 			militarytm:aggress(scout, 901, frame)
-			militarytm:turnAggress(scout, frame + 1)
+			militarytm:turnAggress(scout, 100, 100, frame + 1)
 			assert.equal(901, scout.aggress)
 			ENEMY.set = "radar"
-			militarytm:turnAggress(scout, frame + 1)
+			militarytm:turnAggress(scout, 100, 100, frame + 1)
 			assert.same(
 				{ false, 1, frame + 1 + AGGRESS_LEFT },
 				{ scout.aggress, militarytm.AGGRESS_ENDS.gone, militarytm.FAILED.aggress[901].till }
 			)
 			ENEMY.set = "los"
 			militarytm:aggress(scout, 901, frame)
-			militarytm:turnAggress(scout, frame + AGGRESS_FRAMES)
+			militarytm:turnAggress(scout, 100, 100, frame + AGGRESS_FRAMES)
 			assert.equal(1, militarytm.AGGRESS_ENDS.timeout)
 			militarytm:aggress(scout, 901, frame)
-			world.blobs.G[1] = M.newBlob(1, 600, 100, 200)
-			militarytm:turnAggress(scout, frame + SCOUT_LOOK_FRAMES - 1)
+			enemy(902, "armpw", 500, 100)
+			world.frame = world.frame + 1
+			militarytm:turnAggress(scout, 100, 100, frame + SCOUT_LOOK_FRAMES - 1)
 			assert.equal(901, scout.aggress)
-			militarytm:turnAggress(scout, frame + SCOUT_LOOK_FRAMES)
+			militarytm:turnAggress(scout, 100, 100, frame + SCOUT_LOOK_FRAMES)
 			assert.equal(1, militarytm.AGGRESS_ENDS.weak)
 			militarytm:aggress(scout, 901, frame)
 			world.units[901] = nil
 			militarytm.FAILED.aggress = {}
-			militarytm:turnAggress(scout, frame + 1)
+			militarytm:turnAggress(scout, 100, 100, frame + 1)
 			assert.same({ 1, nil }, { militarytm.AGGRESS_ENDS.killed, militarytm.FAILED.aggress[901] })
 			assert.equal(
 				1,

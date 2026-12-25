@@ -186,7 +186,7 @@ function MilitaryB:OwnerIdle() --the rest of a long queue first (OrderQueue)
 end
 
 function MilitaryB:OwnerDamaged(attacker)
-	if self.ready and self.isScout and self.SOLO then --a scout picks again (military_scout.lua)
+	if self.ready and self.isScout and self.TRIP then --a scout picks again (military_scout.lua)
 		self.ai.militarytm:ScoutHit(self, attacker)
 	elseif self.ready and not self.isScout then
 		self.ai.militarytm:Damaged(self, attacker)
