@@ -225,7 +225,7 @@ describe("SGO military_repair", function()
 
 		before_each(function()
 			unit = list[1]
-			LINE = { anchor = 0, fighting = false, fightId = 0, count = 1, hitMetal = 0, MEMBERS = { unit } }
+			LINE = { anchor = 0, fighting = false, fightId = 0, count = 1, MEMBERS = { unit } }
 			militarytm.LINES[0], unit.post = LINE, 0
 			world.ai.buildingstm.BaseCentre = function()
 				return 100, 100

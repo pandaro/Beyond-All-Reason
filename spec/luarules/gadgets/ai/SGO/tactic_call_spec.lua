@@ -92,7 +92,6 @@ describe("SGO tactic_call", function()
 		builder = newBuilder()
 		LINE = { anchor = 0, count = 4, x = 600, z = 500, force = 400, reach = 300, MEMBERS = {}, fighting = false }
 		LINE.killedAll, LINE.lostAll, LINE.fightId, LINE.SEEN = 0, 0, 0, {}
-		LINE.foeKilled, LINE.foeLost, LINE.hitMetal = 0, 0, 0
 		for n = 1, 4 do
 			list[n].post = 0
 			LINE.MEMBERS[n] = list[n]

@@ -41,7 +41,6 @@ MilitaryTM.COUNTS = COUNTS
 --the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. aggress: a prey that a
 --scout gave up (military_scout.lua); bomb: a target whose bombers retreated, died or did not arrive (military_bomb.lua)
 local TRACE_KINDS = { "aggress", "bomb" }
-local NO_MISSIONS = {} --the black box off (UnitDead)
 --a failure holds against a squad with less than FORCE_AGAIN times the force that failed (the user: unless something
 --changes: the force, or what is known of the target)
 local FORCE_AGAIN = 2 --@tune 1.5 3
@@ -353,9 +352,12 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	end
 end
 
---a unit dies, of any team: an enemy is killed for the lines near it (LineKill) and, for the black box only, for the
---missions (MISSION.Killed). What it was, from the unit of the framework
+--a unit dies, of any team (for the black box only): an enemy is killed for the missions (MISSION.Killed) and for the
+--lines near it (LineKill). What it was, from the unit of the framework
 function MilitaryTM:UnitDead(unit)
+	if not DebugGM.BLACKBOX then
+		return
+	end
 	local TYPE, team = unit:Type(), unit:Team()
 	local UNIT = TYPE and self.ai.armygm.DEFS[TYPE:ID()] ---@type table?
 	if not UNIT or not team or UNIT.category == "object" or unit:IsBeingBuilt() then
@@ -366,7 +368,7 @@ function MilitaryTM:UnitDead(unit)
 		return
 	end
 	if self.ai.enemyam.ENEMY_TEAMS[team] ~= nil then
-		for _, MISSION in ipairs(DebugGM.BLACKBOX and self.MISSION_LIST or NO_MISSIONS) do
+		for _, MISSION in ipairs(self.MISSION_LIST) do
 			if MISSION.Killed then
 				MISSION.Killed(self, UNIT, x, z)
 			end

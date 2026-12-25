@@ -68,7 +68,7 @@ function MilitaryTM:Damaged(behaviour, attacker)
 			self:hitFrom(SQUAD, ATTACKER, frame)
 		end
 		SQUAD.contactFrame = frame
-		self:LineHit(behaviour, frame, ATTACKER)
+		self:LineHit(behaviour, frame)
 	end
 	behaviour.hitBy = DebugGM.BLACKBOX and ATTACKER and ATTACKER.name or behaviour.hitBy --who hit it last (leakdead)
 	self:stepBack(behaviour, ATTACKER or nil, attackerID, frame)
