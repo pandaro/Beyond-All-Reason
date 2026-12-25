@@ -1931,7 +1931,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			throughStart()
 			out(21)
 			world.flows.energy.income, world.flows.energy.pull = 30, 10
-			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 10
+			world.metal, world.flows.metal.income, world.flows.metal.pull = 5, 4, 10
 			needsAt(20 * 30)
 			assert.equal("metal", managementtm:OpeningPause())
 			assert.equal("assistNano", commander.need)
@@ -1970,13 +1970,14 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 				return count
 			end
-			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 10 -- 6 a second over: 2 s
+			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 4
+			world.flows.metal.pull = 10 -- 6 a second over: 2 s
 			needsAt(20 * 30) -- the short average of EconomyTM has only these readings
 			assert.equal("metal", managementtm:OpeningPause())
 			done(21) -- the nano: the commander goes to the tower, not to energy
 			assert.are_not.equal("energyStall", commander.need)
 			assert.are_not.equal(-ids.armsolar, (jobOf(10)))
-			assert.equal(1, bb("openpause event=pause res=metal level=5 expense=10.0 income=4.0"))
+			assert.equal(1, bb("openpause event=pause res=metal level=5 pull=10.0 expense=4.0 income=4.0"))
 			world.metal = 500 -- enough for the turn
 			needsAt(40 * 30)
 			assert.is_nil(managementtm:OpeningPause())
@@ -1987,11 +1988,18 @@ describe("SGO BuildersTM and BuildersB", function()
 			start()
 			throughStart()
 			out(21)
-			world.energy, world.flows.energy.income, world.flows.energy.expense = 5, 4, 10
+			world.energy, world.flows.energy.income, world.flows.energy.pull = 5, 50, 80
+			world.flows.energy.expense = 80
 			needsAt(20 * 30)
+			assert.equal("energy", managementtm:OpeningPause())
+			world.energy, world.flows.energy.expense = 0, 50 -- empty: no more than the income is spent
+			needsAt(40 * 30)
 			assert.equal("energy", managementtm:OpeningPause())
 			done(21)
 			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
+			world.flows.energy.income = 90 -- what is asked is made
+			needsAt(60 * 30)
+			assert.is_nil(managementtm:OpeningPause())
 		end)
 
 		it("has the second builder expand: the next extractor, as nextMex gives it (order 40)", function()
