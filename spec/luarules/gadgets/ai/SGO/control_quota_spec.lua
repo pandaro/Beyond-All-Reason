@@ -684,7 +684,6 @@ describe("SGO ControlAM, the territory and the quotas", function()
 				ours = 300,
 				squad = 300,
 				turrets = 0,
-				allies = 0,
 				enemy = 100,
 				radius = CIRCLE,
 				blobs = 1,
@@ -760,72 +759,6 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			local TARGET = enemy(200 + 3 * CIRCLE, 100, 324)
 			assert.equal(math.huge, estimate(FORCE))
 			assert.equal(2, estimate(FORCE, TARGET))
-		end)
-
-		-- order 95: the armies of the other teams of the alliance there
-		describe("with the armies of the allies", function()
-			local ours, lastID
-
-			before_each(function()
-				ours, lastID = {}, 30
-				world.ally.alliesam.ALL = ours
-			end)
-
-			local function army(x, SET, team, unfinished) -- of 300 on the ground at x, 100
-				lastID = lastID + 1
-				local UNIT = { THREAT = { G = 300, A = 0, S = 0, W = 0 }, mtype = "bot" }
-				for key, value in pairs(SET or {}) do
-					UNIT[key] = value
-				end
-				world:place(lastID, "tank", team or ALLIED, 1)
-				world.units[lastID].x, world.units[lastID].z = x, 100
-				table.insert(ours, { id = lastID, team = team or ALLIED, UNIT = UNIT, finished = not unfinished })
-				return lastID
-			end
-
-			local function together(force) -- asked by OURS
-				return control:Estimate(FIGHT, force, CIRCLE, "G", 200, 100, nil, OURS)
-			end
-
-			it("counts them only if who asks gives its team: three equal armies are not alone", function()
-				enemy(400, 100, 900)
-				army(200)
-				army(300)
-				army(200, nil, OURS) -- it is in the force
-				assert.equal(1, together(300))
-				assert.same({ 900, 300, 600 }, { FIGHT.ours, FIGHT.squad, FIGHT.allies })
-				assert.equal(300 / 900, estimate(300)) -- the same table again
-				assert.same({ 300, 0 }, { FIGHT.ours, FIGHT.allies })
-			end)
-
-			it("within the circle and the radius of the widest blob that hits us", function()
-				enemy(400, 100, 300).radius = 50
-				army(200 + CIRCLE + 50)
-				assert.equal(2, together(300))
-				army(200 + CIRCLE + 51)
-				assert.equal(2, together(300))
-			end)
-
-			it("is made no wider by a blob that does not hit us", function()
-				enemy(400, 100, 300)
-				enemy(400, 100, 0, "STATIC").radius = 400
-				army(200 + CIRCLE + 300)
-				assert.equal(1, together(300))
-				assert.same({ 2, 0 }, { FIGHT.blobs, FIGHT.allies })
-			end)
-
-			it("not the unfinished, the builders, the buildings, the planes, the antiair, who has no place", function()
-				enemy(400, 100, 300)
-				army(200, nil, ALLIED, true)
-				army(200, { isBuilder = true })
-				army(200, { isImmobile = true })
-				army(200, { mtype = "air" })
-				army(200, { THREAT = { G = 0, A = 300, S = 0, W = 0 } })
-				world.units[army(200)] = nil
-				assert.equal(1, together(300))
-				army(200)
-				assert.equal(2, together(300))
-			end)
 		end)
 	end)
 

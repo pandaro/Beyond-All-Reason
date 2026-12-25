@@ -36,8 +36,9 @@
 --unit called stays called until the fight ends; who is not called keeps its place. The called FIGHT to a place on an
 --arc around their target, on our side (arcPlaces); an order is given again only to a unit whose place moved more
 --than LINE_MOVE. Order 95 (pandaro): the ones of the army on the line go beyond it, up to their arc, on who hits a
---building or a builder of ours, if the alliance is even there (TacticTM:MayCallOut, EvenThere); else, and once the
---target is no more so, they take their place in the line. Order 84 (pandaro: on a leak no FIGHT, never past our line):
+--building or a builder of ours (TacticTM:MayCallOut); else, and once the
+--target is no more so, they take their place in the line. Order 103: the army on the line answers an attack only if it
+--wins there, and leaves it if it loses (TacticTM:Answers, armyFight): else all keep their places. Order 84 (pandaro: on a leak no FIGHT, never past our line):
 --the ones on a leak MOVE, and a place of their arc beyond our line is not given: the unit is called no more, and takes
 --its place; order 88: of every line but the army that pushes. QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once.
 --Order 43: only a blob in the lane of the team (TacticTM:InLane) or, order 88, across in its section of the line
@@ -263,6 +264,7 @@ local function newLine(anchor)
 		orders = 0, --the turns it gave orders in the fight, the black box
 		targets = 0, --the targets it had, the black box
 		SEEN = {}, --blob ID -> the last pass of lineFight in which it let the units out of the line, 0 if none: its targets
+		ANSWERED = {}, --blob ID -> true: the attacks that the army on the line answers in this fight (TacticTM:Answers)
 		orderFrame = 0, --its last orders
 		gap = 0, --the most frames without orders with a contact
 		called = 0, --the most units called
@@ -271,8 +273,8 @@ local function newLine(anchor)
 		refusedFar = 0, --farther from the target of the push than the army
 		refusedStep = 0, --that step back, and keep the order they have
 		refusedBack = 0, --of the army back, that calls nobody
-		refusedWeak = 0, --beyond the line, on who hits our things, the alliance not even there
-		refusedTower = 0, --so, the alliance even, the place under an enemy tower
+		refusedWeak = 0, --of the army on the line, that does not answer the attack (TacticTM:Answers)
+		refusedTower = 0, --beyond the line, on who hits our things, the place under an enemy tower
 		out = 0, --the ones with a place beyond the line, given
 		blobMetal = 0,
 		fightFrame = 0,
@@ -493,7 +495,7 @@ function MilitaryTM:turnLine(LINE, frame)
 		LINE.refusedWeak, LINE.refusedTower, LINE.out = 0, 0, 0
 		LINE.orderFrame = frame
 		for id in pairs(LINE.SEEN) do
-			LINE.SEEN[id] = nil
+			LINE.SEEN[id], LINE.ANSWERED[id] = nil, nil
 		end
 		self:lineFight(LINE, frame)
 		self:lineFar(LINE)
@@ -554,11 +556,11 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	local FREE, MEMBERS = self.FIGHT_UNITS, LINE.MEMBERS
 	local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
 	local free, tactictm = 0, self.ai.tactictm
-	local hits = tactictm:MayCallOut(LINE, BLOB)
+	local out = tactictm:MayCallOut(LINE, BLOB)
 	for n = 1, LINE.count do
 		local behaviour = MEMBERS[n]
 		--on who hits our things also the ones that a target before took and gave no place
-		if behaviour.fightPass ~= pass or hits and behaviour.placePass ~= pass then
+		if behaviour.fightPass ~= pass or out and behaviour.placePass ~= pass then
 			local x, z = behaviour.lineAtX, behaviour.lineAtZ
 			free = free + 1
 			FREE[free] = behaviour
@@ -570,8 +572,15 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	if free == 0 then
 		return 0
 	end
+	if not LINE.SEEN[BLOB.id] then
+		LINE.targets, LINE.SEEN[BLOB.id] = LINE.targets + 1, 0
+	end
+	if LINE.anchor == FRONT_KEY and tactictm.army == "line" and not tactictm:Answers(LINE, BLOB) then
+		LINE.refusedWeak = (LINE.refusedWeak or 0) + (DebugGM.BLACKBOX and free or 0)
+		return 0
+	end
 	table.sort(FREE, byFightKey)
-	self:Estimate(LINE, targetX, targetZ, BLOB, hits)
+	self:Estimate(LINE, targetX, targetZ, BLOB)
 	local need, metal, take = self:NeedOfFight(MilitaryTM.ENTER), 0, 0
 	while take < free and (take == 0 or metal < need) do
 		take = take + 1
@@ -580,24 +589,11 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	if metal < need then
 		take = free
 	end
-	--of the taken only the ones there, as the allies (ControlAM:Estimate): who is far on the line is not there yet; an
-	--artillery, whose range is not in the circle, is there from its own range
-	local there = 0
 	for n = 1, take do
-		local behaviour = FREE[n]
-		local x, z = behaviour.lineAtX, behaviour.lineAtZ
-		local near = hits and mathMax(self.FIGHT.radius, behaviour.UNIT.maxRange or 0) + BLOB.radius or 0
-		behaviour.fightPass = pass
-		if hits and x and Toolbox.DistanceSquared(x, z, targetX, targetZ) <= near * near then
-			there = there + MilitaryTM.FightMetal(behaviour.UNIT)
-		end
-	end
-	local out = hits and tactictm:EvenThere(there)
-	if not LINE.SEEN[BLOB.id] then
-		LINE.targets = LINE.targets + 1
+		FREE[n].fightPass = pass
 	end
 	LINE.SEEN[BLOB.id] = out and pass or 0
-	return self:arcPlaces(LINE, BLOB, take, out, hits and "refusedWeak" or "refusedLine")
+	return self:arcPlaces(LINE, BLOB, take, out)
 end
 
 --the places of the first take units of FIGHT_UNITS (order 56): on an arc around the target, on
@@ -606,8 +602,8 @@ end
 --Different ranges make different arcs. The units of an arc in the order of their angle around the target, so they do
 --not cross. A FIGHT only to a unit not called yet, or whose place moved more than LINE_MOVE; how many. A place where the
 --unit may not go (TacticTM:MayGo, order 90) is not given: it is called no more, and takes its place in the line; with
---out (fightTarget) beyond the line it is, but under an enemy tower. refused: the count of the ones not given, else
-function MilitaryTM:arcPlaces(LINE, BLOB, take, out, refused)
+--out (fightTarget) beyond the line it is, but under an enemy tower
+function MilitaryTM:arcPlaces(LINE, BLOB, take, out)
 	local FREE = self.FIGHT_UNITS
 	local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
 	local XS, ZS, points = self:linePoints(LINE)
@@ -638,7 +634,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take, out, refused)
 	local leak, tactictm = LINE.anchor < JOIN_KEY, self.ai.tactictm --on a leak (order 84)
 	--the black box: in the push the target is what refuses a place (TacticTM:MayGo), with out only a tower
 	local pushing = LINE.anchor == FRONT_KEY and tactictm.army == "push" and tactictm.PUSH
-	refused = pushing and "refusedFar" or out and "refusedTower" or refused
+	local refused = pushing and "refusedFar" or out and "refusedTower" or "refusedLine"
 	if DebugGM.BLACKBOX then
 		LINE.asked = (LINE.asked or 0) + take
 	end
@@ -1321,7 +1317,7 @@ function MilitaryTM:LineKill(UNIT, x, z)
 end
 
 --the fight of the line is over (how: over, its blob still there; gone, its blob is not; dead, no unit left; left, its
---group retreated; back, the army went back): its line
+--group retreated; back, the army went back; leave, it left the fight for its places): its line
 --linefight in the black box, with at its end " asked=40 refused=line:4,far:0,step:2,back:0,weak:0,tower:0
 --out=0": of the units chosen for its targets the ones with no order, by why, and the ones let beyond the line (newLine),
 --summed over the turns of the fight, not units apart

@@ -330,10 +330,9 @@ end
 --a fight, in metal: who asks for the estimates (Estimate) keeps it and uses it again
 function ControlAM.NewFight()
 	return {
-		ours = 0, --the squad, our turrets and the allies
+		ours = 0, --the squad and our turrets
 		squad = 0, --the squad
 		turrets = 0, --our turrets that reach its place and hit the layer of the squad
-		allies = 0, --the armies of the other teams of the alliance there; 0 when they are not asked for
 		enemy = 0, --what of the enemy blobs in it hits that layer
 		radius = 0, --its circle
 		blobs = 0, --how many blobs of the enemy
@@ -384,59 +383,31 @@ function ControlAM:CloserEnemies(layer, radius, fromX, fromZ, x, z)
 end
 
 --the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer
---(EnemyAM.BlobThreat). Returns how far from x, z the fight goes:
---the circle and the radius of the widest blob that hits layer (one that does not hit it makes the fight no wider)
+--(EnemyAM.BlobThreat)
 local function addEnemies(enemyam, FIGHT, x, z, TARGET, layer)
-	local circle, blobs, known, metal, widest = FIGHT.radius, 0, 0, 0, 0
+	local circle, blobs, known, metal = FIGHT.radius, 0, 0, 0
 	for k = 1, #KINDS do
 		local BLOBS = enemyam:Blobs(KINDS[k])
 		for n = 1, #BLOBS do
 			local BLOB = BLOBS[n]
 			if BLOB == TARGET or ControlAM.InFight(BLOB, x, z, circle, layer) then
-				local hits = EnemyAM.BlobThreat(BLOB, layer)
 				blobs = blobs + 1
 				known = known + (BLOB.KNOWN.count > 0 and 1 or 0)
-				metal = metal + hits
-				if hits > 0 then
-					widest = math.max(widest, BLOB.radius)
-				end
+				metal = metal + EnemyAM.BlobThreat(BLOB, layer)
 			end
 		end
 	end
 	FIGHT.blobs, FIGHT.known, FIGHT.enemy = blobs, known, metal
-	return circle + widest
-end
-
---the metal of the armies of the alliance but the one of teamId within reach of x, z that hits layer (AlliesAM: the mobile
---units of the ground finished, no builder: so not the commander, as ours; the one of the enemy in sight counts)
-local function addAllies(alliesam, FIGHT, x, z, layer, teamId, reach)
-	local metal = 0
-	reach = reach * reach
-	for _, CARD in ipairs(alliesam.ALL) do
-		local UNIT = CARD.UNIT
-		local army = CARD.finished and not UNIT.isImmobile and not UNIT.isBuilder and UNIT.mtype ~= "air"
-		if army and CARD.team ~= teamId and UNIT.THREAT[layer] > 0 then
-			local unitX, _, unitZ = spGetUnitPosition(CARD.id)
-			if unitX and Toolbox.DistanceSquared(x, z, unitX, unitZ) <= reach then
-				metal = metal + UNIT.THREAT[layer]
-			end
-		end
-	end
-	FIGHT.allies = metal
 end
 
 --the fight at x, z of a force of ours (metal) in layer, whose circle is radius, with TARGET, a blob of EnemyAM or nil,
 --counted wherever it is: the force and our turrets whose range on the layer covers x, z, over the metal of the enemy
---blobs within the circle that hits it; huge if none. With teamId, the team that asks, the armies of the other teams of the
---alliance there count with the force; without it they do not. In FIGHT too (NewFight), of who asks
-function ControlAM:Estimate(FIGHT, force, radius, layer, x, z, TARGET, teamId)
-	FIGHT.radius, FIGHT.squad, FIGHT.allies = radius, force, 0
+--blobs within the circle that hits it; huge if none. In FIGHT too (NewFight), of who asks
+function ControlAM:Estimate(FIGHT, force, radius, layer, x, z, TARGET)
+	FIGHT.radius, FIGHT.squad = radius, force
 	addTurrets(self.ai.alliesam, FIGHT, x, z, layer)
-	local reach = addEnemies(self.ai.enemyam, FIGHT, x, z, TARGET, layer)
-	if teamId then
-		addAllies(self.ai.alliesam, FIGHT, x, z, layer, teamId, reach)
-	end
-	FIGHT.ours = FIGHT.squad + FIGHT.turrets + FIGHT.allies
+	addEnemies(self.ai.enemyam, FIGHT, x, z, TARGET, layer)
+	FIGHT.ours = FIGHT.squad + FIGHT.turrets
 	FIGHT.estimate = FIGHT.enemy > 0 and FIGHT.ours / FIGHT.enemy or HUGE
 	return FIGHT.estimate
 end
