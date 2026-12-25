@@ -1,7 +1,7 @@
 --the fights and the contact of the squads of MilitaryTM. The estimate (Estimate, by ControlAM): the metal of the squad,
 --but its antiair, and of our turrets whose range on its layer covers the place of the fight, over the metal of the enemy
 --blobs within its circle that hits that layer, seen or dots of the radar; a mobile blob there counts whole. The armies of
---our allies there count only for who asks it (TacticTM: the army goes back, or on the line again). The circle of a squad
+--our allies there count only for who asks it (TacticTM: a push that ends in a fight; EvenThere). The circle of a squad
 --(Circle) is where it fights: the
 --farthest that one of its armed units reaches with its range (but the one of an artillery), its sight or its radar
 --(ArmyGM), and at least the range of
@@ -18,8 +18,9 @@
 local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a fight is over
 --ENTER and EXIT: the values of pandaro (13 December 2026, decision 89), to be tuned
 local ENTER = 3 --@tune 1 10 our metal over theirs that a fight of a line calls for
-local EXIT = 0.5 --@tune 0.1 1.1 (order 34, pandaro; 0.3 before) our metal over theirs under which it goes back
-local MIN_ENGAGE = 150 --@tune 60 300 frames the army stays in a fight, whatever the estimate
+--our metal over theirs under which a squad that forms gathers, and a push ends in a fight (order 34, pandaro)
+local EXIT = 0.5 --@tune 0.1 1.1
+local MIN_ENGAGE = 150 --@tune 60 300 frames a push stays in a fight, whatever the estimate
 local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward a squad arrives (arriving)
 local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours within which a squad gathers under it
 MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = ENTER, EXIT, QUIET_FRAMES

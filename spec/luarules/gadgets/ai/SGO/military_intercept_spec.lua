@@ -446,7 +446,17 @@ describe("SGO military_intercept", function()
 		describe("the push for a blob in the base", function()
 			before_each(function()
 				tactictm.PUSH = M.spotTarget(5, 600, 600) -- the army pushes, all of it
-				militarytm.LINES[0] = { anchor = 0, count = 4, force = 216, killedAll = 0, lostAll = 0, MEMBERS = list }
+				militarytm.LINES[0] = {
+					anchor = 0,
+					count = 4,
+					force = 216,
+					x = 600,
+					z = 600,
+					hitMetal = 0,
+					killedAll = 0,
+					lostAll = 0,
+					MEMBERS = list,
+				}
 				buildingstm.SpotAt = function()
 					return 600, 600
 				end

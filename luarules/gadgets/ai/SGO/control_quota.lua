@@ -68,13 +68,14 @@ end
 ControlAM.ReachPart = reachPart
 
 --the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, OURS_V (the speed, elmos a second, 0 of a tower and of
---a dot of the radar), FOES_*, oursCount, foesCount; of the enemies the first
+--a dot of the radar), OURS_TEAM (the team of a mobile unit, NONE of a tower), FOES_*, oursCount, foesCount; of the enemies the first
 --foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after. FOES_AIR: it is a
 --gunship, up to foesMoving (not written for the towers)
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.OURS_V, B.FOES_V = {}, {} ---@type number[], number[]
+	B.OURS_TEAM = {} ---@type integer[]
 	B.FOES_AIR = {} ---@type boolean[]
 	B.oursCount, B.foesCount = 0, 0 ---@type integer, integer
 	B.foesMobile, B.foesMoving = 0, 0 ---@type integer, integer
@@ -138,6 +139,7 @@ function ControlAM.BalanceUnits(ai, B)
 			ours = ours + 1
 			OX[ours], OZ[ours], OM[ours], OR[ours] = x, z, UNIT.metalCost, UNIT.RANGE.G
 			OV[ours] = not UNIT.isImmobile and UNIT.speed or 0
+			B.OURS_TEAM[ours] = UNIT.isImmobile and NONE or CARD.team
 		end
 	end
 	B.oursCount, B.foesCount = ours, foes
@@ -182,6 +184,22 @@ function ControlAM:MetalAt(x, z, which)
 	local B = self:balance()
 	local foes = foesAt(B, x, z, which, 0, 0)
 	return foes, foes > 0 and oursAt(B, x, z, 0) or 0
+end
+
+function ControlAM:FoesAt(x, z) --only the enemies of MetalAt, all of them
+	return foesAt(self:balance(), x, z, nil, 0, 0)
+end
+
+--of ours that may fire at x, z, the towers of the alliance and the armies of the other teams, not the one of teamId
+function ControlAM:SupportAt(x, z, teamId)
+	local B, metal = self:balance(), 0
+	for n = 1, B.oursCount do
+		if B.OURS_TEAM[n] ~= teamId then
+			local distance = Toolbox.DistanceSquared(B.OURS_X[n], B.OURS_Z[n], x, z)
+			metal = metal + B.OURS_M[n] * reachPart(B.OURS_R[n], distance)
+		end
+	end
+	return metal
 end
 
 --ours over the enemies (which: see foesAt) that may fire at x, z, nil with no enemy; with margin, elmos, the range of
