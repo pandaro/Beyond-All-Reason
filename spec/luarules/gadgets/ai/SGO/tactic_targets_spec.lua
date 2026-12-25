@@ -60,7 +60,10 @@ describe("SGO tactic_push, the targets", function()
 		}) -- seen now, trust 1 (order 71)
 		buildingstm, builderstm = world.ai.buildingstm, world.ai.builderstm
 		builderstm.FACTION = { builder = "armck" }
-		world.ai.controlam.BoldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
+		world.ai.controlam.BoldNow = function()
+			return 0.5
+		end
+		world.ai.controlam.Advance = function() -- holdRatio 0.5
 			return 0.5
 		end
 		SPOTS = {}
@@ -264,12 +267,18 @@ describe("SGO tactic_push, the targets", function()
 			})
 		end)
 
-		it("the exit makes the boldness of ControlAM again, now, with the target signal", function()
+		it("the exit makes the boldness again, now; under holdRatio, without the trust (order 102)", function()
 			local controlam, TEAM = world.ai.controlam, SgoTeam.TEAM
-			world.quotas = { [TEAM] = { 1, 1, 1, 1 } }
-			local at = tactictm:pushExitAt({ enemy = 0, success = 1 }) -- no enemy there: the target signal 1
-			assert.near(0.6, at, 1e-9) -- 1 - (0.5 + 0.5 + 1) / 5
+			local LINE, ratio = { count = 0, MEMBERS = {}, foeKilled = 0, foeLost = 900 }, 0.5
+			controlam.LocalRatio = function()
+				return ratio, 0, 100
+			end
+			local T = { x = 600, z = 600, trust = 0 }
+			assert.is_false(tactictm:targetLost(LINE, T)) -- the metal lost here says nothing of the target
 			assert.equal(world.frame, controlam:BoldOf(TEAM).frame)
+			ratio = 0.49
+			assert.is_true(tactictm:targetLost(LINE, T))
+			assert.equal(0.49, T.targetRatio)
 		end)
 
 		describe("at the line", function()
@@ -281,6 +290,10 @@ describe("SGO tactic_push, the targets", function()
 					self.FIGHT = self.FIGHT or world.env.ControlAM.NewFight()
 					self.FIGHT.radius, self.FIGHT.ours, self.FIGHT.enemy = 0, 300, 300 / estimate
 					return estimate
+				end
+				LINE.foeKilled, LINE.foeLost = 0, 0
+				world.ai.controlam.LocalRatio = function()
+					return estimate, 300, 300 / estimate
 				end
 				M.militarytm.layerAt = function()
 					return "G"

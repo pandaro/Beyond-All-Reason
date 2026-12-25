@@ -280,7 +280,10 @@ local function newLine(anchor)
 		units = 0, --at the start of the fight
 		fallen = 0, --its units dead in the fight
 		killed = 0, --metal, the black box only
-		lost = 0, --metal
+		lost = 0, --metal, the black box only
+		FOES = {}, --blob ID -> true: the enemy it has now (lineFoes), and since then the metal killed near it and lost, in
+		foeKilled = 0, --a fight or not (the exchange of TacticTM:readAt)
+		foeLost = 0,
 		range = 0, --the longest range of its units
 		force = 0, --metal of its units, for Estimate (a line is a squad for it: MEMBERS, UNIT, force, hitFrame, hitRange)
 		UNIT = nil, --the UNIT of the squad of its first unit (its layer)
@@ -424,6 +427,25 @@ function MilitaryTM:lineEnemy(LINE)
 	return TARGETS[1]
 end
 
+--the enemy of the line, of the targets of now (LINE_TARGETS): with none of the ones it had among them it is another one,
+--and the metal killed and lost starts again; with no target it stays (order 102)
+function MilitaryTM:lineFoes(LINE)
+	local FOES, TARGETS, count = LINE.FOES, self.LINE_TARGETS, self.lineTargetCount
+	local same = count == 0 or next(FOES) == nil
+	for t = 1, count do
+		same = same or FOES[TARGETS[t].id] ~= nil
+	end
+	if not same then
+		LINE.foeKilled, LINE.foeLost = 0, 0
+		for id in pairs(FOES) do
+			FOES[id] = nil
+		end
+	end
+	for t = 1, count do
+		FOES[TARGETS[t].id] = true
+	end
+end
+
 --the line fights (lineFight at every turn with a target; it ends after QUIET_FRAMES without contact, or at once when its
 --last target left the lane, and its units go back to their places), or starts to fight a blob in contact or that
 --comes, or keeps its places
@@ -437,10 +459,11 @@ function MilitaryTM:turnLine(LINE, frame)
 	end
 	self:linePush(LINE, frame)
 	self:lineSpread(LINE, frame)
+	local BLOB = self:lineEnemy(LINE)
+	self:lineFoes(LINE)
 	if tactictm:armyFight(LINE, frame) then
 		return
 	end
-	local BLOB = self:lineEnemy(LINE)
 	if LINE.fighting then
 		if BLOB then
 			LINE.contactFrame, LINE.blob = frame, BLOB.id
@@ -1272,28 +1295,33 @@ function MilitaryTM:linePush(LINE, frame)
 	end
 end
 
---a unit of a line dies: its metal is lost to its line, and to the fight of its line
+--a unit of a line dies: its metal is lost to its line, against the enemy it has (lineFoes), and to the fight of its line
 function MilitaryTM:LineDead(behaviour)
 	local LINE = behaviour.post and self.LINES[behaviour.post]
 	if LINE then
 		LINE.lostAll = LINE.lostAll + behaviour.UNIT.metalCost
+		LINE.foeLost = LINE.foeLost + behaviour.UNIT.metalCost
 	end
 	if LINE and LINE.fighting then
 		LINE.lost, LINE.fallen = LINE.lost + behaviour.UNIT.metalCost, LINE.fallen + 1
 	end
 end
 
---an enemy died at x, z (the black box only): its metal killed by the lines in a fight that have it in their reach
+--an enemy died at x, z: its metal killed by the lines with a unit that has it within the reach of the line (not from its
+--middle: a line is wider than its reach, and the ones lost count wherever they are); killed, killedAll: in a fight
 function MilitaryTM:LineKill(UNIT, x, z)
 	for _, LINE in pairs(self.LINES) do
-		if LINE.fighting and Toolbox.DistanceSquared(x, z, LINE.x, LINE.z) <= LINE.reach * LINE.reach then
-			LINE.killed, LINE.killedAll = LINE.killed + UNIT.metalCost, LINE.killedAll + UNIT.metalCost
+		if self:unitsNear(LINE, x, z, LINE.reach) > 0 then
+			LINE.foeKilled = LINE.foeKilled + UNIT.metalCost
+			if LINE.fighting then
+				LINE.killed, LINE.killedAll = LINE.killed + UNIT.metalCost, LINE.killedAll + UNIT.metalCost
+			end
 		end
 	end
 end
 
 --the fight of the line is over (how: over, its blob still there; gone, its blob is not; dead, no unit left; left, its
---group retreated): its line
+--group retreated; back, the army went back): its line
 --linefight in the black box, with at its end " asked=40 refused=line:4,far:0,step:2,back:0,weak:0,tower:0
 --out=0": of the units chosen for its targets the ones with no order, by why, and the ones let beyond the line (newLine),
 --summed over the turns of the fight, not units apart

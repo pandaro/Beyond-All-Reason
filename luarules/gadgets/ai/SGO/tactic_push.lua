@@ -9,30 +9,37 @@ shard_include("utility")
 --line moved back.
 --A push (order 53), one at a time, to a target by the vote (order 67, pushVote; the cells of our
 --lane past the line, with spots, the breach, chokes, enemy buildings and builders known, wrecks), the one tried with
---the highest vote (tried over StartAt, order 75), only with the army on the line (order 59: never from back), no
---fight of the army under START_ESTIMATE, our advanced lab not being built (t2Building); where it builds, a builder
---that may take it (an expander of level 1 or the commander, alive and not fled: pushBuilder). First it gathers at the cell
+--the highest vote (tried over twice holdRatio, order 102), only with the army on the line (order 59: never from back), no
+--fight of the army that it would not come back to (armyLosing), our advanced lab not being built (t2Building); where it
+--builds, a builder that may take it (an expander of level 1 or the commander, alive and not fled: pushBuilder). First it gathers at the cell
 --of the section closest to the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of
 --it (gathered: farther for a wide row), never before (order 88); it gathers only while GATHER_SHARE of the metal of
 --the army of the ground of the team is of
 --the army of the line (armySparse, why sparsi); while it gathers the vote is made again at every turn and another target
 --that wins takes its place, none and the gather falls (why=estimate, nobuilder, spots); when the gather starts the scout
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
---and an open push ends (back on the line by MOVE) when the army is not on the line, fights under EXIT (order 60: a fight
---between EXIT and START_ESTIMATE only keeps a new push from starting) or the advanced lab starts (t2). After the start
---the target stays until it is done (pushFinished: what «taken» is for its kinds), its estimate there (without the trust,
---order 71) falls under 1 - the boldness (exit), or the army is gone. Order 72 (pandaro), the hold: arrived, the push
+--and an open push ends (back on the line by MOVE) when the army is not on the line or the advanced lab starts (t2). After
+--the start the target stays until it is done (pushFinished: what «taken» is for its kinds), the army would lose there
+--(exit) or loses where it is (leave: the count below), or the army is gone. Order 72 (pandaro), the hold: arrived, the push
 --votes again at every turn (pushHold), its target among the candidates, and goes from where it is to another one tried
 --with a higher vote (pushSwitch), never with a building of ours under way on its target (pushBuilding). A building order
 --beyond the line calls a push to its place (order 90): tactic_call.lua. No gather while
 --the army comes back from a push (returning, why rientro).
---Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): EXIT or
---over (order 60, pandaro; START_ESTIMATE before) it fights (MilitaryTM:lineFight); under it, pushing, the push ends
---(leave), and on the line or after a push (leave, exit) the army goes back. On the line again as soon as the estimates at
---the front and against the closest blob are over START_ESTIMATE (backEstimate), or at once with no unit left (order 86,
---why vuoto: the new units have their post at the front again), on a leak neither: who answers one in our base comes back. These estimates count the armies of the other teams of the
---alliance there: the army does not leave a fight that the alliance holds. The push (its vote, its start, its exit) counts
---the team alone. The units with no post (the opening) gather or fight, by the squad alone: formLeaves.
+--One count for the army (order 102, pandaro), always of the whole army of the line, whoever fires. localRatio, at a
+--place: its metal as if it were there, with our towers and the allies that may fire there, over the enemies known that
+--may, towers too (ControlAM:LocalRatio). exchange: (the enemies there + killed) / (the enemies there + lost), with the
+--same enemy, from its first contact on, back too (MilitaryTM:lineFoes). edge: the two multiplied, huge with no enemy
+--there. holdRatio, of the same place: 2 * advance * caution, how far it is between the bases (ControlAM:Advance, 0
+--ours) by 1 - the boldness with no target (BoldNow). In between it goes on with what it does:
+--  back, from the line and at the end of a push, whatever ended it: edge under holdRatio where our unit with the most
+--    enemy on it is;
+--  on the line again: edge over twice holdRatio at the cell of the section with the most enemy on it; or at once with no
+--    unit left (order 86, why vuoto: the new units have their post at the front again), on a leak neither: who answers
+--    one in our base comes back;
+--  a push goes: localRatio at the target times the trust over twice holdRatio, and edge over it where the army is;
+--  a push ends: edge under holdRatio where it is (leave), or localRatio under it at the target (exit).
+--The vote of a push (its success) and the commander (PushAdvantage) go by the estimate, of the team alone. The units
+--with no post (the opening) gather or fight, by the squad alone: formLeaves.
 --Who may pass the line (order 90, MayGo). Pandaro: "no unit but a scout that goes to scout may go out of the line, for no
 --reason. In the push the army goes beyond the line: only then. That is the way to advance, one does not go out for
 --anything else". Order 95 (pandaro): but who is called on who hits a building or a builder of ours, to its range, if the
@@ -75,16 +82,15 @@ shard_include("utility")
 --  known, or one with no speed known); 1 with an enemy building known there (order 95): it does not expire;
 --  trust is for the vote and the gathering only: after the start the push goes by the estimate;
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
---  that fight: pushEstimate) * trust. It is tried over StartAt (order 75: 2 (1 - boldness), was 1), under
---  an enemy tower too (order 95: the estimate counts it already); one that builds only with a builder of the push
---  (pushBuilder);
+--  that fight: pushEstimate) * trust, for its vote alone: it is tried by the count of the army (targetWins, order 102),
+--  under an enemy tower too; one that builds only with a builder of the push (pushBuilder);
 --  boldness, of the team, by ControlAM (control_quota.lua: its formula and its signals), made again (MakeBold) here
 --  only: at a vote, at every turn of a push on its way, once a minute; its signal target is ours: 1 with no enemy
 --  there, else 1 - 1 / success, 0 at least;
 --  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
 --  the one from the middle of our base, each over the highest of the candidates.
---The target is the candidate tried with the highest vote; why it may not be tried (why): defended (StartAt or
---under), skip (pushSkip), nobuilder. The black box: a line pushall once a minute with all
+--The target is the candidate tried with the highest vote; why it may not be tried (why): defended (not
+--targetWins), skip (pushSkip), nobuilder. The black box: a line pushall once a minute with all
 --the candidates of the vote (pushAllLine, order 69). VOTE_MODE: 1 log (this one); 2 sum (off): material / the
 --highest + choke + breach + (1 - the distance from the army / the highest) + (1 - the one from the base / the highest),
 --no success in it; 3 split (off): as log, with material / the highest in place of the logarithm (a number, for the suite)
@@ -92,7 +98,7 @@ shard_include("utility")
 --TEMPORARY: the numbers of the push
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42); of the metal of the army on the line for a gather (order 88)
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it stays
-local START_ESTIMATE = 1 --the estimate over which the army fights (order 59); a push starts over StartAt (order 75)
+local START_ESTIMATE = 1 --the estimate at the target over which the army that pushes is in advantage, for the commander (PushAdvantage)
 local CALL_EVEN = 1 --@tune 0.8 2 ours, with the allies, over theirs from which a called unit goes out of the line
 local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
 local FRONT_KEY = 0 --the post of the army (military_escort.lua)
@@ -370,7 +376,7 @@ local TARGET_FIELDS = {
 	"distance",
 	"vote",
 	"call", --order 90: the building order that called it (tactic_call.lua), nil if none
-	"exitAt", --nil in a candidate: none until the first look of the push (pushExitAt, order 72)
+	"targetRatio",
 }
 --the candidate FROM in TO (a table of its own, kept while it is a target), with its spots and geos; TO
 local function copyTarget(FROM, TO)
@@ -438,11 +444,11 @@ end
 
 --the estimate of the line at x, z for a push (see the top): Estimate, with the mobile blobs of the enemy not in its fight
 --that are closer to x, z than the middle of the line (ControlAM:CloserEnemies). The estimate, the metal of the
---enemy in it, and (order 70, the black box) how many blobs: the one of the fight and the ones added. allies: with the
---armies of our allies there, only where the army goes at the exit (pushEnd); a push is voted and kept without
-function TacticTM:pushEstimate(LINE, x, z, allies)
+--enemy in it, and (order 70, the black box) how many blobs: the one of the fight and the ones added. Only for the vote
+--and the commander, without the armies of our allies there
+function TacticTM:pushEstimate(LINE, x, z)
 	local militarytm = self.ai.militarytm
-	local estimate = militarytm:Estimate(LINE, x, z, nil, allies)
+	local estimate = militarytm:Estimate(LINE, x, z, nil)
 	local FIGHT = militarytm.FIGHT
 	if not FIGHT then
 		return estimate, 0, 0
@@ -497,22 +503,6 @@ function TacticTM:pushNow(LINE, T)
 	return T.estimate
 end
 
---the estimate under which the push on its way ends (order 71, pandaro), at every turn (order 72): 1 - the boldness of
---its target T now, with the signals of now (MakeBold) and the target one from the estimate of now (after pushNow, as in
---the vote); in T.exitAt (the black box: pushWhy)
-function TacticTM:pushExitAt(T)
-	self.ai.controlam:MakeBold(self.teamId, Spring.GetGameFrame())
-	T.exitAt = 1 - self:boldnessOf(T)
-	return T.exitAt
-end
-
---the estimate over which a candidate is tried and a push starts (order 75, pandaro: "proviamo"): 2 (1 - boldness),
---the boldness of the team with the target signal at 0 (BoldNow, as order 73: the target signal comes from
---the estimate itself); 1 at 0.5 as the old START_ESTIMATE, 2 at 0, 0 at 1: twice the exit on the march (1 - boldness)
-function TacticTM:StartAt()
-	return 2 * (1 - self.ai.controlam:BoldNow(self.teamId))
-end
-
 --the boldness of a candidate T (target: see the top) with the last signals (MakeBold)
 function TacticTM:boldnessOf(T)
 	local target = T.enemy <= 0 and 1 or (T.success > 0 and mathMax(0, 1 - 1 / T.success) or 0)
@@ -533,7 +523,7 @@ function TacticTM:pushVote(LINE)
 	local PUSH = self.pushArrived and self.PUSH ---@type table|false|nil
 	if PUSH and not self.PUSH_TARGET_AT[PUSH.i] then --order 72: the target of the push held is a candidate
 		local C = copyTarget(PUSH, self:pushTargetAt(PUSH.i))
-		C.kind, C.exitAt, count = nil, nil, self.pushTargetCount
+		C.kind, count = nil, self.pushTargetCount
 	end
 	if count == 0 then
 		return 0, nil, nil
@@ -553,7 +543,7 @@ function TacticTM:pushVote(LINE)
 		T.baseD = mathSqrt(Toolbox.DistanceSquared(baseX, baseZ, T.x, T.z))
 		most, armyMost, baseMost = mathMax(most, T.material), mathMax(armyMost, T.armyD), mathMax(baseMost, T.baseD)
 	end
-	local builder, reason, startAt = nil, "estimate", self:StartAt() ---@type boolean?, string, number
+	local builder, reason = nil, "estimate" ---@type boolean?, string
 	for n = 1, count do
 		local T = TARGETS[n]
 		local fromArmy = armyMost > 0 and T.armyD / armyMost or 0
@@ -568,7 +558,7 @@ function TacticTM:pushVote(LINE)
 			T.vote = TacticTM.VoteOf(T.appetite, T.boldness, T.distance)
 		end
 		T.score = T.vote
-		T.why = T.success <= startAt and "defended" or (T.i == self.pushSkip and "skip") or nil
+		T.why = not self:targetWins(LINE, T) and "defended" or (T.i == self.pushSkip and "skip") or nil
 		T.why = not T.call and T.why or nil
 		T.try = T.why == nil
 		if T.try and not T.call and TacticTM.TargetBuilds(T) then
@@ -639,9 +629,8 @@ function TacticTM:initPush() --the state of the army, and its push
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
 	self.gatherX, self.gatherZ = nil, nil ---@type number?, number? a push gathers (order 42)
 	self.returning = false ---@type boolean the army comes back from a push, its middle beyond the line (order 88)
-	--the black box: what the last backEstimate looked at (backLooked, pushWait)
-	self.BACK = ControlAM.NewFight() ---@type table
-	self:backLooked(-1, -1, nil, -1)
+	--the last count of the army, where it is, at the line and at a target (readAt)
+	self.READS = { here = { at = "here" }, line = { at = "line" }, target = { at = "target" } } ---@type table<string, table>
 end
 
 --what the army does, at the end of its turn (turnLines), its lines known: a push with nobody ends, and so does the
@@ -669,11 +658,9 @@ function TacticTM:armyReturns(LINE) --the army back from a push: until its middl
 end
 
 --the army goes to the state to (line, push, back), why (vantaggio, svantaggio, vuoto, t2, meta): its units to their
---new places at once; a line frontline "from=line to=back why=svantaggio units=20 estimate=0.62" and, with FIGHT, the
---fight of that estimate (keepFight), " ours=1200 turrets=300 allies=900 enemy=2400 radius=700 blobs=2 known=1": the
---metal of the army but its antiair, of our turrets, of the armies of the allies (0 to a push: not asked for) and of the
---enemy, the circle, the blobs and how many of them with units seen
-function TacticTM:armyTo(LINE, to, why, frame, estimate, FIGHT)
+--new places at once; a line frontline "from=line to=back why=svantaggio units=20 estimate=0.62" and the count READ it
+--goes by (readText); the estimate: its edge, of a push localRatio times the trust
+function TacticTM:armyTo(LINE, to, why, frame, estimate, READ)
 	local militarytm = self.ai.militarytm
 	local from = self.army
 	self.army = to
@@ -686,22 +673,7 @@ function TacticTM:armyTo(LINE, to, why, frame, estimate, FIGHT)
 		local text = "from=%s to=%s why=%s units=%d estimate=%.2f"
 		local count = LINE and LINE.count or 0
 		local line = string.format(text, from, to, why, count, mathMin(estimate, 99))
-		if FIGHT then
-			line = line
-				.. string.format(
-					" ours=%d turrets=%d allies=%d enemy=%d radius=%d blobs=%d known=%d",
-					FIGHT.squad or -1,
-					FIGHT.turrets or -1,
-					FIGHT.allies or -1,
-					FIGHT.enemy or -1,
-					FIGHT.radius or -1,
-					FIGHT.blobs or -1,
-					FIGHT.known or -1
-				)
-		end
-		if to == "back" then --not looked at yet
-			self:backLooked(-1, -1, nil, -1)
-		end
+			.. (READ and self:readText(READ) or "")
 		DebugGM.BB(frame, self.teamId, "frontline", line)
 	end
 end
@@ -713,88 +685,125 @@ end
 
 -- fight or go back
 
---the estimate of the fight of the line where its blob is (order 42), with the metal of the whole line; at its middle if
---the blob is gone; allies: with the armies of our allies there. The estimate, and where
-function TacticTM:fightEstimate(LINE, allies)
-	local BLOB = self.ai.enemyam:BlobByID(LINE.blob)
-	local x, z = LINE.x, LINE.z
-	if BLOB then
-		x, z = BLOB.POS.x, BLOB.POS.z
+--the count of the army of LINE at x, z (see the top), kept in READS by at: here, line, target; at a target no fight
+--was: the exchange is 1
+function TacticTM:readAt(at, LINE, x, z)
+	local READ, controlam, force = self.READS[at], self.ai.controlam, 0
+	for n = 1, LINE.count do
+		force = force + MilitaryTM.FightMetal(LINE.MEMBERS[n].UNIT)
 	end
-	return self.ai.militarytm:Estimate(LINE, x, z, BLOB, allies), x, z
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	READ.x, READ.z = x, z
+	READ.localRatio, READ.ours, READ.theirs = controlam:LocalRatio(x, z, self.teamId, force)
+	READ.killed, READ.lost = LINE.foeKilled, LINE.foeLost
+	READ.exchange = 1
+	if at ~= "target" and READ.theirs > 0 then
+		READ.exchange = (READ.theirs + READ.killed) / (READ.theirs + READ.lost)
+	end
+	READ.edge = READ.localRatio * READ.exchange
+	READ.advance = i and controlam:Advance(i) or 0
+	READ.caution = 1 - controlam:BoldNow(self.teamId)
+	READ.holdRatio = 2 * READ.advance * READ.caution
+	return READ
 end
 
---the army in a fight with its estimate limit or under (order 59), any time; else false. For the push (pushBlock):
---START_ESTIMATE for a new one, EXIT for the gather (order 60). Without the allies, as the vote: the army may stay in a
---fight that holds with them (armyFight) and start no push
-function TacticTM:armyLosing(limit)
+function TacticTM:readHere(LINE) --where our unit with the most enemy on it is, the middle of the army if none has any
+	local controlam, most, atX, atZ = self.ai.controlam, 0, LINE.x, LINE.z
+	for n = 1, LINE.count do
+		local x, z = LINE.MEMBERS[n]:Position()
+		local theirs = x and controlam:FoesAt(x, z) or 0
+		if theirs > most then
+			most, atX, atZ = theirs, x, z
+		end
+	end
+	return self:readAt("here", LINE, atX, atZ)
+end
+
+function TacticTM:readLine(LINE) --at the cell of the section with the most enemy on it, the first if none; nil without
+	local controlam, most, at = self.ai.controlam, 0, 1
+	local XS, ZS, cells = self:Line()
+	for k = 1, cells do
+		local theirs = controlam:FoesAt(XS[k], ZS[k])
+		if theirs > most then
+			most, at = theirs, k
+		end
+	end
+	return cells > 0 and self:readAt("line", LINE, XS[at], ZS[at]) or nil
+end
+
+function TacticTM:armyLoses(LINE) --the army goes back from where it is
+	if LINE.count == 0 then
+		return false
+	end
+	local READ = self:readHere(LINE)
+	return READ.edge < READ.holdRatio
+end
+
+function TacticTM:armyLosing() --the army would not come back where it is: no new push (pushBlock)
 	local LINE = self.ai.militarytm.LINES[FRONT_KEY]
-	return LINE ~= nil and LINE.fighting and self:fightEstimate(LINE) <= limit
+	if not LINE or LINE.count == 0 then
+		return false
+	end
+	local READ = self:readHere(LINE)
+	return READ.edge <= 2 * READ.holdRatio
 end
 
---fight or go back (order 59, pandaro; see the top): only the army, in a fight for MIN_ENGAGE, by its estimate there
---(fightEstimate, with the armies of our allies there) EXIT or over it fights (order 60); under it, pushing, the push ends
---(leave: back, pushEnd), on the line it goes back (order 88: a tower of ours no longer keeps it there). Back, with
---backEstimate over START_ESTIMATE, on the line at once, in a fight or not. True if it moved
+--a push may go to the candidate T: localRatio there times the trust (targetRatio) over twice holdRatio
+function TacticTM:targetWins(LINE, T)
+	local READ = self:readAt("target", LINE, T.x, T.z)
+	T.targetRatio = T.trust > 0 and READ.localRatio * T.trust or 0
+	return T.targetRatio > 2 * READ.holdRatio
+end
+
+--the army on the line goes back, or the push ends (leave); back, it is on the line again. True if it moved
 function TacticTM:armyFight(LINE, frame)
 	if LINE.anchor ~= FRONT_KEY then
 		return false
 	elseif self.army == "back" then
-		local estimate = self:backEstimate(LINE)
-		if estimate <= START_ESTIMATE then
+		local READ = self:readLine(LINE)
+		if not READ or READ.edge <= 2 * READ.holdRatio then
 			return false
 		end
-		self:armyTo(LINE, "line", "vantaggio", frame, estimate, self.BACK)
+		self:armyTo(LINE, "line", "vantaggio", frame, READ.edge, READ)
 		return true
-	elseif not LINE.fighting or frame - LINE.fightFrame < MilitaryTM.MIN_ENGAGE then
+	elseif not self:armyLoses(LINE) then
 		return false
 	end
-	local estimate = self:fightEstimate(LINE, true)
-	if estimate >= MilitaryTM.EXIT then
-		return false
-	elseif self.army == "push" then
-		self:pushEnd(LINE, "leave", frame, estimate)
-	else
+	local READ = self.READS.here
+	if self.army == "push" then
+		self:pushEnd(LINE, "leave", frame, READ.edge)
+		return true
+	end
+	if LINE.fighting then
 		self.ai.militarytm:endLineFight(LINE, "back", frame)
-		self:armyTo(LINE, "back", "svantaggio", frame, estimate, self.ai.militarytm.FIGHT)
 	end
+	self:armyTo(LINE, "back", "svantaggio", frame, READ.edge, READ)
 	return true
 end
 
---the estimate with which the army back goes on the line again (order 88, the reviewer): the lower of the one at the
---front (the cell of the section closest to the enemy, order 54) and the one against the blob of the ground that hits the
---ground closest to the army, both with the armies of our allies there, as when it goes back; 0 without a line. With the
---black box both kept in BACK
-function TacticTM:backEstimate(LINE)
-	local militarytm = self.ai.militarytm
-	local x, z = self:ClosestFront(self.enemyX, self.enemyZ)
-	if not x then
-		if DebugGM.BLACKBOX then
-			self:backLooked(-1, -1, nil, -1)
-		end
-		return 0
+--the black box: a count, " localRatio=0.80 exchange=1.20 edge=0.96 advance=0.45 caution=0.60 holdRatio=0.54 at=here
+--atX=1200 atZ=800 theirs=2200 atOurs=1760 foeKilled=300 foeLost=120" (99 for huge)
+function TacticTM:readText(READ)
+	if not DebugGM.BLACKBOX or not READ.edge then --not read yet
+		return ""
 	end
-	local best, least = self.ai.enemyam:ClosestBlob("G", LINE.x, LINE.z, nil, "G")
-	local estimate = militarytm:Estimate(LINE, x, z, nil, true)
-	if DebugGM.BLACKBOX then
-		self:backLooked(estimate, -1, militarytm.FIGHT, -1)
-	end
-	if not best then
-		return estimate
-	end
-	local against = militarytm:Estimate(LINE, best.POS.x, best.POS.z, best, true)
-	if DebugGM.BLACKBOX then
-		self:backLooked(estimate, against, against < estimate and militarytm.FIGHT or self.BACK, least, best.id)
-	end
-	return mathMin(estimate, against)
-end
-
---the black box: in BACK the two estimates of backEstimate, at the front and against the closest blob (its ID, 0 with
---none, and its distance squared), and the fight FIGHT of the lower of them; -1 for what was not looked at
-function TacticTM:backLooked(front, against, FIGHT, far, blob)
-	local BACK = self.BACK
-	keepFight(BACK, FIGHT)
-	BACK.front, BACK.against, BACK.far, BACK.blob = front, against, far, blob or 0
+	return string.format(
+		" localRatio=%.2f exchange=%.2f edge=%.2f advance=%.2f caution=%.2f holdRatio=%.2f at=%s atX=%d atZ=%d"
+			.. " theirs=%d atOurs=%d foeKilled=%d foeLost=%d",
+		mathMin(READ.localRatio, 99),
+		READ.exchange,
+		mathMin(READ.edge, 99),
+		READ.advance,
+		READ.caution,
+		READ.holdRatio,
+		READ.at,
+		READ.x,
+		READ.z,
+		READ.theirs,
+		READ.ours,
+		READ.killed,
+		READ.lost
+	)
 end
 
 --a squad that forms, in contact, does not fight: under EXIT, not in banzai
@@ -931,11 +940,10 @@ function TacticTM:pushFinished(T)
 	return rez + reclaim <= 0
 end
 
---the target of the push if it still is one, else nil (order 67): it ends when it is done (pushFinished: done), its
---estimate there (what we see now, pushNow: order 71) under 1 - the boldness of the target now (pushExitAt, order 72;
---exit: pandaro, the army goes back) or our advanced lab starts (t2, order 59). Our lab of level 3 under way ends it no
---more (pandaro, 24 December; it did from order 72). A call (order 90): when its order is over (callOver), done or
---nobuilder. What is still to build there (pushNeeds) at every look
+--the target of the push if it still is one, else nil (order 67): it ends when it is done (pushFinished: done), the army
+--would lose there (targetLost: exit, order 102) or our advanced lab starts (t2, order 59). Our lab of level 3 under way
+--ends it no more (pandaro, 24 December; it did from order 72). A call (order 90): when its order is over (callOver), done
+--or nobuilder. What is still to build there (pushNeeds) at every look
 function TacticTM:pushKeep()
 	local T = self.PUSH
 	if not T then
@@ -945,15 +953,25 @@ function TacticTM:pushKeep()
 	local over = T.call and self:callOver(T.call)
 	local event = (over and over ~= "done" and "nobuilder")
 		or ((over or not T.call and self:pushFinished(T)) and "done")
-		or (LINE and LINE.count > 0 and self:pushNow(LINE, T) < self:pushExitAt(T) and "exit")
+		or (LINE and LINE.count > 0 and self:targetLost(LINE, T) and "exit")
 		or (self.ai.labstm:Input("t2Building") > 0 and "t2")
 		or nil
 	if event then
-		self:pushEnd(LINE, event, spGetGameFrame(), T.success or 0)
+		self:pushEnd(LINE, event, spGetGameFrame(), T.targetRatio or 0)
 		return nil
 	end
 	self:pushNeeds(T)
 	return T
+end
+
+function TacticTM:targetLost(LINE, T) --localRatio at the target of the push under holdRatio, by the signals of now
+	self.ai.controlam:MakeBold(self.teamId, spGetGameFrame())
+	if DebugGM.BLACKBOX then --what pushWhy writes
+		self:pushNow(LINE, T)
+	end
+	local READ = self:readAt("target", LINE, T.x, T.z)
+	T.targetRatio = READ.localRatio
+	return READ.localRatio < READ.holdRatio
 end
 
 --the push builds there (order 67): its target, or the one of the gather, has a spot, a geo, the breach or a choke
@@ -1015,15 +1033,16 @@ function TacticTM:pushArrives(T)
 end
 
 --the push ends: the target falls, and its point is no longer a point of the line (order 53); the army back on the line
---(order 59): its fight ends, all go by MOVE to their places, the called too; a line push (of the army, if any). Order
---88: lost (leave, exit) with the estimate under EXIT it is back; its units come back together (returning). That estimate
---is with the armies of our allies there, as in armyFight: the exit is told without them (pushKeep), so it is made again
+--(order 59): its fight ends, all go by MOVE to their places, the called too; a line push (of the army, if any). It is
+--back if it loses where it is (armyLoses, order 102), whatever ended the push; its units come back together (returning,
+--order 88)
 function TacticTM:pushEnd(LINE, event, frame, estimate, quiet)
 	local T = self.PUSH
 	if not T then
 		return
 	end
 	local ARMY = self.ai.militarytm:armyLeaves(frame)
+	local back = ARMY ~= nil and self:armyLoses(ARMY)
 	self.PUSH = nil
 	self.pushSpot, self.pushGeo, self.pushTowerX, self.pushTowerZ = nil, nil, nil, nil
 	if self.pushArrived then
@@ -1032,19 +1051,10 @@ function TacticTM:pushEnd(LINE, event, frame, estimate, quiet)
 	end
 	local leave = event == "leave" or event == "exit"
 	local why = (leave and "svantaggio") or (event == "t2" and "t2") or "meta"
-	--the fight of that estimate, for the black box: of leave the one of armyFight, just made
-	local there, FIGHT = estimate, event == "leave" and self.ai.militarytm.FIGHT or nil
-	if event == "exit" and ARMY then
-		local enemy, blobs
-		there, enemy, blobs = self:pushEstimate(ARMY, T.x, T.z, true)
-		FIGHT = self.ai.militarytm.FIGHT
-		if FIGHT then
-			FIGHT.enemy, FIGHT.blobs = enemy, blobs
-		end
-	end
-	local back = leave and ARMY and there < MilitaryTM.EXIT
 	self.returning = ARMY ~= nil and self:Beyond(ARMY.x, ARMY.z)
-	self:armyTo(ARMY, back and "back" or "line", why, frame, there, FIGHT)
+	local READ = self.READS.here
+	local read = ARMY ~= nil and ARMY.count > 0
+	self:armyTo(ARMY, back and "back" or "line", why, frame, read and READ.edge or estimate, read and READ or nil)
 	self:DrawPush(nil) --DA CANCELLARE
 	if quiet then --its line already written
 		return
@@ -1110,12 +1120,14 @@ function TacticTM:pushStart(frame)
 	self.PUSH, self.gatherX, self.pushSkip = T, nil, nil
 	self:pushNeeds(T)
 	militarytm:armyOut(LINE, self:pushPoint(T.x, T.z))
-	self:armyTo(LINE, "push", "vantaggio", frame, estimate, (self.PUSH_TARGET_AT[T.i] or T).FIGHT)
+	T.trust = (self.PUSH_TARGET_AT[T.i] or T).trust
+	self:targetWins(LINE, T) --its count, for the lines
+	self:armyTo(LINE, "push", "vantaggio", frame, T.targetRatio, self.READS.target)
 	local seen = militarytm.pushScoutState == "arrived" and "yes"
 		or militarytm.pushScoutState == "going" and "no"
 		or militarytm.pushScoutState
 	local towers = self.ai.enemyam:TowersAt(T.x, T.z)
-	local extra = string.format(" scout=%s towers=%d startAt=%.2f", seen, towers, self:StartAt())
+	local extra = string.format(" scout=%s towers=%d", seen, towers) .. self:readText(self.READS.target)
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, estimate, nil, extra)
 	self:pushVoteLine("start", frame)
 	if T.call then
@@ -1174,13 +1186,13 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
 	self:pushVoteLine("switch", frame)
 end
 
---what keeps the army from a push (order 59), nil if nothing: not on the line (back), in a fight under START_ESTIMATE
---with start, under EXIT for the gather (fight, order 60), our advanced lab being built (t2), the army on its way back
+--what keeps the army from a push (order 59), nil if nothing: not on the line (back; a fight it loses), with start where
+--it would not come back to (fight: armyLosing), our advanced lab being built (t2), the army on its way back
 --from a push (rientro) or not together (sparsi: order 88). Our lab of level 3 being built keeps it no more (pandaro, 24
 --December; it did from order 72). No builder for a target where it builds: the vote (order 67)
 function TacticTM:pushBlock(start)
 	return (self.army ~= "line" and "back")
-		or (self:armyLosing(start and START_ESTIMATE or MilitaryTM.EXIT) and "fight")
+		or (start and self:armyLosing() and "fight")
 		or (self.ai.labstm:Input("t2Building") > 0 and "t2")
 		or (self.returning and "rientro")
 		or (self:armySparse() and "sparsi")
@@ -1252,7 +1264,7 @@ function TacticTM:gatherStart(LINE, count, frame)
 	return true
 end
 
---why the gather falls (order 53), nil if it goes on: no unit in the army (nofront), pushBlock (back, fight, t2: order
+--why the gather falls (order 53), nil if it goes on: no unit in the army (nofront), pushBlock (back, t2: order
 --59). Its target by the vote: pushStart
 function TacticTM:gatherFalls(count)
 	if count == 0 then
@@ -1262,7 +1274,7 @@ function TacticTM:gatherFalls(count)
 end
 
 --order 64: the push for the commander (CommanderTM:MayPush): the cell of its target, and the army in advantage there
---(order 67: its success over START_ESTIMATE, as at its start); nil out of a push
+--(order 67: its estimate over START_ESTIMATE); nil out of a push
 function TacticTM:PushAdvantage()
 	local T, LINE = self.PUSH, self.ai.militarytm.LINES[FRONT_KEY]
 	if not T or not LINE or self.army ~= "push" then
@@ -1292,8 +1304,7 @@ end
 --"[SGO bb] <frame> <team> pushwait why=spots units=23 fighting=yes spots=3 estimate=1.40 defense=6 attack=0": the
 --reason, the units of the front line, the line in a fight, the candidates of a push (order 67), the success of the
 --first of the vote (0 with none); defense and attack, the units of the squads that went out, no more (order 90). Of
---back, what keeps the army there (backEstimate, backLooked): " front=0.80 against=0.55 blob=12 far=900 ours=1200
---turrets=0 allies=600 enemy=2200", the two estimates, the blob and how far it is, the metal of the lower one
+--back, what keeps the army there: the count at the line (readText)
 function TacticTM:pushWait(reason, frame, LINE, spots, estimate)
 	self.waitReason, self.waitFrame = reason, frame
 	local fighting = LINE and LINE.fighting and "yes" or "no"
@@ -1302,19 +1313,7 @@ function TacticTM:pushWait(reason, frame, LINE, spots, estimate)
 	estimate = math.min(estimate, 99) --huge with no enemy at the spot: string.format refuses inf
 	local line = string.format(text, reason, count, fighting, spots, estimate)
 	if reason == "back" then
-		local BACK = self.BACK
-		line = line
-			.. string.format(
-				" front=%.2f against=%.2f blob=%d far=%d ours=%d turrets=%d allies=%d enemy=%d",
-				mathMin(BACK.front, 99),
-				mathMin(BACK.against, 99),
-				BACK.blob,
-				BACK.far > 0 and mathSqrt(BACK.far) or BACK.far,
-				BACK.squad,
-				BACK.turrets,
-				BACK.allies,
-				BACK.enemy
-			)
+		line = line .. self:readText(self.READS.line)
 	end
 	DebugGM.BB(frame, self.teamId, "pushwait", line)
 end
@@ -1398,19 +1397,20 @@ local WHY_EVENTS = { arrive = true, hold = true, leave = true, exit = true } --t
 --called it (- if none)
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
 	local extra = WHY_EVENTS[event] and DebugGM.BLACKBOX and self:pushWhy(T) or nil
+	extra = extra and event == "exit" and extra .. self:readText(self.READS.target) or extra
+	extra = extra and event == "leave" and extra .. self:readText(self.READS.here) or extra
 	self:pushText(T, event, frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, estimate, nil, extra)
 end
 
 --order 70 (pandaro: why do the pushes leave? the black box only): the numbers of the last look at the target in the
---lines arrive, hold, leave and exit: " ours=1200 turrets=0 est=0.85 trust=0.00 age=45 arrival=12.3 seen=n enemy=800 blobs=2 exitAt=0.50":
+--lines arrive, hold, leave and exit: " ours=1200 turrets=0 est=0.85 trust=0.00 age=45 arrival=12.3 seen=n enemy=800 blobs=2":
 --the metal of the army but its antiair and of our turrets in the estimate, the estimate
 --without the trust, the trust, the age of what we know of the target (0 seen now), the seconds the closest enemy army
 --takes to come (-1 if none, or its speed not known), if its cell is in sight or on the radar now, the metal of the mobile
---enemies in the estimate how many blobs and the estimate under which the push on its way ends (order 72: 1 - the
---boldness of its target at the last look, pushExitAt). -1 for what was not looked at yet. All without the allies; the
---estimate= of a leave is the one of the fight, with them: what it is made of is in the line frontline of that frame
+--enemies in the estimate and how many blobs. -1 for what was not looked at yet. The last look is the one of targetLost,
+--without the allies; what a leave or an exit goes by is after them (readText)
 function TacticTM:pushWhy(T)
-	local text = " ours=%d turrets=%d est=%.2f trust=%.2f age=%d arrival=%.1f seen=%s enemy=%d blobs=%d exitAt=%.2f"
+	local text = " ours=%d turrets=%d est=%.2f trust=%.2f age=%d arrival=%.1f seen=%s enemy=%d blobs=%d"
 	local estimate, FIGHT = mathMin(T.estimate or -1, 99), T.FIGHT
 	return string.format(
 		text,
@@ -1422,8 +1422,7 @@ function TacticTM:pushWhy(T)
 		T.arrival and T.arrival < HUGE and T.arrival or -1,
 		T.seen and "y" or "n",
 		T.enemy or -1,
-		T.blobs or -1,
-		T.exitAt or -1
+		T.blobs or -1
 	)
 end
 

@@ -6,11 +6,11 @@
 --does not ask: its courage has decided, and it does not wait for the army. The place is the one of the building; of an
 --extractor or a geothermal with its tower (BuildersTM:pairStart) the extractor, whichever of the two comes first.
 --A push as the others, that starts in another way: its place is a candidate of the vote (callCandidates) that goes with no
---look at StartAt (pushVote), before the ones that nobody called; of more calls the best by the
+--look at the count (targetWins), before the ones that nobody called; of more calls the best by the
 --vote. What stops every push stops it too (pushBlock; the reviewer): the builder goes alone. A push going is not left
 --for it (the reviewer): the call waits for its end, and starts if the building is still to do; a gather is. No expander
---goes with it (PushBuilds): who builds is there. An order calls one push: ended before the building (its estimate under
---1 - the boldness, as every push), the same order does not call another.
+--goes with it (PushBuilds): who builds is there. An order calls one push: ended before the building (exit or
+--leave, as every push), the same order does not call another.
 --It ends (callOver) when the building is finished, with its tower as a push to a spot (done), or when the order is no more:
 --the builder dead, fled, or with another job (nobuilder).
 --The black box: a line pushcall at a change: call, with why it does not start (pushBlock, nofront; busy: a push or

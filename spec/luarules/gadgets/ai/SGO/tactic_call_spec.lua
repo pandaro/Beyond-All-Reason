@@ -53,7 +53,7 @@ describe("SGO tactic_call", function()
 			end,
 		}) -- seen now, trust 1
 		tactictm, buildingstm, builderstm = world.ai.tactictm, world.ai.buildingstm, world.ai.builderstm
-		estimate, bold, t2, frame, PUSHABLE = 0.9, 0.5, 0, 0, {} -- StartAt 1, the exit 1 - the boldness of the target
+		estimate, bold, t2, frame, PUSHABLE = 0.9, 0.5, 0, 0, {} -- holdRatio 0.5
 		list = M.army(4)
 		M.moveTo(list, 600, 500)
 		tactictm.wayX, tactictm.wayZ = 0, 1
@@ -82,16 +82,20 @@ describe("SGO tactic_call", function()
 		labstm.Input = function(self, name, ...)
 			return name == "t2Building" and t2 or Input(self, name, ...)
 		end
-		tactictm.pushExitAt = function()
-			return 0.5
-		end
 		builderstm.FACTION = { builder = "armck", mex = "armmex" }
 		world.ai.controlam.BoldNow = function()
 			return bold
 		end
+		world.ai.controlam.Advance = function()
+			return 0.5
+		end
+		world.ai.controlam.LocalRatio = function(_, _, z, _, force) -- nobody where the army is
+			return z == 500 and math.huge or estimate, force, 0
+		end
 		builder = newBuilder()
 		LINE = { anchor = 0, count = 4, x = 600, z = 500, force = 400, reach = 300, MEMBERS = {}, fighting = false }
 		LINE.killedAll, LINE.lostAll, LINE.fightId, LINE.SEEN = 0, 0, 0, {}
+		LINE.foeKilled, LINE.foeLost, LINE.FOES = 0, 0, {}
 		for n = 1, 4 do
 			list[n].post = 0
 			LINE.MEMBERS[n] = list[n]
@@ -105,7 +109,7 @@ describe("SGO tactic_call", function()
 		world.env.DebugGM.BLACKBOX = true
 	end)
 
-	it("an extractor ordered beyond the line: the army gathers there, its estimate under StartAt too", function()
+	it("an extractor ordered beyond the line: the army gathers there, its count under twice holdRatio too", function()
 		M.moveTo(list, 100, 100) -- far from the gather point
 		mex(builder, 600, 700)
 		assert.is_true(builder.beyond)
@@ -263,7 +267,7 @@ describe("SGO tactic_call", function()
 		assert.equal(builder.id, caller(tactictm.PUSH))
 	end)
 
-	it("its estimate under 1 - the boldness: it ends, and the same order does not call again", function()
+	it("its count at the target under holdRatio: it ends, and the same order does not call again", function()
 		mex(builder, 600, 700)
 		turn()
 		estimate = 0.4

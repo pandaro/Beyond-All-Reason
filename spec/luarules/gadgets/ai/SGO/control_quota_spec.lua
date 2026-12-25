@@ -419,6 +419,20 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.is_false(control:cellUnsafe(world.grid:RawPosToIndex(1000, 100)))
 		end)
 
+		it("the army of a team as if it were there, with the towers and the other teams there (order 102)", function()
+			army(31, OURS, 950, 240) -- not counted again
+			army(32, ALLIED, 950, 1000)
+			army(33, OURS, 950, 7, { isImmobile = true, category = "turret" })
+			ours[3].x, ours[3].z = 950, 100
+			army(34, ALLIED, 5000, 500)
+			assert.equal(math.huge, (control:LocalRatio(1000, 100, OURS, 300)))
+			enemy(1000, 200, 300)
+			world.frame = world.frame + 1
+			assert.equal(200, control:FoesAt(1000, 100))
+			assert.same({ 1307 / 200, 1307, 200 }, { control:LocalRatio(1000, 100, OURS, 300) })
+			assert.same({ 307 / 200, 307, 200 }, { control:LocalRatio(1000, 100, ALLIED, 60) })
+		end)
+
 		it("tells the enemies apart: seen, remembered, towers", function()
 			enemy(1000, 1, 300)
 			enemyam.MEMORY[95] = { id = 95, metal = 10, UNIT = { RANGE = { G = 300 } }, layer = "G", x = 1000, z = 100 }

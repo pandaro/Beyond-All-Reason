@@ -447,6 +447,8 @@ describe("SGO military_intercept", function()
 			before_each(function()
 				tactictm.PUSH = M.spotTarget(5, 600, 600) -- the army pushes, all of it
 				militarytm.LINES[0] = { anchor = 0, count = 4, force = 216, killedAll = 0, lostAll = 0, MEMBERS = list }
+				militarytm.LINES[0].x, militarytm.LINES[0].z = 600, 600
+				militarytm.LINES[0].foeKilled, militarytm.LINES[0].foeLost = 0, 0
 				buildingstm.SpotAt = function()
 					return 600, 600
 				end
