@@ -415,17 +415,16 @@ function ManagementTM:watchOpening()
 	self:LookOpening()
 end
 
---the storage of the resource does not last a turn of SGO: level < (pull - income) * the seconds of a turn
---(Schedule.STEP), of EconomyTM now. What is asked (pull), not what is spent: with the storage empty no more than the
---income is spent
+--the storage of the resource does not last a turn of SGO: level < (expense - income) * the seconds of a turn
+--(Schedule.STEP), of EconomyTM now
 local function stalls(economytm, resource)
-	local lacking = economytm:Now(resource, "pull") - economytm:Now(resource, "income")
-	return economytm:Now(resource, "level") < lacking * Schedule.STEP / Toolbox.SECOND
+	local spent = economytm:Now(resource, "expense") - economytm:Now(resource, "income")
+	return economytm:Now(resource, "level") < spent * Schedule.STEP / Toolbox.SECOND
 end
 
 --order 75 (pandaro): only in the opening, while metal or energy stalls (stalls) the lab waits (LabsTM:hold) and a
 --builder of the opening makes energy (energyStall); then the lab goes on. The builders that help or wait look again. The black box:
---"[SGO bb] <frame> <team> openpause event=pause res=metal level=12 pull=9.5 expense=6.0 income=4.0" when the lab waits,
+--"[SGO bb] <frame> <team> openpause event=pause res=metal level=12 expense=9.5 income=4.0" when the lab waits,
 --"event=resume res=metal ... seconds=14" when it goes on, of the resource that stalled
 function ManagementTM:watchPause()
 	local OPENING, economytm = self.OPENING, self.ai.economytm
@@ -440,11 +439,10 @@ function ManagementTM:watchPause()
 	if DebugGM.BLACKBOX then
 		local res = pause or was --[[@as string]]
 		local text = string.format(
-			"event=%s res=%s level=%d pull=%.1f expense=%.1f income=%.1f",
+			"event=%s res=%s level=%d expense=%.1f income=%.1f",
 			pause and "pause" or "resume",
 			res,
 			economytm:Now(res, "level"),
-			economytm:Now(res, "pull"),
 			economytm:Now(res, "expense"),
 			economytm:Now(res, "income")
 		)
