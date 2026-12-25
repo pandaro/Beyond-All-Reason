@@ -16,12 +16,10 @@
 
 --TEMPORARY: the numbers of the contact and of the estimate
 local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a fight is over
---ENTER and EXIT: the values of pandaro (13 December 2026, decision 89), to be tuned
-local ENTER = 3 --@tune 1 10 our metal over theirs that a fight of a line calls for
 local EXIT = 0.5 --@tune 0.1 1.1 (order 34, pandaro) our metal over theirs under which a squad that forms gathers
 local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward a squad arrives (arriving)
 local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours within which a squad gathers under it
-MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = ENTER, EXIT, QUIET_FRAMES
+MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = EXIT, QUIET_FRAMES
 MilitaryTM.WALL_COVER = WALL_COVER
 
 local KINDS = { "STATIC", "G", "A", "S" } --of EnemyAM
@@ -100,13 +98,6 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
 	end
 	local circle, layer = self:Circle(SQUAD), self:layerAt(SQUAD, x, z)
 	return self.ai.controlam:Estimate(FIGHT, force, circle, layer, x, z, TARGET)
-end
-
---the metal that a squad needs to estimate ratio (ENTER if nil) in the fight just estimated (self.FIGHT): ratio times
---the metal of the enemy, less our turrets; 0 at least
-function MilitaryTM:NeedOfFight(ratio)
-	local FIGHT = self.FIGHT or ControlAM.NewFight()
-	return mathMax(0, (ratio or ENTER) * FIGHT.enemy - FIGHT.turrets)
 end
 
 -- the contact

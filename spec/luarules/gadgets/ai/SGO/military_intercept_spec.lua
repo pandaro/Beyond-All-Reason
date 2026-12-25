@@ -1194,9 +1194,7 @@ describe("SGO military_intercept", function()
 			assert.same({ false, false }, { MOVES[1], MOVES[2] }) -- the group still
 		end)
 
-		-- in contact the fight calls who is enough for the group (fightTarget), on its arc; who is not called has the
-		-- place of the row, here 30 from the middle of the group whatever its range. Before the fix it had no order
-		it("in contact: the one not called has its place in the row, by the group", function()
+		it("in contact all of them on its arc (order 102)", function()
 			SgoTeam.place(world, M.newID(), "armllt", 1, 200, 200)
 			part = 0
 			local BLOB = blob(7, 1, 1, 20)
@@ -1207,10 +1205,10 @@ describe("SGO military_intercept", function()
 			M.moveTo(list, 900, 480, 3, 4)
 			local MOVES = moves()
 			assert.same({ -3, -3, 0, 0 }, posts())
-			assert.same({ true, list[1].called, nil }, { militarytm.LINES[-3].fighting, 1, list[2].called })
-			assert.near(0.8 * 600, math.sqrt((MOVES[1][1] - 128) ^ 2 + (MOVES[1][2] - 128) ^ 2), 1e-6) -- its arc
-			assert.near(30, math.sqrt((MOVES[2][1] - 128) ^ 2 + (MOVES[2][2] - 128) ^ 2), 1e-6)
-			assert.near(0, (MOVES[2][1] - 128) * (128 - 200) + (MOVES[2][2] - 128) * (128 - 200), 1e-6) -- across the way
+			assert.is_true(militarytm.LINES[-3].fighting)
+			for n = 1, 2 do
+				assert.near(0.8 * 600, math.sqrt((MOVES[n][1] - 128) ^ 2 + (MOVES[n][2] - 128) ^ 2), 1e-6)
+			end
 			MOVES = moves()
 			assert.same({ false, false }, { MOVES[1], MOVES[2] })
 		end)

@@ -584,8 +584,7 @@ describe("SGO military_escort", function()
 		end)
 	end)
 
-	-- order 56: the line turns toward who attacks it. armpw: 54 metal, range 180 (its arc at 144), engage 429; ENTER
-	-- is 3
+	-- order 56: the line turns toward who attacks it. armpw: 54 metal, range 180 (its arc at 144), engage 429
 	describe("in a fight (order 56)", function()
 		local LINE, BLOB ---@type table, table
 
@@ -681,13 +680,12 @@ describe("SGO military_escort", function()
 
 		describe("the target is who is in contact now", function()
 			it("a new blob closer in the fight: orders toward it", function()
-				assert.equal(1, fights()) -- the scout: one unit, the closest
+				assert.equal(4, fights()) -- the scout: all of them
 				local NEW = M.newBlob(10, 500, 600, 200)
 				world.blobs.G[2] = NEW
 				militarytm:turnLine(LINE, 110)
 				assert.is_true(near(list[1], NEW, 144))
-				assert.same({ 4, 4 }, { called(list), fights() }) -- all toward the new one: 603 needed, 216 there; the
-				-- unit 4 already called, its place less than LINE_MOVE away: no new order
+				assert.same({ 4, 8 }, { called(list), fights() }) -- all toward the new one
 			end)
 
 			it("the first blob gone and another in contact: orders", function()
@@ -700,16 +698,16 @@ describe("SGO military_escort", function()
 			it("the blob changes its name on the spot: no new order", function()
 				world.blobs.G[1] = M.newBlob(10, 700, 650, 1)
 				militarytm:turnLine(LINE, 110)
-				assert.equal(1, fights())
+				assert.equal(4, fights())
 			end)
 
 			it("moved LINE_MOVE or less, no new order; more, a new one", function()
-				BLOB.POS.x = 650
+				BLOB.POS.x = 690
 				militarytm:turnLine(LINE, 110)
-				assert.equal(1, fights())
+				assert.equal(4, fights())
 				BLOB.POS.x = 400
 				militarytm:turnLine(LINE, 120)
-				assert.equal(2, fights())
+				assert.equal(8, fights())
 			end)
 
 			it("a unit come in the fight is called as the others", function()
@@ -725,75 +723,73 @@ describe("SGO military_escort", function()
 		end)
 
 		describe("how many", function()
-			it("a scout: the closest enough, the others keep their places", function()
-				assert.same({ 1, 0, 0, 0 }, {
-					fightOf(list[4]) and 1 or 0,
-					fightOf(list[1]) and 1 or 0,
-					fightOf(list[2]) and 1 or 0,
-					fightOf(list[3]) and 1 or 0,
-				})
-			end)
-
-			it("an enemy stronger than the line: all of them", function()
+			-- order 102 (pandaro): all go
+			it("the whole line, a scout or an army", function()
+				assert.equal(4, called(list))
 				BLOB.KNOWN.THREAT.G = 1000
 				militarytm:turnLine(LINE, 110)
-				assert.equal(4, called(list))
+				assert.same({ 4, 4 }, { called(list), fights() })
 			end)
 
-			it("an antiair that is called does not fill the need: one more goes (order 95)", function()
-				list[4].UNIT = setmetatable({ category = "antiair" }, { __index = list[4].UNIT }) -- the closest
-				BLOB.KNOWN.THREAT.G = 36 -- 108 needed: two, and the antiair
-				militarytm:turnLine(LINE, 110)
-				assert.equal(3, called(list))
-			end)
-
-			it("an enemy that grows: more units by the same rule, none goes back", function()
-				BLOB.KNOWN.THREAT.G = 50 -- 150 needed: three
-				militarytm:turnLine(LINE, 110)
-				assert.equal(3, called(list))
-				BLOB.KNOWN.THREAT.G = 1
-				militarytm:turnLine(LINE, 120)
-				assert.equal(3, called(list))
-				assert.equal(3, fights())
-			end)
-
-			it("two targets: the closest to the line first, who is not needed there to the other", function()
+			it("two targets: all to the closest to the line", function()
 				militarytm:endLineFight(LINE, "over", 105)
 				world.orders = {}
 				M.moveTo(list, 500, 300, 1, 3)
 				M.moveTo(list, 3000, 300, 4, 4)
-				local A, B = M.newBlob(11, 500, 600, 30), M.newBlob(12, 3000, 600, 1) -- 90 needed at A: two
+				local A, B = M.newBlob(11, 500, 600, 30), M.newBlob(12, 3000, 600, 1)
 				world.blobs.G[1], world.blobs.G[2] = A, B
 				militarytm:turnLine(LINE, 200)
 				assert.equal(2, militarytm.lineTargetCount)
-				local atA = (near(list[1], A, 144) and 1 or 0)
-					+ (near(list[2], A, 144) and 1 or 0)
-					+ (near(list[3], A, 144) and 1 or 0)
-				assert.same({ 2, true, 3 }, { atA, fightOf(list[4]) ~= nil, called(list) })
+				local TARGET, atIt = militarytm.LINE_TARGETS[1], 0
+				for n = 1, 4 do
+					atIt = atIt + (near(list[n], TARGET, 144) and 1 or 0)
+				end
+				assert.same({ 4, 4 }, { atIt, fights() })
+			end)
+
+			it("who may not go to the closest goes to the next one", function()
+				militarytm:endLineFight(LINE, "over", 105)
+				world.orders = {}
+				local A, B = M.newBlob(11, 700, 700, 30), M.newBlob(12, 500, 620, 1)
+				world.blobs.G[1], world.blobs.G[2] = A, B
+				LINE.x, LINE.z = 700, 600
+				tactictm.MayGo = function(_, _, x)
+					return x, 500, x < 640
+				end
+				militarytm:turnLine(LINE, 200)
+				for n = 1, 4 do
+					local x = fightOf(list[n])
+					assert.is_true(not x or x < 640)
+				end
+				assert.is_true(called(list) > 0)
 			end)
 		end)
 
 		describe("where", function()
-			it("32 units in line, an attack on a tip: within their range (order 59: past the line too)", function()
-				tactictm.Line = function()
-					return { 200, 1000, 2000 }, { 500, 500, 500 }, 3
-				end
-				local units = M.army(32)
-				for n, behaviour in ipairs(units) do
-					M.moveTo(units, 100 + 60 * n, 500, n, n)
-					behaviour.lineX = nil
-				end
-				local BIG = lineOf(units)
-				world.blobs.G[1] = M.newBlob(9, 2000, 650, 140) -- on the east tip: 420 needed, 8 units
-				militarytm:turnLine(BIG, 200)
-				assert.equal(8, called(units))
-				for _, behaviour in ipairs(units) do
-					local x, z = fightOf(behaviour)
-					if x then
-						assert.is_true(math.sqrt((x - 2000) ^ 2 + (z - 650) ^ 2) <= 180)
+			it(
+				"32 units in line, an attack on a tip: all, on arcs LINE_SPACING apart from 0.8 of their range",
+				function()
+					tactictm.Line = function()
+						return { 200, 1000, 2000 }, { 500, 500, 500 }, 3
+					end
+					local units = M.army(32)
+					for n, behaviour in ipairs(units) do
+						M.moveTo(units, 100 + 60 * n, 500, n, n)
+						behaviour.lineX = nil
+					end
+					local BIG = lineOf(units)
+					world.blobs.G[1] = M.newBlob(9, 2000, 650, 140) -- on the east tip
+					militarytm:turnLine(BIG, 200)
+					assert.equal(32, called(units))
+					for _, behaviour in ipairs(units) do
+						local x, z = fightOf(behaviour)
+						if x then
+							local farther = (math.sqrt((x - 2000) ^ 2 + (z - 650) ^ 2) - 144) / militarytm.LINE_SPACING
+							assert.near(math.floor(farther + 0.5), farther, 1e-6)
+						end
 					end
 				end
-			end)
+			)
 
 			it("a full arc: the next one LINE_SPACING farther", function()
 				local units = M.army(12)
@@ -1105,22 +1101,16 @@ describe("SGO military_escort", function()
 				assert.equal(0, #world.orders)
 			end)
 
-			it("who is out for one that stops comes back, though another lets units out", function()
+			it("who is out for one that stops goes to another that lets units out, or comes back", function()
 				turn(200)
 				local OTHER = M.newBlob(32, 640, 800, 1)
 				HITTER.hitsOurs, HITTER.KNOWN.THREAT.G, OTHER.hitsOurs = false, 1, true
 				world.blobs.G = { HITTER, OTHER }
 				militarytm.LINE_TARGETS[1], militarytm.LINE_TARGETS[2], militarytm.lineTargetCount = HITTER, OTHER, 2
 				turn(230)
-				assert.equal(3, #M.ordersOf(SgoTeam.CMD.MOVE))
-			end)
-
-			it("the hitter needs one, the others out stay; it stops: all come back", function()
-				turn(200)
-				HITTER.KNOWN.THREAT.G = 1
-				assert.same({ 0, 1, 0, 0, 0 }, turn(210))
-				HITTER.hitsOurs = false
-				turn(220)
+				assert.equal(0, #M.ordersOf(SgoTeam.CMD.MOVE)) -- the places there are the same by LINE_MOVE
+				OTHER.hitsOurs = false
+				turn(260)
 				assert.equal(4, #M.ordersOf(SgoTeam.CMD.MOVE))
 			end)
 		end)
@@ -1131,7 +1121,7 @@ describe("SGO military_escort", function()
 			militarytm:endLineFight(LINE, "over", 160)
 			assert.equal(
 				1,
-				#M.lines("linefight post=0 units=4 metal=1 frames=60 .* orders=2 targets=2 gap=30 called=2 line=4")
+				#M.lines("linefight post=0 units=4 metal=1 frames=60 .* orders=2 targets=2 gap=30 called=4 line=4")
 			)
 		end)
 	end)

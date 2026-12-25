@@ -31,9 +31,8 @@
 --closest blob of the ground if it is closer than the closest base of an enemy team, else that base (EnemyAM:Side).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
---blobs in contact now, the closest to the line first; for each, from the unit closest to it, the units it needs to
---have the estimate ENTER there, all of the line if not enough; who is not needed at the first goes to the next. A
---unit called stays called until the fight ends; who is not called keeps its place. The called FIGHT to a place on an
+--blobs in contact now, the closest to the line first: all the units go to it (order 102), who may not to the next; a
+--unit with a place at none keeps the one in the line. The called FIGHT to a place on an
 --arc around their target, on our side (arcPlaces); an order is given again only to a unit whose place moved more
 --than LINE_MOVE. Order 95 (pandaro): the ones of the army on the line go beyond it, up to their arc, on who hits a
 --building or a builder of ours (TacticTM:MayCallOut); else, and once the
@@ -263,7 +262,7 @@ local function newLine(anchor)
 		fightId = 0, --the fight, behaviour.called of its units called (order 56)
 		orders = 0, --the turns it gave orders in the fight, the black box
 		targets = 0, --the targets it had, the black box
-		SEEN = {}, --blob ID -> the last pass of lineFight in which it let the units out of the line, 0 if none: its targets
+		SEEN = {}, --blob ID -> true: the targets it had in this fight
 		ANSWERED = {}, --blob ID -> true: the attacks that the army on the line answers in this fight (TacticTM:Answers)
 		orderFrame = 0, --its last orders
 		gap = 0, --the most frames without orders with a contact
@@ -504,20 +503,14 @@ function MilitaryTM:turnLine(LINE, frame)
 	self:linePlaces(LINE, frame)
 end
 
-local CALLED_FIRST = 1e12 --added to the key of a unit not called yet (lineFight)
-
-local function byFightKey(a, b) --the closest to the target first; by the radius, then by the angle (arcPlaces)
+local function byFightKey(a, b) --by the radius, then by the angle (arcPlaces)
 	return a.fightKey < b.fightKey
 end
 
 --the units for the targets of the line (LINE_TARGETS, the closest first; order 56, pandaro: the line turns toward who
---attacks it). For each target, of the units not taken by one before, the ones called first (so a target that moves
---little, or changes its name on the spot, gets no new order), each from the closest to it, until their metal
---(FightMetal: none of an antiair) is the metal with which the estimate there is ENTER (NeedOfFight). ENTER, 3: with forces
---that all fire together, who is N times stronger loses about 1 - sqrt(1 - 1/N^2) of its units: all when even, 25% at 1.5, 13% at 2, 6% at 3, 3% at 4;
---over 3 there is little to gain. Not enough: all of them. A unit called before and not taken now keeps its order
---(nobody goes back while there is a contact); the others keep their places (linePlaces). The taken to arcPlaces. The
---army back calls nobody (order 88, the reviewer): all keep their places; nor the ones on a leak that stand, weak
+--attacks it). For each target that it answers (TacticTM:Answers, order 103: of the army on the line) all the units with
+--no place yet (order 102, pandaro: all go), so all to the closest, and to the next ones who may not go to the ones
+--before: to arcPlaces. A unit called before and given no place now is back in its place (linePlaces). The army back calls nobody (order 88, the reviewer): all keep their places; nor the ones on a leak that stand, weak
 --(TacticTM:LeakStands), and who it had called, while it attacked, goes back to its post
 function MilitaryTM:lineFight(LINE, frame)
 	local TARGETS, MEMBERS = self.LINE_TARGETS, LINE.MEMBERS
@@ -529,12 +522,9 @@ function MilitaryTM:lineFight(LINE, frame)
 	for t = 1, (back or stands) and 0 or self.lineTargetCount do
 		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
 	end
-	for n = 1, LINE.count do --called no more: taken and given no place; out for a target that lets nobody out now
+	for n = 1, LINE.count do --given no place: called no more
 		local behaviour = MEMBERS[n]
-		local taken = behaviour.fightPass == pass
-		if
-			behaviour.placePass ~= pass and (taken or stands or behaviour.outX and LINE.SEEN[behaviour.outFor] ~= pass)
-		then
+		if behaviour.placePass ~= pass then
 			behaviour.called, behaviour.fightX, behaviour.outX = nil, nil, nil
 		end
 	end
@@ -554,18 +544,12 @@ end
 --the units of the line for the target BLOB in the pass of lineFight (see there), to arcPlaces; how many orders
 function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	local FREE, MEMBERS = self.FIGHT_UNITS, LINE.MEMBERS
-	local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
 	local free, tactictm = 0, self.ai.tactictm
-	local out = tactictm:MayCallOut(LINE, BLOB)
 	for n = 1, LINE.count do
 		local behaviour = MEMBERS[n]
-		--on who hits our things also the ones that a target before took and gave no place
-		if behaviour.fightPass ~= pass or out and behaviour.placePass ~= pass then
-			local x, z = behaviour.lineAtX, behaviour.lineAtZ
+		if behaviour.placePass ~= pass then
 			free = free + 1
 			FREE[free] = behaviour
-			behaviour.fightKey = (x and Toolbox.DistanceSquared(x, z, targetX, targetZ) or HUGE)
-				+ (behaviour.called == LINE.fightId and 0 or CALLED_FIRST)
 		end
 	end
 	Toolbox.ClearTail(FREE, free)
@@ -573,38 +557,25 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 		return 0
 	end
 	if not LINE.SEEN[BLOB.id] then
-		LINE.targets, LINE.SEEN[BLOB.id] = LINE.targets + 1, 0
+		LINE.targets, LINE.SEEN[BLOB.id] = LINE.targets + 1, true
 	end
 	if LINE.anchor == FRONT_KEY and tactictm.army == "line" and not tactictm:Answers(LINE, BLOB) then
 		LINE.refusedWeak = (LINE.refusedWeak or 0) + (DebugGM.BLACKBOX and free or 0)
 		return 0
 	end
-	table.sort(FREE, byFightKey)
-	self:Estimate(LINE, targetX, targetZ, BLOB)
-	local need, metal, take = self:NeedOfFight(MilitaryTM.ENTER), 0, 0
-	while take < free and (take == 0 or metal < need) do
-		take = take + 1
-		metal = metal + MilitaryTM.FightMetal(FREE[take].UNIT) --an antiair goes too, and fills nothing
-	end
-	if metal < need then
-		take = free
-	end
-	for n = 1, take do
-		FREE[n].fightPass = pass
-	end
-	LINE.SEEN[BLOB.id] = out and pass or 0
-	return self:arcPlaces(LINE, BLOB, take, out)
+	return self:arcPlaces(LINE, BLOB, tactictm:MayCallOut(LINE, BLOB))
 end
 
---the places of the first take units of FIGHT_UNITS (order 56): on an arc around the target, on
+--the places of the units of FIGHT_UNITS (order 56): on an arc around the target, on
 --our side (centred on the way from the target to the point of the line closest to it: linePoints), at ARC_RANGE of the
 --range of the unit, a unit every LINE_SPACING, at most a half circle; a full arc goes on one LINE_SPACING farther.
 --Different ranges make different arcs. The units of an arc in the order of their angle around the target, so they do
 --not cross. A FIGHT only to a unit not called yet, or whose place moved more than LINE_MOVE; how many. A place where the
 --unit may not go (TacticTM:MayGo, order 90) is not given: it is called no more, and takes its place in the line; with
---out (fightTarget) beyond the line it is, but under an enemy tower
-function MilitaryTM:arcPlaces(LINE, BLOB, take, out)
+--out (TacticTM:MayCallOut) beyond the line it is, but under an enemy tower
+function MilitaryTM:arcPlaces(LINE, BLOB, out)
 	local FREE = self.FIGHT_UNITS
+	local take = #FREE
 	local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
 	local XS, ZS, points = self:linePoints(LINE)
 	local pointX, pointZ, closest = LINE.x, LINE.z, HUGE
@@ -624,9 +595,6 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take, out)
 		angle = angle > PI and angle - 2 * PI or angle < -PI and angle + 2 * PI or angle
 		behaviour.fightRadius = mathMax(LINE_SPACING, ARC_RANGE * (behaviour.UNIT.maxRange or 0))
 		behaviour.fightKey = behaviour.fightRadius * 16 + angle
-	end
-	for n = take + 1, #FREE do
-		FREE[n].fightKey = HUGE
 	end
 	table.sort(FREE, byFightKey)
 	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
@@ -676,7 +644,6 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take, out)
 				local command = leak and CMD.MOVE or CMD.FIGHT
 				local timeout = behaviour:TimeoutTo(unitX, unitZ, x, z)
 				behaviour.outX, behaviour.outZ = over and x or nil, over and z or nil --before the gate looks
-				behaviour.outFor = over and BLOB.id or nil
 				behaviour:Order(command, x, z, timeout, leak and "leak" or "fight")
 				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
 				behaviour.lineX = nil --back to its place after the fight

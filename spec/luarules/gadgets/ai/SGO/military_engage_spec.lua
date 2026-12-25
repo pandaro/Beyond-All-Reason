@@ -137,18 +137,6 @@ describe("SGO military_engage", function()
 			end
 		)
 
-		it("NeedOfFight: the ratio times their metal, less our turrets; never under 0", function()
-			enemy(400, 100, 400)
-			turret(500, "armllt", 300, 300)
-			world.DEFS[world.ids.armllt].THREAT.G = 100
-			militarytm:Estimate(SQUAD, 200, 100, nil)
-			assert.equal(500, militarytm:NeedOfFight(1.5))
-			assert.equal(400 * 3 - 100, militarytm:NeedOfFight())
-			world.DEFS[world.ids.armllt].THREAT.G = 85
-			world.blobs.G = {}
-			militarytm:Estimate(SQUAD, 200, 100, nil)
-			assert.equal(0, militarytm:NeedOfFight())
-		end)
 	end)
 
 	describe("the contact", function()

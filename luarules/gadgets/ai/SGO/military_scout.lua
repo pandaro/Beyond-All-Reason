@@ -32,7 +32,7 @@
 --  not made again
 
 --TEMPORARY: the numbers of the scouts
-local SCOUT_ENTER = 1.5 --@tune 1 3 estimate of the scout alone over which it attacks (not ENTER of the squads)
+local SCOUT_ENTER = 1.5 --@tune 1 3 estimate of the scout alone over which it attacks
 local SCOUT_REACH = 150 --@tune 75 300 elmos from its cell where a scout has arrived
 local SCOUT_AGE_MOST = 5400 --@tune 2700 10800 frames: an older cell is worth as much
 local SCOUT_TIME = 300 --@tune 150 900 frames added to the time to get to a cell: the closest cells are not all
