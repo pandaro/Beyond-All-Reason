@@ -366,9 +366,7 @@ local function newDefs()
 		end
 		-- as ArmyGM: where it fights, the farthest of its range, sight and radar; 0 unarmed
 		local sees = math.max(UNIT.sightDistance or 0, UNIT.radarDistance or 0)
-		UNIT.look = UNIT.maxRange > 0 and sees or 0
-		UNIT.engage = math.max(UNIT.maxRange, UNIT.look)
-		UNIT.artilleryRange = UNIT.artilleryRange or 0 -- no artillery, unless the spec says so
+		UNIT.engage = UNIT.maxRange > 0 and math.max(UNIT.maxRange, sees) or 0
 		DEFS[defId], ids[UNIT.name] = UNIT, defId
 	end
 	return DEFS, ids

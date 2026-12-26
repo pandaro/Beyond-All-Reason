@@ -39,6 +39,8 @@ local MIN_DAMAGE = 1 --the weapons that only spawn, aim or scan do 1 or less
 --TEMPORARY: a raider is fast and cheap among the army of its level and network (the user: from the data, not from lists)
 local RAIDER_SPEED = 1.2 --@tune 1 1.5 speed over the median of the army of its level and mtype from which a unit is fast
 local RAIDER_COST = 1 --@tune 0.6 1.5 metal over the median of the army of its level and mtype up to which a unit is cheap
+--TEMPORARY (order 110, pandaro): over the range of the popup towers of level 2 (730); the artillery of level 1 has 710
+local ARTILLERY_RANGE = 750 --elmos on the ground over which a unit of the army that does not fire straight is artillery
 
 function ArmyGM:Name()
 	return "ArmyGM"
@@ -293,6 +295,7 @@ end
 
 function ArmyGM:weapons(UNIT, unitDef)
 	UNIT.RANGE = { G = 0, A = 0, S = 0, W = 0 } --of the weapons that shoot by themselves
+	UNIT.arcRange = 0 --on the ground, of the ones that do not fire straight (arcs)
 	UNIT.DPS = { G = 0, A = 0, S = 0, W = 0 } --without paralyzers
 	UNIT.paralyzer = false --some weapon that shoots by itself paralyzes
 	UNIT.strikeRange = 0 --of the weapons that shoot only by order: nuke, tactical missile, dgun
@@ -340,12 +343,23 @@ function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS, number)
 	end
 end
 
+--the weapon does not fire straight: a rocket that goes up first, a missile that flies on an arc, a shell; not a beam, a
+--laser, nor a shell that hurts only what it touches (impactOnly: the bullet of armsnipe is a Cannon too)
+local function arcs(weaponDef)
+	return weaponDef.type == "StarburstLauncher"
+		or weaponDef.type == "MissileLauncher" and weaponDef.trajectoryHeight > 0
+		or weaponDef.type == "Cannon" and not weaponDef.impactOnly
+end
+
 function ArmyGM:armament(UNIT, weapon, weaponDef, PARAMS, set, SETS) --a weapon that shoots by itself
 	local targets = weapon.onlyTargets or {}
 	for _, layer in ipairs(LAYERS) do
 		local damage = hits(layer, weaponDef, targets) and damageAt(layer, weaponDef, PARAMS) or 0
 		if damage > MIN_DAMAGE then
 			UNIT.RANGE[layer] = math.max(UNIT.RANGE[layer], weaponDef.range)
+			if layer == "G" and arcs(weaponDef) then
+				UNIT.arcRange = math.max(UNIT.arcRange, weaponDef.range)
+			end
 			UNIT.paralyzer = UNIT.paralyzer or weaponDef.paralyzer
 			SETS[layer] = SETS[layer] or {}
 			SETS[layer][set] = (SETS[layer][set] or 0) + dpsOf(damage, weaponDef)
@@ -564,11 +578,14 @@ end
 
 -- threat
 
---the range on the ground of a unit of the army that is an artillery against towers of less range (TacticTM:Artillery):
---official, of category attack; 0 for the others, a ship and one of level 3, that fights in front, too
-local function artilleryRange(UNIT)
-	local may = UNIT.official and UNIT.category == "attack" and UNIT.mtype ~= "shp" and UNIT.techLevel < 3
-	return may and UNIT.RANGE.G or 0
+--a unit of the army of the ground (category attack, official) that shoots from afar (ARTILLERY_RANGE) and not straight;
+--not a ship, nor one of level 3, that fights in front
+local function isArtillery(UNIT)
+	return UNIT.official
+		and UNIT.category == "attack"
+		and UNIT.mtype ~= "shp"
+		and UNIT.techLevel < 3
+		and UNIT.arcRange > ARTILLERY_RANGE
 end
 
 function ArmyGM:threats() --the threat of every unit, in metal, for every layer it shoots at
@@ -583,12 +600,12 @@ function ArmyGM:threats() --the threat of every unit, in metal, for every layer 
 			UNIT.THREAT[layer] = UNIT.RANGE[layer] > 0 and threat or 0
 		end
 		UNIT.threat = UNIT.maxRange > 0 and threat or 0
-		UNIT.artilleryRange = artilleryRange(UNIT)
+		UNIT.artillery = isArtillery(UNIT)
 		--where it fights, for the circle of a squad (MilitaryTM:Circle): the farthest of its range, its sight and its
-		--radar; 0 unarmed (a radar on wheels), it counts for nothing. look, without its range: of an artillery, that fires
-		--from behind, and must not make the fight of the others wider (MilitaryTM:ArmyRange)
-		UNIT.look = UNIT.maxRange > 0 and math.max(UNIT.sightDistance, UNIT.radarDistance) or 0
-		UNIT.engage = math.max(UNIT.maxRange, UNIT.look)
+		--radar; 0 unarmed (a radar on wheels), it counts for nothing. The range of an artillery is left out: it fires from
+		--behind, and must not make the fight of the others wider (MilitaryTM.ArmyRange)
+		local range = UNIT.artillery and 0 or UNIT.maxRange
+		UNIT.engage = UNIT.maxRange > 0 and math.max(range, UNIT.sightDistance, UNIT.radarDistance) or 0
 	end
 end
 

@@ -78,6 +78,8 @@ local PLAIN_WEAPON = {
 	energyCost = 0,
 	waterWeapon = false,
 	paralyzer = false,
+	trajectoryHeight = 0,
+	impactOnly = false,
 }
 
 local function weapon(targets, changes)
@@ -801,13 +803,13 @@ describe("SGO ArmyGM", function()
 		assert.same({ 5, 1, false }, { FEATURES.rock.metal, FEATURES.rock.energy, FEATURES.rock.blocking })
 	end)
 
-	it("gives the range as artillery to the army of the ground, no ship, none of level 3", function()
+	it("marks as artillery the army of the ground over 750 elmos of range, no ship, none of level 3", function()
 		local function shooter(name, range, changes)
 			return unit(name, merged({ class = "bot2", weapons = { gun({ range = range }) } }, changes))
 		end
 		local UNITS = newArmy({
-			shooter("armfar", 900),
-			shooter("armnear", 899),
+			shooter("armfar", 751),
+			shooter("armnear", 750),
 			shooter("armship", 1500, { class = "boat5" }),
 			shooter("armgiant", 1400, { params = { techlevel = "3" } }),
 			unit("armflak", { class = "bot2", weapons = { flak({ range = 1200 }) } }),
@@ -816,12 +818,80 @@ describe("SGO ArmyGM", function()
 		}).UNITS
 		local FOUND = {}
 		for name, UNIT in pairs(UNITS) do
-			FOUND[name] = UNIT.artilleryRange > 0 and UNIT.artilleryRange or nil
+			FOUND[#FOUND + 1] = UNIT.artillery and name or nil
 		end
-		assert.same({ armfar = 900, armnear = 899 }, FOUND)
-		--where it fights: with its range, and without, as an artillery
-		assert.same({ 900, UNITS.armfar.sightDistance }, { UNITS.armfar.engage, UNITS.armfar.look })
+		assert.same({ "armfar" }, FOUND)
+		--where it fights: of an artillery its sight, of the others the range too
+		assert.same({ UNITS.armfar.sightDistance, 750 }, { UNITS.armfar.engage, UNITS.armnear.engage })
 	end)
+
+	-- order 110 (pandaro): from the files of the units, who shoots over 750 and not straight
+	it(
+		"the artillery of the game: its rockets, missiles on an arc and shells; not a straight shot, nor a short one",
+		function()
+			local ARTILLERY = {
+				"units/CorVehicles/T2/cortrem.lua",
+				"units/CorVehicles/T2/corvroc.lua",
+				"units/ArmVehicles/T2/armmerl.lua",
+				"units/Legion/Vehicles/T2 Vehicles/legavroc.lua",
+				"units/CorBots/T2/corhrk.lua",
+				"units/Legion/Bots/T2 Bots/leghrk.lua",
+				"units/Legion/Vehicles/T2 Vehicles/leginf.lua",
+				"units/Legion/Vehicles/T2 Vehicles/legmed.lua",
+				"units/Legion/Vehicles/T2 Vehicles/legamcluster.lua",
+				"units/CorBots/T2/cormort.lua",
+				"units/ArmVehicles/T2/armmart.lua",
+				"units/CorVehicles/T2/corban.lua",
+				"units/CorVehicles/T2/cormart.lua",
+			}
+			local OTHERS = { -- straight: the first four; short; the hovercraft; the carrier, that only aims
+				"units/ArmVehicles/T2/armmanni.lua",
+				"units/CorVehicles/T2/corsiegebreaker.lua",
+				"units/ArmBots/T2/armsnipe.lua",
+				"units/Legion/Bots/T2 Bots/legsrail.lua",
+				"units/CorVehicles/corwolv.lua",
+				"units/ArmVehicles/armart.lua",
+				"units/Legion/Bots/T2 Bots/legbart.lua",
+				"units/ArmHovercraft/armmh.lua",
+				"units/CorHovercraft/cormh.lua",
+				"units/Legion/Hovercraft/legmh.lua",
+				"units/Legion/Vehicles/T2 Vehicles/legvcarry.lua",
+			}
+			local units, NAMES = {}, {}
+			local function read(file)
+				for name, FILE in pairs(VFS.Include(file)) do
+					local mounted = {}
+					for _, mount in ipairs(FILE.weapons) do
+						local def
+						for key, weaponFile in pairs(FILE.weapondefs) do
+							def = key:lower() == mount.def:lower() and weaponFile or def
+						end
+						mounted[#mounted + 1] = weapon((mount.onlytargetcategory or ""):lower(), {
+							type = def.weapontype,
+							range = def.range,
+							trajectoryHeight = def.trajectoryheight or 0,
+							impactOnly = def.impactonly == true or def.impactonly == 1,
+							damages = { [DEFAULT] = def.damage.default or 0, [VTOL] = 0, [SUBS] = 0 },
+							customParams = def.customparams,
+						})
+					end
+					local class = FILE.movementclass:lower()
+					units[#units + 1] = unit(name, { class = class, weapons = mounted, params = FILE.customparams })
+					NAMES[#NAMES + 1] = name
+				end
+			end
+			for _, file in ipairs(ARTILLERY) do
+				read(file)
+			end
+			for _, file in ipairs(OTHERS) do
+				read(file)
+			end
+			local UNITS = newArmy(units).UNITS
+			for n, name in ipairs(NAMES) do
+				assert.same({ name, n <= #ARTILLERY }, { name, UNITS[name].artillery })
+			end
+		end
+	)
 
 	it("marks as raider the army of the ground fast and cheap for its level and mtype, that hits the ground", function()
 		local function bot(name, speed, metal, changes)

@@ -40,15 +40,8 @@ describe("SGO military_engage", function()
 		end)
 
 		it("is the farthest of the range, the sight and the radar of its armed units", function()
-			local UNIT = world.DEFS[world.ids.armpw]
 			assert.equal(429, militarytm:Circle(SQUAD)) -- armpw: range 180, sight 429
-			UNIT.engage, UNIT.artilleryRange = 600, 600
-			assert.equal(600, militarytm:Circle(SQUAD))
-			world.ai.tactictm.TowerReach = function()
-				return 599
-			end
-			assert.equal(429, militarytm:Circle(SQUAD)) -- an artillery: its range is left out
-			UNIT.engage, UNIT.look = 0, 0 -- unarmed: they count for nothing
+			world.DEFS[world.ids.armpw].engage = 0 -- unarmed: they count for nothing
 			assert.equal(0, militarytm:Circle(SQUAD))
 		end)
 
@@ -161,10 +154,7 @@ describe("SGO military_engage", function()
 			assert.equal(SIGHT, militarytm:contactReach(SQUAD))
 			world.DEFS[world.ids.armpw].maxRange = 600
 			assert.equal(600, militarytm:contactReach(SQUAD))
-			world.DEFS[world.ids.armpw].artilleryRange = 600 -- it makes no contact wider
-			world.ai.tactictm.TowerReach = function()
-				return 599
-			end
+			world.DEFS[world.ids.armpw].artillery = true -- it makes no contact wider
 			assert.equal(SIGHT, militarytm:contactReach(SQUAD))
 		end)
 	end)

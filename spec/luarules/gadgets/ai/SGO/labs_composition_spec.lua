@@ -463,7 +463,6 @@ describe("SGO LabsTM, the composition of a lot", function()
 	describe("the artillery", function()
 		local HELD ---@type table<integer, number> unit def ID -> metal of the army
 		local COUNTS ---@type table
-		local tower ---@type number? the range to beat
 
 		local function army(metal, artillery)
 			HELD[ids.armpw], HELD[ids.armrock], COUNTS.armyMetal = metal - artillery, artillery, metal
@@ -471,11 +470,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 
 		before_each(function()
 			world.env.ArmyList.ON = true
-			world.DEFS[ids.armrock].artilleryRange = 700
-			world.ai.tactictm.TowerReach = function()
-				return tower
-			end
-			tower = 620
+			world.DEFS[ids.armrock].artillery = true
 			COUNTS = world.ai.alliesam.PURPOSES[SgoTeam.TEAM]
 			HELD = COUNTS.ARMY_METAL
 			income(20)
@@ -511,15 +506,6 @@ describe("SGO LabsTM, the composition of a lot", function()
 				return 200
 			end
 			assert.equal("armjeth", (choose()))
-		end)
-
-		it("is not made with no tower to outrange, nor against one of its range", function()
-			army(2000, 0)
-			assert.equal(ids.armrock, labstm:artilleryUnit({ ids.armrock }, false))
-			tower = 700
-			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
-			tower = nil
-			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
 		end)
 
 		it("needs no place in the list, nor the metal full; one of kind energy asks the energy as before", function()

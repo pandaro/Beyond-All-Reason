@@ -271,17 +271,12 @@ function LabsTM:mostCost(advanced)
 	return seconds * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST)
 end
 
---order 95: the mobile artillery (TacticTM:Artillery) that the lab makes now, whether the lab votes or has the
+--order 95: the mobile artillery (UNIT.artillery of ArmyGM) that the lab makes now, whether the lab votes or has the
 --list; nil if none. One that reaches a target, of a cost admitted (mostCost), with which the artillery is at most
 --ARTILLERY_SHARE of the metal of the army: so never before the army it stands with. Not while the mobile antiair
---lacks (aaLack), nor in a lot of a leak, nor with no tower to outrange (TacticTM:TowerReach). Of more, the one the army
---has the least metal of (leastHeld)
+--lacks (aaLack), nor in a lot of a leak. Of more, the one the army has the least metal of (leastHeld)
 function LabsTM:artilleryUnit(CANDIDATES, advanced)
-	local range = self.ai.tactictm:TowerReach()
-	if not range then
-		return nil
-	end
-	local held, army = self.ai.alliesam:ArtilleryMetal(self.teamId, range)
+	local held, army = self.ai.alliesam:ArtilleryMetal(self.teamId)
 	local room = (ARTILLERY_SHARE * army - held) / (1 - ARTILLERY_SHARE) --the metal of one with which it is the share
 	if room <= 0 or self.aaLackPart > 0 then
 		return nil
@@ -329,7 +324,7 @@ function LabsTM:leastHeld(CANDIDATES, want, most)
 		if want == "antiair" then
 			fit = UNIT.category == "antiair"
 		elseif UNIT.metalCost <= most and want == "artillery" then
-			fit = self.ai.tactictm:Artillery(UNIT) and (not kind or kind == "metal" or self:listAdmits(defId, kind))
+			fit = UNIT.artillery and (not kind or kind == "metal" or self:listAdmits(defId, kind))
 		elseif UNIT.metalCost <= most then
 			fit = kind and self:listAdmits(defId, kind)
 		end

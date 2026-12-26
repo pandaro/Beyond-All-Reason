@@ -365,8 +365,8 @@ function MilitaryTM:lineCentre(LINE)
 			sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
 		end
 		local UNIT = behaviour.UNIT
-		reach = mathMax(reach, self:ArmyRange(UNIT), UNIT.sightDistance or 0)
-		range = mathMax(range, self:ArmyRange(UNIT))
+		reach = mathMax(reach, MilitaryTM.ArmyRange(UNIT), UNIT.sightDistance or 0)
+		range = mathMax(range, MilitaryTM.ArmyRange(UNIT))
 	end
 	if placed == 0 then
 		return false
@@ -913,7 +913,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	local range, metal = 0, 0
 	for n = 1, count do
-		range = mathMax(range, self:ArmyRange(MEMBERS[n].UNIT))
+		range = mathMax(range, MilitaryTM.ArmyRange(MEMBERS[n].UNIT))
 		metal = metal + (MEMBERS[n].UNIT.metalCost or 0)
 	end
 	local total = points
@@ -1391,8 +1391,7 @@ function MilitaryTM:Behind()
 		local unitX, unitZ = MEMBER:Position()
 		if unitX then
 			count, x, z = count + 1, x + unitX, z + unitZ
-			local artillery = self.ai.tactictm:Artillery(MEMBER.UNIT)
-			range = math.max(range, artillery and 0 or MEMBER.UNIT.RANGE.G or 0)
+			range = math.max(range, MEMBER.UNIT.artillery and 0 or MEMBER.UNIT.RANGE.G or 0)
 		end
 	end
 	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
