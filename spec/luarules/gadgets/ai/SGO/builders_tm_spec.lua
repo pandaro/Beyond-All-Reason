@@ -1630,10 +1630,26 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		end
 
-		-- after the first builder 21 is out: the nano and the tower by it; the unit ID of the tower
+		-- the builders of the nano turret out (Openings.NANO_BUILDERS), 21 the last: it makes it, 22 and 23 help it
+		local function crew()
+			out(22)
+			out(23)
+			local last = out(21)
+			needsAt(world.frame + 30)
+			return last
+		end
+
+		-- after crew: the nano turret by 21, the tower by the commander; the unit ID of the tower
 		local function throughBase()
 			done(21)
-			return done(21)
+			return done(10)
+		end
+
+		local function alone() -- after crew: the two that helped the builder 21 die
+			for unitID = 22, 23 do
+				builderstm.BUILDERS[unitID]:OwnerDead()
+				SgoTeam.dead(world, unitID)
+			end
 		end
 
 		it("starts with the extractors a short walk away, two energy buildings and the lab", function()
@@ -1690,41 +1706,39 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("assistLab", commander.need)
 		end)
 
-		it("goes to the extractors once the metal is out, and does not come back with a little of it", function()
+		-- order 114, second trial (pandaro)
+		it("has the commander make the tower once a builder is out, then go to the extractors, for good", function()
 			start()
 			throughStart(true)
-			out(21)
-			recheck()
-			assert.are.equal("assistNano", commander.need)
-			world.metal = 5
-			needsAt(world.frame + 20 * 30)
-			builderstm:Update()
-			assert.are.same({ -ids.armmex, "expand" }, { (jobOf(10)), commander.need })
-			world.metal = 100
-			needsAt(world.frame + 20 * 30)
-			assert.are.equal(1, managementtm.INPUTS.mayLeave(managementtm))
-		end)
-
-		it("the lab waits while the eco makes the nano turret, not once it is finished or the eco dead", function()
-			start()
-			throughStart()
-			assert.is_nil(managementtm:OpeningPause())
+			assert.are.equal("assistLab", commander.need)
 			local first = out(21)
 			needsAt(world.frame + 30)
-			assert.are.equal("nano", managementtm:OpeningPause())
-			assert.are.equal("assistNano", commander.need) -- at once
-			local cmdID, x, z = jobOf(21)
-			create(700, world.DEFS[-cmdID].name, x, z, 21)
+			assert.are.same({ -ids.armllt, "llt" }, { (jobOf(10)), commander.need })
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(21) })
+			assert.are.equal("assistLab", first.need)
+			done(10)
+			assert.are.same({ -ids.armmex, "expand" }, { (jobOf(10)), commander.need })
 			first:OwnerDead()
 			SgoTeam.dead(world, 21)
 			needsAt(world.frame + 30)
-			assert.is_nil(managementtm:OpeningPause())
-			out(22)
-			needsAt(world.frame + 30)
-			assert.are.equal("nano", managementtm:OpeningPause())
-			SgoTeam.finished(world, 700)
-			needsAt(world.frame + 30)
-			assert.is_nil(managementtm:OpeningPause())
+			assert.are.equal(1, managementtm.INPUTS.mayLeave(managementtm))
+		end)
+
+		it("the first two builders make the energy that is missing together, else they help the lab", function()
+			start()
+			throughStart()
+			world.energy = 90 -- under a tenth of the storage
+			needsAt(world.frame + 20 * 30)
+			local first, second = out(22), out(23)
+			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(22)), first.need })
+			assert.are.same({ CMD.GUARD, 22 }, { jobOf(23) })
+			assert.are.equal("assistEnergy", second.need)
+			world.energy = 500
+			needsAt(world.frame + 20 * 30)
+			assert.are.equal("energyStall", first.need) -- it is finished
+			done(22)
+			recheck()
+			assert.are.same({ "assistLab", "assistLab" }, { first.need, second.need })
 		end)
 
 		it("the eco makes the tower then the radar, within the range of the tower from its lab", function()
@@ -1734,6 +1748,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			local lab = world.units[LAB]
 			create(650, "armllt", lab.x + 1200, lab.z) -- the tower of an extractor: not of the base
 			SgoTeam.finished(world, 650)
+			commander:OwnerDead() -- it makes no tower
+			SgoTeam.dead(world, 10)
 			SgoTeam.place(world, 21, "armck", cell(2, 3)).beingBuilt = true
 			local first = SgoTeam.behaviour(world, 21)
 			world.ai.labstm.LABS[LAB] = world.ai.labstm.LABS[LAB] or {}
@@ -1741,7 +1757,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ lab.x, lab.z }, { first.labX, first.labZ })
 			world.units[21].beingBuilt = nil
 			first:OwnerBuilt()
-			done(21) -- the nano turret: the opening is over, with the tower of the extractor
+			out(22)
+			out(23)
+			done(23) -- the nano turret: the opening is over, with the tower of the extractor
+			assert.are.equal("eco", first.post)
+			builderstm:Ready(first)
 			assert.is_true(managementtm:OpeningOver())
 			local range = world.ai.armygm.UNITS.armllt.RANGE.G
 			for _, WANTED in ipairs({ { -ids.armllt, "home:llt" }, { -ids.armrad, "home:radar" } }) do
@@ -1759,7 +1779,8 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("the eco after the opening makes them again if they are lost, and keeps the job", function()
 			start()
 			throughStart()
-			local first = out(21)
+			crew()
+			local first = builderstm.BUILDERS[22]
 			local tower = throughBase()
 			assert.is_true(managementtm:OpeningOver())
 			SgoTeam.dead(world, tower)
@@ -1808,52 +1829,24 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("assistLab", commander.need)
 		end)
 
-		it("the first builder makes the nano with the commander, then the tower of the base", function()
+		it("three builders make the nano turret together, with little metal too, and the lab does not wait", function()
 			start()
-			throughStart()
-			local first = out(21)
-			assert.are.same({ -ids.armnanotc }, { (jobOf(21)) })
-			assert.are.equal("nano", first.need)
-			recheck()
-			assert.are.same({ CMD.GUARD, 21 }, { jobOf(10) }) -- it helps the builder that goes to the nano
-			assert.are.equal("assistNano", commander.need)
+			world.flows.metal.income = 4
+			throughStart(true) -- with a spot free: no builder expands
+			local first, second = out(22), out(23)
+			assert.are.same({ "assistLab", "assistLab" }, { first.need, second.need })
+			local third = out(21)
+			assert.are.same({ -ids.armnanotc, "nano" }, { (jobOf(21)), third.need })
+			needsAt(world.frame + 30) -- at once, not at the next look of who helps
+			assert.are.same({ CMD.GUARD, 21 }, { jobOf(22) })
+			assert.are.same({ CMD.GUARD, 21 }, { jobOf(23) })
+			assert.are.same({ "assistNano", "assistNano" }, { first.need, second.need })
+			assert.is_nil(managementtm:OpeningPause())
 			done(21)
-			assert.are.same({ -ids.armllt, "llt" }, { (jobOf(21)), first.need })
 			assert.is_false(managementtm:OpeningOver())
-			done(21)
+			done(10) -- the tower of the commander
 			assert.is_true(managementtm:OpeningOver())
 			assert.is_false(commander.opening) -- the utility: it expands
-		end)
-
-		it("has the commander make energy under a tenth of the storage, while the eco goes to the nano", function()
-			start()
-			throughStart()
-			world.energy, world.flows.energy.pull = 150, 120
-			needsAt(20 * 30) -- the short average of EconomyTM has only the low reading
-			out(21)
-			recheck()
-			assert.are.equal("assistNano", commander.need)
-			world.energy = 90
-			needsAt(world.frame + 20 * 30)
-			recheck()
-			assert.are.same({ -ids.armsolar }, { (jobOf(10)) })
-			assert.are.equal("energyStall", commander.need)
-		end)
-
-		it("has the commander go to the extractors once the nano turret is finished; the base is of the eco", function()
-			start()
-			commander:OwnerBuilt()
-			for _ = 1, 4 do
-				done(10)
-			end
-			done(10, LAB)
-			local first = out(21)
-			recheck()
-			assert.are.same({ "nano", "assistNano" }, { first.need, commander.need })
-			done(21)
-			assert.are.equal("llt", first.need)
-			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
-			assert.are.equal("expand", commander.need)
 		end)
 
 		it("is over without a place for the radar: not a factor of the opening", function()
@@ -1863,7 +1856,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm.tryHome = function(self, who, kind)
 				return kind ~= "radar" and tryHome(self, who, kind)
 			end
-			out(21)
+			crew()
 			throughBase()
 			assert.is_true(managementtm:OpeningOver())
 			assert.are.equal(0, buildingstm:CountOf(ids.armrad))
@@ -1888,70 +1881,77 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("over while the commander builds an extractor leaves it to finish it", function()
 			start()
 			throughStart(true)
-			managementtm.OPENING.metalOut = true
+			managementtm.OPENING.mayLeave = true
 			builderstm:Ready(commander)
+			done(10) -- the tower
 			assert.are.equal("expand", commander.need)
 			create(700, "armmex", 1000, 700, 10)
-			for unitID, name in pairs({ [701] = "armnanotc", [702] = "armllt" }) do
-				create(unitID, name, 600, 500)
-				SgoTeam.finished(world, unitID)
-			end
+			create(701, "armnanotc", 600, 500)
+			SgoTeam.finished(world, 701)
 			assert.is_true(managementtm:OpeningOver())
 			assert.are.same({ "mex", 700 }, { commander.job, commander.buildingID })
 		end)
 
-		it("has every builder take a job, however many: one nano turret, by the next one if the first died", function()
+		it("has one nano turret, by the next builder out if the one that goes to make it died", function()
 			start()
 			throughStart(true)
-			local first, second = out(21), out(22) -- in the same frame
-			assert.are.same({ "nano", "expand" }, { first.need, second.need })
+			local first = crew()
+			local second, third = builderstm.BUILDERS[22], builderstm.BUILDERS[23]
 			first:OwnerDead()
 			SgoTeam.dead(world, 21) -- before the nano is started
-			local third, fourth = out(23), out(24)
-			assert.are.same({ "help", "help" }, { third.need, fourth.need }) -- no spot left
-			done(22) -- its extractor: it is the eco
-			assert.are.same({ "eco", "nano" }, { second.post, second.need })
 			recheck()
-			assert.are.same({ "assistNano", "assistNano" }, { third.need, fourth.need })
+			assert.are.same({ "assistLab", "assistLab" }, { second.need, third.need }) -- two are not enough
+			assert.are.equal("nano", out(24).need)
+			recheck()
+			assert.are.same({ "assistNano", "assistNano" }, { second.need, third.need })
+			assert.are.equal("assistNano", out(25).need)
 		end)
 
-		it("has the first builder make the nano with little metal too, with a spot free", function()
-			start()
-			world.flows.metal.income = 4
-			throughStart(true)
-			local first, second = out(21), out(22)
-			assert.are.same({ "nano", "expand" }, { first.need, second.need })
-		end)
-
-		it("has a nano turret left under way finished before a builder expands", function()
+		it("has a nano turret left under way finished by the ones left, two too", function()
 			start()
 			throughStart(true)
-			local first = out(21)
+			local first = crew()
 			local cmdID, x, z = jobOf(21)
 			create(700, world.DEFS[-cmdID].name, x, z, 21)
 			first:OwnerDead()
 			SgoTeam.dead(world, 21)
-			assert.are.equal("assistNano", out(22).need)
-			assert.are.equal("expand", out(23).need) -- somebody is on it
+			recheck()
+			for unitID = 22, 23 do
+				assert.are.same({ CMD.GUARD, 700 }, { jobOf(unitID) })
+				assert.are.equal("assistNano", builderstm.BUILDERS[unitID].need)
+			end
 		end)
 
-		it("has the eco make the nano far from the base too: it never expands", function()
+		it("has them make the nano far from the base too: no builder expands", function()
 			start()
 			throughStart(true)
 			builderstm.FarFromBase = function(_, other)
 				return not other.isCommander
 			end
-			assert.are.same({ "nano", "expand" }, { out(21).need, out(22).need })
+			crew()
+			local NEEDS = {}
+			for unitID = 21, 23 do
+				NEEDS[#NEEDS + 1] = builderstm.BUILDERS[unitID].need
+			end
+			assert.are.same({ "nano", "assistNano", "assistNano" }, NEEDS)
 		end)
 
 		it("makes the tower without a place for the nano turret", function()
 			start()
 			throughStart(true)
-			builderstm.tryBuildpower = function()
+			builderstm.tryBuildpower = function(self)
+				self.noPlace = true
 				return false
 			end
-			local first = out(21)
-			assert.are.equal("llt", first.need)
+			commander:OwnerDead() -- else the tower is of the commander
+			SgoTeam.dead(world, 10)
+			local first = crew()
+			recheck()
+			local count = 0
+			for _, builder in ipairs({ first, builderstm.BUILDERS[22], builderstm.BUILDERS[23] }) do
+				count = count + (builder.need == "llt" and 1 or 0)
+			end
+			assert.are.equal(1, count) -- one of them, the others not
 		end)
 
 		-- order 95, after the close: a factor without a place does not keep the opening open
@@ -1978,10 +1978,10 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		-- order 95: the opening goes by its factors
-		it("goes on when the nano dies while it is built: the first builder makes it again", function()
+		it("goes on when the nano dies while it is built: its builder makes it again", function()
 			start()
 			throughStart()
-			out(21)
+			crew()
 			local cmdID, x, z = jobOf(21)
 			create(700, world.DEFS[-cmdID].name, x, z, 21) -- started, nobody helps it: it decays
 			assert.is_false(managementtm:OpeningOver())
@@ -2004,53 +2004,51 @@ describe("SGO BuildersTM and BuildersB", function()
 			commander:OwnerDead()
 			SgoTeam.dead(world, 10)
 			SgoTeam.dead(world, other)
-			done(21) -- the nano, that it was making
+			needsAt(world.frame + 30)
+			builderstm:Ready(first)
 			assert.are.same({ -ids.armlab, "lab" }, { (jobOf(21)), first.need })
 		end)
 
 		it("goes on when the tower is lost before the nano: it is made again", function()
 			start()
 			throughStart()
-			out(21)
-			create(650, "armllt", 600, 500)
-			SgoTeam.finished(world, 650)
-			SgoTeam.dead(world, 650)
+			crew()
+			SgoTeam.dead(world, done(10))
 			done(21) -- the nano
 			assert.is_false(managementtm:OpeningOver())
-			assert.are.same({ -ids.armllt, "llt" }, { (jobOf(21)), builderstm.BUILDERS[21].need })
-			done(21)
+			builderstm:Ready(commander)
+			assert.are.same({ -ids.armllt, "llt" }, { (jobOf(10)), commander.need })
+			done(10)
 			assert.is_true(managementtm:OpeningOver())
 		end)
 
 		it("has the commander make energy under a tenth of the storage, but while the metal stalls", function()
 			start()
 			throughStart()
-			out(21)
-			recheck()
 			world.energy, world.flows.energy.income, world.flows.energy.pull = 50, 30, 10
 			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 10
 			needsAt(world.frame + 20 * 30)
 			assert.equal("metal", managementtm:OpeningPause())
-			assert.equal("assistNano", commander.need)
+			assert.equal("assistLab", commander.need)
 			world.metal = 500
 			needsAt(world.frame + 20 * 30)
-			assert.equal("nano", managementtm:OpeningPause())
+			assert.is_nil(managementtm:OpeningPause())
 			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
 		end)
 
 		it("goes on when the builder of the nano dies but the nano is finished", function()
 			start()
 			throughStart()
-			local first = out(21)
+			local first = crew()
 			local cmdID, x, z = jobOf(21)
 			create(700, world.DEFS[-cmdID].name, x, z, 21)
 			first:OwnerDead()
-			SgoTeam.dead(world, 21) -- the commander helped: the nano is finished
+			SgoTeam.dead(world, 21) -- the others helped: the nano is finished
 			assert.is_false(managementtm:OpeningOver())
 			SgoTeam.finished(world, 700)
 			assert.is_false(managementtm.OPENING.MISSING.nano)
 			assert.is_false(managementtm:OpeningOver()) -- the tower of the base is still to come
-			assert.are.equal("llt", out(22).need) -- by the next eco
+			assert.are.equal("llt", commander.need)
 		end)
 
 		-- order 75 (pandaro): in the opening, while metal or energy stalls, the lab waits; order 83: the commander makes
@@ -2058,7 +2056,6 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("has the commander not make energy while the metal stalls, with a line openpause", function()
 			start()
 			throughStart()
-			out(21)
 			world.env.DebugGM.BLACKBOX = true
 			local function bb(text) -- the lines of the black box with text
 				local count = 0
@@ -2070,7 +2067,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 10 -- 6 a second over: 2 s
 			needsAt(20 * 30) -- the short average of EconomyTM has only these readings
 			assert.equal("metal", managementtm:OpeningPause())
-			done(21) -- the nano: the commander goes to the tower, not to energy
 			assert.are_not.equal("energyStall", commander.need)
 			assert.are_not.equal(-ids.armsolar, (jobOf(10)))
 			assert.equal(1, bb("openpause event=pause res=metal level=5 expense=10.0 income=4.0"))
@@ -2083,27 +2079,16 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("has the commander make energy while the energy stalls (order 83)", function()
 			start()
 			throughStart()
-			out(21)
 			world.energy, world.flows.energy.income, world.flows.energy.expense = 5, 4, 10
 			needsAt(20 * 30)
 			assert.equal("energy", managementtm:OpeningPause())
-			done(21)
 			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
-		end)
-
-		it("has the second builder expand: the next extractor, as nextMex gives it (order 40)", function()
-			start()
-			throughStart(true)
-			out(21)
-			local second = out(22)
-			assert.are.same({ -ids.armmex }, { (jobOf(22)) })
-			assert.are.equal("expand", second.need)
 		end)
 
 		it("is over with the nano and the tower: every builder takes the intents of the utility", function()
 			start()
 			throughStart()
-			out(21)
+			crew()
 			throughBase()
 			assert.is_true(managementtm:OpeningOver())
 			assert.are.equal(0, select(2, managementtm:OpeningJobs(commander)))
@@ -2120,7 +2105,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			local function lost(nanos) -- the lab dies, the nano turrets too without nanos; a turn after
-				first = out(21)
+				first = crew()
+				alone()
 				homeMade()
 				first.post = "eco"
 				done(21)
@@ -2146,8 +2132,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("is made by a builder with a building of its own only when that is done", function()
-				first = out(21)
+				first = crew()
 				throughBase()
+				alone()
 				first:Clear()
 				first.job, first.buildingID = "mex", 999
 				world.ai.labstm.T1Again = nil
@@ -2175,7 +2162,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			start()
 			armckLabs()
 			throughStart()
-			local first = out(21)
+			local first = crew()
 			local tower = throughBase()
 			assert.is_true(managementtm:OpeningOver())
 			first.post, first.job, first.leaderID, first.waiting = "eco", "follow", 10, false
@@ -2197,7 +2184,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("open again, a builder of level 2 has a post; over when the last that can play it dies", function()
 			start()
 			throughStart()
-			local first = out(21)
+			local first = crew()
 			local tower = throughBase()
 			commander:OwnerDead()
 			SgoTeam.dead(world, 10)
@@ -2213,9 +2200,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			local advanced = SgoTeam.behaviour(world, 40)
 			advanced:OwnerBuilt()
 			assert.are.equal("mex", advanced.post) -- at once: it does not play the opening
-			local second = out(22)
+			local second = out(24)
 			assert.is_nil(second.post) -- of level 1: not while it is open
-			for unitID, dying in pairs({ [21] = first, [22] = second }) do
+			local BUILDERS =
+				{ [21] = first, [22] = builderstm.BUILDERS[22], [23] = builderstm.BUILDERS[23], [24] = second }
+			for unitID, dying in pairs(BUILDERS) do
 				dying:OwnerDead()
 				SgoTeam.dead(world, unitID)
 			end
@@ -2226,7 +2215,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("open again, the post of a builder of level 2 dead or fled is taken, of level 1 not (order 95)", function()
 			start()
 			throughStart()
-			local first = out(21)
+			local first = crew()
 			throughBase()
 			local ADVANCED = {}
 			for unitID = 40, 43 do
@@ -2255,15 +2244,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				return x < 768 -- not the spot at 1000, 700
 			end
 			throughStart()
-			out(21)
+			local last = crew()
 			throughBase()
 			assert.is_true(managementtm:OpeningOver())
+			alone()
+			last:OwnerDead() -- no expander takes the spot first
+			SgoTeam.dead(world, 21)
 			assert.are_not.equal(-ids.armmex, (jobOf(10)))
 			world.ai.tactictm.MayWork = nil -- of the class again: everywhere, with no areas
-			local state = buildingstm.SPOT_STATE[3] -- the spot may have gone to the builder
-			if state < 0 then
-				buildingstm:Release(-3, -state)
-			end
+			buildingstm:Release(-3, 103)
 			builderstm:Ready(commander)
 			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
 			assert.are.equal("expansion", commander.need)
@@ -3529,7 +3518,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				"assistNano",
 				"expand",
 				"llt",
-				"baseRadar",
+				"assistEnergy",
 			}
 			local unitID = 40
 			for _, job in ipairs(INTENT_JOBS) do
@@ -3572,13 +3561,13 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil,boolean)" },
 				{ "llt", true, 258, 10, 8, 384, "NanoCentre(1,384,384) BaseTower(table,9,384,384,430)" },
 				{
-					"baseRadar",
+					"assistEnergy",
 					true,
-					524,
+					"none",
 					10,
 					264,
 					384,
-					"NanoCentre(1,384,384) PlaceNear(mix,16,65,table,384,384,nil,430)",
+					"",
 				},
 			}, GOT)
 		end)

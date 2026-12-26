@@ -442,9 +442,10 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			return labstm.INPUTS.labBuilders(labstm, LAB)
 		end
 
-		-- order 64 (pandaro): one every alive + 3 units of the lab; no most. Order 89: the first two after a unit each
-		it("are due the first two after a unit each, by an advanced lab at once", function()
-			for count, after in ipairs({ 1, 1, 5 }) do
+		-- order 64 (pandaro): one every alive + 3 units of the lab; no most. Orders 89 and 114: the first three after a
+		-- unit each
+		it("are due the first three after a unit each, by an advanced lab the first two at once", function()
+			for count, after in ipairs({ 1, 1, 1, 6 }) do
 				builders = count - 1
 				LAB.sinceBuilder = after - 1
 				assert.are.equal(0, gap())
@@ -458,10 +459,10 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.are.equal(0, gap())
 		end)
 
-		it("with 2 alive the third after 5 units; with 6 alive the seventh after 9; no most", function()
-			builders, LAB.sinceBuilder = 2, 4
+		it("with 3 alive the fourth after 6 units; with 6 alive the seventh after 9; no most", function()
+			builders, LAB.sinceBuilder = 3, 5
 			assert.are.equal(0, gap())
-			LAB.sinceBuilder = 5
+			LAB.sinceBuilder = 6
 			assert.are.equal(-1, gap())
 			builders, LAB.sinceBuilder = 6, 8
 			assert.are.equal(0, gap())
@@ -511,7 +512,6 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			SgoTeam.place(world, 20, "armck", 5)
 			local commander = { id = 10, isCommander = true, UNIT = world.DEFS[ids.armcom] }
 			local builder = { id = 20, UNIT = world.DEFS[ids.armck] }
-			local eco = { id = 20, UNIT = world.DEFS[ids.armck], post = "eco" } -- order 114
 			local far = false
 			world.ai.builderstm.FarFromBase = function()
 				return far
@@ -523,9 +523,9 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 					"mexes",
 					"generators",
 					"openingNanos",
-					"nanoLeft",
+					"nanoCrew",
 					"nanoThere",
-					"radars",
+					"energyUnderWay",
 					"towers",
 					"energyMissing",
 					"energyLacks",
@@ -556,35 +556,38 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.equal("startMex startEnergy", jobs(commander, { labMaker = 1 }))
 			assert.equal("lab", jobs(commander, { mexes = 3, generators = 2, openingNanos = 1 })) -- not the nano turret
 
-			-- order 114 (pandaro): the commander helps till the nano turret is finished or the metal is out
+			-- order 114 (pandaro): the commander helps the lab till a builder is out, then the tower and the extractors
 			assert.equal("assistLab", jobs(commander, { labs = 1, energyWanted = 1 }))
 			assert.equal("energyStall assistLab", jobs(commander, { labs = 1, energyMissing = 1 }))
-			assert.equal("assistNano assistLab", jobs(commander, { labs = 1, openingNanos = 1 }))
-			assert.equal("expand assistNano assistLab", jobs(commander, { labs = 1, openingNanos = 1, mayLeave = 1 }))
-			-- the eco: the nano turret, the tower, the radar, the energy; never an extractor
-			assert.equal("nano llt baseRadar", jobs(eco, { labs = 1 }))
+			assert.equal("assistLab", jobs(commander, { labs = 1, openingNanos = 1 })) -- the nano is of the builders
+			assert.equal("llt expand assistLab", jobs(commander, { labs = 1, energyMissing = 1, mayLeave = 1 }))
+			assert.equal("expand assistLab", jobs(commander, { labs = 1, towers = 1, mayLeave = 1 }))
+			-- the builders: the energy that is missing, all on one building, else the lab; the crew the nano turret
+			assert.equal("assistLab", jobs(builder, { labs = 1 }))
+			assert.equal("energyStall assistLab", jobs(builder, { labs = 1, energyMissing = 1 }))
 			assert.equal(
-				"nano energyStall llt baseRadar energyShort",
-				jobs(eco, { labs = 1, energyMissing = 1, energyLacks = 1 })
+				"assistEnergy energyStall assistLab",
+				jobs(builder, { labs = 1, energyMissing = 1, energyUnderWay = 1 })
 			)
-			assert.equal("assistNano llt baseRadar assistNano", jobs(eco, { labs = 1, openingNanos = 1, nanoLeft = 1 }))
-			local THERE = { labs = 1, openingNanos = 1, nanoThere = 1 }
-			assert.equal("llt baseRadar", jobs(eco, THERE))
-			THERE.radars, THERE.towers = 1, 1
-			assert.equal("", jobs(eco, THERE))
-			-- the others: the extractors
-			assert.equal("expand", jobs(builder, { labs = 1 }))
 			assert.equal(
-				"expand energyShort assistNano",
-				jobs(builder, { labs = 1, openingNanos = 1, energyWanted = 1 })
+				"nano energyStall energyShort assistLab",
+				jobs(builder, { labs = 1, nanoCrew = 1, energyMissing = 1, energyLacks = 1 })
 			)
+			assert.equal("assistNano assistLab", jobs(builder, { labs = 1, nanoCrew = 1, openingNanos = 1 }))
+			assert.equal("assistNano assistLab", jobs(builder, { labs = 1, openingNanos = 1 })) -- fewer left
+			-- then the tower that the commander did not make
+			local THERE = { labs = 1, nanoCrew = 1, openingNanos = 1, nanoThere = 1 }
+			assert.equal("llt assistLab", jobs(builder, THERE))
+			THERE.towers = 1
+			assert.equal("assistLab", jobs(builder, THERE))
 
 			far = true -- with another builder in the base
-			assert.equal("expand energyStall assistLab", jobs(commander, { labs = 1, energyMissing = 1, mayLeave = 1 }))
-			assert.equal("nano llt baseRadar", jobs(eco, { labs = 1 }))
+			assert.equal("expand llt assistLab", jobs(commander, { labs = 1, mayLeave = 1 }))
+			assert.equal("nano assistLab", jobs(builder, { labs = 1, nanoCrew = 1 }))
 			SgoTeam.fled(world, 10, true) -- in flight only the jobs of the base
 			SgoTeam.fled(world, 20, true)
-			assert.equal("energyShort", jobs(builder, { labs = 1, energyWanted = 1 }))
+			assert.equal("energyShort assistLab", jobs(builder, { labs = 1, energyLacks = 1 }))
+			assert.equal("llt assistLab", jobs(commander, { labs = 1, mayLeave = 1 }))
 			assert.equal("startEnergy lab", jobs(commander, {}))
 		end)
 

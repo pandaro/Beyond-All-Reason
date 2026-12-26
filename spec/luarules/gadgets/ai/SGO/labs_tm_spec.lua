@@ -678,16 +678,17 @@ describe("SGO LabsTM and LabsB", function()
 			return LIST
 		end
 
-		it("are a soldier, a builder, a soldier, a builder; the third builder after 5 units of the vote", function()
+		it("are three times a soldier and a builder; the fourth builder after 6 units of the vote", function()
 			finishLab()
-			local LIST = asked(9)
-			assert.are.same({ "armpw 1", "armck 1", "armpw 1", "armck 1" }, { unpack(LIST, 1, 4) })
-			local units, n = 0, 5
+			local LIST = asked(12)
+			local FIRST = { "armpw 1", "armck 1", "armpw 1", "armck 1", "armpw 1", "armck 1" }
+			assert.are.same(FIRST, { unpack(LIST, 1, 6) })
+			local units, n = 0, 7
 			while LIST[n] ~= "armck 1" do
 				units, n = units + tonumber(LIST[n]:match("%d+$")), n + 1
 			end
-			assert.is_true(units >= 5)
-			assert.is_true(units > n - 5) -- the lots of the vote, not one at a time
+			assert.is_true(units >= 6)
+			assert.is_true(units > n - 7) -- the lots of the vote, not one at a time
 		end)
 
 		it("the raiders made: of the batches of the army of the ground, till they are out (order 112)", function()
@@ -837,14 +838,14 @@ describe("SGO LabsTM and LabsB", function()
 				return count
 			end
 			finishLab()
-			for _ = 1, 2 do -- the first two, a soldier before each (order 89)
+			for _ = 1, 3 do -- the first three, a soldier before each (orders 89 and 114)
 				fighters(1)
 				builders(1)
 			end
-			assert.are.equal(2, buildersAsked())
-			fighters(4) -- 2 alive: every 5 units
-			assert.are.equal(2, buildersAsked())
-			while buildersAsked() < 3 do -- the lab asks again once its lot of the army is in
+			assert.are.equal(3, buildersAsked())
+			fighters(5) -- 3 alive: every 6 units
+			assert.are.equal(3, buildersAsked())
+			while buildersAsked() < 4 do -- the lab asks again once its lot of the army is in
 				fighters(1)
 			end
 			assert.is_true(labstm.LABS[LAB_ID].sinceBuilder == 0)

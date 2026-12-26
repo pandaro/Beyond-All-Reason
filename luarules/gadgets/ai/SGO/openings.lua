@@ -1,5 +1,5 @@
 --the opening of a team, as data: what the commander and the builders of the labs do in the first minutes. The first lab has
---no queue of its own (order 89: LabsTM:BuilderBatch, a soldier before each of the first two builders). Order 95
+--no queue of its own (order 89: LabsTM:BuilderBatch, a soldier before each of the first NANO_BUILDERS). Order 95
 --(pandaro): the opening is over by its factors, not by events (ManagementTM:LookOpening): a lab, a tower that fires at the
 --ground and a nano turret finished, and the energy income at ENERGY; from then on the utility decides alone, until there
 --is no lab at all and no builder can make it (S8: it is open again until a lab is finished). A factor without a place
