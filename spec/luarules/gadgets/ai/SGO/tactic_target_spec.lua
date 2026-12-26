@@ -417,46 +417,6 @@ describe("SGO tactic_target", function()
 				assert.is_true(chosen())
 			end)
 
-			it("arrived, the target is in the race with what it had, behind the line too (order 72)", function()
-				spot(5, 640, 640)
-				race()
-				tactictm.PUSH, tactictm.phase = tactictm:targetOf(tactictm:raceAt(cell(3, 3)), {}), "arrive"
-				tactictm.BehindLine = function() -- the line goes there
-					return true
-				end
-				OPEN[1] = nil -- promised to our builder
-				assert.same({ cell(3, 3) }, race())
-				assert.equal(1, tactictm:raceAt(cell(3, 3)).holds)
-				tactictm.phase = "advance"
-				assert.same({}, race())
-			end)
-
-			it("arrived where there is nothing to do: done, and from there any other that wins", function()
-				race()
-				local T = tactictm:targetOf(tactictm:raceAt(cell(2, 3)), tactictm.PUSH_TARGET)
-				tactictm.PUSH, tactictm.phase, LINE.count, LINE.force = T, "advance", 1, 100
-				LINE.MEMBERS, LINE.killedAll, LINE.lostAll = M.army(1), 0, 0
-				M.militarytm.LINES = { [0] = LINE }
-				M.militarytm.armyOut, M.militarytm.armyLeaves = function() end, function() end
-				assert.is_true(T.empty)
-				assert.equal(T, tactictm:pushKeep()) -- on its way it stays
-				tactictm.phase = "arrive"
-				world.frame = world.frame + 1
-				tactictm:pushHold(world.frame)
-				assert.equal(cell(2, 3), tactictm.RACE[1].i) -- the first of the vote, but done
-				assert.same({ true, "advance" }, { tactictm.PUSH.i ~= cell(2, 3), tactictm.phase })
-				tactictm:targetOf(tactictm:raceAt(cell(2, 3)), T)
-				tactictm.phase = "arrive"
-				for X = 1, 4 do
-					ratio[cell(X, 3)] = 1 -- no other wins
-				end
-				world.frame = world.frame + 1
-				tactictm:pushHold(world.frame)
-				assert.equal(cell(2, 3), tactictm.PUSH.i)
-				assert.is_nil(tactictm:pushKeep())
-				assert.is_nil(tactictm.PUSH)
-			end)
-
 			-- order 104, 4: on the march the cells that come in sight, against the target
 			it("the vote on the march: only the cells that come in sight, once, with the target", function()
 				world.frame = world.frame + 1
@@ -534,11 +494,16 @@ describe("SGO tactic_target", function()
 				race()
 				local function target(X)
 					local T = tactictm:targetOf(tactictm:raceAt(cell(X, 3)), {})
-					return { T.x, T.z, T.kind, T.spotCount, T.goX, T.goZ } -- the army goes to the centre
+					return { T.x, T.z, T.kind, T.spotCount, T.goX, T.goZ }
 				end
-				assert.same({ 600, 600, "mex+breach+enemy", 1, 640, 640 }, target(3))
+				assert.same({ 600, 600, "mex+breach+enemy", 1, 640, 640 }, target(3)) -- the army to its centre
 				assert.same({ 900, 700, "choke", 0, 896, 640 }, target(4))
 				assert.same({ 384, 640, "empty", 0, 384, 640 }, target(2))
+				world.ai.mapgm.Reachable = function(_, _, _, _, x) -- the centre of 3 not reached, its spot yes
+					return x ~= 640 and x ~= 896
+				end
+				assert.same({ cell(1, 3), cell(2, 3), cell(3, 3) }, race())
+				assert.same({ 600, 600, "mex+breach+enemy", 1, 600, 600 }, target(3))
 			end)
 
 			it("a line pushvote with the first of the vote, its items and how many were looked at", function()
@@ -557,46 +522,6 @@ describe("SGO tactic_target", function()
 					)
 				)
 			end)
-		end)
-	end)
-
-	-- the push ends when its target is done (4, TacticTM:pushFinished)
-	describe("the end (4)", function()
-		local function target(X, Z) -- a target in the cell with nothing to build
-			local x, z = centre(X, Z)
-			local T = M.spotTarget(0, x, z)
-			T.spotCount = 0
-			return T
-		end
-
-		it("the enemy buildings of the cell destroyed: done", function()
-			local id = building("armfus", 2, 3)
-			local T = target(2, 3)
-			assert.is_false(tactictm:pushFinished(T))
-			world.statics[id] = nil
-			assert.is_true(tactictm:pushFinished(T))
-		end)
-
-		it("the enemy builder out of the cell: done", function()
-			local ENEMY = enemy("armck", 2, 3)
-			local T = target(2, 3)
-			assert.is_false(tactictm:pushFinished(T))
-			ENEMY.INDEX = cell(1, 3)
-			assert.is_true(tactictm:pushFinished(T))
-		end)
-
-		it("the breach: done when a tower of ours finished covers it", function()
-			local T = target(2, 3)
-			T.breach = 1
-			local tower ---@type string?
-			world.ai.alliesam.TeamCovers = function(_, _, _, _, _, finished)
-				return tower == "finished" or tower == "building" and not finished
-			end
-			assert.is_false(tactictm:pushFinished(T))
-			tower = "building"
-			assert.is_false(tactictm:pushFinished(T))
-			tower = "finished"
-			assert.is_true(tactictm:pushFinished(T))
 		end)
 	end)
 end)

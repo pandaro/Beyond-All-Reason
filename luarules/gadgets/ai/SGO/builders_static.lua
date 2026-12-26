@@ -169,7 +169,7 @@ end
 
 -- the armed towers of StaticTM: the order to the builder (order 91)
 
---the tower of the push (StaticTM:PushTower) at x, z made by the builder, its need pairTower: true if taken
+--the tower of the place won by the army (StaticTM:PushTower) at x, z made by the builder (victoryTower): true if taken
 function BuildersTM:mexTower(builder, x, z)
 	local start = self:clock()
 	local key, defID, placeX, placeZ = self.ai.statictm:PushTower(builder, x, z)
@@ -178,7 +178,6 @@ function BuildersTM:mexTower(builder, x, z)
 		return false
 	end
 	builder:Build("defence", key, defID, placeX, placeZ)
-	builder.need = "pairTower"
 	return true
 end
 

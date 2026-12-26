@@ -1121,7 +1121,6 @@ describe("SGO CommanderB (order 49)", function()
 			militarytm.LINES = { [0] = LINE }
 			army({ 900, 384 })
 			SgoTeam.armyIs(tactictm, "line")
-			tactictm.pushSpot = nil
 			statictm.Vote = function()
 				return 0
 			end
@@ -1336,7 +1335,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("follows a push in advantage, with no enemy of level 2 and safe; not with one of them", function()
 			SgoTeam.armyIs(tactictm, "advance")
-			tactictm.pushSpot = 3
+			tactictm.PUSH = { i = 812 }
 			world.pushAdvantage = { 3, false } -- the estimate under the start
 			assert.same({ 2, false }, { turn(), commander.CARD.pushing })
 			commander:Job() -- a push it does not follow: at the line, no FIGHT with the army
@@ -1357,7 +1356,7 @@ describe("SGO CommanderB (order 49)", function()
 			ratio = 1 -- it goes on until it would flee
 			turn()
 			assert.same({ true, true }, { commander.CARD.pushing, commander.waiting })
-			assert.equal(1, lines("commanderpush unit=10 event=follow why=go spot=3 x=384 z=384 armyx=900 armyz=384"))
+			assert.equal(1, lines("commanderpush unit=10 event=follow why=go cell=812 x=384 z=384 armyx=900 armyz=384"))
 			commander:Job()
 			assert.same({ 750, 384 }, { fightAt() })
 			world.armyLevel = 2 -- an enemy of level 2 seen: it leaves the push
@@ -1388,43 +1387,12 @@ describe("SGO CommanderB (order 49)", function()
 				PASSED = false -- past the line: no matter in the push
 				assert.is_true(world.ai.commandertm:MayWork(10, 990, 600))
 				assert.is_false(world.ai.commandertm:MayWork(10, 1010, 384))
-				tactictm.pushSpot, tactictm.phase = 3, "arrive" -- 1000, 700: farther than the middle along the way
-				buildingstm.SPOT_STATE = { [3] = 0 }
-				buildingstm.TakeSpot = function()
-					return 99, 1000, 700
-				end
-				army({ 1100, 600 }, { 900, 800 }) -- the middle 1000, 700: the spot as far as it
+				army({ 1100, 600 }, { 900, 800 }) -- the middle 1000, 700
 				world.ai.commandertm:ArmyPlace(10)
 				assert.is_true(world.ai.commandertm:MayWork(10, 999, 700))
 				assert.is_false(world.ai.commandertm:MayWork(10, 1001, 700))
 			end
 		)
-
-		it("the extractor of the push arrived: with no builder of level 1 in the area", function()
-			SgoTeam.armyIs(tactictm, "advance")
-			world.pushAdvantage = { 3, true }
-			tactictm.pushSpot, tactictm.phase = 3, "arrive" -- 1000, 700
-			army({ 1100, 700 }) -- past the spot: the place 950, 700
-			world.ai.alliesam.Base = function()
-				return 0, 700
-			end
-			turn()
-			buildingstm.SPOT_STATE = { [3] = 0 }
-			buildingstm.TakeSpot = function()
-				return 99, 1000, 700
-			end
-			SgoTeam.place(world, 22, "armck", 1, 1000, 650) -- a builder of level 1 in the area
-			SgoTeam.behaviour(world, 22).ready = true
-			commander:Job()
-			assert.equal("commander:army", commander.need)
-			world.units[22].x = 2000 -- out of it: it makes it, but not under a tower (order 95)
-			world.threat[world.grid:RawPosToIndex(1000, 700)] = 85
-			commander:Job()
-			assert.equal("commander:army", commander.need)
-			world.threat = {}
-			commander:Job()
-			assert.same({ "mex", "commander:mex" }, { commander.job, commander.need })
-		end)
 
 		it("follows the T2 of the extractors while it has a job, with a breach open too", function()
 			SgoTeam.place(world, 41, "armack", 1, 600, 384)

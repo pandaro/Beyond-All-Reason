@@ -83,6 +83,13 @@ function CommanderTM:Step(id) --1 to 5 (STEPS); nil for a unit that is no comman
 	return CARD and CARD.step
 end
 
+--it helps the T2 (steps 3 and 5): with the advanced lab, or with the T2 of the extractors. No victory of the army calls it
+--then (order 111, pandaro: it stays there; BuildersTM:VictoryBuilder)
+function CommanderTM:HelpsT2(id)
+	local step = self:Step(id)
+	return step == 3 or step == 5
+end
+
 function CommanderTM:StepName(id)
 	return STEPS[self.CARDS[id].step]
 end
@@ -550,8 +557,8 @@ function CommanderTM:armyJob(CARD)
 		self:halt(CARD)
 		return true
 	end
-	local mexOrTower = self:armyMex(CARD, x, z, radius) or self:armyTower(CARD, x, z, radius, move)
-	if mexOrTower or self:lineNano(CARD, x, z, radius) or self:armyRadar(CARD, x, z, radius) then
+	local tower = self:armyTower(CARD, x, z, radius, move)
+	if tower or self:lineNano(CARD, x, z, radius) or self:armyRadar(CARD, x, z, radius) then
 		CARD.armyX = nil
 		return true
 	end
@@ -569,40 +576,6 @@ end
 --order 64: the nano turret of the line (BuildersTM:frontNano) in the area, not following a push; true if taken
 function CommanderTM:lineNano(CARD, x, z, radius)
 	return not CARD.pushing and self.ai.builderstm:frontNano(CARD.B, x, z, radius)
-end
-
---the extractor of the spot of the push, the army arrived (order 59): free, in the area, where it may work (MayWork), safe
---(ControlAM:SafeTo), no builder of level 1 in the area; true if taken
-function CommanderTM:armyMex(CARD, x, z, radius)
-	local B = CARD.B ---@type table
-	local tactictm, buildingstm, builderstm = self.ai.tactictm, self.ai.buildingstm, self.ai.builderstm
-	local k, defID = tactictm.phase == "arrive" and tactictm.pushSpot, builderstm:DefOf(B, "mex")
-	if not k or not defID or buildingstm.SPOT_STATE[k] ~= 0 then
-		return false
-	end
-	local spotX, spotZ = buildingstm:SpotAt(k)
-	if Toolbox.DistanceSquared(x, z, spotX, spotZ) > radius * radius then
-		return false
-	elseif not self:MayWork(CARD.id, spotX, spotZ) then
-		return false
-	end
-	for _, builder in ipairs(builderstm.LIST) do
-		local builderX, _, builderZ = spGetUnitPosition(builder.id)
-		local level1 = not builder.isCommander and not LotsGM.IsAdvanced(builder.UNIT) and builder.ready
-		if level1 and builderX and Toolbox.DistanceSquared(x, z, builderX, builderZ) <= radius * radius then
-			return false
-		end
-	end
-	if not self.ai.controlam:SafeTo(B.UNIT, CARD.id, spotX, spotZ) then
-		return false
-	end
-	local key, placeX, placeZ = buildingstm:TakeSpot(k, defID, CARD.id)
-	if not key then
-		return false
-	end
-	B:Build("mex", key, defID, placeX, placeZ)
-	B.need = "commander:mex"
-	return true
 end
 
 --an LLT by the vote in the area within radius of x, z (StaticTM:AreaTower, order 59); true if taken. Order 60: a vote
@@ -795,14 +768,14 @@ function CommanderTM:stepLine(CARD, frame, step, why)
 end
 
 --order 64, a line commanderpush: it follows the push (event follow, why go) or leaves it (event leave, why of MayPush,
---or step: out of the front); the spot of the push (0 if none), where it is, the middle of the army (0, 0 without one)
+--or step: out of the front); the cell of the target of the push (0 if none), where it is, the middle of the army (0, 0 without one)
 function CommanderTM:pushLine(CARD, frame, event, why)
 	if DebugGM.BLACKBOX then
 		local x, _, z = spGetUnitPosition(CARD.id)
 		local armyX, armyZ = self:ArmyMiddle()
-		local text = "unit=%d event=%s why=%s spot=%d x=%d z=%d armyx=%d armyz=%d"
-		local spot = self.ai.tactictm.pushSpot or 0
-		local line = string.format(text, CARD.id, event, why, spot, x or 0, z or 0, armyX or 0, armyZ or 0)
+		local text = "unit=%d event=%s why=%s cell=%d x=%d z=%d armyx=%d armyz=%d"
+		local T = self.ai.tactictm.PUSH
+		local line = string.format(text, CARD.id, event, why, T and T.i or 0, x or 0, z or 0, armyX or 0, armyZ or 0)
 		DebugGM.BB(frame, self.teamId, "commanderpush", line)
 	end
 end

@@ -6,7 +6,7 @@ shard_include("debug_gm")
 --the armed towers (order 91, pandaro: "everything that is an armed tower is decided in StaticTM: the point to defend,
 --which tower"): whether to make one, which one and in what cell. Who builds says "I am here, for this" and has the
 --answer: the key of the place promised, the tower and x, z; nil if none. LineTower: on the line (the statics, the
---commander as expander); PushTower: of the push; PairTower, PairPlace: of the next extractor of who expands;
+--commander as expander); PushTower: of the place won by the army; PairTower, PairPlace: of the next extractor of who expands;
 --AreaTower: of the commander with the army;
 --RetreatTower: its one at a retreat; BaseTower: of the opening; Antiair: of the air (static_air.lua). The ones of the
 --ground by a vote (static_vote.lua), one heavy at a time (static_big.lua). PlacementTM finds the exact place in the cell,
@@ -136,9 +136,9 @@ function StaticTM:urgent(V)
 	return V.breach > 0 or self.VOTE_D[V.i] == 0 and self.ai.alliesam:CellDefence(self.teamId, V.i) == 0
 end
 
---the tower of the push at x, z, of its extractor or geothermal, or that closes its breach or choke (BuildersTM:mexTower;
---order 57, pandaro): only the LLT, from the cells that cover x, z, by the vote, ahead of the line too. Of a pair
---allowed, as LineTower: the builder may make it, not under an enemy tower known (not SafeTo: a builder that waits for the
+--the tower of the place won by the army, x, z the point of its target (BuildersTM:mexTower; orders 57, 104, pandaro): only
+--the LLT, from the cells that cover x, z, by the vote, ahead of the line and out of our lane too. Of a pair
+--allowed: the builder reaches it, not under an enemy tower known (not SafeTo: a builder that waits for the
 --balance, already weighed by the push, would hold it there; nor does a cell opened for it), a free place in the cell:
 --promised, its key, the tower and x, z; nil if none; a line towervote
 function StaticTM:PushTower(builder, x, z)
@@ -147,14 +147,18 @@ function StaticTM:PushTower(builder, x, z)
 	if not defID then
 		return nil
 	end
+	local unitX, _, unitZ = spGetUnitPosition(builder.id)
+	if not unitX then
+		return nil
+	end
 	self.voteMexX, self.voteMexZ = x, z
 	local count = self:Vote(builder, defID)
 	self.voteMexX, self.voteMexZ = nil, nil
-	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
+	local placementtm, grid, mapgm = self.ai.placementtm, self.ai.gridgm, self.ai.mapgm
 	for n = 1, count do
 		local i = self.VOTES[n].i
 		local POS = grid.CELLS[i].POS
-		local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
+		local may = mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, POS.x, POS.z)
 		if may and self.ai.enemyam:TowersAt(POS.x, POS.z, builderstm.BUILDER) <= 0 then
 			local key, placeX, placeZ =
 				placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G", true)

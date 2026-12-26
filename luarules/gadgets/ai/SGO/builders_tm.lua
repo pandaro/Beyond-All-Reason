@@ -141,6 +141,7 @@ function BuildersTM:Init()
 	self.homeX, self.homeZ = nil, nil ---@type number?, number? the middle of our base at the last turn (fleesAt)
 	self.homeFired = false ---@type boolean at the last turn, an enemy tower covers the middle of our base (ControlAM:StayRatio)
 	self:initPosts() --builders_posts.lua
+	self:initVictory() --builders_victory.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (nobody reads it now)
 	self.nextStats = Toolbox.MINUTE ---@type integer the next lines [SGO builders]
@@ -472,9 +473,11 @@ end
 --Block 2: who has just made an extractor first its radar there (expanderRadar), the commander too.
 --Order 64: the commander after the opening, out of home, only its own jobs (CommanderTM:Job). Order 72 (pandaro): a
 --builder of level 2 only the jobs of its post (roleJob: t2Job), no help, no job of the opening. With nothing, it waits: written once, and the turns look for
---a job again
+--a job again. Order 104: the one that comes to the place won by the army first that (victoryJob)
 function BuildersTM:assign(builder)
-	if builder.engineer then --order 60: it only reclaims; order 72: it does not help
+	if self:victoryJob(builder) then
+		return
+	elseif builder.engineer then --order 60: it only reclaims; order 72: it does not help
 		if not self:engineerJob(builder) then
 			builder:Wait()
 		end
@@ -1719,6 +1722,7 @@ function BuildersTM:Update()
 	self:flee(frame)
 	local mark = self:lap("flee", start)
 	self:postsTurn(frame)
+	self:victoryTurn(frame)
 	mark = self:lap("posts", mark)
 	self:pushRepair()
 	mark = self:lap("push", mark)
@@ -1839,10 +1843,12 @@ function BuildersTM:turnLine(frame, start)
 end
 
 --a builder that became eco with a job of ECO_DROP, not of the opening nor an antiair tower, leaves it and takes another
---(order 14bis): true if so. A line ecodrop of the black box
+--(order 14bis): true if so; not the job at the place won by the army. A line ecodrop of the black box
 function BuildersTM:ecoDrop(builder)
 	local job = builder.job
 	if not job or not ECO_DROP[job] or builder.antiair or builder.opening or self:limitOf(builder) ~= "eco" then
+		return false
+	elseif builder == self.wonBuilder then
 		return false
 	end
 	self.counts.ecoDrop = self.counts.ecoDrop + 1
@@ -1936,11 +1942,14 @@ end
 --a builder at x, z on its way to a place of SAFE_JOBS, nothing begun there, leaves the job if ours over the enemies known
 --that may fire at that place, the remembered ones too, is under 1 (order 95; it was SAFE_ENTER by SafeAt when it took
 --it, and it is now not taken again; a tower was asked at the middle of its cell, StaticTM, and is here too): its place
---is free, and it takes another job, or stops where it is. Not the antiair, that does not ask. The road is not looked at again: who meets the enemy on it
+--is free, and it takes another job, or stops where it is. Not the antiair, that does not ask, nor the builder of the place
+--won while the army is there (builders_victory.lua). The road is not looked at again: who meets the enemy on it
 --flees. "[SGO bb] <frame> <team> bdrop unit=20 job=mex ratio=0.40"
 function BuildersTM:dropLost(builder, x, z, frame)
 	local job = builder.job
 	if not SAFE_JOBS[job] or not builder.key or builder.buildingID or builder.antiair then
+		return
+	elseif builder == self.wonBuilder and self.WON.held then
 		return
 	end
 	local askX, askZ, gridgm = builder.x, builder.z, self.ai.gridgm
@@ -2314,6 +2323,7 @@ end
 
 shard_include("builders_static")
 shard_include("builders_posts")
+shard_include("builders_victory")
 
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
 --the commander; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again

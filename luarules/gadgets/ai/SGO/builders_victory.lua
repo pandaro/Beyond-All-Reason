@@ -1,0 +1,196 @@
+--the builder of the victory (orders 104, 5, and 111, 2, pandaro), methods of BuildersTM. The army has won a place (TacticTM.WON,
+--tactic_victory.lua) and waits there: the builder closest to it comes (VictoryBuilder), taken from what it does. There
+--(victoryJob), before any other job (assign), its need victory:
+--  first the light tower that covers the point of the target (mexTower), while the push is not over; one begun by who died
+--  or fled, finished; with no place for it now, the rest, then it waits there and asks again;
+--  then the extractors and the geothermals of the cell still free;
+--  then the radar, if none of the alliance reaches the point;
+--then its own jobs again. The lane does not count. It flees as every builder (flee); on its way it does not leave the job for
+--the count at the place (dropLost) while the push is not over: the army is there. Dead or fled, the closest after it comes,
+--while the army waits; one is looked for once even if a tower holds the place already, for the rest. A push that ends
+--without a tower: it leaves what it has not begun. The tower and the buildings are of its own side (DefOf). The commander that
+--helps the T2 (CommanderTM:HelpsT2) is not called, and one that begins to help it is of the victory no more
+
+local spGetUnitPosition = Spring.GetUnitPosition
+
+function BuildersTM:initVictory()
+	self.WON = nil ---@type table? the place its builder is for (TacticTM.WON)
+	self.wonBuilder = nil ---@type table? the builder of the victory
+	self.wonFrame, self.wonThere = 0, false ---@type integer, boolean when it was sent; it got there (victoryLine)
+	self.wonAsked, self.wonDone = false, false ---@type boolean, boolean a builder was looked for; nothing is left to do there
+end
+
+--who comes to x, z: the closest builder of level 1 that makes the light tower and gets there, not the eco, not fled; the
+--commander only with none of those alive, and not while it helps the T2. nil if none may now; and whether there is one, fled too
+function BuildersTM:VictoryBuilder(x, z)
+	local mapgm, alliesam = self.ai.mapgm, self.ai.alliesam
+	local best, least, any, commander = nil, math.huge, false, nil ---@type table?, number, boolean, table?
+	for _, builder in ipairs(self.LIST) do
+		local unitX, _, unitZ = spGetUnitPosition(builder.id)
+		local may = builder.ready and unitX and self:DefOf(builder, "llt") ~= nil
+		may = may and mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, x, z)
+		if may and builder.isCommander then
+			commander = not self.ai.commandertm:HelpsT2(builder.id) and builder or commander
+		elseif may and not builder.engineer and builder.post ~= "eco" and not LotsGM.IsAdvanced(builder.UNIT) then
+			local distance = Toolbox.DistanceSquared(x, z, unitX, unitZ)
+			any = true
+			if distance < least and not alliesam:Fled(builder.id) then
+				best, least = builder, distance
+			end
+		end
+	end
+	if not any and commander then
+		return not alliesam:Fled(commander.id) and commander or nil, true
+	end
+	return best, any
+end
+
+--at every turn: the place won changed or was left, the builder of it dead or fled, another one sent
+function BuildersTM:victoryTurn(frame)
+	local WON, builder = self.ai.tactictm.WON, self.wonBuilder
+	if WON ~= self.WON then
+		self.WON, self.wonBuilder, self.wonAsked, self.wonDone = WON, nil, false, false
+		if builder and builder.need == "victory" and not builder.buildingID and self.BUILDERS[builder.id] then
+			self:release(builder)
+			self:assign(builder)
+		end
+		builder = nil
+	end
+	if not WON then
+		return
+	end
+	local dead = builder and self.BUILDERS[builder.id] ~= builder
+	local why = dead and "dead" or builder and self:victoryLost(builder)
+	if why then
+		self:victoryLine("lost", builder, frame, why)
+		builder, self.wonBuilder = nil, nil
+	end
+	--done, and the tower lost while the army still waits: again
+	local lost = self.wonDone and WON.waits and not self.ai.tactictm:HoldsPlace(WON.x, WON.z)
+	if not builder and (lost or not self.wonDone) and (WON.waits or not self.wonAsked) then
+		self.wonAsked, self.wonDone = true, false
+		builder = self:VictoryBuilder(WON.x, WON.z)
+		if builder then
+			self.wonBuilder, self.wonFrame, self.wonThere = builder, frame, false
+			self:victoryLine("go", builder, frame, builder.need or "none")
+			self:release(builder)
+			self:assign(builder)
+		end
+	end
+	if builder and not self.wonThere then
+		local x, _, z = spGetUnitPosition(builder.id)
+		if x and Toolbox.Distance(x, z, WON.x, WON.z) <= (builder.UNIT.buildDistance or 0) then
+			self.wonThere = true
+			self:victoryLine("there", builder, frame, builder.need or "none")
+		end
+	end
+end
+
+--why the builder of the victory, alive, is so no more, nil if it is: fled, or t2, the commander that helps the T2 now
+function BuildersTM:victoryLost(builder)
+	return self.ai.alliesam:Fled(builder.id) and "fled"
+		or builder.isCommander and self.ai.commandertm:HelpsT2(builder.id) and "t2"
+		or nil
+end
+
+--the job of the builder of the victory (see the top): true if it has one, or waits there for the tower
+function BuildersTM:victoryJob(builder)
+	local WON = self.WON
+	if builder ~= self.wonBuilder or not WON or self:victoryLost(builder) then
+		return false
+	end
+	local tower = not WON.held or self.ai.tactictm:HoldsPlace(WON.x, WON.z)
+	local took = not tower and self:victoryTower(builder, WON)
+	took = took or self:victoryMex(builder, WON.SPOTS, "mex") or self:victoryMex(builder, WON.GEOS, "geo")
+	if not took and not tower then
+		builder:Wait()
+		return true
+	elseif not took then
+		took = self:victoryRadar(builder, WON)
+		self:victoryLine("done", builder, Spring.GetGameFrame(), took and "radar" or "none")
+		self.wonBuilder, self.wonDone = nil, true
+	end
+	if took then
+		builder.need = "victory"
+	end
+	return took
+end
+
+function BuildersTM:victoryTower(builder, WON) --the tower of ours under way that covers the point, else a new one: true if taken
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
+		local range = CARD.UNIT.RANGE.G
+		if CARD.x and not CARD.finished and Toolbox.DistanceSquared(CARD.x, CARD.z, WON.x, WON.z) <= range * range then
+			builder:Assist(CARD.id, false)
+			return true
+		end
+	end
+	return self:mexTower(builder, WON.x, WON.z)
+end
+
+--the first place of LIST (spots, or geos with kind geo) still free and not failed lately, or with a building of ours
+--under way: true if taken. With the push over it is safe for the builder (ControlAM:SafeTo)
+function BuildersTM:victoryMex(builder, LIST, kind)
+	local buildingstm, defID, geo = self.ai.buildingstm, self:DefOf(builder, kind), kind == "geo"
+	if not defID then
+		return false
+	end
+	for _, k in ipairs(LIST) do
+		local spot = (geo and buildingstm.GEOS or buildingstm.SPOTS)[k]
+		local state = (geo and buildingstm.GEO_STATE or buildingstm.SPOT_STATE)[k]
+		local CARD = state > 0 and self.ai.alliesam:Unit(state) ---@type table?
+		local free = state == 0 and self.ai.ecoam:SpotState(spot) == "free" and not buildingstm:PlaceFailed(k, geo)
+		if CARD and not CARD.finished and not CARD.dead then
+			builder:Assist(state, false)
+			return true
+		elseif free and (self.WON.held or self.ai.controlam:SafeTo(builder.UNIT, builder.id, spot.x, spot.z)) then
+			local key, x, z = buildingstm[geo and "TakeGeo" or "TakeSpot"](buildingstm, k, defID, builder.id)
+			if key then
+				builder:Build(kind, key, defID, x, z)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--the radar near the point, if none of the alliance reaches it (tryOutpost): true if taken
+function BuildersTM:victoryRadar(builder, WON)
+	local defID = self:DefOf(builder, "radar")
+	local distance = defID and self.ai.alliesam:RadarDistance(self.teamId, WON.x, WON.z) or 0
+	if not defID or distance < (self.ai.armygm.DEFS[defID].radarDistance or 0) then
+		return false
+	end
+	local taken, why = self:tryOutpost(builder, "radar", WON.x, WON.z)
+	if taken then
+		self:radarLine(builder, "victory", "push", distance)
+	else
+		self:RadarNo(builder, "victory", "push", WON.x, WON.z, distance, why)
+	end
+	return taken
+end
+
+--"[SGO bb] <frame> <team> victory event=go cell=812 unit=20 def=armck post=expansion why=expansion x=1500 z=2300 far=900
+--frames=0": the builder of the victory: go, sent, why its need till then; there, the place in its build distance; lost, why
+--fled, dead or t2; done, its last job there, why radar or none. Its post, where it is, how far, the frames since it was sent
+function BuildersTM:victoryLine(event, builder, frame, why)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local WON = self.WON ---@type table
+	local x, _, z = spGetUnitPosition(builder.id)
+	local text = "event=%s cell=%d unit=%d def=%s post=%s why=%s x=%d z=%d far=%d frames=%d"
+	text = string.format(
+		text,
+		event,
+		WON.i,
+		builder.id,
+		builder.UNIT.name,
+		builder.isCommander and "commander" or builder.post or "helper",
+		why,
+		x or 0,
+		z or 0,
+		x and Toolbox.Distance(x, z, WON.x, WON.z) or -1,
+		frame - self.wonFrame
+	)
+	DebugGM.BB(frame, self.teamId, "victory", text)
+end

@@ -2127,7 +2127,7 @@ function SgoTeam.military()
 
 	-- the target of a push as TacticTM:targetOf makes it, a free spot k at x, z (its cell)
 	function M.spotTarget(k, x, z)
-		local T = { SPOTS = { k }, GEOS = {}, spotCount = 1, geoCount = 0, breach = 0, choke = 0, chokeWidth = 0 }
+		local T = { SPOTS = { k }, GEOS = {}, spotCount = 1, geoCount = 0, breach = 0, choke = 0 }
 		T.kind, T.i, T.x, T.z, T.vote, T.targetRatio = "mex", world.grid:RawPosToIndex(x, z), x, z, 1, 2
 		local POS = world.grid.CELLS[T.i].POS
 		T.centreX, T.centreZ, T.goX, T.goZ = POS.x, POS.z, x, z

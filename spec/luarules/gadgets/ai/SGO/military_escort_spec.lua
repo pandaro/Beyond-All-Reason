@@ -45,9 +45,6 @@ describe("SGO military_escort", function()
 	local function setPush(k) -- order 67: the army pushes to the spot k as the vote makes its target, nil: none
 		tactictm.PUSH = k and M.spotTarget(k, SPOTS[k][1], SPOTS[k][2]) or nil
 		SgoTeam.armyIs(tactictm, k and "advance" or "line")
-		if k then
-			tactictm:pushNeeds(tactictm.PUSH)
-		end
 	end
 
 	-- a squad of 4 armpw that forms at the base; spots 5 and 6, a line of two cells
@@ -1534,73 +1531,151 @@ describe("SGO military_escort", function()
 		end)
 
 		-- order 53
-		it("ends when our extractor and a tower that covers it are finished: its units mass again", function()
+		it("arrived it stays with its target, and ends under holdRatio there (order 102)", function()
 			postTurn()
 			frontLine(3)
-			tactictm:pushStart(100)
-			local mex, tower = nil, nil ---@type boolean?, string?
-			buildingstm.Extractor = function(_, k)
-				if k == 5 and mex ~= nil then
-					return 600, 600, mex
-				end
-			end
-			world.ai.alliesam.TeamCovers = function(_, _, _, _, _, finished)
-				return tower == "finished" or tower == "building" and not finished
-			end
-			world.spotStates[buildingstm.SPOTS[5]] = "enemy" -- an extractor of the enemy: the group destroys it
+			tactictm:pushStart(200)
+			tactictm.phase = "arrive"
+			estimate = 0.95 -- between the two limits: it goes on
 			postTurn()
 			assert.equal(5, pushed())
-			world.spotStates[buildingstm.SPOTS[5]], buildingstm.SPOT_STATE[5] = "ours", 600
-			mex, tower = false, "building" -- under way
-			postTurn()
-			assert.equal(5, pushed())
-			mex = true -- finished, the tower under way
-			postTurn()
-			assert.equal(5, pushed())
-			tower = "finished"
+			estimate = 0.4
 			postTurn()
 			assert.is_nil(pushed())
-			assert.same({ 0, 0, 0, 0 }, posts())
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=done"))
-			PUSHABLE = { 6 }
-			tactictm:pushStart(300) -- the next one at once (at its gather point already: it goes)
-			assert.equal(6, pushed())
-			buildingstm.SPOT_STATE[5], tower = 0, nil
-			setPush(5) -- no tower comes: the extractor alone
-			postTurn()
-			assert.equal(2, #M.lines("push spot=5 x=600 z=600 event=done"))
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=exit .* end=exit$"))
+			assert.equal(
+				1,
+				#M.lines(
+					"event=exit .* localRatio=0.40"
+						.. " exchange=1.00 edge=0.40 advance=0.50 caution=0.50 holdRatio=0.50 at=target atX=600 atZ=600"
+				)
+			)
+			assert.equal(1, #M.lines("frontline from=arrive to=line why=svantaggio"))
 		end)
 
-		it(
-			"ends when an ally takes the spot (finished), or its count there falls under holdRatio (order 102)",
-			function()
+		-- order 104, 5 (pandaro): tactic_victory.lua
+		describe("the victory", function()
+			local LINE, held, any, PUSH_X ---@type table, boolean, boolean, table
+			before_each(function()
 				postTurn()
-				frontLine(3)
+				LINE = frontLine(3)
 				tactictm:pushStart(100)
-				world.spotStates[buildingstm.SPOTS[5]] = "ally"
-				postTurn()
-				assert.is_nil(pushed())
-				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=done .* end=finished$"))
-				world.spotStates[buildingstm.SPOTS[5]] = nil
-				frontLine(3)
-				tactictm:pushStart(200)
-				estimate = 0.95 -- between the two limits: it goes on
-				postTurn()
-				assert.equal(5, pushed())
-				estimate = 0.4
-				postTurn()
-				assert.is_nil(pushed())
-				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=exit .* end=exit$"))
-				assert.equal(
-					1,
-					#M.lines(
-						"event=exit .* localRatio=0.40"
-							.. " exchange=1.00 edge=0.40 advance=0.50 caution=0.50 holdRatio=0.50 at=target atX=600 atZ=600"
-					)
-				)
-				assert.equal(1, #M.lines("frontline from=advance to=line why=svantaggio"))
+				held, any = false, true
+				world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+				world.ai.alliesam.TeamCovers = function(_, team, _, x, z, finished)
+					return held and team == SgoTeam.TEAM and finished and x == 600 and z == 600
+				end
+				world.ai.builderstm.VictoryBuilder = function()
+					return nil, any
+				end
+				PUSH_X = world.ai.signalsam.PUSH_X
+				tactictm:pushArrives(LINE, 200)
+			end)
+
+			local function turn(frame)
+				tactictm:pushStart(frame)
+				return tactictm.WON ~= nil and tactictm.WON.waits
 			end
-		)
+
+			it("arrived, one turn with no fight nor damage: the front passes there, the army waits", function()
+				assert.is_false(turn(200)) -- just arrived: no turn yet
+				assert.is_nil(PUSH_X[SgoTeam.TEAM])
+				LINE.PHASE.hurt = 10
+				assert.is_false(turn(257))
+				LINE.PHASE.dealt = 5
+				assert.is_false(turn(314))
+				tactictm.fight = true
+				assert.is_false(turn(371))
+				tactictm.fight = false
+				assert.is_true(turn(428))
+				assert.equal(600, PUSH_X[SgoTeam.TEAM])
+				assert.same({ 5 }, tactictm.WON.SPOTS)
+				LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2] -- 6 closer: no other target
+				assert.is_true(turn(485))
+				assert.equal(5, pushed())
+				assert.equal(1, #M.lines("victory event=won cell=9 x=600 z=600 why=mex frames=0"))
+			end)
+
+			it("not with something of the enemy known in the cell but a plane (order 111)", function()
+				turn(200)
+				world.statics[700] =
+					{ id = 700, INDEX = 9, UNIT = world.DEFS[world.ids.armmex], POS = { x = 600, z = 600 } }
+				assert.is_false(turn(257))
+				world.statics[700] = nil
+				local ENEMY = { id = 701, INDEX = 9, UNIT = world.DEFS[world.ids.armck], x = 600, z = 600 }
+				world.enemies[1] = ENEMY
+				assert.is_false(turn(314))
+				ENEMY.UNIT = world.DEFS[world.ids.armpw]
+				assert.is_false(turn(371))
+				world.enemies[1] = nil -- remembered there, then found gone
+				world.ai.enemyam.MEMORY = { [701] = ENEMY }
+				assert.is_false(turn(428))
+				ENEMY.out = true
+				world.enemies[1] = { id = 702, INDEX = 9, UNIT = world.DEFS[world.ids.armfig], x = 600, z = 600 }
+				assert.is_true(turn(485))
+			end)
+
+			it("over with a tower that covers it, finished: the army of the line, the place stays won", function()
+				turn(200)
+				turn(257)
+				held = true
+				turn(314)
+				assert.is_nil(pushed())
+				assert.is_nil(PUSH_X[SgoTeam.TEAM])
+				assert.same({ false, false }, { tactictm.WON.waits, tactictm.WON.held })
+				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=done .* end=finished$"))
+				assert.equal(1, #M.lines("victory event=end cell=9 .* why=done frames=57"))
+			end)
+
+			it("over with a fight of the line in another cell, not in its own; with nobody that builds", function()
+				turn(200)
+				turn(257)
+				local atX = 600
+				tactictm.readLine = function()
+					return { x = atX, z = 600, theirs = 100, edge = 1, holdRatio = 0.5 }
+				end
+				assert.is_true(turn(314))
+				atX = 900
+				turn(371)
+				assert.same({ nil, nil }, { pushed(), tactictm.WON })
+				assert.equal(1, #M.lines("event=hold units=3 .* end=hold$"))
+				tactictm.readLine = nil
+				tactictm:newPhase("line", LINE, 400)
+				frontLine(3)
+				tactictm:pushStart(400)
+				tactictm:pushArrives(LINE, 400)
+				turn(400)
+				any = false
+				turn(457)
+				assert.is_nil(pushed())
+				assert.equal(1, #M.lines("end=nobuilder$"))
+			end)
+
+			it("a fight there: the army fights on, and has won again after it", function()
+				turn(200)
+				turn(257)
+				local WON = tactictm.WON
+				tactictm.fight = true
+				assert.is_false(turn(314))
+				assert.same({ 5, true, 600 }, { pushed(), WON.held, PUSH_X[SgoTeam.TEAM] })
+				assert.equal(1, #M.lines("victory event=end cell=9 .* why=fight"))
+				tactictm.fight = false
+				assert.is_true(turn(371))
+				assert.equal(WON, tactictm.WON)
+			end)
+
+			it("it comes back from beyond the line without its point (retreat)", function()
+				turn(200)
+				turn(257)
+				local signalsam = world.ai.signalsam
+				tactictm.Ahead = function() -- the line passes there with its point, else far behind
+					return signalsam.PUSH_X[SgoTeam.TEAM] and 0 or 1000
+				end
+				tactictm:pushEnd(LINE, "leave", 300, 0)
+				assert.equal("retreat", tactictm.phase)
+				assert.is_nil(tactictm.WON)
+			end)
+		end)
 
 		it(
 			"on its way it ends under holdRatio of its target, without the trust; what it has lost does not count",
@@ -1689,41 +1764,6 @@ describe("SGO military_escort", function()
 			end
 		end)
 
-		-- order 72 (pandaro): the hold votes again; 5 in the cell 9, 6 in the cell 12, alike but for the distance
-		it("arrived, it votes at every turn and goes from where it is to one tried with a higher vote", function()
-			postTurn()
-			M.moveTo(list, 700, 500) -- at the gather point: it goes at once
-			local LINE = frontLine(3)
-			tactictm:pushStart(100)
-			assert.equal(5, pushed())
-			LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2] -- 6 closer: its vote higher
-			tactictm:pushStart(150) -- not arrived: no vote
-			assert.equal(5, pushed())
-			tactictm.phase = "arrive"
-			local alliesam = world.ai.alliesam
-			local List = alliesam.List
-			alliesam.List = function(self, team, key) -- a building of ours under way in the cell 9
-				return key == "UNFINISHED" and { { INDEX = 9 } } or List(self, team, key)
-			end
-			tactictm:pushStart(200)
-			assert.equal(5, pushed())
-			alliesam.List = List
-			LINE.x, LINE.z = SPOTS[5][1], SPOTS[5][2] -- 5 closer: it stays
-			tactictm:pushStart(250)
-			assert.equal(5, pushed())
-			assert.equal("arrive", tactictm.phase)
-			LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2]
-			tactictm:pushStart(300)
-			assert.same({ 6, "advance" }, { pushed(), tactictm:State() })
-			assert.not_equal("gather", tactictm.phase)
-			assert.equal(
-				1,
-				#M.lines("push spot=6 .* event=switch .* from=9 to=12 voteFrom=%d%.%d+ voteTo=%d%.%d+ cell=12")
-			)
-			assert.equal(1, #M.lines("pushvote event=switch .* winner=12"))
-			assert.equal(0, #M.lines("frontline from=advance"))
-		end)
-
 		-- order 56 (pandaro): a tower is no longer a ban, only when it is worth too much for us
 		it("takes a spot an enemy tower covers as any other: over START, else the next (order 95)", function()
 			local LINE = frontLine(3)
@@ -1753,7 +1793,9 @@ describe("SGO military_escort", function()
 			assert.equal(100, world.ai.enemyam:TowersAt(600, 600))
 		end)
 
-		it("goes first to the enemy tower that covers its spot, then to the spot", function()
+		it("goes first to the enemy tower that covers its spot, then to where the army goes for it", function()
+			local T = M.spotTarget(5, 600, 600)
+			T.goX = 610
 			local baseX, baseZ = 100, 100
 			world.ai.alliesam.Base = function()
 				return baseX, baseZ
@@ -1765,16 +1807,16 @@ describe("SGO military_escort", function()
 			end
 			building(30, "armhlt", 1000, 700)
 			building(31, "armlab", 900, 700) -- beside it: the point is the tower, not their middle
-			assert.same({ 1000, 700 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
+			assert.same({ 1000, 700 }, { tactictm:pushPoint(T) })
 			world.unreachable["1000 700"] = true
-			assert.same({ 600, 600 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
+			assert.same({ 610, 600 }, { tactictm:pushPoint(T) })
 			world.unreachable["1000 700"] = nil
 			baseX, baseZ = 500, 300 -- it covers our base too, as a gun of a long range: not there
-			assert.same({ 600, 600 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
+			assert.same({ 610, 600 }, { tactictm:pushPoint(T) })
 			baseX, baseZ = 100, 100
-			assert.same({ 1000, 700 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
+			assert.same({ 1000, 700 }, { tactictm:pushPoint(T) })
 			world.statics[30] = nil
-			assert.same({ 600, 600 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
+			assert.same({ 610, 600 }, { tactictm:pushPoint(T) })
 		end)
 
 		-- order 95 (D9 a): it may enter the fire of the tower it has to destroy
@@ -1907,21 +1949,6 @@ describe("SGO military_escort", function()
 				1,
 				#M.lines("push spot=5 x=600 z=600 event=hold units=3 metal=300 killed=0 lost=0 estimate=0.00")
 			)
-		end)
-
-		-- order 53: the spot of the push a point of the line from its arrive to its end
-		it("its spot is a point of the line from its first arrive to its end", function()
-			local signalsam, team = world.ai.signalsam, militarytm.teamId
-			local LINE = spotLine(3)
-			M.moveTo(list, 600, 600)
-			militarytm:lineCentre(LINE)
-			militarytm:linePush(LINE, 1000) -- not the push: no point
-			assert.is_nil(signalsam.PUSH_X[team])
-			setPush(5)
-			militarytm:linePush(LINE, 1100)
-			assert.same({ "arrive", 600, 600 }, { tactictm.phase, signalsam.PUSH_X[team], signalsam.PUSH_Z[team] })
-			tactictm:pushEnd(LINE, "leave", 1200, 0)
-			assert.same({ "line", nil }, { tactictm.phase, signalsam.PUSH_X[team] })
 		end)
 
 		-- order 59 (pandaro): one army, forward or back; order 102: under holdRatio where it is

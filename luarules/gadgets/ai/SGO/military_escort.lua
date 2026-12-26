@@ -1287,7 +1287,7 @@ function MilitaryTM:linePush(LINE, frame)
 	elseif tactictm.phase == "advance" then
 		if self.ai.gridgm:RawPosToIndex(medianAt(LINE, "lineAtX"), medianAt(LINE, "lineAtZ")) == T.i then
 			LINE.holdFrame = frame
-			tactictm:pushArrives(T, LINE, frame)
+			tactictm:pushArrives(LINE, frame)
 			tactictm:pushLine(LINE, T, "arrive", frame, 0)
 		end
 	elseif frame - LINE.holdFrame >= Toolbox.MINUTE then

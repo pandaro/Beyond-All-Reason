@@ -1,0 +1,193 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+-- the builder of the victory (orders 104, 5, and 111, 2, pandaro: builders_victory.lua): the place won 1000, 700, with the spot 3
+local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
+
+describe("SGO builders_victory", function()
+	local world, buildingstm, builderstm, tactictm ---@type table, table, table, table
+	local ids, WON ---@type table<string, integer>, table
+	local held ---@type boolean a tower finished covers the place
+	local SPOTS = { { x = 300, y = 10, z = 300 }, { x = 1000, y = 10, z = 700 } }
+
+	local function builderAt(id, name, x, z, post)
+		SgoTeam.place(world, id, name, 1, x, z)
+		local builder = SgoTeam.behaviour(world, id)
+		builder.ready, builder.post = true, post
+		return builder
+	end
+
+	before_each(function()
+		world = SgoTeam.new(SPOTS)
+		world.energy = 500
+		ids = world.ids
+		buildingstm, builderstm = SgoTeam.load(world)
+		tactictm = world.ai.tactictm
+		world.ai.labstm.T1Again = function()
+			return nil
+		end
+		held = false
+		world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+		world.ai.alliesam.TeamCovers = function(_, _, _, x, _, finished)
+			return held and finished and x == 1000
+		end
+		builderstm.mexTower = function(_, builder, x, z)
+			builder:Build("defence", 2, ids.armllt, x, z - 100)
+			return true
+		end
+		world.ai.controlam.SafeTo = function()
+			return true
+		end
+		WON = { i = 1, x = 1000, z = 700, SPOTS = { 2 }, GEOS = {}, waits = true, held = true, frame = 0 }
+	end)
+
+	it("the closest of level 1 but the eco, not fled; the commander only with none", function()
+		local function who()
+			local builder, any = builderstm:VictoryBuilder(1000, 700)
+			return { builder and builder.id, any }
+		end
+		assert.same({ nil, false }, who())
+		builderAt(30, "armck", 990, 700, "eco")
+		assert.same({ nil, false }, who())
+		builderAt(10, "armcom", 900, 700)
+		assert.same({ 10, true }, who())
+		builderAt(41, "armack", 1000, 700, "mex")
+		assert.same({ 10, true }, who())
+		builderAt(21, "armck", 500, 700, "static")
+		builderAt(20, "armck", 700, 700, "expansion")
+		assert.same({ 20, true }, who())
+		world.ai.alliesam:SetFled(SgoTeam.TEAM, 20, ids.armck, 700, 700, 1)
+		assert.same({ 21, true }, who())
+		world.ai.alliesam:SetFled(SgoTeam.TEAM, 21, ids.armck, 500, 700, 1)
+		assert.same({ nil, true }, who()) -- they come back: not the commander
+	end)
+
+	it("not the commander that helps the T2; one sent that begins to help it is let go (order 111)", function()
+		local commander = builderAt(10, "armcom", 900, 700)
+		local CARD = world.ai.commandertm.CARDS[10]
+		for _, step in ipairs({ 3, 5 }) do -- the T2 of the extractors, the advanced lab
+			CARD.step = step
+			assert.same({ nil, false }, { builderstm:VictoryBuilder(1000, 700) })
+		end
+		CARD.step = 1
+		tactictm.WON = WON
+		builderstm:victoryTurn(100)
+		assert.same({ commander, "victory" }, { builderstm.wonBuilder, commander.need })
+		CARD.step = 5
+		assert.is_false(builderstm:victoryJob(commander))
+		builderstm:victoryTurn(200)
+		assert.is_nil(builderstm.wonBuilder)
+	end)
+
+	it("taken from its job: the tower, then the extractor, then its own jobs again", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		builder:Build("mex", -1, ids.armmex, 300, 300)
+		tactictm.WON = WON
+		builderstm:victoryTurn(100)
+		assert.same({ "defence", "victory" }, { builder.job, builder.need })
+		held = true
+		WON.waits, WON.held = false, false -- finished: the push is over
+		builderstm:Ready(builder)
+		assert.same({ "mex", "victory", 1000 }, { builder.job, builder.need, builder.x })
+		buildingstm.SPOT_STATE[2] = 900
+		world.ai.alliesam.RadarDistance = function() -- a radar reaches it
+			return 0
+		end
+		builderstm:Ready(builder)
+		assert.is_nil(builderstm.wonBuilder)
+		assert.not_equal("victory", builder.need)
+		builderstm:victoryTurn(200) -- nobody else is sent
+		assert.is_nil(builderstm.wonBuilder)
+	end)
+
+	it("an extractor that failed there is not asked again", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		held, tactictm.WON = true, WON
+		world.ai.alliesam.RadarDistance = function()
+			return 0
+		end
+		buildingstm:Failed(-2)
+		builderstm:victoryTurn(100)
+		assert.is_nil(builderstm.wonBuilder)
+		assert.not_equal("victory", builder.need)
+	end)
+
+	it("all done and the tower lost while the army waits: a builder again", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		held, WON.SPOTS, tactictm.WON = true, {}, WON
+		world.ai.alliesam.RadarDistance = function()
+			return 0
+		end
+		builderstm:victoryTurn(100)
+		assert.is_nil(builderstm.wonBuilder)
+		held = false
+		builderstm:victoryTurn(200)
+		assert.same({ builder, "defence" }, { builderstm.wonBuilder, builder.job })
+	end)
+
+	it("the radar last, only if none reaches the place", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		held, WON.SPOTS = true, {}
+		local far, asked = 0, 0
+		world.ai.alliesam.RadarDistance = function()
+			return far
+		end
+		builderstm.tryOutpost = function(self, who, kind, x, z)
+			asked = asked + 1
+			who:Build(kind, 3, self.DEFS.radar, x, z)
+			return true
+		end
+		far, tactictm.WON = math.huge, WON
+		builderstm:victoryTurn(100)
+		assert.same({ 1, "radar", "victory" }, { asked, builder.job, builder.need })
+	end)
+
+	it("with no place for the tower it waits there and asks again", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		WON.SPOTS, tactictm.WON = {}, WON
+		builderstm.mexTower = function()
+			return false
+		end
+		builderstm:victoryTurn(100)
+		assert.same({ true, builder }, { builder.waiting, builderstm.wonBuilder })
+	end)
+
+	it("fled or dead: the closest after it, while the army waits", function()
+		local first = builderAt(20, "armck", 700, 700, "expansion")
+		local second = builderAt(21, "armck", 500, 700, "static")
+		tactictm.WON = WON
+		builderstm:victoryTurn(100)
+		assert.equal(first, builderstm.wonBuilder)
+		world.ai.alliesam:SetFled(SgoTeam.TEAM, 20, ids.armck, 700, 700, 1)
+		WON.waits = false -- a fight
+		builderstm:victoryTurn(200)
+		assert.is_nil(builderstm.wonBuilder)
+		WON.waits = true
+		builderstm:victoryTurn(300)
+		assert.equal(second, builderstm.wonBuilder)
+	end)
+
+	it("the place left: it leaves the job not begun there", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		tactictm.WON = WON
+		builderstm:victoryTurn(100)
+		assert.equal("victory", builder.need)
+		tactictm.WON = nil
+		builderstm:victoryTurn(200)
+		assert.is_nil(builderstm.wonBuilder)
+		assert.not_equal("victory", builder.need)
+	end)
+
+	it("on its way it does not leave the job for the count there while the push is not over", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		tactictm.WON = WON
+		builderstm:victoryTurn(100)
+		world.ai.controlam.RatioAt = function()
+			return 0.5
+		end
+		builderstm:dropLost(builder, 700, 700, 100)
+		assert.equal("victory", builder.need)
+		WON.held = false
+		builderstm:dropLost(builder, 700, 700, 100)
+		assert.not_equal("defence", builder.job)
+	end)
+end)

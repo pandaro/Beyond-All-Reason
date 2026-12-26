@@ -16,8 +16,7 @@ shard_include("builders_b")
 --to the front from here by itself: only after home. Order 87: for home (4) and for the T2 of the extractors (3) as from
 --any other step
 --2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there
---(its radius), the first it can do (CommanderTM:armyJob): with the army arrived at the goal of the push the extractor
---of the spot, if no builder of level 1 is in the area (that one makes it); an LLT by the vote, only the cells of the area
+--(its radius), the first it can do (CommanderTM:armyJob): an LLT by the vote, only the cells of the area
 --(CommanderTM:armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlaces. Never past the
 --line (TacticTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
 --advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,

@@ -629,6 +629,10 @@ function BuildingsTM:failedLately(key)
 	return Trace.Failed(self.FAILED, "place", key, spGetGameFrame())
 end
 
+function BuildingsTM:PlaceFailed(k, geo) --an order failed lately at the spot k, or at the geo spot k
+	return self:failedLately(geo and -GEO_KEY - k or -k)
+end
+
 function BuildingsTM:Release(key, builderID) --the place is free again if builderID still has it
 	if key < 0 and self.UPGRADING[-key] == builderID then
 		self.UPGRADING[-key] = nil

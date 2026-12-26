@@ -6,7 +6,7 @@
 --points are the extractors finished and the armed buildings of the ground finished (category turret, a range on the
 --ground) of every team of the alliance alive (AlliesAM), of SGO or not; and (order 49) the commander of the team if
 --it expands or is the static, ahead of the line made without it and before the middle (commanderPoints, order 75); and (order 53)
---the spot of the push of the team from its arrive to its end (SignalsAM:PushAt), ahead of the line too. A point is on
+--the place won by the push of the team till its end (order 104, SignalsAM:PushAt), ahead of the line too. A point is on
 --the line if no other point is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a
 --ahead of it is at least a across. The line joins them in order across, and its two ends go on across to the edge of
 --the map. It is cut across, a section a team (order 43; order 88, makeCuts): a team on a side has the line up to the
@@ -306,14 +306,14 @@ function TacticTM:commanderAhead(team)
 	return not (p and p >= 0.5)
 end
 
-function TacticTM:pushAhead(team) --so the spot of its push arrived: ahead of the line as it is now
+function TacticTM:pushAhead(team) --so the place won by its push: ahead of the line as it is now
 	local signalsam = self.ai.signalsam
 	local x, z = signalsam.PUSH_X[team], signalsam.PUSH_Z[team]
 	return x ~= nil and self:aheadOfLine(x, z) >= 0
 end
 
 --order 49: the commander of the team that expands or is the static (SignalsAM:CommanderAt) ahead of the line made
---without it, a point too (a commander does not take the line back); order 53: so the spot of its push arrived
+--without it, a point too (a commander does not take the line back); order 53: so the place won by its push
 --(SignalsAM:PushAt); order 75: the commander only before the middle, p of its cell (ControlAM:Advance) under 0.5 (with p nil
 --as before). Order 95: not the ones of the other teams of the alliance: they would move our section, and leave behind
 --it enemies that only the ally there has passed. How many points now

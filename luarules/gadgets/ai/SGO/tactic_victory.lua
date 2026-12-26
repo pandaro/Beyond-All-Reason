@@ -1,0 +1,117 @@
+--the victory of the army (orders 104, 5, and 111, 2, pandaro: the army takes the place, the builder comes after and holds it with a
+--tower), methods of TacticTM, in the turn of the army (pushStart). An army arrived has won its target with no fight there
+--(fight: tactic_push.lua), no damage taken nor given since its last turn, and nothing of the enemy known in the
+--cell, but a plane (seen, or remembered and not found gone: IsFoe). Then, whatever the target:
+--  the front passes there: its point is a point of our line, not of the allies' (SignalsAM:PushAt), till the push ends;
+--  a builder comes (BuildersTM:victoryTurn, that reads WON);
+--  the army waits there and chooses no other target.
+--The victory is over:
+--  done       any tower of the alliance finished covers the point of the target: the army is of the line, that passes there;
+--  hold       the line is in a fight in another cell (theirs > 0 and edge <= 2 * holdRatio at readLine): the army goes back
+--             to defend, the place is left;
+--  nobuilder  nobody may come: no builder of level 1 but the eco, no commander free (BuildersTM:VictoryBuilder);
+--  fight      again a fight there: the army fights, and goes back if it loses, as in every push (armyFight, pushKeep).
+--             The push goes on: with no fight any more it has won again. The point of the front and the builder stay
+--The first three end the push. t2, leave, exit, dead and recall too, as at every other time of it
+
+function TacticTM:initVictory()
+	--the place won: i its cell, x, z the point of the target, SPOTS and GEOS of its cell; waits: the army waits for the tower;
+	--held: its push is not over. nil once the push ended without a tower. A new table for every place: BuildersTM keeps it
+	self.WON = nil ---@type table?
+	self.blows = nil ---@type number? the damage taken and given since the arrival, at the last turn; nil before the first
+end
+
+function TacticTM:foesIn(i) --something of the enemy is known in the cell i (IsFoe)
+	local enemyam = self.ai.enemyam
+	for _, BUILDING in pairs(enemyam.STATICS) do
+		if BUILDING.INDEX == i then
+			return true
+		end
+	end
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		if ENEMY.INDEX == i and TacticTM.IsFoe(ENEMY.UNIT) then
+			return true
+		end
+	end
+	for _, GONE in pairs(enemyam.MEMORY) do
+		if GONE.INDEX == i and not GONE.out and TacticTM.IsFoe(GONE.UNIT) then
+			return true
+		end
+	end
+	return false
+end
+
+function TacticTM:HoldsPlace(x, z) --a tower of the alliance finished covers x, z on the ground
+	local alliesam = self.ai.alliesam
+	for _, team in ipairs(alliesam.TEAMS) do
+		if alliesam:TeamCovers(team, "G", x, z, true) then
+			return true
+		end
+	end
+	return false
+end
+
+--the turn of the army LINE that has arrived (see the top)
+function TacticTM:victoryTurn(LINE, frame)
+	local T, WON = self.PUSH, self.WON ---@type table, table?
+	local blows = LINE.PHASE.hurt + LINE.PHASE.dealt
+	local quiet = blows == self.blows
+	self.blows = blows
+	local waits = WON ~= nil and WON.waits
+	if self.fight then
+		if WON and waits then
+			WON.waits = false
+			self:victoryLine("end", frame, "fight")
+		end
+		return
+	elseif not waits and (not quiet or self:foesIn(T.i)) then
+		return
+	elseif not waits then
+		WON = self:victoryStarts(T, frame)
+	end
+	---@cast WON table
+	local _, any = self.ai.builderstm:VictoryBuilder(WON.x, WON.z)
+	local READ = self:readLine(LINE)
+	local held = READ and READ.theirs > 0 and READ.edge <= 2 * READ.holdRatio
+	local why = (self:HoldsPlace(WON.x, WON.z) and "done")
+		or (held and self.ai.gridgm:RawPosToIndex(READ.x, READ.z) ~= T.i and "hold")
+		or (not any and "nobuilder")
+	if why then
+		self:pushEnd(LINE, why, frame, READ and READ.edge or 0)
+	end
+end
+
+function TacticTM:victoryStarts(T, frame) --the army has won T: WON, and the point of the front
+	local WON = self.WON
+	if not WON or not WON.held then
+		WON = { i = T.i, x = T.x, z = T.z, SPOTS = { unpack(T.SPOTS) }, GEOS = { unpack(T.GEOS) }, held = true }
+		self.WON = WON
+	end
+	WON.waits, WON.frame = true, frame
+	self.ai.signalsam:PushAt(self.teamId, T.x, T.z)
+	self:victoryLine("won", frame, T.kind)
+	return WON
+end
+
+--the push ends (pushEnd), why its event: the place won stays one only with its tower (done), for what is left to its builder
+function TacticTM:victoryEnds(why, frame)
+	local WON = self.WON
+	if not WON or not WON.held then
+		return
+	elseif WON.waits then
+		self:victoryLine("end", frame, why)
+	end
+	WON.waits, WON.held = false, false
+	self.WON = why == "done" and WON or nil
+end
+
+--"[SGO bb] <frame> <team> victory event=won cell=812 x=3000 z=2500 why=mex frames=0": the army has won its target, why what it
+--has (KindOf); event=end, why it is over (see the top) and after how many frames. Its builder: BuildersTM:victoryLine
+function TacticTM:victoryLine(event, frame, why)
+	local WON = self.WON
+	if DebugGM.BLACKBOX and WON then
+		local text = "event=%s cell=%d x=%d z=%d why=%s frames=%d"
+		text = string.format(text, event, WON.i, WON.x, WON.z, why, frame - WON.frame)
+		DebugGM.BB(frame, self.teamId, "victory", text)
+	end
+end

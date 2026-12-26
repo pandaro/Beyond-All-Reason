@@ -1,8 +1,7 @@
 --the target of the army (order 104, pandaro: the army chooses by itself where to go), methods of TacticTM.
 --In the race (raceCells, once a frame): all the cells of the grid past our line (BehindLine false), empty ones too, that the
---builder of the faction reaches from the middle of our base (MapGM:Reachable) and seen once at least (ScoutedAM:Seen; one
---with an enemy known always). The lane of the team does not count for the army: two teams may choose the same cell. In it
---anyway, the push arrived, the one of its target (raceHeld, order 72).
+--builder of the faction reaches from the middle of our base (MapGM:Reachable: the centre, or a spot in it) and seen once
+--at least (ScoutedAM:Seen; one with an enemy known always). The lane of the team does not count for the army: two teams may choose the same cell.
 --The vote (voteCells) is the sum of the items of ITEMS, each from 0 to 1, all of weight 1; the farthest and the highest are
 --always among the cells voted together:
 --  near     near the army: 1 - the distance / the farthest
@@ -24,8 +23,8 @@
 --  unarmed  the metal of the unarmed ones / the most
 --  home     near the middle of our base: 1 - the distance / the farthest
 --First the vote, then the look (pushVote): from the highest vote the first cell that the army wins (targetWins), not ours
---already (isHeld, order 109), is the target (mayTake). The ones after it are not looked at; none: no push. Not the target
---of a push arrived with nothing to do (empty).
+--already (isHeld, order 109), is the target (mayTake). The ones after it are not looked at; none: no push. A push
+--arrived does not vote: it wins its target (tactic_victory.lua)
 --On the march (marchVote, order 104, 4) only the cells of the race that come in our sight now are voted, together with the
 --target, and only among themselves: the first with a higher vote than the target that the army may take is the new target. A
 --cell is looked at once in a push, when it comes in sight; the ones in sight at the start are not
@@ -70,6 +69,7 @@ function TacticTM:initTargets()
 	--the spots and the geos not ours (BuildingsTM:OpenSpots, OpenGeos) of the last raceCells
 	self.OPEN_SPOTS, self.OPEN_GEOS = {}, {} ---@type integer[], integer[]
 	self.openSpots, self.openGeos = 0, 0 ---@type integer, integer
+	self.HOLDS = {} ---@type table<integer, integer> cell -> the frame of the last raceCells with a spot or a geo not ours in it
 	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
 	self.LOOKED = {} ---@type table a cell as a target, to look at its point (isHeld)
 end
@@ -80,15 +80,16 @@ end
 
 -- the race
 
---the cell i in the race, but for being seen: its record, what does not go by the army looked at; nil if it is not. With
---forced (the target of the push arrived) wherever it is
-function TacticTM:raceCell(i, UNIT, baseX, baseZ, forced)
+--the cell i in the race, but for being seen: its record, what does not go by the army looked at; nil if it is not
+function TacticTM:raceCell(i, UNIT, baseX, baseZ)
 	local ai = self.ai
 	local POS = ai.gridgm.CELLS[i].POS
 	local x, z = POS.x, POS.z
-	local past = forced or self:BehindLine(x, z) == false
-	local open = past and ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, x, z)
-	if not (open or forced) then
+	if self:BehindLine(x, z) ~= false then
+		return nil
+	end
+	local holds, open = self.HOLDS[i] == self.raceFrame, ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, x, z)
+	if not holds and not open then
 		return nil
 	end
 	local T = self.CELL_TARGETS[i]
@@ -103,8 +104,8 @@ function TacticTM:raceCell(i, UNIT, baseX, baseZ, forced)
 	T.awayD = BLOB and mathSqrt(away) or nil
 	T.traffic, T.nano = ai.staticam:Traffic(i), ai.statictm:nanoItem(x, z)
 	T.fire = ai.enemyam.THREAT_STATIC.G:Get(i)
-	T.armed, T.unarmed, T.holds, T.breach, T.choke = 0, 0, 0, false, nil
-	T.open, T.built, T.known = open, false, false
+	T.armed, T.unarmed, T.holds, T.breach, T.choke = 0, 0, holds and 1 or 0, false, nil
+	T.built, T.known, T.open = false, false, open
 	return T
 end
 
@@ -122,9 +123,14 @@ function TacticTM:raceCells()
 	local FACTION = ai.builderstm and ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and ai.armygm.UNITS[FACTION.builder] ---@type table?
 	local baseX, baseZ = ai.alliesam:Base(self.teamId)
-	local held = self.phase == "arrive" and self.PUSH and self.PUSH.i or nil ---@type integer?
+	if UNIT and baseX then
+		self.openSpots = ai.buildingstm:OpenSpots(UNIT, baseX, baseZ, self.OPEN_SPOTS)
+		self.openGeos = ai.buildingstm:OpenGeos(UNIT, baseX, baseZ, self.OPEN_GEOS)
+		self:raceHolds(ai.buildingstm.SPOTS, self.OPEN_SPOTS, self.openSpots)
+		self:raceHolds(ai.buildingstm.GEOS, self.OPEN_GEOS, self.openGeos)
+	end
 	for i = 1, UNIT and baseX and ai.gridgm.gridArea or 0 do
-		local T = self:raceCell(i, UNIT, baseX, baseZ, i == held)
+		local T = self:raceCell(i, UNIT, baseX, baseZ)
 		if T then
 			T.raceFrame, count = frame, count + 1
 			RACE[count] = T
@@ -133,16 +139,11 @@ function TacticTM:raceCells()
 	if count > 0 then
 		self:raceEnemies()
 		self:raceOpen()
-		self.openSpots = ai.buildingstm:OpenSpots(UNIT, baseX, baseZ, self.OPEN_SPOTS)
-		self.openGeos = ai.buildingstm:OpenGeos(UNIT, baseX, baseZ, self.OPEN_GEOS)
-		self:raceHolds(ai.buildingstm.SPOTS, self.OPEN_SPOTS, self.openSpots)
-		self:raceHolds(ai.buildingstm.GEOS, self.OPEN_GEOS, self.openGeos)
-		self:raceHeld(self:raceAt(held), self.PUSH)
 	end
 	local seen = 0
 	for n = 1, count do
 		local T = RACE[n]
-		if T.known or T.i == held or ai.scoutedam:Seen(T.i) then
+		if T.known or ai.scoutedam:Seen(T.i) then
 			seen = seen + 1
 			RACE[seen] = T
 		else
@@ -159,10 +160,15 @@ function TacticTM:raceAt(i) --the record of the cell i if it is in the race of t
 	return T and T.raceFrame == self.raceFrame and T or nil
 end
 
+--an enemy of type UNIT known in a cell makes it a place of the enemy: any but a plane, or one with no type (a dot)
+function TacticTM.IsFoe(UNIT)
+	return type(UNIT) == "table" and (UNIT.isImmobile or UNIT.mtype ~= "air")
+end
+
 --an enemy known of type UNIT in the cell i: its metal, in the record of the cell
 local function addEnemy(self, i, UNIT)
 	local T = self:raceAt(i)
-	if T and type(UNIT) == "table" and (UNIT.isImmobile or UNIT.mtype ~= "air") then
+	if T and TacticTM.IsFoe(UNIT) then
 		local armed = (UNIT.maxRange or 0) > 0
 		T.armed = T.armed + (armed and UNIT.metalCost or 0)
 		T.unarmed = T.unarmed + (armed and 0 or UNIT.metalCost)
@@ -200,31 +206,16 @@ function TacticTM:raceOpen() --the open breaches and the open chokes of the team
 		for n = 1, CHOKES.count do
 			local T = self:raceAt(grid:RawPosToIndex(CHOKES.X[n], CHOKES.Z[n]))
 			if T then
-				T.choke, T.chokeX, T.chokeZ, T.chokeWidth = true, CHOKES.X[n], CHOKES.Z[n], CHOKES.W[n]
+				T.choke, T.chokeX, T.chokeZ = true, CHOKES.X[n], CHOKES.Z[n]
 			end
 		end
 	end
 end
 
-function TacticTM:raceHolds(PLACES, OPEN, count) --the cells with a spot, or a geo, not ours
+function TacticTM:raceHolds(PLACES, OPEN, count) --the cells with a spot, or a geo, not ours, in HOLDS
 	for n = 1, count do
 		local spot = PLACES[OPEN[n]]
-		local T = self:raceAt(self.ai.gridgm:RawPosToIndex(spot.x, spot.z))
-		if T then
-			T.holds = 1
-		end
-	end
-end
-
---the target PUSH of the push arrived, T its record in the race, nil if none: what it had when it was chosen counts still,
---promised to a builder or not (order 72)
-function TacticTM:raceHeld(T, PUSH)
-	if T then
-		T.holds = PUSH.spotCount + PUSH.geoCount > 0 and 1 or T.holds
-		T.breach = T.breach or PUSH.breach > 0
-		if PUSH.choke > 0 then
-			T.choke, T.chokeX, T.chokeZ, T.chokeWidth = true, PUSH.chokeX, PUSH.chokeZ, PUSH.chokeWidth
-		end
+		self.HOLDS[self.ai.gridgm:RawPosToIndex(spot.x, spot.z)] = self.raceFrame
 	end
 end
 
@@ -342,10 +333,9 @@ function TacticTM:pushVote(LINE)
 	if count == 0 then
 		return 0, nil, nil
 	end
-	local done = self.phase == "arrive" and self.PUSH and self.PUSH.empty and self.PUSH.i
 	for n = 1, count do
 		self.checked = n
-		if RACE[n].i ~= done and self:mayTake(LINE, RACE[n]) then
+		if self:mayTake(LINE, RACE[n]) then
 			return count, RACE[n], nil
 		end
 	end
@@ -473,21 +463,11 @@ function TacticTM:isHeld(T)
 	if T.known then
 		return false
 	end
-	local LOOKED, alliesam = self:targetOf(T, self.LOOKED), self.ai.alliesam
-	for _, team in ipairs(alliesam.TEAMS) do
-		if alliesam:TeamCovers(team, "G", LOOKED.x, LOOKED.z, true) then
-			return true
-		end
-	end
-	return false
+	local LOOKED = self:targetOf(T, self.LOOKED)
+	return self:HoldsPlace(LOOKED.x, LOOKED.z)
 end
 
 -- the target
-
---we build there: a spot (free or of the enemy), a geo, the breach, a choke
-function TacticTM.TargetBuilds(T)
-	return T.spotCount + T.geoCount + T.breach + T.choke > 0
-end
 
 --the places of LIST (keys of PLACES) in the cell i, in OUT; how many
 local function placesIn(grid, PLACES, LIST, count, i, OUT)
@@ -504,15 +484,14 @@ local function placesIn(grid, PLACES, LIST, count, i, OUT)
 end
 
 --the cell FROM of the race as a target, in TO (a table of its own, kept while it is one), with its spots and geos not ours;
---its point: its first spot, else its first geo, else the neck of its choke, else the centre of the cell;
---empty: nothing to build nor to destroy there (pushFinished). The army goes to the centre (goX,
---goZ), to its point if that one is not reached: near an edge of the cell its median point may never be in it. TO
+--its point: its first spot, else its first geo, else the neck of its choke, else the centre of the cell. The army goes to
+--the centre (goX, goZ), to its point if that one is not reached: near an edge of the cell the army would never have
+--its median point in it. TO
 function TacticTM:targetOf(FROM, TO)
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
 	TO.i, TO.centreX, TO.centreZ, TO.built = FROM.i, FROM.x, FROM.z, FROM.built
 	TO.vote, TO.trust, TO.targetRatio = FROM.vote, FROM.trust, FROM.targetRatio
 	TO.breach, TO.choke = FROM.breach and 1 or 0, FROM.choke and 1 or 0
-	TO.chokeX, TO.chokeZ, TO.chokeWidth = FROM.chokeX, FROM.chokeZ, FROM.choke and FROM.chokeWidth or 0
 	TO.SPOTS, TO.GEOS = TO.SPOTS or {}, TO.GEOS or {}
 	TO.spotCount = placesIn(grid, buildingstm.SPOTS, self.OPEN_SPOTS, self.openSpots, FROM.i, TO.SPOTS)
 	TO.geoCount = placesIn(grid, buildingstm.GEOS, self.OPEN_GEOS, self.openGeos, FROM.i, TO.GEOS)
@@ -525,7 +504,6 @@ function TacticTM:targetOf(FROM, TO)
 	end
 	TO.goX, TO.goZ = FROM.open and FROM.x or TO.x, FROM.open and FROM.z or TO.z
 	TO.kind = TacticTM.KindOf(TO, FROM)
-	TO.empty = self:pushFinished(TO)
 	return TO
 end
 

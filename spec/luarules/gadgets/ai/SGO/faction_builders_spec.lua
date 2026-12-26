@@ -74,6 +74,31 @@ describe("SGO the builders of another side", function()
 		stored(0.5)
 	end)
 
+	it("at the place won by the army who comes makes the ones of its own side (order 111)", function()
+		local con, asked = builder("corck", "static"), {}
+		local WON = { i = 1, x = 1000, z = 700, SPOTS = { 2 }, GEOS = {}, waits = true, held = true, frame = 0 }
+		world.ai.tactictm.WON = WON
+		builderstm.tryOutpost = function(self, who, kind)
+			asked[#asked + 1] = self:DefOf(who, kind)
+			return false
+		end
+		world.ai.alliesam.RadarDistance = function()
+			return math.huge
+		end
+		world.ai.statictm.Vote = function(self, _, defID)
+			asked[#asked + 1], self.VOTES[1] = defID, nil
+			return 0
+		end
+		builderstm:victoryTurn(100)
+		assert.same({ "mex", ids[COR.mex] }, { con.job, con.defID }) -- no place for the tower now
+		world.ai.tactictm.HoldsPlace = function()
+			return true
+		end
+		buildingstm.SPOT_STATE[2] = 900
+		builderstm:victoryJob(con)
+		assert.same({ ids[COR.llt], ids[COR.radar] }, asked)
+	end)
+
 	it("the kind is of the side of the builder, nothing that it does not build", function()
 		local CASES =
 			{ { "armck", ARM, T1, T2 }, { "corck", COR, T1, T2 }, { "armack", ARM, T2, T1 }, { "corack", COR, T2, T1 } }

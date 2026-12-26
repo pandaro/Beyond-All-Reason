@@ -2762,7 +2762,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 	end)
 
-	it("the tower of a push arrived does not ask the balance, only for an enemy tower (order 95)", function()
+	it("the tower of a place won does not ask the balance, only for an enemy tower (order 95)", function()
 		statictm.VOTES[1] = { i = cell(4, 3), breach = 1, choke = 0 }
 		statictm.Vote = function()
 			return 1
@@ -2779,7 +2779,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		assert.is_nil(builder.job)
 		world.threat = {}
 		assert.is_true(builderstm:mexTower(builder, 1000, 700))
-		assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
+		assert.equal("defence", builder.job)
 	end)
 
 	-- the layer is the one of the builder of the faction, also where a commander makes the tower
