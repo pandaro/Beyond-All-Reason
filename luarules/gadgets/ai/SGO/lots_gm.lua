@@ -4,7 +4,7 @@
 --for LabsTM
 LotsGM = class(Module)
 
-LotsGM.PURPOSES = { "builder", "rez", "scout", "army", "engineer" } ---@type string[]
+LotsGM.PURPOSES = { "builder", "rez", "scout", "army", "engineer", "radar" } ---@type string[]
 
 --TEMPORARY, the thresholds of a scout: a first tuning on the T1 units. Fast, far sighted and with little dps (the dps per
 --metal does not tell: armflea has the most of armlab)
@@ -49,8 +49,8 @@ function LotsGM:Init()
 	self:candidates()
 end
 
---builder, rez, scout, army or nil: builders and rez from the category, scouts from speed, sight and dps, the army is
---what else moves and shoots by itself (antiair too). A layer of mines (UNITS: ArmyGM.UNITS, to read what it builds) is
+--builder, rez, scout, army, engineer, radar or nil: builders, rez and radars from the category, scouts from speed, sight
+--and dps, the army is what else moves and shoots by itself (antiair too). A layer of mines (UNITS: ArmyGM.UNITS, to read what it builds) is
 --a rez too (order 30, the user): for now it lays no mine, it repairs and reclaims behind a squad of vehicles
 function LotsGM.PurposeOfUnit(UNIT, UNITS)
 	if UNIT.isImmobile then
@@ -70,6 +70,8 @@ function LotsGM.PurposeOfUnit(UNIT, UNITS)
 		return "scout"
 	elseif dps > 0 then
 		return "army"
+	elseif UNIT.category == "radar" then --the mobile radars of level 2: armmark, armseer, corvoyr, corvrad, legaradk, legavrad
+		return "radar"
 	end
 	return nil
 end

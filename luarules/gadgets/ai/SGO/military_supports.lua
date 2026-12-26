@@ -1,5 +1,6 @@
 --the support of the army. A support unit (radar, jammer, targeting, a shield: categories of ArmyGM,
 --MilitaryTM.IsSupport; a rez, military_rez.lua) makes no squad: it waits at the rally point of its network (supportWaits).
+--A radar goes behind the army and moves with it (order 105, pandaro: radarBehind); with no army, to the rally point.
 --A rez (order 59, pandaro: only FIGHT, never REPAIR): the first of the team only reclaims (rezReclaim: RECLAIM on its cell
 --of wrecks) while it has one; the others, with the army pushing, behind it (rezBehind); else to a wounded unit of the line
 --(rezHeal, order 95); else to a cell of wrecks (rezArea, order 32); else behind the army on the line; with no army it goes
@@ -12,7 +13,9 @@ local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 function MilitaryTM:addSupport(behaviour)
 	behaviour.support, behaviour.waiting = true, false
 	self.SUPPORTS[#self.SUPPORTS + 1] = behaviour
-	self:supportWaits(behaviour)
+	if not self:radarBehind(behaviour) then
+		self:supportWaits(behaviour)
+	end
 end
 
 function MilitaryTM:removeSupport(behaviour) --it is dead
@@ -26,7 +29,7 @@ function MilitaryTM:removeSupport(behaviour) --it is dead
 	end
 end
 
-function MilitaryTM:turnSupports() --a rez to its work, every other support to the rally point
+function MilitaryTM:turnSupports() --a rez to its work, a radar behind the army, else to the rally point
 	local SUPPORTS = self.SUPPORTS
 	if #SUPPORTS > 0 then
 		self:lookLineWounded()
@@ -41,7 +44,7 @@ function MilitaryTM:turnSupports() --a rez to its work, every other support to t
 				or self:rezArea(support)
 				or self:rezBehind(support, false)
 			)
-		if placed then
+		if placed or self:radarBehind(support) then
 			support.waiting, support.rallyTimeout = false, 0
 		else
 			self:supportWaits(support)
@@ -136,6 +139,26 @@ function MilitaryTM:rezBehind(support, push)
 		support.rezX, support.rezZ, support.rezAlt = x, z, alt
 		support:Order(CMD.FIGHT, x, z, nil, push and tactictm:armyWhy() or "rez", MilitaryTM.RezOptions(alt))
 		self.counts.rezFights = self.counts.rezFights + 1
+	end
+	return true
+end
+
+--a radar behind the army (order 105, MilitaryTM:Behind), in every state of it: a MOVE, given again once the place moved
+--more than LINE_MOVE, or if the outbox refused it; true. False for the others, and with no army
+function MilitaryTM:radarBehind(support)
+	if support.UNIT.category ~= "radar" then
+		return false
+	end
+	local tactictm = self.ai.tactictm
+	local x, z, _, move = self:Behind()
+	support.pushX = tactictm:Out() and x or nil
+	if not x then
+		return false
+	end
+	local lastX = support.rezX
+	if not lastX or Toolbox.DistanceSquared(x, z, lastX, support.rezZ) > move * move then
+		local given = support:Order(CMD.MOVE, x, z, nil, tactictm:armyWhy())
+		support.rezX, support.rezZ = given and x or nil, z
 	end
 	return true
 end

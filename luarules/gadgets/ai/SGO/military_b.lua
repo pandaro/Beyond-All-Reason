@@ -36,7 +36,7 @@ function MilitaryB:Init()
 	self.isScout = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "scout" ---@type boolean
 	--a rez (or a layer of mines, LotsGM): a support that FIGHTs among the wrecks (military_rez.lua)
 	self.rez = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "rez" ---@type boolean
-	self.rezX, self.rezZ, self.rezAlt = nil, 0, false ---@type number?, number, boolean its last FIGHT, nil if none
+	self.rezX, self.rezZ, self.rezAlt = nil, 0, false ---@type number?, number, boolean its last FIGHT, or MOVE of a radar (radarBehind), nil if none
 	self.rezWhy = nil ---@type string? why its last ALT (MilitaryTM:RezAlt)
 	self.heals = nil ---@type table? of a rez: the MilitaryB of the line that it goes to heal (MilitaryTM:rezHeal)
 	self.ready = false ---@type boolean built

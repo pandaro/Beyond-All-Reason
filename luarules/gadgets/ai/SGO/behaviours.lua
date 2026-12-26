@@ -67,8 +67,8 @@ for _, FACTION in pairs(FactionLists) do
 end
 
 --MilitaryB on the mobile units that fight: the scouts and the army of LotsGM; and on the rez, a support of a squad
---(order 30: MilitaryTM, military_rez.lua)
-local FIGHTING = { scout = true, army = true, rez = true } ---@type table<string, boolean>
+--(order 30: MilitaryTM, military_rez.lua); and on the mobile radar, behind the army (military_supports.lua)
+local FIGHTING = { scout = true, army = true, rez = true, radar = true } ---@type table<string, boolean>
 for defId, purpose in pairs(ai.lotsgm.PURPOSE_OF) do
 	local name = ai.armygm.DEFS[defId].name
 	if FIGHTING[purpose] == true then

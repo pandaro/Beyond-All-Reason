@@ -1010,7 +1010,7 @@ end
 -- who may pass the line
 
 --the unit may go beyond the line to x, z: a plane; a scout, one that goes to see a leak too (scoutLeak: from its own
---side of it); the army that pushes, of one unit too; a rez behind it (rezBehind); who comes back from a push, only to a point no farther ahead than where it is
+--side of it); the army that pushes, of one unit too; a rez or a radar behind it (rezBehind, radarBehind); who comes back from a push, only to a point no farther ahead than where it is
 --(waitPlace: all together); a called unit, only to the place given beyond the line (arcPlaces). Never a wounded unit
 function TacticTM:mayPass(behaviour, x, z)
 	if behaviour.UNIT.mtype == "air" or behaviour.isScout then
@@ -1018,7 +1018,7 @@ function TacticTM:mayPass(behaviour, x, z)
 	elseif behaviour.wounded then
 		return false
 	elseif self:Out() then
-		return behaviour.post == FRONT_KEY or behaviour.rez and behaviour.pushX ~= nil
+		return behaviour.post == FRONT_KEY or behaviour.support and behaviour.pushX ~= nil
 	elseif x == behaviour.outX and z == behaviour.outZ then
 		return true
 	elseif self.phase ~= "retreat" or behaviour.post ~= FRONT_KEY then

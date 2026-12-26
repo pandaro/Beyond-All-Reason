@@ -321,6 +321,36 @@ function LabsTM:EngineerBatch(rec, executor)
 	return ENGINEER_BATCH
 end
 
+--order 105 (pandaro): the mobile radar behind the army (MilitaryTM:radarBehind), one a team at most, alive, in a lab or
+--ordered: the next batch of a lab that makes it, while the army of level 2 alive (AlliesAM:ArmyOfLevel) is worth at least
+--RADAR_ARMY times its cost. Dead, it is made again by the same rule
+local RADAR_ARMY = 20
+local RADAR_BATCH = { type = "radar", size = 1 } ---@type table
+
+function LabsTM:RadarBatch(rec, executor) --RADAR_BATCH if it is due and executor:Accept takes it, else nil
+	local defId = self:Builder(rec.UNIT.defId, "radar")
+	if not defId or self.ai.alliesam:Alive(self.teamId, "radar") + self:Queued("radar") > 0 then
+		return nil
+	end
+	local due = self.ai.alliesam:ArmyOfLevel(self.teamId, 2) >= RADAR_ARMY * self.ai.armygm.DEFS[defId].metalCost
+	if not due or not executor:Accept(RADAR_BATCH, rec) then
+		return nil
+	end
+	self:radarLine("ordered", defId, -1)
+	return RADAR_BATCH
+end
+
+--"[SGO bb] <frame> <team> mobileradar event=ordered unit=-1 def=armmark cost=100 army2=2150": the mobile radar ordered to
+--a lab (no unit yet), out of it, or dead (in the lab too); army2: the metal of the army of level 2 alive now
+function LabsTM:radarLine(event, defId, unitID)
+	if DebugGM.BLACKBOX then
+		local UNIT, army = self.ai.armygm.DEFS[defId], self.ai.alliesam:ArmyOfLevel(self.teamId, 2)
+		local text =
+			string.format("event=%s unit=%d def=%s cost=%d army2=%d", event, unitID, UNIT.name, UNIT.metalCost, army)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "mobileradar", text)
+	end
+end
+
 --a builder took the intent lab:t2 for the lab defId: its line, with the considerations, once
 function LabsTM:T2LabTaken(builder, defId, INTENT)
 	if self.T2.written then

@@ -48,6 +48,53 @@ describe("SGO military_squads", function()
 			assert.equal(before + 2, #M.ordersOf(CMD.MOVE))
 		end)
 
+		-- order 105 (pandaro)
+		it("a radar goes behind the army and moves with it; with no army, to the rally point", function()
+			local world, tactictm = M.world, M.world.ai.tactictm
+			local x = 500 ---@type number?
+			militarytm.Behind = function()
+				return x, 300, 100, 150
+			end
+			local radar = M.unit("armmark", 900, 600)
+			local function moves() -- how many, and where the last one goes
+				local MOVES = M.ordersOf(CMD.MOVE)
+				return { #MOVES, MOVES[#MOVES].params[1][1], MOVES[#MOVES].params[1][3] }
+			end
+			assert.same({ 1, 500, 300 }, moves())
+			x = 640 -- moved under LINE_MOVE
+			militarytm:turnSupports()
+			assert.same({ 1, 500, 300 }, moves())
+			x = 660
+			world.refuseOrders = true
+			militarytm:turnSupports()
+			world.refuseOrders = false
+			militarytm:turnSupports() -- the order refused is given again
+			assert.same({ 2, 660, 300 }, moves())
+			-- beyond the line only with the army out
+			tactictm.Beyond = function()
+				return true
+			end
+			assert.is_false(tactictm:mayPass(radar, 900, 300))
+			SgoTeam.armyIs(tactictm, "advance")
+			x = 900
+			militarytm:turnSupports()
+			assert.is_true(tactictm:mayPass(radar, 900, 300))
+			assert.same({ 3, 900, 300 }, moves())
+			assert.equal(0, militarytm:pushRepairers()) -- it repairs nothing
+			SgoTeam.armyIs(tactictm, "line")
+			tactictm.Beyond = function()
+				return false
+			end
+			x = nil -- no army
+			local RALLY = militarytm.RALLY[radar.UNIT.mtype]
+			M.moveTo({ radar }, RALLY.x + 1000, RALLY.z)
+			militarytm:turnSupports()
+			assert.same({ 4, RALLY.x, RALLY.z }, moves())
+			x = 900 -- an army again
+			militarytm:turnSupports()
+			assert.same({ 5, 900, 300 }, moves())
+		end)
+
 		it("removeSupport takes it out of the list", function()
 			local radar = M.unit("armmark")
 			militarytm:removeSupport(radar)

@@ -114,6 +114,18 @@ function AlliesAM:ArmyMetal(teamId, defId)
 	return COUNTS.ARMY_METAL[defId] or 0, COUNTS.armyMetal
 end
 
+--the metal of the units of the army of the team of that level (LotsGM.KindOfUnit), alive: not the ones in a lab
+function AlliesAM:ArmyOfLevel(teamId, level)
+	local metal = 0
+	for _, CARD in ipairs(self.ALL) do
+		if CARD.purposeTeam == teamId and CARD.purpose == "army" and CARD.finished then
+			local _, unitLevel = LotsGM.KindOfUnit(CARD.UNIT)
+			metal = metal + (unitLevel == level and CARD.UNIT.metalCost or 0)
+		end
+	end
+	return metal
+end
+
 --unit def ID -> the metal of the units of the army of the team, alive or in a lab (0 when they are all dead). Read only,
 --and in no order: for sums and counts
 function AlliesAM:ArmyByUnit(teamId)

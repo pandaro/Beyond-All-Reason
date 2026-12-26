@@ -719,6 +719,108 @@ describe("SGO the level 2", function()
 		end)
 	end)
 
+	-- order 105 (pandaro): the mobile radar
+	describe("the mobile radar", function()
+		local LAB ---@type table the LabsB of the advanced lab
+		local zeus ---@type integer[]
+
+		local function ordered() -- how many
+			local count = 0
+			for _, order in ipairs(world.orders) do
+				count = count + (order.unit == LAB.id and order.commands[1] == -ids.armmark and #order.commands or 0)
+			end
+			return count
+		end
+
+		local function army(name, builderID, underWay) -- a unit of ours, in the register
+			local unitID = make(name, 600, 600, builderID, underWay)
+			table.insert(world.ai.alliesam.ALL, world.ai.alliesam:Unit(unitID))
+			return unitID
+		end
+
+		local function out(count) -- armzeus of ours, 330 of metal each
+			for _ = 1, count do
+				zeus[#zeus + 1] = army("armzeus")
+			end
+			labstm:retry()
+		end
+
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			labstm.Pick = function()
+				return nil
+			end
+			labstm.T2Batch = labstm.Pick
+			labstm.EngineerBatch = labstm.Pick
+			labstm.BuilderBatch = labstm.Pick
+			zeus = {}
+			LAB = lab("armalab", cell(3, 2))
+			assert.equal(50, world.DEFS[ids.armmark].metalCost)
+		end)
+
+		it("is ordered, one, with the army of level 2 alive worth 20 times its cost", function()
+			for _ = 1, 40 do
+				army("armpw") -- level 1: not of it
+			end
+			out(3) -- 990
+			assert.equal(0, ordered())
+			local under = army("armzeus", LAB.id, true) -- in a lab: not alive
+			labstm:retry()
+			assert.equal(0, ordered())
+			SgoTeam.finished(world, under) -- 1,320
+			labstm:retry()
+			assert.equal(1, ordered())
+			assert.equal(1, #lines("mobileradar event=ordered unit=%-1 def=armmark cost=50 army2=1320"))
+			labstm:clear(labstm.LABS[LAB.id]) -- the order is lost
+			labstm:ask(labstm.LABS[LAB.id])
+			assert.equal(2, ordered())
+			out(3)
+			assert.equal(2, ordered()) -- ordered: no other
+		end)
+
+		it("in a lab or alive no other; dead, another only if the army still is", function()
+			out(4)
+			local radar = make("armmark", 640, 300, LAB.id, true)
+			labstm:retry()
+			assert.equal(1, ordered()) -- in the lab
+			SgoTeam.finished(world, radar)
+			labstm:retry()
+			assert.equal(1, ordered()) -- alive
+			assert.equal(1, #lines("mobileradar event=out unit=" .. radar .. " def=armmark cost=50 army2=1320"))
+			SgoTeam.dead(world, zeus[1])
+			SgoTeam.dead(world, radar)
+			assert.equal(1, #lines("mobileradar event=dead unit=" .. radar .. " def=armmark cost=50 army2=990"))
+			labstm:retry()
+			assert.equal(1, ordered())
+			out(1)
+			assert.equal(2, ordered())
+		end)
+
+		it("is one, though what the lab makes before it, or itself, dies there and is started again", function()
+			local rec = labstm.LABS[LAB.id]
+			labstm.nextBatch = function()
+				return "builder", 1
+			end
+			labstm:ask(rec)
+			labstm.nextBatch = nil
+			out(4)
+			for _ = 1, 3 do
+				SgoTeam.dead(world, make("armack", 640, 300, LAB.id, true))
+				labstm:retry()
+				assert.equal(1, ordered())
+			end
+			SgoTeam.finished(world, make("armack", 640, 300, LAB.id, true))
+			SgoTeam.dead(world, make("armmark", 640, 300, LAB.id, true))
+			labstm:retry()
+			assert.equal(1, ordered())
+			local radar = make("armmark", 640, 300, LAB.id, true)
+			SgoTeam.finished(world, radar)
+			labstm:retry()
+			assert.equal(1, ordered())
+			assert.equal(1, #lines("mobileradar event=out unit=" .. radar))
+		end)
+	end)
+
 	-- order 60 (pandaro): the engineers of the advanced lab without a T1 lab
 	describe("the engineers", function()
 		it("are made without a T1 lab finished, as the rez wanted on their mobility, 3 at most", function()

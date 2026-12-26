@@ -28,6 +28,7 @@ local DATA = {
 	{ "armatlas", "transport", 68, 207, 430, 0, 0 },
 	{ "corbw", "gunship", 58, 270, 430, 0, 0 }, -- it paralyzes: no dps
 	{ "armzeus", "attack", 40, 50, 380, 100, 0 }, -- invented: cheaper than armpw, of a lab of level 2
+	{ "armmark", "radar", 100, 40.5, 900, 0, 0 },
 	{ "corack", "con", 450, 36, 380, 0, 0 },
 	{ "corfast", "con", 200, 60, 380, 0, 0 }, -- builds a T1 lab, so a con: only the buildings of level 1
 }
@@ -40,7 +41,7 @@ local LABS = {
 	leglab = { "leggob" },
 	armvp = { "armfav", "armflash" },
 	armap = { "armpeep", "armfig", "armatlas", "corbw" },
-	armalab = { "armzeus" },
+	armalab = { "armzeus", "armmark" },
 	coralab = { "corack", "corfast" },
 }
 local LEVEL_2 = { armalab = true, coralab = true } ---@type table<string, boolean>
@@ -125,6 +126,11 @@ describe("SGO LotsGM", function()
 			for _, name in ipairs({ "armflea", "armfav", "armpeep" }) do
 				assert.are.equal("scout", lotsgm:PurposeOf(ids[name]), name)
 			end
+		end)
+
+		it("is radar for a mobile radar with no weapon (order 105), that its lab makes", function()
+			assert.equal("radar", lotsgm:PurposeOf(ids.armmark))
+			assert.same({ { "armmark" }, {} }, { names("armalab", "radar"), names("armlab", "radar") })
 		end)
 
 		it("is army for the other units that shoot, the antiair too", function()

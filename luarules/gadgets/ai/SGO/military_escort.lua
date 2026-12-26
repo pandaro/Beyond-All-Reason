@@ -1424,7 +1424,7 @@ function MilitaryTM:pushRepairers()
 		count = count + ((builder.pushX or commandertm:WithArmy(builder.id)) and 1 or 0)
 	end
 	for _, support in ipairs(self.SUPPORTS) do
-		count = count + (support.pushX and 1 or 0)
+		count = count + (support.rez and support.pushX and 1 or 0)
 	end
 	return count
 end

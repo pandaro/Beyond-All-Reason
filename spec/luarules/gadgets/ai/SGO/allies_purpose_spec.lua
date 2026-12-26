@@ -116,6 +116,22 @@ describe("SGO AlliesAM: the units by purpose", function()
 		assert.same({ 250, 540 }, { alliesam:ArmyMetal(1, ids.bot2) })
 	end)
 
+	it("has the metal of the army alive of a level: not in a lab, not the scouts, nor of another team", function()
+		for unitID, name in pairs({ [10] = "bot2", [11] = "tank2", [12] = "tank", [13] = "bot2" }) do
+			created(unitID, name, 1, "army")
+		end
+		created(14, "bot2", 1, "scout")
+		created(15, "bot2", 2, "army")
+		assert.equal(0, alliesam:ArmyOfLevel(1, 2)) -- in a lab
+		for _, unitID in ipairs({ 10, 11, 12, 14, 15 }) do
+			world.units[unitID].nanoframe = nil
+			alliesam:UnitBuilt(world:engineUnit(unitID), alliesam:Unit(unitID).defId, alliesam:Unit(unitID).team)
+		end
+		assert.same({ 650, 100 }, { alliesam:ArmyOfLevel(1, 2), alliesam:ArmyOfLevel(1, 1) })
+		dead(11)
+		assert.equal(250, alliesam:ArmyOfLevel(1, 2))
+	end)
+
 	it("makes the card of a unit that is there before its event, and the event finds it", function()
 		world:place(10, "tank", 1, LAND)
 		alliesam:SetPurpose(1, 10, ids.tank, "army")

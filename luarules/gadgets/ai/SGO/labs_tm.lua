@@ -332,13 +332,13 @@ function LabsTM:leakAccount(id)
 	self.ai.signalsam:SetOrdered(self.teamId, id, metal)
 end
 
---the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: of the advanced lab
---(T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
+--the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: the mobile radar
+--(RadarBatch, order 105), or of the advanced lab (T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
 --wants, else nothing), or of a T1 lab with an advanced lab of ours finished (T1Batch, order 60: no army), or a builder by
 --the cadence, or the soldier before one of the first (BuilderBatch, orders 63, 89), else the intent that Pick gives
 --it
 function LabsTM:nextBatch(rec)
-	local BATCH = self:T2Batch(rec, self) or self:EngineerBatch(rec, self)
+	local BATCH = self:RadarBatch(rec, self) or self:T2Batch(rec, self) or self:EngineerBatch(rec, self)
 	if BATCH then
 		return BATCH.type, BATCH.size
 	end
@@ -527,6 +527,9 @@ function LabsTM:UnitBuilt(unit, unitDefId, teamId)
 		self.MADE[unitID] = nil
 		self.OUT[batch.type] = self.OUT[batch.type] + 1
 		self:left(batch)
+		if batch.type == "radar" then
+			self:radarLine("out", batch.defId, unitID)
+		end
 	end
 	self:tick()
 end
@@ -536,6 +539,9 @@ function LabsTM:UnitDead(unit)
 	local purpose = alliesam:PurposeOfUnit(self.teamId, unitID)
 	if purpose then
 		alliesam:PurposeGone(self.teamId, unitID)
+	end
+	if purpose == "radar" then
+		self:radarLine("dead", alliesam:Unit(unitID).defId, unitID)
 	end
 	local batch = self.MADE[unitID]
 	if batch then
