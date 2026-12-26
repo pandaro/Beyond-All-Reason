@@ -11,7 +11,7 @@ describe("SGO military_escort", function()
 	local world, militarytm, tactictm, buildingstm ---@type table, table, table, table
 	local SQUAD, list ---@type table, table
 	local SPOTS ---@type table<integer, number[]> spot key -> x, z
-	local PUSHABLE ---@type integer[] the spots of a push (BuildingsTM:PushSpots), the closest to the group first
+	local PUSHABLE ---@type integer[] the spots of the cells in the race of a push
 	local fronts ---@type integer the front points of the line
 	local bold ---@type number the boldness of the team now (ControlAM:BoldNow, order 75)
 	local advance ---@type number where every place is between the bases (ControlAM:Advance)
@@ -77,12 +77,20 @@ describe("SGO military_escort", function()
 		buildingstm.SpotAt = function(_, k)
 			return SPOTS[k][1], SPOTS[k][2]
 		end
-		buildingstm.PushSpots = function(_, _, _, _, _, _, OUT)
-			for n, k in ipairs(PUSHABLE) do
-				OUT[n] = k
+		-- the cells in the race: the ones of the spots of PUSHABLE, their centre at the spot
+		tactictm.raceCells = function(self)
+			self.raceFrame, self.openSpots, self.raceCount = self.raceFrame + 1, #PUSHABLE, #PUSHABLE
+			for n = #self.RACE, 1, -1 do
+				self.RACE[n], self.OPEN_SPOTS[n] = nil, nil
 			end
-			for n = #PUSHABLE + 1, #OUT do
-				OUT[n] = nil
+			for n, k in ipairs(PUSHABLE) do
+				local x, z = SPOTS[k][1], SPOTS[k][2]
+				local i = world.grid:RawPosToIndex(x, z)
+				local POS = world.grid.CELLS[i].POS
+				local T = { i = i, x = x, z = z, centreX = x, centreZ = z, ITEMS = {}, raceFrame = self.raceFrame }
+				T.lineD, T.homeD, T.traffic, T.nano, T.fire, T.armed, T.unarmed, T.holds = 0, 0, 0, 0, 0, 0, 0, 1
+				T.goalD = math.sqrt((POS.x - self.enemyX) ^ 2 + (POS.z - self.enemyZ) ^ 2)
+				self.CELL_TARGETS[i], self.RACE[n], self.OPEN_SPOTS[n] = T, T, k
 			end
 			return #PUSHABLE
 		end
@@ -1235,7 +1243,7 @@ describe("SGO military_escort", function()
 			end
 			world.ages[9] = 600 * 30
 			tactictm:pushVote(LINE)
-			assert.same({ 0, "defended" }, { tactictm.PUSH_TARGET_AT[9].targetRatio, tactictm.PUSH_TARGET_AT[9].why })
+			assert.equal(0, tactictm:raceAt(9).targetRatio)
 		end)
 
 		it(
@@ -1457,7 +1465,7 @@ describe("SGO military_escort", function()
 		end)
 
 		-- order 67: the vote again at every turn of the gather; order 59: T2
-		it("the gather falls with no target tried (estimate), no candidate (spots), or T2", function()
+		it("the gather falls with no target tried (estimate), no cell in the race (nocell), or T2", function()
 			postTurn()
 			frontLine(3)
 			M.moveTo(list, 2000, 2000)
@@ -1469,11 +1477,11 @@ describe("SGO military_escort", function()
 			local CANCEL =
 				"push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0 why=estimate"
 			assert.equal(1, #M.lines(CANCEL))
-			for _, case in ipairs({ "spots", "t2" }) do
+			for _, case in ipairs({ "nocell", "t2" }) do
 				t2, PUSHABLE, estimate = 0, { 5 }, 1.5
 				tactictm:pushStart(400)
 				assert.equal("gather", tactictm.phase)
-				if case == "spots" then
+				if case == "nocell" then
 					PUSHABLE = {}
 				else
 					t2 = 1
@@ -1486,28 +1494,25 @@ describe("SGO military_escort", function()
 
 		it("writes why it does not start: when the reason changes, and every 15 seconds (order 40)", function()
 			tactictm:pushStart(100)
-			assert.equal(1, #M.lines("pushwait why=nofront units=0 fighting=no spots=0 estimate=0.00"))
+			assert.equal(1, #M.lines("pushwait why=nofront units=0 fighting=no cells=0 estimate=0.00"))
 			postTurn()
 			frontLine(2)
 			t2 = 1
 			tactictm:pushStart(110)
 			tactictm:pushStart(120) -- the same reason
-			local LINE = "pushwait why=t2 units=2 fighting=no spots=2 estimate=1.50 defense=0 attack=0"
+			local LINE = "pushwait why=t2 units=2 fighting=no cells=0 estimate=0.00"
 			assert.same({ 1, 1 }, { #M.lines(LINE), #M.lines("pushwait why=t2") })
 			tactictm:pushStart(110 + 450)
 			assert.equal(2, #M.lines("pushwait why=t2"))
-			estimate = math.huge -- no enemy at the spot: written as 99
-			tactictm:pushStart(600 + 450)
-			assert.equal(1, #M.lines("pushwait why=t2 units=2 fighting=no spots=2 estimate=99.00"))
 			t2, estimate, tactictm.fight = 0, 1, true
 			tactictm:pushStart(1100)
-			assert.equal(1, #M.lines("pushwait why=hold units=2 fighting=no spots=2 estimate=1.00"))
+			assert.equal(1, #M.lines("pushwait why=hold units=2 fighting=no cells=0 estimate=0.00"))
 			tactictm.fight = false
 			tactictm:pushStart(1105)
-			assert.equal(1, #M.lines("pushwait why=estimate units=2 fighting=no spots=2 estimate=1.00"))
+			assert.equal(1, #M.lines("pushwait why=estimate units=2 fighting=no cells=2 estimate=1.00"))
 			PUSHABLE = {}
 			tactictm:pushStart(1110)
-			assert.equal(1, #M.lines("pushwait why=spots units=2 fighting=no spots=0 estimate=0.00"))
+			assert.equal(1, #M.lines("pushwait why=nocell units=2 fighting=no cells=0 estimate=0.00"))
 		end)
 
 		-- order 88 (the reviewer): the units new while the army pushes wait on the line, and go with the next push
@@ -1598,7 +1603,7 @@ describe("SGO military_escort", function()
 				assert.equal(
 					1,
 					#M.lines(
-						"event=exit .* est=%d+%.%d+ trust=1%.00 age=%d+ arrival=%-1%.0 seen=%a enemy=%d+ blobs=%d+ localRatio=0.40"
+						"event=exit .* localRatio=0.40"
 							.. " exchange=1.00 edge=0.40 advance=0.50 caution=0.50 holdRatio=0.50 at=target atX=600 atZ=600"
 					)
 				)
@@ -1660,10 +1665,6 @@ describe("SGO military_escort", function()
 			tactictm:pushStart(150) -- not arrived: no vote
 			assert.equal(5, pushed())
 			tactictm.phase = "arrive"
-			PUSHABLE = { 6 } -- its target among the candidates anyway
-			assert.equal(2, (tactictm:pushVote(LINE)))
-			assert.equal("mex", tactictm.KindOf(tactictm.PUSH_TARGET_AT[9]))
-			PUSHABLE = { 5, 6 }
 			local alliesam = world.ai.alliesam
 			local List = alliesam.List
 			alliesam.List = function(self, team, key) -- a building of ours under way in the cell 9
@@ -1870,13 +1871,6 @@ describe("SGO military_escort", function()
 			assert.equal(
 				1,
 				#M.lines("push spot=5 x=600 z=600 event=hold units=3 metal=300 killed=0 lost=0 estimate=0.00")
-			)
-			-- order 70: the numbers of the last look at the target (none yet: -1)
-			assert.equal(
-				2,
-				#M.lines(
-					"event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 arrival=%-1%.0 seen=n enemy=%-1 blobs=%-1 cell="
-				)
 			)
 		end)
 
@@ -2133,7 +2127,7 @@ describe("SGO military_escort", function()
 					#M.lines("pushwait why=back .* localRatio=0.16 .* holdRatio=0.50 at=line .* theirs=1000 ")
 				)
 				tactictm:pushWait("t2", 2090, LINE, 0, 0)
-				assert.equal(1, #M.lines("pushwait why=t2 .* defense=0 attack=0$"))
+				assert.equal(1, #M.lines("pushwait why=t2 .* estimate=0.00$"))
 			end)
 
 			it("the black box off: no line of the army, the same choices", function()
@@ -2292,10 +2286,7 @@ describe("SGO military_escort", function()
 			spotAt = 0.95 -- over EXIT, under START: 6 wins
 			tactictm:pushStart(150)
 			assert.equal(6, gathering())
-			assert.equal(1, #M.lines("pushvote event=switch candidates=2 winner=12"))
-			-- order 69: all the candidates once a minute, why not tried at the end
-			assert.equal(1, #M.lines("pushall candidates=2 all="))
-			assert.equal(1, #M.lines("pushall candidates=2 all=mex:%d+:[%d.:]+:y:%-;mex:%d+:[%d.:]+:y:%-$"))
+			assert.equal(1, #M.lines("pushvote event=switch cells=2 checked=2 winner=12"))
 			otherAt = 0.95
 			tactictm:pushStart(100 + 600)
 			assert.same({ nil, "line" }, { pushed(), tactictm:State() })

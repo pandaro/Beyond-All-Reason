@@ -219,13 +219,12 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			}
 		end)
 
-		it("all at 0.5 and tech 0, 0.5; tech -2, 0.1; 0 at least, no cap (order 69; order 83)", function()
+		it("the sum over 5: all at 0.5 and tech 0, 0.4; tech -2, 0; 0 at least, no cap (order 69; order 83)", function()
 			local Boldness = world.env.ControlAM.Boldness
-			assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
-			assert.near(0.1, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
-			assert.equal(0, Boldness(0, 0, 0, 0, 0, -2))
-			assert.near(1.4, Boldness(1, 1, 1, 1, 1, 2), 1e-9) -- over 1: no cap
-			assert.near(1.2, Boldness(2, 1, 2, 0, 1, 0), 1e-9) -- the alliance with the whole map
+			assert.near(0.4, Boldness(0.5, 0.5, 0.5, 0.5, 0), 1e-9)
+			assert.equal(0, Boldness(0.5, 0.5, 0.5, 0.5, -2))
+			assert.near(1.2, Boldness(1, 1, 1, 1, 2), 1e-9) -- over 1: no cap
+			assert.near(1, Boldness(2, 1, 2, 0, 0), 1e-9) -- the alliance with the whole map
 		end)
 
 		it("the signals: mex, area of the quotas, advantage, tech now; cover once a minute", function()
@@ -249,12 +248,11 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.same({ 0, 1900, 2 }, { BOLD.cover, BOLD.frame, looks })
 		end)
 
-		it("is of each team, 0 before it is made; with a target it is more", function()
+		it("is of each team, 0 before it is made", function()
 			assert.equal(0, control:BoldNow(OURS))
 			QUOTAS[OURS], QUOTAS[ALLIED] = { 1, 1, 1, 1 }, { 2, 2, 1, 1 }
 			control:MakeBold(OURS, 100)
 			assert.near(0.2, control:BoldNow(OURS), 1e-9) -- 0.5 + 0.5 over 5
-			assert.near(0.4, control:BoldFor(OURS, 1), 1e-9)
 			assert.equal(0, control:BoldNow(ALLIED))
 			control:MakeBold(ALLIED, 500)
 			assert.near(0.4, control:BoldNow(ALLIED), 1e-9)

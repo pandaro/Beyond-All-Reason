@@ -4504,15 +4504,14 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 
 			-- order 73: beyond the middle the voice follows the boldness
-			it("middle: 2 p up to 0.5, beyond it 1 - (2 p - 1) * (1 - boldness); the boldness now, target 0", function()
+			it("middle: 2 p up to 0.5, beyond it 1 - (2 p - 1) * (1 - boldness); the boldness now", function()
 				local middle = statictm.MiddleBold
 				assert.same({ 0, 0.5, 1, 0 }, { middle(nil, 0.5), middle(0.25, 0.9), middle(0.5, 0), middle(1, 0) })
 				assert.near(0.5, middle(0.75, 0), 1e-9) -- the same as 0.25
 				assert.same({ 1, 0.5, 0.75 }, { middle(1, 1), middle(1, 0.5), middle(0.75, 0.5) })
 				local controlam, TEAM = world.ai.controlam, SgoTeam.TEAM
 				controlam.BOLD[TEAM] = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
-				world.env.ControlAM.Boldness = function(mex, advantage, area, cover, target, tech)
-					assert.equal(0, target)
+				world.env.ControlAM.Boldness = function(mex, advantage, area, cover, tech)
 					return (mex + advantage + area + cover + tech) / 4
 				end
 				assert.near(0.45, controlam:BoldNow(TEAM), 1e-9)
@@ -4626,7 +4625,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal(string.format("%.2f", most), p) -- the most toward the enemy
 				local bold =
 					"balance=99%.00 enemy=%d+ ours=0 bold=0%.36 mex=0%.50 advantage=0%.40 area=0%.30 cover=0%.60"
-				assert.truthy(LINES[1]:find(bold .. " tech=0%.00 target=%-$"))
+				assert.truthy(LINES[1]:find(bold .. " tech=0%.00$"))
 			end)
 
 			it("with every cell over 1 (order 46): none, every cell counted once", function()

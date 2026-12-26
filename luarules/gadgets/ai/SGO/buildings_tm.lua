@@ -7,7 +7,7 @@ shard_include("places_gm")
 --the register of the places of the team, of the family of PlacementTM (a decider, not a perceiver): the cells it opens for
 --a role, the places of each cell in a row, the metal and geo spots, whether each place is free, promised to a builder or
 --taken by a building of ours (one number for the three: SPOT_STATE, GEO_STATE, STATE), and where an order failed. It
---answers which spots a builder may take (Spots, ClosestSpot, PushSpots, PushGeos, FreeGeo); the place in a cell is chosen by
+--answers which spots a builder may take (Spots, ClosestSpot, OpenSpots, OpenGeos, FreeGeo); the place in a cell is chosen by
 --PlacementTM. The buildings that exist, of the whole alliance, are the cards of AlliesAM. The front line is read from TacticTM, the
 --cells taken by a team of the alliance are in SignalsAM (Claim)
 BuildingsTM = class(Module)
@@ -424,52 +424,31 @@ function BuildingsTM:ClosestSpot(UNIT, x, z)
 	return best
 end
 
---order 53: the spots of a push for a builder of type UNIT from x, z (the middle of the base), the posts of the army
---(military_escort.lua): in the lane of the team (InLane) and past the line (BehindLine false), with no extractor of ours
---nor of an ally on them, nor promised to us (SPOT_STATE, EcoAM, TakenBy; one of the enemy may be: the group destroys
---it) and reached from x, z. No enemy needed there; an enemy tower known that covers them neither (order 56: the push
---weighs it, TacticTM:pushVote).
---In OUT by their distance from fromX, fromZ (the group), the closest first; how many
-function BuildingsTM:PushSpots(UNIT, x, z, fromX, fromZ, OUT)
-	local ecoam, mapgm, tactictm = self.ai.ecoam, self.ai.mapgm, self.ai.tactictm ---@type table, table, table
-	local DISTANCES, count = self.SPOT_DISTANCES, 0
-	for k, spot in ipairs(self.SPOTS) do
-		local state = self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
-		local past = (state == "free" or state == "enemy") and tactictm:InLane(spot.x, spot.z)
-		local keep = past and tactictm:BehindLine(spot.x, spot.z) == false
-		if keep then
+--the spots of PLACES not ours (order 104: the target of the army, TacticTM:raceCells), in OUT by their key; how many: free or
+--of the enemy, not promised to a builder of ours (STATE), with nothing of an ally on them, reached by UNIT from x, z.
+--Wherever they are: the lane and the line do not count
+local function openPlaces(self, PLACES, STATE, UNIT, x, z, OUT)
+	local ecoam, mapgm, count = self.ai.ecoam, self.ai.mapgm, 0
+	for k, spot in ipairs(PLACES) do
+		local state = STATE[k] == 0 and ecoam:SpotState(spot)
+		if (state == "free" or state == "enemy") and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 			local _, whose = ecoam:TakenBy(self.teamId, spot.x, spot.z)
-			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
-		end
-		if keep then
-			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - fromX) ^ 2 + (spot.z - fromZ) ^ 2)
+			if whose ~= "ally" then
+				count = count + 1
+				OUT[count] = k
+			end
 		end
 	end
 	Toolbox.ClearTail(OUT, count)
 	return count
 end
 
---order 67: the geo spots of a push for a builder of type UNIT from x, z, as the metal spots of PushSpots: in the lane,
---past the line, free (GEO_STATE, EcoAM, TakenBy) or of the enemy, reached from x, z. In OUT, in the order of GEOS; how
---many
-function BuildingsTM:PushGeos(UNIT, x, z, OUT)
-	local ecoam, mapgm, tactictm = self.ai.ecoam, self.ai.mapgm, self.ai.tactictm ---@type table, table, table
-	local count = 0
-	for g, spot in ipairs(self.GEOS) do
-		local state = self.GEO_STATE[g] == 0 and ecoam:SpotState(spot)
-		local keep = (state == "free" or state == "enemy") and tactictm:InLane(spot.x, spot.z)
-		keep = keep and tactictm:BehindLine(spot.x, spot.z) == false
-		if keep then
-			local _, whose = ecoam:TakenBy(self.teamId, spot.x, spot.z)
-			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
-		end
-		if keep then
-			count = count + 1
-			OUT[count] = g
-		end
-	end
-	Toolbox.ClearTail(OUT, count)
-	return count
+function BuildingsTM:OpenSpots(UNIT, x, z, OUT) --the metal spots not ours (openPlaces)
+	return openPlaces(self, self.SPOTS, self.SPOT_STATE, UNIT, x, z, OUT)
+end
+
+function BuildingsTM:OpenGeos(UNIT, x, z, OUT) --the geo spots not ours (openPlaces)
+	return openPlaces(self, self.GEOS, self.GEO_STATE, UNIT, x, z, OUT)
 end
 
 --the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork)

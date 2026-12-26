@@ -464,27 +464,24 @@ end
 
 --order 72 (pandaro: do the towers not go forward? the black box only): a Vote that left cells by the balance
 --(BALANCE_TOP): "[SGO bb] <frame> <team> towerveto unit=12 post=static cells=3 voted=14 cell=812 p=0.62
---balance=1.80 enemy=900 ours=500 bold=0.48 mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=-": the
+--balance=1.80 enemy=900 ours=500 bold=0.48 mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00": the
 --builder and its post, the cells left and the ones voted; of the one left the most toward the enemy its cell, p (its
 --length on foot from us over the sum with the one from them: ControlAM:Advance), the balance and the metal that may
 --fire there, theirs and ours (ControlAM:MetalAt); the boldness of the team as the line boldness, of the last signals of
---ControlAM (BoldOf) with the target one of its push or gather (- if none)
+--ControlAM (BoldOf)
 function StaticTM:towerVeto(builder, cell, p)
 	local POS = self.ai.gridgm.CELLS[cell].POS
-	local tactictm, controlam = self.ai.tactictm, self.ai.controlam
+	local controlam = self.ai.controlam
 	local foes, ours = controlam:MetalAt(POS.x, POS.z, "seen")
 	local B = controlam:BoldOf(self.teamId)
-	local T = tactictm.PUSH or tactictm.phase == "gather" and tactictm.GATHER
-	local target = T and T.target or 0
 	local bold = string.format(
-		"%.2f mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s",
-		controlam:BoldFor(self.teamId, target),
+		"%.2f mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f",
+		controlam:BoldNow(self.teamId),
 		B.mex,
 		B.advantage,
 		B.area,
 		B.cover,
-		B.tech,
-		T and string.format("%.2f", target) or "-"
+		B.tech
 	)
 	local text = "unit=%d post=%s cells=%d voted=%d cell=%d p=%.2f balance=%.2f enemy=%d ours=%d bold=%s"
 	local post = builder.isCommander and "commander" or builder.post or "helper"

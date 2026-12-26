@@ -70,9 +70,16 @@ describe("SGO tactic_call", function()
 		buildingstm.SpotAt = function()
 			return 300, 700
 		end
-		buildingstm.PushSpots = function(_, _, _, _, _, _, OUT)
+		buildingstm.OpenSpots = function(_, _, _, _, OUT)
 			OUT[1] = PUSHABLE[1]
 			return #PUSHABLE
+		end
+		buildingstm.OpenGeos = function()
+			return 0
+		end
+		tactictm.enemyX, tactictm.enemyZ = 600, 1500
+		tactictm.BehindLine = function(_, _, z) -- nothing past it but the spot and the calls
+			return #PUSHABLE == 0 or z < 500
 		end
 		militarytm.Estimate = function()
 			return estimate

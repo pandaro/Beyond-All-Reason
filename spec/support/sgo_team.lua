@@ -766,7 +766,6 @@ local PLACES = {
 	"CloserEnemies",
 	"BoldOf",
 	"MakeBold",
-	"BoldFor",
 	"BoldNow",
 }
 local function withPlaces(world, ai, CONTROL)
@@ -1208,13 +1207,6 @@ local function newAI(world)
 		end,
 		TowerRange = function(self)
 			return world.env.EnemyAM.TowerRange(self)
-		end,
-		BUILD_POWER = {}, -- what a target is worth (enemy_worth.lua)
-		BuildPower = function(self, UNIT)
-			return world.env.EnemyAM.BuildPower(self, UNIT)
-		end,
-		Worth = function(self, UNIT, spotMetal)
-			return world.env.EnemyAM.Worth(self, UNIT, spotMetal)
 		end,
 		-- a BUILDING of world.statics with a place (POS) under the footprint, as the square of its longer side
 		BuildingOn = function(_, x, z, halfX, halfZ)
@@ -2130,13 +2122,10 @@ function SgoTeam.military()
 		return M.nextID
 	end
 
-	-- order 67: the target of a push as the vote makes it, a free spot k at x, z (its cell), success 2
+	-- the target of a push as TacticTM:targetOf makes it, a free spot k at x, z (its cell)
 	function M.spotTarget(k, x, z)
-		local T = { SPOTS = { k }, GEOS = {}, spotCount = 1, geoCount = 0, chokeWidth = 0, material = 0, success = 2 }
-		for _, kind in ipairs(world.env.TacticTM.TARGET_KINDS) do
-			T[kind] = 0
-		end
-		T.mex, T.kind, T.i, T.x, T.z = 1, "mex", world.grid:RawPosToIndex(x, z), x, z
+		local T = { SPOTS = { k }, GEOS = {}, spotCount = 1, geoCount = 0, breach = 0, choke = 0, chokeWidth = 0 }
+		T.kind, T.i, T.x, T.z, T.vote, T.targetRatio = "mex", world.grid:RawPosToIndex(x, z), x, z, 1, 2
 		local POS = world.grid.CELLS[T.i].POS
 		T.centreX, T.centreZ = POS.x, POS.z
 		return T

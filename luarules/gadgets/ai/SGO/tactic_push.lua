@@ -13,23 +13,22 @@ shard_include("utility")
 --enemy on it; else our unit with the most enemy on it. On the line with fight the army holds (Holds): no gather
 --starts, and the one going falls. The counts of a phase in LINE.PHASE, from its start (newPhase): only the black box
 --reads them.
---A push (order 53), one at a time, to a target by the vote (order 67, pushVote; the cells of our
---lane past the line, with spots, the breach, chokes, enemy buildings and builders known, wrecks), the one tried with
---the highest vote (tried over twice holdRatio, order 102), only with the army on the line (order 59: never from back), not
---where it holds (Holds), our advanced lab not being built (t2Building); where it
---builds, a builder that may take it (an expander of level 1 or the commander, alive and not fled: pushBuilder). First it gathers at the cell
+--A push (order 53), one at a time, to the target of the vote (order 104, pushVote: tactic_target.lua), only with the army
+--on the line (order 59: never from back), not where it holds (Holds), our advanced lab not being built (t2Building); where
+--it builds, a builder that may take it (an expander of level 1 or the commander, alive and not fled: pushBuilder). First it gathers at the cell
 --of the section closest to the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of
 --it (gathered: farther for a wide row), never before (order 88); it gathers only while GATHER_SHARE of the metal of
 --the army of the ground of the team is of
 --the army of the line (armySparse, why sparsi); while it gathers the vote is made again at every turn and another target
---that wins takes its place, none and the gather falls (why=estimate, nobuilder, spots); when the gather starts the scout
+--that wins takes its place, none and the gather falls (why=estimate, nobuilder, nocell); when the gather starts the scout
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
 --when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2). After
 --the start the target stays until it is done (pushFinished: what «taken» is for its kinds), the army would lose there
 --(exit) or loses where it is (leave: the count below), or the army is gone. Order 72 (pandaro), the hold: arrived, the push
---votes again at every turn (pushHold), its target among the candidates, and goes from where it is to another one tried
---with a higher vote (pushSwitch), never with a building of ours under way on its target (pushBuilding). A building order
---beyond the line calls a push to its place (order 90): tactic_call.lua. No gather while
+--votes again at every turn (pushHold), its target in the race, and goes from where it is to another one tried
+--with a higher vote (pushSwitch), never with a building of ours under way on its target (pushBuilding); a target with
+--nothing to build nor to destroy is done at the arrival: it is out of that vote, and any other that wins takes its place
+--(order 110). A building order beyond the line calls a push to its place (order 90): tactic_call.lua. No gather while
 --the army comes back from a push (retreat, why rientro).
 --One count for the army (order 102, pandaro), always of the whole army of the line, whoever fires. localRatio, at a
 --place: its metal as if it were there, with our towers and the allies that may fire there, over the enemies known that
@@ -46,7 +45,7 @@ shard_include("utility")
 --    again), on a leak neither: who answers one in our base comes back;
 --  a push goes: localRatio at the target times the trust over twice holdRatio, and edge over it where the army is;
 --  a push ends: edge under holdRatio where it is (leave), or localRatio under it at the target (exit).
---The vote of a push (its success) and the commander (PushAdvantage) go by the estimate, of the team alone. The units
+--The commander (PushAdvantage) goes by the estimate, of the team alone. The units
 --with no post (the opening) gather or fight, by the squad alone: formLeaves.
 --Who may pass the line (order 90, MayGo). Pandaro: "no unit but a scout that goes to scout may go out of the line, for no
 --reason. In the push the army goes beyond the line: only then. That is the way to advance, one does not go out for
@@ -55,54 +54,8 @@ shard_include("utility")
 --and the commander (by the boldness), nor the planes (the reviewer: the line is on the ground).
 --The black box: a line phase at every change of phase (newPhase); a line frontline at every change of state; a line push
 --at every step of a push: gather, cancel, start,
---arrive, hold (once a minute), done, recall, t2, leave, exit, dead, nobuilder (order 67: with the cell and the kinds
---of the target, and end= at its end); a line pushvote at every choice of the target, a line boldness once a minute
-
---The targets of a push (order 67, pandaro: the pushes vote their target).
---The candidates (pushCandidates): cells of the grid (GridGM), in our lane and past the line as the spots of a push of
---order 53, each with one or more of these things:
---  mex, geo: a free spot (BuildingsTM:PushSpots, PushGeos), done once our extractor and a tower are finished there;
---  emex: an extractor or geothermal of the enemy known (EnemyAM.STATICS), destroyed first, then its spot as a free one
---  if it is a spot of a push;
---  breach: a cell of the open breach (StaticAM:OpenBreach), done once a tower of ours finished covers it;
---  choke: an open choke of our lane (StaticAM:OpenChokes) with its neck in the cell, done once towers of ours finished
---  cover it for its whole width (their ranges, 2 * range each, at least its width);
---  eco, lab, nano, radar, jammer, tower: the enemy buildings known there (EnemyAM.STATICS), done once all destroyed;
---  builder: the enemy builders known there (EnemyAM.LIST: commanders, cons, engineers; not the planes), done once dead
---  or out of the cell;
---  wreck: the wrecks of the cell (EcoAM:Wrecks), done once reclaimed (the rez goes alone, as before).
---A cell never seen (ScoutedAM:Seen) is no candidate, but one with an enemy building or builder known (seen in the los):
---the dots of the radar with no type count for nothing. The cells of the other things are in our lane (InLane), past
---the line (BehindLine false) and reached from the middle of the base by the builder of the faction (MapGM:Reachable), all
---of them by the centre of the cell. The builder of the push (pushBuilder) is needed only where we build: mex, geo,
---breach, choke (build). The point of a candidate: its first spot, else its geo, else the neck of its choke, else the
---centre of the cell.
---The material of a candidate (order 67, 2), in metal: what we take from them and what we gain, every thing of the cell
---summed. An enemy building or builder: what it is worth (EnemyAM:Worth, enemy_worth.lua). The towers count there too, and
---in the estimate (pandaro: twice). What we gain: a spot of a push (free, or of the enemy: we take it after) as an extractor
---of ours with our builder of the faction in place of theirs; a geo so with our geothermal; the wrecks their metal
-
---The vote (order 67, 3; pushVote), for every candidate:
---  appetite = log(1 + material) / log(1 + the highest material of the candidates) + choke (1 or 0) + breach (1 or 0);
---  trust = 1 - the age of what we know of the cell (ScoutedAM:SeenAge; 0 if its centre is in our sight or radar now, as
---  ScoutedAM:Known: order 68), (1 - age / the time of the game) * arrival / (arrival + age), from 0 to 1 (order 73,
---  pandaro: a cell never seen is 0; arrival = the seconds the closest enemy army takes to come there (the closest
---  blob of the ground that hits the ground, its distance over its speed: EnemyAM:Speed); 1 with no enemy army
---  known, or one with no speed known); 1 with an enemy building known there (order 95): it does not expire;
---  trust is for the vote and the gathering only: after the start the push goes by the estimate;
---  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
---  that fight: pushEstimate) * trust, for its vote alone: it is tried by the count of the army (targetWins, order 102),
---  under an enemy tower too; one that builds only with a builder of the push (pushBuilder);
---  boldness, of the team, by ControlAM (control_quota.lua: its formula and its signals), made again (MakeBold) here
---  only: at a vote, at every turn of a push on its way, once a minute; its signal target is ours: 1 with no enemy
---  there, else 1 - 1 / success, 0 at least;
---  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
---  the one from the middle of our base, each over the highest of the candidates.
---The target is the candidate tried with the highest vote; why it may not be tried (why): defended (not
---targetWins), skip (pushSkip), held (isHeld: the place is ours already), nobuilder. The black box: a line pushall once a
---minute with all the candidates of the vote (pushAllLine, order 69). VOTE_MODE: 1 log (this one); 2 sum (off): material / the
---highest + choke + breach + (1 - the distance from the army / the highest) + (1 - the one from the base / the highest),
---no success in it; 3 split (off): as log, with material / the highest in place of the logarithm (a number, for the suite)
+--arrive, hold (once a minute), done, recall, t2, leave, exit, dead, nobuilder (order 67: with the cell of the
+--target and what it has, and end= at its end); a line pushvote at every choice of the target, a line boldness once a minute
 
 --TEMPORARY: the numbers of the push
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42); of the metal of the army on the line for a gather (order 88)
@@ -112,549 +65,28 @@ local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no pus
 local FRONT_KEY = 0 --the post of the army (military_escort.lua)
 
 local spGetGameFrame = Spring.GetGameFrame
-local mathLog, mathMax, mathMin, mathSqrt = math.log, math.max, math.min, math.sqrt
-local HUGE = math.huge
+local mathMin = math.min
 local NO_BUILDERS = {} --no enemy known (pushFinished)
 
--- the candidates
-
-local VOTE_MODE = 1 --@tune 1 3
-
---the kinds of a candidate, in the order of its name in the black box (KindOf)
-local KINDS =
-	{ "mex", "geo", "emex", "breach", "choke", "eco", "lab", "nano", "radar", "jammer", "tower", "builder", "wreck" }
-TacticTM.TARGET_KINDS = KINDS
-
---a candidate, used again: the counts of every kind, its cell, its point, and the spots and geos of a push in it
-local function newTarget()
-	local T = { SPOTS = {}, GEOS = {}, spotCount = 0, geoCount = 0 }
-	for _, kind in ipairs(KINDS) do
-		T[kind] = 0
-	end
-	return T
-end
-
-function TacticTM:initTargets()
-	self.PUSH_TARGETS = {} ---@type table[] the candidates of the last pushCandidates, by the vote after pushVote
-	self.pushTargetCount = 0 ---@type integer how many in PUSH_TARGETS
-	self.PUSH_TARGET_AT = {} ---@type table<integer, table?> cell -> its candidate in PUSH_TARGETS
-	self.CANDIDATE_SPOTS, self.CANDIDATE_GEOS = {}, {} ---@type integer[], integer[] of PushSpots and PushGeos
-	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
-end
-
---the candidate of the cell i, a new one if it has none; its point the centre of the cell until a thing gives another
-function TacticTM:pushTargetAt(i)
-	local T = self.PUSH_TARGET_AT[i]
-	if T then
-		return T
-	end
-	local count = self.pushTargetCount + 1
-	T = self.PUSH_TARGETS[count] or newTarget()
-	self.PUSH_TARGETS[count], self.pushTargetCount, self.PUSH_TARGET_AT[i] = T, count, T
-	for _, kind in ipairs(KINDS) do
-		T[kind] = 0
-	end
-	local POS = self.ai.gridgm.CELLS[i].POS
-	T.i, T.x, T.z, T.centreX, T.centreZ, T.point = i, POS.x, POS.z, POS.x, POS.z, nil
-	T.spotCount, T.geoCount, T.chokeX, T.chokeZ, T.chokeWidth, T.known = 0, 0, nil, nil, 0, false
-	T.material, T.call = 0, nil
-	return T
-end
-
---the point of the candidate: the first that sets it of spot (3), geo (2), choke (1); the centre with none
-local function setPoint(T, x, z, rank)
-	if not T.point or rank > T.point then
-		T.x, T.z, T.point = x, z, rank
-	end
-end
-
---the metal of the spot of a push closest to x, z within the reach of an extractor (EcoAM:takeSpot), 0 if none
-function TacticTM:spotWorth(x, z)
-	local best, least = 0, (Game.extractorRadius or 0) ^ 2
-	for _, spot in ipairs(self.ai.buildingstm.SPOTS) do
-		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
-		if distance <= least then
-			best, least = spot.metal or 0, distance
-		end
-	end
-	return best
-end
-
---the cell i of a thing that is not a spot: in our lane, past the line, reached from the middle of the base by UNIT
-function TacticTM:pushCell(i, UNIT, baseX, baseZ)
-	local POS = self.ai.gridgm.CELLS[i].POS
-	return self:InLane(POS.x, POS.z)
-		and self:BehindLine(POS.x, POS.z) == false
-		and self.ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, POS.x, POS.z)
-end
-
---the candidate has an enemy building known: seen once, it is there until it dies (EnemyAM.STATICS)
-local function hasBuilding(T)
-	return T.emex + T.eco + T.lab + T.nano + T.radar + T.jammer + T.tower > 0
-end
-
---the kind of an enemy building of the candidates
-local function buildingKind(UNIT)
-	local category = UNIT.category
-	if category == "mex" or category == "geo" then
-		return "emex"
-	elseif UNIT.isFactory then
-		return "lab"
-	elseif category == "nano" or category == "radar" or category == "jammer" then
-		return category
-	elseif (UNIT.maxRange or 0) > 0 then
-		return "tower"
-	end
-	return "eco"
-end
-
---an enemy builder of the candidates: mobile, not a plane, a commander, con or engineer
-local function isBuilder(UNIT)
-	local category = UNIT.category
-	return not UNIT.isImmobile
-		and UNIT.mtype ~= "air"
-		and (category == "commander" or category == "con" or category == "engineer")
-end
-TacticTM.IsEnemyBuilder = isBuilder
-
---the candidates of a push in PUSH_TARGETS (see the top); how many. Without the builder of the faction or the middle of the
---base, none
-function TacticTM:pushCandidates()
-	local AT = self.PUSH_TARGET_AT
-	for i in pairs(AT) do
-		AT[i] = nil
-	end
-	self.pushTargetCount = 0
-	local buildingstm, builderstm = self.ai.buildingstm, self.ai.builderstm
-	local FACTION = builderstm and builderstm.FACTION ---@type table?
-	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
-	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
-	if not UNIT or not baseX then
-		return 0
-	end
-	local grid, UNITS = self.ai.gridgm, self.ai.armygm.UNITS
-	local MEX, GEO, power = UNITS[FACTION.mex], UNITS[FACTION.geo], UNIT.buildSpeed or 0 ---@type table?, table?, number
-	local SPOTS = self.CANDIDATE_SPOTS
-	for n = 1, buildingstm:PushSpots(UNIT, baseX, baseZ, baseX, baseZ, SPOTS) do
-		local k = SPOTS[n]
-		local x, z = buildingstm:SpotAt(k)
-		local T = self:pushTargetAt(grid:RawPosToIndex(x, z))
-		local enemy = self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "enemy"
-		T.mex = T.mex + (enemy and 0 or 1) --the enemy one is its extractor (emex: enemyCandidates)
-		T.spotCount = T.spotCount + 1
-		T.SPOTS[T.spotCount] = k
-		T.material = T.material + (MEX and EnemyAM.BuildingValue(MEX, buildingstm.SPOTS[k].metal, power) or 0)
-		setPoint(T, x, z, 3)
-	end
-	local GEOS = self.CANDIDATE_GEOS
-	for n = 1, buildingstm:PushGeos(UNIT, baseX, baseZ, GEOS) do
-		local spot = buildingstm.GEOS[GEOS[n]]
-		local T = self:pushTargetAt(grid:RawPosToIndex(spot.x, spot.z))
-		local enemy = self.ai.ecoam:SpotState(spot) == "enemy"
-		T.geo = T.geo + (enemy and 0 or 1)
-		T.geoCount = T.geoCount + 1
-		T.GEOS[T.geoCount] = GEOS[n]
-		T.material = T.material + (GEO and EnemyAM.BuildingValue(GEO, 0, power) or 0)
-		setPoint(T, spot.x, spot.z, 2)
-	end
-	self:breachCandidates(UNIT, baseX, baseZ)
-	self:enemyCandidates(UNIT, baseX, baseZ)
-	self:wreckCandidates(UNIT, baseX, baseZ)
-	self:dropUnseen()
-	if not self.PUSH then --order 90: a push going is not left for a call
-		self:callCandidates(power)
-	end
-	return self.pushTargetCount
-end
-
---the cells of the open breach and the open chokes of our lane as candidates (StaticAM, see the top)
-function TacticTM:breachCandidates(UNIT, baseX, baseZ)
-	local staticam, grid = self.ai.staticam, self.ai.gridgm
-	local BREACH = staticam:OpenBreach(self.teamId)
-	for n = 1, BREACH.count do
-		local i = grid:RawPosToIndex(BREACH.X[n], BREACH.Z[n])
-		if i and self:pushCell(i, UNIT, baseX, baseZ) then
-			local T = self:pushTargetAt(i)
-			T.breach = 1
-		end
-	end
-	local CHOKES = staticam:OpenChokes(self.teamId)
-	for n = 1, CHOKES.count do
-		local x, z = CHOKES.X[n], CHOKES.Z[n]
-		local i = grid:RawPosToIndex(x, z)
-		if i and self:pushCell(i, UNIT, baseX, baseZ) then
-			local T = self:pushTargetAt(i)
-			T.choke, T.chokeX, T.chokeZ, T.chokeWidth = 1, x, z, CHOKES.W[n]
-			setPoint(T, x, z, 1)
-		end
-	end
-end
-
---the enemy buildings known (EnemyAM.STATICS) and the enemy builders known (EnemyAM.LIST, with their type) by cell, as
---candidates: known, so seen
-function TacticTM:enemyCandidates(UNIT, baseX, baseZ)
-	local enemyam = self.ai.enemyam
-	for _, BUILDING in pairs(enemyam.STATICS or {}) do
-		local i = BUILDING.INDEX
-		if self.PUSH_TARGET_AT[i] or self:pushCell(i, UNIT, baseX, baseZ) then
-			local T = self:pushTargetAt(i)
-			local BUILT = BUILDING.UNIT
-			local kind = buildingKind(BUILT)
-			T[kind], T.known = T[kind] + 1, true
-			local worth = (BUILT.extractsMetal or 0) > 0 and self:spotWorth(BUILDING.POS.x, BUILDING.POS.z) or 0
-			T.material = T.material + enemyam:Worth(BUILT, worth)
-		end
-	end
-	for _, ENEMY in ipairs(enemyam.LIST or {}) do
-		local i, ENEMY_UNIT = ENEMY.INDEX, ENEMY.UNIT
-		if i and type(ENEMY_UNIT) == "table" and isBuilder(ENEMY_UNIT) then
-			if self.PUSH_TARGET_AT[i] or self:pushCell(i, UNIT, baseX, baseZ) then
-				local T = self:pushTargetAt(i)
-				T.builder, T.known = T.builder + 1, true
-				T.material = T.material + enemyam:Worth(ENEMY_UNIT, 0)
-			end
-		end
-	end
-end
-
---the cells with wrecks (EcoAM:Wrecks), as candidates
-function TacticTM:wreckCandidates(UNIT, baseX, baseZ)
-	local ecoam, grid = self.ai.ecoam, self.ai.gridgm
-	for i = 1, grid.gridArea do
-		local rez, reclaim = ecoam:Wrecks(i)
-		if rez + reclaim > 0 and (self.PUSH_TARGET_AT[i] or self:pushCell(i, UNIT, baseX, baseZ)) then
-			local T = self:pushTargetAt(i)
-			T.wreck, T.material = 1, T.material + rez + reclaim
-		end
-	end
-end
-
---out of PUSH_TARGETS the cells never seen (ScoutedAM:Seen), but the ones with an enemy known (see the top)
-function TacticTM:dropUnseen()
-	local scoutedam, PUSH_TARGETS, AT, count = self.ai.scoutedam, self.PUSH_TARGETS, self.PUSH_TARGET_AT, 0
-	for n = 1, self.pushTargetCount do
-		local T = PUSH_TARGETS[n]
-		if T.known or scoutedam:Seen(T.i) then
-			count = count + 1
-			PUSH_TARGETS[n], PUSH_TARGETS[count] = PUSH_TARGETS[count], T
-		else
-			AT[T.i] = nil
-		end
-	end
-	self.pushTargetCount = count
-end
-
---we build there: a spot (free or of the enemy), a geo, the breach, a choke (the builder of the push is needed); a call,
---by who made it (order 90)
-function TacticTM.TargetBuilds(T)
-	return T.call ~= nil or T.spotCount + T.geoCount + T.breach + T.choke > 0
-end
-
---the name of the kinds of the candidate, as "emex+tower": the black box
-function TacticTM.KindOf(T)
-	local name = nil ---@type string?
-	for _, kind in ipairs(KINDS) do
-		if T[kind] > 0 then
-			name = name and name .. "+" .. kind or kind
-		end
-	end
-	return name or "none"
-end
-
---the fields of a candidate kept in the target of a push or of a gather (copyTarget)
-local TARGET_FIELDS = {
-	"i",
-	"x",
-	"z",
-	"centreX",
-	"centreZ",
-	"spotCount",
-	"geoCount",
-	"chokeX",
-	"chokeZ",
-	"chokeWidth",
-	"material",
-	"appetite",
-	"trust",
-	"success",
-	"estimate",
-	"enemy",
-	"boldness",
-	"target",
-	"distance",
-	"vote",
-	"call", --order 90: the building order that called it (tactic_call.lua), nil if none
-	"targetRatio",
-}
---the candidate FROM in TO (a table of its own, kept while it is a target), with its spots and geos; TO
-local function copyTarget(FROM, TO)
-	for _, field in ipairs(TARGET_FIELDS) do
-		TO[field] = FROM[field]
-	end
-	for _, kind in ipairs(TacticTM.TARGET_KINDS) do
-		TO[kind] = FROM[kind]
-	end
-	TO.SPOTS, TO.GEOS = TO.SPOTS or {}, TO.GEOS or {}
-	for n = 1, FROM.spotCount do
-		TO.SPOTS[n] = FROM.SPOTS[n]
-	end
-	for n = 1, FROM.geoCount do
-		TO.GEOS[n] = FROM.GEOS[n]
-	end
-	Toolbox.ClearTail(TO.SPOTS, FROM.spotCount)
-	Toolbox.ClearTail(TO.GEOS, FROM.geoCount)
-	TO.kind = TacticTM.KindOf(FROM)
-	return TO
-end
-
---the numbers of a fight (ControlAM.NewFight) kept from the last estimate for the lines of the black box: the next
---estimate writes over it; -1 without one
-local FIGHT_FIELDS = { "squad", "turrets", "enemy", "radius", "blobs", "known" }
-local function keepFight(TO, FROM)
-	for _, field in ipairs(FIGHT_FIELDS) do
-		TO[field] = FROM and FROM[field] or -1
-	end
-end
-
--- the vote (3)
-
---the appetite of a candidate: its material over the highest (by their logarithm, or as they are with split), choke, breach
-function TacticTM.Appetite(material, most, choke, breach, split)
-	local part = 0
-	if most > 0 and split then
-		part = material / most
-	elseif most > 0 then
-		part = mathLog(1 + material) / mathLog(1 + most)
-	end
-	return part + choke + breach
-end
-
---the trust in what we know of a cell, from 0 to 1 (order 73): (1 - age / time) * arrival / (arrival + age); age, time of
---the game and the seconds the closest enemy army takes to come (nil: none, or its speed not known: the factor is 1).
---Not asked for a cell with an enemy building known (pushSuccess)
-function TacticTM.Trust(age, time, arrival)
-	local part
-	if time <= 0 then
-		part = age <= 0 and 1 or 0
-	else
-		part = mathMin(1, mathMax(0, 1 - age / time))
-	end
-	if not arrival or arrival == HUGE or age <= 0 then
-		return part
-	end
-	return part * arrival / (arrival + age)
-end
-
---the vote of log and split
-function TacticTM.VoteOf(appetite, boldness, distance)
-	return appetite * (1 - (1 - boldness) * distance)
-end
-
 --the estimate of the line at x, z for a push (see the top): Estimate, with the mobile blobs of the enemy not in its fight
---that are closer to x, z than the middle of the line (ControlAM:CloserEnemies). The estimate, the metal of the
---enemy in it, and (order 70, the black box) how many blobs: the one of the fight and the ones added. Only for the vote
---and the commander, without the armies of our allies there
+--that are closer to x, z than the middle of the line (ControlAM:CloserEnemies). Only for the commander, without the armies of
+--our allies there
 function TacticTM:pushEstimate(LINE, x, z)
 	local militarytm = self.ai.militarytm
 	local estimate = militarytm:Estimate(LINE, x, z, nil)
 	local FIGHT = militarytm.FIGHT
 	if not FIGHT then
-		return estimate, 0, 0
+		return estimate
 	end
-	local layer, ours, enemy = militarytm:layerAt(LINE, x, z), FIGHT.ours, FIGHT.enemy
-	local more, blobs = self.ai.controlam:CloserEnemies(layer, FIGHT.radius, LINE.x, LINE.z, x, z)
-	blobs = blobs + (enemy > 0 and 1 or 0)
-	if more == 0 then
-		return estimate, enemy, blobs
-	end
-	return ours / (enemy + more), enemy + more, blobs
-end
-
---the seconds the closest enemy army (a blob of the ground that hits the ground) takes to come to x, z; nil if none, or
---if its speed is not known. The speeds of the blobs (EnemyAM:Speed) kept in BLOB_SPEED for a vote
-function TacticTM:enemyArrival(x, z)
-	local best, least = self.ai.enemyam:ClosestBlob("G", x, z, nil, "G")
-	if not best then
-		return nil
-	end
-	local speed = self.BLOB_SPEED[best.id]
-	if not speed then
-		speed = self.ai.enemyam:Speed(best)
-		self.BLOB_SPEED[best.id] = speed
-	end
-	return speed > 0 and mathSqrt(least) / speed or nil
-end
-
---the success of the push of the line at the candidate (see the top), in T: estimate, enemy, trust, success
-function TacticTM:pushSuccess(LINE, T)
-	local estimate, enemy, blobs = self:pushEstimate(LINE, T.x, T.z)
-	local scoutedam = self.ai.scoutedam
-	local seen = scoutedam:Known(T.i)
-	local age = seen and 0 or scoutedam:SeenAge(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
-	local arrival = self:enemyArrival(T.x, T.z)
-	local trust = hasBuilding(T) and 1 or TacticTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND, arrival)
-	T.estimate, T.enemy, T.trust = estimate, enemy, trust
-	T.blobs, T.age, T.arrival, T.seen = blobs, age, arrival, seen --order 70, the black box (pushWhy)
-	if DebugGM.BLACKBOX then --the numbers of its estimate, the enemy and the blobs with the ones added (pushEstimate)
-		T.FIGHT = T.FIGHT or ControlAM.NewFight()
-		keepFight(T.FIGHT, self.ai.militarytm.FIGHT)
-		T.FIGHT.enemy, T.FIGHT.blobs = enemy, blobs
-	end
-	T.success = trust > 0 and estimate * trust or 0
-	return T.success
-end
-
---the estimate of the push going, at the target (order 71, pandaro): what we see now, without the trust; in T.success too
-function TacticTM:pushNow(LINE, T)
-	self:pushSuccess(LINE, T)
-	T.success = T.estimate
-	return T.estimate
-end
-
---the boldness of a candidate T (target: see the top) with the last signals (MakeBold)
-function TacticTM:boldnessOf(T)
-	local target = T.enemy <= 0 and 1 or (T.success > 0 and mathMax(0, 1 - 1 / T.success) or 0)
-	T.target = target
-	return self.ai.controlam:BoldFor(self.teamId, target)
-end
-
-local function byVote(a, b) --of two with the same vote, the one with more material (Utility.Sort)
-	return a.material > b.material
-end
-
---the place of the candidate is ours already (order 109, pandaro): a tower of the alliance finished covers its point, and no
---enemy but a plane is known in its cell: seen, or remembered and not found gone
-function TacticTM:isHeld(T)
-	if T.known then
-		return false
-	end
-	local alliesam, enemyam, covered = self.ai.alliesam, self.ai.enemyam, false
-	for _, team in ipairs(alliesam.TEAMS) do
-		covered = covered or alliesam:TeamCovers(team, "G", T.x, T.z, true)
-	end
-	if not covered then
-		return false
-	end
-	for _, ENEMY in ipairs(enemyam.LIST) do
-		if ENEMY.INDEX == T.i and type(ENEMY.UNIT) == "table" and ENEMY.UNIT.mtype ~= "air" then
-			return false
-		end
-	end
-	for _, GONE in pairs(enemyam.MEMORY) do
-		if GONE.INDEX == T.i and not GONE.out and GONE.UNIT.mtype ~= "air" then
-			return false
-		end
-	end
-	return true
-end
-
---the vote of the candidates of the line (see the top): PUSH_TARGETS by the vote, the best first, each with try (it
---may be tried). How many, and the target (the first tried; nil if none) and why none (estimate, nobuilder). Order 72:
---with the push arrived (the hold, TacticTM:pushHold) its target is a candidate, if the cells do not give it. Order 90:
---a call goes whatever its estimate, and before the others
-function TacticTM:pushVote(LINE)
-	local count = self:pushCandidates()
-	local PUSH = self.phase == "arrive" and self.PUSH ---@type table|false|nil
-	if PUSH and not self.PUSH_TARGET_AT[PUSH.i] then --order 72: the target of the push held is a candidate
-		local C = copyTarget(PUSH, self:pushTargetAt(PUSH.i))
-		C.kind, count = nil, self.pushTargetCount
-	end
-	if count == 0 then
-		return 0, nil, nil
-	end
-	local SPEED = self.BLOB_SPEED
-	for id in pairs(SPEED) do
-		SPEED[id] = nil
-	end
-	local frame = Spring.GetGameFrame()
-	self.ai.controlam:MakeBold(self.teamId, frame)
-	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
-	local TARGETS, most, armyMost, baseMost = self.PUSH_TARGETS, 0, 0, 0
-	for n = 1, count do
-		local T = TARGETS[n]
-		self:pushSuccess(LINE, T)
-		T.armyD = mathSqrt(Toolbox.DistanceSquared(LINE.x, LINE.z, T.x, T.z))
-		T.baseD = mathSqrt(Toolbox.DistanceSquared(baseX, baseZ, T.x, T.z))
-		most, armyMost, baseMost = mathMax(most, T.material), mathMax(armyMost, T.armyD), mathMax(baseMost, T.baseD)
-	end
-	local builder, reason = nil, "estimate" ---@type boolean?, string
-	for n = 1, count do
-		local T = TARGETS[n]
-		local fromArmy = armyMost > 0 and T.armyD / armyMost or 0
-		local fromBase = baseMost > 0 and T.baseD / baseMost or 0
-		T.distance = (fromArmy + fromBase) / 2
-		T.boldness = self:boldnessOf(T)
-		if VOTE_MODE == 2 then
-			T.appetite = TacticTM.Appetite(T.material, most, T.choke, T.breach, true)
-			T.vote = T.appetite + (1 - fromArmy) + (1 - fromBase)
-		else
-			T.appetite = TacticTM.Appetite(T.material, most, T.choke, T.breach, VOTE_MODE == 3)
-			T.vote = TacticTM.VoteOf(T.appetite, T.boldness, T.distance)
-		end
-		T.score = T.vote
-		T.why = not self:targetWins(LINE, T) and "defended"
-			or (T.i == self.pushSkip and "skip")
-			or (self:isHeld(T) and "held")
-			or nil
-		T.why = not T.call and T.why or nil
-		T.try = T.why == nil
-		if T.try and not T.call and TacticTM.TargetBuilds(T) then
-			if builder == nil then
-				builder = self:pushBuilder()
-			end
-			T.try, reason = builder, builder and reason or "nobuilder"
-			T.why = not builder and "nobuilder" or nil
-		end
-	end
-	Utility.Sort(TARGETS, count, byVote)
-	self:pushAllLine(frame, count)
-	local best = nil ---@type table?
-	for n = 1, count do
-		local T = TARGETS[n]
-		if T.call then
-			return count, T, nil
-		end
-		best = best or T.try and T or nil
-	end
-	return count, best, not best and reason or nil
-end
-
---"[SGO bb] <frame> <team> pushall candidates=31 all=emex+tower:812:420:1.00:0.80:1.60:0.45:0.30:0.84:y:-;mex:..."
---once a minute at a vote (order 69): all its candidates by the vote, as c1-c3 of pushvote (kind, cell, material,
---appetite, trust, success, boldness, distance, vote, y if it may be tried, else n) and why not (see the top; - if tried)
-function TacticTM:pushAllLine(frame, count)
-	if not DebugGM.BLACKBOX or frame < (self.pushAllFrame or -HUGE) + Toolbox.MINUTE then
-		return
-	end
-	self.pushAllFrame = frame
-	local line = string.format("candidates=%d all=", count)
-	for n = 1, count do
-		local C = self.PUSH_TARGETS[n]
-		line = line
-			.. string.format(
-				"%s%s:%d:%d:%.2f:%.2f:%.2f:%.2f:%.2f:%.2f:%s:%s",
-				n > 1 and ";" or "",
-				TacticTM.KindOf(C),
-				C.i,
-				C.material,
-				C.appetite,
-				C.trust,
-				mathMin(C.success, 99),
-				C.boldness,
-				C.distance,
-				C.vote,
-				C.try and "y" or "n",
-				C.why or "-"
-			)
-	end
-	DebugGM.BB(frame, self.teamId, "pushall", line)
+	local layer = militarytm:layerAt(LINE, x, z)
+	local more = self.ai.controlam:CloserEnemies(layer, FIGHT.radius, LINE.x, LINE.z, x, z)
+	return more > 0 and FIGHT.ours / (FIGHT.enemy + more) or estimate
 end
 
 -- the state of the army
 
 function TacticTM:initPush() --the state of the army, and its push
-	--order 67: the target of the push, one at a time (a copy of a candidate of the vote, pushVote), nil if
-	--none; the target of the gather, in its phase; their tables
+	--order 67: the target of the push, one at a time (targetOf), nil if none; the target of the gather, in its phase; their tables
 	self.PUSH, self.PUSH_TARGET, self.GATHER = nil, {}, {} ---@type table?, table, table
 	--what is still to build at the target of the push (pushNeeds): a spot, a geo, the point of a breach or a choke
 	self.pushSpot, self.pushGeo = nil, nil ---@type integer?, integer?
@@ -828,13 +260,6 @@ function TacticTM:readLine(LINE) --at the cell of the section with the most enem
 		end
 	end
 	return cells > 0 and self:readAt("line", LINE, XS[at], ZS[at]) or nil
-end
-
---a push may go to the candidate T: localRatio there times the trust (targetRatio) over twice holdRatio
-function TacticTM:targetWins(LINE, T)
-	local READ = self:readAt("target", LINE, T.x, T.z)
-	T.targetRatio = T.trust > 0 and READ.localRatio * T.trust or 0
-	return T.targetRatio > 2 * READ.holdRatio
 end
 
 --the army on the line answers the attack of BLOB: with edge over twice holdRatio there; then it goes on till it leaves
@@ -1029,9 +454,17 @@ function TacticTM:chokeCover(T, finished)
 	return width
 end
 
+--an enemy builder: mobile, not a plane, a commander, con or engineer
+local function isBuilder(UNIT)
+	local category = UNIT.category
+	return not UNIT.isImmobile
+		and UNIT.mtype ~= "air"
+		and (category == "commander" or category == "con" or category == "engineer")
+end
+
 --the target T is done (order 67, pandaro: «preso» by kind): every spot ours with its tower (pushDone) or taken by an
 --ally; every geo ours finished and covered, or taken; the breach covered by a tower of ours finished; the choke for its
---whole width (chokeCover); no enemy building known left in the cell; no enemy builder known in it; no wreck in it
+--whole width (chokeCover); no enemy building known left in the cell; no enemy builder known in it
 function TacticTM:pushFinished(T)
 	local buildingstm, ecoam, alliesam = self.ai.buildingstm, self.ai.ecoam, self.ai.alliesam
 	for n = 1, T.spotCount do
@@ -1065,12 +498,11 @@ function TacticTM:pushFinished(T)
 	end
 	for _, ENEMY in ipairs(enemyam.LIST or NO_BUILDERS) do
 		local UNIT = ENEMY.UNIT
-		if ENEMY.INDEX == T.i and type(UNIT) == "table" and TacticTM.IsEnemyBuilder(UNIT) then
+		if ENEMY.INDEX == T.i and type(UNIT) == "table" and isBuilder(UNIT) then
 			return false
 		end
 	end
-	local rez, reclaim = ecoam:Wrecks(T.i)
-	return rez + reclaim <= 0
+	return true
 end
 
 --the target of the push if it still is one, else nil (order 67): it ends when it is done (pushFinished: done), the army
@@ -1084,8 +516,9 @@ function TacticTM:pushKeep()
 	end
 	local LINE = self.ai.militarytm.LINES[FRONT_KEY]
 	local over = T.call and self:callOver(T.call)
+	local done = not T.call and (self.phase == "arrive" or not T.empty) and self:pushFinished(T)
 	local event = (over and over ~= "done" and "nobuilder")
-		or ((over or not T.call and self:pushFinished(T)) and "done")
+		or ((over or done) and "done")
 		or (LINE and LINE.count > 0 and self:targetLost(LINE, T) and "exit")
 		or (self.ai.labstm:Input("t2Building") > 0 and "t2")
 		or nil
@@ -1099,10 +532,7 @@ end
 
 function TacticTM:targetLost(LINE, T) --localRatio at the target of the push under holdRatio, by the signals of now
 	self.ai.controlam:MakeBold(self.teamId, spGetGameFrame())
-	if DebugGM.BLACKBOX then --what pushWhy writes
-		self:pushNow(LINE, T)
-	end
-	local READ = self:readAt("target", LINE, T.x, T.z)
+	local READ = self:readAt("target", LINE, T.centreX, T.centreZ)
 	T.targetRatio = READ.localRatio
 	return READ.localRatio < READ.holdRatio
 end
@@ -1258,10 +688,8 @@ function TacticTM:pushStart(frame)
 		end
 		if not best then
 			self:newPhase("line", LINE, frame)
-			why = why or "spots"
-			local G = self.GATHER
-			local estimate = (self.PUSH_TARGET_AT[G.i] or G).success or 0
-			self:pushText(G, "cancel", frame, count, LINE and LINE.force or 0, 0, 0, estimate, why)
+			local ratio = (self:raceAt(self.GATHER.i) or self.GATHER).targetRatio
+			self:pushText(self.GATHER, "cancel", frame, count, LINE and LINE.force or 0, 0, 0, ratio, why or "nocell")
 		elseif best.i ~= self.GATHER.i or best.call ~= self.GATHER.call then
 			self:gatherAt(best)
 			self:pushVoteLine("switch", frame)
@@ -1273,13 +701,11 @@ function TacticTM:pushStart(frame)
 	if not self:gathered(LINE, self.gatherX, self.gatherZ, true) then
 		return
 	end
-	local T = copyTarget(self.GATHER, self.PUSH_TARGET)
-	local estimate = (self.PUSH_TARGET_AT[T.i] or T).success --of the vote of now, not of the start of the gather
+	local T = self:targetOf(self:raceAt(self.GATHER.i), self.PUSH_TARGET) --as it is in the vote of now
 	self:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, T.x, T.z) --DA CANCELLARE
 	self.PUSH, self.pushSkip = T, nil
 	self:pushNeeds(T)
 	militarytm:armyOut(LINE, self:pushPoint(T.x, T.z))
-	T.trust = (self.PUSH_TARGET_AT[T.i] or T).trust
 	self:targetWins(LINE, T) --its count, for the lines
 	self:armyTo(LINE, "advance", false, "vantaggio", frame, T.targetRatio, self.READS.target)
 	local seen = militarytm.pushScoutState == "arrived" and "yes"
@@ -1287,7 +713,7 @@ function TacticTM:pushStart(frame)
 		or militarytm.pushScoutState
 	local towers = self.ai.enemyam:TowersAt(T.x, T.z)
 	local extra = string.format(" scout=%s towers=%d", seen, towers) .. self:readText(self.READS.target)
-	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, estimate, nil, extra)
+	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
 	self:pushVoteLine("start", frame)
 	if T.call then
 		T.call.pushed = true
@@ -1296,8 +722,9 @@ function TacticTM:pushStart(frame)
 end
 
 --the hold (order 72, pandaro: the push arrived and held stayed 8 minutes with no take and no vote, 71-guarda): the
---push arrived votes again at every turn, its target among the candidates (pushVote); another one tried with a vote
---higher than the one of the target is the new target (pushSwitch). Never with a building of ours under way on the
+--push arrived votes again at every turn, its target in the race (pushVote); another cell that the army wins with a vote
+--higher than the one of the target is the new target (pushSwitch), any one if there is nothing to do at the target
+--(empty). Never with a building of ours under way on the
 --target (pushBuilding: «it does not leave the towers half made»), nor from a call (order 90: it ends with its order)
 function TacticTM:pushHold(frame)
 	local T, LINE = self.PUSH, self.ai.militarytm.LINES[FRONT_KEY]
@@ -1305,8 +732,8 @@ function TacticTM:pushHold(frame)
 		return
 	end
 	local _, best = self:pushVote(LINE)
-	local CURRENT = self.PUSH_TARGET_AT[T.i]
-	if best and best ~= CURRENT and (not CURRENT or best.vote > CURRENT.vote) then
+	local CURRENT = self:raceAt(T.i)
+	if best and best ~= CURRENT and (T.empty or not CURRENT or best.vote > CURRENT.vote) then
 		self:pushSwitch(LINE, best, CURRENT and CURRENT.vote or 0, frame)
 	end
 end
@@ -1334,12 +761,23 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
 		self:newPhase("advance", LINE, frame)
 		self.ai.signalsam:PushAt(self.teamId, nil, nil)
 	end
-	copyTarget(best, T)
+	self:targetOf(best, T)
 	self:pushNeeds(T)
 	self:DrawPush(LINE.x, LINE.z, T.x, T.z) --DA CANCELLARE
 	if DebugGM.BLACKBOX then
 		local extra = string.format(" from=%d to=%d voteFrom=%.2f voteTo=%.2f", from, T.i, voteFrom, T.vote)
-		self:pushText(T, "switch", frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, T.success, nil, extra)
+		self:pushText(
+			T,
+			"switch",
+			frame,
+			LINE.count,
+			LINE.force,
+			LINE.killedAll,
+			LINE.lostAll,
+			T.targetRatio,
+			nil,
+			extra
+		)
 	end
 	self.ai.militarytm:armyOut(LINE, self:pushPoint(T.x, T.z)) --after its line: the metal is of the old target
 	self:pushVoteLine("switch", frame)
@@ -1389,28 +827,28 @@ function TacticTM:pushBuilder()
 	return commander and not t1
 end
 
---the gather goes to the target T (a candidate of the vote): kept in GATHER, its point at the cell of the section
+--the gather goes to the cell T of the race: its target is kept in GATHER, its point at the cell of the section
 --closest to the point of T (gatherX, gatherZ)
 function TacticTM:gatherAt(T)
-	local G = copyTarget(T, self.GATHER)
+	local G = self:targetOf(T, self.GATHER)
 	local x, z = self:ClosestFront(G.x, G.z)
 	self.gatherX, self.gatherZ = x or G.x, z or G.z
 	return G
 end
 
 --a gather starts, if nothing stops it: true if so; else a line pushwait with the first reason (nofront, back, hold,
---t2, rientro, sparsi, spots: no candidate, estimate: none tried, nobuilder: only where it builds and no builder)
+--t2, rientro, sparsi, nocell: no cell in the race, estimate: the army wins none, nobuilder: only where it builds and no
+--builder)
 function TacticTM:gatherStart(LINE, count, frame)
 	local reason = (count == 0 and "nofront") or self:pushBlock()
-	local candidates, best, why = 0, nil, nil ---@type integer, table?, string?
-	if count > 0 then
-		candidates, best, why = self:pushVote(LINE)
+	local cells, best, why = 0, nil, nil ---@type integer, table?, string?
+	if not reason then
+		cells, best, why = self:pushVote(LINE)
+		reason = cells == 0 and "nocell" or not best and why or nil
 	end
-	reason = reason or (candidates == 0 and "spots") or (not best and why) or nil
 	if reason then
 		if DebugGM.BLACKBOX and (reason ~= self.waitReason or frame - self.waitFrame >= WAIT_FRAMES) then
-			local estimate = candidates > 0 and self.PUSH_TARGETS[1].success or 0
-			self:pushWait(reason, frame, LINE, candidates, estimate)
+			self:pushWait(reason, frame, LINE, cells, cells > 0 and self.RACE[1].targetRatio or 0)
 		end
 		return false
 	end
@@ -1419,7 +857,7 @@ function TacticTM:gatherStart(LINE, count, frame)
 	local G = self:gatherAt(best)
 	self.waitReason = nil
 	self.ai.militarytm:sendPushScout(G.x, G.z, frame)
-	self:pushText(G, "gather", frame, count, LINE.force, 0, 0, G.success)
+	self:pushText(G, "gather", frame, count, LINE.force, 0, 0, G.targetRatio)
 	self:pushVoteLine("gather", frame)
 	return true
 end
@@ -1439,7 +877,7 @@ function TacticTM:PushAdvantage()
 	if not T or not LINE then
 		return nil, false
 	end
-	return T.i, self:pushNow(LINE, T) > START_ESTIMATE
+	return T.i, self:pushEstimate(LINE, T.x, T.z) > START_ESTIMATE
 end
 
 --back units of the push went to a leak in the base, of its count units and metal, left stay (interceptRecall): a line push
@@ -1460,59 +898,26 @@ end
 
 -- the lines of the black box
 
---"[SGO bb] <frame> <team> pushwait why=spots units=23 fighting=yes spots=3 estimate=1.40 defense=6 attack=0": the
---reason, the units of the front line, the line in a fight, the candidates of a push (order 67), the success of the
---first of the vote (0 with none); defense and attack, the units of the squads that went out, no more (order 90). Of
---back, what keeps the army there: the count at the line (readText)
-function TacticTM:pushWait(reason, frame, LINE, spots, estimate)
+--"[SGO bb] <frame> <team> pushwait why=estimate units=23 fighting=yes cells=312 estimate=1.40": the reason, the units of
+--the front line, the line in a fight, the cells voted (0: none, or another reason stops it before the vote) and the
+--targetRatio of the first of them. Of back, and hold, what keeps the army there: the count at the line (readText)
+function TacticTM:pushWait(reason, frame, LINE, cells, estimate)
 	self.waitReason, self.waitFrame = reason, frame
 	local fighting = LINE and LINE.fighting and "yes" or "no"
-	local text = "why=%s units=%d fighting=%s spots=%d estimate=%.2f defense=0 attack=0"
+	local text = "why=%s units=%d fighting=%s cells=%d estimate=%.2f"
 	local count = LINE and LINE.count or 0
 	estimate = math.min(estimate, 99) --huge with no enemy at the spot: string.format refuses inf
-	local line = string.format(text, reason, count, fighting, spots, estimate)
-	if reason == "back" then
+	local line = string.format(text, reason, count, fighting, cells, estimate)
+	if reason == "back" or reason == "hold" then
 		line = line .. self:readText(self.READS.line)
 	end
 	DebugGM.BB(frame, self.teamId, "pushwait", line)
 end
 
---"[SGO bb] <frame> <team> pushvote event=gather candidates=7 winner=812 c1=emex+tower:812:420:1.00:0.80:1.60:0.45:
---0.30:0.84:y c2=... c3=..." (order 67) at every choice of the target (event: gather, switch, start): of the first 3 of
---the vote, kind, cell, material, appetite, trust, success, boldness, distance, vote, and y if it may be tried, else n;
---the winner the cell of the target
-function TacticTM:pushVoteLine(event, frame)
-	if not DebugGM.BLACKBOX then
-		return
-	end
-	local T = self.PUSH or self.GATHER
-	local line = string.format("event=%s candidates=%d winner=%d", event, self.pushTargetCount, T and T.i or 0)
-	for n = 1, math.min(3, self.pushTargetCount) do
-		local C = self.PUSH_TARGETS[n]
-		line = line
-			.. string.format(
-				" c%d=%s:%d:%d:%.2f:%.2f:%.2f:%.2f:%.2f:%.2f:%s",
-				n,
-				TacticTM.KindOf(C),
-				C.i,
-				C.material,
-				C.appetite,
-				C.trust,
-				math.min(C.success, 99),
-				C.boldness,
-				C.distance,
-				C.vote,
-				C.try and "y" or "n"
-			)
-	end
-	DebugGM.BB(frame, self.teamId, "pushvote", line)
-end
-
---"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=1.00 boldness=0.56
---mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00 tower=620" (TowerReach, 0 with none) once a minute (order 67): the signals of the
---boldness, the target one of the target of the push or of the gather (none: -, and the boldness without it); the
---quotas of the team and of the alliance of mex and area (order 83). The signals are made again here for the game too
---(BoldNow): with the black box off only the line is not written
+--"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 boldness=0.36
+--mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00 tower=620" (TowerReach, 0 with none) once a minute (order 67): the
+--signals of the boldness; the quotas of the team and of the alliance of mex and area (order 83). The signals are made
+--again here for the game too (BoldNow): with the black box off only the line is not written
 function TacticTM:boldnessLine(frame)
 	if frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
 		return
@@ -1523,10 +928,7 @@ function TacticTM:boldnessLine(frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local T = self.PUSH or self.phase == "gather" and self.GATHER
-	local target = T and T.target or 0
-	local bold = controlam:BoldFor(self.teamId, target)
-	local text = "mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s boldness=%.2f"
+	local text = "mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f boldness=%.2f"
 		.. " mexq=%.2f areaq=%.2f allymexq=%.2f allyareaq=%.2f tower=%d"
 	local line = string.format(
 		text,
@@ -1535,8 +937,7 @@ function TacticTM:boldnessLine(frame)
 		B.area,
 		B.cover,
 		B.tech,
-		T and string.format("%.2f", target) or "-",
-		bold,
+		controlam:BoldNow(self.teamId),
 		B.mexQ,
 		B.areaQ,
 		B.allyMexQ,
@@ -1546,44 +947,17 @@ function TacticTM:boldnessLine(frame)
 	DebugGM.BB(frame, self.teamId, "boldness", line)
 end
 
-local WHY_EVENTS = { arrive = true, hold = true, leave = true, exit = true } --the lines with pushWhy
-
 --"[SGO bb] <frame> <team> push spot=12 x=3000 z=2500 event=leave units=9 metal=1200 killed=800 lost=450
---estimate=0.35 repair=2 cell=812 kind=emex+tower call=- end=exit": the first spot of the target (0 with none) and its point,
+--estimate=0.35 repair=2 cell=812 kind=mex+enemy call=- end=exit": the first spot of the target (0 with none) and its point,
 --the units and their metal, the metal of the enemies killed in its fights and of its units dead (order 53; 0 for a
---gather or a cancel), the estimate (of a gather, a start, a cancel or an end: the success there from order 67, else 0),
+--gather or a cancel), the estimate (of a gather, a start, a cancel or an end: localRatio there times the trust, else 0),
 --the units that repair; a cancel ends with why=<reason> (gatherFalls, pushVote). Order 67: the cell and the kinds of
 --the target, and at its end why (end: finished, exit, t2, dead, nobuilder, recall). Order 90: the builder that
 --called it (- if none)
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
-	local extra = WHY_EVENTS[event] and DebugGM.BLACKBOX and self:pushWhy(T) or nil
-	extra = extra and event == "exit" and extra .. self:readText(self.READS.target) or extra
-	extra = extra and event == "leave" and extra .. self:readText(self.READS.here) or extra
+	local READ = event == "exit" and self.READS.target or event == "leave" and self.READS.here or nil
+	local extra = READ and self:readText(READ) or nil
 	self:pushText(T, event, frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, estimate, nil, extra)
-end
-
---order 70 (pandaro: why do the pushes leave? the black box only): the numbers of the last look at the target in the
---lines arrive, hold, leave and exit: " ours=1200 turrets=0 est=0.85 trust=0.00 age=45 arrival=12.3 seen=n enemy=800 blobs=2":
---the metal of the army but its antiair and of our turrets in the estimate, the estimate
---without the trust, the trust, the age of what we know of the target (0 seen now), the seconds the closest enemy army
---takes to come (-1 if none, or its speed not known), if its cell is in sight or on the radar now, the metal of the mobile
---enemies in the estimate and how many blobs. -1 for what was not looked at yet. The last look is the one of targetLost,
---without the allies; what a leave or an exit goes by is after them (readText)
-function TacticTM:pushWhy(T)
-	local text = " ours=%d turrets=%d est=%.2f trust=%.2f age=%d arrival=%.1f seen=%s enemy=%d blobs=%d"
-	local estimate, FIGHT = mathMin(T.estimate or -1, 99), T.FIGHT
-	return string.format(
-		text,
-		FIGHT and FIGHT.squad or -1,
-		FIGHT and FIGHT.turrets or -1,
-		estimate,
-		T.trust or -1,
-		T.age or -1,
-		T.arrival and T.arrival < HUGE and T.arrival or -1,
-		T.seen and "y" or "n",
-		T.enemy or -1,
-		T.blobs or -1
-	)
 end
 
 local END_OF = { done = "finished", leave = "exit", exit = "exit", t2 = "t2", dead = "dead" }
@@ -1611,8 +985,7 @@ function TacticTM:pushText(T, event, frame, units, metal, killed, lost, estimate
 	)
 	line = why and line .. " why=" .. why or line
 	line = extra and line .. extra or line
-	line = line
-		.. string.format(" cell=%d kind=%s call=%s", T.i, T.kind or TacticTM.KindOf(T), T.call and T.call.id or "-")
+	line = line .. string.format(" cell=%d kind=%s call=%s", T.i, T.kind, T.call and T.call.id or "-")
 	line = END_OF[event] and line .. " end=" .. END_OF[event] or line
 	DebugGM.BB(frame, self.teamId, "push", line)
 end

@@ -23,6 +23,7 @@ function TacticTM:initCalls()
 	--the building orders beyond the line, the first given first: { id: the builder, job, UNIT: the building, x, z, i: its
 	--cell, depth: how far ahead of the line it was, pushed: it had its push, why: of the last line }
 	self.BUILD_CALLS = {} ---@type table[]
+	self.CALL_AT = {} ---@type table<integer, table> cell -> its call that waits for a push (callCandidates)
 end
 
 --the builder has one of an extractor and its tower still to do, or makes the tower (BuildersTM:pairStart, pairJob)
@@ -95,17 +96,16 @@ function TacticTM:newCall(builder) --the order of the builder, beyond the line, 
 	end
 end
 
---the calls with no push yet, their place still beyond the line, as candidates of a push (pushCandidates), one a cell, the
---first made; the point is the one of the building, and its material counts (power: of our builder)
-function TacticTM:callCandidates(power)
+--the calls with no push yet, their place still beyond the line, by their cell, one a cell, the first made (CALL_AT): their
+--cells are in the race of the push (raceCells)
+function TacticTM:callCandidates()
+	local AT = self.CALL_AT
+	for i in pairs(AT) do
+		AT[i] = nil
+	end
 	for _, CALL in ipairs(self.BUILD_CALLS) do
 		if not CALL.pushed and self:Beyond(CALL.x, CALL.z) then
-			local T, UNIT = self:pushTargetAt(CALL.i), CALL.UNIT
-			if not T.call then
-				local worth = (UNIT.extractsMetal or 0) > 0 and self:spotWorth(CALL.x, CALL.z) or 0
-				T.call, T.x, T.z = CALL, CALL.x, CALL.z
-				T.material = T.material + EnemyAM.BuildingValue(UNIT, worth, power)
-			end
+			AT[CALL.i] = AT[CALL.i] or CALL
 		end
 	end
 end

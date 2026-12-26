@@ -25,11 +25,11 @@ shard_include("debug_gm")
 --ArmyRatio: the army of a team over the one of an enemy team on average, another account than Armies, by another formula.
 --The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
 --made again only when TacticTM asks it (MakeBold). 0 at least, no cap (order 83, pandaro: everything measured) =
---(mex + advantage + area + cover + target + tech) / 5: mex the quota of the extractors of the team times the one of the
+--(mex + advantage + area + cover + tech) / 5: mex the quota of the extractors of the team times the one of the
 --alliance over the alliances at the start, area the same of the cells (order 83, pandaro: the quotas of the team
 --balanced with the ones of the alliance; Quotas; at par, our half, 0.5); advantage the metal of the armed mobile units
 --of the alliance finished over it and the army of the enemy known (Armies, tech too); cover the cells in our radar or
---sight over all (ScoutedAM:Covered, asked once a minute); target of who asks (BoldFor), 0 with none (BoldNow); tech the
+--sight over all (ScoutedAM:Covered, asked once a minute); tech the
 --level of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1
 --with none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
 --of a player do not fear more than one).
@@ -295,8 +295,8 @@ end
 -- the boldness
 
 --from its signals, 0 at least; no cap (order 83, pandaro)
-function ControlAM.Boldness(mex, advantage, area, cover, target, tech)
-	return math.max(0, (mex + advantage + area + cover + target + tech) / 5)
+function ControlAM.Boldness(mex, advantage, area, cover, tech)
+	return math.max(0, (mex + advantage + area + cover + tech) / 5)
 end
 
 --the signals of the team as last made (MakeBold), all at 0 before: mex, advantage, area, cover, tech; the quotas mex and
@@ -328,14 +328,10 @@ function ControlAM:MakeBold(teamId, frame)
 	return B
 end
 
---the boldness of the team by its last signals, with the one of a target: 1 with no enemy there, 0 at least
-function ControlAM:BoldFor(teamId, target)
+--the boldness of the team by its last signals; 0 before the first MakeBold
+function ControlAM:BoldNow(teamId)
 	local B = self:BoldOf(teamId)
-	return ControlAM.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech)
-end
-
-function ControlAM:BoldNow(teamId) --with no target (order 73); 0 before the first MakeBold
-	return self:BoldFor(teamId, 0)
+	return ControlAM.Boldness(B.mex, B.advantage, B.area, B.cover, B.tech)
 end
 
 -- a fight

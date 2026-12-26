@@ -41,7 +41,7 @@
 --the ones on a leak MOVE (the ones that hunt it are not called, order 107), and a place of their arc beyond our line is not given: the unit is called no more, and takes
 --its place; order 88: of every line but the army that pushes. QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once.
 --Order 43: only a blob in the lane of the team (TacticTM:InLane) or, order 88, across in its section of the line
---(InPart); a blob of the fight out of both ends it at once (out). The black
+--(InPart); a blob of the fight out of both ends it at once (out); the army that is out sees every one (order 104). The black
 --box has a line linefight at the end of every fight of a line (post: the spot while the army pushes, its cell without
 --one), a line spread every 30 seconds
 
@@ -376,10 +376,10 @@ function MilitaryTM:lineCentre(LINE)
 end
 
 --the blob is one of ours for a line: in the lane of the team (order 43), or across in its section of the line (order 88,
---the reviewer: TacticTM:InPart)
-function MilitaryTM:lineOurs(BLOB)
+--the reviewer: TacticTM:InPart); every one for the army that is out (order 104, pandaro: the lane does not count for it)
+function MilitaryTM:lineOurs(LINE, BLOB)
 	local tactictm, POS = self.ai.tactictm, BLOB.POS
-	return tactictm:InLane(POS.x, POS.z) or tactictm:InPart(POS.x, POS.z)
+	return LINE.anchor == FRONT_KEY and tactictm:Out() or tactictm:InLane(POS.x, POS.z) or tactictm:InPart(POS.x, POS.z)
 end
 
 --a blob of the ground in contact with the line or that comes toward it, the closest to its middle, nil if none (order
@@ -400,7 +400,7 @@ function MilitaryTM:lineEnemy(LINE)
 	local TARGETS, DISTANCES, count = self.LINE_TARGETS, self.LINE_DISTANCES, 0
 	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local found = false
-		local lane = self:lineOurs(BLOB) --out of the lane: not ours (order 43)
+		local lane = self:lineOurs(LINE, BLOB) --out of the lane: not ours (order 43)
 		local fought = LINE.fighting and LINE.SEEN[BLOB.id]
 		for n = 1, lane and LINE.count or 0 do
 			local behaviour = MEMBERS[n]
@@ -480,7 +480,7 @@ function MilitaryTM:turnLine(LINE, frame)
 			return
 		end
 		local FOUGHT = self.ai.enemyam:BlobByID(LINE.blob)
-		if FOUGHT and not self:lineOurs(FOUGHT) then --out of the lane (order 43)
+		if FOUGHT and not self:lineOurs(LINE, FOUGHT) then --out of the lane (order 43)
 			self:endLineFight(LINE, "out", frame)
 		elseif frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES then
 			self:endLineFight(LINE, FOUGHT and "over" or "gone", frame)

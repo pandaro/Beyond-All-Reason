@@ -330,26 +330,29 @@ describe("SGO TacticTM", function()
 		end)
 
 		it(
-			"gives a push the spots past it, by their distance from the group: of the enemy too, not of an ally",
+			"gives the target of the army the spots not ours, wherever they are: of the enemy too, not of an ally",
 			function()
 				for id = 101, 104 do
 					finish(id)
 				end
+				for k in ipairs(buildingstm.SPOTS) do
+					buildingstm.SPOT_STATE[k] = (k == 4 or k == 6) and 0 or 1
+				end
 				local OUT = {}
-				assert.same({ 2, 4, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
-				assert.same({ 2, 6, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 1000, 200, OUT), unpack(OUT) })
-				world.spotStates[buildingstm.SPOTS[4]] = "enemy" -- the push destroys it
+				local function open()
+					return { buildingstm:OpenSpots(COMMANDER, 384, 384, OUT), unpack(OUT) }
+				end
+				assert.same({ 2, 4, 6 }, open())
+				world.spotStates[buildingstm.SPOTS[4]] = "enemy"
 				world.spotStates[buildingstm.SPOTS[6]] = "ally"
-				assert.same({ 1, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+				assert.same({ 1, 4 }, open())
 				world.spotStates[buildingstm.SPOTS[6]] = nil
-				world.ai.enemyam.ThreatParts = function(_, _, i) -- an enemy tower known covers 4: still one (order 56)
-					return i == world.grid:RawPosToIndex(900, 600) and 100 or 0, 0
+				tactictm.InLane = function()
+					return false
 				end
-				assert.same({ 2, 4, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
-				tactictm.InLane = function(_, x)
-					return x < 950
-				end
-				assert.same({ 1, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+				assert.same({ 2, 4, 6 }, open())
+				buildingstm.SPOT_STATE[4] = 12 -- promised to a builder of ours
+				assert.same({ 1, 6 }, open())
 			end
 		)
 

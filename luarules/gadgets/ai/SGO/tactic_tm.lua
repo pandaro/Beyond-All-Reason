@@ -104,6 +104,7 @@ function TacticTM:stateText()
 end
 
 shard_include("tactic_push")
+shard_include("tactic_target")
 shard_include("tactic_leak")
 shard_include("tactic_call")
 shard_include("tactic_line")
