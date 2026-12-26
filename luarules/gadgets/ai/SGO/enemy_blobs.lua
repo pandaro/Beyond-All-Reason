@@ -75,6 +75,25 @@ function EnemyAM:Speed(BLOB)
 	return speed
 end
 
+--where who starts from x, z, straight at speed (elmos a second), meets the blob, that goes on at its VELOCITY: x, z, in
+--the map, and after how many seconds; one never met (faster, and it goes away): where it is now, and nil
+function EnemyAM:MeetPoint(BLOB, x, z, speed)
+	local POS, VELOCITY = BLOB.POS, BLOB.VELOCITY
+	local dx, dz = POS.x - x, POS.z - z
+	local toward = -(dx * VELOCITY.x + dz * VELOCITY.z)
+	local faster = VELOCITY.x * VELOCITY.x + VELOCITY.z * VELOCITY.z - speed * speed
+	local distance = dx * dx + dz * dz
+	--the first t with |d + VELOCITY t| = speed t, written so that it holds with the two speeds the same too
+	local root = toward * toward - faster * distance
+	local under = root >= 0 and toward + math.sqrt(root) or 0
+	if under <= 0 then
+		return POS.x, POS.z, distance <= 0 and 0 or nil
+	end
+	local t = distance / under
+	local meetX, meetZ = POS.x + VELOCITY.x * t, POS.z + VELOCITY.z * t
+	return math.min(Game.mapSizeX, math.max(0, meetX)), math.min(Game.mapSizeZ, math.max(0, meetZ)), t
+end
+
 function EnemyAM:BlobByID(id) --nil if it is gone
 	return self.BY_ID[id]
 end

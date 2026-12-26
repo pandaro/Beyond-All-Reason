@@ -38,7 +38,7 @@
 --building or a builder of ours (TacticTM:MayCallOut); else, and once the
 --target is no more so, they take their place in the line. Order 103: the army on the line answers an attack only if it
 --wins there, and leaves it if it loses (TacticTM:Answers, armyFight): else all keep their places. Order 84 (pandaro: on a leak no FIGHT, never past our line):
---the ones on a leak MOVE, and a place of their arc beyond our line is not given: the unit is called no more, and takes
+--the ones on a leak MOVE (the ones that hunt it are not called, order 107), and a place of their arc beyond our line is not given: the unit is called no more, and takes
 --its place; order 88: of every line but the army that pushes. QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once.
 --Order 43: only a blob in the lane of the team (TacticTM:InLane) or, order 88, across in its section of the line
 --(InPart); a blob of the fight out of both ends it at once (out). The black
@@ -480,7 +480,9 @@ function MilitaryTM:turnLine(LINE, frame)
 			self:endLineFight(LINE, FOUGHT and "over" or "gone", frame)
 		else
 			self:lineFar(LINE)
-			return
+			if not tactictm:LeakPrey(LINE.anchor) then --who hunts goes on, at every turn (huntPlaces)
+				return
+			end
 		end
 		self:linePlaces(LINE, frame)
 		return
@@ -510,16 +512,16 @@ end
 --the units for the targets of the line (LINE_TARGETS, the closest first; order 56, pandaro: the line turns toward who
 --attacks it). For each target that it answers (TacticTM:Answers, order 103: of the army on the line) all the units with
 --no place yet (order 102, pandaro: all go), so all to the closest, and to the next ones who may not go to the ones
---before: to arcPlaces. A unit called before and given no place now is back in its place (linePlaces). The army back calls nobody (order 88, the reviewer): all keep their places; nor the ones on a leak that stand, weak
---(TacticTM:LeakStands), and who it had called, while it attacked, goes back to its post
+--before: to arcPlaces. A unit called before and given no place now is back in its place (linePlaces). The army back calls nobody (order 88, the reviewer): all keep their places; nor the ones that
+--hunt a leak (TacticTM:LeakPrey): each goes to it on its own (huntPlaces)
 function MilitaryTM:lineFight(LINE, frame)
 	local TARGETS, MEMBERS = self.LINE_TARGETS, LINE.MEMBERS
 	local pass, ordered, called = self.fightPass + 1, 0, 0
 	self.fightPass = pass
 	local tactictm = self.ai.tactictm
 	local back = LINE.anchor == FRONT_KEY and tactictm.army == "back"
-	local stands = LINE.anchor < JOIN_KEY and tactictm:LeakStands(LINE.anchor)
-	for t = 1, (back or stands) and 0 or self.lineTargetCount do
+	local hunts = tactictm:LeakPrey(LINE.anchor) ~= nil
+	for t = 1, (back or hunts) and 0 or self.lineTargetCount do
 		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
 	end
 	for n = 1, LINE.count do --given no place: called no more
@@ -873,14 +875,18 @@ end
 --point of linePoints to the last: lineKey; by their place, else where they are), so they do not cross and keep their
 --order; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
 --of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
---the enemy (EnemyAM:Side), a unit every LINE_SPACING; on a leak that attacks, whose post is the group itself, across
---the way from our building to the group (TacticTM:LeakWay: it does not turn with the units as they arrive), and with
---no way at all (no finished building: the enemy is on the point) all on the point, no row; every place out of the
+--the enemy (EnemyAM:Side), a unit every LINE_SPACING; on a leak whose group is lost with
+--no way at all (the enemy is on the point) all on the point, no row; who hunts a leak has a place of its own
+--(huntPlaces); every place out of the
 --fire of the enemy towers (clearOfTowers,
 --order 61: every place, not only the middle), but of the army that pushes: with a tower over its target they stay
 --(underTowers), else one under fire is on the point of the target. A MOVE only to a unit whose place moved more than LINE_MOVE since its
 --last one, or that is farther than LINE_MOVE from it once that order is over
 function MilitaryTM:linePlaces(LINE, frame)
+	local PREY = self.ai.tactictm:LeakPrey(LINE.anchor)
+	if PREY then
+		return self:huntPlaces(LINE, PREY, frame)
+	end
 	local XS, ZS, points = self:linePoints(LINE)
 	local MEMBERS, count = LINE.MEMBERS, LINE.count
 	if points == 0 or count == 0 then
@@ -911,7 +917,6 @@ function MilitaryTM:linePlaces(LINE, frame)
 	local pushing = LINE.anchor == FRONT_KEY and self.ai.tactictm.army == "push"
 	local under = self:underTowers(LINE)
 	local leak = LINE.anchor < JOIN_KEY
-	local wayX, wayZ = self.ai.tactictm:LeakWay(LINE.anchor)
 	local first, before = 1, 0
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
@@ -927,9 +932,6 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local anchorX, anchorZ = XS[point], ZS[point]
 		local enemyX, enemyZ = self.ai.enemyam:Side(anchorX, anchorZ)
 		local dx, dz = (enemyX or anchorX) - anchorX, (enemyZ or anchorZ) - anchorZ
-		if wayX then
-			dx, dz = wayX, wayZ
-		end
 		local length = mathSqrt(dx * dx + dz * dz)
 		if length > 0 then
 			dx, dz = dx / length, dz / length
@@ -989,7 +991,7 @@ end
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the army that pushes (order 53,
 --pandaro: who fires from afar stops at its range, who has a short one goes on) only. Order 84 (pandaro): on a leak by
 --MOVE, never FIGHT; and a unit on a leak past our line (TacticTM:BehindLine false) has its MOVE again at every turn,
---its place the same or not; the place. Order 88: where the unit may not go beyond the line (TacticTM:MayGo) it is
+--its place the same or not. True if it had an order. Order 88: where the unit may not go beyond the line (TacticTM:MayGo) it is
 --brought back onto it; one of the army may wait on its way (waitPlace). A
 --unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
 --its squad takes a mission
@@ -1013,8 +1015,9 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout
 		local why = post == FRONT_KEY and tactictm:armyWhy() or (post and post < JOIN_KEY) and "leak" or "place"
 		behaviour:Order(pushing and CMD.FIGHT or CMD.MOVE, goX, goZ, timeout, why)
+		return true
 	end
-	return x, z
+	return false
 end
 
 --"[SGO bb] <frame> <team> spread units=20 cells=12 near=10 metal=1800 wmax=2.80 wmin=1.00 maxcell=812 builder=40

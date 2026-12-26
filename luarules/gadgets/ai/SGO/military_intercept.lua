@@ -9,14 +9,15 @@
 --in our base (BuildersTM:InBase) and the others under the metal they come the same way (from the push a line push
 --recall with how many came back and how many stay); the push, or the gather, goes on with the others, and ends with
 --none left (TacticTM:pushRecalled). Under the metal all that may go, in the base or out of it, as many as they are
---(order 66). Where they stand, and whether they attack, is for TacticTM (leakPost, LeakStands): the post of the leak,
---where its units go by MOVE (order 84: never FIGHT) and stay (a row of LINE_SPACING between two units, across the way
---to the enemy); the line of one that attacks fights what comes as every line.
+--(order 66). Order 107 (pandaro): each on its own, by MOVE (order 84: never FIGHT), to where it meets
+--the group (huntPlaces). The group lost, they stand at the post of the leak (TacticTM:leakPost), in a row, and fight what
+--comes as every line.
 --A scout of the ground that is armed (order 71: not a plane, a radar plane, one on the trip of a push) goes to a blob that
 --lacks interceptors, whatever shoots there, but to see it (pandaro, 24 December: a scout does one job, it scouts): one a
 --blob (interceptScout), that stays where it sees it from (scoutLeak) and scouts again when the leak is over. It is no
 --interceptor: in no account of who answers, not in the metal nor in the number, in no line, and it attacks nobody.
---The black box: a line leak event=go for every unit that goes (interceptGo; from=scout: the one that sees), a line
+--The black box: a line leak event=go for every unit that goes (interceptGo; from=scout: the one that sees), event=meet
+--for every MOVE of a hunter (huntPlaces), a line
 --leakdead when an interceptor dies (InterceptorDead, order 70)
 
 local FIRST_KEY = -3 --the post of the first leak: the army 0, a building -1, who goes to the army -2
@@ -319,6 +320,30 @@ function MilitaryTM:interceptScout(LEAK, BLOB, frame)
 	self:release(best)
 	best.leak, best.lineX = LEAK, nil
 	self:interceptGo(LEAK, best, "scout", frame)
+end
+
+--order 107 (pandaro: go, and that is all): each unit of the line hunts BLOB on its own, at every turn: to where it meets it
+--from where it is, at its speed (EnemyAM:MeetPoint), whoever else is there, out of the fire of the enemy towers
+--(clearOfTowers) and not beyond our line (linePlace). The black box, for every MOVE: "[SGO bb] <frame> <team> leak
+--event=meet key=-3 blob=12 unit=4021 bx=384 bz=384 meetx=500 meetz=384 secs=2.3 x=500 z=384": where the blob is, where
+--they meet and in how many seconds (never: it is not met), and where the MOVE goes
+function MilitaryTM:huntPlaces(LINE, BLOB, frame)
+	for n = 1, LINE.count do
+		local behaviour = LINE.MEMBERS[n]
+		local unitX, unitZ = behaviour:Position()
+		if unitX then
+			local meetX, meetZ, secs = self.ai.enemyam:MeetPoint(BLOB, unitX, unitZ, behaviour.UNIT.speed or 0)
+			local x, z = self:clearOfTowers(meetX, meetZ)
+			if self:linePlace(behaviour, x, z, frame) and DebugGM.BLACKBOX then
+				local text = "event=meet key=%d blob=%d unit=%d bx=%d bz=%d meetx=%d meetz=%d secs=%s x=%d z=%d"
+				local time = secs and string.format("%.1f", secs) or "never"
+				local X, Z = BLOB.POS.x, BLOB.POS.z
+				local toX, toZ = behaviour.lineX, behaviour.lineZ
+				local line = string.format(text, LINE.anchor, BLOB.id, behaviour.id, X, Z, meetX, meetZ, time, toX, toZ)
+				DebugGM.BB(frame, self.teamId, "leak", line)
+			end
+		end
+	end
 end
 
 --the scout at x, z on a leak, at every turn: a MOVE (linePlace: again only once the place moved more than LINE_MOVE) to

@@ -1908,6 +1908,7 @@ function SgoTeam.military()
 			metal = threat,
 			radius = 0,
 			POS = { x = x, z = z },
+			VELOCITY = { x = 0, z = 0 },
 			KNOWN = {
 				count = 1,
 				armed = threat,
@@ -1923,10 +1924,11 @@ function SgoTeam.military()
 	-- the modules of the ally team that MilitaryTM asks
 	world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {}, S = {} }, {}, {}
 	world.env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
-	-- the blobs of the world, on the fake EnemyAM that is there; and its own method for the speed. The interceptors on a blob
+	-- the blobs of the world, on the fake EnemyAM that is there; and its own methods for the speed and the meeting point. The interceptors on a blob
 	-- are of the real SignalsAM, that asks BlobByID here
 	local enemyam = world.ai.enemyam
 	enemyam.ai, enemyam.Speed = world.ai, world.env.EnemyAM.Speed
+	enemyam.MeetPoint = world.env.EnemyAM.MeetPoint
 	function enemyam:HitsOurs(BLOB) -- BLOB.hitsOurs, written by the spec
 		return BLOB.hitsOurs == true
 	end

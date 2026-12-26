@@ -1105,4 +1105,39 @@ describe("SGO EnemyAM, the blobs", function()
 		}, names)
 		assert.same({ "EraseAll", 3 }, world.drawings[1])
 	end)
+
+	describe("where who starts from 0, 0 at 100 a second meets a blob (MeetPoint)", function()
+		local function meet(x, z, vx, vz)
+			local BLOB = { POS = { x = x, z = z }, VELOCITY = { x = vx, z = vz } }
+			local OUT = { enemyam:MeetPoint(BLOB, 0, 0, 100) }
+			for n, value in ipairs(OUT) do
+				OUT[n] = math.floor(value * 1000 + 0.5) / 1000
+			end
+			return OUT
+		end
+
+		it("still: where it is", function()
+			assert.same({ 300, 400, 5 }, meet(300, 400, 0, 0))
+			assert.same({ 0, 0, 0 }, meet(0, 0, 0, 0)) -- there already
+		end)
+
+		it("it comes: half way, or closer to us if it is faster", function()
+			assert.same({ 200, 0, 2 }, meet(400, 0, -100, 0)) -- as fast as us
+			assert.same({ 100, 0, 1 }, meet(400, 0, -300, 0))
+		end)
+
+		it("it crosses: ahead of it", function()
+			assert.same({ 400, 300, 5 }, meet(400, 0, 0, 60))
+		end)
+
+		it("it goes away: farther on if it is slower, where it is now if it is as fast or faster", function()
+			assert.same({ 200, 0, 2 }, meet(100, 0, 50, 0))
+			assert.same({ 100, 0 }, meet(100, 0, 100, 0))
+			assert.same({ 100, 0 }, meet(100, 0, 200, 0))
+		end)
+
+		it("in the map", function()
+			assert.equal(world.env.Game.mapSizeX, meet(1000, 0, 99, 0)[1])
+		end)
+	end)
 end)
