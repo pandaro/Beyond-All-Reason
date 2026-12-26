@@ -756,7 +756,7 @@ describe("SGO BuildingsTM", function()
 			assert.are.same({ 1, 4 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })
 		end)
 
-		-- order 95: the next extractor asks of the spot it chose alone, not of all
+		-- order 95: the next extractor of the opening asks of the spot it chose alone, not of all
 		it("of nextMex is looked at alone, with the answer of the whole list: cases by chance", function()
 			local random, LIST = math.random, {}
 			math.randomseed(31)
@@ -801,7 +801,7 @@ describe("SGO BuildingsTM", function()
 				end
 				local old = before(x, z)
 				chosen, asked = nil, 0
-				assert.is_nil(placementtm:nextMex(B, ids.armmex))
+				assert.is_nil(placementtm:nextMex(B, ids.armmex, true))
 				assert.equal(old, chosen, "case " .. case)
 				assert.is_true(asked <= 1)
 				free, refused = free + (old and 1 or 0), refused + (old and 0 or 1)

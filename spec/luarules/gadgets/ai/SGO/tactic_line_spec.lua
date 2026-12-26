@@ -252,6 +252,54 @@ describe("SGO TacticTM", function()
 			assert.same({ -4, 900, 600 }, nextMex())
 		end)
 
+		-- order 111, 3 (pandaro): (1 - p) over the distance from the builder; one that it may not take, the next one
+		it("the next extractor of an expander: near it and toward home, the next one if it may not", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			SgoTeam.place(world, 301, "armck", TEAM, 620, 550) -- the spots 4 and 5 as far, but for a little
+			SgoTeam.armyIs(tactictm, "line")
+			local grid, placementtm, controlam = world.ai.gridgm, world.ai.placementtm, world.ai.controlam
+			local bold, blocked = 1, nil ---@type number, integer?
+			controlam.Advance = function(_, i)
+				return grid.CELLS[i].POS.x / 1000
+			end
+			controlam.BoldNow = function()
+				return bold
+			end
+			placementtm.safeSpot = function(_, _, _, _, k)
+				return k ~= blocked
+			end
+			local EXPANDER = { id = 301, UNIT = world.ai.armygm.UNITS.armck, post = "expansion" }
+			local function next(x)
+				world.units[301].x = x
+				local before = #world.echoes
+				local key = placementtm:nextMex(EXPANDER, ids.armmex)
+				if key then
+					buildingstm:Release(key, 301)
+				end
+				for n = before + 1, #world.echoes do
+					local side, denied = world.echoes[n]:match(" nextmex unit=301 .* side=(%a+) denied=(%d+)$")
+					if side then
+						return { key, side, tonumber(denied) }
+					end
+				end
+				return { key }
+			end
+			assert.same({ -5, "behind", 0 }, next(610)) -- 4 closer, 5 toward home
+			assert.same({ -4, "ahead", 0 }, next(850)) -- 4 just ahead, 5 far behind
+			bold = 0 -- the first denied by the boldness
+			assert.same({ -5, "behind", 1 }, next(850))
+			bold, blocked = 1, 4 -- its road is not safe
+			assert.same({ -5, "behind", 1 }, next(850))
+			bold, blocked = 0, 5
+			assert.same({}, next(850)) -- none
+			bold, blocked = 1, nil
+			world.env.DebugGM.BLACKBOX = false
+			assert.same({ -4 }, next(850))
+			world.env.DebugGM.BLACKBOX = true
+		end)
+
 		it("writes a line mexbold for a spot taken past the line, only with the black box on", function()
 			for id = 101, 104 do
 				finish(id)

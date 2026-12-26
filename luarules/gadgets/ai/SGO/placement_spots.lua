@@ -8,6 +8,8 @@ PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measu
 function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
 	self.EMPTY_LIST = {} ---@type integer[] the empty spots of Mex2 (order 58)
+	self.OPEN_LIST = {} ---@type integer[] the spots not ours of nextMex (order 111)
+	self.MEX_VALUE = {} ---@type table<integer, number> their value, by spot
 	self.SPOT_DISTANCE = {} ---@type number[] the distance of the spots of SPOT_LIST in Mex2, by their place there
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
@@ -24,10 +26,10 @@ end
 
 --the spot for the extractor defID of the builder, promised to it: its key and x, z; nil if none. With centreX, centreZ
 --(the jobs of the opening) the closest by road of the closest ones in a straight line within reach of them; for the
---commander where it may work (keepArea). Without them the next extractor (nextMex)
-function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
+--commander where it may work (keepArea). Without them the next extractor (nextMex); closest: of the opening
+function PlacementTM:Mex(builder, defID, centreX, centreZ, reach, closest)
 	if not centreX then
-		return self:nextMex(builder, defID)
+		return self:nextMex(builder, defID, closest)
 	end
 	local SPOTS = self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder, centreX, centreZ, reach)
@@ -40,30 +42,89 @@ function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	return self:takeSpot(builder, defID, x, z, count, "TakeSpot")
 end
 
---the next extractor of a builder, the commander too (order 42, pandaro: «il mex più vicino a me è libero? Vado. No?
---Faccio altro»): one spot only, the closest to the builder that it reaches with no extractor of the alliance on it nor
---promised to another builder, where the team may work (BuildingsTM:ClosestSpot, order 43). It takes it if it is free
---and safe: free for EcoAM (no enemy extractor, no building of another team) and safe for it (BuildingsTM:Spots), and
---with a safe road (safeSpot). Else no extractor: the builder does something else. The commander by its own rule
---(frontMex)
-function PlacementTM:nextMex(builder, defID)
+--the next extractor of a builder (order 111, pandaro): of the spots not ours that it reaches (BuildingsTM:OpenSpots) the
+--one of the highest value, (1 - p) over the distance from it, p how far the spot is between us and them
+--(ControlAM:Advance): near it and toward home, the rule of the commander turned round (frontMex). It takes it if it may
+--(mayMex), else it looks at the next one; none, and the builder does something else. The commander by its own rule;
+--closest: in the opening, the closest one only (closestMex)
+function PlacementTM:nextMex(builder, defID, closest)
 	if builder.isCommander then
 		return self:frontMex(builder, defID)
+	elseif closest then
+		return self:closestMex(builder, defID)
 	end
-	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
+	local buildingstm, controlam, OPEN, VALUES = self.ai.buildingstm, self.ai.controlam, self.OPEN_LIST, self.MEX_VALUE
 	local x, _, z = Spring.GetUnitPosition(builder.id)
-	local k = x and buildingstm:ClosestSpot(builder.UNIT, x, z)
-	local free = false
-	if k then --only that spot is looked at
-		local spotX, spotZ = buildingstm:SpotAt(k)
-		for n = 1, buildingstm:Spots(builder.UNIT, x, z, SPOTS, spotX, spotZ, 0) do
-			free = free or SPOTS[n] == k
+	local count = x and buildingstm:OpenSpots(builder.UNIT, x, z, OPEN) or 0
+	for n = 1, count do
+		local spotX, spotZ = buildingstm:SpotAt(OPEN[n])
+		local p = controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
+		VALUES[OPEN[n]] = (1 - p) / math.max(Toolbox.Distance(x, z, spotX, spotZ), 1)
+	end
+	for denied = 0, count - 1 do
+		local best = 1
+		for n = 2, count - denied do
+			if VALUES[OPEN[n]] > VALUES[OPEN[best]] then
+				best = n
+			end
+		end
+		local k = table.remove(OPEN, best) ---@type integer
+		if self:mayMex(builder, x, z, k) then
+			self:mexLine(builder, x, z, k, VALUES[k], denied)
+			return buildingstm:TakeSpot(k, defID, builder.id)
 		end
 	end
-	if not free or not self:safeSpot(builder, x, z, k) then
+	return nil
+end
+
+--the builder at x, z may take the spot k now: where the team may work (TacticTM:MexMayWork), behind the line or as far ahead
+--as the boldness lets (BoldReach), and free, safe and with a safe road (freeSpot)
+function PlacementTM:mayMex(builder, x, z, k)
+	local tactictm, spotX, spotZ = self.ai.tactictm, self.ai.buildingstm:SpotAt(k)
+	return tactictm:MexMayWork(spotX, spotZ)
+		and (tactictm:BehindLine(spotX, spotZ) ~= false or tactictm:BoldReach(spotX, spotZ))
+		and self:freeSpot(builder, x, z, k)
+end
+
+--the spot k is free for EcoAM (no enemy extractor, no building of another team) and safe for the builder at x, z
+--(BuildingsTM:Spots, only that spot looked at), and so is its road (safeSpot)
+function PlacementTM:freeSpot(builder, x, z, k)
+	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
+	local spotX, spotZ = buildingstm:SpotAt(k)
+	for n = 1, buildingstm:Spots(builder.UNIT, x, z, SPOTS, spotX, spotZ, 0) do
+		if SPOTS[n] == k then
+			return self:safeSpot(builder, x, z, k)
+		end
+	end
+	return false
+end
+
+--the next extractor of a builder in the opening (order 42, pandaro: «il mex più vicino a me è libero? Vado. No? Faccio
+--altro»): one spot only, the closest where the team may work (BuildingsTM:ClosestSpot, order 43), if it is free (freeSpot)
+function PlacementTM:closestMex(builder, defID)
+	local x, _, z = Spring.GetUnitPosition(builder.id)
+	local k = x and self.ai.buildingstm:ClosestSpot(builder.UNIT, x, z)
+	if not k or not self:freeSpot(builder, x, z, k) then
 		return nil
 	end
-	return buildingstm:TakeSpot(k, defID, builder.id)
+	return self.ai.buildingstm:TakeSpot(k, defID, builder.id)
+end
+
+--"[SGO bb] <frame> <team> nextmex unit=20 spot=12 x=3000 z=2500 value=0.000912 advance=0.31 distance=760 side=behind
+--denied=2" at every extractor that nextMex takes: its value, p and distance, whether it is behind the line or ahead of it
+--(none: no line), and how many of a higher value the builder might not take
+function PlacementTM:mexLine(builder, x, z, k, value, denied)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
+	local p = self.ai.controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
+	local behind = self.ai.tactictm:BehindLine(spotX, spotZ)
+	local side = behind and "behind" or behind == false and "ahead" or "none"
+	local text = "unit=%d spot=%d x=%d z=%d value=%.6f advance=%.2f distance=%d side=%s denied=%d"
+	local distance = Toolbox.Distance(x, z, spotX, spotZ)
+	text = string.format(text, builder.id, k, spotX, spotZ, value, p, distance, side, denied)
+	DebugGM.BB(Spring.GetGameFrame(), self.teamId, "nextmex", text)
 end
 
 --the next extractor of the commander (pandaro, 24 December): of the spots that it may take now (free, safe and reached:
@@ -95,7 +156,7 @@ function PlacementTM:frontMex(builder, defID)
 end
 
 --the spot for the advanced extractor defID of the builder at x, z (order 58, pandaro: the closest, no precedence): on an
---extractor of ours (BuildingsTM:Upgrades), or empty by the rules of the expander of level 1 (nextMex: free and safe,
+--extractor of ours (BuildingsTM:Upgrades), or empty by the permissions of the expander of level 1 (nextMex: free and safe,
 --BuildingsTM:Spots; where the team may work, keepArea; behind the line or as far ahead as the boldness lets,
 --behindLine), in one list by their distance; the closest by road of the closest ones in a straight line. Promised to
 --it: its key and x, z, and true if empty; nil if none

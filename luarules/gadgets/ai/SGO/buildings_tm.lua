@@ -397,7 +397,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	return count
 end
 
---order 42 (PlacementTM:nextMex): the spot closest to a builder of type UNIT at x, z that it reaches, where the team may
+--order 42 (PlacementTM:closestMex): the spot closest to a builder of type UNIT at x, z that it reaches, where the team may
 --work (MexMayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
 --TakenBy, and PromisedFirst as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
 --(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (BehindLine; any without a
@@ -424,8 +424,8 @@ function BuildingsTM:ClosestSpot(UNIT, x, z)
 	return best
 end
 
---the spots of PLACES not ours (order 104: the target of the army, TacticTM:raceCells), in OUT by their key; how many: free or
---of the enemy, not promised to a builder of ours (STATE), with nothing of an ally on them, reached by UNIT from x, z.
+--the spots of PLACES not ours (the target of the army, TacticTM:raceCells; the next extractor, PlacementTM:nextMex), in OUT by
+--their key; how many: free or of the enemy, not promised to a builder of ours (STATE), with nothing of an ally on them, reached by UNIT from x, z.
 --Wherever they are: the lane and the line do not count
 local function openPlaces(self, PLACES, STATE, UNIT, x, z, OUT)
 	local ecoam, mapgm, count = self.ai.ecoam, self.ai.mapgm, 0

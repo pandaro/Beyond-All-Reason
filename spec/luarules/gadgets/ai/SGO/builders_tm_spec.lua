@@ -644,17 +644,23 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
 		end)
 
-		it("the closest spot not free or not safe: no extractor, not the next one (order 42)", function()
+		it("the first spot not free or not safe: the next one (order 111); in the opening none (order 42)", function()
 			world.units[20].x, world.units[20].z = 1000, 650
 			world.threat[world.grid:RawPosToIndex(1000, 700)] = 10 -- threat at the spot 3
+			local function opening()
+				return (world.ai.placementtm:Mex(builder, ids.armmex, nil, nil, nil, true))
+			end
+			assert.is_nil(opening())
 			builder:OwnerBuilt()
-			assert.are_not.equal(-ids.armmex, (orderOf(20)))
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
+			buildingstm:Release(builder.key, 20)
 			world.ai.placementtm.safeFrame = -1 -- SafeSpots counts all the free and safe ones: 1 and 2
 			assert.are.same({ 2 }, { world.ai.placementtm:SafeSpots() })
 			world.threat = {}
 			world.spotStates[buildingstm.SPOTS[3]] = "enemy" -- an enemy extractor on it
+			assert.is_nil(opening())
 			world.ai.builderstm:Ready(builder)
-			assert.are_not.equal(-ids.armmex, (orderOf(20)))
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
 		end)
 
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
@@ -3444,7 +3450,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			end
 			assert.are.same({
-				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil)" },
+				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil,nil)" },
 				{ "buildpower", false, "none", nil, nil, nil, "NanoCentre(1,384,384)" }, -- order 58: no lab, no cell of the energy
 				{ "energy", true, 1281, -4, 360, 312, "Place(solar,4,43,table)" }, -- a helper (order 49): a cell of its own (order 58: no nano cell before it)
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
@@ -3460,14 +3466,14 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,50,table,384,384)" },
 				{ "mstorage", true, 522, -14, 224, 384, "NearBase(mix,14,table) PlaceNear(mix,14,51,table,384,384)" },
 				{ "converter", true, 523, -15, 224, 416, "NearBase(mix,15,table) PlaceNear(mix,15,52,table,384,384)" },
-				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
+				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000,nil)" },
 				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,54,table)" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
 				{ "nano", true, 1285, -12, 456, 376, "NanoCentre(1,384,384)" }, -- order 58: a cell of the energy
 				{ "lab", true, 769, -5, 192, 576, "LabPlace(5,table) Place(lab,5,60,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
 				{ "assistNano", true, "none", 25, 59, nil, "" },
-				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil)" },
+				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil,boolean)" },
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(table)" },
 				{ "baseRadar", true, 524, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,65,table,384,384)" },
 			}, GOT)

@@ -975,7 +975,9 @@ function JOBS.mex(self, builder)
 	return self:tryMex(builder)
 end
 
-JOBS.expand = JOBS.mex --the job of the opening
+function JOBS.expand(self, builder) --the job of the opening: the closest one (order 111)
+	return self:tryMex(builder, nil, nil, nil, true)
+end
 
 function JOBS.buildpower(self, builder, INTENT)
 	return self:tryBuildpower(builder, INTENT)
@@ -1568,14 +1570,15 @@ function BuildersTM:closestLab(finished, x, z) --the lab of ours finished, or un
 	return best
 end
 
---an extractor on the spot of PlacementTM:Mex: within reach of centreX, centreZ if given, else the next one (nextMex)
-function BuildersTM:tryMex(builder, centreX, centreZ, reach)
+--an extractor on the spot of PlacementTM:Mex: within reach of centreX, centreZ if given, else the next one (nextMex;
+--closest: of the opening)
+function BuildersTM:tryMex(builder, centreX, centreZ, reach, closest)
 	local defID = self:DefOf(builder, "mex")
 	if not defID then
 		return false
 	end
 	local start = self:clock()
-	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, defID, centreX, centreZ, reach)
+	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, defID, centreX, centreZ, reach, closest)
 	self:lap("mex", start)
 	if not key then
 		return false
