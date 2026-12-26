@@ -1918,7 +1918,7 @@ function SgoTeam.military()
 	-- the blobs of the world, on the fake EnemyAM that is there; and its own methods for the speed and the meeting point.
 	local enemyam = world.ai.enemyam
 	enemyam.ai, enemyam.Speed = world.ai, world.env.EnemyAM.Speed
-	enemyam.MeetPoint = world.env.EnemyAM.MeetPoint
+	enemyam.MeetPoint, enemyam.ClosestOf = world.env.EnemyAM.MeetPoint, world.env.EnemyAM.ClosestOf
 	function enemyam:HitsOurs(BLOB) -- BLOB.hitsOurs, written by the spec
 		return BLOB.hitsOurs == true
 	end

@@ -4,18 +4,20 @@
 --the lines it is a post of its own (GUARD_KEY, military_escort.lua).
 --Waiting: a row parallel to our line, a bit as a fan (guardPlaces), and it fights nobody: who passes the line is a leak.
 --On a leak, order 107 (pandaro): each on its own, by MOVE (order 84: never FIGHT), to where it meets
---the group (huntPlaces). The group lost, they stand at the post of the leak (TacticTM:leakPost), in a row, and fight what
---comes as every line.
+--the enemy of the group closest to it (huntPlaces), again and again, in a turn of its own (Hunt, order 115). The
+--group lost, they stand at the post of the leak (TacticTM:leakPost), in a row, and fight what comes as every line.
 --A scout of the ground that is armed (order 71: not a plane, a radar plane, one on the trip of a push) goes to every leak
 --in our section, whatever shoots there, but to see it (pandaro, 24 December: a scout does one job, it scouts): one a
 --leak (interceptScout), that stays where it sees it from (scoutLeak) and scouts again when the leak is over. It is not of
 --the group, in no line, and it attacks nobody.
 --The black box: a line leak event=go for every unit that goes (interceptGo; from=scout: the one that sees), event=meet
---for every MOVE of a hunter (huntPlaces), a line leakdead when one of the group dies on a leak (InterceptorDead, order 70)
+--for every hunter at every turn of the army (huntPlaces), a line leakdead when one of the group dies on a leak (InterceptorDead, order 70)
 
 local GUARD_KEY = -3 --the post of the group (military_escort.lua)
 
 local HUGE = math.huge
+
+local spGetGameFrame = Spring.GetGameFrame
 
 function MilitaryTM:initInterceptors()
 	self.GUARDS = {} ---@type table[] the MilitaryB of the group, the wounded too
@@ -243,25 +245,50 @@ function MilitaryTM:interceptScout(LEAK, frame)
 	self:interceptGo(LEAK, best, "scout", least, frame)
 end
 
---order 107 (pandaro: go, and that is all): each unit of the group hunts BLOB on its own, at every turn: to where it meets it
---from where it is, at its speed (EnemyAM:MeetPoint), whoever else is there, out of the fire of the enemy towers
---(clearOfTowers) and not beyond our line (linePlace). The black box, for every MOVE: "[SGO bb] <frame> <team> leak
---event=meet key=-3 blob=12 unit=4021 bx=384 bz=384 meetx=500 meetz=384 secs=2.3 x=500 z=384": where the blob is, where
---they meet and in how many seconds (never: it is not met), and where the MOVE goes
-function MilitaryTM:huntPlaces(LINE, BLOB, frame)
-	local key = self.ai.tactictm.guardTarget.key
+--the turn of the hunt (SCHEDULE of ai.lua; order 115, pandaro), more often than the one of the army: a new MOVE to every
+--unit that hunts already. Who goes, to which leak and how many are of the turn of the army
+function MilitaryTM:Hunt()
+	local LINE, BLOB = self.LINES[GUARD_KEY], self.ai.tactictm:LeakPrey(GUARD_KEY)
+	if LINE and BLOB then
+		self:huntPlaces(LINE, BLOB, spGetGameFrame(), false)
+	end
+end
+
+--order 107 (pandaro: go, and that is all): each unit of the group hunts BLOB on its own: to where it meets, from where it
+--is and at its speed (EnemyAM:MeetPoint), the enemy of BLOB closest to it, as fast as that one goes now (order 115:
+--EnemyAM:ClosestOf); with none of them in the los or on the radar the middle of BLOB. Whoever else is there, out of the
+--fire of the enemy towers (clearOfTowers) and not beyond our line (linePlace); a new MOVE every time. With say the black
+--box, a line for each: "[SGO bb] <frame> <team> leak event=meet key=-3 blob=12 unit=4021 enemy=9120 speed=87 bx=384
+--bz=384 meetx=500 meetz=384 secs=2.3 x=500 z=384": the enemy (0: the middle of BLOB), its speed in elmos a second and
+--where it is, where they meet and in how many seconds (never: it is not met), and where the MOVE goes
+function MilitaryTM:huntPlaces(LINE, BLOB, frame, say)
+	local LEAK, enemyam = self.ai.tactictm.guardTarget, self.ai.enemyam
 	for n = 1, LINE.count do
 		local behaviour = LINE.MEMBERS[n]
 		local unitX, unitZ = behaviour:Position()
-		if unitX then
-			local meetX, meetZ, secs = self.ai.enemyam:MeetPoint(BLOB, unitX, unitZ, behaviour.UNIT.speed or 0)
+		if unitX and behaviour.post == GUARD_KEY and not behaviour.wounded then
+			local ENEMY = enemyam:ClosestOf(LEAK.IDS, LEAK.idCount, unitX, unitZ)
+			local PREY = ENEMY or BLOB
+			local meetX, meetZ, secs = enemyam:MeetPoint(PREY, unitX, unitZ, behaviour.UNIT.speed or 0)
 			local x, z = self:clearOfTowers(meetX, meetZ)
-			if self:linePlace(behaviour, x, z, frame) and DebugGM.BLACKBOX then
-				local text = "event=meet key=%d blob=%d unit=%d bx=%d bz=%d meetx=%d meetz=%d secs=%s x=%d z=%d"
-				local time = secs and string.format("%.1f", secs) or "never"
-				local X, Z = BLOB.POS.x, BLOB.POS.z
-				local toX, toZ = behaviour.lineX, behaviour.lineZ
-				local line = string.format(text, key, BLOB.id, behaviour.id, X, Z, meetX, meetZ, time, toX, toZ)
+			if self:linePlace(behaviour, x, z, frame, true) and say and DebugGM.BLACKBOX then
+				local text =
+					"event=meet key=%d blob=%d unit=%d enemy=%d speed=%d bx=%d bz=%d meetx=%d meetz=%d secs=%s x=%d z=%d"
+				local line = string.format(
+					text,
+					LEAK.key,
+					BLOB.id,
+					behaviour.id,
+					ENEMY and ENEMY.id or 0,
+					Toolbox.Distance(PREY.VELOCITY.x, PREY.VELOCITY.z, 0, 0),
+					PREY.POS.x,
+					PREY.POS.z,
+					meetX,
+					meetZ,
+					secs and string.format("%.1f", secs) or "never",
+					behaviour.lineX,
+					behaviour.lineZ
+				)
 				DebugGM.BB(frame, self.teamId, "leak", line)
 			end
 		end

@@ -898,7 +898,7 @@ end
 function MilitaryTM:linePlaces(LINE, frame)
 	local PREY = self.ai.tactictm:LeakPrey(LINE.anchor)
 	if PREY then
-		return self:huntPlaces(LINE, PREY, frame)
+		return self:huntPlaces(LINE, PREY, frame, true)
 	elseif self.ai.tactictm:GuardWaits(LINE.anchor) then
 		return self:guardPlaces(LINE, frame)
 	end
@@ -1009,8 +1009,8 @@ end
 --its place the same or not. True if it had an order. Order 88: where the unit may not go beyond the line (TacticTM:MayGo) it is
 --brought back onto it; one of the army may wait on its way (waitPlace). A
 --unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
---its squad takes a mission
-function MilitaryTM:linePlace(behaviour, x, z, frame)
+--its squad takes a mission. always (order 115, pandaro): the MOVE again whatever the place and the timeout (huntPlaces)
+function MilitaryTM:linePlace(behaviour, x, z, frame, always)
 	local far, post, tactictm = LINE_MOVE * LINE_MOVE, behaviour.post, self.ai.tactictm
 	local pushing = post == FRONT_KEY and tactictm:Out()
 	x, z = tactictm:MayGo(behaviour, x, z)
@@ -1025,7 +1025,7 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
 	local out = unitX and post == GUARD_KEY and tactictm:BehindLine(unitX, unitZ) == false
-	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
+	if unitX and (always or moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
 		local timeout = behaviour:TimeoutTo(unitX, unitZ, goX, goZ)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout
 		local why = post == FRONT_KEY and tactictm:armyWhy() or "place"

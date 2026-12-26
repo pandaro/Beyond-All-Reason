@@ -553,6 +553,7 @@ describe("SGO under shard_null", function()
 			"ManagementTM:Update 57",
 			"TacticTM:Update 57",
 			"BuildersTM:Update 57",
+			"MilitaryTM:Hunt 15",
 			"CommanderTM:LookDgun 8",
 			"LabsTM:Update 57",
 			"MilitaryTM:Plan 57",

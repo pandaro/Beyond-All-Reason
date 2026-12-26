@@ -16,6 +16,9 @@ local GROUND = "G"
 local OTHER_LAYERS = { "A", "S" } ---@type string[]
 local ROUND = 6 --@tune 3 12
 local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
+local CLOSEST = { POS = {}, VELOCITY = {} } ---@type table what ClosestOf gives
+
+local spGetUnitVelocity = Spring.GetUnitVelocity
 
 function EnemyAM:initBlobs()
 	self:kinds()
@@ -75,8 +78,32 @@ function EnemyAM:Speed(BLOB)
 	return speed
 end
 
---where who starts from x, z, straight at speed (elmos a second), meets the blob, that goes on at its VELOCITY: x, z, in
---the map, and after how many seconds; one never met (faster, and it goes away): where it is now, and nil
+--order 115: of the first count unit IDs, the enemy closest to x, z in the los or on the radar: its id, POS and VELOCITY
+--(elmos a second), from the engine at this moment; nil if none is there. CAUTION: always the same table, used again
+function EnemyAM:ClosestOf(IDS, count, x, z)
+	local best, least, bestX, bestZ = nil, math.huge, 0, 0 ---@type integer?, number, number, number
+	for n = 1, count do
+		local ENEMY = self.ENEMIES[IDS[n]]
+		if ENEMY and ENEMY.set ~= "hit" then --hit: it hit us out of the los and the radar
+			local enemyX, enemyZ = self:Where(ENEMY.id)
+			local distance = enemyX and Toolbox.DistanceSquared(enemyX, enemyZ, x, z) or math.huge
+			if distance < least then
+				best, least, bestX, bestZ = ENEMY.id, distance, enemyX, enemyZ
+			end
+		end
+	end
+	if not best then
+		return nil
+	end
+	local vx, _, vz = spGetUnitVelocity(best) --elmos a frame
+	CLOSEST.id, CLOSEST.POS.x, CLOSEST.POS.z = best, bestX, bestZ
+	CLOSEST.VELOCITY.x, CLOSEST.VELOCITY.z = (vx or 0) * Toolbox.SECOND, (vz or 0) * Toolbox.SECOND
+	return CLOSEST
+end
+
+--where who starts from x, z, straight at speed (elmos a second), meets the blob, or the enemy of ClosestOf, that goes on
+--at its VELOCITY: x, z, in the map, and after how many seconds; one never met (faster, and it goes away): where it is
+--now, and nil
 function EnemyAM:MeetPoint(BLOB, x, z, speed)
 	local POS, VELOCITY = BLOB.POS, BLOB.VELOCITY
 	local dx, dz = POS.x - x, POS.z - z

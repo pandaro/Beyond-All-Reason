@@ -797,9 +797,16 @@ describe("SGO military_intercept", function()
 			BLOB = blob(7, 1, 1, 20) -- a scout at (128, 128): the group goes, the units 1 and 2
 		end)
 
-		local function turn() -- a turn of the army: where the MOVE each unit of the list had in it goes, false with none
+		-- a turn of the army, or with hunt the one of the hunt: where the MOVE each unit of the list had in it goes,
+		-- false with none
+		local function turn(hunt)
 			local before, MOVES = #world.orders, {}
-			M.turn(57)
+			if hunt then
+				world.frame = world.frame + 15
+				militarytm:Hunt()
+			else
+				M.turn(57)
+			end
 			for k, behaviour in ipairs(list) do
 				MOVES[k] = false
 				for n = before + 1, #world.orders do
@@ -818,7 +825,18 @@ describe("SGO military_intercept", function()
 			assert.near(z, MOVE[2], 1e-6)
 		end
 
-		it("each to where it meets the group, from where it is; again once that moved more than LINE_MOVE", function()
+		-- a unit of the blob in the los, or in the set, at vx, vz elmos a second
+		local function enemy(x, z, vx, vz, set)
+			local id = M.newID()
+			SgoTeam.place(world, id, "armpw", 1, x, z, SgoTeam.ENEMY_TEAM)
+			world.units[id].vx, world.units[id].vz = vx / 30, vz / 30
+			local ENEMY = { id = id, x = x, z = z, layer = "G", set = set or "los", INDEX = cell(1, 1) }
+			ENEMY.UNIT = world.ai.armygm.UNITS.armpw
+			world.enemies[#world.enemies + 1], world.enemyUnits[id] = ENEMY, ENEMY
+			return world.units[id]
+		end
+
+		it("the middle of the group, none of it seen: each to where it meets it, again at every turn", function()
 			BLOB.VELOCITY.x = 50 -- toward them
 			local MOVES = turn()
 			assert.same({ -3, -3, 0, 0 }, posts())
@@ -826,12 +844,13 @@ describe("SGO military_intercept", function()
 			near(128 + 772 / 3, 128, MOVES[2])
 			local MEET = "leak event=meet key=%-3 blob=7 unit="
 				.. list[1].id
-				.. " bx=128 bz=128 meetx=368 meetz=128 secs=4.8"
+				.. " enemy=0 speed=50 bx=128 bz=128 meetx=368 meetz=128 secs=4.8"
 			assert.equal(1, #M.lines(MEET .. " x=368 z=128$"))
 			assert.equal(2, #M.lines("event=meet"))
 			MOVES = turn()
-			assert.same({ false, false }, { MOVES[1], MOVES[2] }) -- as foreseen: the order they have holds
-			assert.equal(2, #M.lines("event=meet"))
+			near(128 + 722 / 3, 128, MOVES[1]) -- the same place: the order again (order 115)
+			near(128 + 772 / 3, 128, MOVES[2])
+			assert.equal(4, #M.lines("event=meet"))
 			BLOB.VELOCITY.x = -200 -- it runs away, faster: where it is now
 			MOVES = turn()
 			near(128, 128, MOVES[1])
@@ -876,9 +895,67 @@ describe("SGO military_intercept", function()
 			assert.is_true(MOVES[1][1] >= 300 and MOVES[1][2] <= 300) -- toward the middle of the base, (300, 300)
 		end)
 
+		-- order 115 (pandaro): the enemy closest to the raider, as fast as it goes now, not the middle of the group
+		it("one runs, the others stand: the closest to each, ahead of the one that runs", function()
+			local id = nil ---@type integer?
+			for n = 1, 5 do
+				enemy(20 * n, 128, 0, 0)
+			end
+			enemy(250, 128, 50, 0) -- toward them, the closest to the units 1 and 2
+			id = M.nextID
+			local MOVES = turn()
+			near(250 + 600 / 3, 128, MOVES[1]) -- 600 apart, 150 a second closer
+			near(250 + 650 / 3, 128, MOVES[2])
+			local MEET = "event=meet .* unit=" .. list[1].id .. " enemy=" .. id .. " speed=50 bx=250 bz=128 "
+			assert.equal(1, #M.lines(MEET .. "meetx=450 meetz=128 secs=4.0 x=450 z=128$"))
+			M.moveTo(list, 10, 128, 2, 2) -- the unit 2 behind them: the closest to it stands
+			MOVES = turn(true)
+			near(450, 128, MOVES[1])
+			near(20, 128, MOVES[2])
+		end)
+
+		it(
+			"one alone: it comes, crosses, goes away, stops and starts again; ahead of it, where it is if it stops",
+			function()
+				local ENEMY = enemy(250, 128, 100, 0)
+				near(550, 128, turn()[1]) -- as fast as us: half way of 600
+				ENEMY.vx, ENEMY.vz = 0, 60 / 30
+				near(250, 128 + 60 * 7.5, turn(true)[1]) -- 7.5 s: 600 across and 450 along
+				ENEMY.vx, ENEMY.vz = -20 / 30, 0
+				near(250 - 20 * 7.5, 128, turn(true)[1]) -- 80 a second closer
+				ENEMY.vx = 0
+				near(250, 128, turn(true)[1])
+				near(250, 128, turn(true)[1]) -- still there: the order again
+				ENEMY.x, ENEMY.vx = 300, 10 / 30
+				near(300 + 550 / 11, 128, turn(true)[1])
+			end
+		)
+
+		it("the turn of the hunt: no line of the black box, nobody not on it, nothing without a leak", function()
+			enemy(250, 128, 50, 0)
+			assert.same({ false, false, false, false }, turn(true)) -- not gone yet
+			turn()
+			local lines = #M.lines("event=meet")
+			list[2].wounded = true
+			local MOVES = turn(true)
+			assert.is_table(MOVES[1])
+			assert.same({ false, false, false }, { MOVES[2], MOVES[3], MOVES[4] })
+			assert.equal(lines, #M.lines("event=meet"))
+		end)
+
+		it("out of the los and the radar, or dead: not followed", function()
+			local GONE = enemy(700, 128, 50, 0, "hit")
+			enemy(250, 128, 50, 0, "ghost")
+			near(450, 128, turn()[1])
+			GONE.x = 750
+			world.enemyUnits[M.nextID] = nil -- the ghost lost: the middle of the group
+			near(128, 128, turn(true)[1])
+		end)
+
 		it("the group lost: at the building, as before", function()
 			turn()
 			world.blobs.G = {}
+			assert.same({ false, false, false, false }, turn(true)) -- no hunt without it
 			local MOVES = turn()
 			assert.equal("lost", tactictm.LEAKS[1].control)
 			assert.near(200, (MOVES[1][1] + MOVES[2][1]) / 2, 1e-6)
