@@ -327,13 +327,18 @@ end
 
 local BUILDER_BATCH = { type = "builder", size = 1 }
 --order 89 (pandaro: "a military unit, then a builder, then another military unit, and the ratio will begin to grow by the
---rules of before"): with fewer than BUILDERS_FIRST builders a T1 lab makes a soldier, one, then the builder
+--rules of before"): with fewer than Openings.NANO_BUILDERS builders a T1 lab makes a soldier, one, then the builder
 local SOLDIER_BATCH = { type = "army", size = 1 }
-local BUILDERS_FIRST = 2 --the first builders of a kind: of a T1 lab one after a unit of it, of an advanced lab at once
-local BUILDERS_AFTER = 3 --then a builder every alive + BUILDERS_AFTER units of the lab (3rd after 5, ... 7th after 9)
+local BUILDERS_FIRST = 2 --the first builders of an advanced lab, at once; of a T1 lab Openings.NANO_BUILDERS, one after a
+--unit of it
+local BUILDERS_AFTER = 3 --then a builder every alive + BUILDERS_AFTER units of the lab (4th after 6, ... 7th after 9)
+
+local function firstBuilders(rec)
+	return LotsGM.IsAdvanced(rec.UNIT) and BUILDERS_FIRST or Openings.NANO_BUILDERS
+end
 
 --a builder is due for the lab rec: with the builders of its kind alive or ordered (Builders) fewer than
---BUILDERS_FIRST, the lab started a unit since its last builder (order 89; an advanced lab at once); else it started
+--firstBuilders, the lab started a unit since its last builder (order 89; an advanced lab at once); else it started
 --alive + BUILDERS_AFTER units since; with the alive and that count; false alone for a lab that makes no builders
 function LabsTM:BuildersDue(rec)
 	local kind = self:KindOf(rec)
@@ -342,18 +347,18 @@ function LabsTM:BuildersDue(rec)
 	end
 	local alive, since = self:Builders(kind), rec.sinceBuilder or 0
 	local after = alive + BUILDERS_AFTER
-	if alive < BUILDERS_FIRST then
+	if alive < firstBuilders(rec) then
 		after = LotsGM.IsAdvanced(rec.UNIT) and 0 or 1
 	end
 	return since >= after, alive, since
 end
 
 --a batch of one builder if one is due (BuildersDue) and executor:Accept takes it; a line builder (alive, units since
---the last). Before each of the first ones (BUILDERS_FIRST) a soldier, whatever the vote and the group of raiders want; a lab that can
+--the last). Before each of the first ones (firstBuilders) a soldier, whatever the vote and the group of raiders want; a lab that can
 --make no soldier (its army reaches nothing) makes the builder. nil else: the vote
 function LabsTM:BuilderBatch(rec, executor)
 	local due, alive, since = self:BuildersDue(rec)
-	if not due and alive and alive < BUILDERS_FIRST then
+	if not due and alive and alive < firstBuilders(rec) then
 		if executor:Accept(SOLDIER_BATCH, rec) then
 			return SOLDIER_BATCH
 		end
