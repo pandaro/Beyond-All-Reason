@@ -100,7 +100,7 @@ end
 
 --the posts again (see the top) after the opening: the ones left, the empty ones taken. finisher: the builder that
 --finished a job (Ready), the expanders with no extractor look again. With the opening open the ones of level 1 stay as
---they are; the ones of level 2, that do not play it, go on (order 95)
+--they are, but an empty eco is filled; the ones of level 2, that do not play it, go on (order 95)
 function BuildersTM:posts(finisher)
 	local over = self.ai.managementtm:OpeningOver()
 	local gift = self.ai.labstm.T2.GIFT.unitID
@@ -112,8 +112,8 @@ function BuildersTM:posts(finisher)
 			self:leavePost(builder, "fled")
 		end
 	end
+	self:fill(1, "eco", 1) --in the opening too (order 114): the first out
 	if over then
-		self:fill(1, "eco", 1)
 		self:fill(1, "expansion", FIRST_EXPANDERS)
 		self:fill(1, "static", 1)
 		if self:allBuilders() > SECOND_ECO then

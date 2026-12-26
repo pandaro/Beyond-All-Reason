@@ -30,6 +30,8 @@ function BuildersB:Init()
 	self.engineer = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "engineer" ---@type boolean
 	self.ready = false ---@type boolean built
 	self.exit = nil ---@type integer? its place in the order the builders came out (BuildersTM:Ready)
+	self.labX, self.labZ = nil, nil ---@type number?, number? the lab it came out of (OwnerCreated)
+	self.leaving = false ---@type boolean just out of a lab: its first order leaves the yard, wherever it goes (order)
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
 	self.ai.alliesam:FledOver(self.id) --not in flight (BuildersTM:flee): the card lives longer than the AI of the team
 	self.why = "lab" ---@type string? who gave its last order (order 88, military_over.lua)
@@ -78,6 +80,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.x, self.z = nil, nil ---@type number?, number? where
 	self.beyond = false ---@type boolean what it builds is beyond the line (CommanderB:pushTurn)
 	self.buildingID = nil ---@type integer? the building it made, or helps
+	self.atHome = false ---@type boolean the tower or the radar near its lab (BuildersTM:tryHome): an eco keeps it
 	self.antiair = false ---@type boolean what it builds is a tower of the air (BuildersTM:AntiairJob): an eco keeps it
 	self.assistLab = false ---@type boolean the building it helps is a lab
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
@@ -218,7 +221,8 @@ function BuildersB:Bind(buildingID) --its building is there: the place is no mor
 	self.ai.alliesam:Unpromise(self.id)
 end
 
---a builder in a block of ours that goes to another cell leaves it first, to the corridor. To build, it goes by the road
+--a builder in a block of ours that goes to another cell leaves it first, to the corridor; one just out of the lab always,
+--or it would build from the yard and the lab could not go on. To build, it goes by the road
 --with no threat of ControlAM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first;
 --in flight (order 95) wherever it goes, and when no road is without threat by the one with the least. The
 --frame it arrives, by all the turns, and where it is now (order 57: BuildersTM:stuck). Refused by the outbox: counted
@@ -227,13 +231,14 @@ function BuildersB:order(cmdID, params, toX, toZ)
 	local buildingstm = self.ai.buildingstm
 	local i = x and buildingstm:BlockAt(x, z)
 	local freeX, freeZ ---@type number?, number?
-	if i and i ~= self.ai.gridgm:RawPosToIndex(toX, toZ) then
+	if i and (self.leaving or i ~= self.ai.gridgm:RawPosToIndex(toX, toZ)) then
 		local corridorX, corridorZ = buildingstm:Corridor(i, x, z)
 		local pathgm = self.ai.pathgm
 		local half, reach = pathgm:HalfFootprint(self.UNIT.defId), EXIT_REACH * Game.squareSize
 		freeX, freeZ =
 			pathgm:NearestFree(self.UNIT.mtype, self.ai.alliesam.LAB_LIST, corridorX, corridorZ, nil, reach, half)
 	end
+	self.leaving = false
 	local controlam = self.ai.controlam
 	local flees, road = self.ai.alliesam:Fled(self.id), 0
 	if x and (cmdID < 0 or flees) then
@@ -293,7 +298,15 @@ end
 
 -- the events of its unit
 
+function BuildersB:OwnerCreated(_, _, _, builderId)
+	if builderId and self.ai.labstm.LABS[builderId] then
+		local x, _, z = spGetUnitPosition(builderId)
+		self.labX, self.labZ = x, z
+	end
+end
+
 function BuildersB:OwnerBuilt()
+	self.leaving = self.labX ~= nil
 	Toolbox.Hold(self.game, self.id) --order 64: one not out of a lab of ours (given, raised) to hold position too
 	self.ai.builderstm:Ready(self)
 end

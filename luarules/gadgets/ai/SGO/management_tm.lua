@@ -256,7 +256,8 @@ end
 ---@field NO_PLACE table<string, boolean?>
 ---@field over boolean
 ---@field again boolean open again, with no lab (LookOpening)
----@field pause string? the resource that stalls in the opening (watchPause)
+---@field pause string? why the lab waits in the opening (watchPause)
+---@field metalOut boolean the metal was out with the lab finished (watchPause)
 ---@field pauseFrame integer? the frame of the last change of pause
 
 --what a team out of its opening has (order 95, pandaro), in the order of the lines: a lab, a tower that fires at the
@@ -299,7 +300,8 @@ function ManagementTM:initOpening()
 		NO_PLACE = {}, --factor -> it has no place: it does not keep the opening open
 		over = false,
 		again = false,
-		pause = nil, --the resource that stalls, the lab waits (OpeningPause, order 75)
+		pause = nil, --why the lab waits: metal, energy (the one that stalls, order 75) or nano (OpeningPause)
+		metalOut = false, --the metal was out with the lab finished: the commander goes and does not come back (mayLeave)
 		pauseFrame = 0, --when pause changed
 	}
 	for _, name in ipairs(FACTORS) do
@@ -320,7 +322,7 @@ function ManagementTM:OpeningJobs(builder)
 	local JOBS, RECORDS, count = self.JOBS, self.RECORDS, 0
 	if not self.OPENING.over and (builder.isCommander or not LotsGM.IsAdvanced(builder.UNIT)) then
 		self:refresh(false)
-		local who = builder.isCommander and "commander" or "builder"
+		local who = builder.isCommander and "commander" or builder.post == "eco" and "eco" or "builder"
 		local fled = self.ai.alliesam:Fled(builder.id)
 		local far = not fled and self.ai.builderstm:FarFromBase(builder)
 		for _, RECORD in ipairs(RECORDS) do
@@ -429,27 +431,46 @@ end
 --order 75 (pandaro): only in the opening, while metal or energy stalls (stalls) the lab waits (LabsTM:hold) and a
 --builder of the opening makes energy (energyStall); then the lab goes on. The builders that help or wait look again. The black box:
 --"[SGO bb] <frame> <team> openpause event=pause res=metal level=12 expense=9.5 income=4.0" when the lab waits,
---"event=resume res=metal ... seconds=14" when it goes on, of the resource that stalled
+--"event=resume res=metal ... seconds=14" when it goes on, of the resource that stalled. Order 114 (pandaro): the lab
+--waits while the eco makes the nano turret too, "res=nano"; and the commander goes out once the metal is out
 function ManagementTM:watchPause()
 	local OPENING, economytm = self.OPENING, self.ai.economytm
 	local pause = nil ---@type string?
 	if not OPENING.over then
 		pause = stalls(economytm, "metal") and "metal" or stalls(economytm, "energy") and "energy" or nil
+		pause = pause or (self:ecoMakesNano() and "nano" or nil)
 	end
-	if pause == OPENING.pause then
-		return
+	local lab = not OPENING.over and not OPENING.MISSING.lab
+	local metalOut = lab and (OPENING.metalOut or economytm:Part("metal", 1) < Openings.METAL_OUT)
+	local left = metalOut and not OPENING.metalOut
+	OPENING.metalOut = metalOut
+	if pause ~= OPENING.pause then
+		self:setPause(pause)
+	elseif left then
+		self.ai.builderstm:OpeningChanged()
 	end
+end
+
+--the first nano turret is under way, or promised, and the eco is there to make it
+function ManagementTM:ecoMakesNano()
+	local eco = self.OPENING.MISSING.nano and self.ai.builderstm:holder(1, "eco")
+	return eco and not self.ai.alliesam:Fled(eco.id) and countOf(self, "nano") > 0
+end
+
+function ManagementTM:setPause(pause)
+	local OPENING, economytm = self.OPENING, self.ai.economytm
 	local frame, was = spGetGameFrame(), OPENING.pause
 	if DebugGM.BLACKBOX then
 		local res = pause or was --[[@as string]]
-		local text = string.format(
-			"event=%s res=%s level=%d expense=%.1f income=%.1f",
-			pause and "pause" or "resume",
-			res,
-			economytm:Now(res, "level"),
-			economytm:Now(res, "expense"),
-			economytm:Now(res, "income")
-		)
+		local text = string.format("event=%s res=%s", pause and "pause" or "resume", res)
+		text = res == "nano" and text
+			or string.format(
+				"%s level=%d expense=%.1f income=%.1f",
+				text,
+				economytm:Now(res, "level"),
+				economytm:Now(res, "expense"),
+				economytm:Now(res, "income")
+			)
 		text = was and string.format("%s seconds=%d", text, (frame - OPENING.pauseFrame) / Toolbox.SECOND) or text
 		DebugGM.BB(frame, self.teamId, "openpause", text)
 	end
@@ -457,7 +478,7 @@ function ManagementTM:watchPause()
 	self.ai.builderstm:OpeningChanged()
 end
 
---the resource that stalls in the opening (watchPause), nil if none: the lab waits (LabsTM:hold)
+--why the lab waits in the opening (watchPause, LabsTM:hold): metal, energy or nano; nil: it does not
 function ManagementTM:OpeningPause()
 	return self.OPENING.pause
 end
@@ -533,6 +554,8 @@ ManagementTM.GROUP_INPUTS = {
 	radars = true,
 	towers = true,
 	energyMissing = true,
+	energyLacks = true,
+	mayLeave = true,
 }
 
 function INPUTS.labs(self) --the labs of ours, promised, under way and given too
@@ -570,20 +593,28 @@ function INPUTS.nanoThere(self) --or it has no place: the tower does not wait fo
 	return (self.OPENING.MISSING.nano and not self.OPENING.NO_PLACE.nano) and 0 or 1
 end
 
-function INPUTS.radars(self)
-	return countOf(self, "radar")
+function INPUTS.radars(self, builder) --one near the lab of the builder, promised too
+	return self.ai.builderstm:HomeHas(builder, "radar") and 1 or 0
 end
 
-function INPUTS.towers(self) --a tower that fires at the ground is there, or its place is taken
-	return self.OPENING.MISSING.tower and countOf(self, "llt") or 1
+function INPUTS.towers(self, builder)
+	return self.ai.builderstm:HomeHas(builder, "llt") and 1 or 0
 end
 
---1 while the energy stalls (order 75, OpeningPause: the lab waits), or its income is under Openings.ENERGY and the metal
---does not stall; order 83 (pandaro): energy only when the energy is short, never because the metal is
+--1 with the energy stored under Openings.ENERGY_OUT of the storage, and the metal does not stall; order 83 (pandaro):
+--energy only when the energy is short, never because the metal is
 function INPUTS.energyMissing(self)
+	local out = self.ai.economytm:Part("energy", 1) < Openings.ENERGY_OUT
+	return out and self.OPENING.pause ~= "metal" and 1 or 0
+end
+
+function INPUTS.energyLacks(self) --the energy income is under Openings.ENERGY, and the metal does not stall
 	local OPENING = self.OPENING
-	local missing = OPENING.pause == "energy" or OPENING.MISSING.energy and OPENING.pause ~= "metal"
-	return missing and 1 or 0
+	return OPENING.MISSING.energy and OPENING.pause ~= "metal" and 1 or 0
+end
+
+function INPUTS.mayLeave(self) --the commander: the nano turret is finished, or has no place, or the metal was out
+	return self.OPENING.metalOut and 1 or INPUTS.nanoThere(self)
 end
 
 --the part of the energy income that the converters, of level 1 and 2, turn into metal, with one more of level 1; huge

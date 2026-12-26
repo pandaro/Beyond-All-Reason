@@ -8,22 +8,21 @@
 --BuildersTM:tryOpening says how each is done. An option has a job, its weight by who does it (none: it does not), its
 --considerations (their inputs in ManagementTM) and home: made in the base. The jobs:
 --  startMex: the extractors of the start, a short walk away; startEnergy: the first energy buildings; lab: the lab
---  energyStall: energy while the energy stalls (order 75, ManagementTM:OpeningPause; the lab waits meanwhile) or its
---  income is under ENERGY; order 83: not while the metal stalls
---  energyShort: energy by the rule of the energy (order 52, the input energyWanted of ManagementTM)
+--  energyStall: energy with less than ENERGY_OUT of the storage left; order 83: not while the metal stalls
+--  energyShort: energy by the rule of the energy (order 52, the input energyWanted of ManagementTM); of the eco, up to
+--  the income ENERGY
 --  nano: the nano turret; assistNano: help it, before the other jobs if nobody works on it; assistLab: help the lab
---  baseRadar: the radar of the base; llt: the light laser tower of the base; expand: extractors anywhere
+--  llt, baseRadar: a light laser tower and a radar near the lab the builder came out of (BuildersTM:homeArea)
+--  expand: extractors anywhere
+--Who (order 114, pandaro): the commander; the eco, the first builder out (its post, builders_posts.lua), that makes the
+--nano turret first, then the tower and the radar, and never expands; the other builders, that expand. The lab waits
+--while the nano turret is made (ManagementTM:watchPause). The commander helps, and goes out once the nano turret is
+--finished or the metal is out (METAL_OUT)
 --After the opening the commander takes the spots of our half of the map (CommanderTM:Job)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured
 local START_MEX = 3 --@tune 2 6 extractors of the start at most
 local START_ENERGY = 2 --@tune 1 4 energy buildings before the lab
---the nano turret by the metal income: from two extractors on (6.6) before new extractors, under it after them; the floor
---keeps it alive on a poor map
-local NANO_FROM = 4 --@tune 2 6
-local NANO_TO = 8 --@tune 6 12
-local NANO_FLOOR = 0.3 --@tune 0.1 0.6
-local TOWER_FLOOR = 0.1 --@tune 0.05 0.3 the tower without a nano turret: last, but made if the nano turret has no place
 local NO_LAB = { input = "labs", curve = "inverse", from = 0, to = 1 } --with a lab, promised too, a veto
 local WITH_LAB = { input = "labs", curve = "linear", from = 0, to = 1 }
 
@@ -32,6 +31,8 @@ Openings = {
 	MEX_WALK = 12, --@tune 6 24 seconds of walk of the commander to the next extractor of the start
 	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST
 	ENERGY = 40, --@tune 20 80 the energy income of a team out of its opening (STAI: energy over 40)
+	ENERGY_OUT = 0.1, --@tune 0.05 0.25 the part of the storage under which the energy is missing (pandaro)
+	METAL_OUT = 0.01, --@tune 0.005 0.05 the part of the storage under which the metal is out (pandaro)
 	FAR = 0.1, --@tune 0.05 0.3 the part of the weight of a job of the base for who is far, with another builder there
 	--the level 2 (LabsTM, labs_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder
@@ -42,8 +43,7 @@ Openings = {
 		{ type = "builder", size = 1, after = "mex" },
 	},
 	--the weights of the commander before the lab keep its order: the extractors, the energy, the lab; after it the
-	--radar of the base comes first, to see the raids before it goes out, then the extractors, then the tower and the
-	--energy (order 95); the energy that is missing comes before them all
+	--energy that is missing, then the extractors once it may go out, else the help to the nano turret, else to the lab
 	OPTIONS = {
 		{
 			job = "startMex",
@@ -65,63 +65,65 @@ Openings = {
 		{
 			job = "lab",
 			home = true,
-			WEIGHT = { builder = 1 }, --@tune 0.7 1.4
+			WEIGHT = { eco = 1, builder = 1 }, --@tune 0.7 1.4
 			CONSIDERATIONS = { NO_LAB, { input = "labMaker", curve = "linear", from = 0, to = 1 } },
 		},
 		{
 			job = "energyStall",
 			home = true,
-			WEIGHT = { commander = 1.1, builder = 1.1 }, --@tune 0.8 1.5
+			WEIGHT = { commander = 1.1, eco = 0.9, builder = 1.1 }, --@tune 0.8 1.5 the eco: after the nano turret
 			CONSIDERATIONS = { WITH_LAB, { input = "energyMissing", curve = "linear", from = 0, to = 1 } },
 		},
 		{
 			job = "nano",
 			home = true,
-			WEIGHT = { builder = 1 }, --@tune 0.7 1.4
-			CONSIDERATIONS = {
-				WITH_LAB,
-				{ input = "openingNanos", curve = "inverse", from = 0, to = 1 },
-				{ input = "metalIncome", curve = "linear", from = NANO_FROM, to = NANO_TO, floor = NANO_FLOOR },
-			},
+			WEIGHT = { eco = 1 }, --@tune 0.7 1.4
+			CONSIDERATIONS = { WITH_LAB, { input = "openingNanos", curve = "inverse", from = 0, to = 1 } },
 		},
 		{ --the nano turret left by who made it: it would decay
 			job = "assistNano",
 			home = true,
-			WEIGHT = { builder = 0.9 }, --@tune 0.7 1.2
+			WEIGHT = { eco = 0.95, builder = 0.9 }, --@tune 0.7 1.2
 			CONSIDERATIONS = { { input = "nanoLeft", curve = "linear", from = 0, to = 1 } },
 		},
 		{
 			job = "baseRadar",
 			home = true,
-			--of the commander over the one of expand and under the one of energyStall
-			WEIGHT = { commander = 0.85, builder = 0.75 }, --@tune 0.4 1
+			WEIGHT = { eco = 0.75 }, --@tune 0.4 1
 			CONSIDERATIONS = { WITH_LAB, { input = "radars", curve = "inverse", from = 0, to = 1 } },
 		},
 		{
 			job = "llt",
 			home = true,
-			WEIGHT = { commander = 0.7, builder = 0.7 }, --@tune 0.4 1
-			CONSIDERATIONS = {
-				WITH_LAB,
-				{ input = "nanoThere", curve = "linear", from = 0, to = 1, floor = TOWER_FLOOR },
-				{ input = "towers", curve = "inverse", from = 0, to = 1 },
-			},
+			WEIGHT = { eco = 0.8 }, --@tune 0.4 1 before the radar
+			CONSIDERATIONS = { WITH_LAB, { input = "towers", curve = "inverse", from = 0, to = 1 } },
 		},
 		{
 			job = "energyShort",
 			home = true,
-			WEIGHT = { commander = 0.65, builder = 0.65 }, --@tune 0.4 1
+			WEIGHT = { eco = 0.65 }, --@tune 0.4 1
+			CONSIDERATIONS = { WITH_LAB, { input = "energyLacks", curve = "linear", from = 0, to = 1 } },
+		},
+		{
+			job = "energyShort",
+			home = true,
+			WEIGHT = { builder = 0.55 }, --@tune 0.4 1 under expand
 			CONSIDERATIONS = { WITH_LAB, { input = "energyWanted", curve = "linear", from = 0, to = 1 } },
 		},
 		{
 			job = "expand",
-			WEIGHT = { commander = 0.8, builder = 0.6 }, --@tune 0.4 1
+			WEIGHT = { commander = 0.8 }, --@tune 0.4 1
+			CONSIDERATIONS = { WITH_LAB, { input = "mayLeave", curve = "linear", from = 0, to = 1 } },
+		},
+		{
+			job = "expand",
+			WEIGHT = { builder = 0.6 }, --@tune 0.4 1
 			CONSIDERATIONS = { WITH_LAB },
 		},
 		{
 			job = "assistNano",
 			home = true,
-			WEIGHT = { commander = 0.5, builder = 0.5 }, --@tune 0.3 0.8
+			WEIGHT = { commander = 0.5, eco = 0.5, builder = 0.5 }, --@tune 0.3 0.8
 			CONSIDERATIONS = {
 				WITH_LAB, --S8: with the lab lost, the lab first
 				{ input = "openingNanos", curve = "linear", from = 0, to = 1 },

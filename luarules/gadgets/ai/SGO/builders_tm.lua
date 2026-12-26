@@ -17,7 +17,7 @@ local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is
 --(InBase): one of the expansion does not work there (decision 66). An eco builder has no limit of distance (order 14)
 local BASE_REACH = Toolbox.BASE_REACH
 --the intents to build that an eco builder takes (BuilderRole), by their kind, wherever (order 14): energy,
---storages, converters, nano turrets, labs. Never a tower, an extractor, a radar. The ones of the base that a
+--storages, converters, nano turrets, labs. Never an extractor, a tower or a radar but near its lab (homeJob). The ones of the base that a
 --builder of the expansion leaves are BASE_JOBS
 ---@type table<string, boolean>
 local ECO_JOBS = {
@@ -311,14 +311,6 @@ function BuildersTM:Commander() --the BuildersB of the commander, nil if none
 	end
 end
 
-function BuildersTM:Doing(job) --the builders on the job of the opening
-	local count = 0
-	for _, builder in ipairs(self.LIST) do
-		count = count + ((builder.opening and builder.need == job) and 1 or 0)
-	end
-	return count
-end
-
 --the opening changed (ManagementTM:LookOpening): the builders that help or wait take their next job, the others when their
 --building is done; the ones that follow too if it is open again (order 95): in the opening nobody follows
 function BuildersTM:OpeningChanged()
@@ -526,7 +518,7 @@ function BuildersTM:assign(builder)
 end
 
 --the job of the post (builders_posts.lua), taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced
---builder its own jobs (advancedJob). In the opening, the first intent it can do; after it, a static its own jobs
+--builder its own jobs (advancedJob). In the opening, the first intent it can do, the eco no extractor; after it, a static its own jobs
 --(staticJob); energy if its role wants it (ManagementTM:RoleEnergy); then an eco builder another T1 lab or the nano
 --turret if one is wanted (order 14, pandaro: no energy, no nano), before the storages, else the intents but the
 --extractors; an expander its own jobs (expansionJob); a helper helps (helpJob)
@@ -537,7 +529,7 @@ function BuildersTM:roleJob(builder)
 	elseif LotsGM.IsAdvanced(builder.UNIT) then
 		return self:advancedJob(builder)
 	elseif not managementtm:OpeningOver() then
-		return self:intentJob(builder, false)
+		return self:intentJob(builder, builder.post == "eco")
 	end
 	if self.ai.alliesam:Fled(builder.id) then --fled home: the jobs of the base (limitOf)
 		return self:intentJob(builder, true)
@@ -560,9 +552,11 @@ end
 
 --the jobs of its own of an eco builder of level 1 after the opening (roleJob): the advanced lab when it is due (order
 --60, pandaro: the T2 first; t2First), the lab or the nano turret (nanoFirst), then the intents but the extractors; true
---if taken. Order 60: while it follows, again every HELP_RECHECK (ecoRecheck). Order 108: after one, an antiair tower
+--if taken. Order 60: while it follows, again every HELP_RECHECK (ecoRecheck). Order 108: after one, an antiair tower.
+--Order 114: the tower and the radar near its lab again, if they are gone
 function BuildersTM:ecoJob(builder)
 	return self:AntiairJob(builder)
+		or self:homeJob(builder)
 		or self:t2First(builder)
 		or self:tryT1Again(builder)
 		or self:nanoFirst(builder)
@@ -925,6 +919,7 @@ local OPENING_INTENTS = {
 	energyStall = ENERGY_INTENT,
 	nano = { job = "buildpower", pending = 1 },
 }
+local HOME_KINDS = { "llt", "radar" } ---@type string[] what an eco keeps near its lab (homeJob), in the order
 ---@type table<string, boolean> the jobs that help
 local ASSISTS = { assistLab = true, assistNano = true }
 
@@ -1016,16 +1011,68 @@ function JOBS.assistNano(self, builder)
 end
 
 function JOBS.llt(self, builder)
-	return self:Doing("llt") == 0 and self:tryTower(builder)
+	return self:tryHome(builder, "llt")
 end
 
 function JOBS.baseRadar(self, builder)
-	local defID = self:DefOf(builder, "radar")
-	local taken = defID ~= nil and self:Doing("baseRadar") == 0 and self:tryPlace(builder, "radar", defID, "mix")
-	if taken then
-		self:radarLine(builder, builder.isCommander and "opening:commander" or "opening:builder", "base", 0)
+	return self:tryHome(builder, "radar")
+end
+
+--order 114 (pandaro): where an eco makes its light tower and its radar: x, z of the lab it came out of (one not out of a
+--lab of ours: the lab that the nano turrets go to, else the base) and the range of the tower; x nil if none
+function BuildersTM:homeArea(builder)
+	local defID = self:DefOf(builder, "llt")
+	local range = defID and self.ai.armygm.DEFS[defID].RANGE.G or 0
+	if builder.labX then
+		return builder.labX, builder.labZ, range
 	end
-	return taken
+	local alliesam = self.ai.alliesam
+	local x, z = alliesam:NanoCentre(self.teamId, alliesam:Base(self.teamId))
+	return x, z, range
+end
+
+function BuildersTM:HomeHas(builder, kind) --a tower of the ground (llt) or a radar is there, or promised, in homeArea
+	local x, z, range = self:homeArea(builder)
+	local alliesam = self.ai.alliesam
+	if not x then
+		return false
+	end
+	return (kind == "radar" and alliesam:RadarDistance(self.teamId, x, z) or alliesam:TowerDistance(x, z)) <= range
+end
+
+--the light tower (llt) or the radar of the eco, in homeArea: true if taken
+function BuildersTM:tryHome(builder, kind)
+	local defID = self:DefOf(builder, kind)
+	local x, z, range = self:homeArea(builder)
+	if not defID or not x then
+		return false
+	end
+	local key, placeX, placeZ ---@type integer?, number?, number?
+	if kind == "llt" then
+		key, placeX, placeZ = self.ai.statictm:BaseTower(builder, defID, x, z, range)
+	else
+		key, placeX, placeZ = self.ai.placementtm:PlaceNear("mix", defID, builder.id, builder.UNIT, x, z, nil, range)
+	end
+	self.noPlace = not key
+	if not key or self:dropUnsafe(builder, key, placeX, placeZ) then
+		return false
+	end
+	builder:Build(kind, key, defID, placeX, placeZ)
+	builder.atHome = true
+	if kind == "radar" then
+		self:radarLine(builder, "eco", "base", 0)
+	end
+	return true
+end
+
+function BuildersTM:homeJob(builder) --after the opening: the one of the two that is gone; true if taken
+	for _, kind in ipairs(HOME_KINDS) do
+		if not self:HomeHas(builder, kind) and self:tryHome(builder, kind) then
+			builder.need = "home:" .. kind
+			return true
+		end
+	end
+	return false
 end
 
 --the job of the opening (see Openings), if the builder can do it now: true if so
@@ -1530,17 +1577,6 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
 end
 
---the light laser tower of the base (StaticTM:BaseTower)
-function BuildersTM:tryTower(builder)
-	local key, defID, placeX, placeZ = self.ai.statictm:BaseTower(builder)
-	self.noPlace = not key
-	if not key then
-		return false
-	end
-	builder:Build("llt", key, defID, placeX, placeZ)
-	return true
-end
-
 --the builder helps the lab: guarded while it is built, and in the opening while it makes something or not
 function BuildersTM:tryLab(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -1845,11 +1881,12 @@ function BuildersTM:turnLine(frame, start)
 	end
 end
 
---a builder that became eco with a job of ECO_DROP, not of the opening nor an antiair tower, leaves it and takes another
+--a builder that became eco with a job of ECO_DROP, not of the opening, near its lab nor an antiair tower, leaves it and takes another
 --(order 14bis): true if so; not the job at the place won by the army. A line ecodrop of the black box
 function BuildersTM:ecoDrop(builder)
 	local job = builder.job
-	if not job or not ECO_DROP[job] or builder.antiair or builder.opening or self:limitOf(builder) ~= "eco" then
+	local keeps = builder.antiair or builder.atHome or builder.opening
+	if not job or not ECO_DROP[job] or keeps or self:limitOf(builder) ~= "eco" then
 		return false
 	elseif builder == self.wonBuilder then
 		return false

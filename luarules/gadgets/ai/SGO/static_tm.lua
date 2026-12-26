@@ -268,21 +268,15 @@ function StaticTM:RetreatTower(builder)
 	return key, defID, placeX, placeZ
 end
 
---the light laser tower of the base: in the cell of the lab if there is room, else in a cell of the role mix; on the
---free place closest to the middle of the buildings of the base, promised to the builder: its key, the tower and x, z; nil
---if none
-function StaticTM:BaseTower(builder)
-	local defID = self.ai.builderstm:DefOf(builder, "llt")
-	local x, z = self.ai.alliesam:Base(self.teamId)
-	if not x or not defID then
-		return nil
-	end
+--the light laser tower defID of the base: in the cell of the lab if there is room, else in a cell of the role mix; on
+--the free place closest to x, z within range, promised to the builder: its key and x, z; nil if none
+function StaticTM:BaseTower(builder, defID, x, z, range)
 	local placementtm = self.ai.placementtm
-	local key, placeX, placeZ = placementtm:PlaceInLab(defID, builder.id, x, z, LAB_TOWERS)
+	local key, placeX, placeZ = placementtm:PlaceInLab(defID, builder.id, x, z, LAB_TOWERS, range)
 	if not key then
-		key, placeX, placeZ = placementtm:NearBase("mix", defID, builder)
+		key, placeX, placeZ = placementtm:PlaceNear("mix", defID, builder.id, builder.UNIT, x, z, nil, range)
 	end
-	return key, defID, placeX, placeZ
+	return key, placeX, placeZ
 end
 
 -- the towers there are, and the room between two
