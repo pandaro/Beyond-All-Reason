@@ -329,22 +329,21 @@ describe("SGO AlliesAM", function()
 			assert.is_false(alliesam:HasFinished(1, "turret"))
 		end)
 
-		it("has a fusion of a type finished and alive: of the team, of that type, not under way", function()
-			local fusion, other = world.ids.turret, world.ids.lab
-			world.DEFS[fusion].category = "fusion"
+		it("has a fusion of a kind finished and alive: of the team, of that kind, not under way", function()
+			local fusion = world.ids.turret
+			world.DEFS[fusion].category, world.DEFS[fusion].name = "fusion", "corfus" -- of any side
 			world:place(10, "turret", 1, LAND)
 			world:place(11, "turret", 2, LAND).nanoframe = true
 			for unitID = 10, 11 do
 				alliesam:UnitCreated(world:engineUnit(unitID), fusion, unitID - 9)
 			end
-			assert.same({ true, false, false, false }, {
-				alliesam:FusionAlive(1, fusion),
-				alliesam:FusionAlive(1, other),
-				alliesam:FusionAlive(1, nil),
-				alliesam:FusionAlive(2, fusion),
+			assert.same({ true, false, false }, {
+				alliesam:FusionAlive(1, "fusion"),
+				alliesam:FusionAlive(1, "afusion"),
+				alliesam:FusionAlive(2, "fusion"),
 			})
 			alliesam:UnitDead(world:engineUnit(10))
-			assert.is_false(alliesam:FusionAlive(1, fusion))
+			assert.is_false(alliesam:FusionAlive(1, "fusion"))
 		end)
 
 		it("has the place of the nano turrets: the highest lab, else one under way, else the one given", function()

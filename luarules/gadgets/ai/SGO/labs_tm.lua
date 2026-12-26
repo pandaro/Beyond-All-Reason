@@ -537,15 +537,28 @@ function LabsTM:UnitDead(unit)
 	if purpose then
 		alliesam:PurposeGone(self.teamId, unitID)
 	end
-	local batch = self.MADE[unitID] --dead in a lab: it counts as out
+	local batch = self.MADE[unitID]
 	if batch then
 		self.MADE[unitID] = nil
-		self:left(batch)
+		self:again(batch)
 	end
 	if purpose then
 		self:retry()
 	end
 	self:tick()
+end
+
+--a unit of the batch is dead in the lab: its order stays in the queue of the engine, that starts it again, so it is still
+--to come. Nothing for a batch that is no more of the lab (clear)
+function LabsTM:again(batch)
+	for _, other in ipairs(batch.lab.BATCHES) do
+		if other == batch then
+			batch.entered = batch.entered - 1
+			self.QUEUED[batch.type] = self.QUEUED[batch.type] + 1
+			self:queueScouts(batch.type, batch.defId, 1)
+			return
+		end
+	end
 end
 
 function LabsTM:left(batch) --a unit of the batch is out of the lab

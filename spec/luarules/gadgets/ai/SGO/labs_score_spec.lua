@@ -313,21 +313,25 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			end
 		)
 
-		-- order 52 (pandaro): over 0.75 of the storage, as the converters of the game
-		it("a converter is wanted with the storage over 0.75, and not over 80% of the energy converted", function()
-			world.ai.buildingstm.CountOf = function(_, defID) -- the energy storages made (order 83)
-				return defID == ids.armestor and 2 or 0, 0, 0
+		-- order 109 (pandaro): over 0.8 of the storage converters, under it energy
+		it(
+			"a converter is wanted with the storage over 0.8, energy under it, and not over 80% of the energy converted",
+			function()
+				world.ai.buildingstm.CountOf = function(_, defID) -- the energy storages made (order 83)
+					return defID == ids.armestor and 2 or 0, 0, 0
+				end
+				world.flows.energy.income, world.flows.energy.pull = 700, 840 -- one armmakr: 70 of 700 converted
+				world.energy = 770
+				turnAt(16 * 30)
+				assert.same({ 0, 0 }, { managementtm.VALUES.converterOver, intent("converter").score })
+				assert.equal(1, managementtm.VALUES.energyWanted)
+				world.energy = 810
+				turnAt(32 * 30)
+				assert.same({ 1, 0 }, { managementtm.VALUES.converterOver, managementtm.VALUES.energyWanted })
+				assert.is_true(intent("converter").score > 0)
+				assert.are.equal(0, scoreWith("converter", { converterOver = 1, converted = 0.8 }))
 			end
-			world.flows.energy.income = 700 -- one armmakr: 70 of 700 converted
-			world.energy = 700
-			turnAt(16 * 30)
-			assert.same({ 0, 0 }, { managementtm.VALUES.converterOver, intent("converter").score })
-			world.energy = 800
-			turnAt(32 * 30)
-			assert.equal(1, managementtm.VALUES.converterOver)
-			assert.is_true(intent("converter").score > 0)
-			assert.are.equal(0, scoreWith("converter", { converterOver = 1, converted = 0.8 }))
-		end)
+		)
 
 		it("the part converted is the energy of the converters, with the next one, over the income", function()
 			world.ai.buildingstm.CountOf = function(_, defID)
@@ -343,11 +347,11 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 		describe("the energy storages", function()
 			local frame = 0
 			local storages = 0
-			local function scores(energyIncome)
+			local function scores(energyIncome, energy)
 				world.ai.buildingstm.CountOf = function(_, defID)
 					return defID == ids.armestor and storages or 0, 0, 0
 				end
-				world.flows.energy.income, world.energy = energyIncome, 800
+				world.flows.energy.income, world.energy = energyIncome, energy or 810
 				frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
 				turnAt(frame)
 				return intent("storage").score, intent("converter").score
@@ -361,10 +365,21 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				local storage, converter = scores(250)
 				assert.is_true(storage > 0)
 				assert.are.equal(0, converter)
-				storages = 1 -- started: the energy still over 0.75
+				storages = 1 -- started: the energy still over 0.8
 				storage, converter = scores(250)
 				assert.are.equal(0, storage)
 				assert.is_true(converter > 0)
+			end)
+
+			it("over 0.75, where the converter does not come yet (order 109)", function()
+				local storage, converter = scores(250, 770)
+				assert.is_true(storage > 0)
+				assert.are.equal(0, converter)
+				storages = 1
+				storage, converter = scores(250, 770)
+				assert.same({ 0, 0 }, { storage, converter })
+				storages = 0
+				assert.are.equal(0, (scores(250, 740)))
 			end)
 
 			it("at 200 the converter and no storage", function()

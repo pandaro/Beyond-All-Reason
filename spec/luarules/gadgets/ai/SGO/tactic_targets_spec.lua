@@ -348,6 +348,33 @@ describe("SGO tactic_push, the targets", function()
 				assert.same({ 1, 300 }, { value, enemy })
 			end)
 
+			-- order 109 (pandaro)
+			it("a place covered by a finished tower of ours is no target, till an enemy is known in it", function()
+				spot(5, 600, 600)
+				local tower ---@type string?
+				world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+				world.ai.alliesam.TeamCovers = function(_, _, _, _, _, finished)
+					return tower == "finished" or tower == "building" and not finished
+				end
+				local function target() -- why the candidate is not tried, and the target chosen
+					local _, best = tactictm:pushVote(LINE)
+					return tactictm.PUSH_TARGET_AT[cell(3, 3)].why or "-", best ~= nil
+				end
+				assert.same({ "-", true }, { target() })
+				tower = "building"
+				assert.same({ "-", true }, { target() })
+				tower = "finished"
+				assert.same({ "held", false }, { target() })
+				local ENEMY = enemy("armpw", 3, 3) -- a unit of the army: no candidate by itself
+				assert.same({ "-", true }, { target() })
+				ENEMY.INDEX = cell(1, 1)
+				assert.same({ "held", false }, { target() })
+				ENEMY.INDEX, ENEMY.UNIT = cell(3, 3), world.DEFS[world.ids.armfig] -- a plane does not hold a place
+				assert.same({ "held", false }, { target() })
+				building("armmex", 3, 3)
+				assert.same({ "-", true }, { target() })
+			end)
+
 			it("the target: the best vote tried; the closest of two free spots", function()
 				spot(5, 600, 600)
 				spot(6, 900, 700)

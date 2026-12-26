@@ -3,6 +3,7 @@ shard_include("schedule")
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("chooser")
+shard_include("faction_lists")
 
 --what the team does with its economy (order 89, pandaro: "they are not tactical choices, they are merely economic ones"),
 --as a utility AI (Chooser). The economy is split in three: EconomyTM measures, ManagementTM chooses what, BuildersTM decides who
@@ -15,11 +16,15 @@ ManagementTM = class(Chooser)
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
 --STAI (STAI/taskshst.lua, startRolesParams): a threshold of STAI is the middle of a curve, an "or" of STAI a
 --consideration any
---order 52 (pandaro), one rule for the energy of level 1 and the fusions: the energy asked (with what the converters may
---eat, energyAsk) at least ENERGY_ASK times the income, and the storage under ENERGY_FULL (energyWanted); the converters
---of both levels only over ENERGY_FULL: the converters of the game (game_energy_conversion.lua) turn only the energy over
---75% of the storage
+--order 109 (pandaro): the storage of the energy under ENERGY_ENOUGH, energy; over it, converters, of both levels. The
+--converters of the game (game_energy_conversion.lua) turn only the energy over 75% of the storage, so while they are
+--enough they hold it there, and energy is what is needed: it goes over ENERGY_ENOUGH only when they are too few. The
+--energy of level 1 also asks (order 52) that the energy asked (with what the converters may eat, energyAsk) is at least
+--ENERGY_ASK times the income (energyWanted)
 local ENERGY_ASK = 1.1 --@tune 1 1.3
+local ENERGY_ENOUGH = 0.8 --@tune 0.76 0.95
+--the storage is full for who only wants the energy to be there: the energy storages, the nano turrets that reclaim
+--(NanosTM), the units of the list that ask it (LabsTM). Over ENERGY_ENOUGH the converters would keep them off
 local ENERGY_FULL = 0.75 --@tune 0.5 0.9
 ManagementTM.ENERGY_FULL = ENERGY_FULL
 --order 58 (pandaro): with a fusion of ours finished and alive, the energy of level 1 only under FUSION_ENERGY_LOW of the
@@ -28,7 +33,7 @@ ManagementTM.ENERGY_FULL = ENERGY_FULL
 local FUSION_ENERGY_LOW = 0.05 --@tune 0.02 0.1
 local T2_CONVERTER_FULL = 0.95 --@tune 0.9 0.98
 --order 83 (pandaro): an energy storage of level 1 for every STORAGE_STEP of energy income, the first at STORAGE_FIRST,
---at most STORAGE_MOST (storagesLeft); it comes with the storage over ENERGY_FULL, as the converter, and before it
+--at most STORAGE_MOST (storagesLeft); it comes with the storage over ENERGY_FULL, before the converter
 --(storageDue)
 local STORAGE_FIRST = 250
 local STORAGE_STEP = 500
@@ -118,7 +123,7 @@ local OPTIONS = {
 		family = "build",
 		job = "converter",
 		pending = 1,
-		CONSIDERATIONS = { --order 52 (pandaro): the storage over ENERGY_FULL (converterOver, 1 or 0; order 58)
+		CONSIDERATIONS = { --the storage over ENERGY_ENOUGH (converterOver, 1 or 0; order 58)
 			{ input = "converterOver", curve = "linear", from = 0, to = 1 },
 			--the user: no converter that turns more than 80% of the energy made
 			{ input = "converted", curve = "inverse", from = 0.7, to = 0.8 },
@@ -188,7 +193,6 @@ local INPUT_ORDER = {
 	"energyOver",
 	"converterOver",
 	"storageDue",
-	"fusionWanted",
 	"metalHeld",
 	"metalSurplus",
 } ---@type string[]
@@ -337,8 +341,8 @@ function ManagementTM:OpeningJobs(builder)
 	return JOBS, count
 end
 
---the buildings of the kind of FactionLists, built and under way; of the nano turrets not the ones of the front (order 44:
---frontNano, in cells of the role outpost)
+--the buildings of the kind of FactionLists, of any side, built and under way; of the nano turrets not the ones of the
+--front (order 44: frontNano, in cells of the role outpost)
 local function countOf(self, kind)
 	local defID = self.ai.builderstm.DEFS[kind]
 	return defID and self.ai.buildingstm:CountOf(defID, kind == "nano" and "outpost" or nil) or 0
@@ -554,10 +558,9 @@ function INPUTS.openingNanos(self)
 end
 
 function INPUTS.nanoLeft(self, builder) --1 with a nano turret of ours under way that no builder but this one works on
-	local builderstm = self.ai.builderstm
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "UNFINISHED")) do
-		if CARD.defId == builderstm.DEFS.nano then
-			return builderstm:builderOf(CARD.id, builder) and 0 or 1
+		if BuildingKinds[CARD.UNIT.name] == "nano" then
+			return self.ai.builderstm:builderOf(CARD.id, builder) and 0 or 1
 		end
 	end
 	return 0
@@ -584,7 +587,7 @@ function INPUTS.energyMissing(self)
 end
 
 --the part of the energy income that the converters, of level 1 and 2, turn into metal, with one more of level 1; huge
---without income
+--without income. A converter of a level eats as much in every side
 function INPUTS.converted(self)
 	local DEFS = self.ai.builderstm.DEFS ---@type table<string, integer>
 	local buildingstm = self.ai.buildingstm
@@ -631,15 +634,15 @@ function INPUTS.energyAsk(self)
 end
 
 --1 if the energy of level 1 is wanted (order 52): asked at least ENERGY_ASK times the income, the storage under
---ENERGY_FULL; with a fusion of ours finished (order 58), only the storage under FUSION_ENERGY_LOW. Else 0
+--ENERGY_ENOUGH; with a fusion of ours finished (order 58), only the storage under FUSION_ENERGY_LOW. Else 0
 function INPUTS.energyWanted(self)
 	if self:Input("fusions") > 0 then
 		return self:Input("energyLevel") < FUSION_ENERGY_LOW and 1 or 0
 	end
-	return self:Input("energyAsk") >= ENERGY_ASK and self:Input("energyLevel") < ENERGY_FULL and 1 or 0
+	return self:Input("energyAsk") >= ENERGY_ASK and self:Input("energyLevel") < ENERGY_ENOUGH and 1 or 0
 end
 
-function INPUTS.energyOver(self) --1 if the storage is over ENERGY_FULL (the converters), else 0
+function INPUTS.energyOver(self) --1 if the storage is over ENERGY_FULL (the energy storages), else 0
 	return self:Input("energyLevel") > ENERGY_FULL and 1 or 0
 end
 
@@ -650,21 +653,13 @@ function INPUTS.storageDue(self)
 end
 
 --1 if the storage is over the level of the converters of level 1 (order 58): T2_CONVERTER_FULL with an eco builder of
---level 2 alive, else ENERGY_FULL; else 0
+--level 2 alive, else ENERGY_ENOUGH; else 0
 function INPUTS.converterOver(self)
-	local full = self.ai.builderstm:holder(2, "eco") and T2_CONVERTER_FULL or ENERGY_FULL
+	local full = self.ai.builderstm:holder(2, "eco") and T2_CONVERTER_FULL or ENERGY_ENOUGH
 	return self:Input("energyLevel") > full and 1 or 0
 end
 
---1 if a fusion is wanted (order 52): the rule of the energy, the storage under ENERGY_FULL or the converters that eat
---less than they may (the storage held there by them); else 0
-function INPUTS.fusionWanted(self)
-	local capacity, use = self:Converters()
-	local under = self:Input("energyLevel") < ENERGY_FULL or use < capacity
-	return self:Input("energyAsk") >= ENERGY_ASK and under and 1 or 0
-end
-
-local function finished(self, kind) --the buildings of the kind of FactionLists, finished
+local function finished(self, kind) --the buildings of the kind of FactionLists, of any side, finished
 	local defID = self.ai.builderstm.DEFS[kind]
 	if not defID then
 		return 0
@@ -719,44 +714,25 @@ end
 
 -- the economy of level 2
 
-function ManagementTM:EnergyNeeded() --the rule of the fusion (fusionWanted, order 52)
-	self:refresh(false)
-	return self.VALUES.fusionWanted == 1
+--the advanced fusion rather than the normal one: FUSIONS_BEFORE_AFUS normal ones finished, or an advanced one alive (order
+--89, pandaro: no more normal ones then). Whether one is made is by the storage alone (T2EcoJobs)
+function ManagementTM:AdvancedFusion()
+	return self.ai.alliesam:FusionAlive(self.teamId, "afusion") or finished(self, "fusion") >= FUSIONS_BEFORE_AFUS
 end
 
---the advanced fusion rather than the fusion fusionDefID (nil: none): the energy is needed (EnergyNeeded) and
---FUSIONS_BEFORE_AFUS fusions are finished; or an advanced one is alive: order 89 (pandaro), no more normal ones then,
---with the storage full too (BuildersTM:tryFusion)
-function ManagementTM:AdvancedFusion(fusionDefID)
-	if not self:EnergyNeeded() then
-		return false
-	elseif not fusionDefID or self.ai.alliesam:FusionAlive(self.teamId, self.ai.builderstm.DEFS.afusion) then
-		return true
-	end
-	local fusions, pending = self.ai.buildingstm:CountOf(fusionDefID)
-	return fusions - pending >= FUSIONS_BEFORE_AFUS
-end
-
---what the eco of level 2 makes (order 72, pandaro), in this order: the advanced converter if the energy is not needed
---because the storage is enough (fusionWanted 0, energyOver 1); energy, if the converters eat (Converters) and it does not
---overflow (EconomyTM: excess 0): the fusion (or the advanced one, AdvancedFusion; with the yard free, YardFree), else the
---advanced geothermal; the advanced extractors. BuildersTM:t2EcoJob tries them. The list, how many, and why: stored, converting, overflow
+--what the eco of level 2 makes (orders 72, 109, pandaro), by the storage of the energy and nothing else. Over
+--ENERGY_ENOUGH (stored): the advanced converter. Else the fusion (or the advanced one, AdvancedFusion; with the yard free,
+--YardFree), then the advanced geothermal. After either the advanced extractors. BuildersTM:t2EcoJob tries them in this
+--order. The list, how many, and stored
 function ManagementTM:T2EcoJobs()
-	local JOBS, count = self.T2_JOBS, 0
-	local stored = self:Input("fusionWanted") == 0 and self:Input("energyOver") == 1
-	local _, use = self:Converters()
-	local overflow = self.ai.economytm:Now("energy", "excess") > 0
+	local JOBS = self.T2_JOBS
+	local stored = self:Input("energyLevel") > ENERGY_ENOUGH
 	if stored then
-		count = count + 1
-		JOBS[count] = "aconverter"
+		JOBS[1], JOBS[2] = "aconverter", "mex2"
+		return JOBS, 2, stored
 	end
-	if use > 0 and not overflow then
-		JOBS[count + 1], JOBS[count + 2] = "fusion", "ageo"
-		count = count + 2
-	end
-	count = count + 1
-	JOBS[count] = "mex2"
-	return JOBS, count, stored, use > 0, overflow
+	JOBS[1], JOBS[2], JOBS[3] = "fusion", "ageo", "mex2"
+	return JOBS, 3, stored
 end
 
 -- the big yards (see YARD_METAL)

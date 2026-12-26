@@ -64,9 +64,9 @@ end
 --FRONT_NANO_E. Order 64: with areaR, only a cell whose middle is within it of areaX, areaZ (the commander at the front,
 --CommanderTM:lineNano). A line frontnano. True if taken
 function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
-	local defID = self.DEFS.nano
+	local defID = self:DefOf(builder, "nano")
 	local x = spGetUnitPosition(builder.id)
-	if not defID or not x or not self:builds(builder, defID) then
+	if not defID or not x then
 		return false
 	end
 	local NANO, economytm = self.ai.armygm.DEFS[defID], self.ai.economytm
@@ -237,9 +237,9 @@ end
 --refused, the next); the radar of the base in a cell of the role mix near the middle of the base, the others in a cell
 --of the role outpost (tryOutpost). A line radar; if the first is refused, a line radarno with why (RadarNo)
 function BuildersTM:staticRadar(builder)
-	local defID = self.DEFS.radar
+	local defID = self:DefOf(builder, "radar")
 	local x, _, z = spGetUnitPosition(builder.id)
-	if not defID or not x or not self:builds(builder, defID) then
+	if not defID or not x then
 		return false
 	end
 	for n, PLACE in ipairs(self.ai.placementtm:RadarPlaces(defID)) do
@@ -268,7 +268,7 @@ end
 --there, within its build distance: nobody walks for it. Refused (a line radarno), or left by who fled, it is a place for
 --the others (RadarPlaces). A line radar. True if taken
 function BuildersTM:expanderRadar(builder)
-	local alliesam, defID = self.ai.alliesam, self.DEFS.radar
+	local alliesam, defID = self.ai.alliesam, self:DefOf(builder, "radar")
 	if not builder.pairID or builder.pairNext or alliesam:Fled(builder.id) then
 		return false
 	end
@@ -276,7 +276,7 @@ function BuildersTM:expanderRadar(builder)
 	builder.pairID = false
 	local made = CARD and CARD.finished and not CARD.dead and builder.pairJob == "mex"
 	local x, _, z = spGetUnitPosition(builder.id)
-	if not CARD or not made or not x or not defID or not self:builds(builder, defID) then
+	if not CARD or not made or not x or not defID then
 		return false
 	end
 	local mexX, mexZ = CARD.x, CARD.z
@@ -296,7 +296,7 @@ function BuildersTM:expanderRadar(builder)
 	return true
 end
 
---order 68 (pandaro: «if they vanish, cover the area with a radar»): a radar of the faction near x, z (the control point
+--order 68 (pandaro: «if they vanish, cover the area with a radar»): a radar near x, z (the control point
 --on a leak whose blob was lost, TacticTM:leakRadar), if no radar of the alliance reaches it
 --(AlliesAM:RadarDistance: built, under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
 --(waiting, helping or following, as pushExpander; not the commander, an engineer, an eco builder, one fled home, the
@@ -307,7 +307,7 @@ end
 --point of the way from x, z to nearX, nearZ at the reach from x, z (nearX, nearZ itself if within it); if that place does
 --not reach x, z, the one closest to x, z
 function BuildersTM:LeakRadar(x, z, nearX, nearZ)
-	local defID = self.DEFS.radar
+	local defID = self.DEFS.radar --its reach is the one of every side
 	if not defID then
 		return nil, false
 	end
@@ -332,13 +332,14 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 			and not builder.pairNext
 			and not LotsGM.IsAdvanced(builder.UNIT)
 		local far = fit and (unitX - x) ^ 2 + (unitZ - z) ^ 2 or math.huge
-		if far < least and self:builds(builder, defID) and mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, x, z) then
+		if far < least and self:DefOf(builder, "radar") and mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, x, z) then
 			best, least = builder, far
 		end
 	end
 	if not best then
 		return nil, false
 	end
+	defID = self:DefOf(best, "radar") --[[@as integer]]
 	local pointX, pointZ = x, z
 	if nearX then
 		local far = math.sqrt((nearX - x) ^ 2 + (nearZ - z) ^ 2)

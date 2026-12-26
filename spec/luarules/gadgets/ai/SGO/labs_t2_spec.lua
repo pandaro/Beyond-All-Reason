@@ -69,11 +69,7 @@ describe("SGO the level 2", function()
 		end
 	end
 
-	-- what ManagementTM says of the fusion, 1 wanted, 0 not; the eco of level 2 takes its jobs one at a time (t2EcoJob)
-	local ONE = { pending = 1 }
-	local function fusionWanted()
-		return managementtm:Input("fusionWanted")
-	end
+	local ONE = { pending = 1 } -- the eco of level 2 takes its jobs one at a time (t2EcoJob)
 
 	local function lines(pattern)
 		local found = {}
@@ -781,37 +777,6 @@ describe("SGO the level 2", function()
 			return world.grid:RawPosToIndex(x, z)
 		end
 
-		it("has no layout: the fusion is wanted only when the energy is needed", function()
-			assert.is_nil(labstm.VALUES.nucleusStep)
-			assert.is_nil(intent("nucleus:nano"))
-			assert.are.equal(0, fusionWanted())
-			world.energy, world.flows.energy.pull = 100, 2400
-			economy(0.8, 1.5, 34, 2000)
-			assert.are.equal(1, fusionWanted())
-		end)
-
-		-- order 52: the rule of the energy; the storage held at 0.75 by converters that eat less than they may counts
-		-- as under
-		it("wants the fusion with the converters hungry, not sated; with none by the rule of the energy", function()
-			local capacity, use = 0, 0
-			managementtm.Converters = function()
-				return capacity, use
-			end
-			world.flows.energy.pull = 1100
-			world.energy = 900
-			economy(0.8, 1.5, 34, 1000) -- none: asked 1.1, the storage at 0.9
-			assert.are.equal(0, fusionWanted())
-			world.energy = 500
-			economy(0.8, 1.5, 34, 1000) -- none: asked 1.1, the storage at 0.5
-			assert.are.equal(1, fusionWanted())
-			capacity, use, world.energy = 140, 70, 760
-			economy(0.8, 1.5, 34, 1000) -- hungry: asked (1100 - 70 + 140) / 1000, the storage at 0.76
-			assert.are.equal(1, fusionWanted())
-			use, world.energy = 140, 900
-			economy(0.8, 1.5, 34, 1000) -- sated: asked 1.1, the storage at 0.9
-			assert.are.equal(0, fusionWanted())
-		end)
-
 		-- order 58 (pandaro): with a fusion of ours finished and alive, only the solar and only under 5% of the storage
 		it(
 			"with a fusion of ours: the energy of level 1 under 5% of the storage, not over; again by the rule once it dies",
@@ -1159,7 +1124,7 @@ describe("SGO the level 2", function()
 
 		before_each(function()
 			world.env.DebugGM.BLACKBOX = true
-			VALUES, ORDERS = { fusions = 2, metalLevel = 0.4, energyLevel = 0.8 }, {}
+			VALUES, ORDERS = { fusions = 2, metalLevel = 0.4, energyLevel = 0.77 }, {}
 			local input = managementtm.Input
 			managementtm.Input = function(self, name)
 				return VALUES[name] or input(self, name)

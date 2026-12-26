@@ -143,8 +143,8 @@ end
 --promised, its key, the tower and x, z; nil if none; a line towervote
 function StaticTM:PushTower(builder, x, z)
 	local builderstm = self.ai.builderstm
-	local defID = builderstm.DEFS.llt
-	if not defID or not builderstm:builds(builder, defID) then
+	local defID = builderstm:DefOf(builder, "llt")
+	if not defID then
 		return nil
 	end
 	self.voteMexX, self.voteMexZ = x, z
@@ -217,8 +217,8 @@ end
 function StaticTM:AreaTower(builder, x, z, radius)
 	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
 	local builderstm, commandertm = self.ai.builderstm, self.ai.commandertm
-	local defID = builderstm.DEFS.llt
-	if not defID or not builderstm:builds(builder, defID) then
+	local defID = builderstm:DefOf(builder, "llt")
+	if not defID then
 		return nil
 	end
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = x, z, radius
@@ -252,8 +252,8 @@ function StaticTM:RetreatTower(builder)
 			best, least = k, distance
 		end
 	end
-	local defID = self.ai.builderstm.DEFS.llt
-	if best == 0 or not defID or not self.ai.builderstm:builds(builder, defID) then
+	local defID = self.ai.builderstm:DefOf(builder, "llt")
+	if best == 0 or not defID then
 		return nil
 	end
 	local placementtm = self.ai.placementtm
@@ -268,9 +268,9 @@ end
 --free place closest to the middle of the buildings of the base, promised to the builder: its key, the tower and x, z; nil
 --if none
 function StaticTM:BaseTower(builder)
-	local defID = self.ai.builderstm.DEFS.llt
+	local defID = self.ai.builderstm:DefOf(builder, "llt")
 	local x, z = self.ai.alliesam:Base(self.teamId)
-	if not x then
+	if not x or not defID then
 		return nil
 	end
 	local placementtm = self.ai.placementtm

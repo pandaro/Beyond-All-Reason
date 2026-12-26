@@ -576,12 +576,12 @@ end
 function CommanderTM:armyMex(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local tactictm, buildingstm, builderstm = self.ai.tactictm, self.ai.buildingstm, self.ai.builderstm
-	local k, defID = tactictm.pushArrived and tactictm.pushSpot, builderstm.DEFS.mex
+	local k, defID = tactictm.pushArrived and tactictm.pushSpot, builderstm:DefOf(B, "mex")
 	if not k or not defID or buildingstm.SPOT_STATE[k] ~= 0 or builderstm.pushExpanderID then
 		return false
 	end
 	local spotX, spotZ = buildingstm:SpotAt(k)
-	if Toolbox.DistanceSquared(x, z, spotX, spotZ) > radius * radius or not builderstm:builds(B, defID) then
+	if Toolbox.DistanceSquared(x, z, spotX, spotZ) > radius * radius then
 		return false
 	elseif not self:MayWork(CARD.id, spotX, spotZ) then
 		return false
@@ -632,8 +632,8 @@ end
 function CommanderTM:armyRadar(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local builderstm = self.ai.builderstm
-	local defID = builderstm.DEFS.radar
-	if not defID or not builderstm:builds(B, defID) then
+	local defID = builderstm:DefOf(B, "radar")
+	if not defID then
 		return false
 	end
 	local refused = false

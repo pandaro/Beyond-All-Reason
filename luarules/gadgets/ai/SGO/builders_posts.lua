@@ -341,7 +341,7 @@ function BuildersTM:needOf(kind, leader)
 		local foes, ours = self.ai.controlam:MetalAt(x, z, "seen")
 		return foes > 0 and foes / (foes + ours) or 0
 	elseif kind == "mex" then
-		local defID = self.DEFS.mex2
+		local defID = self:DefOf(leader, "mex2")
 		local total, pending = self.ai.buildingstm:Count() --ours finished: total - pending
 		return defID and total > pending and self.ai.buildingstm:UpgradeCount(defID) / (total - pending) or 0
 	end
@@ -695,7 +695,7 @@ local T2_ECO = {
 --the eco of level 2 (order 72, pandaro): of the jobs that ManagementTM wants, in its order (T2EcoJobs), the first that
 --the builder can do. None: an error, the thresholds are wrong (t2idle why=noeco)
 function BuildersTM:t2EcoJob(builder)
-	local JOBS, count, stored, converting, overflow = self.ai.managementtm:T2EcoJobs()
+	local JOBS, count, stored = self.ai.managementtm:T2EcoJobs()
 	for n = 1, count do
 		local JOB = T2_ECO[JOBS[n]] ---@type table
 		if self[JOB.try](self, builder, ONE_UNDER_WAY) then
@@ -703,17 +703,11 @@ function BuildersTM:t2EcoJob(builder)
 			return true
 		end
 	end
-	local text = string.format(
-		" stored=%s converting=%s overflow=%s",
-		tostring(stored),
-		tostring(converting),
-		tostring(overflow)
-	)
-	return self:t2Idle(builder, "noeco", text)
+	return self:t2Idle(builder, "noeco", " stored=" .. tostring(stored))
 end
 
 --a builder of level 2 with no job (order 72): it waits where it is; "[SGO bb] <frame> <team> t2idle unit=12 post=static
---why=notower" (the post, none if none; why: notower, noeco with stored, converting and overflow, nopost, nowrecks for
+--why=notower" (the post, none if none; why: notower, noeco with stored, nopost, nowrecks for
 --an engineer) when it stops, or why changes. False
 function BuildersTM:t2Idle(builder, why, extra)
 	if DebugGM.BLACKBOX and not (builder.waiting and builder.idleWhy == why) then

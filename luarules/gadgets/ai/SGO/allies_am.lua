@@ -2,6 +2,7 @@ shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("players")
 shard_include("schedule")
+shard_include("faction_lists")
 
 --the units of the ally team, of AIs and humans: the one register of them in SGO, and where they are.
 --
@@ -417,10 +418,11 @@ function AlliesAM:HasFinished(teamId, key, layer)
 	return false
 end
 
---a fusion of the team of type defID finished and alive, wherever it stands (given to it too); false with no defID
-function AlliesAM:FusionAlive(teamId, defID)
+--a fusion of the team of the kind of FactionLists (fusion, afusion), of any side, finished and alive, wherever it stands
+--(given to it too)
+function AlliesAM:FusionAlive(teamId, kind)
 	for _, CARD in ipairs(self:List(teamId, "fusion")) do
-		if CARD.finished and CARD.defId == defID then
+		if CARD.finished and BuildingKinds[CARD.UNIT.name] == kind then
 			return true
 		end
 	end

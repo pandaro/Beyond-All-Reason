@@ -92,8 +92,8 @@ shard_include("utility")
 --  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
 --  the one from the middle of our base, each over the highest of the candidates.
 --The target is the candidate tried with the highest vote; why it may not be tried (why): defended (not
---targetWins), skip (pushSkip), nobuilder. The black box: a line pushall once a minute with all
---the candidates of the vote (pushAllLine, order 69). VOTE_MODE: 1 log (this one); 2 sum (off): material / the
+--targetWins), skip (pushSkip), held (isHeld: the place is ours already), nobuilder. The black box: a line pushall once a
+--minute with all the candidates of the vote (pushAllLine, order 69). VOTE_MODE: 1 log (this one); 2 sum (off): material / the
 --highest + choke + breach + (1 - the distance from the army / the highest) + (1 - the one from the base / the highest),
 --no success in it; 3 split (off): as log, with material / the highest in place of the logarithm (a number, for the suite)
 
@@ -515,6 +515,32 @@ local function byVote(a, b) --of two with the same vote, the one with more mater
 	return a.material > b.material
 end
 
+--the place of the candidate is ours already (order 109, pandaro): a tower of the alliance finished covers its point, and no
+--enemy but a plane is known in its cell: seen, or remembered and not found gone
+function TacticTM:isHeld(T)
+	if T.known then
+		return false
+	end
+	local alliesam, enemyam, covered = self.ai.alliesam, self.ai.enemyam, false
+	for _, team in ipairs(alliesam.TEAMS) do
+		covered = covered or alliesam:TeamCovers(team, "G", T.x, T.z, true)
+	end
+	if not covered then
+		return false
+	end
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		if ENEMY.INDEX == T.i and type(ENEMY.UNIT) == "table" and ENEMY.UNIT.mtype ~= "air" then
+			return false
+		end
+	end
+	for _, GONE in pairs(enemyam.MEMORY) do
+		if GONE.INDEX == T.i and not GONE.out and GONE.UNIT.mtype ~= "air" then
+			return false
+		end
+	end
+	return true
+end
+
 --the vote of the candidates of the line (see the top): PUSH_TARGETS by the vote, the best first, each with try (it
 --may be tried). How many, and the target (the first tried; nil if none) and why none (estimate, nobuilder). Order 72:
 --with the push arrived (the hold, TacticTM:pushHold) its target is a candidate, if the cells do not give it. Order 90:
@@ -559,7 +585,10 @@ function TacticTM:pushVote(LINE)
 			T.vote = TacticTM.VoteOf(T.appetite, T.boldness, T.distance)
 		end
 		T.score = T.vote
-		T.why = not self:targetWins(LINE, T) and "defended" or (T.i == self.pushSkip and "skip") or nil
+		T.why = not self:targetWins(LINE, T) and "defended"
+			or (T.i == self.pushSkip and "skip")
+			or (self:isHeld(T) and "held")
+			or nil
 		T.why = not T.call and T.why or nil
 		T.try = T.why == nil
 		if T.try and not T.call and TacticTM.TargetBuilds(T) then

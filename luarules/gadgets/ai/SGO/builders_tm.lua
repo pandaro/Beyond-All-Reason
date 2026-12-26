@@ -169,6 +169,14 @@ function BuildersTM:Init()
 	self:checkLists()
 end
 
+--what the builder makes for a kind of FactionLists: the building of its own side, whatever the side of the team (a builder
+--given by an ally), if it is among its build options; its unit def ID, nil if not
+function BuildersTM:DefOf(builder, kind)
+	local FACTION = FactionLists[builder.UNIT.side]
+	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION[kind]] ---@type table?
+	return UNIT and self:builds(builder, UNIT.defId) and UNIT.defId or nil
+end
+
 --FactionLists against ArmyGM: every name a unit, every unit built by the one before. A side without its commander
 --is not in the game (the units of Legion are there only with its modoption, gamedata/unitdefs.lua)
 function BuildersTM:checkLists()
@@ -219,7 +227,8 @@ function BuildersTM:Add(builder) --a BuildersB, made with its unit
 end
 
 --the units of the team: the ones of FactionLists for the side, but the lab that LabsTM chooses (FirstLab) and the
---cheapest builder that it makes
+--cheapest builder that it makes. For the labs, and to count (BuildingsTM:CountOf, of every side): what a builder makes is
+--of its own side (DefOf)
 function BuildersTM:setFaction(FACTION, side)
 	---@diagnostic disable-next-line: missing-fields
 	local TEAM = {} ---@type FactionList
@@ -746,16 +755,16 @@ function BuildersTM:expanderMex(builder) --the next extractor (tryMex), of the e
 end
 
 --order 24: a free geo spot in our area (BuildingsTM:FreeGeo, the closest to the builder) is taken as an extractor, with
---the geothermal of the faction, by the closest builder in expansion to it (closestExpansion)
+--its geothermal, by the closest builder in expansion to it (closestExpansion)
 function BuildersTM:tryGeo(builder)
-	local defID = self.DEFS.geo
+	local defID = self:DefOf(builder, "geo")
 	local x, _, z = spGetUnitPosition(builder.id)
-	if not defID or not x or not self:builds(builder, defID) then
+	if not defID or not x then
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
 	local g, geoX, geoZ = buildingstm:FreeGeo(builder.UNIT, x, z)
-	if not g or not self:closestExpansion(builder, defID, geoX, geoZ) then
+	if not g or not self:closestExpansion(builder, "geo", geoX, geoZ) then
 		return false
 	end
 	local key, placeX, placeZ = buildingstm:TakeGeo(g, defID, builder.id)
@@ -767,13 +776,15 @@ function BuildersTM:tryGeo(builder)
 	return true
 end
 
---the builder is the closest to x, z (in a straight line) of the builders in expansion that make defID and reach it
-function BuildersTM:closestExpansion(builder, defID, x, z)
+--the builder is the closest to x, z (in a straight line) of the builders in expansion that make a building of the kind
+--and reach it
+function BuildersTM:closestExpansion(builder, kind, x, z)
 	local least, best = math.huge, nil ---@type number, table?
 	for _, other in ipairs(self.LIST) do
 		local expanding = other == builder
 			or other.ready and not self.ai.alliesam:Fled(other.id) and self:BuilderRole(other) == "expansion"
-		if expanding and self:mayDefend(other, defID, x, z) then
+		local defID = expanding and self:DefOf(other, kind)
+		if defID and self:mayDefend(other, defID, x, z) then
 			local otherX, _, otherZ = spGetUnitPosition(other.id)
 			local distance = (otherX - x) ^ 2 + (otherZ - z) ^ 2
 			if distance < least or distance == least and best and other.id < best.id then
@@ -812,7 +823,7 @@ function BuildersTM:paysTower(defID) --the metal stored pays the tower: it comes
 end
 
 function BuildersTM:pushPair(builder) --the tower of the extractor of a push (pairStart): first, or after
-	local x, z, key, tower = builder.x, builder.z, builder.key, self.DEFS.llt
+	local x, z, key, tower = builder.x, builder.z, builder.key, self:DefOf(builder, "llt")
 	if not tower or not self:paysTower(tower) then
 		builder.pairNext = "tower"
 	elseif self:mexTower(builder, x, z) then
@@ -977,8 +988,8 @@ local JOBS = {} ---@type table<string, fun(self: table, builder: table, INTENT: 
 --pending are under way: storage, mstorage, converter
 local function nearBase(self, builder, INTENT)
 	local job = INTENT.job
-	local defID = self.DEFS[job]
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+	local defID = self:DefOf(builder, job)
+	if not defID or self:underWay(defID, INTENT) then
 		return false
 	end
 	return self:tryPlace(builder, job, defID, "mix")
@@ -1023,7 +1034,7 @@ function JOBS.assistLab(self, builder)
 end
 
 function JOBS.assistNano(self, builder)
-	return self:tryAssist(builder, self.DEFS.nano)
+	return self:tryAssist(builder, "nano")
 end
 
 function JOBS.llt(self, builder)
@@ -1031,11 +1042,8 @@ function JOBS.llt(self, builder)
 end
 
 function JOBS.baseRadar(self, builder)
-	local defID = self.DEFS.radar
-	local taken = defID ~= nil
-		and self:Doing("baseRadar") == 0
-		and self:builds(builder, defID)
-		and self:tryPlace(builder, "radar", defID, "mix")
+	local defID = self:DefOf(builder, "radar")
+	local taken = defID ~= nil and self:Doing("baseRadar") == 0 and self:tryPlace(builder, "radar", defID, "mix")
 	if taken then
 		self:radarLine(builder, builder.isCommander and "opening:commander" or "opening:builder", "base", 0)
 	end
@@ -1051,21 +1059,23 @@ function BuildersTM:tryOpening(builder, job)
 	return JOBS[job](self, builder, nil)
 end
 
---the builder helps the construction of defID of ours closest to it, else the builder of ours that goes to build one
-function BuildersTM:tryAssist(builder, defID)
+--the builder helps the construction of ours of the kind, of any side, closest to it, else the builder of ours that goes
+--to build one
+function BuildersTM:tryAssist(builder, kind)
 	local x, _, z = spGetUnitPosition(builder.id)
-	if not x or not defID then
+	if not x then
 		return false
 	end
 	local best, least = nil, math.huge ---@type integer?, number
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
 		local distance = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 or math.huge
-		if CARD.defId == defID and distance < least then
+		if BuildingKinds[CARD.UNIT.name] == kind and distance < least then
 			best, least = CARD.id, distance
 		end
 	end
 	for unitID, other in pairs(self.BUILDERS) do
-		if not best and other ~= builder and other.defID == defID and not other.buildingID then
+		local UNIT = other.defID and not other.buildingID and self.ai.armygm.DEFS[other.defID] ---@type table?
+		if not best and other ~= builder and UNIT and BuildingKinds[UNIT.name] == kind then
 			best = unitID
 		end
 	end
@@ -1085,8 +1095,8 @@ end
 --not open: hostile, or its middle not safe for it), place (no place free), line (beyond the line), near (too close to
 --another), or what ControlAM:SafeTo says (tower, mobile, road)
 function BuildersTM:tryOutpost(builder, kind, x, z)
-	local defID = self.DEFS[kind]
-	if not defID or not self:builds(builder, defID) then
+	local defID = self:DefOf(builder, kind)
+	if not defID then
 		return false, "builds"
 	end
 	local controlam = self.ai.controlam
@@ -1243,9 +1253,9 @@ end
 --an advanced extractor on the spot of PlacementTM:Mex2: on an extractor of ours, that the engine reclaims when it is
 --finished, or on an empty spot (order 58: a line emptymex of the black box)
 function BuildersTM:tryMex2(builder)
-	local defID = self.DEFS.mex2
+	local defID = self:DefOf(builder, "mex2")
 	local x, _, z = spGetUnitPosition(builder.id)
-	if not defID or not x or not self:builds(builder, defID) then
+	if not defID or not x then
 		return false
 	end
 	local start = self:clock()
@@ -1265,20 +1275,19 @@ end
 --the fusion of the level 2, or the advanced one if the builder builds it and ManagementTM wants it (AdvancedFusion); with
 --an advanced one of ours alive never the normal one (order 89). In a cell of its own, with the big yard free (tryPlace)
 function BuildersTM:tryFusion(builder)
-	local managementtm = self.ai.managementtm
-	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
-	if advanced and self:builds(builder, advanced) and managementtm:AdvancedFusion(defID) then
+	local defID, advanced = self:DefOf(builder, "fusion"), self:DefOf(builder, "afusion")
+	if advanced and self.ai.managementtm:AdvancedFusion() then
 		defID = advanced
-	elseif self.ai.alliesam:FusionAlive(self.teamId, advanced) then
+	elseif self.ai.alliesam:FusionAlive(self.teamId, "afusion") then
 		return false
 	end
-	return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, "fusion", defID)
+	return defID ~= nil and self:tryPlace(builder, "fusion", defID)
 end
 
 --the advanced converter, while fewer than pending are under way, in a cell of its own (tryPlace)
 function BuildersTM:tryAconverter(builder, INTENT)
-	local defID = self.DEFS.aconverter
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+	local defID = self:DefOf(builder, "aconverter")
+	if not defID or self:underWay(defID, INTENT) then
 		return false
 	end
 	return self:tryPlace(builder, "aconverter", defID)
@@ -1287,9 +1296,9 @@ end
 --the advanced geothermal (order 72, the eco of level 2: BuildersTM:t2EcoJob) on the closest free geo spot that the
 --builder reaches (BuildingsTM:FreeGeo): true if taken
 function BuildersTM:tryAgeo(builder)
-	local defID = self.DEFS.ageo
+	local defID = self:DefOf(builder, "ageo")
 	local x, _, z = spGetUnitPosition(builder.id)
-	if not defID or not x or not self:builds(builder, defID) then
+	if not defID or not x then
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
@@ -1369,22 +1378,17 @@ function BuildersTM:tryEnergy(builder, INTENT)
 		return false
 	end
 	local fusion = managementtm:Input("fusions") > 0 --order 58: with a fusion of ours, only the solar
-	local tide = self.DEFS.tide
-	if
-		not fusion
-		and self.ai.economytm:Tidal()
-		and tide
-		and self:builds(builder, tide)
-		and self:tryPlace(builder, "tide", tide, "mix")
-	then
+	local tide = self:DefOf(builder, "tide")
+	if not fusion and self.ai.economytm:Tidal() and tide and self:tryPlace(builder, "tide", tide, "mix") then
 		return true
 	end
-	if not fusion and self:advancedSolar(builder) and self:tryPlace(builder, "advsol", self.DEFS.advsol, "mix") then
+	local advsol = not fusion and self:advancedSolar(builder)
+	if advsol and self:tryPlace(builder, "advsol", advsol, "mix") then
 		return true
 	end
 	local kind = fusion and "solar" or managementtm:EnergyKind()
-	local defID = self.DEFS[kind]
-	if not defID or not self:builds(builder, defID) then
+	local defID = self:DefOf(builder, kind)
+	if not defID then
 		return false
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -1394,20 +1398,17 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	return self:tryPlace(builder, kind, defID)
 end
 
---an eco builder that makes it, the incomes over its costs in ADVSOL_SECONDS, no advanced lab under way
+--the advanced solar of an eco builder that makes it, the incomes over its costs in ADVSOL_SECONDS, no advanced lab under
+--way: its unit def ID, nil if not
 function BuildersTM:advancedSolar(builder)
-	local economytm, defID = self.ai.economytm, self.DEFS.advsol
-	if
-		not defID
-		or self:limitOf(builder) ~= "eco"
-		or not self:builds(builder, defID)
-		or self.ai.labstm:Input("t2Building") > 0
-	then
-		return false
+	local economytm, defID = self.ai.economytm, self:DefOf(builder, "advsol")
+	if not defID or self:limitOf(builder) ~= "eco" or self.ai.labstm:Input("t2Building") > 0 then
+		return nil
 	end
 	local UNIT = self.ai.armygm.DEFS[defID] ---@type table
-	return economytm:Now("energy", "income") >= UNIT.energyCost / ADVSOL_SECONDS
+	local pays = economytm:Now("energy", "income") >= UNIT.energyCost / ADVSOL_SECONDS
 		and economytm:Now("metal", "income") >= UNIT.metalCost / ADVSOL_SECONDS
+	return pays and defID or nil
 end
 
 function BuildersTM:builds(builder, defID) --the builder has defID in its build options
@@ -1426,8 +1427,8 @@ function BuildersTM:builds(builder, defID) --the builder has defID in its build 
 	return CAN[defID] == true
 end
 
---the buildings of defID not finished are as many as the intent allows; not the ones of the front (order 44: the nano
---turrets of frontNano)
+--the buildings of the kind of defID, of any side, not finished are as many as the intent allows; not the ones of the
+--front (order 44: the nano turrets of frontNano)
 function BuildersTM:underWay(defID, INTENT)
 	local _, pending = self.ai.buildingstm:CountOf(defID, "outpost")
 	return INTENT.pending ~= nil and pending >= INTENT.pending
@@ -1441,8 +1442,8 @@ end
 --not in a square of 2 x 2 cells half full of them (NanoCrowded); else none. The builders of the lab are an intent of
 --their own (LabsTM)
 function BuildersTM:tryBuildpower(builder, INTENT)
-	local defID = self.DEFS.nano
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+	local defID = self:DefOf(builder, "nano")
+	if not defID or self:underWay(defID, INTENT) then
 		return false
 	end
 	local placementtm = self.ai.placementtm
@@ -1593,16 +1594,17 @@ end
 
 --an extractor on the spot of PlacementTM:Mex: within reach of centreX, centreZ if given, else the next one (nextMex)
 function BuildersTM:tryMex(builder, centreX, centreZ, reach)
-	if not self:builds(builder, self.DEFS.mex or 0) then
+	local defID = self:DefOf(builder, "mex")
+	if not defID then
 		return false
 	end
 	local start = self:clock()
-	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, self.DEFS.mex, centreX, centreZ, reach)
+	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, defID, centreX, centreZ, reach)
 	self:lap("mex", start)
 	if not key then
 		return false
 	end
-	builder:Build("mex", key, self.DEFS.mex, spotX, spotZ)
+	builder:Build("mex", key, defID, spotX, spotZ)
 	return true
 end
 
@@ -2265,7 +2267,7 @@ function BuildersTM:onNeeds()
 	return #ORDER > 0 and table.concat(ORDER, ",") or "none"
 end
 
-function BuildersTM:countOf(kind) --"built+pending" of the buildings of kind
+function BuildersTM:countOf(kind) --"built+pending" of the buildings of kind, of any side
 	local defID = self.DEFS[kind]
 	if not defID then
 		return "-"
@@ -2430,7 +2432,7 @@ end
 --(TacticTM:pushNeeds): its spot, else its geo (pushGeo) and its tower, else a tower that covers its breach or choke
 --(pushTower). True if so; false once nothing is left to build (or promised to us): its jobs as before
 function BuildersTM:pushJob(builder)
-	local tactictm, buildingstm, defID = self.ai.tactictm, self.ai.buildingstm, self.DEFS.mex
+	local tactictm, buildingstm, defID = self.ai.tactictm, self.ai.buildingstm, self:DefOf(builder, "mex")
 	local arrived = tactictm.pushArrived and tactictm.PUSH
 	local k = arrived and tactictm.pushSpot
 	if not arrived or k and tactictm:towerOn(k) then
@@ -2440,7 +2442,7 @@ function BuildersTM:pushJob(builder)
 		return self:pushGeo(builder, tactictm.pushGeo)
 	elseif not k and tactictm.pushTowerX then
 		return self:pushTower(builder, tactictm.pushTowerX, tactictm.pushTowerZ)
-	elseif not k or buildingstm.SPOT_STATE[k] ~= 0 or not defID or not self:builds(builder, defID) then
+	elseif not k or buildingstm.SPOT_STATE[k] ~= 0 or not defID then
 		return false
 	end
 	local key, x, z = buildingstm:TakeSpot(k, defID, builder.id)
@@ -2458,8 +2460,8 @@ end
 --or while an enemy tower known covers it (as the spot, pushJob);
 --false if it cannot make one
 function BuildersTM:pushGeo(builder, g)
-	local defID = self.DEFS.geo
-	if not defID or not self:builds(builder, defID) then
+	local defID = self:DefOf(builder, "geo")
+	if not defID then
 		return false
 	end
 	local buildingstm, key = self.ai.buildingstm, nil

@@ -340,8 +340,8 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		assert.same({ true, true, "0,0" }, { B[41].waiting, B[43].waiting, follows(41, 43) })
 	end)
 
-	-- order 72 (pandaro): the eco of level 2
-	it("of level 2 on the eco: converters, else energy, else extractors; each under its condition", function()
+	-- orders 72 and 109 (pandaro): the eco of level 2
+	it("of level 2 on the eco: converters with the storage over 80%, else energy; then extractors", function()
 		outMany(21, 26)
 		out(41, "armack")
 		out(42, "armack") -- the eco
@@ -352,17 +352,13 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 				return TAKE[name] == true
 			end
 		end
-		local VALUES, use, excess = { fusionWanted = 0, energyOver = 1 }, 0, 0
+		local VALUES = { energyLevel = 0.81, energyAsk = 0 } -- the consumption low, all along
 		local Input = managementtm.Input
 		managementtm.Input = function(self, name)
 			return VALUES[name] or Input(self, name)
 		end
-		managementtm.Converters = function()
-			return 600, use
-		end
-		local Now = world.ai.economytm.Now
-		world.ai.economytm.Now = function(self, resource, field)
-			return field == "excess" and excess or Now(self, resource, field)
+		managementtm.Converters = function() -- they do not eat: the energy is asked all the same
+			return 600, 0
 		end
 		local function eco(names) -- what the eco tries, and the job it takes
 			TRIED, TAKE = {}, {}
@@ -373,13 +369,13 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			return table.concat(TRIED, ","), took and B[42].need or "none"
 		end
 		assert.same({ "tryAconverter", "t2eco:aconverter" }, { eco("tryAconverter") })
-		VALUES.energyOver = 0 -- the storage not enough: no converter; not converting: no energy
-		assert.same({ "tryMex2", "t2mex" }, { eco("tryMex2 tryAconverter") })
-		use = 100 -- converting, no overflow: the fusion, else the advanced geothermal
+		assert.same({ "tryAconverter,tryMex2", "t2mex" }, { eco("tryMex2 tryFusion tryAgeo") }) -- over: no energy
+		VALUES.energyLevel = 0.77 -- under: the fusion, the advanced geothermal, the extractors; no converter
+		assert.same({ "tryFusion", "t2eco:energy" }, { eco("tryFusion tryAconverter") })
 		assert.same({ "tryFusion,tryAgeo", "t2eco:energy" }, { eco("tryAgeo") })
-		excess = 50 -- it overflows: no energy
-		assert.same({ "tryMex2", "none" }, { eco("tryFusion") })
-		assert.equal(1, lines("t2idle unit=42 post=eco why=noeco stored=false converting=true overflow=true"))
+		assert.same({ "tryFusion,tryAgeo,tryMex2", "t2mex" }, { eco("tryMex2 tryAconverter") })
+		assert.same({ "tryFusion,tryAgeo,tryMex2", "none" }, { eco("") })
+		assert.equal(1, lines("t2idle unit=42 post=eco why=noeco stored=false"))
 	end)
 
 	describe("a helper", function()
@@ -481,14 +477,15 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 
 		it("of the extractors: the ones to upgrade over our finished ones, 0 without one", function()
 			local mexes = 0
+			out(41, "armack")
 			world.ai.buildingstm.Count = function() -- two of them promised or under way
 				return mexes + 2, 2
 			end
-			assert.equal(0, builderstm:needOf("mex"))
+			assert.equal(0, builderstm:needOf("mex", B[41]))
 			upgrades, mexes = 2, 8
-			assert.equal(0.25, builderstm:needOf("mex"))
+			assert.equal(0.25, builderstm:needOf("mex", B[41]))
 			upgrades = 8
-			assert.equal(1, builderstm:needOf("mex"))
+			assert.equal(1, builderstm:needOf("mex", B[41]))
 		end)
 
 		it("of the static: the enemy over the enemy and ours that may fire at it", function()

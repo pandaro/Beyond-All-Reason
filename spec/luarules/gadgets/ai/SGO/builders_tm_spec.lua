@@ -249,27 +249,27 @@ describe("SGO BuildersTM and BuildersB", function()
 			function()
 				advsolEconomy()
 				assert.are.same({ -ids.armadvsol }, { (orderOf(20)) })
-				assert.is_false(builderstm:advancedSolar(builderstm.BUILDERS[21])) -- of the expansion
+				assert.is_nil(builderstm:advancedSolar(builderstm.BUILDERS[21])) -- of the expansion
 			end
 		)
 
 		it("leave the advanced solar with the energy income under its energy in 30 seconds", function()
 			advsolEconomy({ energyIncome = 5000 / 30 })
-			assert.is_true(builderstm:advancedSolar(builder))
+			assert.equal(ids.armadvsol, builderstm:advancedSolar(builder))
 			setEconomy({ energyIncome = 160 })
-			assert.is_false(builderstm:advancedSolar(builder))
+			assert.is_nil(builderstm:advancedSolar(builder))
 		end)
 
 		it("leave the advanced solar with the metal income under its metal in 30 seconds", function()
 			advsolEconomy({ metalIncome = 350 / 30 })
-			assert.is_true(builderstm:advancedSolar(builder))
+			assert.equal(ids.armadvsol, builderstm:advancedSolar(builder))
 			setEconomy({ metalIncome = 11 })
-			assert.is_false(builderstm:advancedSolar(builder))
+			assert.is_nil(builderstm:advancedSolar(builder))
 		end)
 
 		it("give the advanced solar whatever is stored (order 34)", function()
 			advsolEconomy({ energy = 0, metal = 0 })
-			assert.is_true(builderstm:advancedSolar(builder))
+			assert.equal(ids.armadvsol, builderstm:advancedSolar(builder))
 		end)
 
 		-- block 2, pandaro on 22 December: advanced panels while the T2 is made are not intelligent
@@ -280,17 +280,17 @@ describe("SGO BuildersTM and BuildersB", function()
 			SgoTeam.place(world, 40, "armack", cell(3, 3))
 			local _, x, z = world.ai.placementtm:Place("lab", ids.armalab, 40, world.ai.armygm.UNITS.armack)
 			advsolEconomy()
-			assert.is_true(builderstm:advancedSolar(builder)) -- only taken
+			assert.equal(ids.armadvsol, builderstm:advancedSolar(builder)) -- only taken
 			SgoTeam.place(world, 60, "armalab", world.grid:RawPosToIndex(x, z), x, z)
 			SgoTeam.created(world, 60, 40)
 			world.frame = world.frame + 1 -- an input is read once a frame
-			assert.is_false(builderstm:advancedSolar(builder))
+			assert.is_nil(builderstm:advancedSolar(builder))
 			ecoAt(21)
 			builderstm.BUILDERS[21]:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(21)) })
 			SgoTeam.finished(world, 60)
 			world.frame = world.frame + 1
-			assert.is_true(builderstm:advancedSolar(builder))
+			assert.equal(ids.armadvsol, builderstm:advancedSolar(builder))
 		end)
 
 		it("make two solars, then wind generators in cells of their own, on a windy map", function()
@@ -340,10 +340,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("storage", builder.need)
 		end)
 
-		-- order 83 (pandaro): one builder, the energy over 0.75 at 250 of income: the storage, then the converter
+		-- order 83 (pandaro): one builder, the energy over 0.8 at 250 of income: the storage, then the converter
 		it("make the energy storage before the converter, with one builder", function()
 			eco20()
-			world.flows.energy.income, world.energy = 250, 800
+			world.flows.energy.income, world.energy = 250, 810
 			needsAt(0)
 			spotsTaken()
 			builder:OwnerBuilt()
@@ -351,7 +351,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local _, x, z = orderOf(20)
 			create(700, "armestor", x, z, 20)
 			needsAt(16 * 30) -- the intents again, the storage under way
-			SgoTeam.finished(world, 700) -- the energy still over 0.75
+			SgoTeam.finished(world, 700) -- the energy still over 0.8
 			assert.are.same({ -ids.armmakr }, { (orderOf(20)) })
 			assert.are.equal("converter", builder.need)
 		end)

@@ -276,15 +276,20 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(3, alive("builder") + labstm.QUEUED.builder)
 		end)
 
-		it("asks again for a builder that dies in the lab, before it is out", function()
+		it("is still to come when its builder dies in the lab: the engine starts it again", function()
 			finishLab()
 			local first = produce("armck")
 			assert.are.equal(2, #batches())
 			SgoTeam.dead(world, first)
 			assert.are.equal(0, alive("builder"))
 			assert.is_nil(labstm.MADE[first])
-			-- the batch of the dead one is out: only the one asked when it went in is left
-			assert.are.equal(1, #labstm.LABS[LAB_ID].BATCHES)
+			local BATCHES = labstm.LABS[LAB_ID].BATCHES
+			assert.are.equal(2, #BATCHES)
+			assert.are.equal(2, labstm.QUEUED.builder)
+			local again = produce("armck") -- it is of the first batch, not of the second
+			assert.are.equal(BATCHES[1], labstm.MADE[again])
+			assert.are.equal(0, BATCHES[2].entered)
+			assert.are.equal(2, #batches())
 		end)
 
 		it("does not count the commander, or a builder of another team", function()
@@ -333,12 +338,15 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(2, #batches())
 		end)
 
-		it("counts a unit that dies in the lab as out", function()
+		it("has a unit that dies in the lab still to come", function()
 			for _ = 1, 3 do
 				produce("armpw", true)
 			end
 			local fourth = produce("armpw")
 			SgoTeam.dead(world, fourth)
+			assert.are.equal(1, #batches())
+			assert.are.equal(2, labstm.QUEUED.army)
+			produce("armpw", true) -- the fourth, again
 			assert.are.equal(2, #batches())
 		end)
 
@@ -533,7 +541,7 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(0, labstm.QUEUED.builder)
 		end)
 
-		it("leaves the units that were in it to count as out, and asks nothing more", function()
+		it("leaves nothing to come of the units that were in it, and asks nothing more", function()
 			labstm.nextBatch = function()
 				return "army"
 			end

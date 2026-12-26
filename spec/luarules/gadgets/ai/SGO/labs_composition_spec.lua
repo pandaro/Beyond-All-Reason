@@ -445,7 +445,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			assert.is_false(labstm:listAdmits(ids.armzeus, "metal"))
 			NOW.metal.level = 751
 			assert.is_true(labstm:listAdmits(ids.armzeus, "metal"))
-			NOW.energy.level, NOW.energy.storage = 800, 1000
+			NOW.energy.level, NOW.energy.storage = 760, 1000 -- under the 0.8 of the converters (order 109)
 			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 9 }
 			assert.is_false(labstm:listAdmits(ids.armwar, "energy")) -- 9 units
 			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 10 }

@@ -467,12 +467,13 @@ end
 
 local T2_KINDS = { "mex2", "fusion", "afusion", "aconverter" } ---@type string[] the buildings of the level 2 but the lab
 
-function LabsTM:t2KindOf(defId) --lab, mex2, fusion, afusion, aconverter; nil if none
+function LabsTM:t2KindOf(defId) --lab, mex2, fusion, afusion, aconverter, of any side; nil if none
 	if defId == self:T2Lab() then
 		return "lab"
 	end
+	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
 	for _, kind in ipairs(T2_KINDS) do
-		if self.ai.builderstm.DEFS[kind] == defId then
+		if UNIT and BuildingKinds[UNIT.name] == kind then
 			return kind
 		end
 	end

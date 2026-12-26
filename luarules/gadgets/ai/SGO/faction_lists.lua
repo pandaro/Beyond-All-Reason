@@ -96,6 +96,16 @@ FactionLists = {
 	},
 }
 
+--name -> its kind in FactionLists, of every side: a team may have builders and buildings of other sides (given), so what
+--a builder makes is asked by the kind (BuildersTM:DefOf) and what the team has is counted by it (BuildingsTM:countIn)
+---@type table<string, string>
+BuildingKinds = {}
+for _, FACTION in pairs(FactionLists) do
+	for kind, name in pairs(FACTION) do
+		BuildingKinds[name] = kind
+	end
+end
+
 --the towers that the builders make, by class (order 96, pandaro). Of the ground: light, medium, heavy of level 1; popup,
 --that hides, and heavy of level 2. Of the air: airlight, airheavy of level 1; flak of level 2.
 --A tower that is not here is never made: the plasma, the antiair of middle size (armferret, cormadsam, legrhapsis;

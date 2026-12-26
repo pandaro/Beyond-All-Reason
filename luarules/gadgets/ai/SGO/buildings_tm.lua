@@ -147,6 +147,13 @@ function BuildingsTM:Init()
 			self.NANOS[UNIT.defId] = UNIT.buildDistance or 0
 		end
 	end
+	self.KINDS = {} ---@type table<integer, string?> unit def ID -> its kind in FactionLists, of every side (countIn)
+	for name, kind in pairs(BuildingKinds) do
+		local UNIT = self.ai.armygm.UNITS[name] ---@type table?
+		if UNIT then
+			self.KINDS[UNIT.defId] = kind
+		end
+	end
 	self:spots()
 	self:scratch()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
@@ -315,8 +322,8 @@ function BuildingsTM:FacingOf(key) --of the building of the place of key: of a l
 	return CELL and facingAt(CELL, key % KEY_STEP) or FACING
 end
 
---the places of defID in our cells, own or extra: how many have a building or a builder, how many of them are not
---built yet, and of these how many are started (a building there, not finished); not in the cells of skipRole
+--the places in our cells, own or extra, of defID or of its kind of another side (countIn): how many have a building or a
+--builder, how many of them are not built yet, and of these how many are started (a building there, not finished); not in the cells of skipRole
 function BuildingsTM:CountOf(defID, skipRole)
 	local total, pending, started = 0, 0, 0
 	for _, i in ipairs(self.OPEN.LIST) do
@@ -329,13 +336,17 @@ function BuildingsTM:CountOf(defID, skipRole)
 	return total, pending, started
 end
 
---the same in a cell: its own places only if they are of defID, its extra places one by one (placeAt)
+--the same in a cell: its own places only if they are of the kind of defID, its extra places one by one (placeAt). Of a
+--building of FactionLists the ones of every side count: a builder of another side makes its own (BuildersTM:DefOf)
 function BuildingsTM:countIn(CELL, defID)
+	local KINDS = self.KINDS
+	local kind = KINDS[defID] or defID
 	local STATE, EXTRAS, base = CELL.STATE, CELL.EXTRAS, CELL.base
 	local total, pending, started = 0, 0, 0
-	for n = CELL.defID == defID and 1 or base + 1, #STATE do
+	for n = (KINDS[CELL.defID] or CELL.defID) == kind and 1 or base + 1, #STATE do
 		local state = STATE[n]
-		if state ~= 0 and (n <= base or EXTRAS[3 * (n - base)] == defID) then
+		local extraID = n > base and EXTRAS[3 * (n - base)]
+		if state ~= 0 and (n <= base or (KINDS[extraID] or extraID) == kind) then
 			local building = state > 0 and not self.FINISHED[state]
 			total = total + 1
 			pending = pending + ((state < 0 or building) and 1 or 0)

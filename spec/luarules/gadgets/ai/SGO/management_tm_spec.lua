@@ -20,9 +20,9 @@ describe("SGO ManagementTM", function()
 
 	-- the parts of the storages full, after the short average of EconomyTM. The energy is wanted (order 52): asked 1.2
 	-- times the income
-	local function stored(metal, energy)
+	local function stored(metal, energy, pull)
 		world.metal, world.energy = metal * world.metalStorage, energy * 1000
-		world.flows.metal.income, world.flows.energy.income, world.flows.energy.pull = 90, 3000, 3600
+		world.flows.metal.income, world.flows.energy.income, world.flows.energy.pull = 90, 3000, pull or 3600
 		world.frame = world.frame + 16 * SECOND
 		world.ai.economytm:Update()
 		managementtm:refresh(true)
@@ -104,16 +104,20 @@ describe("SGO ManagementTM", function()
 		end)
 
 		it(
-			"finished: never a normal one, with the storage full too; the advanced one if the energy is wanted",
+			"finished: another advanced one under 80% of the energy, with little consumed; never a normal one",
 			function()
 				SgoTeam.finished(world, advanced)
-				stored(0.5, 1) -- full: no fusion is wanted (EnergyNeeded), and before the normal one was made all the same
-				assert.is_false(managementtm:EnergyNeeded())
-				assert.is_false(builderstm:tryFusion(eco))
-				assert.is_nil(eco.job)
-				stored(0.5, 0.4)
-				assert.is_true(builderstm:tryFusion(eco))
+				stored(0.5, 0.77, 100) -- order 109 (pandaro): the consumption does not count, nor do the converters
+				assert.is_true(builderstm:t2EcoJob(eco))
 				assert.equal(ids.armafus, eco.defID)
+				eco:Build("mex2", -1, ids.armmoho, 300, 700)
+				stored(0.5, 0.81)
+				builderstm:t2EcoJob(eco)
+				assert.is_true(eco.defID ~= ids.armafus and eco.defID ~= ids.armfus)
+				local UNIT = world.ai.armygm.UNITS.armack -- one that does not build it: no normal one either
+				UNIT.BUILDS, builderstm.CAN_BUILD[UNIT.defId] = { "armmoho", "armfus" }, nil
+				stored(0.5, 0.4)
+				assert.is_false(builderstm:tryFusion(eco))
 			end
 		)
 
@@ -207,9 +211,6 @@ describe("SGO ManagementTM", function()
 
 		it("not free: the eco of level 2 goes on with the next job of its list", function()
 			make("armfus", 900, 200, builder("armack", 850, 200, "mex").id, false)
-			managementtm.Converters = function()
-				return 600, 600 -- they eat: energy, then the advanced extractors
-			end
 			local AGEO = 0
 			builderstm.tryAgeo = function()
 				AGEO = AGEO + 1
