@@ -4,18 +4,13 @@ shard_include("builders_b")
 --it chooses is in CommanderTM (order 94).
 --Order 64 (pandaro): the commander is managed only here and in CommanderTM; the other modules give it no job, they answer
 --the questions of the two
---(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
---open breach of the vote of the towers: StaticAM:OpenBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
+--(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
 --step, or of following the push, waits while a building of its own is under way (busy); only its flight leaves it.
 --Block 2 (pandaro): to follow the T2 of the extractors it does not leave a building it took either, not begun yet
---(taken): the tower it voted for a breach is a place promised, that closes the breach for who looks (StaticAM), and
---leaving it opened it again, back and forth with no tower made; so the breach is not looked at meanwhile
---(CommanderTM:t2MexLeader). Free, it looks at its step before its next job
+--(taken). Free, it looks at its step before its next job
 --(CommanderTM:Job). Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
---1 expander: out for an open breach, with a T2 of the extractors to follow, first the tower of the vote that covers
---it, no other (block 2, pandaro); then
---the next extractor (BuildersTM:expanderMex, PlacementTM:frontMex: of the ones it
+--1 expander: the next extractor (BuildersTM:expanderMex, PlacementTM:frontMex: of the ones it
 --may take, near it and toward the front). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:Advance of the spot under 0.5, as
 --commanderPoints); with none it stays here: the towers of the line (frontNano, frontTower). It never goes
 --to the front from here by itself: only after home. Order 87: for home (4) and for the T2 of the extractors (3) as from
@@ -30,8 +25,8 @@ shard_include("builders_b")
 --of the army (ArmyPlace, MayWork). Out of a push it does not follow: it waits at the cell of its section of the line
 --closest to it
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) while it leads (it has a job: BuildersTM:leads; block
---2, pandaro: not beside one with no job), while the breach of the vote of the towers
---is closed (OpenBreach, looked at every HELP_RECHECK); with none to follow any more back to 1 (order 87, the reviewer)
+--2, pandaro: not beside one with no job), when that one makes an antiair tower too; a breach
+--of the line is of the other builders and of the army (order 108, pandaro); with none to follow any more back to 1 (order 87, the reviewer)
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at

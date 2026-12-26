@@ -62,7 +62,7 @@ local SAFE_JOBS = { mex = true, mex2 = true, geo = true, frontnano = true, defen
 --order 95: elmos from the middle of the base within which a builder does not flee: it is already where it would go
 local FLEE_HOME = 500 --@tune 250 1000
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
-BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander looks again for a tower after it (CommanderTM)
+BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander asks again for its LLT after it (CommanderTM)
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
@@ -280,6 +280,7 @@ function BuildersTM:Ready(builder)
 	if extractor and builder.post == "expansion" then
 		self:extractorDone(builder)
 	end
+	self:airJobDone(builder)
 	self:release(builder)
 	local advanced = LotsGM.IsAdvanced(builder.UNIT)
 	local team = built and advanced and self.ai.labstm:GiftOut(builder)
@@ -495,8 +496,6 @@ function BuildersTM:assign(builder)
 		builder:Job() --order 64: the commander only by CommanderTM, no intent of others
 		self:pairStart(builder)
 		return
-	elseif self.FACTION and self:AntiairJob(builder) then --order 91: with a threat of the air, before the other jobs
-		return
 	elseif self.FACTION and LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander then
 		if self:roleJob(builder) then
 			self:pairStart(builder)
@@ -558,9 +557,13 @@ end
 
 --the jobs of its own of an eco builder of level 1 after the opening (roleJob): the advanced lab when it is due (order
 --60, pandaro: the T2 first; t2First), the lab or the nano turret (nanoFirst), then the intents but the extractors; true
---if taken. Order 60: while it follows, again every HELP_RECHECK (ecoRecheck)
+--if taken. Order 60: while it follows, again every HELP_RECHECK (ecoRecheck). Order 108: after one, an antiair tower
 function BuildersTM:ecoJob(builder)
-	return self:t2First(builder) or self:tryT1Again(builder) or self:nanoFirst(builder) or self:intentJob(builder, true)
+	return self:AntiairJob(builder)
+		or self:t2First(builder)
+		or self:tryT1Again(builder)
+		or self:nanoFirst(builder)
+		or self:intentJob(builder, true)
 end
 
 --the T1 lab made again (order 60, LabsTM:T1Again), in a cell of the labs: true if taken, a line t1lab of the black box.
@@ -642,7 +645,7 @@ end
 function BuildersTM:ecoRecheck(builder, frame)
 	builder.checkFrame = frame
 	local leaderID = builder.leaderID
-	if not self:resumeLab(builder) and not self:AntiairJob(builder) and not self:ecoJob(builder) then
+	if not self:resumeLab(builder) and not self:ecoJob(builder) then
 		return
 	end
 	self.counts.leftHelp = self.counts.leftHelp + 1
@@ -689,9 +692,11 @@ function BuildersTM:nanoFirst(builder)
 end
 
 --the first advanced builder upgrades our extractors first (FirstT2Mex); then the job of its post
---(builders_posts.lua)
+--(builders_posts.lua). Order 108: after one, an antiair tower
 function BuildersTM:advancedJob(builder)
-	if self:FirstT2Mex(builder) and self:tryMex2(builder) then
+	if self:AntiairJob(builder) then
+		return true
+	elseif self:FirstT2Mex(builder) and self:tryMex2(builder) then
 		builder.need = "t2first"
 		return true
 	end
@@ -723,9 +728,10 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---an expander (order 49): a geothermal or an extractor, else it keeps its post and helps (helpJob). The radar of its last extractor comes before (assign)
+--an expander (order 49): a geothermal or an extractor, else it keeps its post and helps (helpJob). The tower and
+--the radar of its last extractor come before (assign), then its antiair tower (order 108)
 function BuildersTM:expansionJob(builder)
-	if self:tryGeo(builder) or self:expanderMex(builder) then
+	if self:AntiairJob(builder) or self:tryGeo(builder) or self:expanderMex(builder) then
 		return true
 	end
 	return self:helpJob(builder)
@@ -2064,13 +2070,13 @@ function BuildersTM:FleeEnd(builder, how, frame)
 end
 
 --a builder that helps takes a job that it can do now, else it goes on helping: one of level 2 a big yard that nobody
---works on (resumeYard), as in assign; a lab that nobody works on (resumeLab), an antiair tower, in the opening one of
+--works on (resumeYard), as in assign; a lab that nobody works on (resumeLab), in the opening one of
 --the jobs before its own, else a job of the opening or an intent
 function BuildersTM:recheck(builder, frame)
 	builder.checkFrame = frame
 	local took ---@type boolean
 	local level2 = LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander
-	if level2 and self:resumeYard(builder) or self:resumeLab(builder) or self:AntiairJob(builder) then
+	if level2 and self:resumeYard(builder) or self:resumeLab(builder) then
 		took = true
 	elseif builder.opening then
 		took = self:openingJob(builder, builder.need)

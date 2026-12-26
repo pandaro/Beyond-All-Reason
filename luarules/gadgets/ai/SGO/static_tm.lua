@@ -54,8 +54,7 @@ end
 -- the answers to who builds
 
 --a tower of the ground on the line by the vote (order 44), of the classes of a static, or with who expands now
---(BuildersTM:Expands) only its own (expanderTower; order 96): the pairs from the best, only the urgent ones with urgent
---("breach": only the ones that cover the open breach); of
+--(BuildersTM:Expands) only its own (expanderTower; order 96): the pairs from the best, only the urgent ones with urgent; of
 --a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (ControlAM:SafeTo, order 43), the free
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
 --safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
@@ -79,7 +78,7 @@ function StaticTM:LineTower(builder, urgent)
 		local V = self.VOTES[n]
 		local i, defID = V.i, V.defID
 		local POS = grid.CELLS[i].POS
-		if not LEFT[i] and (not urgent or self:urgent(V, urgent)) then
+		if not LEFT[i] and (not urgent or self:urgent(V)) then
 			mark = self:lap("voteMs", mark)
 			local why, safe, cause = nil, nil, nil ---@type string?, boolean?, string?
 			local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
@@ -131,11 +130,10 @@ function StaticTM:lap(key, start)
 	return now
 end
 
---a pair urgent for the first tower of a static: it covers the open breach, or (not with urgent "breach") a cell of the
---section with no defence
-function StaticTM:urgent(V, urgent)
-	return V.breach > 0
-		or urgent ~= "breach" and self.VOTE_D[V.i] == 0 and self.ai.alliesam:CellDefence(self.teamId, V.i) == 0
+--a pair urgent for the first tower of a static: it covers the open breach, or a cell of the section with no
+--defence
+function StaticTM:urgent(V)
+	return V.breach > 0 or self.VOTE_D[V.i] == 0 and self.ai.alliesam:CellDefence(self.teamId, V.i) == 0
 end
 
 --the tower of the push at x, z, of its extractor or geothermal, or that closes its breach or choke (BuildersTM:mexTower;

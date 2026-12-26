@@ -48,8 +48,6 @@ function CommanderTM:Add(id, commander)
 		id = id, ---@type integer
 		B = commander, ---@type table its CommanderB
 		step = 1, ---@type integer its step (NextStep)
-		breachNext = 0, ---@type integer when the breach is looked at again (t2MexLeader)
-		breachOpen = false, ---@type boolean the breach looked at
 		pushing = false, ---@type boolean order 64: it follows the push (SetPush)
 		--the last ArmyPlace: the middle of the base, the way to the army (a unit vector), the middle of the army from
 		--the base along it (MayWork)
@@ -205,16 +203,16 @@ function CommanderTM:dgunNoLine(CARD, frame, id, TARGET, why, energy, near, x, z
 end
 
 --the step that can be now, and why it changes (see the top of commander_b.lua): t3 (home); t2mex; line (home no more:
---to the front), none or breach (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from the
---expansion too. t2lab (pandaro, 26 December 2026): with no T2 of the extractors, our advanced lab to help (t2LabWork),
+--to the front), none (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from the
+--expansion too, while that T2 leads (BuildersTM:leads: alive, not fled, with a job; block 2, pandaro: not beside one that
+--waits), whatever is open in the line (order 108, pandaro). t2lab (pandaro, 26 December 2026): with no T2 of the extractors, our advanced lab to help (t2LabWork),
 --from any step but t3; over with none, the step it had
 function CommanderTM:NextStep(id, frame)
 	local CARD = self.CARDS[id]
 	if self.ai.enemyam:ArmyLevel() >= 3 then
 		return 4, "t3"
 	end
-	local leader, why = self:t2MexLeader(CARD, frame)
-	if leader then
+	if self.ai.builderstm:leads(self.ai.builderstm.t2Mex) then
 		return 3, "t2mex"
 	elseif self:t2LabWork() then
 		return 5, "t2lab"
@@ -222,9 +220,9 @@ function CommanderTM:NextStep(id, frame)
 	if CARD.step == 4 then
 		return 2, "line"
 	elseif CARD.step == 5 then
-		return CARD.fieldStep, why
+		return CARD.fieldStep, "none"
 	end
-	return CARD.step == 2 and 2 or 1, why
+	return CARD.step == 2 and 2 or 1, "none"
 end
 
 --what it helps to have the first advanced builder (step 5), its unit ID, and true if it is a builder: the builder of ours
@@ -267,28 +265,6 @@ function CommanderTM:t2LabJob(CARD) --step 5: it guards what t2LabWork says, not
 	end
 	B.need = "commander:t2lab"
 	return true
-end
-
---the T2 of the extractors it follows (step 3): one that leads (BuildersTM:leads: alive, not fled, with a job; block 2,
---pandaro: only while it leads, as every helper, and not beside one that waits), while the breach is closed; else nil,
---and why: none, breach. The breach is not looked at while a tower of its own is promised, that closes it only for who
---looks: the tower begun, or left, it is looked at at once
-function CommanderTM:t2MexLeader(CARD, frame)
-	local builderstm = self.ai.builderstm
-	local leader = builderstm.t2Mex ---@type table?
-	if not builderstm:leads(leader) then
-		return nil, "none"
-	end
-	if Toolbox.TowerPromised(CARD.B) then
-		CARD.breachNext = frame
-	elseif frame >= CARD.breachNext then
-		CARD.breachNext, CARD.breachOpen =
-			frame + BuildersTM.HELP_RECHECK, self.ai.staticam:OpenBreach(self.teamId).count > 0
-	end
-	if CARD.breachOpen then
-		return nil, "breach"
-	end
-	return leader, nil
 end
 
 --it changes to the step of NextStep (CommanderB:stepTurn, Job), with its line; its FIGHT behind the army is given again
@@ -447,9 +423,7 @@ end
 --its job after the opening, out of home (CommanderB:Job), given to its behaviour: true. First the T1 lab
 --(tryT1Again), out of the expansion without an eco (order 60); with no lab of ours at all it is of a builder, or the
 --opening is open again and the commander plays it (S8, ManagementTM:LookOpening).
---Expander, out for an open breach (it would follow the T2 of the extractors: NextStep why breach), first the
---tower of the vote that covers it, no other (frontTower "breach"); then
---its extractor (BuildersTM:expanderMex), else the towers of the line as before (order 44: frontNano,
+--Expander its extractor (BuildersTM:expanderMex), else the towers of the line as before (order 44: frontNano,
 --frontTower); t2mex it follows the T2 of
 --the extractors; t2lab it helps the advanced lab (t2LabJob); home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
@@ -468,9 +442,7 @@ function CommanderTM:Job(id)
 		CARD.armyX = nil
 		return true
 	elseif step == 1 then
-		if why == "breach" and builderstm:frontTower(B, "breach") then --block 2 (pandaro): the tower that closes it first
-			return true
-		elseif builderstm:expanderMex(B) then
+		if builderstm:expanderMex(B) then
 			return true
 		elseif builderstm:frontNano(B) then
 			return true

@@ -51,6 +51,10 @@ function BuildersB:Init()
 	self.pairID = false ---@type integer|false
 	self.pairPush = false ---@type boolean it is of the push (order 57)
 	self.pairTower, self.pairCell = 0, 0 ---@type integer, integer the tower of who expands and its cell, of a pair not of a push
+	--order 108: after a job of its post an antiair tower may come (BuildersTM:AntiairJob): the post it did it for, nil if
+	--none since its last antiair tower, and where
+	self.airAfter = nil ---@type string?
+	self.airX, self.airZ = 0, 0 ---@type number, number
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing

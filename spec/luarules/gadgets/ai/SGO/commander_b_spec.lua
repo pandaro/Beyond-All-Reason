@@ -229,9 +229,6 @@ describe("SGO CommanderB (order 49)", function()
 				local t2 = out(41, "armack")
 				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
 				builderstm.t2Mex = t2
-				world.ai.staticam.OpenBreach = function()
-					return { count = 0 }
-				end
 				assert.same({ 3, 41 }, { turn() })
 				assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=1 why=t2mex"))
 				builderstm:Remove(t2) -- dead: the posts are made again at its next job (CommanderTM:Job looks at its step)
@@ -281,9 +278,6 @@ describe("SGO CommanderB (order 49)", function()
 				t1.job, t1.defID = "mex", nil
 				turn()
 				assert.same({ 5, "assist", LAB }, { commander.CARD.step, commander.job, commander.buildingID })
-				world.ai.staticam.OpenBreach = function()
-					return { count = 0 }
-				end
 				local t2 = out(41, "armack")
 				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
 				builderstm.t2Mex, builderstm.T2_OUT[1] = t2, 41
@@ -293,8 +287,8 @@ describe("SGO CommanderB (order 49)", function()
 			end)
 		end)
 
-		-- block 2 (pandaro: it finishes the job it took): the real breach (StaticAM:OpenBreach), that a tower promised closes
-		describe("out for a breach, with a T2 of the extractors that leads", function()
+		-- order 108 (pandaro): a breach open does not take it off the T2 of the extractors
+		describe("a breach open, with a T2 of the extractors that leads", function()
 			local t2 ---@type table
 			local votes ---@type integer
 
@@ -304,71 +298,28 @@ describe("SGO CommanderB (order 49)", function()
 				builderstm.t2Mex = t2
 				world.breaches[cell(1, 1)] = { cell(4, 2) } -- a free path to our base: the breach is open
 				votes = 0
-				builderstm.frontTower = function(_, unit) -- the tower that covers it, taken
+				builderstm.frontTower = function(_, unit)
 					votes = votes + 1
 					unit:Build("defence", -9, world.ids.armllt, 900, 384)
 					return true
 				end
 			end)
 
-			it("its tower taken closes the breach for who looks: it makes it, then follows the T2", function()
-				assert.same({ 1, 0 }, { turn() })
+			it("it follows it, also while that one makes an antiair tower, and makes none of its own", function()
+				assert.same({ 3, 41 }, { turn() })
+				world.airThreat = 50
+				t2.job, t2.antiair = "defence", true
+				world.frame = world.frame + builderstm.HELP_RECHECK + 1
+				assert.same({ 3, 41 }, { turn() })
 				builderstm:assign(commander)
-				assert.same({ "defence", -9, 1 }, { commander.job, commander.key, votes })
-				for _ = 1, 3 do -- three looks: its own promise would close it
-					world.frame = world.frame + builderstm.HELP_RECHECK
-					assert.same({ 1, 0 }, { turn() })
-					assert.is_true(commander.CARD.breachOpen)
-					assert.same({ "defence", -9, 900 }, { commander.job, commander.key, commander.x })
-				end
-				assert.same({ 0, 1 }, { lines("commander unit=10 step="), votes })
-				SgoTeam.place(world, 950, "armllt", 1, 900, 384).beingBuilt = true -- the tower is born
-				commander.buildingID = 950
-				assert.same({ 1, 0 }, { turn() })
-				SgoTeam.finished(world, 950)
-				builderstm:Ready(commander) -- finished: the step before the next job, no other vote
-				assert.same({ 3, "follow", 41, 1 }, { commander.CARD.step, commander.job, commander.leaderID, votes })
-				assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=1 why=t2mex"))
-			end)
-
-			it(
-				"its tower lost on the way: the breach is open, it stays out for it, not one look after the T2",
-				function()
-					assert.same({ 1, 0 }, { turn() })
-					builderstm:assign(commander)
-					world.frame = world.frame + builderstm.HELP_RECHECK
-					assert.same({ 1, 0 }, { turn() })
-					builderstm:Ready(commander) -- its job over with no tower (BuildersTM:dropLost, check)
-					assert.same({ 1, "defence", 2 }, { commander.CARD.step, commander.job, votes })
-					assert.equal(0, lines("commander unit=10 step="))
-				end
-			)
-
-			it("first the tower that closes the breach; with no T2 to follow, the extractor", function()
-				local urgent ---@type boolean|string?
-				local frontTower = builderstm.frontTower
-				builderstm.frontTower = function(self, unit, first)
-					urgent = urgent or first
-					return frontTower(self, unit)
-				end
-				builderstm.expanderMex = function(_, unit)
-					unit:Build("mex", -8, world.ids.armmex, 500, 300)
-					return true
-				end
-				assert.same({ 1, 0 }, { turn() })
-				builderstm:assign(commander)
-				assert.same({ "defence", "breach", 1 }, { commander.job, urgent, votes })
-				builderstm:release(commander)
-				builderstm:Remove(t2) -- no T2 to follow: the breach is of the vote of the towers, at its turn
-				builderstm:assign(commander)
-				assert.same({ "mex", 1 }, { commander.job, votes })
+				assert.same({ "follow", 41, 0 }, { commander.job, commander.leaderID, votes })
+				assert.equal(1, lines("commander unit=10 step="))
 			end)
 
 			-- block 2, item 7: no new swing between the T2 that waits and the one that leads
 			it(
 				"the T2 with no job: an expander again; the T2 leads again: its job taken first, then after it",
 				function()
-					world.breaches = {}
 					assert.same({ 3, 41 }, { turn() })
 					t2.waiting = true
 					assert.same({ 1, "defence", 1 }, { (turn()), commander.job, votes })
@@ -1475,19 +1426,14 @@ describe("SGO CommanderB (order 49)", function()
 			assert.same({ "mex", "commander:mex" }, { commander.job, commander.need })
 		end)
 
-		it("follows the T2 of the extractors with the breach closed; not with it open", function()
+		it("follows the T2 of the extractors while it has a job, with a breach open too", function()
 			SgoTeam.place(world, 41, "armack", 1, 600, 384)
 			local t2 = SgoTeam.behaviour(world, 41)
 			t2.ready, t2.waiting, t2.job, t2.post = true, false, "mex2", "mex"
 			builderstm.t2Mex = t2
-			local open = 1
 			world.ai.staticam.OpenBreach = function()
-				return { count = open }
+				return { count = 1 }
 			end
-			assert.equal(2, turn())
-			open = 0
-			assert.equal(2, turn()) -- the breach looked at again after HELP_RECHECK
-			world.frame = world.frame + builderstm.HELP_RECHECK
 			assert.same({ 3, "follow", 41 }, { turn(), commander.job, commander.leaderID })
 			assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=2 why=t2mex"))
 			t2.waiting = true -- with no job: not beside it, an expander again (block 2)
@@ -1496,10 +1442,6 @@ describe("SGO CommanderB (order 49)", function()
 			t2.waiting = false
 			builderstm:release(commander)
 			assert.equal(3, turn())
-			open = 1
-			world.frame = world.frame + builderstm.HELP_RECHECK
-			assert.equal(1, turn()) -- to the expansion (order 87)
-			assert.equal(1, lines("step=1 name=expansion from=3 why=breach"))
 		end)
 
 		-- S8 (pandaro): with no lab at all it is of a builder, or of the opening open again

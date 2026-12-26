@@ -294,7 +294,7 @@ describe("SGO ManagementTM", function()
 		for _, name in ipairs({ "armlab", "armalab" }) do
 			it("is finished by the first builder free, before any other job: " .. name, function()
 				local lab = leave(name)
-				builderstm.AntiairJob = function()
+				builderstm.openingJob = function()
 					error("a job before the lab")
 				end
 				local con = builder("armck", 400, 420, "eco") -- of level 1 too
@@ -302,7 +302,7 @@ describe("SGO ManagementTM", function()
 				assert.same({ "assist", lab, "resumelab" }, { con.job, con.buildingID, con.need })
 				assert.equal(CMD.GUARD, world.orders[#world.orders].commands[1])
 				assert.is_false(builderstm:resumeLab(eco)) -- one is on it
-				builderstm.AntiairJob = nil -- the true one again
+				builderstm.openingJob = nil -- the true one again
 				SgoTeam.finished(world, lab)
 				assert.are_not.equal(lab, con.buildingID)
 			end)

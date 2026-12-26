@@ -3556,9 +3556,17 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.equal(x, (world.ai.placementtm:pushRadar(ids.armrad, 1000))) -- no more in sight: a place at once
 		end)
 
-		-- order 91 (pandaro): the antiair in the base and at the front, from the first plane seen, by every builder
+		-- order 91 (pandaro): the antiair in the base and at the front, from the first plane seen; order 108: by post
 		describe("AntiairJob", function()
 			local inBase, AIR ---@type boolean, table
+			-- the builder has the post and has just done a job of it, at x, z
+			local function after(post, x, z)
+				builder.post, builder.airAfter, builder.airX, builder.airZ = post, post, x or 500, z or 300
+				if ecoBuilder.post == post then
+					ecoBuilder.post = nil
+				end
+			end
+
 			before_each(function()
 				inBase = true
 				AIR = world.DEFS[ids.armrl]
@@ -3575,6 +3583,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.tactictm.BehindLine = function()
 					return true
 				end
+				after("static")
 			end)
 
 			local function within(x, z)
@@ -3589,11 +3598,12 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are_not.equal(ids.armrl, builder.defID)
 			end)
 
-			it("a plane seen and then gone: the tower of the base anyway, before the other jobs", function()
+			it("a plane seen and then gone: the tower of the base anyway, by the eco", function()
 				world.airThreat, world.airThreatWhy, world.enemies = 50, "plane", {}
 				world.frame = 9000
 				assert.equal(0, (world.ai.enemyam:GunshipMetal()))
-				builderstm:assign(builder)
+				after("eco")
+				assert.is_true(builderstm:AntiairJob(builder))
 				assert.same({ "defence", ids.armrl, "antiair:base" }, { builder.job, builder.defID, builder.need })
 				assert.is_true(within(384, 384))
 				assert.is_nil(statictm:airBase(ecoBuilder)) -- its builder goes there
@@ -3602,18 +3612,130 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("a plane seen and then gone: the tower of the front anyway, its range behind the line", function()
 				world.airThreat, world.airThreatWhy, world.enemies = 50, "plane", {}
 				world.frame, inBase = 9000, false
-				builderstm:assign(builder)
+				assert.is_true(builderstm:AntiairJob(builder))
 				assert.same({ "defence", ids.armrl, "antiair:line" }, { builder.job, builder.defID, builder.need })
 				assert.is_true(within(600, 384))
 			end)
 
-			it("a builder of the base with nothing to do there goes to the front; not the eco", function()
+			it("a static in the base too goes to the front; not the eco", function()
 				world.airThreat = 50
-				SgoTeam.place(world, 80, "armrl", cell(2, 2)) -- 384, 384: 216 from the point of the front
-				AIR.RANGE.A = 200 -- 700, 384
+				SgoTeam.place(world, 80, "armrl", cell(2, 2)) -- 384, 384
+				AIR.RANGE.A = 120 -- the point of the front: 780, 384
 				assert.equal("line", (statictm:Antiair(builder)))
 				builder.post = "eco"
 				assert.is_nil(statictm:Antiair(builder))
+			end)
+
+			-- order 108 (pandaro)
+			it("who expands: its light one beside the extractor just made, also in the base; looked at once", function()
+				world.airThreat = 50
+				after("expansion", 1000, 700)
+				world.env.DebugGM.BLACKBOX = true
+				world.echoes = {}
+				assert.is_true(builderstm:AntiairJob(builder))
+				assert.same({ "defence", ids.armrl, "antiair:mex" }, { builder.job, builder.defID, builder.need })
+				assert.is_true(within(1000, 700))
+				assert.matches(
+					"aatower event=start where=mex name=armrl cell=%d+ unit=20 role=expansion level=1",
+					table.concat(world.echoes, "\n")
+				)
+				builderstm:release(builder)
+				local AirThreat = world.ai.enemyam.AirThreat
+				world.ai.enemyam.AirThreat = function()
+					return false
+				end
+				after("expansion", 1000, 700)
+				assert.is_false(builderstm:AntiairJob(builder))
+				world.ai.enemyam.AirThreat = AirThreat -- it went on: no way back to that extractor
+				assert.is_false(builderstm:AntiairJob(builder))
+			end)
+
+			it("never first, never two in a row, after a job of its post; the post stays", function()
+				world.airThreat = 50
+				local covered = false
+				statictm.Antiair = function()
+					if not covered then
+						return "line", -9, ids.armrl, 700, 384
+					end
+				end
+				local function done(job, unitID, name) -- a building of the builder finished
+					SgoTeam.place(world, unitID, name, 1, 700, 384)
+					builder.job, builder.buildingID, builder.antiair = job, unitID, job == "defence" and name == "armrl"
+					builderstm:airJobDone(builder)
+					builderstm:release(builder)
+				end
+				builder.airAfter = nil
+				assert.is_false(builderstm:AntiairJob(builder)) -- just out
+				done("assist", 901, "armllt") -- helped, not its own
+				assert.is_false(builderstm:AntiairJob(builder))
+				done("defence", 902, "armllt")
+				covered = true
+				assert.is_false(builderstm:AntiairJob(builder)) -- none lacks: a static asks again
+				covered = false
+				assert.is_true(builderstm:AntiairJob(builder))
+				assert.equal("static", builder.post)
+				builderstm:posts(builder)
+				assert.equal("static", builder.post)
+				done("defence", 903, "armrl")
+				assert.is_false(builderstm:AntiairJob(builder)) -- not two in a row
+				done("radar", 904, "armrad")
+				assert.is_true(builderstm:AntiairJob(builder))
+				builderstm:release(builder)
+				done("radar", 905, "armrad")
+				builder.post = "expansion" -- another post: not after a job of that one
+				assert.is_false(builderstm:AntiairJob(builder))
+				done("defence", 906, "armllt") -- of who expands the tower goes with the extractor
+				assert.is_false(builderstm:AntiairJob(builder))
+				done("mex", 907, "armmex")
+				assert.is_true(builderstm:AntiairJob(builder))
+			end)
+
+			it("a helper, the commander and one fled make none", function()
+				world.airThreat = 50
+				assert.is_false(builderstm:AntiairJob(commander))
+				builder.post = nil
+				assert.is_false(builderstm:AntiairJob(builder))
+				builder.airAfter = nil
+				assert.is_false(builderstm:AntiairJob(builder))
+				after("static")
+				world.ai.alliesam.Fled = function()
+					return true
+				end
+				assert.is_false(builderstm:AntiairJob(builder))
+			end)
+
+			it("in the list of each post, before its next job, also with a breach open", function()
+				world.airThreat = 50
+				world.breaches[1001] = { cell(3, 1) }
+				for post, job in pairs({ static = "staticJob", eco = "ecoJob", expansion = "expansionJob" }) do
+					after(post, 700, 384)
+					assert.is_true(builderstm[job](builderstm, builder))
+					assert.is_true(builder.antiair)
+					builderstm:release(builder)
+				end
+				after("static")
+				assert.is_true(builderstm:advancedJob(builder))
+				assert.is_true(builder.antiair)
+			end)
+
+			it("none within twice the range of one as dear, on the place taken too; one just out", function()
+				local function covered(x)
+					return statictm:airCovered(ids.armrl, x, 384)
+				end
+				SgoTeam.place(world, 80, "armrl", 1, 384, 384).beingBuilt = true
+				assert.same({ true, false }, { covered(384 + 600), covered(384 + 601) })
+				AIR.metalCost = AIR.metalCost + 1 -- of both: as dear
+				assert.is_true(covered(984))
+				ecoBuilder.job, ecoBuilder.defID, ecoBuilder.x, ecoBuilder.z = "defence", ids.armrl, 1500, 384
+				assert.same({ true, false }, { covered(2100), covered(2101) })
+				world.airThreat = 50
+				after("expansion", 1300, 500)
+				local AirOpen = statictm.airOpen
+				statictm.airOpen = function() -- the point is free, the place is not
+					return true
+				end
+				assert.is_nil(statictm:Antiair(builder))
+				statictm.airOpen = AirOpen
 			end)
 
 			-- order 96 (pandaro): only the heavy one asks the income, and not held it is skipped
@@ -3705,6 +3827,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("an eco keeps it (order 14bis: it leaves the other towers)", function()
 				world.airThreat = 50
 				eco20()
+				after("eco")
 				assert.is_true(builderstm:AntiairJob(builder))
 				assert.is_false(builderstm:ecoDrop(builder))
 				builder:Build("defence", -9, ids.armllt, 1000, 700)
@@ -4532,49 +4655,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			-- order 52: the nano where there are many towers (armnanotc 230 of metal, 400 of build distance)
-			-- block 2, after the check: out for an open breach the first tower is one that covers it, no other urgent one
-			it("of the commander out for a breach: the one that covers it, or its extractor", function()
-				income = 5 -- only the armllt
-				world.ai.controlam.groundOf = function()
-					return { mtype = "bot" }
-				end
-				world.ai.controlam.NearNetwork = function(_, _, i)
-					return i
-				end
-				world.ai.controlam.Advance = function()
-					return 0.2
-				end
-				world.breaches[cell(2, 2)] = { cell(4, 1) }
-				world.ai.tactictm.LineCells = function()
-					return { cell(1, 3), cell(2, 3) }, 2 -- its section, with no defence: urgent too
-				end
-				world.units[10].x, world.units[10].z = 128, 640 -- the commander in 1, 3
-				SgoTeam.place(world, 41, "armack", 1, 384, 384)
-				local t2 = SgoTeam.behaviour(world, 41)
-				t2.ready, t2.waiting, t2.job, t2.post = true, false, "mex2", "mex"
-				builderstm.t2Mex = t2
-				commander.ready, commander.CARD.step = true, 1
-				builderstm.expanderMex = function(_, unit)
-					unit:Build("mex", -1, ids.armmex, 300, 300)
-					return true
-				end
-				local function votes()
-					world.echoes = {}
-					builderstm:release(commander)
-					commander:Job()
-					return table.concat(world.echoes, "\n"):match("towervote .- breach=(%d)")
-				end
-				assert.same({ "1", "defence" }, { votes(), commander.job })
-				for X = 2, 4 do
-					for Z = 1, 3 do
-						world.threat[cell(X, Z)] = 85 -- no cell that covers it is safe
-					end
-				end
-				world.frame = world.frame + 200
-				assert.is_nil(votes())
-				assert.equal("mex", commander.job)
-			end)
-
 			describe("the nano of the towers", function()
 				local level
 				before_each(function()

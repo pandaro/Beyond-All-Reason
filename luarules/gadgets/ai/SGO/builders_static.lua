@@ -13,9 +13,13 @@ local spGetGameFrame = Spring.GetGameFrame
 --the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
 --the radar first (order 54: with the breach open almost always it would do nothing else); the radar, whatever the
 --energy stored (block 2: pandaro took the limit away); an urgent tower, if not looked at already; the tower of the line
---with the best vote. The antiair is not here: every builder makes it (AntiairJob, order 91). A line staticjob. True if
---taken
+--with the best vote. Order 108: after each of them, with a breach open too, an antiair tower if one lacks (AntiairJob).
+--A line staticjob. True if taken
 function BuildersTM:staticJob(builder)
+	if self:AntiairJob(builder) then
+		self:staticLine(builder, "antiair")
+		return true
+	end
 	local start = self:clock()
 	local nano = self:frontNano(builder)
 	self:lap("nano", start)
@@ -195,16 +199,38 @@ function BuildersTM:frontTower(builder, urgent)
 	return true
 end
 
---the tower of StaticTM:Antiair made by the builder, a defence of the base or of the line: true if taken. Order 91: every
---builder that looks for a job, before its other jobs (assign, recheck, ecoRecheck)
+--the antiair tower of the builder (StaticTM:Antiair): true if taken. Order 108 (pandaro): a job of the list of its post
+--(ecoJob, expansionJob, staticJob, advancedJob), after one of the others (airJobDone), never the first nor two in a row; a
+--helper, the commander and one fled make none. Who expands looks once after its extractor, there
 function BuildersTM:AntiairJob(builder)
+	if not builder.airAfter or builder.airAfter ~= builder.post or self.ai.alliesam:Fled(builder.id) then
+		return false
+	end
 	local where, key, defID, x, z = self.ai.statictm:Antiair(builder)
+	if where or self:Expands(builder) then
+		builder.airAfter = nil
+	end
 	if not where then
 		return false
 	end
 	builder:Build("defence", key, defID, x, z)
 	builder.need, builder.antiair = "antiair:" .. where, true
 	return true
+end
+
+--the job of the builder is over (Ready): if it is a job of its post, a building made by it, an antiair tower may be next
+--(AntiairJob). Of who expands only an extractor or a geothermal: its towers and its radar go with it
+function BuildersTM:airJobDone(builder)
+	local job = builder.job
+	local CARD = builder.buildingID
+		and job ~= "assist"
+		and job ~= "reclaim"
+		and self.ai.alliesam:Unit(builder.buildingID)
+	if not CARD or not CARD.finished or CARD.dead or builder.antiair then
+		return
+	elseif not self:Expands(builder) or job == "mex" or job == "mex2" or job == "geo" then
+		builder.airAfter, builder.airX, builder.airZ = builder.post, CARD.x, CARD.z
+	end
 end
 
 --the radar of the static (order 58): the first of PlacementTM:RadarPlaces that it reaches and can take (block 2: one
