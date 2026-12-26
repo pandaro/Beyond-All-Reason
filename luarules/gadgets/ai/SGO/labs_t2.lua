@@ -45,7 +45,7 @@ local NONE = {} ---@type table[]
 ---@field written boolean the line of the choice is written
 ---@field due integer? t2Due the last time, for its line
 ---@field GIFT table the advanced builders for the allies (the user, T63c): TEAMS (the plan, once), asked (the batches),
----GIVEN (team -> unit ID), unitID and frame of the last one given, until it leaves
+---GIVEN (team -> unit ID, 0: it wants none any more), kept (our first one is out: it is ours), unitID and frame of the last one given, until it leaves
 
 function LabsTM:initT2() --at the Init of LabsTM
 	---@type SgoT2
@@ -55,7 +55,7 @@ function LabsTM:initT2() --at the Init of LabsTM
 		STARTED = { lab = 0, mex2 = 0, fusion = 0, afusion = 0, aconverter = 0 },
 		DONE = { lab = 0, mex2 = 0, fusion = 0, afusion = 0, aconverter = 0 },
 		written = false,
-		GIFT = { TEAMS = nil, asked = 0, GIVEN = {}, unitID = nil, frame = 0 },
+		GIFT = { TEAMS = nil, asked = 0, GIVEN = {}, kept = false, unitID = nil, frame = 0 },
 	}
 	self.T2_LABS = {} ---@type table<integer, integer|false> builder def ID -> its advanced lab, false if none
 	self.T3_LABS = {} ---@type table<integer, integer|false> builder def ID -> its lab of level 3, false if none
@@ -162,21 +162,21 @@ end
 --the next batch of Openings.T2_LAB_QUEUE for the lab, if it is the advanced lab that asked first: the first that
 --executor:Accept(BATCH, rec) takes; a batch with after = "mex" waits until the first advanced builder started
 --Openings.T2_FIRST_MEX extractors, or died (BuildersTM:FirstT2Over). A builder not due by the cadence
---(order 63, BuildersDue) is left: the second comes at once by the cadence (nextBatch). nil: the utility
+--(order 63, BuildersDue) is left, but the first, that is ours (pandaro, 26 December 2026); after it the gifts (giftBatch): the second comes at once by the cadence (nextBatch). nil: the utility
 function LabsTM:T2Batch(rec, executor)
 	local T2 = self.T2
 	if not LotsGM.IsAdvanced(rec.UNIT) then
 		return nil
 	end
 	T2.LAB = T2.LAB or rec
-	local GIFT = T2.LAB == rec and self:giftBatch(rec, executor)
+	local GIFT = T2.LAB == rec and T2.batch > 0 and self:giftBatch(rec, executor)
 	if GIFT then
 		return GIFT
 	end
 	local QUEUE = Openings.T2_LAB_QUEUE
 	while T2.LAB == rec and T2.batch < #QUEUE do
 		local BATCH = QUEUE[T2.batch + 1] --[[@as table]]
-		local left = BATCH.type == "builder" and not self:BuildersDue(rec)
+		local left = T2.batch > 0 and BATCH.type == "builder" and not self:BuildersDue(rec)
 		if not left and BATCH.after == "mex" and not self.ai.builderstm:FirstT2Over() then
 			return nil
 		end
@@ -340,17 +340,17 @@ function LabsTM:T2LabTaken(builder, defId, INTENT)
 	)
 end
 
--- the gifts: as soon as our advanced lab is finished, before our own advanced extractors, it makes an advanced builder
--- for every ally (of SGO, BARb or human) without level 2 that has an extractor the builder reaches from its start;
+-- the gifts: the first advanced builder of our lab is ours; right after it (pandaro, 26 December 2026) the lab makes one
+-- for every ally (of SGO, BARb or human) without level 2, nor a lab of it ordered (SignalsAM:HasT2Lab), that has an extractor the builder reaches from its start;
 -- each is given to its ally as it comes out (GiftOut says to whom, BuildersTM:Ready gives it), once an ally
 
 local GIFT_BATCH = { type = "builder", size = 1 }
 
 --the ally has level 2 (AlliesAM): a lab of level 2 or more, known and alive, or a unit of level 2 ever seen, as the
---builder that another team of ours gave it
+--builder that another team of ours gave it; or a builder of it took the advanced lab (known of a team of SGO only)
 function LabsTM:hasAdvanced(team)
 	local CARD = self.ai.alliesam:Player(team)
-	if CARD and CARD.level >= 2 then
+	if CARD and CARD.level >= 2 or self.ai.signalsam:HasT2Lab(team) then
 		return true
 	end
 	for _, LAB in pairs(CARD and CARD.LABS or NONE) do
@@ -398,11 +398,18 @@ function LabsTM:giftPlan(rec)
 	self:t2Line("gift", "plan teams=" .. (#GIFT.TEAMS > 0 and table.concat(GIFT.TEAMS, ",") or "none"))
 end
 
---a batch of one advanced builder for an ally, while fewer were asked than the allies of the plan; nil else
+--a batch of one advanced builder for the next ally of the plan that still wants it; nil else
 function LabsTM:giftBatch(rec, executor)
 	local GIFT = self.T2.GIFT
 	if not GIFT.TEAMS then
 		self:giftPlan(rec)
+	end
+	while GIFT.asked < #GIFT.TEAMS do
+		local team = GIFT.TEAMS[GIFT.asked + 1]
+		if not GIFT.GIVEN[team] and not self.ai.alliesam.DEAD[team] and not self:hasAdvanced(team) then
+			break
+		end
+		GIFT.GIVEN[team], GIFT.asked = GIFT.GIVEN[team] or 0, GIFT.asked + 1
 	end
 	if GIFT.asked < #GIFT.TEAMS and executor:Accept(GIFT_BATCH, rec) then
 		GIFT.asked = GIFT.asked + 1
@@ -411,11 +418,15 @@ function LabsTM:giftBatch(rec, executor)
 	end
 end
 
---an advanced builder is out (BuildersTM:Ready, that gives it): the team it goes to, the first ally of the plan
+--an advanced builder is out (BuildersTM:Ready, that gives it): none for the first of our lab (kept), else the team it goes to, the first ally of the plan
 --that has had none and still has no level 2 (an ally that made its own, or had a builder of another team of ours, is
 --left out), nil if none; the line "[SGO tactic] gift armack 1234 -> team 4"
 function LabsTM:GiftOut(builder)
 	local GIFT = self.T2.GIFT
+	if not GIFT.kept then
+		GIFT.kept = self:T2Finished()
+		return nil
+	end
 	for _, team in ipairs(GIFT.TEAMS or NONE) do
 		if not GIFT.GIVEN[team] then
 			GIFT.GIVEN[team] = builder.id
@@ -436,9 +447,10 @@ function LabsTM:roleLine(event, text) --"[SGO tactic] team=1 frame=900 gift arma
 	end
 end
 
---in the turn: a builder given that is still ours after GIFT_GRACE was not taken: it works for us
+--in the turn: whether we have an advanced lab, or one is ordered, told to the allies (SignalsAM); a builder given that is still ours after GIFT_GRACE was not taken: it works for us
 function LabsTM:watchGift()
 	local GIFT = self.T2.GIFT
+	self.ai.signalsam:SetT2Lab(self.teamId, INPUTS.t2Labs(self) > 0)
 	if not GIFT.unitID or spGetGameFrame() - GIFT.frame <= GIFT_GRACE then
 		return
 	end

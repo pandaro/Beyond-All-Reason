@@ -154,8 +154,16 @@ describe("SGO the labs, the air and the gifts of the team", function()
 			world.unreachable[MEX.x .. " " .. MEX.z] = true
 		end)
 
+		local function first() -- our lab, and its first advanced builder, that is ours (pandaro, 26 December 2026)
+			local rec = lab("armalab", cell(3, 2))
+			assert.is_nil(labstm.T2.GIFT.TEAMS)
+			labstm:ask(rec) -- the batch after the first
+			local ours = builder("armack", 700, 600)
+			assert.are_not.equal(SHARE_UNIT, (orderOf(ours.id)))
+		end
+
 		it("goes to an ally without an advanced lab and with an extractor we reach, once", function()
-			lab("armalab", cell(3, 2))
+			first()
 			assert.are.same({ 4 }, labstm.T2.GIFT.TEAMS)
 			local first = builder("armack", 700, 600)
 			local command, PARAMS = orderOf(first.id)
@@ -169,7 +177,7 @@ describe("SGO the labs, the air and the gifts of the team", function()
 			world.ai.alliesam.TEAMS = { 0, 1 }
 			world.starts[0] = world.starts[4]
 			SgoTeam.place(world, 2000, "armmex", cell(3, 1), nil, nil, 0)
-			lab("armalab", cell(3, 2))
+			first()
 			assert.are.same({ 0 }, labstm.T2.GIFT.TEAMS)
 			local first, orders = builder("armack", 700, 600), 0
 			for _, order in ipairs(world.orders) do
@@ -185,15 +193,25 @@ describe("SGO the labs, the air and the gifts of the team", function()
 		end)
 
 		it("is not given to an ally that has level 2 meanwhile: the builder of another team of ours", function()
-			lab("armalab", cell(3, 2))
+			first()
 			CARDS[4] = { level = 2, LABS = {} }
 			local first = builder("armack", 700, 600)
 			assert.are_not.equal(SHARE_UNIT, (orderOf(first.id)))
 			assert.are.equal(0, #lines("gift armack"))
 		end)
 
-		it("is the first batch of the advanced lab, once an ally of the plan", function()
-			lab("armalab", cell(3, 2))
+		it("is not made nor given if a builder of the ally took its advanced lab", function()
+			world.ai.signalsam:SetT2Lab(4, true)
+			first()
+			assert.are.same({}, labstm.T2.GIFT.TEAMS)
+			labstm.T2.GIFT.TEAMS = { 4 } -- it took it after the plan
+			local second = builder("armack", 700, 600)
+			assert.are_not.equal(SHARE_UNIT, (orderOf(second.id)))
+		end)
+
+		it("is the batch after the first builder, once an ally of the plan", function()
+			first()
+			assert.are.equal(1, #lines("event=batch lab=%d+ batch=builderx1$"))
 			assert.are.equal(1, #lines("event=batch lab=%d+ batch=builderx1 gift=1"))
 			assert.are.equal(0, #lines("gift=2"))
 		end)

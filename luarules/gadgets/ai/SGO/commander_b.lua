@@ -33,10 +33,13 @@ shard_include("builders_b")
 --2, pandaro: not beside one with no job), while the breach of the vote of the towers
 --is closed (OpenBreach, looked at every HELP_RECHECK); with none to follow any more back to 1 (order 87, the reviewer)
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
---3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Not for a lab of level 2 of ours under way: its builder and the nano
---turrets make it. Order 68 (pandaro): no more home with the army back: at the front,
+--3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at
 --its place as always.
+--5 t2lab (pandaro, 26 December 2026): with no T2 of the extractors yet, from when a builder of ours takes the advanced
+--lab: it guards that builder, then the lab, till its first advanced builder is out, that is the T2 of the extractors (3);
+--it does nothing else, and leaves a building it took but has not begun (busy). The builder dead or gone before the yard,
+--back to the step it had (CommanderTM:t2LabWork)
 --With no lab of ours at all it leaves its steps only if no builder can make it: the opening is open again (S8).
 --A point of the front line of its team as expander (CommanderTM:LinePoint, TacticTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50), its own metal with ours by its health (order 95). Where (CommanderTM:Flee; order 87, pandaro: the units are
@@ -148,6 +151,9 @@ function CommanderB:stepTurn(frame)
 		builderstm:release(self)
 		builderstm:posts(nil)
 		builderstm:assign(self)
+	elseif step == 5 and step == self.CARD.step and not self:busy() and commandertm:T2LabNew(self.id) then
+		self.ai.builderstm:release(self)
+		self.ai.builderstm:assign(self)
 	end
 end
 

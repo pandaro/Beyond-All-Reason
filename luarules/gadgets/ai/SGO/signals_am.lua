@@ -37,6 +37,7 @@ function SignalsAM:Init()
 	--the leaks of the alliance (order 84): blob id -> METAL, COUNT and ORDERED, team -> the metal and the number of its
 	--interceptors, and the metal of the raiders its labs make for the blob (LabsTM)
 	self.LEAKED = {} ---@type table<integer, table?>
+	self.T2_LAB = {} ---@type table<integer, boolean?> team of SGO -> it has an advanced lab, or a builder took one
 	self.TEAM_PLACES = {} ---@type table<integer, table?> team of SGO -> what it told of its places (teamPlaces)
 end
 
@@ -156,6 +157,16 @@ end
 
 function SignalsAM:BlobGone(id) --no blob has the id any more (EnemyAM:dropOld)
 	self.LEAKED[id] = nil
+end
+
+-- the advanced labs of the teams, for the gifts of the others (LabsTM)
+
+function SignalsAM:SetT2Lab(team, has) --the team has an advanced lab, under way too, or a builder that goes to make it
+	self.T2_LAB[team] = has
+end
+
+function SignalsAM:HasT2Lab(team)
+	return self.T2_LAB[team] == true
 end
 
 -- the base and the builders of the teams of SGO, for ControlAM:WhereFor, so only for the black box. The ones of a dead

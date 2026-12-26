@@ -240,6 +240,59 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		)
 
+		-- pandaro, 26 December 2026
+		describe("our advanced lab, with no T2 of the extractors yet", function()
+			local t1 ---@type table
+			local LAB = 60
+
+			before_each(function()
+				t1 = out(21)
+				world.ai.labstm.T2Lab = function()
+					return world.ids.armalab
+				end
+				t1.job, t1.defID, t1.waiting = "lab", world.ids.armalab, false
+			end)
+
+			it("ordered: it guards who took it, from the expansion and from the front, and goes back there", function()
+				assert.same({ 5, 21 }, { turn() })
+				assert.equal(1, lines("commander unit=10 step=5 name=t2lab from=1 why=t2lab"))
+				local orders = #world.orders
+				assert.same({ 5, 21 }, { turn() })
+				assert.equal(orders, #world.orders) -- the order it has holds
+				t1.job = "mex" -- it left it before the yard
+				assert.equal(1, (turn()))
+				toFront()
+				t1.job = "lab"
+				assert.equal(5, (turn()))
+				builderstm:Remove(t1)
+				assert.equal(2, (turn()))
+			end)
+
+			it("a building of its own begun first; one that it helps is left", function()
+				commander.job, commander.buildingID = "mex", 950
+				assert.equal(1, (turn()))
+				commander.job = "assist"
+				assert.same({ 5, 21 }, { turn() })
+			end)
+
+			it("then the lab, till its first advanced builder is out; then that one", function()
+				assert.equal(5, (turn()))
+				SgoTeam.place(world, LAB, "armalab", 1, 640, 384)
+				t1.job, t1.defID = "mex", nil
+				turn()
+				assert.same({ 5, "assist", LAB }, { commander.CARD.step, commander.job, commander.buildingID })
+				world.ai.staticam.OpenBreach = function()
+					return { count = 0 }
+				end
+				local t2 = out(41, "armack")
+				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
+				builderstm.t2Mex, builderstm.T2_OUT[1] = t2, 41
+				assert.same({ 3, 41 }, { turn() })
+				t1.job, t1.defID = "lab", world.ids.armalab -- another lab ordered: it stays with the T2
+				assert.same({ 3, 41 }, { turn() })
+			end)
+		end)
+
 		-- block 2 (pandaro: it finishes the job it took): the real breach (StaticAM:OpenBreach), that a tower promised closes
 		describe("out for a breach, with a T2 of the extractors that leads", function()
 			local t2 ---@type table

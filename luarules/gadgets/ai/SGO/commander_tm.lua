@@ -9,7 +9,7 @@ shard_include("toolbox")
 --where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
 
-local STEPS = { "expansion", "front", "t2mex", "home" } --the names of the steps, for the lines
+local STEPS = { "expansion", "front", "t2mex", "home", "t2lab" } --the names of the steps, for the lines
 --order 64 (pandaro): behind the row of the army and in from its flanks by this part of its build distance (ArmyPlace)
 local BEHIND_PART = 0.75
 --order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
@@ -57,6 +57,7 @@ function CommanderTM:Add(id, commander)
 		baseZ = 0, ---@type number
 		wayX = 1, ---@type number
 		wayZ = 0, ---@type number
+		fieldStep = 1, ---@type integer the step it goes back to after t2lab
 		depth = 0, ---@type number
 		stepRetreat = 0, ---@type integer the retreat of the army (TacticTM.retreats) of its last LLT (stepTower)
 		armyX = nil, ---@type number? where its last FIGHT behind the army went (armyJob)
@@ -79,7 +80,7 @@ function CommanderTM:Remove(id) --dead, or no longer ours; after BuildersTM:Remo
 	self.CARDS[id] = nil
 end
 
-function CommanderTM:Step(id) --1 to 4 (STEPS); nil for a unit that is no commander of ours
+function CommanderTM:Step(id) --1 to 5 (STEPS); nil for a unit that is no commander of ours
 	local CARD = self.CARDS[id]
 	return CARD and CARD.step
 end
@@ -205,7 +206,8 @@ end
 
 --the step that can be now, and why it changes (see the top of commander_b.lua): t3 (home); t2mex; line (home no more:
 --to the front), none or breach (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from the
---expansion too
+--expansion too. t2lab (pandaro, 26 December 2026): with no T2 of the extractors, our advanced lab to help (t2LabWork),
+--from any step but t3; over with none, the step it had
 function CommanderTM:NextStep(id, frame)
 	local CARD = self.CARDS[id]
 	if self.ai.enemyam:ArmyLevel() >= 3 then
@@ -214,11 +216,57 @@ function CommanderTM:NextStep(id, frame)
 	local leader, why = self:t2MexLeader(CARD, frame)
 	if leader then
 		return 3, "t2mex"
+	elseif self:t2LabWork() then
+		return 5, "t2lab"
 	end
 	if CARD.step == 4 then
 		return 2, "line"
+	elseif CARD.step == 5 then
+		return CARD.fieldStep, why
 	end
 	return CARD.step == 2 and 2 or 1, why
+end
+
+--what it helps to have the first advanced builder (step 5), its unit ID, and true if it is a builder: the builder of ours
+--that took the advanced lab, from the order to the lab finished; the lab under way whose builder is gone; the lab
+--finished, till its first advanced builder is out (BuildersTM.T2_OUT). nil with none, or with a T2 of the extractors
+--(BuildersTM.t2Mex), ours or given: that one is followed
+function CommanderTM:t2LabWork()
+	local builderstm, alliesam = self.ai.builderstm, self.ai.alliesam
+	local defId = not builderstm.t2Mex and self.ai.labstm:T2Lab()
+	if not defId then
+		return nil
+	end
+	for _, builder in ipairs(builderstm.LIST) do
+		local takes = builder.job == "lab" and builder.defID == defId and not builder.isCommander
+		if takes and not alliesam:Fled(builder.id) then
+			return builder.id, true
+		end
+	end
+	for _, CARD in ipairs(alliesam:List(self.teamId, "factory")) do
+		if CARD.UNIT.defId == defId and not (CARD.finished and builderstm.T2_OUT[1]) then
+			return CARD.id, false
+		end
+	end
+	return nil
+end
+
+function CommanderTM:T2LabNew(id) --at step 5, what it helps is not what it is to help now (t2LabWork)
+	local B, target = self.CARDS[id].B, self:t2LabWork()
+	return target ~= nil and target ~= (B.job == "follow" and B.leaderID or B.job == "assist" and B.buildingID)
+end
+
+function CommanderTM:t2LabJob(CARD) --step 5: it guards what t2LabWork says, nothing else; true
+	local B, builderstm = CARD.B, self.ai.builderstm ---@type table, table
+	local target, isBuilder = self:t2LabWork()
+	if isBuilder then
+		builderstm:follow(B, builderstm.BUILDERS[target])
+	elseif target and self:T2LabNew(CARD.id) then
+		builderstm:release(B)
+		B:Assist(target, false) --not as a lab: it stays between two batches too (BuildersTM:check)
+	end
+	B.need = "commander:t2lab"
+	return true
 end
 
 --the T2 of the extractors it follows (step 3): one that leads (BuildersTM:leads: alive, not fled, with a job; block 2,
@@ -248,6 +296,9 @@ end
 function CommanderTM:SetStep(id, frame, step, why)
 	local CARD = self.CARDS[id]
 	self:stepLine(CARD, frame, step, why)
+	if step == 5 then
+		CARD.fieldStep = (CARD.step == 2 or CARD.step == 4) and 2 or 1
+	end
 	CARD.step, CARD.armyX = step, nil
 end
 
@@ -400,7 +451,7 @@ end
 --tower of the vote that covers it, no other (frontTower "breach"); then
 --its extractor (BuildersTM:expanderMex), else the towers of the line as before (order 44: frontNano,
 --frontTower); t2mex it follows the T2 of
---the extractors; home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
+--the extractors; t2lab it helps the advanced lab (t2LabJob); home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
 --(mayGo). Block 2: free, the step is looked at first (NextStep), so no job is taken at a step that is over, to be left
 --at the next turn; the posts of the builders do not read its step, they stay
@@ -432,6 +483,8 @@ function CommanderTM:Job(id)
 		return true
 	elseif step == 4 then
 		return self:homeJob(CARD)
+	elseif step == 5 then
+		return self:t2LabJob(CARD)
 	elseif self:stepTower(CARD) or self:armyJob(CARD) then
 		return true
 	end
