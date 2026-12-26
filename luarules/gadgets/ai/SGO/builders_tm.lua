@@ -518,7 +518,7 @@ function BuildersTM:assign(builder)
 end
 
 --the job of the post (builders_posts.lua), taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced
---builder its own jobs (advancedJob). In the opening, the first intent it can do, the eco no extractor; after it, a static its own jobs
+--builder its own jobs (advancedJob). In the opening, the first intent it can do; after it, a static its own jobs
 --(staticJob); energy if its role wants it (ManagementTM:RoleEnergy); then an eco builder another T1 lab or the nano
 --turret if one is wanted (order 14, pandaro: no energy, no nano), before the storages, else the intents but the
 --extractors; an expander its own jobs (expansionJob); a helper helps (helpJob)
@@ -529,7 +529,7 @@ function BuildersTM:roleJob(builder)
 	elseif LotsGM.IsAdvanced(builder.UNIT) then
 		return self:advancedJob(builder)
 	elseif not managementtm:OpeningOver() then
-		return self:intentJob(builder, builder.post == "eco")
+		return self:intentJob(builder, false)
 	end
 	if self.ai.alliesam:Fled(builder.id) then --fled home: the jobs of the base (limitOf)
 		return self:intentJob(builder, true)
@@ -921,7 +921,12 @@ local OPENING_INTENTS = {
 }
 local HOME_KINDS = { "llt", "radar" } ---@type string[] what an eco keeps near its lab (homeJob), in the order
 ---@type table<string, boolean> the jobs that help
-local ASSISTS = { assistLab = true, assistNano = true }
+local ASSISTS = { assistLab = true, assistNano = true, assistEnergy = true }
+--the kinds of BuildingKinds of what they help (ToAssist)
+local ASSIST_KINDS = {
+	nano = { nano = true },
+	energy = { solar = true, advsol = true, wind = true, tide = true },
+} ---@type table<string, table<string, boolean>>
 
 --the first job of the opening for the builder that it can do, taken: true if so. Of the ones before the job before,
 --if given. D95-46 (pandaro): a job not taken has no place (OpeningRefused) only if its search found none, not for another
@@ -1014,8 +1019,8 @@ function JOBS.llt(self, builder)
 	return self:tryHome(builder, "llt")
 end
 
-function JOBS.baseRadar(self, builder)
-	return self:tryHome(builder, "radar")
+function JOBS.assistEnergy(self, builder)
+	return self:tryAssist(builder, "energy")
 end
 
 --order 114 (pandaro): where an eco makes its light tower and its radar: x, z of the lab it came out of (one not out of a
@@ -1084,26 +1089,32 @@ function BuildersTM:tryOpening(builder, job)
 	return JOBS[job](self, builder, nil)
 end
 
---the builder helps the construction of ours of the kind, of any side, closest to it, else the builder of ours that goes
---to build one
-function BuildersTM:tryAssist(builder, kind)
+--the construction of ours of the kind (ASSIST_KINDS), of any side, closest to the builder, else another builder of ours
+--that goes to build one: its unit ID, nil if none
+function BuildersTM:ToAssist(builder, kind)
 	local x, _, z = spGetUnitPosition(builder.id)
 	if not x then
-		return false
+		return nil
 	end
+	local KINDS = ASSIST_KINDS[kind]
 	local best, least = nil, math.huge ---@type integer?, number
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
 		local distance = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 or math.huge
-		if BuildingKinds[CARD.UNIT.name] == kind and distance < least then
+		if KINDS[BuildingKinds[CARD.UNIT.name]] and distance < least then
 			best, least = CARD.id, distance
 		end
 	end
 	for unitID, other in pairs(self.BUILDERS) do
 		local UNIT = other.defID and not other.buildingID and self.ai.armygm.DEFS[other.defID] ---@type table?
-		if not best and other ~= builder and UNIT and BuildingKinds[UNIT.name] == kind then
+		if not best and other ~= builder and UNIT and KINDS[BuildingKinds[UNIT.name]] then
 			best = unitID
 		end
 	end
+	return best
+end
+
+function BuildersTM:tryAssist(builder, kind) --the builder helps it (ToAssist): true if there is one
+	local best = self:ToAssist(builder, kind)
 	if not best then
 		return false
 	end

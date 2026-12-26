@@ -257,7 +257,8 @@ end
 ---@field over boolean
 ---@field again boolean open again, with no lab (LookOpening)
 ---@field pause string? why the lab waits in the opening (watchPause)
----@field metalOut boolean the metal was out with the lab finished (watchPause)
+---@field crew integer the builders of level 1 out, up to Openings.NANO_BUILDERS (watchPause)
+---@field mayLeave boolean one was out since there is a lab
 ---@field pauseFrame integer? the frame of the last change of pause
 
 --what a team out of its opening has (order 95, pandaro), in the order of the lines: a lab, a tower that fires at the
@@ -300,8 +301,9 @@ function ManagementTM:initOpening()
 		NO_PLACE = {}, --factor -> it has no place: it does not keep the opening open
 		over = false,
 		again = false,
-		pause = nil, --why the lab waits: metal, energy (the one that stalls, order 75) or nano (OpeningPause)
-		metalOut = false, --the metal was out with the lab finished: the commander goes and does not come back (mayLeave)
+		pause = nil, --why the lab waits: metal or energy, the one that stalls (OpeningPause, order 75)
+		crew = 0, --the builders of level 1 out, up to Openings.NANO_BUILDERS
+		mayLeave = false, --a builder was out since there is a lab: the commander goes and does not come back
 		pauseFrame = 0, --when pause changed
 	}
 	for _, name in ipairs(FACTORS) do
@@ -322,7 +324,7 @@ function ManagementTM:OpeningJobs(builder)
 	local JOBS, RECORDS, count = self.JOBS, self.RECORDS, 0
 	if not self.OPENING.over and (builder.isCommander or not LotsGM.IsAdvanced(builder.UNIT)) then
 		self:refresh(false)
-		local who = builder.isCommander and "commander" or builder.post == "eco" and "eco" or "builder"
+		local who = builder.isCommander and "commander" or "builder"
 		local fled = self.ai.alliesam:Fled(builder.id)
 		local far = not fled and self.ai.builderstm:FarFromBase(builder)
 		for _, RECORD in ipairs(RECORDS) do
@@ -431,30 +433,23 @@ end
 --order 75 (pandaro): only in the opening, while metal or energy stalls (stalls) the lab waits (LabsTM:hold) and a
 --builder of the opening makes energy (energyStall); then the lab goes on. The builders that help or wait look again. The black box:
 --"[SGO bb] <frame> <team> openpause event=pause res=metal level=12 expense=9.5 income=4.0" when the lab waits,
---"event=resume res=metal ... seconds=14" when it goes on, of the resource that stalled. Order 114 (pandaro): the lab
---waits while the eco makes the nano turret too, "res=nano"; and the commander goes out once the metal is out
+--"event=resume res=metal ... seconds=14" when it goes on, of the resource that stalled. Order 114: they look
+--again also when one more builder is out (crew)
 function ManagementTM:watchPause()
 	local OPENING, economytm = self.OPENING, self.ai.economytm
 	local pause = nil ---@type string?
 	if not OPENING.over then
 		pause = stalls(economytm, "metal") and "metal" or stalls(economytm, "energy") and "energy" or nil
-		pause = pause or (self:ecoMakesNano() and "nano" or nil)
 	end
-	local lab = not OPENING.over and not OPENING.MISSING.lab
-	local metalOut = lab and (OPENING.metalOut or economytm:Part("metal", 1) < Openings.METAL_OUT)
-	local left = metalOut and not OPENING.metalOut
-	OPENING.metalOut = metalOut
+	local crew = math.min(self.ai.builderstm:Crew(), Openings.NANO_BUILDERS)
+	local more = not OPENING.over and crew > OPENING.crew
+	OPENING.crew = crew
+	OPENING.mayLeave = not OPENING.MISSING.lab and (OPENING.mayLeave or crew > 0)
 	if pause ~= OPENING.pause then
 		self:setPause(pause)
-	elseif left then
+	elseif more then
 		self.ai.builderstm:OpeningChanged()
 	end
-end
-
---the first nano turret is under way, or promised, and the eco is there to make it
-function ManagementTM:ecoMakesNano()
-	local eco = self.OPENING.MISSING.nano and self.ai.builderstm:holder(1, "eco")
-	return eco and not self.ai.alliesam:Fled(eco.id) and countOf(self, "nano") > 0
 end
 
 function ManagementTM:setPause(pause)
@@ -462,15 +457,14 @@ function ManagementTM:setPause(pause)
 	local frame, was = spGetGameFrame(), OPENING.pause
 	if DebugGM.BLACKBOX then
 		local res = pause or was --[[@as string]]
-		local text = string.format("event=%s res=%s", pause and "pause" or "resume", res)
-		text = res == "nano" and text
-			or string.format(
-				"%s level=%d expense=%.1f income=%.1f",
-				text,
-				economytm:Now(res, "level"),
-				economytm:Now(res, "expense"),
-				economytm:Now(res, "income")
-			)
+		local text = string.format(
+			"event=%s res=%s level=%d expense=%.1f income=%.1f",
+			pause and "pause" or "resume",
+			res,
+			economytm:Now(res, "level"),
+			economytm:Now(res, "expense"),
+			economytm:Now(res, "income")
+		)
 		text = was and string.format("%s seconds=%d", text, (frame - OPENING.pauseFrame) / Toolbox.SECOND) or text
 		DebugGM.BB(frame, self.teamId, "openpause", text)
 	end
@@ -478,7 +472,7 @@ function ManagementTM:setPause(pause)
 	self.ai.builderstm:OpeningChanged()
 end
 
---why the lab waits in the opening (watchPause, LabsTM:hold): metal, energy or nano; nil: it does not
+--why the lab waits in the opening (watchPause, LabsTM:hold): metal or energy; nil: it does not
 function ManagementTM:OpeningPause()
 	return self.OPENING.pause
 end
@@ -549,9 +543,9 @@ ManagementTM.GROUP_INPUTS = {
 	mexes = true,
 	generators = true,
 	openingNanos = true,
-	nanoLeft = true,
+	nanoCrew = true,
+	energyUnderWay = true,
 	nanoThere = true,
-	radars = true,
 	towers = true,
 	energyMissing = true,
 	energyLacks = true,
@@ -580,24 +574,11 @@ function INPUTS.openingNanos(self)
 	return countOf(self, "nano")
 end
 
-function INPUTS.nanoLeft(self, builder) --1 with a nano turret of ours under way that no builder but this one works on
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "UNFINISHED")) do
-		if BuildingKinds[CARD.UNIT.name] == "nano" then
-			return self.ai.builderstm:builderOf(CARD.id, builder) and 0 or 1
-		end
-	end
-	return 0
-end
-
 function INPUTS.nanoThere(self) --or it has no place: the tower does not wait for it
 	return (self.OPENING.MISSING.nano and not self.OPENING.NO_PLACE.nano) and 0 or 1
 end
 
-function INPUTS.radars(self, builder) --one near the lab of the builder, promised too
-	return self.ai.builderstm:HomeHas(builder, "radar") and 1 or 0
-end
-
-function INPUTS.towers(self, builder)
+function INPUTS.towers(self, builder) --one near the lab of the builder, promised too
 	return self.ai.builderstm:HomeHas(builder, "llt") and 1 or 0
 end
 
@@ -613,8 +594,16 @@ function INPUTS.energyLacks(self) --the energy income is under Openings.ENERGY, 
 	return OPENING.MISSING.energy and OPENING.pause ~= "metal" and 1 or 0
 end
 
-function INPUTS.mayLeave(self) --the commander: the nano turret is finished, or has no place, or the metal was out
-	return self.OPENING.metalOut and 1 or INPUTS.nanoThere(self)
+function INPUTS.mayLeave(self) --the commander: a builder was out
+	return self.OPENING.mayLeave and 1 or 0
+end
+
+function INPUTS.nanoCrew(self) --the builders of the nano turret are all out
+	return self.ai.builderstm:Crew() >= Openings.NANO_BUILDERS and 1 or 0
+end
+
+function INPUTS.energyUnderWay(self, builder) --an energy building of ours not finished, or that another builder goes to make
+	return self.ai.builderstm:ToAssist(builder, "energy") and 1 or 0
 end
 
 --the part of the energy income that the converters, of level 1 and 2, turn into metal, with one more of level 1; huge
