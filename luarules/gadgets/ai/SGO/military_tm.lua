@@ -5,7 +5,8 @@ shard_include("schedule")
 --what the units that fight do, simply and cheaply: no micro, no paths of its own. MilitaryTM knows who is of what and in
 --which place it stands; the orders are given by the units (MilitaryB). The units of a movement network (mtype) gather
 --in a squad, a list of units (military_squads.lua): the army of the ground takes a post in the lines at once (military_escort.lua), and in a
---push goes out of the line, or to a leak (military_intercept.lua): when, and against whom, is for TacticTM (tactic_push.lua,
+--push goes out of the line; a small group of raiders apart waits behind it and goes to who passes it (order 112,
+--military_intercept.lua): when, and against whom, is for TacticTM (tactic_push.lua,
 --tactic_leak.lua: order 90), asked at its place in the turn; the units with no post (the opening, with
 --no front, and the gunships) stay at the rally point of the lab, and fight or gather there with an enemy in contact
 --(military_engage.lua). A squad gets at most one order a turn. The support (radar, jammer, shield, targeting, rez) makes no
@@ -180,6 +181,7 @@ function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 		self:addSupport(behaviour)
 		return
 	end
+	self:guardJoin(behaviour)
 	self:toSquad(behaviour)
 end
 
@@ -227,6 +229,7 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 	end
 	self:LineDead(behaviour)
 	self:leave(behaviour)
+	self:guardDead(behaviour)
 end
 
 --the line fallen of the black box: the unit, its metal, where it was (placeOf), the units of its squad, if its line was
@@ -332,7 +335,8 @@ end
 
 -- the events
 
---an enemy that comes into the sight of the ally team (not an object): every mission hears it (MISSION.Seen)
+--an enemy that comes into the sight of the ally team (not an object): every mission hears it (MISSION.Seen), and TacticTM
+--for the quota of the group of raiders (EnemySeen)
 function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	local enemyam = self.ai.enemyam ---@type table?
 	if allyTeam ~= self.ai.allyId or not (enemyam and enemyam.ENEMY_TEAMS[unitTeam]) then
@@ -347,6 +351,7 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 		return
 	end
 	local frame = spGetGameFrame()
+	self.ai.tactictm:EnemySeen(UNIT, frame)
 	local MISSIONS = self.MISSION_LIST
 	for n = 1, #MISSIONS do
 		local Seen = MISSIONS[n].Seen

@@ -21,7 +21,7 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local mathSqrt = math.sqrt
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
-local FRONT_KEY, JOIN_KEY = 0, -2 --the posts of the line (military_escort.lua): under JOIN_KEY the leaks
+local FRONT_KEY, GUARD_KEY = 0, -3 --the posts of the line (military_escort.lua): the first and the last
 
 -- the nano turrets of ours that repair: the cards of AlliesAM (x, z, UNIT), finished, of a nano turret of FactionLists,
 -- that NanosB makes patrol (behaviours.lua): one with no orders does not repair (nanos_b.lua)
@@ -296,11 +296,13 @@ end
 
 -- the wounded of the line, healed where they stand by a rez (order 95)
 
---the wounded of the line, in LINE_WOUNDED, once a turn (turnSupports): the units on its posts, not on a leak, under
+--the wounded of the line, in LINE_WOUNDED, once a turn (turnSupports): the units on its posts, of the
+--group of raiders too while it waits, not on a leak, under
 --REPAIRED_HEALTH and not called to a fight
 function MilitaryTM:lookLineWounded()
 	local LIST, count = self.LINE_WOUNDED, 0
-	for anchor = JOIN_KEY, FRONT_KEY do
+	local last = self.ai.tactictm:GuardWaits(GUARD_KEY) and GUARD_KEY or GUARD_KEY + 1
+	for anchor = last, FRONT_KEY do
 		local LINE = self.LINES[anchor]
 		for n = 1, LINE and LINE.count or 0 do
 			local behaviour = LINE.MEMBERS[n]

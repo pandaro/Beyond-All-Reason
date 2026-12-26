@@ -2,7 +2,7 @@
 --tell me where this decision comes from"). The black box only: a line oltre when a unit of the ground of
 --ours (the army, the builders, the rez, the commander; no scouts) is found beyond the line (TacticTM:Beyond), one
 --when it is back or dead. why: who gave its last order, written where the order is given (the field why of MilitaryB and
---BuildersB): place, fight, leak, gather, push, return, mex, geo, tower, help, rez, flee, and what these do not cover: step
+--BuildersB): place, guard (of the group of raiders, that waits), fight, leak, gather, push, return, mex, geo, tower, help, rez, flee, and what these do not cover: step
 --(the step back out of a range, order 61), repair (a wounded unit), rally, lab (no order yet but the one of its lab), the
 --job of a builder that makes something else. line: the place where it was at the look before is beyond the line now, so
 --the line went back over it

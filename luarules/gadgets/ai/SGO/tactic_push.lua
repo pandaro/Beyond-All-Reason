@@ -2,7 +2,7 @@ shard_include("utility")
 
 --what the army of the ground does, and against whom (order 90), methods of TacticTM. MilitaryTM knows who is in the
 --army and where each one stands: it asks here the state of the army and its target, and says what happens (its line
---gone, how many are there, arrived, called back to a leak). Nothing here gives an order. Every decision is taken in the
+--gone, how many are there, arrived). Nothing here gives an order. Every decision is taken in the
 --turn of the army, where MilitaryTM asks it: the end of a push before the posts (pushKeep, makePosts), fight or go back
 --in the turn of its line (armyFight), the rest once its lines are made (armyTurn).
 --The army is in one phase at a time (phase, order 104): line, at its places on our line; gather, a target is chosen, it
@@ -40,7 +40,7 @@ shard_include("utility")
 --    answers an attack with edge over twice holdRatio at the place of the attack (Answers);
 --  the line, its cell with the most enemy on it: edge under holdRatio, all behind it (back); back, edge over twice it, on
 --    the line again; or at once with no unit left (order 86, why vuoto: the new units have their post at the front
---    again), on a leak neither: who answers one in our base comes back;
+--    again);
 --  a push goes: localRatio at the target times the trust over twice holdRatio, and edge over it where the army is;
 --  a push ends: edge under holdRatio where it is (leave), or localRatio under it at the target (exit).
 --The commander (PushAdvantage) goes by the estimate, of the team alone. The units
@@ -52,7 +52,7 @@ shard_include("utility")
 --and the commander (by the boldness), nor the planes (the reviewer: the line is on the ground).
 --The black box: a line phase at every change of phase (newPhase); a line frontline at every change of state; a line push
 --at every step of a push: gather, cancel, start,
---arrive, hold (once a minute), done, recall, t2, leave, exit, dead (order 67: with the cell of the
+--arrive, hold (once a minute), done, t2, leave, exit, dead (order 67: with the cell of the
 --target and what it has, and end= at its end); a line pushvote at every choice of the target, a line boldness once a minute
 
 --TEMPORARY: the numbers of the push
@@ -156,8 +156,7 @@ function TacticTM:armyTurn(frame)
 		if self.phase == "retreat" then
 			self:newPhase("line", nil, frame)
 		end
-		--order 86: an army with no unit does not stand back; with its units on a leak it still has them
-		if self.behind and not self.ai.militarytm:ArmyOnLeak() then
+		if self.behind then --order 86: an army with no unit does not stand back
 			self:armyTo(nil, self.phase, false, "vuoto", frame, 0)
 		end
 	end
@@ -438,7 +437,7 @@ end
 --(order 59): its fight ends, all go by MOVE to their places, the called too; a line push (of the army, if any). It is on
 --the line, whatever ended the push (order 103): if it stays there says the line, not where it was (armyFight); its units come back together
 --(retreat, order 88)
-function TacticTM:pushEnd(LINE, event, frame, estimate, quiet)
+function TacticTM:pushEnd(LINE, event, frame, estimate)
 	local T = self.PUSH
 	if not T then
 		return
@@ -453,9 +452,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate, quiet)
 	self:armyTo(ARMY, phase, false, why, frame, READ and READ.edge or estimate, READ)
 	self.PUSH = nil
 	self:DrawPush(nil) --DA CANCELLARE
-	if quiet then --its line already written
-		return
-	elseif LINE then
+	if LINE then
 		self:pushLine(LINE, T, event, frame, estimate)
 	else
 		self:pushText(T, event, frame, 0, 0, 0, 0, estimate)
@@ -627,22 +624,6 @@ function TacticTM:PushAdvantage()
 	return T.i, self:pushEstimate(LINE, T.x, T.z) > START_ESTIMATE
 end
 
---back units of the push went to a leak in the base, of its count units and metal, left stay (interceptRecall): a line push
---recall; the push, or the gather, ends with none left
-function TacticTM:pushRecalled(back, left, count, metal, frame)
-	local T = self.PUSH or self.GATHER
-	if DebugGM.BLACKBOX then
-		self:pushText(T, "recall", frame, count, metal, 0, 0, 0, nil, string.format(" back=%d left=%d", back, left))
-	end
-	if left > 0 then
-		return
-	elseif self.PUSH then
-		self:pushEnd(nil, "recall", frame, 0, true)
-	else
-		self:newPhase("line", nil, frame)
-	end
-end
-
 -- the lines of the black box
 
 --"[SGO bb] <frame> <team> pushwait why=estimate units=23 fighting=yes cells=312 estimate=1.40": the reason, the units of
@@ -698,14 +679,14 @@ end
 --the units and their metal, the metal of the enemies killed in its fights and of its units dead (order 53; 0 for a
 --gather or a cancel), the estimate (of a gather, a start, a cancel or an end: localRatio there times the trust, else 0),
 --the units that repair; a cancel ends with why=<reason> (gatherFalls, pushVote). Order 67: the cell and the kinds of
---the target, and at its end why (end: finished, exit, hold, nobuilder, t2, dead, recall)
+--the target, and at its end why (end: finished, exit, hold, nobuilder, t2, dead)
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
 	local READ = event == "exit" and self.READS.target or event == "leave" and self.READS.here or nil
 	local extra = READ and self:readText(READ) or nil
 	self:pushText(T, event, frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, estimate, nil, extra)
 end
 
-local END_OF = { done = "finished", leave = "exit", exit = "exit", t2 = "t2", dead = "dead", recall = "recall" }
+local END_OF = { done = "finished", leave = "exit", exit = "exit", t2 = "t2", dead = "dead" }
 END_OF.hold, END_OF.nobuilder = "hold", "nobuilder"
 
 function TacticTM:pushText(T, event, frame, units, metal, killed, lost, estimate, why, extra)

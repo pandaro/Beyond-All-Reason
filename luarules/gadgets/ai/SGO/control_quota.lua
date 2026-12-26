@@ -33,8 +33,7 @@ shard_include("debug_gm")
 --level of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1
 --with none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
 --of a player do not fear more than one).
---The balance: who may fire at a point, of the alliance and of the enemy (MetalAt, RatioAt), and the blob of the
---enemy that does (BlobFiring); if a builder may go there is in control_safe.lua.
+--The balance: who may fire at a point, of the alliance and of the enemy (MetalAt, RatioAt); if a builder may go there is in control_safe.lua.
 --Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer, with the armies of the other
 --teams of the alliance there if who asks wants them; who asks keeps the result. CloserEnemies: the mobile enemies out of
 --that fight that are closer to it than a point of who asks
@@ -69,14 +68,12 @@ ControlAM.ReachPart = reachPart
 
 --the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, OURS_V (the speed, elmos a second, 0 of a tower and of
 --a dot of the radar), OURS_TEAM (the team of a mobile unit, NONE of a tower), FOES_*, oursCount, foesCount; of the enemies the first
---foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after. FOES_AIR: it is a
---gunship, up to foesMoving (not written for the towers); FOES_ID: their unit ID
+--foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after. FOES_ID: their unit ID
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.OURS_V, B.FOES_V = {}, {} ---@type number[], number[]
 	B.OURS_TEAM = {} ---@type integer[]
-	B.FOES_AIR = {} ---@type boolean[]
 	B.FOES_ID = {} ---@type integer[]
 	B.oursCount, B.foesCount = 0, 0 ---@type integer, integer
 	B.foesMobile, B.foesMoving = 0, 0 ---@type integer, integer
@@ -92,7 +89,7 @@ end
 function ControlAM.BalanceUnits(ai, B)
 	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
 	local FX, FZ, FM, FR, foes = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, 0
-	local OV, FV, FA, FI = B.OURS_V, B.FOES_V, B.FOES_AIR, B.FOES_ID
+	local OV, FV, FI = B.OURS_V, B.FOES_V, B.FOES_ID
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		local range = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT)) and UNIT.RANGE.G or 0
@@ -103,7 +100,6 @@ function ControlAM.BalanceUnits(ai, B)
 			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
 			FR[foes] = UNIT and range or ai.enemyam.UNKNOWN_RANGE
 			FV[foes] = UNIT and UNIT.speed or 0
-			FA[foes] = UNIT ~= nil and UNIT.mtype == "air"
 		end
 	end
 	B.foesMobile = foes
@@ -113,7 +109,6 @@ function ControlAM.BalanceUnits(ai, B)
 			foes = foes + 1
 			FX[foes], FZ[foes], FM[foes], FR[foes] = GONE.x, GONE.z, GONE.metal, range
 			FV[foes], FI[foes] = GONE.UNIT.speed or 0, unitID
-			FA[foes] = false --GoneRange: only of the ground
 		end
 	end
 	B.foesMoving = foes
@@ -223,27 +218,6 @@ function ControlAM:RatioAt(x, z, which, margin, own)
 	local B = self:balance()
 	local foes = foesAt(B, x, z, which, margin or 0, FLEE_AHEAD)
 	return foes > 0 and (oursAt(B, x, z, FLEE_AHEAD) + (own or 0)) / foes or nil
-end
-
---the blob of the ground closest to x, z that holds a mobile enemy, in sight, on the radar or remembered, that may fire
---there within FLEE_AHEAD seconds, as RatioAt counts it; nil if none: a tower, a gunship, whatever is under it
-function ControlAM:BlobFiring(x, z)
-	local B, grid, enemyam = self:balance(), self.ai.gridgm, self.ai.enemyam
-	local BEST, least = nil, HUGE ---@type table?, number
-	for n = 1, B.foesMoving do
-		local foeX, foeZ = B.FOES_X[n], B.FOES_Z[n]
-		local range = B.FOES_R[n] + B.FOES_V[n] * FLEE_AHEAD
-		--a gunship is not of the group under it
-		if not B.FOES_AIR[n] and reachPart(range, Toolbox.DistanceSquared(foeX, foeZ, x, z)) > 0 then
-			local i = grid:RawPosToIndex(foeX, foeZ)
-			local BLOB = i and enemyam:BlobAt("G", i)
-			local distance = BLOB and Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) or HUGE
-			if distance < least and EnemyAM.BlobThreat(BLOB, "G") > 0 then
-				BEST, least = BLOB, distance
-			end
-		end
-	end
-	return BEST
 end
 
 -- the armies

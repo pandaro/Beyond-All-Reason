@@ -2,7 +2,7 @@ shard_include("toolbox")
 
 --the register of the engagements of the alliance: which team of SGO took what, for the others to see. Intentions, not
 --facts, so no perceiver holds them; and no choice is made here: who chooses writes, who asks reads. It has no turn: who
---sees an owner go away or come back tells it (TeamGone, TeamBack, EcoAM; BlobGone, EnemyAM). It keeps too, for the lines of the
+--sees an owner go away or come back tells it (TeamGone, TeamBack, EcoAM). It keeps too, for the lines of the
 --black box only, the base and the builders that each team tells (ControlAM:WhereFor)
 SignalsAM = class(Module)
 
@@ -34,9 +34,8 @@ function SignalsAM:Init()
 	--order 53: the place won by the push of every team of SGO, till its end, a point of its front line (PushAt)
 	self.PUSH_X, self.PUSH_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	self.commanderVersion = 0 ---@type integer one more at every change of a commander or of a push
-	--the leaks of the alliance (order 84): blob id -> METAL, COUNT and ORDERED, team -> the metal and the number of its
-	--interceptors, and the metal of the raiders its labs make for the blob (LabsTM)
-	self.LEAKED = {} ---@type table<integer, table?>
+	--order 112: where the group of raiders of every team of SGO is, its middle; nil without one (GuardAt)
+	self.GUARD_X, self.GUARD_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	self.T2_LAB = {} ---@type table<integer, boolean?> team of SGO -> it has an advanced lab, or a builder took one
 	self.TEAM_PLACES = {} ---@type table<integer, table?> team of SGO -> what it told of its places (teamPlaces)
 end
@@ -52,7 +51,7 @@ function SignalsAM:Owner(i) --the team that took the cell i, nil if none
 	return self.CLAIM[i]
 end
 
---dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its leaks over
+--dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its raiders gone
 function SignalsAM:TeamGone(teamId)
 	local FREED = {} ---@type table
 	for k = #self.CLAIMED, 1, -1 do
@@ -65,9 +64,7 @@ function SignalsAM:TeamGone(teamId)
 		end
 	end
 	self.FREED[teamId] = FREED
-	for _, H in pairs(self.LEAKED) do
-		H.METAL[teamId], H.COUNT[teamId], H.ORDERED[teamId] = nil, nil, nil
-	end
+	self:GuardAt(teamId, nil, nil)
 end
 
 --alive again (EcoAM:newTeam): the cells freed at its death are its own again, but the ones that another team took since
@@ -109,54 +106,12 @@ function SignalsAM:PushAt(team, x, z)
 	end
 end
 
--- the interceptors on the blobs of EnemyAM. The ones of a team that is gone leave the account of the blob (TeamGone)
+-- the groups of raiders
 
---order 84: the interceptors of the team on the blob id, their metal and their number (MilitaryTM, military_intercept.lua);
---the ones of the teams of the alliance on a blob add up. A blob that goes takes them with it (BlobGone)
-function SignalsAM:SetInterceptors(team, id, metal, count)
-	local H = self:leaked(id, metal + count)
-	if H then
-		H.METAL[team], H.COUNT[team] = metal, count
-	end
-end
-
---order 84: the metal of the raiders that the labs of the team make for the blob id (LabsTM), while it is there
-function SignalsAM:SetOrdered(team, id, metal)
-	local H = self.ai.enemyam:BlobByID(id) and self:leaked(id, metal)
-	if H then
-		H.ORDERED[team] = metal
-	end
-end
-
-function SignalsAM:leaked(id, some) --the account of the blob id; made if some is over 0; nil if none
-	local H = self.LEAKED[id]
-	if not H and some > 0 then
-		H = { METAL = {}, COUNT = {}, ORDERED = {} }
-		self.LEAKED[id] = H
-	end
-	return H
-end
-
---the metal and the number of the interceptors of the alliance on the blob id, but the ones of skipTeam (nil: of all), and
---the metal of the raiders made for it
-function SignalsAM:Interceptors(id, skipTeam)
-	local H, metal, count, ordered = self.LEAKED[id], 0, 0, 0
-	if not H then
-		return 0, 0, 0
-	end
-	for team, part in pairs(H.METAL) do
-		if team ~= skipTeam then
-			metal, count = metal + part, count + H.COUNT[team]
-		end
-	end
-	for team, part in pairs(H.ORDERED) do
-		ordered = ordered + (team ~= skipTeam and part or 0)
-	end
-	return metal, count, ordered
-end
-
-function SignalsAM:BlobGone(id) --no blob has the id any more (EnemyAM:dropOld)
-	self.LEAKED[id] = nil
+--order 112: the middle of the group of raiders of the team now (TacticTM:guardLook), for the ones of the others to know
+--which is closer to a leak (TacticTM:helpWhy); nil, nil with none
+function SignalsAM:GuardAt(team, x, z)
+	self.GUARD_X[team], self.GUARD_Z[team] = x, z
 end
 
 -- the advanced labs of the teams, for the gifts of the others (LabsTM)

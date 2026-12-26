@@ -56,6 +56,8 @@ function TacticTM:initLine()
 	self.wayX, self.wayZ = 1, 0 ---@type number, number toward the enemy, of length 1; across is -wayZ, wayX
 	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row (DA CANCELLARE)
 	self.cutWayX, self.cutWayZ = 1, 0 ---@type number, number the way of the line when the cuts were made
+	--the sections of the other teams of the alliance alive, across, on the line without the points ahead (allyCuts)
+	self.PART_LOW, self.PART_HIGH = {}, {} ---@type table<integer, number?>, table<integer, number?>
 	self.areaFrame = 0 ---@type integer the frame of the last line area
 	self.PUSH_MARKS = {} ---@type number[] x, y, z of the markers drawn (DA CANCELLARE)
 end
@@ -79,6 +81,28 @@ end
 function TacticTM:InPart(x, z)
 	local across = z * self.cutWayX - x * self.cutWayZ
 	return self.frontCount > 0 and across >= self.cutLow and across <= self.cutHigh
+end
+
+--order 112: x, z falls across in the section of the team of the alliance (InPart, allyCuts); false without a line
+function TacticTM:InPartOf(team, x, z)
+	if team == self.teamId then
+		return self:InPart(x, z)
+	end
+	local across, low = z * self.cutWayX - x * self.cutWayZ, self.PART_LOW[team]
+	return self.frontCount > 0 and low ~= nil and across >= low and across <= self.PART_HIGH[team]
+end
+
+--the squared distance from x, z to the line of the alliance; huge without a line
+function TacticTM:LineDistance(x, z)
+	local LX, LZ, least = self.LINE_X, self.LINE_Z, math.huge
+	for n = 1, self.lineCount - 1 do
+		local ax, az = LX[n], LZ[n]
+		local dx, dz = LX[n + 1] - ax, LZ[n + 1] - az
+		local length = dx * dx + dz * dz
+		local s = length > 0 and math.max(0, math.min(1, ((x - ax) * dx + (z - az) * dz) / length)) or 0
+		least = math.min(least, Toolbox.DistanceSquared(x, z, ax + s * dx, az + s * dz))
+	end
+	return least
 end
 
 --the team may work at x, z: in its lane, and in its area or behind the front line (BehindLine); behind the line it builds
@@ -405,14 +429,14 @@ function TacticTM:joinLine(on)
 	return count
 end
 
---the edge between our section and the one of other (order 88, see the top): from the start across from to the one
---across to, side 1 with other after us (where our section ends), -1 before us (where it begins)
-function TacticTM:partEdge(other, from, to, side)
+--the edge between the section of the team and the one of other (order 88, see the top): from the start across from to the
+--one across to, side 1 with other after the team (where its section ends), -1 before it (where it begins)
+function TacticTM:partEdge(team, other, from, to, side)
 	local ON, ACROSS, TEAMS, count = self.ON, self.ACROSS, self.POINT_TEAM, self.lineCount - 2
-	local mine, edge = nil, nil ---@type number?, number? across times side, so that other is always after us
+	local mine, edge = nil, nil ---@type number?, number? across times side, so that other is always after the team
 	for n = 1, count do
 		local across = ACROSS[ON[n]]
-		if TEAMS[ON[n]] == self.teamId and across >= from and across <= to then
+		if TEAMS[ON[n]] == team and across >= from and across <= to then
 			mine = math.max(mine or -math.huge, across * side)
 		end
 	end
@@ -426,30 +450,48 @@ function TacticTM:partEdge(other, from, to, side)
 	return edge and edge * side or (side > 0 and to or from)
 end
 
---the cuts of our section (order 88, see the top); the teams next to us across, nil if none
-function TacticTM:makeCuts()
+--the cuts of the section of the team (order 88, see the top), low and high across; the teams next to it across, nil if
+--none
+function TacticTM:teamCuts(team)
 	local alliesam, wayX, wayZ = self.ai.alliesam, self.wayX, self.wayZ
-	self.cutWayX, self.cutWayZ, self.cutLow, self.cutHigh = wayX, wayZ, -math.huge, math.huge
-	local OURS = alliesam.STARTS[self.teamId]
-	if not OURS or self.lineCount == 0 then
-		return nil, nil
+	local OWN = alliesam.STARTS[team]
+	if not OWN or self.lineCount == 0 then
+		return -math.huge, math.huge, nil, nil
 	end
-	local here = OURS.z * wayX - OURS.x * wayZ
+	local here = OWN.z * wayX - OWN.x * wayZ
 	local before, after, low, high = nil, nil, -math.huge, math.huge ---@type integer?, integer?, number, number
-	for _, team in ipairs(alliesam.TEAMS) do
-		local START = team ~= self.teamId and not alliesam.DEAD[team] and alliesam.STARTS[team]
+	for _, other in ipairs(alliesam.TEAMS) do
+		local START = other ~= team and not alliesam.DEAD[other] and alliesam.STARTS[other]
 		local across = START and START.z * wayX - START.x * wayZ
-		if across and (across < here or across == here and team < self.teamId) then
-			if across > low or across == low and team > before then
-				before, low = team, across
+		if across and (across < here or across == here and other < team) then
+			if across > low or across == low and other > before then
+				before, low = other, across
 			end
-		elseif across and (across < high or across == high and team < after) then
-			after, high = team, across
+		elseif across and (across < high or across == high and other < after) then
+			after, high = other, across
 		end
 	end
-	self.cutLow = before and self:partEdge(before, low, here, -1) or -math.huge
-	self.cutHigh = after and self:partEdge(after, here, high, 1) or math.huge
+	low = before and self:partEdge(team, before, low, here, -1) or -math.huge
+	high = after and self:partEdge(team, after, here, high, 1) or math.huge
+	return low, high, before, after
+end
+
+function TacticTM:makeCuts() --of our section; the teams next to us across, nil if none
+	self.cutWayX, self.cutWayZ = self.wayX, self.wayZ
+	local low, high, before, after = self:teamCuts(self.teamId)
+	self.cutLow, self.cutHigh = low, high
 	return before, after
+end
+
+--of the sections of the other teams of the alliance alive, to know whose leak is one (order 112, InPartOf)
+function TacticTM:allyCuts()
+	local alliesam, LOW, HIGH = self.ai.alliesam, self.PART_LOW, self.PART_HIGH
+	for _, team in ipairs(alliesam.TEAMS) do
+		LOW[team], HIGH[team] = nil, nil
+		if team ~= self.teamId and not alliesam.DEAD[team] then
+			LOW[team], HIGH[team] = self:teamCuts(team)
+		end
+	end
 end
 
 --the cells of the section of the team: along the part of the line between the cuts, a step a quarter of a cell, in
@@ -500,6 +542,7 @@ function TacticTM:makeLine()
 		self.pointCount = self:linePoints()
 		self.lineCount = self:joinLine(self:onLine(self.pointCount))
 		local before, after = self:makeCuts() --without the points ahead: the same line for every team of the alliance
+		self:allyCuts()
 		local points = self:commanderPoints()
 		if points > self.pointCount then
 			--order 95: where the team next to us has a point ahead too, its line and ours are not the same: there our

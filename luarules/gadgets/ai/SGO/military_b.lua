@@ -53,9 +53,10 @@ function MilitaryB:Init()
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
 	self.post = nil ---@type integer? the post of its line: a spot, or 0 the front, -1 a building (military_escort.lua),
-	--under that a leak (military_intercept.lua)
+	--or -3 the group of raiders (military_intercept.lua)
 	self.inLine = false ---@type boolean it was at its place in the line since it took its post (order 54)
-	self.interceptTime = 0 ---@type number on a leak: the seconds to arrive when last looked at (military_intercept.lua)
+	self.guard = false ---@type boolean of the group of raiders, for good (MilitaryTM:guardJoin)
+	self.leakKey = nil ---@type integer? of the group of raiders: the key of the leak it went to (GuardGo)
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
 	---@type number?, number? the place beyond the line of its last FIGHT, that the gate lets pass (TacticTM:MayCallOut)

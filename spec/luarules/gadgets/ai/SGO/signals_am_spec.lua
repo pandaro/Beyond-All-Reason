@@ -97,64 +97,15 @@ describe("SGO SignalsAM", function()
 		end)
 	end)
 
-	describe("the interceptors on a blob (order 84)", function()
-		local BLOBS ---@type table<integer, table?>
-
-		before_each(function()
-			BLOBS = { [7] = {}, [8] = {} }
-			world.ally.enemyam = {
-				BlobByID = function(_, id)
-					return BLOBS[id]
-				end,
-			}
-		end)
-
-		it("add up over the teams, or without one", function()
-			assert.same({ 0, 0, 0 }, { signalsam:Interceptors(7) })
-			signalsam:SetInterceptors(OURS, 7, 54, 1)
-			signalsam:SetInterceptors(ALLIED, 7, 108, 2)
-			signalsam:SetOrdered(OURS, 7, 30)
-			signalsam:SetOrdered(ALLIED, 7, 40)
-			assert.same({ 162, 3, 70 }, { signalsam:Interceptors(7) })
-			assert.same({ 108, 2, 40 }, { signalsam:Interceptors(7, OURS) })
-			assert.same({ 0, 0, 0 }, { signalsam:Interceptors(8) })
-			signalsam:SetInterceptors(ALLIED, 7, 0, 0) -- its leak ends
-			assert.same({ 54, 1, 70 }, { signalsam:Interceptors(7) })
-		end)
-
-		it("make no account with nothing in it", function()
-			signalsam:SetInterceptors(OURS, 7, 0, 0)
-			signalsam:SetOrdered(OURS, 7, 0)
-			assert.is_nil(next(signalsam.LEAKED))
-		end)
-
-		it("raiders are not made for a blob that is gone, interceptors are not asked if it is", function()
-			BLOBS[7] = nil
-			signalsam:SetOrdered(OURS, 7, 30)
-			assert.is_nil(next(signalsam.LEAKED))
-			signalsam:SetInterceptors(OURS, 7, 54, 1)
-			assert.same({ 54, 1, 0 }, { signalsam:Interceptors(7) })
-		end)
-
-		it("go with their blob, all of them, and only its own", function()
-			for id = 7, 8 do
-				signalsam:SetInterceptors(OURS, id, 54, 1)
-				signalsam:SetInterceptors(ALLIED, id, 108, 2)
-				signalsam:SetOrdered(OURS, id, 30)
-			end
-			signalsam:BlobGone(7)
-			assert.same({ 0, 0, 0 }, { signalsam:Interceptors(7) })
-			assert.same({ 162, 3, 30 }, { signalsam:Interceptors(8) })
-		end)
-
-		it("go with their team, only its own (order 95)", function()
-			signalsam:SetInterceptors(OURS, 7, 54, 1)
-			signalsam:SetOrdered(OURS, 7, 30)
-			signalsam:SetInterceptors(ALLIED, 7, 108, 2)
-			signalsam:SetOrdered(ALLIED, 7, 40)
-			signalsam:TeamGone(ALLIED)
-			assert.same({ 54, 1, 30 }, { signalsam:Interceptors(7) })
-		end)
+	it("the groups of raiders: where each is, till it is no more or its team is gone (order 112)", function()
+		signalsam:GuardAt(OURS, 384, 640)
+		signalsam:GuardAt(ALLIED, 100, 200)
+		assert.same({ 384, 640 }, { signalsam.GUARD_X[OURS], signalsam.GUARD_Z[OURS] })
+		signalsam:GuardAt(OURS, nil, nil)
+		assert.is_nil(signalsam.GUARD_X[OURS])
+		signalsam:GuardAt(OURS, 384, 640)
+		signalsam:TeamGone(ALLIED)
+		assert.same({ 384, nil }, { signalsam.GUARD_X[OURS], signalsam.GUARD_X[ALLIED] })
 	end)
 
 	describe("the base and the builders of a team", function()

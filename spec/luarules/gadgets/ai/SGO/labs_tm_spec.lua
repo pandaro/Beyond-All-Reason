@@ -690,13 +690,30 @@ describe("SGO LabsTM and LabsB", function()
 			assert.is_true(units > n - 5) -- the lots of the vote, not one at a time
 		end)
 
-		it("one soldier, though the leak and the vote want five", function()
+		it("the raiders made: of the batches of the army of the ground, till they are out (order 112)", function()
+			assert.same({ 0, 0 }, { labstm:RaidersMade() })
+			finishLab()
+			asked(5)
+			world.DEFS[ids.armpw].raider = true
+			local size, out = 0, 0
+			for _, batch in ipairs(labstm.LABS[LAB_ID].BATCHES) do
+				if batch.type == "army" and batch.defId == ids.armpw then
+					size, out = size + batch.size, out + batch.out
+				end
+			end
+			assert.is_true(size > out)
+			local cost = world.DEFS[ids.armpw].metalCost
+			assert.same({ (size - out) * cost, size - out }, { labstm:RaidersMade() })
+			world.DEFS[ids.armpw].raider = false
+			assert.same({ 0, 0 }, { labstm:RaidersMade() })
+		end)
+
+		it("one soldier, though the vote wants five", function()
 			local Choose = labstm.Choose
 			labstm.Choose = function(self, rec, purpose)
 				local defId = Choose(self, rec, purpose)
-				return defId, 5, 77 -- the leak of the blob 77
+				return defId, 5
 			end
-			world.ai.signalsam.SetOrdered = function() end
 			finishLab()
 			assert.are.same({ -ids.armpw }, batches()[1])
 		end)

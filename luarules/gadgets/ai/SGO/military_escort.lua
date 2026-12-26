@@ -11,7 +11,8 @@
 --cell of the section closest to the enemy), and go with the next push.
 --Order 88 (pandaro: once the line is drawn the units stay on it): out of the army that pushes no unit has an order
 --beyond the line (TacticTM:Beyond): a place there is brought back onto it (linePlace), one of an arc there is not
---given (arcPlaces, as order 84 for the leaks). Order 90: who may pass is asked to TacticTM (MayGo, tactic_push.lua), by
+--given (arcPlaces, as order 84 for the leaks). The group of raiders (order 112) has a post of its own between the base
+--and the line, or on a leak: tactic_guard.lua, military_intercept.lua. Order 90: who may pass is asked to TacticTM (MayGo, tactic_push.lua), by
 --who chooses the place and last by MilitaryB before it gives the order (Gate).
 --Order 88 (pandaro: they go and come back all together; waitPlace): on the way to the target a unit closer to it than the
 --middle of the army by more than GATHER_REACH stops where it is till the middle is there too; not one in contact, nor
@@ -55,8 +56,8 @@ local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within whi
 MilitaryTM.GATHER_REACH = GATHER_REACH --who is near a unit beyond the line (military_over.lua)
 
 --the posts: the army 0, our building closest to the enemy (no line) -1, the units that wait on the line while the army
---gathers or pushes -2 (order 88), the leaks from -3 (military_intercept.lua)
-local FRONT_KEY, BUILDING_KEY, JOIN_KEY = 0, -1, -2
+--gathers or pushes -2 (order 88), the group of raiders -3 (order 112, military_intercept.lua)
+local FRONT_KEY, BUILDING_KEY, JOIN_KEY, GUARD_KEY = 0, -1, -2, -3
 local STEP_OUT = 100 --elmos past the range of the enemies where the line back stands (order 68, order 88)
 local SPREAD_FRAMES = 900 --a line spread and a line hold every 30 seconds (orders 42, 88)
 
@@ -77,7 +78,7 @@ local function byLineKey(a, b) --along the line, the first cell first (linePlace
 end
 
 function MilitaryTM:initEscort()
-	self.POSTS = {} ---@type integer[] the keys of the posts this turn, in order: the leaks, FRONT_KEY (and JOIN_KEY), or BUILDING_KEY
+	self.POSTS = {} ---@type integer[] the keys of the posts this turn, in order: GUARD_KEY, FRONT_KEY (and JOIN_KEY), or BUILDING_KEY
 	self.postCount = 0 ---@type integer how many in POSTS
 	self.POST_X, self.POST_Z = {}, {} ---@type table<integer, number>, table<integer, number> post -> where it is
 	self.POST_ORDER = {} ---@type table<integer, integer?> post -> its place in POSTS this turn, nil if not a post
@@ -105,7 +106,7 @@ function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the c
 	return count
 end
 
---the posts of the turn (POSTS): with a line, the leaks (order 54, military_intercept.lua), then the army: at the goal of
+--the posts of the turn (POSTS): with a line, the group of raiders (order 112), then the army: at the goal of
 --the push if it is still one (pushKeep), else at the front; while it pushes or gathers, the
 --post of who waits on the line (order 88: last, the new units go there; at the front too); without a line, our building
 --closest to the enemy
@@ -114,8 +115,8 @@ function MilitaryTM:makePosts()
 	local _, _, fronts = tactictm:Line()
 	if fronts > 0 then
 		local T = tactictm:pushKeep()
-		for _, LEAK in ipairs(tactictm.LEAKS) do --where TacticTM stands its units (leakPost)
-			count = self:addPost(count, LEAK.key, LEAK.controlX, LEAK.controlZ)
+		if tactictm.guardX then --where TacticTM stands it (guardLook)
+			count = self:addPost(count, GUARD_KEY, tactictm.guardX, tactictm.guardZ)
 		end
 		local x, z = tactictm:ClosestFront(tactictm.enemyX, tactictm.enemyZ)
 		if T then
@@ -140,7 +141,7 @@ function MilitaryTM:makePosts()
 	self.postCount = count
 end
 
---at the start of the turn: the leaks (order 54: their units take their post), the posts, and the units that keep theirs
+--at the start of the turn: the leaks (order 54) and the group of raiders, the posts, and the units that keep theirs
 --(it is still a post)
 function MilitaryTM:lookPosts(frame)
 	local ORDER, POSTS = self.POST_ORDER, self.POSTS
@@ -183,9 +184,12 @@ function MilitaryTM:frontBuilding()
 	return best
 end
 
---the post of a unit at x, z: its own if lookPosts kept it, else the last, the front post (a spot only with the push), if
---it reaches it; nil if none
+--the post of a unit at x, z: of the group of raiders its own, if there is a line; else the one it has, if lookPosts kept
+--it, else the last, the front post (a spot only with the push), if it reaches it; nil if none
 function MilitaryTM:postOf(behaviour, x, z)
+	if behaviour.guard and self.POST_ORDER[GUARD_KEY] then
+		return GUARD_KEY
+	end
 	local key = behaviour.post
 	if key and self.POST_ORDER[key] then
 		return key
@@ -197,7 +201,7 @@ function MilitaryTM:postOf(behaviour, x, z)
 end
 
 --where a unit is, for the line fallen: scout, wounded, support; with no post forming (in a squad) or none; at its post
---building, join (it waits on the line) or leak; of the army its state (TacticTM:State), and on the line way (from the
+--building, join (it waits on the line), guard (of the group of raiders, that waits) or leak; of the army its state (TacticTM:State), and on the line way (from the
 --lab, never in line yet)
 function MilitaryTM:placeOf(behaviour)
 	local post, tactictm = behaviour.post, self.ai.tactictm
@@ -209,6 +213,8 @@ function MilitaryTM:placeOf(behaviour)
 		return "support"
 	elseif not post then
 		return behaviour.squad and "forming" or "none"
+	elseif tactictm:GuardWaits(post) then
+		return "guard"
 	elseif post ~= FRONT_KEY then
 		return post == BUILDING_KEY and "building" or post == JOIN_KEY and "join" or "leak"
 	elseif not behaviour.inLine and not tactictm.behind and not tactictm:Out() then
@@ -518,15 +524,16 @@ end
 --the units for the targets of the line (LINE_TARGETS, the closest first; order 56, pandaro: the line turns toward who
 --attacks it). For each target that it answers (TacticTM:Answers, order 103: of the army on the line) all the units with
 --no place yet (order 102, pandaro: all go), so all to the closest, and to the next ones who may not go to the ones
---before: to arcPlaces. A unit called before and given no place now is back in its place (linePlaces). The army back calls nobody (order 88, the reviewer): all keep their places; nor the ones that
---hunt a leak (TacticTM:LeakPrey): each goes to it on its own (huntPlaces)
+--before: to arcPlaces. A unit called before and given no place now is back in its place (linePlaces). The army back calls nobody (order 88, the reviewer): all keep their places; nor the group of
+--raiders that hunts a leak (TacticTM:LeakPrey): each goes to it on its own (huntPlaces); nor the one that waits
+--(GuardWaits): it goes only to who passes the line
 function MilitaryTM:lineFight(LINE, frame)
 	local TARGETS, MEMBERS = self.LINE_TARGETS, LINE.MEMBERS
 	local pass, ordered, called = self.fightPass + 1, 0, 0
 	self.fightPass = pass
 	local tactictm = self.ai.tactictm
 	local back = LINE.anchor == FRONT_KEY and tactictm.behind
-	local hunts = tactictm:LeakPrey(LINE.anchor) ~= nil
+	local hunts = tactictm:LeakPrey(LINE.anchor) ~= nil or tactictm:GuardWaits(LINE.anchor)
 	for t = 1, (back or hunts) and 0 or self.lineTargetCount do
 		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
 	end
@@ -607,7 +614,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 	table.sort(FREE, byFightKey)
 	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
 	local frame = spGetGameFrame()
-	local leak, tactictm = LINE.anchor < JOIN_KEY, self.ai.tactictm --on a leak (order 84)
+	local leak, tactictm = LINE.anchor == GUARD_KEY, self.ai.tactictm --on a leak (order 84)
 	--the black box: in the push the target is what refuses a place (TacticTM:MayGo), with out only a tower
 	local pushing = LINE.anchor == FRONT_KEY and tactictm:Out()
 	local refused = pushing and "refusedFar" or out and "refusedTower" or "refusedLine"
@@ -883,7 +890,7 @@ end
 --of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
 --the enemy (EnemyAM:Side), a unit every LINE_SPACING; on a leak whose group is lost with
 --no way at all (the enemy is on the point) all on the point, no row; who hunts a leak has a place of its own
---(huntPlaces); every place out of the
+--(huntPlaces), and so the group of raiders that waits (guardPlaces); every place out of the
 --fire of the enemy towers (clearOfTowers,
 --order 61: every place, not only the middle), but of the army that pushes: with a tower over its target they stay
 --(underTowers), else one under fire is on the point of the target. A MOVE only to a unit whose place moved more than LINE_MOVE since its
@@ -892,6 +899,8 @@ function MilitaryTM:linePlaces(LINE, frame)
 	local PREY = self.ai.tactictm:LeakPrey(LINE.anchor)
 	if PREY then
 		return self:huntPlaces(LINE, PREY, frame)
+	elseif self.ai.tactictm:GuardWaits(LINE.anchor) then
+		return self:guardPlaces(LINE, frame)
 	end
 	local XS, ZS, points = self:linePoints(LINE)
 	local MEMBERS, count = LINE.MEMBERS, LINE.count
@@ -922,7 +931,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	local pushing = LINE.anchor == FRONT_KEY and self.ai.tactictm:Out()
 	local under = self:underTowers(LINE)
-	local leak = LINE.anchor < JOIN_KEY
+	local leak = LINE.anchor == GUARD_KEY
 	local first, before = 1, 0
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
@@ -1015,11 +1024,14 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local moved = not behaviour.lineX or Toolbox.DistanceSquared(goX, goZ, behaviour.lineX, behaviour.lineZ) > far
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
-	local out = unitX and post and post < JOIN_KEY and tactictm:BehindLine(unitX, unitZ) == false
+	local out = unitX and post == GUARD_KEY and tactictm:BehindLine(unitX, unitZ) == false
 	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
 		local timeout = behaviour:TimeoutTo(unitX, unitZ, goX, goZ)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout
-		local why = post == FRONT_KEY and tactictm:armyWhy() or (post and post < JOIN_KEY) and "leak" or "place"
+		local why = post == FRONT_KEY and tactictm:armyWhy() or "place"
+		if post == GUARD_KEY then
+			why = tactictm:GuardWaits(post) and "guard" or "leak"
+		end
 		behaviour:Order(pushing and CMD.FIGHT or CMD.MOVE, goX, goZ, timeout, why)
 		return true
 	end
@@ -1243,17 +1255,17 @@ function MilitaryTM:armyOut(LINE, x, z)
 	self:newPlaces(LINE)
 end
 
---the metal of the army of the ground of the team alive (order 88): the units of the squads, on a leak or on their way
---too, and the wounded; no scouts, no supports
+--the metal of the army of the ground of the team alive (order 88): the units of the squads, on their way
+--too, and the wounded; no scouts, no supports, nor the group of raiders (order 112: it never goes in a push)
 function MilitaryTM:armyMetal()
 	local metal = 0
 	for _, SQUAD in ipairs(self.SQUADS) do
 		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or NO_BUILDERS) do
-			metal = metal + behaviour.UNIT.metalCost
+			metal = metal + (behaviour.guard and 0 or behaviour.UNIT.metalCost)
 		end
 	end
 	for _, behaviour in ipairs(self.WOUNDED) do --out of their squad
-		if behaviour.UNIT.mtype ~= "air" and not behaviour.support then
+		if behaviour.UNIT.mtype ~= "air" and not behaviour.support and not behaviour.guard then
 			metal = metal + behaviour.UNIT.metalCost
 		end
 	end

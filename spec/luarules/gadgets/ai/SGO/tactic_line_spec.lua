@@ -573,6 +573,32 @@ describe("SGO TacticTM", function()
 				assert.same({ cell(3, 1), cell(3, 2) }, cellsOf())
 			end)
 
+			it("the section of an ally, for who asks whose a leak is: as the ally has it (order 112)", function()
+				mexes({ { 200, TEAM }, { 300, TEAM }, { 450, TEAM + 1 }, { 550, TEAM + 1 } })
+				cuts({ TEAM + 1, TEAM }) -- the last one that makes it is ours
+				local function of(team)
+					local OUT = {}
+					for n, z in ipairs({ 100, 299, 301, 449, 451 }) do
+						OUT[n] = tactictm:InPartOf(team, 900, z)
+					end
+					return OUT
+				end
+				assert.same({ true, true, true, true, false }, of(TEAM))
+				assert.same({ false, false, true, true, true }, of(TEAM + 1))
+				world.ai.alliesam.DEAD[TEAM + 1] = true
+				cuts({ TEAM + 1, TEAM })
+				assert.same({ false, false, false, false, false }, of(TEAM + 1))
+			end)
+
+			it("how far the line is, squared: to its closest point, not at the same across; huge without", function()
+				mexes({ { 200, TEAM }, { 400, TEAM } }) -- the line at x 600, from edge to edge
+				cuts({ TEAM })
+				assert.near(100 ^ 2, tactictm:LineDistance(500, 300), 1e-6)
+				assert.near(50 ^ 2, tactictm:LineDistance(650, 10), 1e-6)
+				tactictm.lineCount = 0
+				assert.equal(math.huge, tactictm:LineDistance(500, 300))
+			end)
+
 			it("the ally dead: the whole line", function()
 				mexes({ { 200, TEAM }, { 450, TEAM + 1 } })
 				world.ai.alliesam.DEAD[TEAM + 1] = true

@@ -257,7 +257,6 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		chosen = nil, --the purpose of the unit that Accept chose, for the batch asked next
 		chosenDefId = nil,
 		chosenCount = nil,
-		chosenLeak = nil, --and the blob of the leak it is for (order 84)
 		sinceBuilder = 0, --the units it started since its last builder ordered (order 63, nextBatch)
 		who = "lab:" .. behaviour.id, --for the lines of the choices
 	}
@@ -314,22 +313,22 @@ function LabsTM:clear(rec) --no batch in the lab
 		self.QUEUED[batch.type] = self.QUEUED[batch.type] - (batch.size - batch.entered)
 		self:queueScouts(batch.type, batch.defId, batch.entered - batch.size)
 		BATCHES[n] = nil
-		if batch.leak then
-			self:leakAccount(batch.leak)
-		end
 	end
 end
 
---order 84: the metal of the raiders of the team made for the blob id (batches of a leak, leakLot), not out
---of a lab yet, to its account of the alliance (SignalsAM:SetOrdered): out, they are free units and go to the leaks
-function LabsTM:leakAccount(id)
-	local DEFS, metal = self.ai.armygm.DEFS, 0
+--order 112: the raiders that our labs make, not out yet (batches of the army of the ground, for their group or not: the
+--first ones out join it): their metal and their number
+function LabsTM:RaidersMade()
+	local DEFS, metal, count = self.ai.armygm.DEFS, 0, 0
 	for _, rec in pairs(self.LABS) do
 		for _, batch in ipairs(rec.BATCHES) do
-			metal = metal + (batch.leak == id and (batch.size - batch.out) * DEFS[batch.defId].metalCost or 0)
+			local UNIT = batch.type == "army" and DEFS[batch.defId]
+			if UNIT and UNIT.raider and UNIT.mtype ~= "air" then
+				metal, count = metal + (batch.size - batch.out) * UNIT.metalCost, count + batch.size - batch.out
+			end
 		end
 	end
-	self.ai.signalsam:SetOrdered(self.teamId, id, metal)
+	return metal, count
 end
 
 --the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: the mobile radar
@@ -373,18 +372,18 @@ function LabsTM:Accept(INTENT, rec)
 	elseif not COMPOSED[purpose] then
 		return self:Builder(rec.UNIT.defId, purpose) ~= nil
 	end
-	local defId, count, leak = self:Choose(rec, purpose)
-	rec.chosen, rec.chosenDefId, rec.chosenCount, rec.chosenLeak = defId and purpose, defId, count, leak
+	local defId, count = self:Choose(rec, purpose)
+	rec.chosen, rec.chosenDefId, rec.chosenCount = defId and purpose, defId, count
 	return defId ~= nil
 end
 
 --the unit def ID of a batch of the purpose for the lab and its size; nil if there is none: the choice of Accept, else of
---Choose (Builder for a builder or a rez); and the blob of the leak the batch is for (order 84), nil if none
+--Choose (Builder for a builder or a rez)
 function LabsTM:unitOf(rec, purpose)
 	if not COMPOSED[purpose] then
 		return self:Builder(rec.UNIT.defId, purpose)
 	elseif rec.chosen == purpose then
-		return rec.chosenDefId, rec.chosenCount, rec.chosenLeak
+		return rec.chosenDefId, rec.chosenCount
 	end
 	return self:Choose(rec, purpose)
 end
@@ -393,9 +392,9 @@ end
 function LabsTM:ask(rec)
 	rec.chosen = nil
 	local typeName, size = self:nextBatch(rec)
-	local defId, count, leak = nil, nil, nil ---@type integer?, integer?, integer?
+	local defId, count = nil, nil ---@type integer?, integer?
 	if typeName then
-		defId, count, leak = self:unitOf(rec, typeName)
+		defId, count = self:unitOf(rec, typeName)
 	end
 	rec.chosen = nil
 	size = size or count
@@ -423,10 +422,7 @@ function LabsTM:ask(rec)
 		rec.stallFrom = frame
 	end
 	rec.BATCHES[#rec.BATCHES + 1] =
-		{ lab = rec, type = typeName, defId = defId, size = size, entered = 0, out = 0, chained = false, leak = leak }
-	if leak then
-		self:leakAccount(leak)
-	end
+		{ lab = rec, type = typeName, defId = defId, size = size, entered = 0, out = 0, chained = false }
 	self.QUEUED[typeName] = self.QUEUED[typeName] + size
 	self:queueScouts(typeName, defId, size)
 	self.ORDERED[typeName] = self.ORDERED[typeName] + 1
@@ -582,9 +578,6 @@ function LabsTM:left(batch) --a unit of the batch is out of the lab
 				break
 			end
 		end
-	end
-	if batch.leak then
-		self:leakAccount(batch.leak)
 	end
 end
 

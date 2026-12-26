@@ -558,7 +558,6 @@ function EnemyAM:dropOld(KIND)
 		end
 		if OLD.id then --nobody took it
 			self.BY_ID[OLD.id] = nil
-			self.ai.signalsam:BlobGone(OLD.id) --its interceptors go with it
 		end
 		OLD.sharedWith = nil
 		OLD_BLOBS[n] = nil

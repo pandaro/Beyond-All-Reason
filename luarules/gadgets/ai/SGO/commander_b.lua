@@ -38,8 +38,7 @@ shard_include("builders_b")
 --A point of the front line of its team as expander (CommanderTM:LinePoint, TacticTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50), its own metal with ours by its health (order 95). Where (CommanderTM:Flee; order 87, pandaro: the units are
 --its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
---ahead of it the army is called on the closest group of the ground that may fire at it, if any, as for a raid
---(TacticTM:ArmyCall), and it goes home;
+--ahead of it it goes home, and nobody is called (order 112, pandaro);
 --with the army behind it it goes into the middle of the army, and stops there; with none, home. By the road with the
 --least threat (BuildersB:order, order 95). In the army, with no
 --known enemy that may fire where it stands (ControlAM:RatioAt nil) and its health not full, home to be repaired
@@ -96,7 +95,6 @@ function CommanderB:OwnerDead() --no more a point of the front line
 	if self.dgunID then
 		self:dgunLine(self.game:Frame())
 	end
-	self.ai.tactictm:ArmyCall(self.id)
 	BuildersB.OwnerDead(self)
 	self.ai.commandertm:Remove(self.id)
 end

@@ -66,6 +66,7 @@ function DamageAM:Init()
 	self.HIT_LINE, self.HIT_BY, self.DEALER = {}, {}, {} ---@type table<integer, integer?>, table<integer, table|false|nil>, table<integer, integer?>
 	self.HIT_ID = {} ---@type table<integer, integer?> of our units: the unit ID of who hit last, nil if unknown (line lost)
 	self.HIT_FRAME = {} ---@type table<integer, integer?> of our units: the frame of the last hit (line lost)
+	self.DESTROYED = {} ---@type table<integer, table?> of the enemies: count, metal of what they hit last (Destroyed)
 	self.DEALER_DEF = {} ---@type table<integer, integer?> of the enemies: the unit def ID of ours that hit last
 	--of our units hit last by a building: 1 if its blob had units seen (KNOWN.count) at the hit, else 0 (line lost)
 	self.HIT_KNOWN = {} ---@type table<integer, integer?>
@@ -238,6 +239,13 @@ function DamageAM:bbHit(unitID, team, UNIT, x, z, ATTACKER, attackerID, amount)
 	DebugGM.BB(frame, team, "hit", text)
 end
 
+--the units of the teams of SGO dead with the enemy unit as the last that hit them, their number and their metal (a line leak
+--event=end); not a proof that it killed them, as attacker in the line lost
+function DamageAM:Destroyed(attackerID)
+	local D = self.DESTROYED[attackerID]
+	return D and D.count or 0, D and D.metal or 0
+end
+
 --the building that hit was in a blob of buildings with units seen (EnemyAM, KNOWN.count > 0): 1, else 0
 function DamageAM:towerKnown(attackerID)
 	local x, _, z = spGetUnitPosition(attackerID)
@@ -287,6 +295,10 @@ function DamageAM:bbDead(unitID)
 	local frame = self.game:Frame()
 	local AI = DebugGM.TeamAI(self.ai, team)
 	if AI and x then
+		if attackerID then
+			local count, metal = self:Destroyed(attackerID)
+			self.DESTROYED[attackerID] = { count = count + 1, metal = metal + UNIT.metalCost }
+		end
 		local controlam = self.ai.controlam
 		local where = controlam:WhereFor(team, x, z, false) or "out"
 		local i = self.ai.gridgm:RawPosToIndex(x, z)

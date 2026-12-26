@@ -637,7 +637,7 @@ end
 
 -- its flight (order 87, see the top of commander_b.lua)
 
---it leaves (CommanderB:Flee): where, for the line bflee: army, call (home, the army called), home
+--it leaves (CommanderB:Flee): where, for the line bflee: army, home
 function CommanderTM:Flee(id)
 	local CARD = self.CARDS[id]
 	local B = CARD.B ---@type table
@@ -645,18 +645,13 @@ function CommanderTM:Flee(id)
 	local x, _, z = spGetUnitPosition(id)
 	local baseX = self.ai.alliesam:Base(self.teamId)
 	local armyX, armyZ = self:ArmyMiddle()
-	local to = "home"
-	if x and baseX and armyX then
-		if self:armyBehind(x, z, armyX, armyZ) then
-			CARD.fleeStop = "army"
-			B:walkTo(armyX, armyZ, "flee")
-			return "army"
-		elseif B.fleeRatio >= 0 and self.ai.tactictm:ArmyCall(id, x, z) then --a group that may fire at it
-			to = "call"
-		end
+	if x and baseX and armyX and self:armyBehind(x, z, armyX, armyZ) then
+		CARD.fleeStop = "army"
+		B:walkTo(armyX, armyZ, "flee")
+		return "army"
 	end
 	self:fleeHome(CARD)
-	return to
+	return "home"
 end
 
 --the middle of the army is not farther from the middle of our base than x, z
@@ -747,10 +742,9 @@ function CommanderTM:fleeArmy(CARD, frame)
 	end
 end
 
-function CommanderTM:FleeOver(id) --it is back (CommanderB:FleeOver): no call
+function CommanderTM:FleeOver(id) --it is back (CommanderB:FleeOver)
 	local CARD = self.CARDS[id]
 	CARD.fleeStop, CARD.hideOver = nil, false
-	self.ai.tactictm:ArmyCall(id)
 end
 
 -- the lines of the black box

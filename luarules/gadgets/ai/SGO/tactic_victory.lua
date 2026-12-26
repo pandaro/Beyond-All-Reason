@@ -12,7 +12,7 @@
 --  nobuilder  nobody may come: no builder of level 1 but the eco, no commander free (BuildersTM:VictoryBuilder);
 --  fight      again a fight there: the army fights, and goes back if it loses, as in every push (armyFight, pushKeep).
 --             The push goes on: with no fight any more it has won again. The point of the front and the builder stay
---The first three end the push. t2, leave, exit, dead and recall too, as at every other time of it
+--The first three end the push. t2, leave, exit and dead too, as at every other time of it
 
 local FRONT_KEY, JOIN_KEY = 0, -2 --the posts of the army and of who waits on the line (military_escort.lua)
 

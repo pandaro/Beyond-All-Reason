@@ -737,7 +737,7 @@ local function newSpring(world)
 end
 
 -- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies,
--- ArmyRatio), the balance (MetalAt, FoesAt, MayFire, LocalRatio, RatioAt, BlobFiring), if a place is safe and a builder holds there (SafeAt, SafeTo,
+-- ArmyRatio), the balance (MetalAt, FoesAt, MayFire, LocalRatio, RatioAt), if a place is safe and a builder holds there (SafeAt, SafeTo,
 -- SafeRoad, StayRatio), the boldness (MakeBold), how much we know of the enemy (KnownPart) and the lengths on foot
 -- (FootFrom, Advance), the real ones, on CONTROL, a made-up ControlAM of ai
 local PLACES = {
@@ -752,7 +752,6 @@ local PLACES = {
 	"MayFire",
 	"LocalRatio",
 	"RatioAt",
-	"BlobFiring",
 	"StayRatio",
 	"SafeAt",
 	"SafeTo",
@@ -1403,7 +1402,6 @@ function SgoTeam.new(spots)
 	world.cover, world.traffic, world.territory, world.treads = {}, {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>
 	world.reached = {} ---@type table<integer, boolean?> order 57
-	world.calls = {} ---@type table<integer, number[]?> order 87: commander unit ID -> where it was when it called
 	world.shares = {} ---@type table<string, number[]>
 	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000
@@ -1541,15 +1539,11 @@ end
 -- what TacticTM says of the army without the military world (load): SgoTeam.loadMilitary takes it away
 local function armyFakes(world)
 	return {
-		LeakGap = function() -- order 84: no gap of a leak
-			return nil, 0, 0
+		GuardLacks = function() -- order 112: the group of raiders lacks none
+			return 0, 0
 		end,
 		armyWhy = function() -- order 88: who sends a unit where the army goes, for the black box
 			return "place"
-		end,
-		ArmyCall = function(_, unitID, x, z) -- order 87: the call of the commander that flees, in world.calls
-			world.calls[unitID] = x and { x, z } or nil
-			return x ~= nil
 		end,
 		-- order 64: the push for the commander (TacticTM:PushAdvantage): world.pushAdvantage { spot, ahead }, nil out of
 		-- a push
@@ -1921,8 +1915,7 @@ function SgoTeam.military()
 	-- the modules of the ally team that MilitaryTM asks
 	world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {}, S = {} }, {}, {}
 	world.env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
-	-- the blobs of the world, on the fake EnemyAM that is there; and its own methods for the speed and the meeting point. The interceptors on a blob
-	-- are of the real SignalsAM, that asks BlobByID here
+	-- the blobs of the world, on the fake EnemyAM that is there; and its own methods for the speed and the meeting point.
 	local enemyam = world.ai.enemyam
 	enemyam.ai, enemyam.Speed = world.ai, world.env.EnemyAM.Speed
 	enemyam.MeetPoint = world.env.EnemyAM.MeetPoint

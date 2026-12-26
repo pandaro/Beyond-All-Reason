@@ -349,7 +349,7 @@ function LabsTM:BuildersDue(rec)
 end
 
 --a batch of one builder if one is due (BuildersDue) and executor:Accept takes it; a line builder (alive, units since
---the last). Before each of the first ones (BUILDERS_FIRST) a soldier, whatever the vote and the leak want; a lab that can
+--the last). Before each of the first ones (BUILDERS_FIRST) a soldier, whatever the vote and the group of raiders want; a lab that can
 --make no soldier (its army reaches nothing) makes the builder. nil else: the vote
 function LabsTM:BuilderBatch(rec, executor)
 	local due, alive, since = self:BuildersDue(rec)

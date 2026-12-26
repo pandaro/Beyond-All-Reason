@@ -135,7 +135,7 @@ describe("SGO military_escort", function()
 
 	it("mass at the front post, the cell of the section closest to the enemy, whatever the contested spots", function()
 		assert.is_true(postTurn())
-		assert.same({ 0 }, militarytm.POSTS)
+		assert.same({ -3, 0 }, militarytm.POSTS) -- the first of the group of raiders, whose post nobody has
 		assert.same({ 0, 0, 0, 0 }, posts())
 		assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
 		assert.is_true(SQUAD.escorting)
@@ -636,7 +636,9 @@ describe("SGO military_escort", function()
 			return LINE
 		end
 
-		local function onLeak(units, TARGET) -- the units on a leak (anchor -3, post at 600, 500) fighting TARGET
+		-- the units of the group of raiders on a leak that is lost (anchor -3, post at 600, 500) fighting TARGET
+		local function onLeak(units, TARGET)
+			tactictm.guardTarget = { key = -3, control = "lost" }
 			militarytm.POST_X[-3], militarytm.POST_Z[-3] = 600, 500
 			local LEAK = lineOf(units, -3)
 			militarytm:lineCentre(LEAK)
@@ -1433,12 +1435,14 @@ describe("SGO military_escort", function()
 				end
 			)
 
-			it("half of the army on a leak: no gather (sparsi)", function()
+			it("half of the army not in the line: no gather (sparsi); the group of raiders does not count", function()
 				LINE = frontLine(2)
 				LINE.force = 108
 				tactictm:pushStart(100)
 				assert.not_equal("gather", tactictm.phase)
 				assert.equal(1, #M.lines("pushwait why=sparsi units=2"))
+				list[1].guard, list[2].guard = true, true
+				assert.is_false(tactictm:armySparse())
 			end)
 
 			it("the wounded are of the army too", function()
@@ -1513,7 +1517,7 @@ describe("SGO military_escort", function()
 			M.moveTo(list, 300, 300, 4, 4)
 			list[4].post = nil -- out of the lab now
 			postTurn()
-			assert.same({ 0, -2 }, militarytm.POSTS)
+			assert.same({ -3, 0, -2 }, militarytm.POSTS)
 			assert.same({ 0, 0, 0, -2 }, posts())
 			militarytm:turnLines(120)
 			local last = nil
@@ -1527,7 +1531,7 @@ describe("SGO military_escort", function()
 			assert.same({ 3, 1 }, { militarytm.LINES[0].count, militarytm.LINES[-2].count }) -- not in the estimate
 			tactictm:pushEnd(militarytm.LINES[0], "taken", 150, 0)
 			postTurn()
-			assert.same({ { 0 }, { 0, 0, 0, 0 } }, { militarytm.POSTS, posts() })
+			assert.same({ { -3, 0 }, { 0, 0, 0, 0 } }, { militarytm.POSTS, posts() })
 		end)
 
 		-- order 53
@@ -2473,11 +2477,11 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=dead units=0"))
 		end)
 
-		it("is dead when its group went all to the leak", function()
+		it("is dead when no unit has its post any more", function()
 			postTurn()
 			setPush(5)
 			for _, behaviour in ipairs(list) do
-				behaviour.post = -3
+				behaviour.post = -2
 			end
 			militarytm:turnLines(3000)
 			assert.is_nil(pushed())
@@ -2611,11 +2615,13 @@ describe("SGO military_escort", function()
 				place({}, "advance"),
 				place({ inLine = false }, "back"),
 			})
-			assert.same({ "building", "join", "leak" }, {
+			assert.same({ "building", "join", "guard" }, {
 				place({ post = -1 }, "advance"),
 				place({ post = -2 }, "advance"),
 				place({ post = -3 }),
 			})
+			tactictm.guardTarget = {}
+			assert.equal("leak", place({ post = -3 }))
 			assert.same({ "scout", "wounded", "support" }, {
 				place({ isScout = true, post = -3 }),
 				place({ wounded = true }),

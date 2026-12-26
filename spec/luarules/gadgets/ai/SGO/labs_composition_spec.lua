@@ -99,20 +99,28 @@ describe("SGO LabsTM, the composition of a lot", function()
 		assert.same({ "armpw", "armpw", "armrock", "armrock" }, DRAWN)
 	end)
 
-	-- order 84 (pandaro): with the gap of a leak, raiders only, as many as the gap in metal
-	it("with the gap of a leak only raiders, the lot as the gap; without a gap, the lots of before", function()
-		local gap = 0
-		world.ai.tactictm.LeakGap = function()
-			return gap > 0 and 12 or nil, gap, -3
+	-- order 112 (pandaro): while the group of raiders lacks some, raiders only, a lot at most
+	it("while the group of raiders lacks some only raiders, as many as it lacks; else the lots of before", function()
+		local metal, count = 0, 0
+		world.ai.tactictm.GuardLacks = function()
+			return metal, count
 		end
 		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
 			world.DEFS[ids[name]].raider = name == "armham"
 		end
+		local cost, most = world.DEFS[ids.armham].metalCost, labstm:CountOf(world.DEFS[ids.armham])
 		assert.same({ "armpw", 5 }, { choose() })
-		gap = 390
-		local count = math.ceil(390 / world.DEFS[ids.armham].metalCost)
-		assert.same({ "armham", count }, { choose() })
-		assert.equal(12, select(3, labstm:Choose(rec, "army")))
+		metal = cost + 1
+		assert.same({ "armham", 2 }, { choose() })
+		metal, count = -50, 1 -- metal enough, too few
+		assert.same({ "armham", 1 }, { choose() })
+		metal = 100 * cost
+		assert.same({ "armham", most }, { choose() })
+		metal, count = 0, 0
+		assert.same({ "armpw", 5 }, { choose() })
+		metal = 100
+		world.DEFS[ids.armham].raider = false -- the lab makes none
+		assert.same({ "armpw", 5 }, { choose() })
 	end)
 
 	describe("the units", function()
@@ -528,11 +536,11 @@ describe("SGO LabsTM, the composition of a lot", function()
 			assert.equal("armrock", (choose()))
 		end)
 
-		it("is not in a lot of a leak, nor among the scouts", function()
+		it("is not in a lot of the group of raiders, nor among the scouts", function()
 			army(2000, 0)
 			world.DEFS[ids.armham].raider = true
-			world.ai.tactictm.LeakGap = function()
-				return 12, 130, -3
+			world.ai.tactictm.GuardLacks = function()
+				return 130, 1
 			end
 			assert.equal("armham", (choose()))
 			assert.equal("armflea", (choose("scout")))

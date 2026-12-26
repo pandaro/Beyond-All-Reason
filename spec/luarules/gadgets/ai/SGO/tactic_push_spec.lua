@@ -16,6 +16,7 @@ describe("SGO tactic_push", function()
 			"labs_t2", -- as well
 			"tactic_push",
 			"tactic_leak",
+			"tactic_guard",
 			"military_tm",
 			"military_air",
 			"military_bomb",
@@ -76,7 +77,7 @@ describe("SGO tactic_push", function()
 				unit.post = 0
 				assert.same({ 640, 500 }, { orderTo(unit, 640, 900, why) })
 			end
-			unit.post = -3 -- on a leak
+			unit.post = -3 -- of the group of raiders
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "leak") })
 			SgoTeam.armyIs(tactictm, "advance") -- it waits on the line while the army pushes
 			unit.post = -2
@@ -224,7 +225,7 @@ describe("SGO tactic_push", function()
 		tactictm.leakPoint = function()
 			return 600, 800
 		end
-		local LEAK = { key = -3 }
+		local LEAK = { key = -3, frame = 0 }
 		tactictm:leakBlob(LEAK, BLOB)
 		tactictm:leakPost(LEAK, 100, BLOB)
 		assert.same({ 600, 500, 600, 500 }, { LEAK.pointX, LEAK.pointZ, LEAK.controlX, LEAK.controlZ })

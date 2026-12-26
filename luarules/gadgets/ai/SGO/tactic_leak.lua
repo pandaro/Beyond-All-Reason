@@ -1,211 +1,99 @@
 --the leaks (order 54, pandaro: intercept what is seen coming, the bases must never be reached at cost 0), methods of
---TacticTM (order 90, once in MilitaryTM): which enemy groups are a leak in our land, with how much force we answer,
---where our interceptors go and when it ends. Who goes: MilitaryTM (military_intercept.lua), that
---asks here, at the start of its turn (leakLook). A leak (LEAK) is written here only: MilitaryTM gives the units that
---went (LeakGrew), what its line killed and lost (interceptOver, LeakLineGone).
---A leak (order 71, pandaro): every blob of the ground of EnemyAM (seen or on the radar, one scout too) that passed our
---line (TacticTM:BehindLine), not one that comes: the line of the army does for it. One leak a blob for a team, from the
---turn it is seen, with nobody free too: who comes free later goes. Order 84
---(pandaro: one leak, and all the teams step in): a blob past the line of the alliance (BehindLine is on the line of the
---alliance, but for the points of the push and of the commander of an ally, that move only its own: order 95), of every
---lane; the metal and the number of the interceptors of all the teams on a blob add up
---(SignalsAM:SetInterceptors, Interceptors), so that two teams do not send twice each. With how much force (leakEnough):
---the metal of the interceptors LEAK_TIMES the stake or more, the metal of the blob that shoots, seen and guessed
---(EnemyAM.ArmedMetal: a builder alone does not call half the front), and their number LEAK_TIMES its units, armed or
---not, or more (order 84), and not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit
---over 1).
---Who is on a leak hunts it (order 107, pandaro: go, and that is all): weak or strong, near or far, each goes on its own to
---where it meets the group (LeakPrey, MilitaryTM:huntPlaces), never beyond our line; the post is the group itself.
---The group lost: at the finished building of the alliance closest to it (leakPoint; order 84, pandaro: in a cone of
---shadow the interceptors stand on the point of their base closest to the last sight), and they fight what comes as
---every line. Who is on a leak stays on it (pandaro: who is called on a point stays there). It ends
+--TacticTM: which enemy groups are past our line, where they are, when each is over. Who answers is the group of raiders of
+--the team, never the line (order 112, pandaro): its size, which leak it goes to and where it waits are in
+--tactic_guard.lua; how it goes there in military_intercept.lua. MilitaryTM asks here at the start of its turn (leakLook).
+--A leak (LEAK, order 71, pandaro): every blob of the ground of EnemyAM (seen or on the radar, one scout too) that passed
+--our line (TacticTM:BehindLine), in any section of the alliance (order 84), not one that comes: the line of the army does
+--for it. One leak a blob for a team, from the turn it is seen past the line, whether somebody goes or not.
+--Who hunts it goes, each on its own, to where it meets the group (order 107, pandaro: go, and that is all: LeakPrey,
+--MilitaryTM:huntPlaces), never beyond our line. The group lost: at the finished building of the alliance closest to it
+--(leakPoint; order 84, pandaro: in a cone of shadow the group stands on the point of their base closest to the last
+--sight), and they fight what comes as every line. It ends
 --(order 84, pandaro: only with the enemy dead or out of our territory) when all the units marked of the group are dead
 --(killed: leakMark), or it is no more past the line, nor hitting our things (home, leakIs); the reviewer: lost, when
 --where it was last is in our sight or on our radar and empty (gone; it is one again if it comes back), a fact, not a
---time; or lost with nobody on the leak (unseen: no radar is made for it); then the post goes and its units go back to
---the front. A blob gone with another one on the cell where it was last, not a leak yet, is the same group under another
---name (order 54ter): the leak follows it. Order 68: the blob lost, a radar that reaches where it was last if none does
---(order 84: at every turn, not once; leakRadar).
---Order 87 (pandaro: the units are the defence of the commander): the commander that flees with the army ahead of it
---calls the army (ArmyCall): the blob of the ground closest to it (the reviewer), of the ones with a mobile enemy that
---may fire at it (order 95, ControlAM:BlobFiring), with none no call, is answered as a leak, even if it is not past the
---line (leakIs), by the rules above; till those end it, or the flight is over (home). The lab makes nothing more
---for it (LeakGap: only past the line). In the line leak event=start passed=call.
+--time; or lost with nobody on the leak (unseen: no radar is made for it). A blob gone with another one on the cell where
+--it was last, not a leak yet, is the same group under another name (order 54ter): the leak follows it. Order 68: the
+--blob lost, a radar that reaches where it was last if none does (order 84: at every turn, not once; leakRadar).
 --A line leak in the black box at the start, at every post (event=post, why attack or lost, and the
---post), at the end, and when nobody goes to a leak (event=none, leakNone); who
---goes: event=go (MilitaryTM:interceptGo). Order 70 (the black box only, the game does not change): at the
+--post), when it comes closer to our base than to the line (event=inbase), at the end; who
+--goes: event=hunt, the group (tactic_guard.lua), and event=go, each unit (MilitaryTM:interceptGo). Order 70 (the black
+--box only, the game does not change): at the
 --post why=lost how many of the units of the group are alive, in the los, on the radar, ghosts, in another blob
 
-local LEAK_TIMES = 2 --the metal of the interceptors, times the armed one of the blob, from which no more go (order 65, pandaro)
-local FIRST_KEY = -3 --the post of the first leak: the army 0, a building -1, who goes to the army -2 (military_escort.lua)
+local FIRST_KEY = -3 --the key of the first leak in the black box; the next ones go down
+local GUARD_KEY = -3 --the post of the group of raiders (military_escort.lua)
 
 local HUGE = math.huge
 
 local function blobUnits(BLOB) --the units of the blob, seen and dots (as the line start)
 	return BLOB.KNOWN.count + BLOB.GUESS.count
 end
+TacticTM.BlobUnits = blobUnits
 
 function TacticTM:initLeaks()
 	self.LEAKS = {} ---@type table[] the leaks, in order of start
-	self.nextLeak = FIRST_KEY ---@type integer the post of the next leak
-	self.LEAK_LACK = {} ---@type table<integer, true?> blob id -> its interceptors of the alliance are not enough (order 84)
-	self.CALLS = {} ---@type table<integer, integer?> commander that flees -> the blob it calls the army on (order 87)
+	self.nextLeak = FIRST_KEY ---@type integer the key of the next leak
 end
 
---order 87: the commander unitID, that flees at x, z, calls the army on the blob of the ground closest to it that may
---fire at it (order 95, ControlAM:BlobFiring): true, false without one; without x its flight is over, no more call
-function TacticTM:ArmyCall(unitID, x, z)
-	local BLOB = x and self.ai.controlam:BlobFiring(x, z)
-	self.CALLS[unitID] = BLOB and BLOB.id or nil
-	return BLOB ~= nil
-end
-
-function TacticTM:armyCalled(blobId) --a commander that flees calls the army on the blob (order 87)
-	for _, id in pairs(self.CALLS) do
-		if id == blobId then
-			return true
-		end
-	end
-	return false
-end
-
---the blob is a leak: past our line, or called (order 87), or already a leak (LEAK, nil: not) and still hitting our
+--the blob is a leak: past our line, or already a leak (LEAK, nil: not) and still hitting our
 --things (EnemyAM:HitsOurs): the line that falls back behind it, with what it destroyed, does not send it home
 function TacticTM:leakIs(BLOB, LEAK)
-	return self:BehindLine(BLOB.POS.x, BLOB.POS.z)
-		or self:armyCalled(BLOB.id)
-		or LEAK ~= nil and self.ai.enemyam:HitsOurs(BLOB)
+	return self:BehindLine(BLOB.POS.x, BLOB.POS.z) or LEAK ~= nil and self.ai.enemyam:HitsOurs(BLOB)
 end
 
---the leak is BLOB (its own, or the one with a new name, leakNext): the call follows it (order 87); its place, and
---whether it is a leak only for the call
-function TacticTM:leakBlob(LEAK, BLOB)
-	for unitID, id in pairs(self.CALLS) do
-		if id == LEAK.blobId then
-			self.CALLS[unitID] = BLOB.id
-		end
-	end
-	local x, z = BLOB.POS.x, BLOB.POS.z
-	LEAK.blobId, LEAK.blobX, LEAK.blobZ = BLOB.id, x, z
+function TacticTM:leakBlob(LEAK, BLOB) --the leak is BLOB (its own, or the one with a new name, leakNext): its place
+	LEAK.blobId, LEAK.blobX, LEAK.blobZ = BLOB.id, BLOB.POS.x, BLOB.POS.z
 	LEAK.passed = self:leakIs(BLOB, LEAK)
-	LEAK.called = not self:BehindLine(x, z) and self:armyCalled(BLOB.id)
 	LEAK.hits = DebugGM.BLACKBOX and self.ai.enemyam:HitsOurs(BLOB) --for the line event=end only
 end
 
---the leaks are looked at (they end, or their post moves), then a leak for every blob past the line, of every lane of
---the alliance (order 84), or called (order 87), with none, and the units on every leak (interceptUnits); with no
---line, every leak ends and none starts
+--the leaks are looked at (they end, or their post moves), then a leak for every blob past the line, of every section of
+--the alliance (order 84); then the group of raiders (guardLook); with no line, every leak ends and none starts
 function TacticTM:leakLook(frame)
-	local militarytm = self.ai.militarytm
 	local enemyam, LEAKS = self.ai.enemyam, self.LEAKS
 	local _, _, fronts = self:Line()
-	self:leakLacks()
+	local _, _, guards = self.ai.militarytm:GuardMiddle()
 	for n = #LEAKS, 1, -1 do
 		local LEAK = LEAKS[n]
 		local BLOB = enemyam:BlobByID(LEAK.blobId) or self:leakNext(LEAK)
 		if BLOB then
 			self:leakBlob(LEAK, BLOB)
 			self:leakMark(LEAK, BLOB)
-		else --who was on it may be dead since
-			LEAK.members = militarytm:interceptLeft(LEAK.key)
 		end
 		local how = (fronts == 0 and "noline")
 			or (not BLOB and self:leakKilled(LEAK) and "killed")
 			or (not BLOB and self:leakEmpty(LEAK) and "gone")
 			or (BLOB and not LEAK.passed and "home")
-			or (LEAK.called and not self:armyCalled(LEAK.blobId) and "home") --lost, and the flight is over (order 87)
-			or (not BLOB and LEAK.members == 0 and "unseen")
+			or (not BLOB and (LEAK ~= self.guardTarget or guards == 0) and "unseen")
 		if how then
 			self:leakEnd(n, how, frame)
 		else
-			if not BLOB then
-				self:leakPost(LEAK, frame)
-			end
-		end
-	end
-	if fronts == 0 then
-		return
-	end
-	for _, BLOB in ipairs(enemyam:Blobs("G")) do
-		local LEAK = self:leakOf(BLOB.id)
-		if not LEAK and self:leakIs(BLOB) then --of every lane of the alliance (order 84)
-			LEAK = { key = self.nextLeak, frame = frame, units = 0, killed = 0, lost = 0, dead = 0 }
-			self:leakBlob(LEAK, BLOB)
-			LEAK.IDS, LEAK.idCount = {}, 0
-			self:leakMark(LEAK, BLOB)
-			self.nextLeak = self.nextLeak - 1
-			LEAKS[#LEAKS + 1] = LEAK
-		end
-		if LEAK then
-			LEAK.members = militarytm:interceptUnits(LEAK, BLOB, frame) --it grows only under the metal
-			self:leakNone(LEAK, BLOB, frame)
 			self:leakPost(LEAK, frame, BLOB)
 		end
 	end
-end
-
---the force of so many units, of so much metal, on the blob: the lowest of their metal over its armed metal and of their
---number over its units (HUGE with nothing to weigh). The one account of it, metal against metal
-function TacticTM:leakForce(BLOB, metal, count)
-	local stake, units = EnemyAM.ArmedMetal(BLOB), blobUnits(BLOB)
-	return math.min(stake > 0 and metal / stake or HUGE, units > 0 and count / units or HUGE)
-end
-
---order 84: the blobs past the line whose interceptors of the alliance are not enough (SignalsAM:Interceptors), in
---LEAK_LACK
-function TacticTM:leakLacks()
-	local LACK, enemyam, signalsam = self.LEAK_LACK, self.ai.enemyam, self.ai.signalsam
-	for id in pairs(LACK) do
-		LACK[id] = nil
-	end
-	for _, BLOB in ipairs(enemyam:Blobs("G")) do
-		local metal, count = signalsam:Interceptors(BLOB.id)
-		if self:leakForce(BLOB, metal, count) < LEAK_TIMES and self:leakIs(BLOB, self:leakOf(BLOB.id)) then
-			LACK[BLOB.id] = true
+	if fronts > 0 then
+		for _, BLOB in ipairs(enemyam:Blobs("G")) do
+			if not self:leakOf(BLOB.id) and self:leakIs(BLOB) then
+				self:leakNew(BLOB, frame)
+			end
 		end
 	end
+	self:guardLook(fronts, frame)
 end
 
---the black box only: after interceptUnits, a leak with nobody on it, once for every change of why, till one goes: "[SGO
---bb] <frame> <team> leak event=none blob=12 x=640 z=384 enemies=1 metal=54 stake=54 why=back push=0 back=3 elsewhere=0
---unreach=0 other=2": why allies, the interceptors of the other teams are enough (SignalsAM:Interceptors), else the one
---of the units that do not go (MilitaryTM:interceptWhyNone)
-function TacticTM:leakNone(LEAK, BLOB, frame)
-	if LEAK.members > 0 or not DebugGM.BLACKBOX then
-		LEAK.noneWhy = nil
-		return
+function TacticTM:leakNew(BLOB, frame) --a leak starts; in our section it makes the quota of the group (order 112)
+	local LEAK = { key = self.nextLeak, frame = frame, units = 0, killed = 0, lost = 0, dead = 0 }
+	LEAK.IDS, LEAK.idCount, LEAK.HAD = {}, 0, {}
+	self:leakBlob(LEAK, BLOB)
+	self:leakMark(LEAK, BLOB)
+	self.nextLeak = self.nextLeak - 1
+	self.LEAKS[#self.LEAKS + 1] = LEAK
+	self:leakStart(LEAK, BLOB, frame)
+	if self:InPart(LEAK.blobX, LEAK.blobZ) then
+		self:SetQuota("passed", BLOB.id, EnemyAM.ArmedMetal(BLOB), blobUnits(BLOB), frame)
 	end
-	local why, units = self.ai.militarytm:interceptWhyNone()
-	local metal, count = self.ai.signalsam:Interceptors(BLOB.id)
-	why = self:leakEnough(BLOB, metal, count) and "allies" or why
-	if why == LEAK.noneWhy then
-		return
-	end
-	LEAK.noneWhy = why
-	local text = "event=none blob=%d x=%d z=%d enemies=%d metal=%d stake=%d why=%s%s"
-	local x, z, stake = BLOB.POS.x, BLOB.POS.z, EnemyAM.ArmedMetal(BLOB)
-	local line = string.format(text, BLOB.id, x, z, blobUnits(BLOB), BLOB.metal, stake, why, units)
-	DebugGM.BB(frame, self.teamId, "leak", line)
-end
-
---order 84 (pandaro: the lab makes up to fill the gap between 2 and 4 times the stake, counting the units already on the
---leak): of the blobs past the line in our lane (TacticTM:InLane: the territory of the team, and its border with
---another, ControlAM), the one with the largest gap, 2 x LEAK_TIMES its armed metal - the metal of the interceptors of
---the alliance on it - the metal of the raiders made for it (SignalsAM:Interceptors). Its id, the gap and the key of our
---leak on it (0 if none); nil, 0, 0 if no gap is over 0 (LabsTM): so for a blob with nothing that shoots
-function TacticTM:LeakGap()
-	local enemyam, signalsam = self.ai.enemyam, self.ai.signalsam
-	local best, most = nil, 0 ---@type integer?, number
-	for _, BLOB in ipairs(enemyam:Blobs("G")) do
-		local x, z = BLOB.POS.x, BLOB.POS.z
-		local metal, _, ordered = signalsam:Interceptors(BLOB.id)
-		local gap = 2 * LEAK_TIMES * EnemyAM.ArmedMetal(BLOB) - metal - ordered
-		if gap > most and self:BehindLine(x, z) and self:InLane(x, z) then
-			best, most = BLOB.id, gap
-		end
-	end
-	local LEAK = best and self:leakOf(best)
-	return best, most, LEAK and LEAK.key or 0
+	self:leakPost(LEAK, frame, BLOB)
 end
 
 --order 71: all the units marked of the leak are dead (none marked: no)
@@ -245,6 +133,10 @@ function TacticTM:leakMark(LEAK, BLOB)
 		then
 			count = count + 1
 			IDS[count] = ENEMY.id
+			if DebugGM.BLACKBOX and not LEAK.HAD[ENEMY.id] then --what it had destroyed before it was of the leak
+				local had, metal = self.ai.damageam:Destroyed(ENEMY.id)
+				LEAK.HAD[ENEMY.id] = { count = had, metal = metal }
+			end
 		end
 	end
 	LEAK.idCount = count
@@ -290,44 +182,12 @@ function TacticTM:leakOf(blobId) --the leak of the blob, nil if none
 	return nil
 end
 
-function TacticTM:LeakAt(key) --the leak of the post key, nil if none
-	for _, LEAK in ipairs(self.LEAKS) do
-		if LEAK.key == key then
-			return LEAK
-		end
-	end
-	return nil
-end
-
---added units of MilitaryTM went to the leak (interceptUnits); at its first turn, that has no post yet, the line
---event=start
-function TacticTM:LeakGrew(LEAK, BLOB, added, frame)
-	LEAK.units = LEAK.units + added
-	if not LEAK.control then
-		self:leakStart(LEAK, BLOB, frame)
-	end
-end
-
---a line on a leak with no unit left (MilitaryTM:turnLines): what it killed and lost stays with the leak
+--the line of the group with no unit left (MilitaryTM:turnLines): what it killed and lost stays with its leak
 function TacticTM:LeakLineGone(LINE)
-	local LEAK = self:LeakAt(LINE.anchor)
+	local LEAK = LINE.anchor == GUARD_KEY and self.guardTarget
 	if LEAK then
 		LEAK.killed, LEAK.lost = LEAK.killed + LINE.killedAll, LEAK.lost + LINE.lostAll
 	end
-end
-
---the black box only: a unit on the leak of the post key is dead (MilitaryTM:InterceptorDead)
-function TacticTM:LeakLost(key)
-	local LEAK = self:LeakAt(key)
-	if LEAK then
-		LEAK.dead = LEAK.dead + 1
-	end
-end
-
---so many interceptors, of so much metal, are enough for the blob (order 84, pandaro: against a small unit one big alone
---does not do, it runs away): their force on it (leakForce) is LEAK_TIMES or more, with one interceptor at least
-function TacticTM:leakEnough(BLOB, metal, count)
-	return count > 0 and self:leakForce(BLOB, metal, count) >= LEAK_TIMES
 end
 
 --order 84 (the reviewer: the lost enemy that never dies): where the blob was last is in our sight or on our radar now
@@ -337,7 +197,7 @@ function TacticTM:leakEmpty(LEAK)
 	return i ~= nil and self.ai.scoutedam:Known(i) and not self.ai.enemyam:BlobAt("G", i)
 end
 
---where the interceptors stand with the group lost: the finished building of the alliance closest to x, z; nil if none
+--where our group stands with the enemy lost: the finished building of the alliance closest to x, z; nil if none
 function TacticTM:leakPoint(x, z)
 	local alliesam = self.ai.alliesam
 	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
@@ -371,15 +231,31 @@ function TacticTM:leakPost(LEAK, frame, BLOB)
 	local changed = why ~= LEAK.control
 	if changed then
 		LEAK.control = why
-		militarytm:newPlaces(militarytm.LINES[LEAK.key])
+		if LEAK == self.guardTarget then
+			militarytm:newPlaces(militarytm.LINES[GUARD_KEY])
+		end
 	end
 	if changed or self:leakMoved(LEAK) then
 		self:leakPostLine(LEAK, why, frame)
 	end
+	if BLOB and not LEAK.inBase and self:InPart(LEAK.blobX, LEAK.blobZ) then
+		self:leakInBase(LEAK, frame)
+	end
 end
 
-function TacticTM:LeakPrey(key) --the blob that the units on the post key hunt; nil if it is no leak, or it is lost
-	local LEAK = self:LeakAt(key)
+--the black box only: the leak of ours is closer to our base than to the line now, once: "[SGO bb] <frame> <team> leak
+--event=inbase key=-3 blob=12 x=640 z=384 frames=210": how long after its start
+function TacticTM:leakInBase(LEAK, frame)
+	if DebugGM.BLACKBOX and self:nearBase(self.teamId, LEAK.blobX, LEAK.blobZ) then
+		LEAK.inBase = true
+		local text = "event=inbase key=%d blob=%d x=%d z=%d frames=%d"
+		local line = string.format(text, LEAK.key, LEAK.blobId, LEAK.blobX, LEAK.blobZ, frame - LEAK.frame)
+		DebugGM.BB(frame, self.teamId, "leak", line)
+	end
+end
+
+function TacticTM:LeakPrey(key) --the blob that the units on the post key hunt; nil if they hunt none, or it is lost
+	local LEAK = key == GUARD_KEY and self.guardTarget
 	return LEAK and LEAK.control == "attack" and self.ai.enemyam:BlobByID(LEAK.blobId) or nil
 end
 
@@ -434,26 +310,30 @@ function TacticTM:leakRadar(LEAK, frame)
 	DebugGM.BB(frame, self.teamId, "leak", string.format(text, LEAK.key, x, z, i, unit))
 end
 
---the leak n ends (how: gone, home, killed, unseen, noline): its post goes, its units go back to the front; a line leak,
---with its blob, its units still there, the ones dead in it, and hits if the blob, when it was last there, had just hit
---a building or a builder of ours (EnemyAM:HitsOurs)
+--the leak n ends (how: gone, home, killed, unseen, noline): the group on it leaves it, its scout scouts again; a line leak,
+--with its blob, the units that went, the ones still there, the ones dead in it, hits if the blob, when it was last there,
+--had just hit a building or a builder of ours (EnemyAM:HitsOurs), inbase if it was once closer to our base than to the
+--line (only of a leak in our section), and what its units destroyed since (leakDestroyed)
 function TacticTM:leakEnd(n, how, frame)
 	local LEAK = table.remove(self.LEAKS, n)
-	self.ai.signalsam:SetInterceptors(self.teamId, LEAK.blobId, 0, 0) --out of the account of the alliance (order 84)
-	local left = DebugGM.BLACKBOX and self.ai.militarytm:interceptLeft(LEAK.key) or 0
-	local killed, lost = self.ai.militarytm:interceptOver(LEAK)
-	LEAK.killed, LEAK.lost = LEAK.killed + killed, LEAK.lost + lost
+	local left = 0
+	if LEAK == self.guardTarget then
+		local _, _, guards = self.ai.militarytm:GuardMiddle()
+		left = guards
+		self:guardLeave()
+	end
+	self.ai.militarytm:ScoutLeaves(LEAK)
 	if DebugGM.BLACKBOX then
 		local text = "event=end key=%d how=%s x=%d z=%d passed=%s units=%d frames=%d killed=%d lost=%d"
-			.. " blob=%d left=%d dead=%d hits=%s"
-		local passed = LEAK.passed and "yes" or "no"
+			.. " blob=%d left=%d dead=%d hits=%s inbase=%s destroyed=%d dmetal=%d"
+		local destroyed, metal = self:leakDestroyed(LEAK)
 		local line = string.format(
 			text,
 			LEAK.key,
 			how,
 			LEAK.blobX,
 			LEAK.blobZ,
-			passed,
+			LEAK.passed and "yes" or "no",
 			LEAK.units,
 			frame - LEAK.frame,
 			LEAK.killed,
@@ -461,21 +341,41 @@ function TacticTM:leakEnd(n, how, frame)
 			LEAK.blobId,
 			left,
 			LEAK.dead,
-			LEAK.hits and "yes" or "no"
+			LEAK.hits and "yes" or "no",
+			LEAK.inBase and "yes" or "no",
+			destroyed,
+			metal
 		)
 		DebugGM.BB(frame, self.teamId, "leak", line)
 	end
 end
 
---"[SGO bb] <frame> <team> leak event=start key=-2 x=1500 z=2300 enemies=2 metal=120 seen=yes passed=no force=270
---stake=120 blob=12" (passed=call: called by a commander that flees, order 87), with nobody on it too: the units of the
---blob (seen and dots), its metal, seen (a unit seen) or radar, the metal of the interceptors (order 65), the metal
---of the blob that shoots, that they are weighed on, its ID
+--the black box only: how many units and buildings of the teams of SGO died with an enemy of the leak as the last that hit
+--them (DamageAM:Destroyed), since that enemy is in the leak, and their metal
+function TacticTM:leakDestroyed(LEAK)
+	local damageam, count, metal = self.ai.damageam, 0, 0
+	for id, HAD in pairs(LEAK.HAD) do
+		local nowCount, nowMetal = damageam:Destroyed(id)
+		count, metal = count + nowCount - HAD.count, metal + nowMetal - HAD.metal
+	end
+	return count, metal
+end
+
+--"[SGO bb] <frame> <team> leak event=start key=-3 x=1500 z=2300 enemies=2 metal=120 seen=yes passed=yes force=270
+--stake=120 blob=12 owners=0,2": the units of the blob (seen and dots), its metal, seen (a unit seen) or radar, the metal
+--of our group of raiders, the metal of the blob that shoots, its ID, and the teams whose section it is in (InPartOf)
 function TacticTM:leakStart(LEAK, BLOB, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local text = "event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s force=%d stake=%d blob=%d"
+	local OWNERS = {} --once a leak: a table is fine
+	for _, team in ipairs(self.ai.alliesam.TEAMS) do
+		if self:InPartOf(team, LEAK.blobX, LEAK.blobZ) then
+			OWNERS[#OWNERS + 1] = tostring(team)
+		end
+	end
+	local text =
+		"event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s force=%d stake=%d blob=%d owners=%s"
 	local line = string.format(
 		text,
 		LEAK.key,
@@ -484,10 +384,11 @@ function TacticTM:leakStart(LEAK, BLOB, frame)
 		blobUnits(BLOB),
 		BLOB.metal,
 		BLOB.KNOWN.count > 0 and "yes" or "radar",
-		LEAK.called and "call" or LEAK.passed and "yes" or "no",
-		self.ai.militarytm.INTERCEPTORS.force,
+		LEAK.passed and "yes" or "no",
+		(self.ai.militarytm:GuardForce()),
 		EnemyAM.ArmedMetal(BLOB),
-		BLOB.id
+		BLOB.id,
+		#OWNERS > 0 and table.concat(OWNERS, ",") or "-"
 	)
 	DebugGM.BB(frame, self.teamId, "leak", line)
 end

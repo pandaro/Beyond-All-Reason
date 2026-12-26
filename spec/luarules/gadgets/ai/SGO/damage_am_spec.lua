@@ -304,6 +304,23 @@ describe("SGO DamageAM", function()
 			assert.same({ "builder zone", "tower out", "energy out", "other out" }, WHAT)
 		end)
 
+		it("counts what an enemy unit hit last before it died, for the line of a leak (order 112)", function()
+			world:place(2, "tank", ENEMY, 5)
+			world:place(10, "mex", 1, LAND)
+			world:place(11, "turret", 1, LAND)
+			world:place(12, "tank", 1, LAND)
+			hit(10, 10, 2)
+			hit(11, 10, 2)
+			hit(12, 10) -- another
+			assert.same({ 0, 0 }, { damageam:Destroyed(2) })
+			dead(10)
+			dead(11)
+			dead(12)
+			local metal = world.DEFS[world.ids.mex].metalCost + world.DEFS[world.ids.turret].metalCost
+			assert.same({ 2, metal }, { damageam:Destroyed(2) })
+			assert.same({ 0, 0 }, { damageam:Destroyed(3) })
+		end)
+
 		it("tells in the line lost its unit, its category, the territory of its cell and what hit it last", function()
 			world:place(2, "turret", ENEMY, 5)
 			world:place(3, "fighter", ENEMY, 5)

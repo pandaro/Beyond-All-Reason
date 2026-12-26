@@ -502,7 +502,7 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("event=back to=home job=nil seconds=1 ratio=-1.00"))
 		end)
 
-		-- order 87 (pandaro): to the army, or the army called; stopped it hides
+		-- order 87 (pandaro): to the army behind it, else home; stopped it hides
 		describe("where", function()
 			local CMD = SgoTeam.CMD
 			local ARMY ---@type table the place of the only unit of the army
@@ -551,22 +551,21 @@ describe("SGO CommanderB (order 49)", function()
 				end
 			end
 
-			it("the army ahead: called on the enemy, and it goes home", function()
+			it("the army ahead: it goes home, and calls nobody (order 112)", function()
 				enemies(4)
 				assert.is_true(flee(90))
-				assert.same({ "call", { 384, 384 }, { 100 } }, { commander.fleeTo, world.calls[10], given(CMD.MOVE) })
+				assert.same({ "home", { 100 }, 1 }, { commander.fleeTo, given(CMD.MOVE), #world.orders })
 				assert.equal(1, assigned)
-				assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.90 to=call"))
+				assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.90 to=home"))
 				enemies(0)
 				assert.is_false(flee(100))
-				assert.is_nil(world.calls[10]) -- the flight over, no more call
 			end)
 
 			it("the army behind: a MOVE to its middle, no job; after it while it goes back", function()
 				ARMY.x = 300
 				enemies(4)
 				assert.is_true(flee(90))
-				assert.same({ "army", nil, { 300 } }, { commander.fleeTo, world.calls[10], given(CMD.MOVE) })
+				assert.same({ "army", { 300 } }, { commander.fleeTo, given(CMD.MOVE) })
 				assert.equal(1, lines("event=leave health=0.90 to=army"))
 				world.units[10].cmd = CMD.MOVE
 				turns(1)
