@@ -16,7 +16,6 @@ describe("SGO tactic_push", function()
 			"labs_t2", -- as well
 			"tactic_push",
 			"tactic_leak",
-			"tactic_call",
 			"military_tm",
 			"military_air",
 			"military_bomb",

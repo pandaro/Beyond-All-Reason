@@ -572,12 +572,12 @@ function CommanderTM:lineNano(CARD, x, z, radius)
 end
 
 --the extractor of the spot of the push, the army arrived (order 59): free, in the area, where it may work (MayWork), safe
---(ControlAM:SafeTo), no builder of level 1 with the push (BuildersTM.pushExpanderID) nor in the area; true if taken
+--(ControlAM:SafeTo), no builder of level 1 in the area; true if taken
 function CommanderTM:armyMex(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local tactictm, buildingstm, builderstm = self.ai.tactictm, self.ai.buildingstm, self.ai.builderstm
 	local k, defID = tactictm.phase == "arrive" and tactictm.pushSpot, builderstm:DefOf(B, "mex")
-	if not k or not defID or buildingstm.SPOT_STATE[k] ~= 0 or builderstm.pushExpanderID then
+	if not k or not defID or buildingstm.SPOT_STATE[k] ~= 0 then
 		return false
 	end
 	local spotX, spotZ = buildingstm:SpotAt(k)

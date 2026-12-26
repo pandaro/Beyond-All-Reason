@@ -1,9 +1,8 @@
---the target of the army (order 104, pandaro; the rules of the builders as before: order 110), methods of TacticTM.
+--the target of the army (order 104, pandaro: the army chooses by itself where to go), methods of TacticTM.
 --In the race (raceCells, once a frame): all the cells of the grid past our line (BehindLine false), empty ones too, that the
 --builder of the faction reaches from the middle of our base (MapGM:Reachable) and seen once at least (ScoutedAM:Seen; one
 --with an enemy known always). The lane of the team does not count for the army: two teams may choose the same cell. In it
---anyway: the cell of a building order beyond the line (callCandidates, order 90) and, the push arrived, the one of its
---target (raceHeld, order 72).
+--anyway, the push arrived, the one of its target (raceHeld, order 72).
 --The vote (voteCells) is the sum of the items of ITEMS, each from 0 to 1, all of weight 1; the farthest and the highest are
 --always among the cells voted together:
 --  near     near the army: 1 - the distance / the farthest
@@ -24,15 +23,12 @@
 --           at most
 --  unarmed  the metal of the unarmed ones / the most
 --  home     near the middle of our base: 1 - the distance / the farthest
---First the vote, then the look (pushVote): a cell with a call goes before the others, with no look; else from the highest
---vote the first cell that the army wins (targetWins), not ours already (isHeld, order 109), not the one of the last push
---ended with no builder (pushSkip) and, where there is something to build, with a builder that may go (pushBuilder), is
---the target (mayTake). The ones after it are not looked at; none: no push. Not the target of a push arrived with nothing to
---do (empty).
+--First the vote, then the look (pushVote): from the highest vote the first cell that the army wins (targetWins), not ours
+--already (isHeld, order 109), is the target (mayTake). The ones after it are not looked at; none: no push. Not the target
+--of a push arrived with nothing to do (empty).
 --On the march (marchVote, order 104, 4) only the cells of the race that come in our sight now are voted, together with the
 --target, and only among themselves: the first with a higher vote than the target that the army may take is the new target. A
---cell is looked at once in a push, when it comes in sight; the ones in sight at the start are not. Not one with a call: it
---waits for the end of the push (order 90)
+--cell is looked at once in a push, when it comes in sight; the ones in sight at the start are not
 --targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua). The trust in
 --what we know of the cell, from 0 to 1 (Trust): 1 - the age of it (ScoutedAM:SeenAge; 0 if its centre is in our sight or
 --radar now, as ScoutedAM:Known: order 68) over the time of the game, times arrival / (arrival + age) (order 73, pandaro;
@@ -85,7 +81,7 @@ end
 -- the race
 
 --the cell i in the race, but for being seen: its record, what does not go by the army looked at; nil if it is not. With
---forced (a call, the target of the push arrived) wherever it is
+--forced (the target of the push arrived) wherever it is
 function TacticTM:raceCell(i, UNIT, baseX, baseZ, forced)
 	local ai = self.ai
 	local POS = ai.gridgm.CELLS[i].POS
@@ -108,7 +104,7 @@ function TacticTM:raceCell(i, UNIT, baseX, baseZ, forced)
 	T.traffic, T.nano = ai.staticam:Traffic(i), ai.statictm:nanoItem(x, z)
 	T.fire = ai.enemyam.THREAT_STATIC.G:Get(i)
 	T.armed, T.unarmed, T.holds, T.breach, T.choke = 0, 0, 0, false, nil
-	T.open, T.built, T.known, T.call = open, false, false, self.CALL_AT[i]
+	T.open, T.built, T.known = open, false, false
 	return T
 end
 
@@ -127,9 +123,8 @@ function TacticTM:raceCells()
 	local UNIT = FACTION and ai.armygm.UNITS[FACTION.builder] ---@type table?
 	local baseX, baseZ = ai.alliesam:Base(self.teamId)
 	local held = self.phase == "arrive" and self.PUSH and self.PUSH.i or nil ---@type integer?
-	self:callCandidates()
 	for i = 1, UNIT and baseX and ai.gridgm.gridArea or 0 do
-		local T = self:raceCell(i, UNIT, baseX, baseZ, self.CALL_AT[i] ~= nil or i == held)
+		local T = self:raceCell(i, UNIT, baseX, baseZ, i == held)
 		if T then
 			T.raceFrame, count = frame, count + 1
 			RACE[count] = T
@@ -147,7 +142,7 @@ function TacticTM:raceCells()
 	local seen = 0
 	for n = 1, count do
 		local T = RACE[n]
-		if T.known or T.call or T.i == held or ai.scoutedam:Seen(T.i) then
+		if T.known or T.i == held or ai.scoutedam:Seen(T.i) then
 			seen = seen + 1
 			RACE[seen] = T
 		else
@@ -335,41 +330,26 @@ function TacticTM:voteOn(LINE, LIST, count)
 	end
 end
 
---the cell T of the race may be the target (see the top); else false, and why: estimate, or nobuilder if only that is missing
-function TacticTM:mayTake(LINE, T)
-	if not self:targetWins(LINE, T) or T.i == self.pushSkip or self:isHeld(T) then
-		return false, "estimate"
-	end
-	local builds = T.holds > 0 or T.breach or T.choke
-	return not builds or self:pushBuilder(), "nobuilder"
+function TacticTM:mayTake(LINE, T) --the cell T of the race may be the target (see the top)
+	return self:targetWins(LINE, T) and not self:isHeld(T)
 end
 
---the target of the army of LINE (see the top): how many cells in the race, the target, nil if none, and why (estimate,
---nobuilder). RACE by the vote, the best first
+--the target of the army of LINE (see the top): how many cells in the race, the target, nil if none, and why (estimate). RACE
+--by the vote, the best first
 function TacticTM:pushVote(LINE)
 	local count, RACE = self:raceCells(), self.RACE
 	self:voteOn(LINE, RACE, count)
 	if count == 0 then
 		return 0, nil, nil
 	end
-	for n = 1, count do
-		if RACE[n].call then
-			self.checked = 1
-			self:targetWins(LINE, RACE[n]) --its count, for the lines
-			return count, RACE[n], nil
-		end
-	end
-	local why, done = "estimate", self.phase == "arrive" and self.PUSH and self.PUSH.empty and self.PUSH.i
+	local done = self.phase == "arrive" and self.PUSH and self.PUSH.empty and self.PUSH.i
 	for n = 1, count do
 		self.checked = n
-		local take, no = self:mayTake(LINE, RACE[n])
-		if take and RACE[n].i ~= done then
+		if RACE[n].i ~= done and self:mayTake(LINE, RACE[n]) then
 			return count, RACE[n], nil
-		elseif not take and no == "nobuilder" then
-			why = no
 		end
 	end
-	return count, nil, why
+	return count, nil, "estimate"
 end
 
 --the cells of the race that come in our sight now, the first time in this push, in MARCH; how many
@@ -377,7 +357,7 @@ function TacticTM:comeInSight()
 	local MARCH, count = self.MARCH, 0
 	for n = 1, self:raceCells() do
 		local T = self.RACE[n]
-		if T.march ~= self.march and not T.call and self.ai.scoutedam:InSight(T.i) then
+		if T.march ~= self.march and self.ai.scoutedam:InSight(T.i) then
 			T.march, count = self.march, count + 1
 			MARCH[count] = T
 		end
@@ -504,10 +484,9 @@ end
 
 -- the target
 
---we build there: a spot (free or of the enemy), a geo, the breach, a choke (the builder of the push is needed); a call,
---by who made it (order 90)
+--we build there: a spot (free or of the enemy), a geo, the breach, a choke
 function TacticTM.TargetBuilds(T)
-	return T.call ~= nil or T.spotCount + T.geoCount + T.breach + T.choke > 0
+	return T.spotCount + T.geoCount + T.breach + T.choke > 0
 end
 
 --the places of LIST (keys of PLACES) in the cell i, in OUT; how many
@@ -525,12 +504,12 @@ local function placesIn(grid, PLACES, LIST, count, i, OUT)
 end
 
 --the cell FROM of the race as a target, in TO (a table of its own, kept while it is one), with its spots and geos not ours;
---its point: the one of the building of its call, else its first spot, else its first geo, else the neck of its choke, else
---the centre of the cell; empty: nothing to build nor to destroy there (pushFinished). The army goes to the centre (goX,
+--its point: its first spot, else its first geo, else the neck of its choke, else the centre of the cell;
+--empty: nothing to build nor to destroy there (pushFinished). The army goes to the centre (goX,
 --goZ), to its point if that one is not reached: near an edge of the cell its median point may never be in it. TO
 function TacticTM:targetOf(FROM, TO)
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
-	TO.i, TO.centreX, TO.centreZ, TO.built, TO.call = FROM.i, FROM.x, FROM.z, FROM.built, FROM.call
+	TO.i, TO.centreX, TO.centreZ, TO.built = FROM.i, FROM.x, FROM.z, FROM.built
 	TO.vote, TO.trust, TO.targetRatio = FROM.vote, FROM.trust, FROM.targetRatio
 	TO.breach, TO.choke = FROM.breach and 1 or 0, FROM.choke and 1 or 0
 	TO.chokeX, TO.chokeZ, TO.chokeWidth = FROM.chokeX, FROM.chokeZ, FROM.choke and FROM.chokeWidth or 0
@@ -539,9 +518,7 @@ function TacticTM:targetOf(FROM, TO)
 	TO.geoCount = placesIn(grid, buildingstm.GEOS, self.OPEN_GEOS, self.openGeos, FROM.i, TO.GEOS)
 	local PLACE = TO.spotCount > 0 and buildingstm.SPOTS[TO.SPOTS[1]] or buildingstm.GEOS[TO.GEOS[1]]
 	TO.x, TO.z = FROM.x, FROM.z
-	if FROM.call then
-		TO.x, TO.z = FROM.call.x, FROM.call.z
-	elseif PLACE then
+	if PLACE then
 		TO.x, TO.z = PLACE.x, PLACE.z
 	elseif FROM.choke then
 		TO.x, TO.z = FROM.chokeX, FROM.chokeZ

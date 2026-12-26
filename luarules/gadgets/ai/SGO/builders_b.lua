@@ -49,8 +49,7 @@ function BuildersB:Init()
 	self.pairNext = nil ---@type string?
 	self.pairX, self.pairZ, self.pairKey, self.pairDef, self.pairJob = 0, 0, 0, 0, "mex" ---@type number, number, integer, integer, string
 	self.pairID = false ---@type integer|false
-	self.pairPush = false ---@type boolean it is of the push (order 57)
-	self.pairTower, self.pairCell = 0, 0 ---@type integer, integer the tower of who expands and its cell, of a pair not of a push
+	self.pairTower, self.pairCell = 0, 0 ---@type integer, integer the tower of who expands and its cell, of a pair
 	--order 108: after a job of its post an antiair tower may come (BuildersTM:AntiairJob): the post it did it for, nil if
 	--none since its last antiair tower, and where
 	self.airAfter = nil ---@type string?
@@ -77,7 +76,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.defID = nil ---@type integer? what it builds
 	self.refused = 0 ---@type integer the orders of the job refused by the outbox, in a row (order; BuildersTM:check)
 	self.x, self.z = nil, nil ---@type number?, number? where
-	self.beyond = false ---@type boolean what it builds is beyond the line (order 90): it calls the push (tactic_call.lua)
+	self.beyond = false ---@type boolean what it builds is beyond the line (CommanderB:pushTurn)
 	self.buildingID = nil ---@type integer? the building it made, or helps
 	self.antiair = false ---@type boolean what it builds is a tower of the air (BuildersTM:AntiairJob): an eco keeps it
 	self.assistLab = false ---@type boolean the building it helps is a lab

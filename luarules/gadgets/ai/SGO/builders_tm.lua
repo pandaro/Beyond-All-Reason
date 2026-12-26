@@ -108,7 +108,6 @@ local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
 local spGetFeaturesInRectangle = Spring.GetFeaturesInRectangle
 local spGetFeatureDefID = Spring.GetFeatureDefID
 local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
-local NO_LIST = {} --no builder (pushExpander out of a push)
 
 function BuildersTM:Name()
 	return "BuildersTM"
@@ -128,7 +127,6 @@ function BuildersTM:Init()
 	self.LIST = {} ---@type table[] the same in a row, in the order they came
 	self.noPlace = false ---@type boolean the last search of a place (tryPlace, tryBuildpower, tryTower) found none
 	self.retryLast = 0 ---@type integer the place in LIST of the last builder that looked for a job again (Update)
-	self.pushExpanderID = nil ---@type integer? the expander that goes with the push (pushExpander, order 53)
 	self.FACTION = nil ---@type FactionList? of the team: the side of its first builder
 	self.BUILDER = nil ---@type table? the type (ArmyGM) of the builder of FACTION
 	self.side = "-" ---@type string
@@ -487,13 +485,6 @@ function BuildersTM:assign(builder)
 		return --order 95: then the lab that nobody works on
 	elseif self:makeLab(builder) then
 		return --S8: with no lab at all, the lab
-	elseif
-		self.FACTION
-		and builder.id == self.pushExpanderID
-		and not self.ai.alliesam:Fled(builder.id) --order 95: it flees from there
-		and self:pushJob(builder)
-	then
-		return
 	elseif self.FACTION and (self:pairJob(builder) or self:expanderRadar(builder)) then
 		return
 	elseif
@@ -797,9 +788,8 @@ end
 
 --the builder took an extractor or a geothermal (not of the start, not an eco builder): its place, for its radar
 --(expanderRadar) and its tower, that it makes with it before another job (order 53, pandaro: «you are there for that, you
---do not leave without the mex and the tower»). Of the push always, by the vote (StaticTM:PushTower). Of who expands, of
---level 1 or 2 or the commander, in the opening too, only one that closes an open breach or choke (order 96, pandaro:
---StaticTM:PairTower), and the two places are decided together. The metal stored says only which comes first: if it pays
+--do not leave without the mex and the tower»): of level 1 or 2 or the commander, in the opening too, only one that closes an
+--open breach or choke (order 96, pandaro: StaticTM:PairTower), and the two places are decided together. The metal stored says only which comes first: if it pays
 --the tower the tower, else the extractor. One try: with no place for the tower the extractor alone. Fled, it finishes
 --what is left when it is back (pairJob). Not of the commander with the army, that does not expand
 function BuildersTM:pairStart(builder)
@@ -807,29 +797,15 @@ function BuildersTM:pairStart(builder)
 	if not PAIR_JOBS[kind] or builder.need == "startMex" or self:limitOf(builder) == "eco" then
 		return
 	end
-	local push = builder.need == "push"
 	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = nil, builder.x, builder.z, builder.key
 	builder.pairDef, builder.pairJob, builder.pairID = builder.defID, kind, false
-	builder.pairPush = push
-	if push then
-		self:pushPair(builder)
-	elseif builder.post ~= "eco" and builder.need ~= "commander:mex" then
+	if builder.post ~= "eco" and builder.need ~= "commander:mex" then
 		self:expanderPair(builder)
 	end
 end
 
 function BuildersTM:paysTower(defID) --the metal stored pays the tower: it comes before its extractor (order 96)
 	return self.ai.economytm:Now("metal", "level") >= self.ai.armygm.DEFS[defID].metalCost
-end
-
-function BuildersTM:pushPair(builder) --the tower of the extractor of a push (pairStart): first, or after
-	local x, z, key, tower = builder.x, builder.z, builder.key, self:DefOf(builder, "llt")
-	if not tower or not self:paysTower(tower) then
-		builder.pairNext = "tower"
-	elseif self:mexTower(builder, x, z) then
-		self.ai.buildingstm:Release(key, builder.id) --the place of the extractor let go: taken again after (pairJob)
-		builder.pairNext = "mex"
-	end
 end
 
 --the tower of the extractor of who expands (pairStart), if it closes something: first, or after in the same cell. The
@@ -861,28 +837,25 @@ function BuildersTM:buildPairTower(builder, key, defID, x, z) --the order of the
 end
 
 --the other one of the pair (pairStart) after one is done, out of home: true if it took it. The tower if the extractor
---made first is alive; the extractor if its place is free, not past the line with the army back (TacticTM:MexShut). Of a
---push not asked if it is safe, the push weighed it (PushAdvantage); of who expands asked again (SafeTo), and the
---commander only while it still expands
+--made first is alive; the extractor if its place is free, not past the line with the army back (TacticTM:MexShut), and
+--safe (SafeTo); of the commander only while it still expands
 function BuildersTM:pairJob(builder)
-	local next, push = builder.pairNext, builder.pairPush
+	local next = builder.pairNext
 	if not next or self.ai.alliesam:Fled(builder.id) then
 		return false
 	end
 	builder.pairNext = nil
-	if not push and builder.isCommander and not self:Expands(builder) then
+	if builder.isCommander and not self:Expands(builder) then
 		return false
 	elseif next == "tower" then
 		local CARD = builder.pairID and self.ai.alliesam:Unit(builder.pairID) ---@type table?
 		if not CARD or CARD.dead then
 			return false
-		elseif push then
-			return self:mexTower(builder, builder.pairX, builder.pairZ)
 		end
 		return self:expanderTowerAfter(builder)
 	elseif builder.pairJob == "mex" and self.ai.tactictm:MexShut(builder.pairX, builder.pairZ) then
 		return false
-	elseif not push and not self.ai.controlam:SafeTo(builder.UNIT, builder.id, builder.pairX, builder.pairZ) then
+	elseif not self.ai.controlam:SafeTo(builder.UNIT, builder.id, builder.pairX, builder.pairZ) then
 		return false
 	end
 	local key, x, z = self.ai.buildingstm:Retake(builder.pairKey, builder.pairDef, builder.id)
@@ -1963,12 +1936,11 @@ end
 --a builder at x, z on its way to a place of SAFE_JOBS, nothing begun there, leaves the job if ours over the enemies known
 --that may fire at that place, the remembered ones too, is under 1 (order 95; it was SAFE_ENTER by SafeAt when it took
 --it, and it is now not taken again; a tower was asked at the middle of its cell, StaticTM, and is here too): its place
---is free, and it takes another job, or stops where it is. Not the jobs of a push, weighed by the push, nor the antiair, that do not ask. The road is not looked at again: who meets the enemy on it
+--is free, and it takes another job, or stops where it is. Not the antiair, that does not ask. The road is not looked at again: who meets the enemy on it
 --flees. "[SGO bb] <frame> <team> bdrop unit=20 job=mex ratio=0.40"
 function BuildersTM:dropLost(builder, x, z, frame)
-	local job, need = builder.job, builder.need
-	local push = need == "push" or (need == "pair" or need == "pairTower") and builder.pairPush
-	if not SAFE_JOBS[job] or not builder.key or builder.buildingID or builder.antiair or push then
+	local job = builder.job
+	if not SAFE_JOBS[job] or not builder.key or builder.buildingID or builder.antiair then
 		return
 	end
 	local askX, askZ, gridgm = builder.x, builder.z, self.ai.gridgm
@@ -2346,8 +2318,7 @@ shard_include("builders_posts")
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
 --the commander; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
 --once the place moved, or when it stands still with work in its reach (EcoAM:WorkNear); with a job they leave it. After the push one still without a job goes back to the cell of its
---section of the line closest to it (TacticTM:ClosestFront). Order 53: the expander of the push too, wherever it is
---(pushExpander). Order 95: not to a place where it would flee (fleesAt), or it goes back and forth: it waits
+--section of the line closest to it (TacticTM:ClosestFront). Order 95: not to a place where it would flee (fleesAt), or it goes back and forth: it waits
 function BuildersTM:pushRepair()
 	local militarytm = self.ai.militarytm
 	local x, z, _, move = nil, nil, 0, 0 ---@type number?, number?, number, number
@@ -2355,19 +2326,16 @@ function BuildersTM:pushRepair()
 		x, z, _, move = militarytm:PushRepair()
 	end
 	local tactictm = self.ai.tactictm
-	local builds = x ~= nil and tactictm:PushBuilds() --order 67: the expander only where the push builds
-	self:pushExpander(builds and x or nil, z)
 	for _, builder in ipairs(self.LIST) do
 		local unitX, _, unitZ = spGetUnitPosition(builder.id)
-		local expander = builder.id == self.pushExpanderID
 		local free = builder.ready
 			and builder.waiting
 			and not self.ai.alliesam:Fled(builder.id)
 			and not LotsGM.IsAdvanced(builder.UNIT) --order 72: a builder of level 2 waits where it is
-			and (builder.post ~= "expansion" or expander)
+			and builder.post ~= "expansion"
 		local front = free
 			and unitX
-			and (builder.pushX or expander or tactictm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
+			and (builder.pushX or tactictm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
 		if x and front and not builder.isCommander then
 			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
 			local work = moved or self.ai.ecoam:WorkNear(self.teamId, builder.id, builder.UNIT, unitX, unitZ)
@@ -2386,105 +2354,4 @@ function BuildersTM:pushRepair()
 			end
 		end
 	end
-end
-
---order 53 (pandaro): with the push (MilitaryTM:PushRepair, x not nil) goes the expander of level 1 closest to x, z (not
---the commander, not fled) with no building of its own (waiting, or it helps: it leaves that), kept until the push
---ends or it dies or flees; pushExpanderID, nil if none
-function BuildersTM:pushExpander(x, z)
-	local best, least = nil, math.huge ---@type table?, number
-	for _, builder in ipairs(x and self.LIST or NO_LIST) do
-		local fit = builder.ready
-			and not self.ai.alliesam:Fled(builder.id)
-			and builder.post == "expansion"
-			and not builder.isCommander
-		if fit and builder.id == self.pushExpanderID then
-			return
-		end
-		local unitX, _, unitZ = spGetUnitPosition(builder.id)
-		local idle = builder.waiting or builder.helping or builder.job == "follow"
-		local distance = fit and idle and unitX and (unitX - x) ^ 2 + (unitZ - z) ^ 2 or math.huge
-		if distance < least then
-			best, least = builder, distance
-		end
-	end
-	self.pushExpanderID = best and best.id or nil
-	if best and not best.waiting then
-		self:release(best)
-		best:Wait()
-	end
-end
-
---order 53: a builder of ours has still to make the tower of the push of the extractor key (pairStart: the extractor
---made first, the tower next); the end of a push (TacticTM:pushDone)
-function BuildersTM:PairPending(key)
-	for _, builder in ipairs(self.LIST) do
-		if builder.pairPush and builder.pairNext == "tower" and builder.pairKey == key then
-			return true
-		end
-	end
-	return false
-end
-
---the job of the expander of the push (order 53): until the push arrives, and while an enemy tower known covers the spot
---(order 56: the group destroys it first; TacticTM:towerOn), it waits, and repairs with it (pushRepair);
---then the extractor of the spot of the push and its tower (pairStart). Order 67, what is still to build at the target
---(TacticTM:pushNeeds): its spot, else its geo (pushGeo) and its tower, else a tower that covers its breach or choke
---(pushTower). True if so; false once nothing is left to build (or promised to us): its jobs as before
-function BuildersTM:pushJob(builder)
-	local tactictm, buildingstm, defID = self.ai.tactictm, self.ai.buildingstm, self:DefOf(builder, "mex")
-	local arrived = tactictm.phase == "arrive" and tactictm.PUSH
-	local k = arrived and tactictm.pushSpot
-	if not arrived or k and tactictm:towerOn(k) then
-		builder:Wait()
-		return true
-	elseif not k and tactictm.pushGeo then
-		return self:pushGeo(builder, tactictm.pushGeo)
-	elseif not k and tactictm.pushTowerX then
-		return self:pushTower(builder, tactictm.pushTowerX, tactictm.pushTowerZ)
-	elseif not k or buildingstm.SPOT_STATE[k] ~= 0 or not defID then
-		return false
-	end
-	local key, x, z = buildingstm:TakeSpot(k, defID, builder.id)
-	if not key then
-		builder:Wait()
-		return true
-	end
-	builder:Build("mex", key, defID, x, z)
-	builder.need = "push"
-	self:pairStart(builder)
-	return true
-end
-
---order 67: the geothermal of the geo g of the push and its tower (pairStart); it waits if the engine says no there,
---or while an enemy tower known covers it (as the spot, pushJob);
---false if it cannot make one
-function BuildersTM:pushGeo(builder, g)
-	local defID = self:DefOf(builder, "geo")
-	if not defID then
-		return false
-	end
-	local buildingstm, key = self.ai.buildingstm, nil
-	local x, z = buildingstm:GeoAt(g)
-	if self.ai.enemyam:TowersAt(x, z, self.BUILDER) <= 0 then
-		key, x, z = buildingstm:TakeGeo(g, defID, builder.id)
-	end
-	if not key then
-		builder:Wait()
-		return true
-	end
-	builder:Build("geo", key, defID, x, z)
-	builder.need = "push"
-	self:pairStart(builder)
-	return true
-end
-
---order 67: a tower that covers the breach or the choke of the push at x, z (mexTower, as the tower of the push: ahead of
---the line); it waits with none
-function BuildersTM:pushTower(builder, x, z)
-	builder.pairPush, builder.pairID = true, false --of no extractor
-	if not self:mexTower(builder, x, z) then
-		builder:Wait()
-	end
-	return true
 end

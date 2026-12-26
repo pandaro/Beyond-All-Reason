@@ -378,9 +378,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	self:redExtractors()
 	self:ownTowers(builder.id)
 	--order 64: the push it follows; order 96: the tower of an extractor
-	self.voteFree = self.voteMexX ~= nil
-		or builder.pairPush
-		or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
+	self.voteFree = self.voteMexX ~= nil or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
 	self:candidates(longest)
 	local grid = self.ai.gridgm
 	local VOTES, count, FORT, fortMost = self.VOTES, 0, self.VOTE_FORT, 0

@@ -137,7 +137,7 @@ function StaticTM:urgent(V)
 end
 
 --the tower of the push at x, z, of its extractor or geothermal, or that closes its breach or choke (BuildersTM:mexTower;
---order 57, pandaro): only the LLT, from the cells that cover x, z, by the vote, ahead of the line too (pairPush). Of a pair
+--order 57, pandaro): only the LLT, from the cells that cover x, z, by the vote, ahead of the line too. Of a pair
 --allowed, as LineTower: the builder may make it, not under an enemy tower known (not SafeTo: a builder that waits for the
 --balance, already weighed by the push, would hold it there; nor does a cell opened for it), a free place in the cell:
 --promised, its key, the tower and x, z; nil if none; a line towervote

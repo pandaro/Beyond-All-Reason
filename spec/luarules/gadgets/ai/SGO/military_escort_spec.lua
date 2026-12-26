@@ -2329,18 +2329,16 @@ describe("SGO military_escort", function()
 			assert.equal(3, LINE.count)
 		end)
 
-		it("no push with no builder to take the spot: an expander of level 1 or the commander, not fled", function()
+		-- order 104, 1 (pandaro): the builder neither calls the army nor denies it a target
+		it("a push asks nobody that builds: it starts and arrives with no builder at all", function()
 			postTurn()
 			M.moveTo(list, 700, 500)
 			frontLine(3)
-			local builderstm = world.ai.builderstm
-			SgoTeam.place(world, 79, "armcom", 1)
-			SgoTeam.fled(world, 79, true)
-			builderstm.LIST = { { id = 79, isCommander = true, ready = true } }
+			world.ai.builderstm.LIST = {}
 			tactictm:pushStart(100)
-			assert.equal(1, #M.lines("pushwait why=nobuilder"))
-			builderstm.LIST = { { post = "expansion", ready = true, UNIT = world.DEFS[world.ids.armck] } }
-			tactictm:pushStart(200)
+			assert.equal(5, pushed())
+			tactictm.pushArrived = true
+			tactictm:armyTurn(200)
 			assert.equal(5, pushed())
 		end)
 
@@ -2463,29 +2461,6 @@ describe("SGO military_escort", function()
 			assert.same({ 1, 1 }, { #M.lines("event=arrive"), #M.lines("event=hold") })
 		end)
 
-		it("arrived, its spot free and no expander alive: it ends (nobuilder), the next target another", function()
-			local builderstm = world.ai.builderstm
-			builderstm.pushExpanderID = nil
-			local EXPANDER = { ready = true, post = "expansion", UNIT = world.DEFS[world.ids.armck] }
-			builderstm.LIST = { EXPANDER }
-			postTurn()
-			local FRONT = frontLine(3)
-			setPush(5)
-			tactictm.phase = "arrive"
-			world.frame = 20
-			assert.is_not_nil(militarytm:PushRepair())
-			tactictm:pushNoBuilder(20) -- an expander may go: it goes on
-			assert.equal(5, pushed())
-			builderstm.LIST = {}
-			tactictm:pushNoBuilder(20)
-			assert.is_nil(pushed())
-			assert.is_nil(militarytm:PushRepair()) -- the commander and the rez back to their jobs at once
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=nobuilder"))
-			builderstm.LIST = { EXPANDER }
-			local count, best = tactictm:pushVote(FRONT)
-			assert.same({ 2, 12 }, { count, best.i }) -- not the cell of 5
-		end)
-
 		it("writes the boldness once a minute, the vote looking at it between or not (order 67)", function()
 			tactictm.boldLineFrame = nil -- the turns before the spec made the signals too
 			tactictm:boldnessLine(100)
@@ -2525,65 +2500,6 @@ describe("SGO military_escort", function()
 			assert.equal(0, #M.lines("end=t3"))
 			assert.equal(0, #M.lines("why=t3"))
 		end)
-
-		-- order 62: one check, at the start and at the arrival (pushBuilder)
-		it("only the commander with a builder of level 1 alive: no push", function()
-			postTurn()
-			M.moveTo(list, 700, 500)
-			frontLine(3)
-			local builderstm = world.ai.builderstm
-			local T1 = { post = "eco", ready = true, UNIT = world.DEFS[world.ids.armck] }
-			builderstm.LIST = { { isCommander = true, ready = true }, T1 }
-			tactictm:pushStart(100)
-			assert.is_nil(pushed())
-			assert.equal(1, #M.lines("pushwait why=nobuilder"))
-		end)
-
-		it("only the commander, no builder of level 1: it goes, and at the arrival it does not end", function()
-			postTurn()
-			M.moveTo(list, 700, 500)
-			frontLine(3)
-			local builderstm = world.ai.builderstm
-			builderstm.pushExpanderID = nil
-			builderstm.LIST = { { isCommander = true, ready = true } }
-			tactictm:pushStart(100)
-			assert.equal(5, pushed())
-			tactictm.phase = "arrive"
-			tactictm:pushNoBuilder(200)
-			assert.equal(5, pushed())
-			assert.equal(0, #M.lines("event=nobuilder"))
-		end)
-
-		it("arrived, an expander on its way (pushExpanderID): it does not end", function()
-			local builderstm = world.ai.builderstm
-			builderstm.LIST = {}
-			builderstm.pushExpanderID = 77
-			setPush(5)
-			tactictm.phase = "arrive"
-			tactictm:pushNoBuilder(20)
-			assert.equal(5, pushed())
-			builderstm.pushExpanderID = nil
-		end)
-
-		it(
-			"arrived with the tower that covers its target alive, no builder: it ends only without it (order 95)",
-			function()
-				local builderstm, tower = world.ai.builderstm, { POS = { x = 600, z = 300 } }
-				builderstm.LIST, builderstm.pushExpanderID = {}, nil
-				world.ai.enemyam.TowerOver = function()
-					return tower
-				end
-				setPush(5)
-				tactictm.phase = "arrive"
-				assert.same({ 600, 300 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
-				tactictm:pushNoBuilder(20)
-				assert.same({ 5, nil }, { pushed(), tactictm.pushSkip })
-				tower = nil -- destroyed
-				tactictm:pushNoBuilder(21)
-				assert.is_nil(pushed())
-				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=nobuilder"))
-			end
-		)
 
 		-- order 58: the post of the push is one at once, not only at the next lookPosts
 		it("started, React between two Plans: its units keep the post of the push, and the push lives", function()

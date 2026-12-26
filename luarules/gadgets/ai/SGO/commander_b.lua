@@ -17,7 +17,7 @@ shard_include("builders_b")
 --any other step
 --2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there
 --(its radius), the first it can do (CommanderTM:armyJob): with the army arrived at the goal of the push the extractor
---of the spot, if no builder of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
+--of the spot, if no builder of level 1 is in the area (that one makes it); an LLT by the vote, only the cells of the area
 --(CommanderTM:armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlaces. Never past the
 --line (TacticTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
 --advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,
@@ -153,8 +153,8 @@ function CommanderB:stepTurn(frame)
 end
 
 --order 64: at the front it follows the push or not (CommanderTM:MayPush); at a change it leaves its job (a job at the next turns),
---a line commanderpush; order 65: not while busy; order 90: it does not leave a building beyond the line, that has called
---the push, to follow it
+--a line commanderpush; order 65: not while busy; order 90: it does not leave a building beyond the line to
+--follow the push
 function CommanderB:pushTurn(frame)
 	local commandertm = self.ai.commandertm
 	local follows, why = false, "step"

@@ -299,8 +299,8 @@ end
 --order 68 (pandaro: «if they vanish, cover the area with a radar»): a radar near x, z (the control point
 --on a leak whose blob was lost, TacticTM:leakRadar), if no radar of the alliance reaches it
 --(AlliesAM:RadarDistance: built, under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
---(waiting, helping or following, as pushExpander; not the commander, an engineer, an eco builder, one fled home, the
---expander of the push nor one with the pair of its extractor), in a cell of the role outpost (tryOutpost, as
+--(waiting, helping or following; not the commander, an engineer, an eco builder, one fled home, nor one with the pair of
+--its extractor), in a cell of the role outpost (tryOutpost, as
 --expanderRadar). The builder, nil if none (none free, no place, one beyond the line (as every fixed radar: tryOutpost), or not safe for it: ControlAM:SafeTo); and true if a radar reaches x, z. A line radar.
 --Order 84: x, z where the blob was last; the radar goes on the free place closest to nearX, nearZ (our building of the
 --post of the leak) from which its reach gets to x, z: the place of the outpost (PlacementTM:PlaceNear) closest to the
@@ -328,7 +328,6 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 			and not builder.engineer
 			and not self.ai.alliesam:Fled(builder.id)
 			and builder.post ~= "eco"
-			and builder.id ~= self.pushExpanderID
 			and not builder.pairNext
 			and not LotsGM.IsAdvanced(builder.UNIT)
 		local far = fit and (unitX - x) ^ 2 + (unitZ - z) ^ 2 or math.huge

@@ -80,7 +80,6 @@ describe("SGO tactic_target", function()
 		}) -- seen now, trust 1 (order 71)
 		buildingstm, builderstm = world.ai.buildingstm, world.ai.builderstm
 		builderstm.FACTION = { builder = "armck" }
-		builderstm.LIST = { { isCommander = true, ready = true } } -- who takes a spot
 		world.ai.controlam.BoldNow = function()
 			return 0.5
 		end
@@ -376,28 +375,13 @@ describe("SGO tactic_target", function()
 				assert.equal(4, tactictm.checked)
 			end)
 
-			-- order 110: the rules of the builders as before
-			it("where it builds only with a builder that may go; not the cell of the last push with none", function()
+			-- order 111 (order 104, 1): the army asks nobody that builds
+			it("where it builds it goes with no builder at all", function()
 				spot(5, 640, 640) -- the first of the vote
-				local function chosen()
-					world.frame = world.frame + 1
-					local _, T, why = tactictm:pushVote(LINE)
-					return T and T.i or why
-				end
-				assert.equal(cell(3, 3), chosen())
 				builderstm.LIST = {}
-				assert.not_equal(cell(3, 3), chosen()) -- an empty one asks no builder
-				for X = 1, 4 do
-					ratio[cell(X, 3)] = X == 3 and 2 or 1
-				end
-				assert.equal("nobuilder", chosen())
-				building("armfus", 1, 3) -- to destroy
-				ratio[cell(1, 3)] = 2
-				assert.equal(cell(1, 3), chosen())
-				builderstm.LIST = { { isCommander = true, ready = true } }
-				assert.equal(cell(3, 3), chosen())
-				tactictm.pushSkip = cell(3, 3)
-				assert.equal(cell(1, 3), chosen())
+				world.frame = world.frame + 1
+				local _, T = tactictm:pushVote(LINE)
+				assert.equal(cell(3, 3), T.i)
 			end)
 
 			-- order 109 (pandaro)
@@ -520,7 +504,7 @@ describe("SGO tactic_target", function()
 			end)
 
 			-- order 110: what holds at the choice holds on the march
-			it("the vote on the march: not a place already ours, one with no builder, one with a call", function()
+			it("the vote on the march: not a place already ours", function()
 				spot(5, 640, 640) -- the first of the vote
 				world.frame = world.frame + 1
 				tactictm:pushVote(LINE)
@@ -538,16 +522,6 @@ describe("SGO tactic_target", function()
 				end
 				assert.is_nil(march())
 				world.ai.alliesam.TeamCovers = TeamCovers
-				assert.equal(best, march())
-				builderstm.LIST = {}
-				assert.is_nil(march())
-				builderstm.LIST = { { isCommander = true, ready = true } }
-				tactictm.Beyond = function()
-					return true
-				end
-				tactictm.BUILD_CALLS = { { i = best.i, x = 640, z = 640, pushed = false } }
-				assert.is_nil(march())
-				tactictm.BUILD_CALLS[1].pushed = true
 				assert.equal(best, march())
 			end)
 

@@ -1149,18 +1149,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are_not.equal(1000, builder.x)
 			end)
 
-			it("keep it once begun, or if it is of the push", function()
+			it("keep it once begun", function()
 				LIST[1] = { UNIT = world.DEFS[ids.armwar], x = 1000, z = 760 }
 				builder.buildingID = 900
 				assert.equal("mex", flee())
-				builder.buildingID, builder.need = nil, "push"
-				assert.equal("mex", flee())
-				builder.need, builder.pairPush = "pair", true
-				assert.equal("mex", flee())
-				builder.need = "pairTower" -- the tower of the push too
-				builder.job = "defence"
-				assert.equal("defence", flee())
-				builder.job, builder.need = "nano", nil -- a job that does not ask
+				builder.buildingID, builder.job = nil, "nano" -- a job that does not ask
 				assert.equal("nano", flee())
 			end)
 		end)
@@ -2769,20 +2762,6 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 	end)
 
-	it("the geothermal of a push waits while an enemy tower covers its place (order 95)", function()
-		buildingstm.GEOS, buildingstm.GEO_STATE = { { x = 1000, y = 10, z = 700 } }, { 0 }
-		builderstm.DEFS.geo = ids.armsolar -- a building that armck makes
-		builderstm.mexTower = function() -- no tower
-			return false
-		end
-		world.threat[cell(4, 3)] = 85
-		assert.is_true(builderstm:pushGeo(builder, 1))
-		assert.same({ true, nil, 0 }, { builder.waiting, builder.job, buildingstm.GEO_STATE[1] })
-		world.threat = {}
-		assert.is_true(builderstm:pushGeo(builder, 1))
-		assert.same({ "geo", "push", -20 }, { builder.job, builder.need, buildingstm.GEO_STATE[1] })
-	end)
-
 	it("the tower of a push arrived does not ask the balance, only for an enemy tower (order 95)", function()
 		statictm.VOTES[1] = { i = cell(4, 3), breach = 1, choke = 0 }
 		statictm.Vote = function()
@@ -2796,16 +2775,16 @@ describe("SGO BuildersTM and BuildersB", function()
 		world.ai.enemyam.MEMORY[802] = { UNIT = world.DEFS[ids.armwar], metal = 270, layer = "G", x = POS.x, z = POS.z }
 		assert.is_false((world.ai.controlam:SafeTo(builder.UNIT, 20, POS.x, POS.z)))
 		world.threat[cell(4, 3)] = 85
-		assert.is_true(builderstm:pushTower(builder, 1000, 700))
-		assert.same({ true, nil }, { builder.waiting, builder.job })
+		assert.is_false(builderstm:mexTower(builder, 1000, 700))
+		assert.is_nil(builder.job)
 		world.threat = {}
-		assert.is_true(builderstm:pushTower(builder, 1000, 700))
+		assert.is_true(builderstm:mexTower(builder, 1000, 700))
 		assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
 	end)
 
 	-- the layer is the one of the builder of the faction, also where a commander makes the tower
-	it("the enemy towers over the base and the places of the push: for the builder of the faction", function()
-		local enemyam, tactictm, ASKED = world.ai.enemyam, world.ai.tactictm, {}
+	it("the enemy towers over the base and the place of a tower: for the builder of the faction", function()
+		local enemyam, ASKED = world.ai.enemyam, {}
 		local BUILDER = world.ai.armygm.UNITS[builderstm.FACTION.builder]
 		enemyam.TowersAt = function(_, x, z, UNIT)
 			ASKED[#ASKED + 1] = { x, z, UNIT and UNIT.name }
@@ -2813,10 +2792,6 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 		builderstm.homeX, builderstm.homeZ = 300, 200
 		assert.is_true(builderstm:homeUnderFire())
-		assert.is_true(world.env.TacticTM.towerOn(tactictm, 1))
-		buildingstm.GEOS, buildingstm.GEO_STATE = { { x = 1000, y = 10, z = 700 } }, { 0 }
-		builderstm.DEFS.geo = ids.armsolar -- a building that armck makes
-		assert.is_true(builderstm:pushGeo(builder, 1))
 		local POS = world.grid.CELLS[cell(4, 3)].POS
 		statictm.VOTES[1] = { i = cell(4, 3), breach = 1, choke = 0 }
 		statictm.Vote = function()
@@ -2826,20 +2801,17 @@ describe("SGO BuildersTM and BuildersB", function()
 		builderstm.mayDefend = function()
 			return true
 		end
-		builder.pairPush = true
 		builder.UNIT = world.ai.armygm.UNITS.armcom
 		assert.is_nil(statictm:PushTower(builder, 1000, 700))
 		assert.same({
 			{ 300, 200, BUILDER.name },
-			{ SPOTS[1].x, SPOTS[1].z, BUILDER.name },
-			{ 1000, 700, BUILDER.name },
 			{ POS.x, POS.z, BUILDER.name },
 		}, ASKED)
 		builderstm.BUILDER = nil -- no builder yet: no base under fire
 		assert.is_false(builderstm:homeUnderFire())
 	end)
 
-	describe("the tower of the push", function()
+	describe("the tower of an extractor", function()
 		before_each(function()
 			statictm.byCost = function()
 				return { ids.armllt }
@@ -2857,30 +2829,17 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		end
 
-		-- the builder has just made the extractor of the spot k: its next job
-		local function madeMex(k, need)
-			builder.job, builder.need, builder.x, builder.z = "mex", need or "expansion", SPOTS[k].x, SPOTS[k].z
-			builder.key, builder.defID = -k, ids.armmex
-			builderstm:pairStart(builder)
-			builder.job, builder.need, builder.x, builder.z = "mex", need or "expansion", SPOTS[k].x, SPOTS[k].z
-			builder.buildingID = builder.buildingID or 500 + k -- the extractor of the spot k (extractor)
-			builderstm:Ready(builder)
-		end
-
 		it(
 			"of an extractor that closes nothing none with it: its place for the radar, and no limit left out",
 			function()
-				builder.pairNext, builder.pairPush = "tower", true -- of a push before
+				builder.pairNext = "tower" -- of one before
 				world.metal = 500
 				needsAt(1800)
 				builder:Build("mex", -2, ids.armmex, SPOTS[2].x, SPOTS[2].z)
 				builderstm:pairStart(builder)
 				assert.equal("mex", builder.job)
 				assert.is_nil(builder.pairNext)
-				assert.same(
-					{ false, 500, 300, -2 },
-					{ builder.pairPush, builder.pairX, builder.pairZ, builder.pairKey }
-				)
+				assert.same({ 500, 300, -2 }, { builder.pairX, builder.pairZ, builder.pairKey })
 			end
 		)
 
@@ -2996,23 +2955,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			)
 		end)
 
-		-- order 57: the push always, the extractor not red
-		it("of the push always, by the vote, within the range of the LLT", function()
-			world.env.DebugGM.BLACKBOX = true
-			world.reached[world.grid:RawPosToIndex(500, 300)] = false
-			extractor(502, 2, false)
-			madeMex(2, "push")
-			local cmdID, x, z = orderOf(20)
-			assert.are.same({ -ids.armllt, "pairTower", "defence" }, { cmdID, builder.need, builder.job })
-			assert.is_true((x - 500) ^ 2 + (z - 300) ^ 2 <= 430 * 430) -- the range of armllt
-			assert.truthy(string.find(world.echoes[#world.echoes], "towervote def=armllt", 1, true))
-		end)
-
 		-- order 53 (pandaro): the extractor and its tower together, the order by the metal stored
 		describe("with its extractor", function()
 			before_each(function()
 				world.metal = 50
 				needsAt(1800)
+				builder.post = "expansion"
+				world.breaches[1001] = { cell(3, 1) } -- the extractor of the spot 2 closes it
 				builderstm.tryMex = function(_, unit) -- the extractor of the spot 2
 					local key, x, z = buildingstm:TakeSpot(2, ids.armmex, unit.id)
 					if not key then
@@ -3024,12 +2973,12 @@ describe("SGO BuildersTM and BuildersB", function()
 				extractor(501, 1, true)
 			end)
 
-			local function take(part) -- the metal stored at part of the storage, then the extractor of a push
+			local function take(part) -- the metal stored at part of the storage, then the extractor of who expands
 				world.metal = 1000 * part
 				needsAt(world.frame + 1800)
 				builder:Clear()
 				assert.is_true(builderstm:tryMex(builder))
-				builder.need = "push"
+				builder.need = "expansion"
 				builderstm:pairStart(builder)
 			end
 
@@ -3063,13 +3012,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(builder.pairNext)
 			end)
 
-			it("the tower first, then the extractor where an enemy came too (order 95)", function()
-				take(0.15)
-				assert.same({ "defence", "mex" }, { builder.job, builder.pairNext })
-				world.enemies[1] = { UNIT = world.DEFS[ids.armwar], x = 500, z = 300 }
-				assert.is_true(builderstm:pairJob(builder))
-			end)
-
 			it("the tower first, then no extractor past the line with the army back (order 95)", function()
 				local tactictm = world.ai.tactictm
 				local function pair(army, behind) -- the extractor taken after the tower, the army and the line so by then
@@ -3091,9 +3033,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true(pair("back", true))
 			end)
 
-			it("the tower without a place, all under an enemy tower: the extractor alone, one try", function()
-				world.ai.enemyam.TowersAt = function()
-					return 85
+			it("the tower without a place it may go to: the extractor alone, one try", function()
+				builderstm.mayDefend = function()
+					return false
 				end
 				take(0.15)
 				assert.same({ "mex", -ids.armmex }, { builder.job, (orderOf(20)) })
@@ -3274,17 +3216,14 @@ describe("SGO BuildersTM and BuildersB", function()
 			radarThere(commander, 1000, 700)
 		end)
 
-		it("of a push: its tower first, then the radar", function()
+		it("of one with a tower: the tower first, then the radar", function()
 			world.metal, world.metalStorage = 50, 1000
 			needsAt(1800)
 			statictm.byCost = function()
 				return { ids.armllt }
 			end
-			local start = builderstm.pairStart
-			builderstm.pairStart = function(self, who)
-				who.need = who.job == "mex" and "push" or who.need
-				start(self, who)
-			end
+			builder.post = "expansion"
+			world.breaches[1001] = { cell(3, 1) }
 			makes(builder, 2)
 			assert.same({ "defence", "pairTower" }, { builder.job, builder.need })
 			builderstm:Ready(builder)
@@ -4030,7 +3969,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			)
 
 			-- order 59 (pandaro): at most a cell ahead of the line
-			it("a cell past the line only on it or next to it by a side; behind any; the push as before", function()
+			it("a cell past the line only on it or next to it by a side; behind any", function()
 				world.ai.tactictm.LineCells = function() -- the section on 2, 2; behind the column 1
 					return { cell(2, 2) }, 1
 				end
@@ -4052,12 +3991,9 @@ describe("SGO BuildersTM and BuildersB", function()
 					return { IN[cell(2, 2)], IN[cell(3, 2)], IN[cell(4, 2)], IN[cell(3, 3)], IN[cell(1, 3)] }
 				end
 				local limited = candidates()
-				builder.pairPush = true -- the tower of the push
-				local free = candidates()
-				builder.pairPush, HLT.G = false, hlt
+				HLT.G = hlt
 				-- on it, a side ahead, two ahead, across a corner, behind
 				assert.same({ true, true, nil, nil, true }, limited)
-				assert.same({ true, true, true, true, true }, free)
 			end)
 
 			-- order 60: the commander with the army, only the cells of its area
@@ -4071,11 +4007,13 @@ describe("SGO BuildersTM and BuildersB", function()
 				local HLT = world.DEFS[ids.armhlt].RANGE
 				local hlt = HLT.G
 				HLT.G = 1024
-				builder.pairPush = true -- no limit of the line
+				world.ai.tactictm.BehindLine = function() -- no limit of the line
+					return true
+				end
 				local POS = world.grid.CELLS[cell(2, 2)].POS
 				statictm.voteAreaX, statictm.voteAreaZ, statictm.voteAreaR = POS.x, POS.z, 300
 				statictm:Vote(builder)
-				statictm.voteAreaR, builder.pairPush, HLT.G = nil, false, hlt
+				statictm.voteAreaR, HLT.G = nil, hlt
 				local IN, VOTED = {}, {}
 				for _, i in ipairs(statictm.VOTE_CELLS) do
 					IN[i] = true
