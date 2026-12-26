@@ -1596,6 +1596,43 @@ describe("SGO military_escort", function()
 				assert.equal(1, #M.lines("victory event=won cell=9 x=600 z=600 why=mex frames=0"))
 			end)
 
+			-- order 111, 4: only for the black box
+			it("the lines won and end: the metal there and on the line, and the target of who waits alone", function()
+				local WAIT, ratio, asked = {}, 2, {}
+				for key, value in pairs(LINE) do
+					WAIT[key] = value
+				end
+				WAIT.anchor, WAIT.MEMBERS, WAIT.count, WAIT.force = -2, { LINE.MEMBERS[1] }, 1, 150
+				militarytm.LINES[-2] = WAIT
+				local targetWins = tactictm.targetWins
+				tactictm.targetWins = function(_, who, T)
+					asked[#asked + 1] = { who, T.i }
+					return ratio > 1
+				end
+				local bold = 0
+				world.ai.controlam.MakeBold = function()
+					bold = bold + 1
+				end
+				turn(200)
+				assert.is_true(turn(257))
+				assert.equal(1, #M.lines("victory event=won .* frames=0 army=300 line=150 alone=yes alonecell=12$"))
+				assert.same({ WAIT, 12 }, asked[#asked]) -- not the cell won
+				assert.same({ 0, 5 }, { bold, pushed() }) -- what the army reads is as it was
+				tactictm.fight = true
+				WAIT.force = 250
+				turn(314)
+				assert.equal(1, #M.lines("victory event=end .* why=fight frames=57 army=300 line=250$"))
+				tactictm.fight, ratio = false, 1
+				turn(371)
+				assert.equal(1, #M.lines("event=won .* alone=no alonecell=0$"))
+				tactictm.fight = true
+				turn(428)
+				tactictm.fight, ratio, militarytm.LINES[-2] = false, 2, nil -- nobody waits
+				turn(485)
+				assert.equal(1, #M.lines("event=won .* line=0 alone=no alonecell=0$"))
+				tactictm.targetWins = targetWins
+			end)
+
 			it("not with something of the enemy known in the cell but a plane (order 111)", function()
 				turn(200)
 				world.statics[700] =

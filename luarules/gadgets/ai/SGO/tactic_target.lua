@@ -310,6 +310,7 @@ local function byVote(a, b)
 	end
 	return a.i < b.i
 end
+TacticTM.ByVote = byVote
 
 --the first count cells of LIST voted for the army of LINE, and by the vote, the best first: the last vote (VOTED)
 function TacticTM:voteOn(LINE, LIST, count)

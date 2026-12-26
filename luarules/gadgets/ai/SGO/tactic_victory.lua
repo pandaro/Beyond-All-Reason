@@ -14,6 +14,8 @@
 --             The push goes on: with no fight any more it has won again. The point of the front and the builder stay
 --The first three end the push. t2, leave, exit, dead and recall too, as at every other time of it
 
+local FRONT_KEY, JOIN_KEY = 0, -2 --the posts of the army and of who waits on the line (military_escort.lua)
+
 function TacticTM:initVictory()
 	--the place won: i its cell, x, z the point of the target, SPOTS and GEOS of its cell; waits: the army waits for the tower;
 	--held: its push is not over. nil once the push ended without a tower. A new table for every place: BuildersTM keeps it
@@ -89,7 +91,7 @@ function TacticTM:victoryStarts(T, frame) --the army has won T: WON, and the poi
 	end
 	WON.waits, WON.frame = true, frame
 	self.ai.signalsam:PushAt(self.teamId, T.x, T.z)
-	self:victoryLine("won", frame, T.kind)
+	self:victoryLine("won", frame, T.kind, DebugGM.BLACKBOX and self:aloneText(T.i) or nil)
 	return WON
 end
 
@@ -105,13 +107,45 @@ function TacticTM:victoryEnds(why, frame)
 	self.WON = why == "done" and WON or nil
 end
 
---"[SGO bb] <frame> <team> victory event=won cell=812 x=3000 z=2500 why=mex frames=0": the army has won its target, why what it
---has (KindOf); event=end, why it is over (see the top) and after how many frames. Its builder: BuildersTM:victoryLine
-function TacticTM:victoryLine(event, frame, why)
-	local WON = self.WON
+--if the units that wait on the line (JOIN_KEY) would have a target by themselves, but the cell won (order 111, 4, pandaro):
+--the vote and the look of pushVote with them alone. Only for the black box: it leaves what a choice reads as it was, so it
+--makes no boldness again (voteOn). The cell, nil if none
+function TacticTM:aloneTarget(won)
+	local LINE = self.ai.militarytm.LINES[JOIN_KEY]
+	if not LINE or LINE.count == 0 then
+		return nil
+	end
+	local count, VOTED = self:raceCells(), {}
+	for n = 1, count do
+		VOTED[n] = self.RACE[n]
+	end
+	if count > 0 then
+		self:voteCells(VOTED, count, LINE.x, LINE.z)
+		table.sort(VOTED, TacticTM.ByVote)
+	end
+	for n = 1, count do
+		if VOTED[n].i ~= won and self:mayTake(LINE, VOTED[n]) then
+			return VOTED[n].i
+		end
+	end
+	return nil
+end
+
+function TacticTM:aloneText(won) --the end of the line won: " alone=yes alonecell=845", no and 0 with none (aloneTarget)
+	local i = self:aloneTarget(won)
+	return string.format(" alone=%s alonecell=%d", i and "yes" or "no", i or 0)
+end
+
+--"[SGO bb] <frame> <team> victory event=won cell=812 x=3000 z=2500 why=mex frames=0 army=2400 line=600 alone=no alonecell=0":
+--the army has won its target, why what it has (KindOf); event=end, why it is over (see the top) and after how many frames.
+--army, line: the metal of the army there and of who waits on the line. Its builder: BuildersTM:victoryLine
+function TacticTM:victoryLine(event, frame, why, extra)
+	local WON, LINES = self.WON, self.ai.militarytm.LINES
 	if DebugGM.BLACKBOX and WON then
-		local text = "event=%s cell=%d x=%d z=%d why=%s frames=%d"
-		text = string.format(text, event, WON.i, WON.x, WON.z, why, frame - WON.frame)
+		local ARMY, WAITING = LINES[FRONT_KEY], LINES[JOIN_KEY]
+		local text = "event=%s cell=%d x=%d z=%d why=%s frames=%d army=%d line=%d%s"
+		local army, line = ARMY and ARMY.force or 0, WAITING and WAITING.force or 0
+		text = string.format(text, event, WON.i, WON.x, WON.z, why, frame - WON.frame, army, line, extra or "")
 		DebugGM.BB(frame, self.teamId, "victory", text)
 	end
 end
