@@ -1654,6 +1654,50 @@ describe("SGO military_escort", function()
 			assert.equal(0, #M.lines("event=switch"))
 		end)
 
+		-- order 104, 4: 5 in the cell 9, 6 in the cell 12
+		it("on the march a cell that comes in sight, won and with a higher vote, is the target; lost, no", function()
+			postTurn()
+			M.moveTo(list, 700, 500) -- at the gather point: it goes at once
+			local LINE = frontLine(3)
+			local ratios = { [600] = 1.5, [900] = 1.5 }
+			militarytm.Estimate = function(_, _, x)
+				return ratios[x]
+			end
+			local function march(five, six) -- it pushes to 5, then 6 comes in sight, closer: its vote higher
+				world.sight = {}
+				M.moveTo(list, 700, 500)
+				LINE = frontLine(3)
+				ratios[600], ratios[900] = 1.5, 1.5
+				LINE.x, LINE.z = SPOTS[5][1], SPOTS[5][2]
+				tactictm:pushStart(100)
+				assert.equal(5, pushed())
+				LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2]
+				ratios[600], ratios[900] = five, six
+				world.sight = { [12] = true }
+				postTurn()
+				local now = pushed()
+				if now then
+					tactictm:pushEnd(LINE, "leave", 100, 0)
+				end
+				tactictm.phase = "line"
+				return now or "back"
+			end
+			assert.equal(6, march(1.5, 1.5))
+			assert.equal(1, #M.lines("push spot=6 .* event=switch .* from=9 to=12 "))
+			assert.equal(5, march(1.5, 1)) -- twice holdRatio: not over
+			assert.equal(1, #M.lines("pushvote event=march cells=2 checked=1 winner=9"))
+			assert.equal(6, march(0.4, 1.5))
+			assert.equal("back", march(0.4, 1))
+			for _, row in ipairs({
+				"to=12 row=win%-win",
+				"to=9 row=win%-lose",
+				"to=12 row=lose%-win",
+				"to=9 row=lose%-lose",
+			}) do
+				assert.equal(1, #M.lines(" march new=1 from=9 " .. row .. " units=3 vote=")) -- order 110
+			end
+		end)
+
 		-- order 72 (pandaro): the hold votes again; 5 in the cell 9, 6 in the cell 12, alike but for the distance
 		it("arrived, it votes at every turn and goes from where it is to one tried with a higher vote", function()
 			postTurn()

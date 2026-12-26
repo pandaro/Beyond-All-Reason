@@ -23,7 +23,8 @@ shard_include("utility")
 --that wins takes its place, none and the gather falls (why=estimate, nobuilder, nocell); when the gather starts the scout
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
 --when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2). After
---the start the target stays until it is done (pushFinished: what «taken» is for its kinds), the army would lose there
+--the start, while it advances, only the cells that come in sight are voted against the target (order 104, marchVote):
+--one with a higher vote that the army wins takes its place at once (pushSwitch). The push goes on until its target is done (pushFinished: what «taken» is for its kinds), the army would lose there
 --(exit) or loses where it is (leave: the count below), or the army is gone. Order 72 (pandaro), the hold: arrived, the push
 --votes again at every turn (pushHold), its target in the race, and goes from where it is to another one tried
 --with a higher vote (pushSwitch), never with a building of ours under way on its target (pushBuilding); a target with
@@ -508,19 +509,28 @@ end
 --the target of the push if it still is one, else nil (order 67): it ends when it is done (pushFinished: done), the army
 --would lose there (targetLost: exit, order 102) or our advanced lab starts (t2, order 59). Our lab of level 3 under way
 --ends it no more (pandaro, 24 December; it did from order 72). A call (order 90): when its order is over (callOver), done
---or nobuilder. What is still to build there (pushNeeds) at every look
+--or nobuilder; it keeps its target on the march too. While it advances a cell that comes in sight may take the place of
+--the target, that one lost or not (marchVote). What is still to build there (pushNeeds) at every look
 function TacticTM:pushKeep()
 	local T = self.PUSH
 	if not T then
 		return nil
 	end
 	local LINE = self.ai.militarytm.LINES[FRONT_KEY]
+	local here, t2 = LINE ~= nil and LINE.count > 0, self.ai.labstm:Input("t2Building") > 0
+	if here and not t2 and not T.call and self.phase == "advance" then
+		local best, vote = self:marchVote(LINE)
+		if best then
+			self:pushSwitch(LINE, best, vote, spGetGameFrame())
+			return T
+		end
+	end
 	local over = T.call and self:callOver(T.call)
 	local done = not T.call and (self.phase == "arrive" or not T.empty) and self:pushFinished(T)
 	local event = (over and over ~= "done" and "nobuilder")
 		or ((over or done) and "done")
-		or (LINE and LINE.count > 0 and self:targetLost(LINE, T) and "exit")
-		or (self.ai.labstm:Input("t2Building") > 0 and "t2")
+		or (here and self:targetLost(LINE, T) and "exit")
+		or (t2 and "t2")
 		or nil
 	if event then
 		self:pushEnd(LINE, event, spGetGameFrame(), T.targetRatio or 0)
@@ -668,7 +678,7 @@ end
 --to the point of the target (gatherX, gatherZ; a line push gather), and goes once GATHER_SHARE of its units are within
 --GATHER_REACH of it. While it gathers the vote is made again at every turn: another target
 --that wins takes its place, with its gather point; none, or what gatherFalls says, and
---the gather falls (a line push cancel). After the start the target stays (order 67, pandaro). The army goes there whole
+--the gather falls (a line push cancel). After the start the target changes only on the march (marchVote). The army goes there whole
 --(push); the units out after it wait on the line (JOIN_KEY, order 88). While none goes nor gathers, a line pushwait with the
 --first reason that stops it (pushWait); a line pushvote at every choice of the target (pushVoteLine)
 function TacticTM:pushStart(frame)
@@ -715,6 +725,7 @@ function TacticTM:pushStart(frame)
 	local extra = string.format(" scout=%s towers=%d", seen, towers) .. self:readText(self.READS.target)
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
 	self:pushVoteLine("start", frame)
+	self:marchStart()
 	if T.call then
 		T.call.pushed = true
 		self:callLine(T.call, "taken", frame, "")

@@ -106,6 +106,11 @@ function ScoutedAM:Seen(i) --the cell i was ever seen (order 67: a target never 
 	return self.SCOUTED:Get(i) > 0
 end
 
+function ScoutedAM:InSight(i) --the centre of the cell i is in our sight now
+	local POS = self.ai.gridgm.CELLS[i].POS ---@type table
+	return spIsPosInLos(POS.x, POS.y, POS.z, self.ai.allyId)
+end
+
 --we know the cell i (order 32): its centre is in our radar or in our sight now
 function ScoutedAM:Known(i)
 	local POS = self.ai.gridgm.CELLS[i].POS ---@type table

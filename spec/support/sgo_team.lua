@@ -1990,6 +1990,9 @@ function SgoTeam.military()
 		Seen = function(_, i) -- order 67: every cell was seen, but the ones of world.unseen
 			return not (world.unseen and world.unseen[i])
 		end,
+		InSight = function(_, i) -- the cells of world.sight
+			return world.sight ~= nil and world.sight[i] == true
+		end,
 		-- in our sight now: seen 0 frames ago (world.ages), or world.covered
 		Known = function(_, i)
 			return (world.ages[i] or 100) <= 0 or world.covered ~= nil and world.covered[i] == true
