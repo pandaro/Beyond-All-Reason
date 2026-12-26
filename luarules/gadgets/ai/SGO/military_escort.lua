@@ -119,7 +119,7 @@ function MilitaryTM:makePosts()
 		end
 		local x, z = tactictm:ClosestFront(tactictm.enemyX, tactictm.enemyZ)
 		if T then
-			count = self:addPost(count, FRONT_KEY, tactictm:pushPoint(T.x, T.z))
+			count = self:addPost(count, FRONT_KEY, tactictm:pushPoint(T))
 		else
 			count = self:addPost(count, FRONT_KEY, x, z)
 		end

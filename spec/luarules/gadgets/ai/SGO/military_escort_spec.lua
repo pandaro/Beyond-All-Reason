@@ -1765,16 +1765,16 @@ describe("SGO military_escort", function()
 			end
 			building(30, "armhlt", 1000, 700)
 			building(31, "armlab", 900, 700) -- beside it: the point is the tower, not their middle
-			assert.same({ 1000, 700 }, { tactictm:pushPoint(600, 600) })
+			assert.same({ 1000, 700 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
 			world.unreachable["1000 700"] = true
-			assert.same({ 600, 600 }, { tactictm:pushPoint(600, 600) })
+			assert.same({ 600, 600 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
 			world.unreachable["1000 700"] = nil
 			baseX, baseZ = 500, 300 -- it covers our base too, as a gun of a long range: not there
-			assert.same({ 600, 600 }, { tactictm:pushPoint(600, 600) })
+			assert.same({ 600, 600 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
 			baseX, baseZ = 100, 100
-			assert.same({ 1000, 700 }, { tactictm:pushPoint(600, 600) })
+			assert.same({ 1000, 700 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
 			world.statics[30] = nil
-			assert.same({ 600, 600 }, { tactictm:pushPoint(600, 600) })
+			assert.same({ 600, 600 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
 		end)
 
 		-- order 95 (D9 a): it may enter the fire of the tower it has to destroy
@@ -2575,7 +2575,7 @@ describe("SGO military_escort", function()
 				end
 				setPush(5)
 				tactictm.phase = "arrive"
-				assert.same({ 600, 300 }, { tactictm:pushPoint(600, 600) })
+				assert.same({ 600, 300 }, { tactictm:pushPoint(M.spotTarget(5, 600, 600)) })
 				tactictm:pushNoBuilder(20)
 				assert.same({ 5, nil }, { pushed(), tactictm.pushSkip })
 				tower = nil -- destroyed

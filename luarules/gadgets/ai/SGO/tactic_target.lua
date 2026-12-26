@@ -91,7 +91,8 @@ function TacticTM:raceCell(i, UNIT, baseX, baseZ, forced)
 	local POS = ai.gridgm.CELLS[i].POS
 	local x, z = POS.x, POS.z
 	local past = forced or self:BehindLine(x, z) == false
-	if not (past and (forced or ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, x, z))) then
+	local open = past and ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, x, z)
+	if not (open or forced) then
 		return nil
 	end
 	local T = self.CELL_TARGETS[i]
@@ -107,7 +108,7 @@ function TacticTM:raceCell(i, UNIT, baseX, baseZ, forced)
 	T.traffic, T.nano = ai.staticam:Traffic(i), ai.statictm:nanoItem(x, z)
 	T.fire = ai.enemyam.THREAT_STATIC.G:Get(i)
 	T.armed, T.unarmed, T.holds, T.breach, T.choke = 0, 0, 0, false, nil
-	T.built, T.known, T.call = false, false, self.CALL_AT[i]
+	T.open, T.built, T.known, T.call = open, false, false, self.CALL_AT[i]
 	return T
 end
 
@@ -525,7 +526,8 @@ end
 
 --the cell FROM of the race as a target, in TO (a table of its own, kept while it is one), with its spots and geos not ours;
 --its point: the one of the building of its call, else its first spot, else its first geo, else the neck of its choke, else
---the centre of the cell; empty: nothing to build nor to destroy there (pushFinished). TO
+--the centre of the cell; empty: nothing to build nor to destroy there (pushFinished). The army goes to the centre (goX,
+--goZ), to its point if that one is not reached: near an edge of the cell its median point may never be in it. TO
 function TacticTM:targetOf(FROM, TO)
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
 	TO.i, TO.centreX, TO.centreZ, TO.built, TO.call = FROM.i, FROM.x, FROM.z, FROM.built, FROM.call
@@ -544,6 +546,7 @@ function TacticTM:targetOf(FROM, TO)
 	elseif FROM.choke then
 		TO.x, TO.z = FROM.chokeX, FROM.chokeZ
 	end
+	TO.goX, TO.goZ = FROM.open and FROM.x or TO.x, FROM.open and FROM.z or TO.z
 	TO.kind = TacticTM.KindOf(TO, FROM)
 	TO.empty = self:pushFinished(TO)
 	return TO

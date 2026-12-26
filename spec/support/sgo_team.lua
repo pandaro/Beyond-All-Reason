@@ -2130,7 +2130,7 @@ function SgoTeam.military()
 		local T = { SPOTS = { k }, GEOS = {}, spotCount = 1, geoCount = 0, breach = 0, choke = 0, chokeWidth = 0 }
 		T.kind, T.i, T.x, T.z, T.vote, T.targetRatio = "mex", world.grid:RawPosToIndex(x, z), x, z, 1, 2
 		local POS = world.grid.CELLS[T.i].POS
-		T.centreX, T.centreZ = POS.x, POS.z
+		T.centreX, T.centreZ, T.goX, T.goZ = POS.x, POS.z, x, z
 		return T
 	end
 	return M

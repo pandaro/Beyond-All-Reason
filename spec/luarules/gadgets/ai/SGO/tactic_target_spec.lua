@@ -560,11 +560,11 @@ describe("SGO tactic_target", function()
 				race()
 				local function target(X)
 					local T = tactictm:targetOf(tactictm:raceAt(cell(X, 3)), {})
-					return { T.x, T.z, T.kind, T.spotCount }
+					return { T.x, T.z, T.kind, T.spotCount, T.goX, T.goZ } -- the army goes to the centre
 				end
-				assert.same({ 600, 600, "mex+breach+enemy", 1 }, target(3))
-				assert.same({ 900, 700, "choke", 0 }, target(4))
-				assert.same({ 384, 640, "empty", 0 }, target(2))
+				assert.same({ 600, 600, "mex+breach+enemy", 1, 640, 640 }, target(3))
+				assert.same({ 900, 700, "choke", 0, 896, 640 }, target(4))
+				assert.same({ 384, 640, "empty", 0, 384, 640 }, target(2))
 			end)
 
 			it("a line pushvote with the first of the vote, its items and how many were looked at", function()

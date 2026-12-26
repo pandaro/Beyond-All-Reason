@@ -397,8 +397,8 @@ function TacticTM:pushNoBuilder(frame)
 	if not T or not (self.pushSpot or self.pushGeo or self.pushTowerX) or self:pushBuilder() then
 		return
 	end
-	local x, z = self:pushPoint(T.x, T.z)
-	if x ~= T.x or z ~= T.z then --order 95: the army is on the tower that covers it, nobody builds there yet
+	local x, z = self:pushPoint(T)
+	if x ~= T.goX or z ~= T.goZ then --order 95: the army is on the tower that covers it, nobody builds there yet
 		return
 	end
 	self.pushSkip = T.i
@@ -579,9 +579,9 @@ end
 --where the group of the push goes (order 56, pandaro: it destroys first the towers that cover its point): the enemy
 --tower known closest to x, z of those that cover it (EnemyAM:TowerOver), x, z with none, with one that cannot be reached
 --by land, or with only guns that cover our base too: the estimate, made at the target, says nothing of what is around
---those. The point of the target: its spot,
---else its geo, else the neck of its choke, else the centre of its cell (order 67: for the builders it stays in the cell)
-function TacticTM:pushPoint(x, z)
+--those. With no tower the centre of the cell of the target T (goX, goZ: targetOf)
+function TacticTM:pushPoint(T)
+	local x, z = T.x, T.z
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
 	local TOWER = UNIT and self.ai.enemyam:TowerOver(x, z, self.ai.alliesam:Base(self.teamId))
@@ -589,7 +589,7 @@ function TacticTM:pushPoint(x, z)
 	if POS and self.ai.mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z) then
 		return POS.x, POS.z
 	end
-	return x, z
+	return T.goX, T.goZ
 end
 
 --the push arrives at its target T (linePush). Order 53 (pandaro): its point is a point of our line, not of the allies'
@@ -684,7 +684,7 @@ function TacticTM:pushStart(frame)
 	self:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, T.x, T.z) --DA CANCELLARE
 	self.PUSH, self.pushSkip = T, nil
 	self:pushNeeds(T)
-	militarytm:armyOut(LINE, self:pushPoint(T.x, T.z))
+	militarytm:armyOut(LINE, self:pushPoint(T))
 	self:targetWins(LINE, T) --its count, for the lines
 	self:armyTo(LINE, "advance", false, "vantaggio", frame, T.targetRatio, self.READS.target)
 	local seen = militarytm.pushScoutState == "arrived" and "yes"
@@ -759,7 +759,7 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
 			extra
 		)
 	end
-	self.ai.militarytm:armyOut(LINE, self:pushPoint(T.x, T.z)) --after its line: the metal is of the old target
+	self.ai.militarytm:armyOut(LINE, self:pushPoint(T)) --after its line: the metal is of the old target
 	self:pushVoteLine("switch", frame)
 end
 
