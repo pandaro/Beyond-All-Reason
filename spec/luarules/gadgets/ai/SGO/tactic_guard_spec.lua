@@ -31,10 +31,6 @@ describe("SGO tactic_guard", function()
 		table.insert(militarytm.GUARDS, behaviour)
 	end
 
-	local function quota()
-		return { tactictm.QUOTA.metal, tactictm.QUOTA.count, tactictm.QUOTA.from }
-	end
-
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm, tactictm = M.world, M.militarytm, M.world.ai.tactictm
@@ -80,88 +76,39 @@ describe("SGO tactic_guard", function()
 	end)
 
 	describe("the quota", function()
-		it("none before an enemy: no raider is wanted, none joins", function()
-			assert.same({ 0, 0, "none" }, quota())
-			assert.same(
-				{ -108, -2, false },
-				{ tactictm:GuardLacks(), select(2, tactictm:GuardLacks()), tactictm:GuardOpen() }
-			)
-		end)
+		local function lacks(minutes) -- at so many minutes: how many it lacks, if one that comes out joins
+			world.frame = minutes * 1800
+			return { tactictm:GuardLacks(), tactictm:GuardOpen() }
+		end
 
-		it("4 times the metal and 3 times the number of the first enemy unit seen, anywhere; only the first", function()
-			M.seen(901, "armrock", 1900, 1900)
-			local metal = world.DEFS[world.ids.armrock].metalCost
-			assert.same({ 4 * metal, 3, "seen" }, quota())
-			assert.equal(1, #M.lines("guard event=quota from=seen blob=0 foemetal=" .. metal .. " foes=1 "))
-			M.seen(902, "armwar", 1900, 1900)
-			assert.same({ 4 * metal, 3, "seen" }, quota())
-		end)
-
-		it("not of a building, a plane, a builder, a commander, nor one unarmed", function()
-			local UNIT = { metalCost = 50, maxRange = 200, mtype = "bot", category = "attack" }
-			for key, value in pairs({
-				isImmobile = true,
-				mtype = "air",
-				isBuilder = true,
-				category = "commander",
-				maxRange = 0,
-			}) do
-				local was = UNIT[key]
-				UNIT[key] = value
-				tactictm:EnemySeen(UNIT, 100)
-				assert.equal("none", tactictm.QUOTA.from, key)
-				UNIT[key] = was
-			end
-			tactictm:EnemySeen(UNIT, 100)
-			assert.same({ 200, 3, "seen" }, quota())
-		end)
-
-		it("of the last group that passed the line in our section, bigger or smaller; the metal that shoots", function()
-			M.seen(901, "armrock", 1900, 1900)
-			local BIG = blob(7, 500, 900, 1000, 8)
-			BIG.KNOWN.unarmed = 100
-			look()
-			assert.same({ 3600, 24, "passed" }, quota())
-			assert.equal(
-				1,
-				#M.lines("guard event=quota from=passed blob=7 foemetal=900 foes=8 want=3600 wantunits=24 ")
-			)
-			BIG.metal = 2000 -- the same group, that grows: not a new one
-			look(110)
-			assert.same({ 3600, 24, "passed" }, quota())
-			blob(8, 1200, 900, 300, 2) -- in the section of the ally
-			look(120)
-			assert.same({ 3600, 24, "passed" }, quota())
-			blob(9, 900, 900, 20) -- of both, a scout alone
-			look(130)
-			assert.same({ 80, 3, "passed" }, quota())
-			M.seen(902, "armwar", 1900, 1900)
-			assert.same({ 80, 3, "passed" }, quota())
+		it("one raider for every minute gone by: none in the first", function()
+			militarytm.GUARDS = {}
+			assert.same({ 0, false }, lacks(0))
+			assert.same({ 0, false }, lacks(0.99))
+			assert.same({ 1, true }, lacks(1))
+			assert.same({ 5, true }, lacks(5.5))
+			assert.same({ 10, true }, lacks(10))
 		end)
 
 		it("lacks what is not there nor made yet; the dead count, the wounded are there", function()
-			tactictm:SetQuota("passed", 7, 54, 1, 100) -- 216 and 3
-			local function lacks()
-				local metal, count = tactictm:GuardLacks()
-				return { metal, count, tactictm:GuardOpen() }
-			end
-			assert.same({ 108, 1, true }, lacks())
-			MADE = { 108, 2 }
-			assert.same({ 0, -1, true }, lacks()) -- made: no more are asked, but the ones that come out join
+			assert.same({ -2, false }, lacks(0)) -- who is there stays
+			assert.same({ 3, true }, lacks(5))
+			MADE = { 162, 3 }
+			assert.same({ 0, true }, lacks(5)) -- made: no more are asked, but the ones that come out join
+			assert.same({ 5, true }, lacks(10))
 			MADE = { 0, 0 }
-			for n = 3, 4 do
-				list[n] = M.unit("armpw")
-				join(list[n])
-			end
-			assert.same({ 0, -1, false }, lacks())
 			militarytm:wound(list[1])
-			assert.same({ 0, -1, false }, lacks())
+			assert.same({ 3, true }, lacks(5))
 			militarytm:Remove(list[1])
-			militarytm:Remove(list[2])
-			assert.same({ 108, 1, true }, lacks())
-			tactictm:SetQuota("passed", 8, 10, 1, 110) -- it falls: enough metal, one more by the number
-			assert.same({ -68, 1, true }, lacks())
-			assert.equal(2, #militarytm.GUARDS) -- who is there stays
+			assert.same({ 4, true }, lacks(5))
+		end)
+
+		it("the same whatever is seen, or passes the line in our section", function()
+			world.frame = 5 * 1800
+			M.seen(901, "armrock", 1900, 1900)
+			blob(7, 500, 900, 5000, 30)
+			assert.equal(7, (look(9000)))
+			assert.equal(3, tactictm:GuardLacks())
 		end)
 	end)
 
@@ -332,9 +279,10 @@ describe("SGO tactic_guard", function()
 	end)
 
 	it("writes a line guard a minute", function()
+		world.frame = 1800
 		look(1800)
 		look(2000)
-		local text = "guard event=minute from=none blob=0 foemetal=0 foes=0 want=0 wantunits=0 metal=108 units=2 making=0"
+		local text = "guard event=minute wantunits=1 metal=108 units=2 making=0"
 			.. " makingunits=0 x=214 z=470 cell=%d+ defence=0 leak=0$"
 		assert.equal(1, #M.lines(text))
 		look(3600)

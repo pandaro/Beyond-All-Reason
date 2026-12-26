@@ -82,7 +82,7 @@ function TacticTM:leakLook(frame)
 	self:guardLook(fronts, frame)
 end
 
-function TacticTM:leakNew(BLOB, frame) --a leak starts; in our section it makes the quota of the group (order 112)
+function TacticTM:leakNew(BLOB, frame) --a leak starts
 	local LEAK = { key = self.nextLeak, frame = frame, units = 0, killed = 0, lost = 0, dead = 0 }
 	LEAK.IDS, LEAK.idCount, LEAK.HAD = {}, 0, {}
 	self:leakBlob(LEAK, BLOB)
@@ -90,9 +90,6 @@ function TacticTM:leakNew(BLOB, frame) --a leak starts; in our section it makes 
 	self.nextLeak = self.nextLeak - 1
 	self.LEAKS[#self.LEAKS + 1] = LEAK
 	self:leakStart(LEAK, BLOB, frame)
-	if self:InPart(LEAK.blobX, LEAK.blobZ) then
-		self:SetQuota("passed", BLOB.id, EnemyAM.ArmedMetal(BLOB), blobUnits(BLOB), frame)
-	end
 	self:leakPost(LEAK, frame, BLOB)
 end
 

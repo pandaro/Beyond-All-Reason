@@ -1,11 +1,10 @@
 --the group of raiders of the team (order 112, pandaro), methods of TacticTM: how many it wants, which leak it goes to,
 --where it waits. It is the only answer to who passes the line (tactic_leak.lua): no unit of the line, of a push, or on its
 --way to the line goes, not even with the enemy in the base.
---The quota (SetQuota): QUOTA_METAL times the metal that shoots, and QUOTA_COUNT times the number, of the last enemy group
---that passed the line in our section; before the first one, of the first enemy unit seen anywhere, mobile, armed, of the
---ground, no builder nor commander (EnemySeen). Under it (the dead count) the labs make raiders (GuardLacks,
---LabsTM:guardLot) and the ones that come out join the group (GuardOpen, MilitaryTM:guardJoin); who is in the line never
---does. A quota that falls sends nobody away.
+--The quota (guardQuota): as many raiders as the minutes of the game gone by, whatever the enemy has. The minute is an
+--exception to the rule "never a timer", that pandaro wants for this test (order 114). Under it (the dead are replaced)
+--the labs make raiders (GuardLacks, LabsTM:guardLot) and the ones that come out join the group (GuardOpen,
+--MilitaryTM:guardJoin); who is in the line never does.
 --Where it goes (guardChoose). A leak is ours if it is across in our section (InPart; where two sections overlap, of both).
 --One of ours: at once, always, the closest one, what is in sight before what is lost (the executor). None of ours: one of
 --an ally that is closer to the base of the ally than to the line, always; one closer to the line, only if our group is
@@ -13,17 +12,14 @@
 --weighed again: it leaves only when that leak is over, or for one of ours. Then back to where it waits.
 --Where it waits (guardWait): halfway between the middle of our base and the cell of our section with the least defence
 --(uncoveredCell). In a row: MilitaryTM:guardPlaces.
---The black box: a line guard a minute and at every change of the quota (guardLine); a line leak event=hunt when the group
+--The black box: a line guard a minute (guardLine); a line leak event=hunt when the group
 --goes to a leak, event=left when it leaves the one of an ally for one of ours
 
-local QUOTA_METAL, QUOTA_COUNT = 4, 3 --times the metal that shoots and the number of the enemy group (pandaro)
 local GUARD_KEY = -3 --the post of the group (military_escort.lua)
 
 local HUGE = math.huge
 
 function TacticTM:initGuard()
-	--the metal and the number wanted; from: none, seen (a unit), passed (a group); the group and what it had
-	self.QUOTA = { metal = 0, count = 0, from = "none", blob = 0, foeMetal = 0, foeCount = 0 } ---@type table
 	self.guardTarget, self.guardWhy = nil, nil ---@type table?, string? the leak it is on, and why: mine, closer, inbase
 	self.guardX, self.guardZ = nil, 0 ---@type number?, number its post: of its leak, or where it waits; nil without a line
 	self.waitX, self.waitZ, self.waitCell = nil, 0, 0 ---@type number?, number, integer where it waits, for which cell
@@ -33,32 +29,20 @@ end
 
 -- the quota
 
---from an enemy group of so much metal that shoots and so many units
-function TacticTM:SetQuota(from, blobId, metal, count, frame)
-	local QUOTA = self.QUOTA
-	QUOTA.from, QUOTA.blob, QUOTA.foeMetal, QUOTA.foeCount = from, blobId, metal, count
-	QUOTA.metal, QUOTA.count = QUOTA_METAL * metal, QUOTA_COUNT * count
-	self:guardLine("quota", frame)
-end
-
-function TacticTM:EnemySeen(UNIT, frame) --an enemy comes into sight (MilitaryTM:UnitEnteredLos): the first makes the quota
-	if self.QUOTA.from ~= "none" or UNIT.isImmobile or UNIT.mtype == "air" or (UNIT.maxRange or 0) <= 0 then
-		return
-	elseif not UNIT.isBuilder and UNIT.category ~= "commander" then
-		self:SetQuota("seen", 0, UNIT.metalCost, 1, frame)
-	end
+function TacticTM:guardQuota() --the raiders wanted: one for every minute of the game (order 114, pandaro)
+	return math.floor(self.game:Frame() / Toolbox.MINUTE)
 end
 
 function TacticTM:GuardOpen() --the group is under its quota: a raider out of a lab joins it
-	local metal, count = self.ai.militarytm:GuardForce()
-	return metal < self.QUOTA.metal or count < self.QUOTA.count
+	local _, count = self.ai.militarytm:GuardForce()
+	return count < self:guardQuota()
 end
 
---the metal and the number that the group lacks, with the raiders that our labs make already; not over 0: it lacks none
+--the raiders that the group lacks, with the ones that our labs make already; not over 0: it lacks none
 function TacticTM:GuardLacks()
-	local metal, count = self.ai.militarytm:GuardForce()
-	local making, units = self.ai.labstm:RaidersMade()
-	return self.QUOTA.metal - metal - making, self.QUOTA.count - count - units
+	local _, count = self.ai.militarytm:GuardForce()
+	local _, making = self.ai.labstm:RaidersMade()
+	return self:guardQuota() - count - making
 end
 
 -- which leak
@@ -152,7 +136,7 @@ function TacticTM:guardLook(fronts, frame)
 	end
 	if frame >= self.guardFrame + Toolbox.MINUTE then
 		self.guardFrame = frame
-		self:guardLine("minute", frame)
+		self:guardLine(frame)
 	end
 end
 
@@ -201,28 +185,20 @@ end
 
 -- the lines of the black box
 
---"[SGO bb] <frame> <team> guard event=minute from=passed blob=12 foemetal=54 foes=1 want=216 wantunits=3 metal=108
---units=2 making=54 makingunits=1 x=900 z=1200 cell=812 defence=0 leak=-5": event quota when the quota changes; from
---which group of the enemy, what it had, the metal and the units wanted, there (the wounded too), and made by the labs;
---where it waits, for which cell and with what defence there; the key of the leak it is on, 0 if none
-function TacticTM:guardLine(event, frame)
+--"[SGO bb] <frame> <team> guard event=minute wantunits=5 metal=108 units=2 making=54 makingunits=1 x=900 z=1200 cell=812
+--defence=0 leak=-5": the raiders wanted, there (the wounded too), and made by the labs, with their metal; where it waits,
+--for which cell and with what defence there; the key of the leak it is on, 0 if none
+function TacticTM:guardLine(frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local QUOTA = self.QUOTA
 	local metal, count = self.ai.militarytm:GuardForce()
 	local making, units = self.ai.labstm:RaidersMade()
-	local text = "event=%s from=%s blob=%d foemetal=%d foes=%d want=%d wantunits=%d metal=%d units=%d making=%d"
-		.. " makingunits=%d x=%d z=%d cell=%d defence=%d leak=%d"
+	local text =
+		"event=minute wantunits=%d metal=%d units=%d making=%d makingunits=%d x=%d z=%d cell=%d defence=%d leak=%d"
 	local line = string.format(
 		text,
-		event,
-		QUOTA.from,
-		QUOTA.blob,
-		QUOTA.foeMetal,
-		QUOTA.foeCount,
-		QUOTA.metal,
-		QUOTA.count,
+		self:guardQuota(),
 		metal,
 		count,
 		making,

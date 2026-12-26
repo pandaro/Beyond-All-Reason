@@ -335,8 +335,7 @@ end
 
 -- the events
 
---an enemy that comes into the sight of the ally team (not an object): every mission hears it (MISSION.Seen), and TacticTM
---for the quota of the group of raiders (EnemySeen)
+--an enemy that comes into the sight of the ally team (not an object): every mission hears it (MISSION.Seen)
 function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	local enemyam = self.ai.enemyam ---@type table?
 	if allyTeam ~= self.ai.allyId or not (enemyam and enemyam.ENEMY_TEAMS[unitTeam]) then
@@ -351,7 +350,6 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 		return
 	end
 	local frame = spGetGameFrame()
-	self.ai.tactictm:EnemySeen(UNIT, frame)
 	local MISSIONS = self.MISSION_LIST
 	for n = 1, #MISSIONS do
 		local Seen = MISSIONS[n].Seen

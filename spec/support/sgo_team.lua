@@ -1540,7 +1540,7 @@ end
 local function armyFakes(world)
 	return {
 		GuardLacks = function() -- order 112: the group of raiders lacks none
-			return 0, 0
+			return 0
 		end,
 		armyWhy = function() -- order 88: who sends a unit where the army goes, for the black box
 			return "place"

@@ -101,24 +101,22 @@ describe("SGO LabsTM, the composition of a lot", function()
 
 	-- order 112 (pandaro): while the group of raiders lacks some, raiders only, a lot at most
 	it("while the group of raiders lacks some only raiders, as many as it lacks; else the lots of before", function()
-		local metal, count = 0, 0
+		local few = 0
 		world.ai.tactictm.GuardLacks = function()
-			return metal, count
+			return few
 		end
 		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
 			world.DEFS[ids[name]].raider = name == "armham"
 		end
-		local cost, most = world.DEFS[ids.armham].metalCost, labstm:CountOf(world.DEFS[ids.armham])
+		local most = labstm:CountOf(world.DEFS[ids.armham])
 		assert.same({ "armpw", 5 }, { choose() })
-		metal = cost + 1
+		few = 2
 		assert.same({ "armham", 2 }, { choose() })
-		metal, count = -50, 1 -- metal enough, too few
-		assert.same({ "armham", 1 }, { choose() })
-		metal = 100 * cost
+		few = 100
 		assert.same({ "armham", most }, { choose() })
-		metal, count = 0, 0
+		few = -1
 		assert.same({ "armpw", 5 }, { choose() })
-		metal = 100
+		few = 2
 		world.DEFS[ids.armham].raider = false -- the lab makes none
 		assert.same({ "armpw", 5 }, { choose() })
 	end)
@@ -540,7 +538,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			army(2000, 0)
 			world.DEFS[ids.armham].raider = true
 			world.ai.tactictm.GuardLacks = function()
-				return 130, 1
+				return 1
 			end
 			assert.equal("armham", (choose()))
 			assert.equal("armflea", (choose("scout")))
