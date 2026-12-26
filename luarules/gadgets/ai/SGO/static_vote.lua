@@ -474,7 +474,7 @@ function StaticTM:towerVeto(builder, cell, p)
 	local tactictm, controlam = self.ai.tactictm, self.ai.controlam
 	local foes, ours = controlam:MetalAt(POS.x, POS.z, "seen")
 	local B = controlam:BoldOf(self.teamId)
-	local T = tactictm.PUSH or tactictm.gatherX and tactictm.GATHER
+	local T = tactictm.PUSH or tactictm.phase == "gather" and tactictm.GATHER
 	local target = T and T.target or 0
 	local bold = string.format(
 		"%.2f mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s",

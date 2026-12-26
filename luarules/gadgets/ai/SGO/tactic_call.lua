@@ -119,9 +119,9 @@ function TacticTM:callLines(frame)
 		local why = self.waitReason --of gatherStart: why nothing starts
 		if not self:Beyond(CALL.x, CALL.z) then
 			why = "line"
-		elseif self.gatherX and self.GATHER.call == CALL then
+		elseif self.phase == "gather" and self.GATHER.call == CALL then
 			why = "-"
-		elseif self.PUSH or self.gatherX then
+		elseif self.PUSH or self.phase == "gather" then
 			why = "busy"
 		end
 		if not CALL.pushed and why ~= CALL.why then

@@ -120,7 +120,7 @@ end
 function MilitaryTM:rezBehind(support, push)
 	local tactictm = self.ai.tactictm
 	local x, z, _, move = nil, nil, 0, 0 ---@type number?, number?, number, number
-	if not push or tactictm.army == "push" then
+	if not push or tactictm:Out() then
 		x, z, _, move = self:Behind()
 	end
 	support.pushX = push and x or nil

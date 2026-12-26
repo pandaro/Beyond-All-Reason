@@ -105,7 +105,7 @@ describe("SGO military_rez", function()
 				militarytm.Behind = function()
 					return behindX, 300, 100, 150
 				end
-				tactictm.army = "push"
+				SgoTeam.armyIs(tactictm, "advance")
 				local first, second = M.unit("armrectr"), M.unit("armrectr")
 				militarytm:turnSupports()
 				local RECLAIMS, FIGHTS = M.ordersOf(CMD.RECLAIM), M.ordersOf(CMD.FIGHT)
@@ -129,7 +129,7 @@ describe("SGO military_rez", function()
 				militarytm:turnSupports()
 				assert.equal(2, #M.ordersOf(CMD.FIGHT))
 				ecoam.WorkNear = workNear
-				tactictm.army = "line" -- on the line: the wrecks first
+				SgoTeam.armyIs(tactictm, "line") -- on the line: the wrecks first
 				militarytm:turnSupports()
 				assert.same({ B, 896 }, { second.rezCell, M.ordersOf(CMD.FIGHT)[3].params[1][1] })
 				world.wrecks[B] = nil -- no cell: behind the army on the line
@@ -352,7 +352,7 @@ describe("SGO military_rez", function()
 			line(0, { 900, 40 })
 			militarytm:turnSupports()
 			assert.is_not_nil(second.heals)
-			tactictm.army = "push"
+			SgoTeam.armyIs(tactictm, "advance")
 			militarytm:turnSupports()
 			assert.same({ second.id, 500, 300 }, lastFight())
 			assert.is_nil(second.heals)

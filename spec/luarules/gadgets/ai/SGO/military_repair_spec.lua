@@ -293,7 +293,7 @@ describe("SGO military_repair", function()
 		-- the estimate falls out of the small map, so underTowers is told
 		local function targetCovered(tactictm)
 			militarytm.underTowers = function()
-				return tactictm.army == "push" and tactictm.PUSH or nil
+				return tactictm:Out() and tactictm.PUSH or nil
 			end
 		end
 
@@ -302,7 +302,8 @@ describe("SGO military_repair", function()
 			function()
 				local tactictm, circle = world.ai.tactictm, unit.UNIT.engage
 				local x = BASE_X + 400
-				tactictm.army, LINE.hitFrame, LINE.hitRange = "push", -1e6, 0
+				SgoTeam.armyIs(tactictm, "advance")
+				LINE.hitFrame, LINE.hitRange = -1e6, 0
 				tactictm.PUSH = { x = 900, z = 700 }
 				local TOWER = enemy("armhlt", x, BASE_Z)
 				militarytm:Damaged(unit, TOWER) -- no tower over the target: as before
@@ -321,7 +322,8 @@ describe("SGO military_repair", function()
 				tactictm.PUSH.x = x + circle + 621
 				militarytm:Damaged(unit, TOWER)
 				assert.equal(3, moves())
-				unit.stepUntil, tactictm.PUSH.x, tactictm.army = nil, x, "line"
+				SgoTeam.armyIs(tactictm, "line")
+				unit.stepUntil, tactictm.PUSH.x = nil, x
 				militarytm:Damaged(unit, TOWER)
 				assert.equal(4, moves())
 			end
@@ -331,7 +333,8 @@ describe("SGO military_repair", function()
 			local tactictm, circle = world.ai.tactictm, unit.UNIT.engage
 			M.moveTo({ unit }, 900, 600)
 			world.threat[world.grid:RawPosToIndex(900, 600)] = 100
-			tactictm.army, LINE.hitFrame, LINE.hitRange = "push", -1e6, 0
+			SgoTeam.armyIs(tactictm, "advance")
+			LINE.hitFrame, LINE.hitRange = -1e6, 0
 			tactictm.PUSH = { x = 900, z = 600 + circle }
 			targetCovered(tactictm)
 			militarytm:Damaged(unit, nil)

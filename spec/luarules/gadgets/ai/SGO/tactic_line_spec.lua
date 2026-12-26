@@ -227,7 +227,7 @@ describe("SGO TacticTM", function()
 			SgoTeam.place(world, 300, "armpw", TEAM, 600, 400)
 			SgoTeam.finished(world, 300)
 			SgoTeam.place(world, 301, "armck", TEAM, 850, 560)
-			world.ai.tactictm.army = "line"
+			SgoTeam.armyIs(world.ai.tactictm, "line")
 			local grid, bold = world.ai.gridgm, 0
 			world.ai.controlam.Advance = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
@@ -246,9 +246,9 @@ describe("SGO TacticTM", function()
 			assert.same({ -5, 300, 500 }, nextMex()) -- the boldness 0: behind the line only
 			bold = 1
 			assert.same({ -4, 900, 600 }, nextMex())
-			world.ai.tactictm.army = "back" -- behind the line only, whatever the boldness
+			SgoTeam.armyIs(world.ai.tactictm, "back") -- behind the line only, whatever the boldness
 			assert.same({ -5, 300, 500 }, nextMex())
-			world.ai.tactictm.army = "line"
+			SgoTeam.armyIs(world.ai.tactictm, "line")
 			assert.same({ -4, 900, 600 }, nextMex())
 		end)
 
@@ -471,13 +471,13 @@ describe("SGO TacticTM", function()
 			end
 			for _ = 1, 2 do
 				for army, past in pairs({ line = true, push = true, back = false }) do
-					tactictm.army = army
+					SgoTeam.armyIs(tactictm, army)
 					assert.equal(past, tactictm:MexMayWork(1000, 700))
 					assert.is_true(tactictm:MexMayWork(100, 100)) -- behind the line
 				end
 				reach, area = false, true
 			end
-			tactictm.army = "back"
+			SgoTeam.armyIs(tactictm, "back")
 			assert.is_true(tactictm:MayWork(1000, 700)) -- the other jobs as before
 			tactictm.BehindLine = function() end -- no line: everywhere
 			assert.is_true(tactictm:MexMayWork(1000, 700))

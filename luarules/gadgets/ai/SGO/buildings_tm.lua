@@ -581,7 +581,7 @@ function BuildingsTM:boldLine(spot, k)
 			pLine or -1,
 			controlam:BoldNow(self.teamId),
 			tactictm:Ahead(spot.x, spot.z) or 0,
-			tostring(tactictm.army)
+			tactictm:State()
 		)
 	)
 end

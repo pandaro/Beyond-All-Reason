@@ -52,7 +52,7 @@ function MilitaryTM:overLine(behaviour, event, x, z, frame)
 		behaviour.UNIT.name,
 		kindOf(behaviour),
 		behaviour.overWhy,
-		tactictm.gatherX and "gather" or tactictm.army,
+		tactictm:State(),
 		tostring(behaviour.post or "-"),
 		behaviour.job or "-",
 		behaviour.overDepth,

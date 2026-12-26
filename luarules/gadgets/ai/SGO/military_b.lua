@@ -143,8 +143,7 @@ function MilitaryB:Gate(x, z, why)
 	if DebugGM.BLACKBOX and corrected and corrected ~= self.gateWhy then
 		local tactictm, depth = self.ai.tactictm, self.ai.tactictm:Ahead(x, z)
 		local text = "unit=%d def=%s why=%s state=%s depth=%d"
-		local state = tactictm.gatherX and "gather" or tactictm.army
-		local line = string.format(text, self.id, self.UNIT.name, corrected, state, depth)
+		local line = string.format(text, self.id, self.UNIT.name, corrected, tactictm:State(), depth)
 		DebugGM.BB(spGetGameFrame(), tactictm.teamId, "gate", line)
 	end
 	self.gateWhy = corrected

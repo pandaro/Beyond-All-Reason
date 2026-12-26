@@ -111,7 +111,7 @@ end
 --order 95: the army stands back, and x, z is on the line or ahead of it: no extractor is taken there, whatever the
 --boldness and in our territory too, or the builder goes where the army does not
 function TacticTM:MexShut(x, z)
-	return self.army == "back" and self:BehindLine(x, z) == false
+	return self.behind and self:BehindLine(x, z) == false
 end
 
 --where an extractor may be taken (order 74): MayWork, or past the line by the boldness (BoldReach); not where MexShut

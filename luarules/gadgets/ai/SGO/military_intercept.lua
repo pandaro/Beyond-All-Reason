@@ -60,7 +60,7 @@ end
 
 --the front goes with the push: it goes, or gathers
 local function held(tactictm)
-	return tactictm.PUSH ~= nil or tactictm.gatherX ~= nil
+	return tactictm.PUSH ~= nil or tactictm.phase == "gather"
 end
 
 --who may go to BLOB, the ones that reach it, the first to arrive first (interceptTime): in INTERCEPT_FREE the units of
@@ -73,7 +73,7 @@ function MilitaryTM:interceptKinds(key, BLOB)
 	local x, z = BLOB.POS.x, BLOB.POS.z
 	local frees, pushes, interceptors, force = 0, 0, 0, 0
 	local backs, elsewhere, unreach, other = 0, 0, 0, 0
-	local pushing, back = held(tactictm), tactictm.army == "back"
+	local pushing, back = held(tactictm), tactictm.behind
 	for _, SQUAD in ipairs(self.SQUADS) do
 		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or NONE) do
 			local post = behaviour.post

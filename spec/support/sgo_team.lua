@@ -1890,6 +1890,11 @@ end
 -- the middle of the base of the team in SgoTeam.military: its start, with no buildings: the hold point
 SgoTeam.BASE_X, SgoTeam.BASE_Z = 384, 384
 
+-- the army in a state (TacticTM:State): a phase, or back, on the line and behind it
+function SgoTeam.armyIs(tactictm, state)
+	tactictm.phase, tactictm.behind = state == "back" and "line" or state, state == "back"
+end
+
 -- MilitaryTM on the fake world, with the modules of the ally team that it asks made up, and the helpers of its specs:
 -- M.world, M.militarytm, and the functions below
 function SgoTeam.military()

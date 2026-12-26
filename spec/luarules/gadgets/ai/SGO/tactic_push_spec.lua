@@ -102,7 +102,7 @@ describe("SGO tactic_push", function()
 			tactictm.PUSH, tactictm.GATHER = nil, { x = 500, z = 4600 }
 			world.frame = world.frame + 1
 			assert.is_nil(tactictm:TowerReach())
-			tactictm.gatherX = 500
+			tactictm.phase = "gather"
 			world.frame = world.frame + 1
 			assert.equal(500, tactictm:TowerReach())
 		end)
@@ -125,7 +125,8 @@ describe("SGO tactic_push", function()
 			end
 			unit.post = -3 -- on a leak
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "leak") })
-			tactictm.army, unit.post = "push", -2 -- it waits on the line while the army pushes
+			SgoTeam.armyIs(tactictm, "advance") -- it waits on the line while the army pushes
+			unit.post = -2
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "place") })
 			unit.post, unit.wounded = 0, true
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "repair") })
@@ -142,13 +143,14 @@ describe("SGO tactic_push", function()
 		end)
 
 		it("lets the army that pushes pass, of one unit too, and the rez behind it", function()
-			tactictm.army, unit.post = "push", 0
+			SgoTeam.armyIs(tactictm, "advance")
+			unit.post = 0
 			assert.same({ 640, 900 }, { orderTo(unit, 640, 900, "push") })
 			local rez = M.unit("armrectr", 600, 400)
 			assert.same({ 640, 500 }, { orderTo(rez, 640, 900, "rez") })
 			rez.pushX = 640
 			assert.same({ 640, 900 }, { orderTo(rez, 640, 900, "push") })
-			tactictm.army = "line"
+			SgoTeam.armyIs(tactictm, "line")
 			assert.same({ 640, 500 }, { orderTo(rez, 640, 900, "rez") })
 		end)
 
@@ -169,7 +171,7 @@ describe("SGO tactic_push", function()
 		end)
 
 		it("coming back from a push nobody goes farther ahead than where it is", function()
-			tactictm.returning, unit.post = true, 0
+			tactictm.phase, unit.post = "retreat", 0
 			M.moveTo(list, 600, 900, 1, 1)
 			assert.same({ 700, 900 }, { orderTo(unit, 700, 900, "return") })
 			assert.same({ 700, 800 }, { orderTo(unit, 700, 800, "return") })
@@ -220,17 +222,17 @@ describe("SGO tactic_push", function()
 		it("beyond the line only in the push", function()
 			assert.is_false(may(unit, 600, 900, LINE))
 			assert.is_true(may(unit, 600, 640, LINE))
-			tactictm.returning = true
+			tactictm.phase = "retreat"
 			M.moveTo(list, 600, 1000, 1, 1)
 			assert.is_false(may(unit, 600, 900, LINE))
-			tactictm.returning, tactictm.army = false, "push"
+			SgoTeam.armyIs(tactictm, "advance")
 			assert.is_true(may(unit, 600, 1000, LINE))
 			LINE.anchor = -2
 			assert.is_false(may(unit, 600, 1000, LINE))
 		end)
 
 		it("in the push no farther from its target than the middle of the army, or the reach of the line", function()
-			tactictm.army = "push"
+			SgoTeam.armyIs(tactictm, "advance")
 			assert.is_true(may(unit, 600, 2100, LINE)) -- 600 from the target, as the army
 			assert.is_false(may(unit, 600, 2110, LINE))
 			LINE.z = 1500 -- arrived: the reach
@@ -241,7 +243,7 @@ describe("SGO tactic_push", function()
 
 		-- order 95, 26: its range is not in the reach of the line
 		it("in the push an artillery from its own range", function()
-			tactictm.army = "push"
+			SgoTeam.armyIs(tactictm, "advance")
 			LINE.z = 1500
 			assert.is_false(may(unit, 600, 540, LINE)) -- 960 from the target
 			unit.UNIT = setmetatable({ maxRange = 1200, artilleryRange = 1200 }, { __index = unit.UNIT })

@@ -35,7 +35,7 @@ describe("SGO tactic_call", function()
 	end
 
 	local function gathering()
-		return tactictm.gatherX and caller(tactictm.GATHER)
+		return tactictm.phase == "gather" and caller(tactictm.GATHER)
 	end
 
 	-- the building is finished: its card in the register, its builder with no job
@@ -122,7 +122,7 @@ describe("SGO tactic_call", function()
 		assert.equal(1, #M.lines(CALL))
 		M.moveTo(list, 600, 500)
 		turn()
-		assert.same({ "push", builder.id }, { tactictm.army, caller(tactictm.PUSH) })
+		assert.same({ "advance", builder.id }, { tactictm:State(), caller(tactictm.PUSH) })
 		assert.equal(1, #M.lines("pushcall event=taken unit=" .. builder.id))
 		turn()
 		assert.equal(2, #M.lines(" pushcall ")) -- at a change only
@@ -133,7 +133,7 @@ describe("SGO tactic_call", function()
 		builderstm.pushExpanderID = builder.id
 		M.moveTo(list, 100, 100)
 		turn()
-		assert.same({ 300, nil }, { tactictm.GATHER.x, gathering() }) -- nobody called
+		assert.same({ 300, nil }, { tactictm.GATHER.x, caller(tactictm.GATHER) }) -- nobody called
 		mex(builder, 600, 700)
 		turn() -- the gather goes over to the call
 		assert.same({ 600, builder.id }, { tactictm.GATHER.x, gathering() })
@@ -143,7 +143,7 @@ describe("SGO tactic_call", function()
 		mex(builder, 600, 640)
 		assert.is_false(builder.beyond)
 		turn()
-		assert.is_nil(tactictm.gatherX)
+		assert.not_equal("gather", tactictm.phase)
 		tactictm.Ahead = function()
 			return nil
 		end
@@ -157,23 +157,23 @@ describe("SGO tactic_call", function()
 		builder:Assist(id)
 		assert.is_false(builder.beyond)
 		turn()
-		assert.is_nil(tactictm.gatherX)
+		assert.not_equal("gather", tactictm.phase)
 		assert.equal(0, #M.lines(" pushcall "))
 	end)
 
 	it("the army back: no push, and the builder goes on; the reason once", function()
-		tactictm.army = "back"
+		tactictm.behind = true
 		world.orders = {}
 		mex(builder, 600, 700)
 		turn()
 		turn()
-		assert.same({ "back" }, { tactictm.army })
-		assert.is_nil(tactictm.gatherX)
+		assert.same({ "back" }, { tactictm:State() })
+		assert.not_equal("gather", tactictm.phase)
 		assert.same({ 1, "mex" }, { #world.orders, builder.job })
 		assert.equal(1, #M.lines("pushcall event=call .* why=back"))
-		tactictm.army, t2 = "line", 1
+		tactictm.behind, t2 = false, 1
 		turn()
-		assert.is_nil(tactictm.gatherX)
+		assert.not_equal("gather", tactictm.phase)
 		assert.equal(1, #M.lines("pushcall event=call .* why=t2"))
 		t2 = 0
 		turn()
@@ -184,7 +184,7 @@ describe("SGO tactic_call", function()
 		for _, case in ipairs({ "dead", "fled", "job" }) do
 			local other = newBuilder()
 			mex(other, 600, 700)
-			tactictm.returning = false
+			tactictm.phase = "line"
 			turn()
 			assert.equal(other.id, caller(tactictm.PUSH))
 			if case == "dead" then
@@ -197,7 +197,7 @@ describe("SGO tactic_call", function()
 			end
 			turn()
 			assert.is_nil(tactictm.PUSH)
-			assert.equal("line", tactictm.army)
+			assert.is_false(tactictm:Out())
 			assert.equal(1, #M.lines("pushcall event=drop unit=" .. other.id .. " .* end=" .. case))
 		end
 		assert.equal(3, #M.lines("event=nobuilder .* end=nobuilder"))
@@ -253,16 +253,16 @@ describe("SGO tactic_call", function()
 		PUSHABLE, estimate = { 5 }, 1.2
 		builderstm.pushExpanderID = builder.id
 		turn()
-		assert.same({ 300, "push" }, { tactictm.PUSH.x, tactictm.army })
+		assert.same({ 300, "advance" }, { tactictm.PUSH.x, tactictm:State() })
 		mex(builder, 600, 700)
-		tactictm.pushArrived = true
+		tactictm.phase = "arrive"
 		turn()
 		assert.equal(300, tactictm.PUSH.x)
 		assert.equal(1, #M.lines("pushcall event=call .* why=busy"))
 		tactictm:pushEnd(LINE, "done", frame, 1)
 		turn()
 		assert.equal(builder.id, caller(tactictm.PUSH))
-		tactictm.pushArrived = true -- and the one called is not left for a target of the vote
+		tactictm.phase = "arrive" -- and the one called is not left for a target of the vote
 		turn()
 		assert.equal(builder.id, caller(tactictm.PUSH))
 	end)
@@ -273,10 +273,10 @@ describe("SGO tactic_call", function()
 		estimate = 0.4
 		turn()
 		assert.is_nil(tactictm.PUSH)
-		estimate, tactictm.army, tactictm.returning = 0.9, "line", false
+		estimate, tactictm.phase, tactictm.behind = 0.9, "line", false
 		turn()
 		assert.is_nil(tactictm.PUSH)
-		assert.is_nil(tactictm.gatherX)
+		assert.not_equal("gather", tactictm.phase)
 		builder:Wait()
 		turn()
 		mex(builder, 600, 700) -- a new order calls

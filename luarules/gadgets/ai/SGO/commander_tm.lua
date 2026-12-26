@@ -521,7 +521,7 @@ end
 function CommanderTM:stepTower(CARD)
 	local B = CARD.B ---@type table
 	local tactictm = self.ai.tactictm
-	if tactictm.army ~= "back" or not spGetUnitPosition(CARD.id) or CARD.stepRetreat == tactictm.retreats then
+	if not tactictm.behind or not spGetUnitPosition(CARD.id) or CARD.stepRetreat == tactictm.retreats then
 		return false
 	end
 	CARD.stepRetreat = tactictm.retreats
@@ -538,7 +538,7 @@ end
 --army in a push it does not follow. Not following a push, with its place lost (mayGo, order 95) it waits where it is
 function CommanderTM:armyJob(CARD)
 	local B = CARD.B ---@type table
-	if self.ai.tactictm.army == "push" and not CARD.pushing then
+	if self.ai.tactictm:Out() and not CARD.pushing then
 		return false
 	end
 	local x, z, radius, move = self:ArmyPlace(CARD.id)
@@ -576,7 +576,7 @@ end
 function CommanderTM:armyMex(CARD, x, z, radius)
 	local B = CARD.B ---@type table
 	local tactictm, buildingstm, builderstm = self.ai.tactictm, self.ai.buildingstm, self.ai.builderstm
-	local k, defID = tactictm.pushArrived and tactictm.pushSpot, builderstm:DefOf(B, "mex")
+	local k, defID = tactictm.phase == "arrive" and tactictm.pushSpot, builderstm:DefOf(B, "mex")
 	if not k or not defID or buildingstm.SPOT_STATE[k] ~= 0 or builderstm.pushExpanderID then
 		return false
 	end

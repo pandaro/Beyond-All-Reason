@@ -45,11 +45,12 @@ describe("SGO military_escort", function()
 	end
 
 	local function gathering() -- order 67: the first spot of the target of the gather, nil without one
-		return tactictm.gatherX and tactictm.GATHER.SPOTS[1]
+		return tactictm.phase == "gather" and tactictm.GATHER.SPOTS[1]
 	end
 
 	local function setPush(k) -- order 67: the army pushes to the spot k as the vote makes its target, nil: none
 		tactictm.PUSH = k and M.spotTarget(k, SPOTS[k][1], SPOTS[k][2]) or nil
+		SgoTeam.armyIs(tactictm, k and "advance" or "line")
 		if k then
 			tactictm:pushNeeds(tactictm.PUSH)
 		end
@@ -183,6 +184,7 @@ describe("SGO military_escort", function()
 			z = 300,
 			lostAll = 0,
 			killedAll = 0,
+			PHASE = militarytm.NewCounts(),
 			FOES = {},
 			ANSWERED = {},
 			foeKilled = 0,
@@ -219,6 +221,7 @@ describe("SGO military_escort", function()
 			count = count,
 			force = 100 * count,
 			killedAll = 0,
+			PHASE = militarytm.NewCounts(),
 			FOES = {},
 			ANSWERED = {},
 			foeKilled = 0,
@@ -861,7 +864,7 @@ describe("SGO military_escort", function()
 
 		-- order 88 (the reviewer): the army back calls nobody
 		it("back, no unit has a FIGHT, all keep their places", function()
-			tactictm.army = "back"
+			SgoTeam.armyIs(tactictm, "back")
 			world.orders = {}
 			militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = M.newBlob(30, 600, 700, 1000), 1
 			LINE.fighting, LINE.fightId, LINE.SEEN = true, 99, {}
@@ -871,7 +874,7 @@ describe("SGO military_escort", function()
 			end
 			militarytm:lineFight(LINE, 200)
 			assert.same({ 0, 4 }, { fights(), #M.ordersOf(SgoTeam.CMD.MOVE) })
-			tactictm.army = "line"
+			SgoTeam.armyIs(tactictm, "line")
 			militarytm:lineFight(LINE, 210)
 			assert.is_true(fights() > 0)
 		end)
@@ -883,7 +886,8 @@ describe("SGO military_escort", function()
 				return z - 500
 			end
 			local function beyond(army) -- the orders with the point beyond the line, the army in the state army
-				tactictm.army, world.orders = army, {}
+				SgoTeam.armyIs(tactictm, army)
+				world.orders = {}
 				LINE.fighting, LINE.fightId, LINE.SEEN = true, 99, {}
 				LINE.ANSWERED = {}
 				local FAR = M.newBlob(30, 600, 1000, 1000)
@@ -900,11 +904,12 @@ describe("SGO military_escort", function()
 				end
 				return count
 			end
-			assert.same({ 0, 0, 4 }, { beyond("line"), beyond("back"), beyond("push") })
+			assert.same({ 0, 0, 4 }, { beyond("line"), beyond("back"), beyond("advance") })
 			list[1].lineX = nil
 			militarytm:linePlace(list[1], 600, 900, 300) -- of the push
 			assert.equal(900, list[1].lineZ)
-			tactictm.army, list[1].post, list[1].lineX = "line", -3, nil -- on a leak
+			SgoTeam.armyIs(tactictm, "line") -- on a leak
+			list[1].post, list[1].lineX = -3, nil
 			militarytm:linePlace(list[1], 600, 900, 300)
 			assert.same({ 600, 500 }, { list[1].lineX, list[1].lineZ }) -- back onto the line
 		end)
@@ -919,7 +924,8 @@ describe("SGO military_escort", function()
 			FAR.KNOWN.THREAT.G, world.blobs.G[1] = 1000, FAR -- all of them needed
 			LINE.reach = 100
 			local function refused(army, PUSH) -- the counts of a turn
-				tactictm.army, tactictm.PUSH = army, PUSH
+				SgoTeam.armyIs(tactictm, army)
+				tactictm.PUSH = PUSH
 				LINE.asked, LINE.refusedLine, LINE.refusedFar, LINE.refusedStep, LINE.refusedBack = 0, 0, 0, 0, 0
 				LINE.fighting, LINE.fightId, LINE.SEEN = true, 99, {}
 				LINE.ANSWERED = {}
@@ -934,14 +940,14 @@ describe("SGO military_escort", function()
 			local near, far = { i = 5, x = 600, z = 1000, spotCount = 0 }, { i = 5, x = 600, z = 300, spotCount = 0 }
 			assert.same({ 4, 4, 0, 0, 0 }, refused("line"))
 			assert.same({ 0, 0, 0, 0, 4 }, refused("back"))
-			assert.same({ 4, 0, 0, 0, 0 }, refused("push", near))
-			assert.same({ 4, 0, 4, 0, 0 }, refused("push", far))
+			assert.same({ 4, 0, 0, 0, 0 }, refused("advance", near))
+			assert.same({ 4, 0, 4, 0, 0 }, refused("advance", far))
 			list[1].stepUntil = 1e6
-			assert.same({ 4, 0, 0, 1, 0 }, refused("push", near))
+			assert.same({ 4, 0, 0, 1, 0 }, refused("advance", near))
 			LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = 4, 0, 0, 0
 			militarytm:endLineFight(LINE, "over", 260)
 			local refusals = "refused=line:0,far:0,step:1,back:0,weak:0,tower:0 out=0$"
-			assert.equal(1, #M.lines("linefight .* army=push asked=4 " .. refusals))
+			assert.equal(1, #M.lines("linefight .* army=advance asked=4 " .. refusals))
 			world.env.DebugGM.BLACKBOX = false
 			assert.same({ 0, 0, 0, 0, 0 }, refused("line"))
 			assert.same({ 0, 0, 0, 0, 0 }, refused("back"))
@@ -1042,7 +1048,7 @@ describe("SGO military_escort", function()
 					ahead = 440
 					world.orders = {}
 					assert.is_true(tactictm:armyFight(LINE, 220))
-					assert.same({ "line", false }, { tactictm.army, LINE.fighting })
+					assert.same({ "line", false }, { tactictm:State(), LINE.fighting })
 					assert.equal(4, #M.ordersOf(SgoTeam.CMD.MOVE))
 					assert.equal(1, #M.lines("attack event=leave units=4 .* holdRatio=0.50 at=here atX=600 atZ=700"))
 					assert.equal(1, #M.lines("linefight .* how=leave"))
@@ -1078,11 +1084,11 @@ describe("SGO military_escort", function()
 			end)
 
 			it("not while it gathers, comes back from a push or is back", function()
-				tactictm.gatherX, tactictm.gatherZ = 600, 500
+				tactictm.phase, tactictm.gatherX, tactictm.gatherZ = "gather", 600, 500
 				assert.same({ 0, 0, 4, 0, 0 }, turn(200))
-				tactictm.gatherX, tactictm.returning = nil, true
+				tactictm.phase = "retreat"
 				assert.same({ 0, 0, 4, 0, 0 }, turn(210))
-				tactictm.returning, tactictm.army = false, "back"
+				SgoTeam.armyIs(tactictm, "back")
 				assert.same({ 0, 0, 0, 0, 0 }, turn(220))
 			end)
 
@@ -1247,7 +1253,7 @@ describe("SGO military_escort", function()
 				assert.is_nil(pushed())
 				t2 = 0
 				tactictm:pushStart(100)
-				assert.same({ 5, "push" }, { pushed(), tactictm.army })
+				assert.same({ 5, "advance" }, { pushed(), tactictm:State() })
 				local GATHER =
 					"push spot=5 x=600 z=600 event=gather units=1 metal=100 killed=0 lost=0 estimate=1.50 repair=0"
 				assert.equal(1, #M.lines(GATHER))
@@ -1263,7 +1269,7 @@ describe("SGO military_escort", function()
 
 		it("the army goes to its places by FIGHT, who waits on the line by MOVE (orders 53, 88)", function()
 			postTurn()
-			tactictm.army = "push"
+			SgoTeam.armyIs(tactictm, "advance")
 			setPush(5)
 			frontLine(2)
 			list[1].lineX = nil
@@ -1292,16 +1298,16 @@ describe("SGO military_escort", function()
 				M.moveTo(list, 700, 1099, 3, 3)
 				tactictm:pushStart(200)
 				assert.equal(5, pushed())
-				assert.is_nil(tactictm.gatherX)
+				assert.not_equal("gather", tactictm.phase)
 				assert.equal(1, #M.lines("event=gather units")) -- once
 				setPush(nil)
-				tactictm.army = "line" -- again, the units far: not after a minute either
+				SgoTeam.armyIs(tactictm, "line") -- again, the units far: not after a minute either
 				frontLine(4)
 				M.moveTo(list, 2000, 2000)
 				tactictm:pushStart(1000)
 				tactictm:pushStart(1000 + 1800)
 				assert.is_nil(pushed())
-				assert.is_not_nil(tactictm.gatherX)
+				assert.equal("gather", tactictm.phase)
 			end
 		)
 
@@ -1369,7 +1375,7 @@ describe("SGO military_escort", function()
 			it("on the way to the target: the fast one stops, and goes on once the middle is there", function()
 				setPush(5)
 				tactictm.PUSH.x, tactictm.PUSH.z = 3000, 500
-				tactictm.army = "push"
+				SgoTeam.armyIs(tactictm, "advance")
 				middle(1000, 500)
 				M.moveTo(list, 1550, 500, 1, 1) -- 550 ahead of it: it goes on
 				list[1].lineX = nil
@@ -1389,7 +1395,8 @@ describe("SGO military_escort", function()
 
 			it("on the way to the target, under a tower it does not stand still (order 95)", function()
 				setPush(5)
-				tactictm.PUSH.x, tactictm.PUSH.z, tactictm.army = 1000, 500, "push"
+				SgoTeam.armyIs(tactictm, "advance")
+				tactictm.PUSH.x, tactictm.PUSH.z = 1000, 500
 				middle(100, 500)
 				M.moveTo(list, 750, 500, 1, 1)
 				list[1].lineX = nil
@@ -1402,13 +1409,13 @@ describe("SGO military_escort", function()
 				"back: the places of the line at once; the fast one goes only across till the middle is there",
 				function()
 					setPush(5)
-					tactictm.army = "push"
+					SgoTeam.armyIs(tactictm, "advance")
 					middle(2000, 500)
 					M.moveTo(list, 2000, 500)
 					world.orders = {}
 					tactictm:pushEnd(LINE, "done", 100, 1)
-					assert.is_true(tactictm.returning)
-					assert.equal("rientro", tactictm:pushBlock(true))
+					assert.equal("retreat", tactictm.phase)
+					assert.equal("rientro", tactictm:pushBlock())
 					local XS = {}
 					for n, ORDER in ipairs(world.orders) do
 						XS[n] = ORDER.params[1][1]
@@ -1426,7 +1433,7 @@ describe("SGO military_escort", function()
 					assert.same({ 700, 900 }, place(700, 900))
 					M.moveTo(list, 800, 500) -- the middle on the line: the way back is over
 					militarytm:turnLine(LINE, 200)
-					assert.is_false(tactictm.returning)
+					assert.equal("line", tactictm.phase)
 				end
 			)
 
@@ -1434,7 +1441,7 @@ describe("SGO military_escort", function()
 				LINE = frontLine(2)
 				LINE.force = 108
 				tactictm:pushStart(100)
-				assert.is_nil(tactictm.gatherX)
+				assert.not_equal("gather", tactictm.phase)
 				assert.equal(1, #M.lines("pushwait why=sparsi units=2"))
 			end)
 
@@ -1458,21 +1465,21 @@ describe("SGO military_escort", function()
 			assert.equal(5, gathering())
 			estimate = 0.4
 			tactictm:pushStart(300)
-			assert.is_nil(tactictm.gatherX)
+			assert.not_equal("gather", tactictm.phase)
 			local CANCEL =
 				"push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0 why=estimate"
 			assert.equal(1, #M.lines(CANCEL))
 			for _, case in ipairs({ "spots", "t2" }) do
 				t2, PUSHABLE, estimate = 0, { 5 }, 1.5
 				tactictm:pushStart(400)
-				assert.is_not_nil(tactictm.gatherX)
+				assert.equal("gather", tactictm.phase)
 				if case == "spots" then
 					PUSHABLE = {}
 				else
 					t2 = 1
 				end
 				tactictm:pushStart(500)
-				assert.is_nil(tactictm.gatherX)
+				assert.not_equal("gather", tactictm.phase)
 				assert.equal(1, #M.lines("event=cancel .*why=" .. case))
 			end
 		end)
@@ -1492,13 +1499,10 @@ describe("SGO military_escort", function()
 			estimate = math.huge -- no enemy at the spot: written as 99
 			tactictm:pushStart(600 + 450)
 			assert.equal(1, #M.lines("pushwait why=t2 units=2 fighting=no spots=2 estimate=99.00"))
-			t2, estimate = 0, 1
+			t2, estimate, tactictm.fight = 0, 1, true
 			tactictm:pushStart(1100)
-			assert.equal(1, #M.lines("pushwait why=fight units=2 fighting=no spots=2 estimate=1.00")) -- the same where it is
-			local LocalRatio = world.ai.controlam.LocalRatio
-			world.ai.controlam.LocalRatio = function(self, x, ...)
-				return x == 300 and 9 or LocalRatio(self, x, ...), 0, 0
-			end
+			assert.equal(1, #M.lines("pushwait why=hold units=2 fighting=no spots=2 estimate=1.00"))
+			tactictm.fight = false
 			tactictm:pushStart(1105)
 			assert.equal(1, #M.lines("pushwait why=estimate units=2 fighting=no spots=2 estimate=1.00"))
 			PUSHABLE = {}
@@ -1598,7 +1602,7 @@ describe("SGO military_escort", function()
 							.. " exchange=1.00 edge=0.40 advance=0.50 caution=0.50 holdRatio=0.50 at=target atX=600 atZ=600"
 					)
 				)
-				assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio"))
+				assert.equal(1, #M.lines("frontline from=advance to=line why=svantaggio"))
 			end
 		)
 
@@ -1655,7 +1659,7 @@ describe("SGO military_escort", function()
 			LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2] -- 6 closer: its vote higher
 			tactictm:pushStart(150) -- not arrived: no vote
 			assert.equal(5, pushed())
-			tactictm.pushArrived = true
+			tactictm.phase = "arrive"
 			PUSHABLE = { 6 } -- its target among the candidates anyway
 			assert.equal(2, (tactictm:pushVote(LINE)))
 			assert.equal("mex", tactictm.KindOf(tactictm.PUSH_TARGET_AT[9]))
@@ -1671,17 +1675,17 @@ describe("SGO military_escort", function()
 			LINE.x, LINE.z = SPOTS[5][1], SPOTS[5][2] -- 5 closer: it stays
 			tactictm:pushStart(250)
 			assert.equal(5, pushed())
-			assert.is_true(tactictm.pushArrived)
+			assert.equal("arrive", tactictm.phase)
 			LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2]
 			tactictm:pushStart(300)
-			assert.same({ 6, "push", false }, { pushed(), tactictm.army, tactictm.pushArrived })
-			assert.is_nil(tactictm.gatherX)
+			assert.same({ 6, "advance" }, { pushed(), tactictm:State() })
+			assert.not_equal("gather", tactictm.phase)
 			assert.equal(
 				1,
 				#M.lines("push spot=6 .* event=switch .* from=9 to=12 voteFrom=%d%.%d+ voteTo=%d%.%d+ cell=12")
 			)
 			assert.equal(1, #M.lines("pushvote event=switch .* winner=12"))
-			assert.equal(0, #M.lines("frontline from=push"))
+			assert.equal(0, #M.lines("frontline from=advance"))
 		end)
 
 		-- order 56 (pandaro): a tower is no longer a ban, only when it is worth too much for us
@@ -1753,16 +1757,18 @@ describe("SGO military_escort", function()
 				end
 				return { math.floor(x + 0.5), math.floor(z + 0.5) }
 			end
-			tactictm.army = "push"
+			SgoTeam.armyIs(tactictm, "advance")
 			assert.same({ 900, 700 }, places())
-			tactictm.army, fronts = "line", 0
+			SgoTeam.armyIs(tactictm, "line")
+			fronts = 0
 			assert.is_true(places()[1] < 800)
 		end)
 
 		it("a place under a tower that does not cover the target goes to the target (order 95)", function()
 			local LINE = frontLine(4)
 			setPush(5)
-			tactictm.army, tactictm.PUSH.x, tactictm.PUSH.z = "push", 640, 300
+			SgoTeam.armyIs(tactictm, "advance")
+			tactictm.PUSH.x, tactictm.PUSH.z = 640, 300
 			militarytm.POST_X[0], militarytm.POST_Z[0] = 640, 300
 			world.ai.enemyam.Side = function(_, x, z)
 				return x + 1000, z
@@ -1852,6 +1858,8 @@ describe("SGO military_escort", function()
 		it("arrives at its spot, and holds it once a minute (order 38)", function()
 			setPush(5)
 			local LINE = spotLine(3)
+			M.moveTo(list, 600, 600)
+			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 1000)
 			militarytm:linePush(LINE, 1000 + 1799)
 			militarytm:linePush(LINE, 1000 + 1800)
@@ -1876,20 +1884,22 @@ describe("SGO military_escort", function()
 		it("its spot is a point of the line from its first arrive to its end", function()
 			local signalsam, team = world.ai.signalsam, militarytm.teamId
 			local LINE = spotLine(3)
+			M.moveTo(list, 600, 600)
+			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 1000) -- not the push: no point
 			assert.is_nil(signalsam.PUSH_X[team])
 			setPush(5)
 			militarytm:linePush(LINE, 1100)
-			assert.same({ true, 600, 600 }, { tactictm.pushArrived, signalsam.PUSH_X[team], signalsam.PUSH_Z[team] })
+			assert.same({ "arrive", 600, 600 }, { tactictm.phase, signalsam.PUSH_X[team], signalsam.PUSH_Z[team] })
 			tactictm:pushEnd(LINE, "leave", 1200, 0)
-			assert.same({ false, nil }, { tactictm.pushArrived, signalsam.PUSH_X[team] })
+			assert.same({ "line", nil }, { tactictm.phase, signalsam.PUSH_X[team] })
 		end)
 
 		-- order 59 (pandaro): one army, forward or back; order 102: under holdRatio where it is
 		it("pushing, under holdRatio where it is: the push ends, all to the line by MOVE, the called too", function()
 			postTurn()
 			local LINE = frontLine(3)
-			tactictm.army = "push"
+			SgoTeam.armyIs(tactictm, "advance")
 			setPush(5)
 			LINE.range, LINE.reach = 300, 300
 			militarytm:LineHit(list[1], 2000) -- hit: it stays
@@ -1899,11 +1909,11 @@ describe("SGO military_escort", function()
 			list[1].called = LINE.fightId
 			estimate = 0.95 -- between the two limits: it goes on
 			assert.is_false(tactictm:armyFight(LINE, 2000))
-			assert.equal("push", tactictm.army)
+			assert.equal("advance", tactictm:State())
 			estimate = 0.4
 			local moves = #M.ordersOf(SgoTeam.CMD.MOVE)
 			assert.is_true(tactictm:armyFight(LINE, 2000)) -- the first turn of the fight
-			assert.same({ "line", false }, { tactictm.army, LINE.fighting })
+			assert.same({ "line", false }, { tactictm:State(), LINE.fighting })
 			assert.is_nil(pushed())
 			assert.same({ 0, 0, 0, 0 }, posts())
 			assert.equal(moves + 3, #M.ordersOf(SgoTeam.CMD.MOVE))
@@ -1912,7 +1922,7 @@ describe("SGO military_escort", function()
 				#M.lines("push spot=5 x=600 z=600 event=leave units=3 metal=300 killed=120 lost=0 estimate=0.40")
 			)
 			assert.equal(1, #M.lines("event=leave .* localRatio=0.40 .* holdRatio=0.50 at=here"))
-			assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio units=3 estimate=0.40 .* at=here"))
+			assert.equal(1, #M.lines("frontline from=advance to=line why=svantaggio units=3 estimate=0.40 .* at=here"))
 		end)
 
 		-- order 88 (pandaro): the section goes back whole, as a line; the cells at x 600, the enemy toward +x, the base at
@@ -1968,7 +1978,7 @@ describe("SGO military_escort", function()
 					assert.is_false(tactictm:armyFight(LINE, 2000)) -- between the two limits: it fights
 					estimate = 0.4
 					assert.is_true(tactictm:armyFight(LINE, 2000))
-					assert.same({ "back", false }, { tactictm.army, LINE.fighting })
+					assert.same({ "back", false }, { tactictm:State(), LINE.fighting })
 					assert.same({ { 400, 400, 400 }, { 300, 500, 700 } }, { places() }) -- 100 and STEP_OUT
 					assert.equal(1, #M.lines("frontline from=line to=back why=svantaggio units=3 estimate=0.40"))
 					assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] }) -- the post as on the line
@@ -1976,7 +1986,7 @@ describe("SGO military_escort", function()
 			)
 
 			it("the enemy gone: on the line; never past the height of the middle of the base", function()
-				tactictm.army = "back"
+				SgoTeam.armyIs(tactictm, "back")
 				foe(900, 500, 700) -- till 400 behind
 				assert.same({ 300, 300, 300 }, (places()))
 				FOES[1] = nil
@@ -1988,7 +1998,7 @@ describe("SGO military_escort", function()
 			end)
 
 			it("on the line again over twice holdRatio where the line has the most enemy on it", function()
-				tactictm.army = "back"
+				SgoTeam.armyIs(tactictm, "back")
 				fight(2000)
 				local theirs = 200
 				fireAt = function(_, z) -- with a tower of ours, or an ally, there
@@ -1997,7 +2007,7 @@ describe("SGO military_escort", function()
 				assert.is_false(tactictm:armyFight(LINE, 2000)) -- 200 : 200
 				theirs = 199
 				assert.is_true(tactictm:armyFight(LINE, 2000))
-				assert.equal("line", tactictm.army)
+				assert.equal("line", tactictm:State())
 				assert.same({ 600, 600, 600 }, (places()))
 				assert.equal(
 					1,
@@ -2007,10 +2017,10 @@ describe("SGO military_escort", function()
 							.. " atOurs=200 foeKilled=0 foeLost=0$"
 					)
 				)
-				tactictm.army = "back"
+				SgoTeam.armyIs(tactictm, "back")
 				fire(0)
 				assert.is_true(tactictm:armyFight(LINE, 2030)) -- nobody may fire there
-				tactictm.army = "back"
+				SgoTeam.armyIs(tactictm, "back")
 				tactictm.Line = function()
 					return {}, {}, 0
 				end
@@ -2088,7 +2098,7 @@ describe("SGO military_escort", function()
 					militarytm:turnLine(LINE, 2060 + militarytm.QUIET_FRAMES)
 					assert.is_false(LINE.fighting)
 					militarytm:LineDead(list[1])
-					tactictm.army = "back"
+					SgoTeam.armyIs(tactictm, "back")
 					world.blobs.G[1] = M.newBlob(41, 600, 520, 100)
 					fire(1000)
 					militarytm:turnLine(LINE, 2500)
@@ -2132,23 +2142,23 @@ describe("SGO military_escort", function()
 				fire(1000)
 				tactictm:armyFight(LINE, 2000)
 				tactictm:armyFight(LINE, 2030)
-				assert.equal("back", tactictm.army)
+				assert.equal("back", tactictm:State())
 				assert.equal(0, #M.lines("frontline"))
 			end)
 
 			it("a push lost: on the line; back: no gather nor push", function()
-				tactictm.army = "push"
+				SgoTeam.armyIs(tactictm, "advance")
 				setPush(5)
 				tactictm:pushEnd(LINE, "exit", 2000, 0.95)
-				assert.equal("line", tactictm.army)
-				tactictm.army = "back"
+				assert.equal("line", tactictm:State())
+				SgoTeam.armyIs(tactictm, "back")
 				tactictm:pushStart(2800)
-				assert.is_nil(tactictm.gatherX)
+				assert.not_equal("gather", tactictm.phase)
 				assert.equal(1, #M.lines("pushwait why=back"))
 			end)
 
 			it("a line hold every 30 seconds: the units in place, the section, how wide and deep they are", function()
-				tactictm.army = "back"
+				SgoTeam.armyIs(tactictm, "back")
 				foe(900, 300, 400)
 				M.moveTo(list, 400, 300, 1, 1)
 				M.moveTo(list, 400, 500, 2, 2)
@@ -2167,16 +2177,16 @@ describe("SGO military_escort", function()
 		-- order 86: an army with no unit does not stand back
 		it("back, all its units dead: on the line, and a new unit has the post at the front", function()
 			postTurn()
-			tactictm.army = "back"
+			SgoTeam.armyIs(tactictm, "back")
 			estimate = 0.4
 			postTurn()
 			militarytm:turnLines(100)
-			assert.equal("back", tactictm.army)
+			assert.equal("back", tactictm:State())
 			local dead = SQUAD.MEMBERS
 			SQUAD.MEMBERS = {}
 			postTurn()
 			militarytm:turnLines(200)
-			assert.equal("line", tactictm.army)
+			assert.equal("line", tactictm:State())
 			assert.is_nil(militarytm.LINES[0])
 			assert.equal(1, #M.lines("frontline from=back to=line why=vuoto units=0 estimate=0.00"))
 			dead[1].post = nil
@@ -2190,7 +2200,8 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("why=vuoto")) -- once
 		end)
 
-		it("no push where the army would not come back to, nor while T2: the gather falls, the push ends", function()
+		-- order 104: the army on the line holds with fight there, edge at most twice holdRatio
+		it("no push while the line holds, nor while T2: the gather falls, the push ends", function()
 			postTurn()
 			local LINE = frontLine(3)
 			M.moveTo(list, 2000, 2000) -- far from the gather point
@@ -2198,41 +2209,53 @@ describe("SGO military_escort", function()
 			militarytm.Estimate = function(_, _, x)
 				return x == 600 and 1.5 or fightAt -- the spot 5, else the army
 			end
-			tactictm:pushStart(100)
-			assert.is_nil(tactictm.gatherX)
-			assert.equal(1, #M.lines("pushwait why=fight"))
+			local theirs = 100
+			world.ai.controlam.LocalRatio = function(_, x, z, _, force)
+				return militarytm:Estimate(nil, x, z), force, theirs
+			end
+			local function turn(frame) -- true: the army moved
+				local moved = tactictm:armyFight(LINE, frame)
+				tactictm:pushStart(frame)
+				return moved
+			end
+			assert.is_false(turn(100))
+			assert.equal("line", tactictm.phase)
+			assert.equal(1, #M.lines("pushwait why=hold"))
+			theirs = 0 -- nobody may fire there: no fight
+			turn(150)
+			assert.equal("gather", tactictm.phase)
+			theirs, fightAt = 100, 0.95 -- the gather falls
+			assert.is_false(turn(200))
+			assert.equal("line", tactictm.phase)
+			assert.equal(1, #M.lines("event=cancel .* why=hold"))
 			fightAt = 1.01
-			tactictm:pushStart(200)
-			assert.is_not_nil(tactictm.gatherX)
-			fightAt = 0.95 -- between the two limits the gather goes on
-			assert.is_false(tactictm:armyFight(LINE, 300))
-			tactictm:pushStart(300)
-			assert.is_not_nil(tactictm.gatherX)
+			turn(250)
+			assert.equal("gather", tactictm.phase)
 			fightAt = 0.4 -- under the lower one the army goes back, and it falls
 			assert.is_true(tactictm:armyFight(LINE, 300))
 			tactictm:pushStart(300)
-			assert.is_nil(tactictm.gatherX)
+			assert.not_equal("gather", tactictm.phase)
 			assert.equal(1, #M.lines("event=cancel .* why=back"))
 			fightAt = 1.1
 			assert.is_true(tactictm:armyFight(LINE, 330))
 			tactictm:pushStart(400)
 			t2 = 1 -- the advanced lab starts while it gathers
 			tactictm:pushStart(500)
-			assert.is_nil(tactictm.gatherX)
+			assert.not_equal("gather", tactictm.phase)
 			assert.equal(1, #M.lines("event=cancel .* why=t2"))
 			t2 = 0
 			tactictm:pushStart(600)
 			M.moveTo(list, 700, 500)
 			tactictm:pushStart(600 + 600)
-			assert.same({ 5, "push" }, { pushed(), tactictm.army })
-			assert.equal(1, #M.lines("frontline from=line to=push .* estimate=1.50 .* at=target atX=600 atZ=600"))
+			assert.same({ 5, "advance" }, { pushed(), tactictm:State() })
+			assert.equal(1, #M.lines("frontline from=gather to=advance .* estimate=1.50 .* at=target atX=600 atZ=600"))
 			assert.equal(1, #M.lines("event=start .* scout=%a+ towers=0 localRatio=1.50 .* at=target"))
 			t2 = 1 -- and while it pushes
 			postTurn()
-			assert.same({ "line" }, { tactictm.army })
+			assert.same({ "line" }, { tactictm:State() })
 			assert.is_nil(pushed())
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=t2"))
-			assert.equal(1, #M.lines("frontline from=push to=line why=t2 units=3 estimate=1.10 .* at=here"))
+			assert.equal(1, #M.lines("frontline from=advance to=line why=t2 units=3 estimate=1.10 .* at=here"))
 		end)
 
 		it("the end of a push, whatever ended it: on the line, then back if the line loses (order 103)", function()
@@ -2243,14 +2266,15 @@ describe("SGO military_escort", function()
 				return (x == 500 or x == 700) and line or here
 			end
 			for _, event in ipairs({ "exit", "leave", "done", "t2" }) do
-				tactictm.army, line = "push", 0.6
+				SgoTeam.armyIs(tactictm, "advance")
+				line = 0.6
 				setPush(5)
 				tactictm:pushEnd(LINE, event, 2000, 0.4)
-				assert.equal("line", tactictm.army)
+				assert.equal("line", tactictm:State())
 				assert.is_false(tactictm:armyFight(LINE, 2057))
 				line = 0.4
 				assert.is_true(tactictm:armyFight(LINE, 2057))
-				assert.equal("back", tactictm.army)
+				assert.equal("back", tactictm:State())
 			end
 		end)
 
@@ -2274,7 +2298,7 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("pushall candidates=2 all=mex:%d+:[%d.:]+:y:%-;mex:%d+:[%d.:]+:y:%-$"))
 			otherAt = 0.95
 			tactictm:pushStart(100 + 600)
-			assert.same({ nil, nil, "line" }, { pushed(), tactictm.gatherX, tactictm.army })
+			assert.same({ nil, "line" }, { pushed(), tactictm:State() })
 			assert.equal(1, #M.lines("push spot=6 .*event=cancel .* estimate=0.95 .*why=estimate"))
 			assert.equal(3, LINE.count)
 		end)
@@ -2292,6 +2316,65 @@ describe("SGO military_escort", function()
 			builderstm.LIST = { { post = "expansion", ready = true, UNIT = world.DEFS[world.ids.armck] } }
 			tactictm:pushStart(200)
 			assert.equal(5, pushed())
+		end)
+
+		-- order 104: what a phase was, only for the black box
+		it("a phase counts its hits, its metal and its turns in a fight; another one starts from zero", function()
+			postTurn()
+			militarytm:turnLines(100)
+			local LINE = militarytm.LINES[0]
+			LINE.PHASE, LINE.reach = militarytm.NewCounts(), 300
+			world.env.VFS.Include("luarules/gadgets/ai/SGO/damage_am.lua")
+			world.env.DebugGM.BLACKBOX = true
+			world.ai.damageam = setmetatable({ ai = world.ai }, { __index = world.env.DamageAM })
+			local foeID = M.newID()
+			SgoTeam.place(world, foeID, "armwar", 1, 400, 300, SgoTeam.ENEMY_TEAM)
+			local function unit(id, team)
+				return {
+					ID = function()
+						return id
+					end,
+					Team = function()
+						return team
+					end,
+					AllyTeam = function()
+						return team == SgoTeam.TEAM and world.ai.allyId or -1
+					end,
+				}
+			end
+			local OURS, FOE = unit(list[1].id, SgoTeam.TEAM), unit(foeID, SgoTeam.ENEMY_TEAM)
+			local function hit(amount, weapon)
+				return {
+					Damage = function()
+						return amount
+					end,
+					DamageType = function()
+						return weapon
+					end,
+				}
+			end
+			local WAR, PW = world.ai.armygm.UNITS.armwar, list[1].UNIT
+			militarytm:UnitDamaged(OURS, FOE, hit(PW.hp / 2, 1))
+			militarytm:UnitDamaged(FOE, OURS, hit(WAR.hp / 4, 1))
+			militarytm:UnitDamaged(FOE, OURS, hit(WAR.hp / 4, -1)) -- a fall
+			militarytm:UnitDamaged(OURS, OURS, hit(PW.hp / 2, 1)) -- ours
+			list[2].post = -3
+			militarytm:UnitDamaged(unit(list[2].id, SgoTeam.TEAM), FOE, hit(PW.hp / 2, 1)) -- on a leak
+			list[2].post = 0
+			assert.same({ PW.metalCost / 2, WAR.metalCost / 4 }, { LINE.PHASE.hurt, LINE.PHASE.dealt })
+			militarytm:LineKill({ metalCost = 120 }, list[1]:Position())
+			militarytm:LineDead(list[1])
+			tactictm:fightAt(LINE, { theirs = 1, edge = 1, holdRatio = 0.5 })
+			tactictm:fightAt(LINE, { theirs = 1, edge = 1.01, holdRatio = 0.5 })
+			tactictm:fightAt(LINE, { theirs = 0, edge = 1, holdRatio = 0.5 })
+			assert.same({ 120, PW.metalCost, 1 }, { LINE.PHASE.killed, LINE.PHASE.lost, LINE.PHASE.fights })
+			tactictm.phase, tactictm.phaseFrame = "line", 100
+			tactictm:newPhase("gather", LINE, 1000)
+			assert.equal(
+				1,
+				#M.lines("phase from=line to=gather fight=no frames=900 hurt=27 dealt=%d+ lost=54 killed=120 fights=1")
+			)
+			assert.same(militarytm.NewCounts(), LINE.PHASE)
 		end)
 
 		-- order 57-bis: a push always ends
@@ -2313,45 +2396,22 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=dead"))
 		end)
 
-		it("arrives with its units spread, GATHER_SHARE of them within GATHER_REACH of the spot", function()
-			local LINE = spotLine(4)
+		-- order 104 (pandaro): the median point in the cell of the target, here x and z from 512 to 640
+		it("arrives with its median point in the cell of the target, on either axis", function()
+			local LINE = spotLine(3)
 			setPush(5)
 			M.moveTo(list, 2000, 2000)
-			M.moveTo(list, 600, 900, 1, 2) -- 2 of 4 within 600: not there
+			M.moveTo(list, 600, 600, 1, 1)
+			M.moveTo(list, 520, 900, 2, 2) -- in x two of three, in z one
 			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 1000)
-			assert.is_false(tactictm.pushArrived)
-			M.moveTo(list, 600, 900, 1, 3) -- 3 of 4: there
+			assert.not_equal("arrive", tactictm.phase)
+			M.moveTo(list, 2000, 630, 3, 3) -- in z too, none but the first in the cell
 			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 1001)
-			assert.is_true(tactictm.pushArrived)
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=4"))
-		end)
-
-		it("a big army at its places around the target, wider than GATHER_REACH: arrived (order 95)", function()
-			list = M.army(30)
-			local LINE = spotLine(30)
-			setPush(5)
-			tactictm.army, tactictm.PUSH.x, tactictm.PUSH.z = "push", 2000, 2000
-			world.ai.enemyam.Side = function(_, x, z)
-				return x + 1000, z
-			end
-			M.moveTo(list, 2000, 2000)
-			militarytm:armyOut(LINE, 2000, 2000)
-			militarytm:linePlaces(LINE, 1000)
-			for n, behaviour in ipairs(list) do
-				M.moveTo(list, behaviour.lineX - 1000, behaviour.lineZ, n, n) -- in its row, on the way
-			end
-			militarytm:lineCentre(LINE)
-			militarytm:linePush(LINE, 1000)
-			assert.is_false(tactictm.pushArrived)
-			for n, behaviour in ipairs(list) do
-				M.moveTo(list, behaviour.lineX, behaviour.lineZ, n, n)
-			end
-			militarytm:lineCentre(LINE)
-			assert.is_false(tactictm:gathered(LINE, 2000, 2000))
-			militarytm:linePush(LINE, 1001)
-			assert.is_true(tactictm.pushArrived)
+			assert.equal("arrive", tactictm.phase)
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=3"))
+			assert.equal(1, #M.lines("phase from=advance to=arrive fight=no .* units=3 cell=" .. tactictm.PUSH.i))
 		end)
 
 		it("just out: not arrived, wherever its places are, until its units are at the target (order 95)", function()
@@ -2362,12 +2422,12 @@ describe("SGO military_escort", function()
 			militarytm:linePlaces(LINE, 1000)
 			militarytm:lineCentre(LINE) -- its middle on its places
 			militarytm:linePush(LINE, 1000)
-			assert.is_false(tactictm.pushArrived)
+			assert.not_equal("arrive", tactictm.phase)
 			assert.equal(0, #M.lines("event=arrive"))
-			M.moveTo(list, 600, 900, 1, 3) -- 3 of 4
+			M.moveTo(list, 600, 600, 1, 3) -- 3 of 4
 			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 1001)
-			assert.same({ 1001, true }, { LINE.holdFrame, tactictm.pushArrived })
+			assert.same({ 1001, "arrive" }, { LINE.holdFrame, tactictm.phase })
 			M.moveTo(list, 2000, 2000) -- away and back: it is arrived once
 			militarytm:lineCentre(LINE)
 			militarytm:linePush(LINE, 5000)
@@ -2385,7 +2445,7 @@ describe("SGO military_escort", function()
 			postTurn()
 			local FRONT = frontLine(3)
 			setPush(5)
-			tactictm.pushArrived = true
+			tactictm.phase = "arrive"
 			world.frame = 20
 			assert.is_not_nil(militarytm:PushRepair())
 			tactictm:pushNoBuilder(20) -- an expander may go: it goes on
@@ -2430,11 +2490,11 @@ describe("SGO military_escort", function()
 			world.ai.labstm.T3Labs = function()
 				return 1 -- under way
 			end
-			assert.is_nil(tactictm:pushBlock(true))
+			assert.is_nil(tactictm:pushBlock())
 			tactictm:pushStart(100)
-			assert.same({ 5, "push" }, { pushed(), tactictm.army })
+			assert.same({ 5, "advance" }, { pushed(), tactictm:State() })
 			postTurn()
-			assert.same({ 5, "push" }, { pushed(), tactictm.army })
+			assert.same({ 5, "advance" }, { pushed(), tactictm:State() })
 			assert.equal(0, #M.lines("event=t3"))
 			assert.equal(0, #M.lines("end=t3"))
 			assert.equal(0, #M.lines("why=t3"))
@@ -2462,7 +2522,7 @@ describe("SGO military_escort", function()
 			builderstm.LIST = { { isCommander = true, ready = true } }
 			tactictm:pushStart(100)
 			assert.equal(5, pushed())
-			tactictm.pushArrived = true
+			tactictm.phase = "arrive"
 			tactictm:pushNoBuilder(200)
 			assert.equal(5, pushed())
 			assert.equal(0, #M.lines("event=nobuilder"))
@@ -2473,7 +2533,7 @@ describe("SGO military_escort", function()
 			builderstm.LIST = {}
 			builderstm.pushExpanderID = 77
 			setPush(5)
-			tactictm.pushArrived = true
+			tactictm.phase = "arrive"
 			tactictm:pushNoBuilder(20)
 			assert.equal(5, pushed())
 			builderstm.pushExpanderID = nil
@@ -2488,7 +2548,7 @@ describe("SGO military_escort", function()
 					return tower
 				end
 				setPush(5)
-				tactictm.pushArrived = true
+				tactictm.phase = "arrive"
 				assert.same({ 600, 300 }, { tactictm:pushPoint(600, 600) })
 				tactictm:pushNoBuilder(20)
 				assert.same({ 5, nil }, { pushed(), tactictm.pushSkip })
@@ -2529,25 +2589,25 @@ describe("SGO military_escort", function()
 	describe("the line fallen", function()
 		it("says the place of the unit by its post and by what the army does", function()
 			local unit = list[1]
-			local function place(FIELDS, army, gatherX, returning)
+			local function place(FIELDS, state)
 				unit.post, unit.inLine, unit.isScout, unit.wounded, unit.support = 0, true, false, false, false
 				for key, value in pairs(FIELDS) do
 					unit[key] = value
 				end
-				tactictm.army, tactictm.gatherX, tactictm.returning = army or "line", gatherX, returning or false
+				SgoTeam.armyIs(tactictm, state or "line")
 				return militarytm:placeOf(unit)
 			end
-			assert.same({ "line", "way", "gather", "return", "push", "back" }, {
+			assert.same({ "line", "way", "gather", "retreat", "advance", "back" }, {
 				place({}),
-				place({ inLine = false }, "line", 700),
-				place({}, "line", 700),
-				place({}, "line", nil, true),
-				place({}, "push"),
+				place({ inLine = false }, "gather"),
+				place({}, "gather"),
+				place({}, "retreat"),
+				place({}, "advance"),
 				place({ inLine = false }, "back"),
 			})
 			assert.same({ "building", "join", "leak" }, {
-				place({ post = -1 }, "push"),
-				place({ post = -2 }, "push"),
+				place({ post = -1 }, "advance"),
+				place({ post = -2 }, "advance"),
 				place({ post = -3 }),
 			})
 			assert.same({ "scout", "wounded", "support" }, {

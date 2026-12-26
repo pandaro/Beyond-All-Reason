@@ -1120,7 +1120,8 @@ describe("SGO CommanderB (order 49)", function()
 			LINE = { count = 0, MEMBERS = {} }
 			militarytm.LINES = { [0] = LINE }
 			army({ 900, 384 })
-			tactictm.army, tactictm.pushSpot, tactictm.pushArrived = "line", nil, false
+			SgoTeam.armyIs(tactictm, "line")
+			tactictm.pushSpot = nil
 			statictm.Vote = function()
 				return 0
 			end
@@ -1334,7 +1335,8 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("follows a push in advantage, with no enemy of level 2 and safe; not with one of them", function()
-			tactictm.army, tactictm.pushSpot = "push", 3
+			SgoTeam.armyIs(tactictm, "advance")
+			tactictm.pushSpot = 3
 			world.pushAdvantage = { 3, false } -- the estimate under the start
 			assert.same({ 2, false }, { turn(), commander.CARD.pushing })
 			commander:Job() -- a push it does not follow: at the line, no FIGHT with the army
@@ -1377,7 +1379,8 @@ describe("SGO CommanderB (order 49)", function()
 		it(
 			"following the push, its place and its jobs never farther from the base than the middle of the army",
 			function()
-				tactictm.army, world.pushAdvantage = "push", { 3, true }
+				SgoTeam.armyIs(tactictm, "advance")
+				world.pushAdvantage = { 3, true }
 				army({ 1000, 300 }, { 1000, 468 }) -- the middle 1000, 384
 				turn()
 				local x, z = world.ai.commandertm:ArmyPlace(10)
@@ -1385,7 +1388,7 @@ describe("SGO CommanderB (order 49)", function()
 				PASSED = false -- past the line: no matter in the push
 				assert.is_true(world.ai.commandertm:MayWork(10, 990, 600))
 				assert.is_false(world.ai.commandertm:MayWork(10, 1010, 384))
-				tactictm.pushSpot, tactictm.pushArrived = 3, true -- 1000, 700: farther than the middle along the way
+				tactictm.pushSpot, tactictm.phase = 3, "arrive" -- 1000, 700: farther than the middle along the way
 				buildingstm.SPOT_STATE = { [3] = 0 }
 				buildingstm.TakeSpot = function()
 					return 99, 1000, 700
@@ -1398,8 +1401,9 @@ describe("SGO CommanderB (order 49)", function()
 		)
 
 		it("the extractor of the push arrived: with no builder of level 1 with it nor in the area", function()
-			tactictm.army, world.pushAdvantage = "push", { 3, true }
-			tactictm.pushSpot, tactictm.pushArrived = 3, true -- 1000, 700
+			SgoTeam.armyIs(tactictm, "advance")
+			world.pushAdvantage = { 3, true }
+			tactictm.pushSpot, tactictm.phase = 3, "arrive" -- 1000, 700
 			army({ 1100, 700 }) -- past the spot: the place 950, 700
 			world.ai.alliesam.Base = function()
 				return 0, 700
@@ -1484,7 +1488,8 @@ describe("SGO CommanderB (order 49)", function()
 		it(
 			"the army back: at the front, an LLT once on the point of its line closest to it; then behind the army",
 			function()
-				tactictm.army, tactictm.retreats = "back", 1
+				SgoTeam.armyIs(tactictm, "back")
+				tactictm.retreats = 1
 				militarytm.backPoints = function()
 					return { 2000, 600 }, { 2000, 384 }, 2
 				end
@@ -1588,7 +1593,7 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm:release(commander)
 			builderstm:assign(commander)
 			assert.equal("commander:army", commander.need)
-			tactictm.army = "push" -- the army pushes, the commander does not follow
+			SgoTeam.armyIs(tactictm, "advance") -- the army pushes, the commander does not follow
 			assert.is_false(commander.CARD.pushing)
 			local free ---@type boolean?
 			statictm.Vote = function(self, builder)
@@ -1672,7 +1677,7 @@ describe("SGO CommanderB (order 49)", function()
 		it(
 			"the expander closest to the push goes with it, and makes the extractor of the spot once it arrives",
 			function()
-				tactictm.pushSpot, tactictm.pushArrived, tactictm.PUSH = nil, false, nil
+				tactictm.pushSpot, tactictm.phase, tactictm.PUSH = nil, "line", nil
 				SgoTeam.place(world, 21, "armck", 1, 700, 384)
 				SgoTeam.place(world, 22, "armck", 1, 300, 384)
 				SgoTeam.place(world, 23, "armck", 1, 750, 384)
@@ -1693,7 +1698,7 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ true, nil }, { near.waiting, near.job })
 				builderstm:pushRepair()
 				assert.equal(1, #world.orders)
-				tactictm.pushSpot, tactictm.pushArrived, tactictm.PUSH = 3, true, {} -- arrived at 1000, 700
+				tactictm.pushSpot, tactictm.phase, tactictm.PUSH = 3, "arrive", {} -- arrived at 1000, 700
 				tactictm.towerOn = function() -- order 56: an enemy tower covers the spot, it waits
 					return true
 				end
@@ -1747,7 +1752,7 @@ describe("SGO CommanderB (order 49)", function()
 			SgoTeam.place(world, 21, "armck", 1, 1000, 650)
 			local builder = SgoTeam.behaviour(world, 21)
 			builder.ready, builder.waiting, builder.post = true, true, "expansion"
-			tactictm.pushSpot, tactictm.pushArrived, tactictm.PUSH = 3, true, {}
+			tactictm.pushSpot, tactictm.phase, tactictm.PUSH = 3, "arrive", {}
 			builderstm.pushExpanderID = 21
 			builderstm:assign(builder)
 			assert.same({ "mex", "push", 1000, 700 }, { builder.job, builder.need, builder.x, builder.z })

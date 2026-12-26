@@ -3076,13 +3076,14 @@ describe("SGO BuildersTM and BuildersB", function()
 					tactictm.BehindLine = function() end -- no line when the tower is taken
 					take(0.15)
 					assert.same({ "defence", "mex" }, { builder.job, builder.pairNext })
-					tactictm.army = army
+					SgoTeam.armyIs(tactictm, army)
 					tactictm.BehindLine = function()
 						return behind
 					end
 					local taken = builderstm:pairJob(builder)
 					builderstm:release(builder)
-					builder.pairNext, tactictm.army = nil, "line"
+					SgoTeam.armyIs(tactictm, "line")
+					builder.pairNext = nil
 					return taken
 				end
 				assert.is_false(pair("back", false))

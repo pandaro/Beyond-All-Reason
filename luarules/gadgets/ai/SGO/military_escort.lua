@@ -17,7 +17,7 @@
 --middle of the army by more than GATHER_REACH stops where it is till the middle is there too; not one in contact, nor
 --one under a known enemy tower. After
 --the push every unit has its place on the line at once, no gather point; while the middle of the army is beyond the line
---(TacticTM.returning) one farther back than it by more than LINE_MOVE, along the way of the line, goes only across till
+--(the phase retreat) one farther back than it by more than LINE_MOVE, along the way of the line, goes only across till
 --the middle is there too; not one a known enemy may fire at (the reviewer).
 --Order 88 (pandaro: a line that goes back, not a heap of units; out of the range of the enemies, not on the towers), in
 --place of the steps of order 68: back, the points of its section all go back by the same depth, along the way of the
@@ -61,6 +61,7 @@ local STEP_OUT = 100 --elmos past the range of the enemies where the line back s
 local SPREAD_FRAMES = 900 --a line spread and a line hold every 30 seconds (orders 42, 88)
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
 local NO_BUILDERS = {} --the builders of a team without BuildersTM (pushRepairers)
 local mathSqrt = math.sqrt
@@ -122,7 +123,7 @@ function MilitaryTM:makePosts()
 		else
 			count = self:addPost(count, FRONT_KEY, x, z)
 		end
-		if T or tactictm.gatherX then
+		if T or tactictm.phase == "gather" then
 			count = self:addPost(count, JOIN_KEY, x, z)
 		end
 	else
@@ -196,8 +197,8 @@ function MilitaryTM:postOf(behaviour, x, z)
 end
 
 --where a unit is, for the line fallen: scout, wounded, support; with no post forming (in a squad) or none; at its post
---building, join (it waits on the line) or leak; of the army push or back, and on the line way (from the lab, never in
---line yet), gather, return (from a push) or line
+--building, join (it waits on the line) or leak; of the army its state (TacticTM:State), and on the line way (from the
+--lab, never in line yet)
 function MilitaryTM:placeOf(behaviour)
 	local post, tactictm = behaviour.post, self.ai.tactictm
 	if behaviour.isScout then
@@ -210,12 +211,10 @@ function MilitaryTM:placeOf(behaviour)
 		return behaviour.squad and "forming" or "none"
 	elseif post ~= FRONT_KEY then
 		return post == BUILDING_KEY and "building" or post == JOIN_KEY and "join" or "leak"
-	elseif tactictm.army ~= "line" then
-		return tactictm.army
-	elseif not behaviour.inLine then
+	elseif not behaviour.inLine and not tactictm.behind and not tactictm:Out() then
 		return "way"
 	end
-	return tactictm.gatherX and "gather" or tactictm.returning and "return" or "line"
+	return tactictm:State()
 end
 
 --the unit goes to its post (postOf); true if it has one
@@ -247,6 +246,12 @@ function MilitaryTM:postSquad(SQUAD)
 end
 
 -- the lines: places and fights, at the end of the turn
+
+--the counts of a phase of the army: the metal of the damage it took and gave, the metal lost and killed (LineDead,
+--LineKill), the turns in a fight
+function MilitaryTM.NewCounts()
+	return { hurt = 0, dealt = 0, lost = 0, killed = 0, fights = 0 }
+end
 
 local function newLine(anchor)
 	return {
@@ -293,6 +298,7 @@ local function newLine(anchor)
 		holdFrame = 0, --its last line push arrive or hold
 		lostAll = 0, --metal of its units dead, fight or not (the black box)
 		killedAll = 0, --metal of the enemies killed in its fights (the black box, order 53)
+		PHASE = MilitaryTM.NewCounts(), --since the phase of the army started (TacticTM:newPhase)
 	}
 end
 
@@ -385,9 +391,9 @@ function MilitaryTM:lineEnemy(LINE)
 	local tactictm = self.ai.tactictm
 	local x, z, reach, MEMBERS = LINE.x, LINE.z, LINE.reach, LINE.MEMBERS
 	local XS, ZS, points = tactictm:Line()
-	if LINE.anchor == FRONT_KEY and tactictm.army == "back" then
+	if LINE.anchor == FRONT_KEY and tactictm.behind then
 		XS, ZS, points = self:backPoints()
-	elseif LINE.anchor ~= FRONT_KEY or tactictm.army ~= "line" then
+	elseif LINE.anchor ~= FRONT_KEY or tactictm:Out() then
 		XS, ZS, points = self.ONE_X, self.ONE_Z, 1
 		XS[1], ZS[1] = self.POST_X[LINE.anchor], self.POST_Z[LINE.anchor]
 	end
@@ -456,7 +462,7 @@ function MilitaryTM:turnLine(LINE, frame)
 		return
 	end
 	if LINE.anchor == FRONT_KEY then
-		tactictm:armyReturns(LINE)
+		tactictm:armyReturns(LINE, frame)
 	end
 	self:linePush(LINE, frame)
 	self:lineSpread(LINE, frame)
@@ -519,7 +525,7 @@ function MilitaryTM:lineFight(LINE, frame)
 	local pass, ordered, called = self.fightPass + 1, 0, 0
 	self.fightPass = pass
 	local tactictm = self.ai.tactictm
-	local back = LINE.anchor == FRONT_KEY and tactictm.army == "back"
+	local back = LINE.anchor == FRONT_KEY and tactictm.behind
 	local hunts = tactictm:LeakPrey(LINE.anchor) ~= nil
 	for t = 1, (back or hunts) and 0 or self.lineTargetCount do
 		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
@@ -561,7 +567,7 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	if not LINE.SEEN[BLOB.id] then
 		LINE.targets, LINE.SEEN[BLOB.id] = LINE.targets + 1, true
 	end
-	if LINE.anchor == FRONT_KEY and tactictm.army == "line" and not tactictm:Answers(LINE, BLOB) then
+	if LINE.anchor == FRONT_KEY and not tactictm:Out() and not tactictm:Answers(LINE, BLOB) then
 		LINE.refusedWeak = (LINE.refusedWeak or 0) + (DebugGM.BLACKBOX and free or 0)
 		return 0
 	end
@@ -603,7 +609,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 	local frame = spGetGameFrame()
 	local leak, tactictm = LINE.anchor < JOIN_KEY, self.ai.tactictm --on a leak (order 84)
 	--the black box: in the push the target is what refuses a place (TacticTM:MayGo), with out only a tower
-	local pushing = LINE.anchor == FRONT_KEY and tactictm.army == "push" and tactictm.PUSH
+	local pushing = LINE.anchor == FRONT_KEY and tactictm:Out()
 	local refused = pushing and "refusedFar" or out and "refusedTower" or "refusedLine"
 	if DebugGM.BLACKBOX then
 		LINE.asked = (LINE.asked or 0) + take
@@ -846,8 +852,10 @@ end
 function MilitaryTM:linePoints(LINE)
 	local tactictm = self.ai.tactictm
 	local ONE_X, ONE_Z = self.ONE_X, self.ONE_Z
-	if LINE.anchor == FRONT_KEY and tactictm.army == "line" then
-		if tactictm.gatherX then
+	if LINE.anchor == FRONT_KEY and tactictm.behind then
+		return self:backPoints()
+	elseif LINE.anchor == FRONT_KEY and not tactictm:Out() then
+		if tactictm.phase == "gather" then
 			ONE_X[1], ONE_Z[1] = tactictm.gatherX, tactictm.gatherZ
 			return ONE_X, ONE_Z, 1
 		end
@@ -855,8 +863,6 @@ function MilitaryTM:linePoints(LINE)
 		if cells > 0 then
 			return XS, ZS, cells
 		end
-	elseif LINE.anchor == FRONT_KEY and tactictm.army == "back" then
-		return self:backPoints()
 	end
 	local x = self.POST_X[LINE.anchor]
 	ONE_X[1], ONE_Z[1] = x, self.POST_Z[LINE.anchor]
@@ -867,7 +873,7 @@ end
 --tower, and stays under its fire, places and units (linePlaces, stepBack). The estimate decides if it leaves (pushKeep)
 function MilitaryTM:underTowers(LINE)
 	local tactictm = self.ai.tactictm
-	local T = LINE.anchor == FRONT_KEY and tactictm.army == "push" and tactictm.PUSH or nil
+	local T = LINE.anchor == FRONT_KEY and tactictm:Out() and tactictm.PUSH or nil
 	return T and self.ai.enemyam:TowersAt(T.x, T.z) > 0 and T or nil
 end
 
@@ -914,7 +920,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 	if points > 1 then
 		total = self:lineWeights(XS, ZS, points, range, LINE.anchor == FRONT_KEY)
 	end
-	local pushing = LINE.anchor == FRONT_KEY and self.ai.tactictm.army == "push"
+	local pushing = LINE.anchor == FRONT_KEY and self.ai.tactictm:Out()
 	local under = self:underTowers(LINE)
 	local leak = LINE.anchor < JOIN_KEY
 	local first, before = 1, 0
@@ -960,7 +966,7 @@ end
 function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 	local tactictm = self.ai.tactictm
 	local LINE, T = self.LINES[FRONT_KEY], tactictm.PUSH
-	local out = tactictm.army == "push" and T and not tactictm.pushArrived
+	local out = tactictm.phase == "advance" and T
 	local wait, wayX, wayZ = false, tactictm.wayX, tactictm.wayZ
 	if LINE and out then
 		local ahead = Toolbox.Distance(LINE.x, LINE.z, T.x, T.z) - Toolbox.Distance(unitX, unitZ, T.x, T.z)
@@ -969,7 +975,7 @@ function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 		for _, BLOB in ipairs(wait and self.ai.enemyam:Blobs("G") or NO_BUILDERS) do
 			wait = wait and not ControlAM.InFight(BLOB, unitX, unitZ, LINE.reach)
 		end
-	elseif LINE and tactictm.returning then
+	elseif LINE and tactictm.phase == "retreat" then
 		local ahead = (LINE.x - unitX) * wayX + (LINE.z - unitZ) * wayZ
 		wait = ahead > (behaviour.waitX and 0 or LINE_MOVE) and not self:underFire(unitX, unitZ)
 	end
@@ -997,7 +1003,7 @@ end
 --its squad takes a mission
 function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local far, post, tactictm = LINE_MOVE * LINE_MOVE, behaviour.post, self.ai.tactictm
-	local pushing = post == FRONT_KEY and tactictm.army == "push"
+	local pushing = post == FRONT_KEY and tactictm:Out()
 	x, z = tactictm:MayGo(behaviour, x, z)
 	x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
 	local unitX, unitZ = behaviour:Position()
@@ -1088,7 +1094,7 @@ function MilitaryTM:holdLine(frame)
 		return
 	end
 	self.holdFrame = frame
-	local LINE, back = self.LINES[FRONT_KEY], tactictm.army == "back"
+	local LINE, back = self.LINES[FRONT_KEY], tactictm.behind
 	local XS, ZS, cells = tactictm:Line()
 	local wayX, wayZ = tactictm.wayX, tactictm.wayZ
 	local low, high = 0, 0
@@ -1114,7 +1120,7 @@ function MilitaryTM:holdLine(frame)
 	end
 	local text = string.format(
 		"state=%s units=%d inplace=%d low=%d high=%d cells=%d depth=%d wide=%d deep=%d",
-		tactictm.gatherX and "gather" or tactictm.army,
+		tactictm:State(),
 		LINE and LINE.count or 0,
 		inplace,
 		low,
@@ -1125,6 +1131,22 @@ function MilitaryTM:holdLine(frame)
 		extent(DEEP, count)
 	)
 	DebugGM.BB(frame, self.teamId, "hold", text)
+end
+
+--a hit of a unit of the army, or on it, its metal in the counts of the phase (DamageAM: what a hit is)
+function MilitaryTM:UnitDamaged(unit, attacker, damage)
+	local LINE = self.LINES[FRONT_KEY]
+	local OURS = LINE and self.BY_ID[unit:ID()]
+	local DEALER = LINE and not OURS and attacker and self.BY_ID[attacker:ID()]
+	local behaviour, damageam = OURS or DEALER, self.ai.damageam
+	if not behaviour or behaviour.post ~= FRONT_KEY then
+		return
+	elseif OURS and damageam:isHit(attacker, damage) then
+		LINE.PHASE.hurt = LINE.PHASE.hurt + damageam:metalOf(behaviour.UNIT, damage:Damage())
+	elseif DEALER and damageam:isHit(nil, damage) and self.ai.enemyam.ENEMY_TEAMS[unit:Team()] then
+		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unit:ID()) or 0] ---@type table?
+		LINE.PHASE.dealt = LINE.PHASE.dealt + (UNIT and damageam:metalOf(UNIT, damage:Damage()) or 0)
+	end
 end
 
 --a unit of ours hit: the line in a fight it is in has a contact
@@ -1238,23 +1260,36 @@ function MilitaryTM:armyMetal()
 	return metal
 end
 
---the army that pushes arrives, once for a target (TacticTM.pushArrived), when GATHER_SHARE of its units are within
---GATHER_REACH of the point of the target (order 57-bis), or its middle is within LINE_MOVE of it: a big army in its
---row is wider than that reach. Wherever its places are: at the tower that covers the target they may be far from it.
---Then it holds it: a line push hold once a minute while there
+local MEDIAN = {} ---@type number[] medianAt, used again
+
+--the median of the units of the line along an axis (lineCentre: where they are this turn, by key)
+local function medianAt(LINE, key)
+	local count = 0
+	for n = 1, LINE.count do
+		local at = LINE.MEMBERS[n][key]
+		if at then
+			count = count + 1
+			MEDIAN[count] = at
+		end
+	end
+	Toolbox.ClearTail(MEDIAN, count)
+	table.sort(MEDIAN)
+	return MEDIAN[mathFloor((count + 1) / 2)]
+end
+
+--the army that pushes arrives, once for a target, when its median point is in the cell of the target (order 104, pandaro):
+--half of it is there on either axis, whatever the ones far behind. Then it holds it: a line push hold once a minute while there
 function MilitaryTM:linePush(LINE, frame)
 	local tactictm = self.ai.tactictm
 	local T = tactictm.PUSH
 	if LINE.anchor ~= FRONT_KEY or not T then
 		return
-	end
-	local middle = Toolbox.DistanceSquared(LINE.x, LINE.z, T.x, T.z) <= LINE_MOVE * LINE_MOVE
-	if not middle and not tactictm:gathered(LINE, T.x, T.z) then
-		return
-	elseif not tactictm.pushArrived then
-		LINE.holdFrame = frame
-		tactictm:pushArrives(T)
-		tactictm:pushLine(LINE, T, "arrive", frame, 0)
+	elseif tactictm.phase == "advance" then
+		if self.ai.gridgm:RawPosToIndex(medianAt(LINE, "lineAtX"), medianAt(LINE, "lineAtZ")) == T.i then
+			LINE.holdFrame = frame
+			tactictm:pushArrives(T, LINE, frame)
+			tactictm:pushLine(LINE, T, "arrive", frame, 0)
+		end
 	elseif frame - LINE.holdFrame >= Toolbox.MINUTE then
 		LINE.holdFrame = frame
 		tactictm:pushLine(LINE, T, "hold", frame, 0)
@@ -1267,6 +1302,7 @@ function MilitaryTM:LineDead(behaviour)
 	if LINE then
 		LINE.lostAll = LINE.lostAll + behaviour.UNIT.metalCost
 		LINE.foeLost = LINE.foeLost + behaviour.UNIT.metalCost
+		LINE.PHASE.lost = LINE.PHASE.lost + behaviour.UNIT.metalCost
 	end
 	if LINE and LINE.fighting then
 		LINE.lost, LINE.fallen = LINE.lost + behaviour.UNIT.metalCost, LINE.fallen + 1
@@ -1279,6 +1315,7 @@ function MilitaryTM:LineKill(UNIT, x, z)
 	for _, LINE in pairs(self.LINES) do
 		if self:unitsNear(LINE, x, z, LINE.reach) > 0 then
 			LINE.foeKilled = LINE.foeKilled + UNIT.metalCost
+			LINE.PHASE.killed = LINE.PHASE.killed + UNIT.metalCost
 			if LINE.fighting then
 				LINE.killed, LINE.killedAll = LINE.killed + UNIT.metalCost, LINE.killedAll + UNIT.metalCost
 			end
@@ -1313,7 +1350,7 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 		LINE.gap,
 		LINE.called,
 		LINE.count,
-		tactictm.army,
+		tactictm:State(),
 		LINE.asked or 0,
 		LINE.refusedLine or 0,
 		LINE.refusedFar or 0,
@@ -1331,7 +1368,7 @@ end
 --nil out of a push
 function MilitaryTM:PushRepair()
 	local tactictm = self.ai.tactictm
-	if not (tactictm.PUSH or tactictm.gatherX) then
+	if not (tactictm.PUSH or tactictm.phase == "gather") then
 		return nil
 	end
 	return self:Behind()

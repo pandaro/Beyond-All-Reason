@@ -2433,7 +2433,7 @@ end
 --(pushTower). True if so; false once nothing is left to build (or promised to us): its jobs as before
 function BuildersTM:pushJob(builder)
 	local tactictm, buildingstm, defID = self.ai.tactictm, self.ai.buildingstm, self:DefOf(builder, "mex")
-	local arrived = tactictm.pushArrived and tactictm.PUSH
+	local arrived = tactictm.phase == "arrive" and tactictm.PUSH
 	local k = arrived and tactictm.pushSpot
 	if not arrived or k and tactictm:towerOn(k) then
 		builder:Wait()

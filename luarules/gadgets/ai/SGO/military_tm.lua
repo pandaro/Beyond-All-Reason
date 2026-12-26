@@ -102,6 +102,7 @@ function MilitaryTM:Init()
 	self.RALLY = {} ---@type table<string, table?> mtype -> x, z of its rally point (the door of its lab)
 	self.UNITS_OF = {} ---@type table<string, integer> mtype -> its units in the squads
 	self.squadCount = 0 ---@type integer the squads made so far, for their ids
+	self.BY_ID = {} ---@type table<integer, table?> unit ID -> its MilitaryB, ready
 	self.SUPPORTS = {} ---@type table[] the MilitaryB of the support units, in a row
 	self.turns = 0 ---@type integer the turns so far (Plan, React): the orders of a squad are counted by turn
 	self.turnOrdersMost = 0 ---@type integer the most orders that a squad had in a turn (1, by construction)
@@ -158,6 +159,7 @@ end
 -- the units: MilitaryB tells when one is there, when it is idle and when it dies
 
 function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
+	self.BY_ID[behaviour.id] = behaviour
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.alone and MISSION.Accepts(behaviour) then --it goes alone (the scouts)
 			MISSION.AddUnit(self, behaviour)
@@ -202,6 +204,7 @@ function MilitaryTM:toSquad(behaviour)
 end
 
 function MilitaryTM:Remove(behaviour) --a unit that fights is dead
+	self.BY_ID[behaviour.id] = nil
 	self.counts.lost = self.counts.lost + 1
 	if DebugGM.BLACKBOX then
 		self:fallen(behaviour)
