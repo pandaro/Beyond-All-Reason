@@ -334,39 +334,32 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.same({ true }, safe())
 		end)
 
-		it("counts the metal of a commander that goes there with ours", function()
+		it("does not count the metal of a commander that goes there (order 114)", function()
 			enemy(1000, 1000, 300)
-			UNIT.category, UNIT.metalCost = "commander", 1100
+			UNIT.category, UNIT.metalCost = "commander", 2700
 			assert.same({ false, "mobile" }, safe())
-			UNIT.metalCost = 1200
-			assert.same({ true }, safe())
-			UNIT.category = "con"
-			assert.same({ false, "mobile" }, safe())
+			assert.equal(0, control:StayRatio(UNIT, 1000, 100, false))
 			UNIT.category, UNIT.metalCost = nil, nil
 		end)
 
 		it("holds or not where it is: the towers only in a cell they cover, never with the base under one", function()
 			local x = 1000
-			local function stay(health, homeFired)
+			local function stay(homeFired)
 				world.frame = world.frame + 1
-				return control:StayRatio(UNIT, x, 100, health, homeFired)
+				return control:StayRatio(UNIT, x, 100, homeFired)
 			end
-			assert.is_nil(stay(1, false))
+			assert.is_nil(stay(false))
 			enemyam.STATICS[900] = {
 				POS = { x = 1300, z = 100 },
 				UNIT = { category = "turret", metalCost = 300, RANGE = { G = 600 } },
 			}
 			enemy(1000, 100, 300)
 			army(31, OURS, 1000, 200)
-			assert.equal(2, stay(1, false)) -- the tower fires there, but its cell is not covered: the tank alone
+			assert.equal(2, stay(false)) -- the tower fires there, but its cell is not covered: the tank alone
 			tower[world.grid:RawPosToIndex(x, 100)] = 1
-			assert.equal(0.5, stay(1, false))
-			assert.equal(2, stay(1, true))
-			UNIT.category, UNIT.metalCost = "commander", 1000
-			assert.same({ 3, 1.75 }, { stay(1, false), stay(0.5, false) }) -- with its own metal, by its health
-			UNIT.category = "con"
-			assert.equal(0.5, stay(1, false))
-			UNIT.category, UNIT.metalCost = nil, nil
+			assert.equal(0.5, stay(false))
+			assert.equal(2, stay(true))
+			assert.same({ 0.5, 200, 400 }, { control:StayRatio(UNIT, x, 100, false) }) -- and ours and theirs
 			enemyam.STATICS[900] = nil
 		end)
 

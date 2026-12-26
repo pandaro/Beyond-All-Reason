@@ -156,7 +156,7 @@ function PlacementTM:LabPlace(defID, builder)
 			local CELL = OPEN:Get(i)
 			local place = CELL.role == "lab" and CELL.defID == defID and CELL.PLACES
 			local near = place and (place[1] - x) ^ 2 + (place[2] - z) ^ 2 <= reach * reach
-			if near and not builderstm:fleesAt(builder, place[1], place[2], 1) then
+			if near and not builderstm:fleesAt(builder, place[1], place[2]) then
 				local key, placeX, placeZ = buildingstm:takePlace(i, CELL, builder.id)
 				if key then
 					return key, placeX, placeZ, true

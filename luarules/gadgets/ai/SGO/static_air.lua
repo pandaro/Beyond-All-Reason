@@ -44,7 +44,7 @@ function StaticTM:Antiair(builder)
 	local ahead = key and self.ai.tactictm:BehindLine(placeX, placeZ) == false
 	if
 		key
-		and (ahead or self:airCovered(defID, placeX, placeZ) or self.ai.builderstm:fleesAt(builder, placeX, placeZ, 1))
+		and (ahead or self:airCovered(defID, placeX, placeZ) or self.ai.builderstm:fleesAt(builder, placeX, placeZ))
 	then
 		self.ai.buildingstm:Release(key, builder.id)
 		key = nil

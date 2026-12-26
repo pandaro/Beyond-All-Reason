@@ -4,7 +4,7 @@ shard_include("toolbox")
 --team, made with its behaviour: the step it is at and the change to another one (NextStep), and the point it gives to the
 --front line (LinePoint); whether it follows the push (MayPush, order 64), its
 --place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job); where it flees (Flee;
---when, BuildersTM:fleesAt, as every builder, its own metal with ours) and when it may hide (mayHide). It hears no event, and its one turn is the look of the dgun, whose target it chooses (LookDgun, dgunTarget);
+--when, BuildersTM:fleesAt, as every builder) and when it may hide (mayHide). It hears no event, and its one turn is the look of the dgun, whose target it chooses (LookDgun, dgunTarget);
 --for the rest it answers who asks, CommanderB first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide, Shoot), told what and
 --where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
@@ -323,7 +323,7 @@ function CommanderTM:MayPush(id)
 	if not x or not health or most <= 0 then
 		return false, "place"
 	end
-	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, health / most, builderstm.homeFired)
+	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, builderstm.homeFired)
 	if ratio and ratio < (CARD.pushing and 1 or ControlAM.SAFE_ENTER) then
 		return false, "unsafe"
 	end
@@ -486,12 +486,10 @@ function CommanderTM:Job(id)
 	return true
 end
 
---order 95: it may go to wait at x, z: ours over the enemies there, itself too, is SAFE_ENTER or more (it would flee under
+--order 95: it may go to wait at x, z: ours over the enemies there is SAFE_ENTER or more (it would flee under
 --1, ControlAM:StayRatio): else, back from a flight, it would go again to the place it lost
 function CommanderTM:mayGo(CARD, x, z)
-	local health, most = spGetUnitHealth(CARD.id)
-	local part = health and most > 0 and health / most or 1
-	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, part, self.ai.builderstm.homeFired)
+	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, self.ai.builderstm.homeFired)
 	return not ratio or ratio >= ControlAM.SAFE_ENTER
 end
 

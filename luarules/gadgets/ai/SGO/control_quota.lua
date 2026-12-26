@@ -213,11 +213,15 @@ end
 
 --ours over the enemies (which: see foesAt) that may fire at x, z, nil with no enemy; with margin, elmos, the range of
 --the enemies is longer by it: for one that may stand anywhere so far from x, z. Both sides as they may be in FLEE_AHEAD
---seconds, for one that leaves before the hits (order 95). own: the metal that who asks brings there (the commander)
-function ControlAM:RatioAt(x, z, which, margin, own)
+--seconds, for one that leaves before the hits (order 95). Ours and theirs too
+function ControlAM:RatioAt(x, z, which, margin)
 	local B = self:balance()
 	local foes = foesAt(B, x, z, which, margin or 0, FLEE_AHEAD)
-	return foes > 0 and (oursAt(B, x, z, FLEE_AHEAD) + (own or 0)) / foes or nil
+	if foes <= 0 then
+		return nil
+	end
+	local ours = oursAt(B, x, z, FLEE_AHEAD)
+	return ours / foes, ours, foes
 end
 
 -- the armies

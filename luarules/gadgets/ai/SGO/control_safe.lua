@@ -16,23 +16,17 @@ function ControlAM:initSafe()
 	self.UNSAFE_FRAME = {} ---@type table<integer, integer> cell -> the frame it was asked
 end
 
---what a builder of type UNIT is worth in a fight, with the part health of its health: the metal of a commander, else 0
-function ControlAM.OwnMetal(UNIT, health)
-	return UNIT.category == "commander" and (UNIT.metalCost or 0) * health or 0
-end
-
 --ours over the enemies seen that may fire soon at a builder of type UNIT at x, z (RatioAt), nil with none: what makes it
---flee there, and stay in flight. A commander counts itself, with the part health of its health (OwnMetal). The enemy
---towers only in a cell that they cover, as for its road (SafeRoad passes close to them), and not with homeFired, when
+--flee there, and stay in flight; ours and theirs too. A commander is not of ours, as every builder: what is around it
+--counts (order 114, pandaro). The enemy towers only in a cell that they cover, as for its road (SafeRoad passes close to them), and not with homeFired, when
 --one covers the middle of the base of who asks too: no shelter from it
-function ControlAM:StayRatio(UNIT, x, z, health, homeFired)
+function ControlAM:StayRatio(UNIT, x, z, homeFired)
 	local covered = not homeFired and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
-	return self:RatioAt(x, z, covered and "seen" or "mobile", nil, ControlAM.OwnMetal(UNIT, health))
+	return self:RatioAt(x, z, covered and "seen" or "mobile")
 end
 
 --a builder of type UNIT may work at x, z: true; else false and what is in the way: tower, mobile, road (out of the
---map). The range of the enemies is longer by its build distance: it may stand so far from x, z.
---A commander fights: its own metal counts with ours there (order 95), as when it flees (StayRatio)
+--map). The range of the enemies is longer by its build distance: it may stand so far from x, z
 function ControlAM:SafeAt(UNIT, x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
@@ -41,12 +35,12 @@ function ControlAM:SafeAt(UNIT, x, z)
 	if self.ai.enemyam:ThreatParts(UNIT, i) > 0 then
 		return false, "tower"
 	end
-	local margin, own = UNIT.buildDistance or 0, ControlAM.OwnMetal(UNIT, 1)
-	local ratio = self:RatioAt(x, z, nil, margin, own)
+	local margin = UNIT.buildDistance or 0
+	local ratio = self:RatioAt(x, z, nil, margin)
 	if not ratio or ratio >= SAFE_ENTER then
 		return true
 	end
-	ratio = self:RatioAt(x, z, "moving", margin, own)
+	ratio = self:RatioAt(x, z, "moving", margin)
 	return false, ratio and ratio < SAFE_ENTER and "mobile" or "tower"
 end
 

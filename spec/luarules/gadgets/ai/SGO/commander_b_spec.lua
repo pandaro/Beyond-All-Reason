@@ -441,30 +441,34 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		end
 
-		-- order 95: its own metal (1000 here) by its health counts with ours
-		it("alone it stays with a weak enemy; it flees from more, hit from fewer", function()
-			enemies(3) -- 810
-			assert.is_false(flee(100))
-			assert.is_false(flee(82))
-			assert.is_true(flee(80))
-			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.80 to=home job=nil ratio=0.99"))
-		end)
-
-		it("whole it flees from more metal than its own", function()
-			enemies(4) -- 1080
+		-- order 114 (pandaro): as every builder, its own metal (1000 here) does not count
+		it("alone it flees from one enemy, whole or hit; the line with what it counted and its step", function()
+			enemies(1)
 			assert.is_true(flee(100))
-			assert.equal(1, lines("event=leave health=1.00 to=home job=nil ratio=0.93"))
+			local text = "bflee unit=10 def=armcom event=leave health=1.00 to=home job=nil ratio=0.00 danger="
+			assert.equal(1, lines(text))
+			assert.equal(1, lines(" ours=0 foes=270 step=1"))
 		end)
 
-		it("with an army stronger it stays; with one weaker it flees by what it adds", function()
+		it("with an army stronger it stays, however hit; it flees from more than what is around it", function()
 			enemies(2)
 			army(4) -- 1080 over 540: r 2
-			assert.is_false(flee(50))
+			assert.is_false(flee(100))
 			assert.is_false(flee(10))
-			enemies(7) -- 1080 and its own over 1890
-			assert.is_false(flee(82))
-			assert.is_true(flee(50))
-			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.50 to=home job=nil ratio=0.84"))
+			enemies(5) -- 1350: with its own it would hold
+			assert.is_true(flee(100))
+			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=1.00 to=home job=nil ratio=0.80"))
+			assert.equal(1, lines(" ours=1080 foes=1350 step=1"))
+		end)
+
+		it("with a tower of ours beside it, it stays with who is worth less than the tower", function()
+			local ALL = world.ai.alliesam.ALL
+			local TOWER = { category = "turret", isImmobile = true, metalCost = 300, RANGE = { G = 430 } }
+			ALL[#ALL + 1] = { id = 850, team = SgoTeam.TEAM, UNIT = TOWER, finished = true, x = 400, z = 384 }
+			enemies(1)
+			assert.is_false(flee(100))
+			enemies(2)
+			assert.is_true(flee(100))
 		end)
 
 		it("leaves its job half done only to flee (order 65)", function()
@@ -482,17 +486,17 @@ describe("SGO CommanderB (order 49)", function()
 		-- order 87 (pandaro): back only where we are at least as strong as the enemy
 		it("with its health full it comes back only with the place it left ours, or with no enemy there", function()
 			enemies(8)
-			army(4) -- 1080 and its own over 2160
+			army(4) -- 1080 over 2160
 			assert.is_true(flee(50))
 			world.units[10].x, world.units[10].z = 32, 32 -- home, far from them
 			assert.is_true(flee(90))
-			assert.is_true(flee(100)) -- its health full, r 0.96 where it was
-			enemies(7) -- r 1.10, under SAFE_ENTER
+			assert.is_true(flee(100)) -- its health full, r 0.50 where it was
+			enemies(4) -- r 1.00, under SAFE_ENTER
 			assert.is_true(flee(100))
-			enemies(6) -- r 1.28
+			enemies(3) -- r 1.33
 			assert.is_false(flee(100))
 			assert.is_true(commander.waiting)
-			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=4 ratio=1.28"))
+			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=4 ratio=1.33"))
 			world.units[10].x, world.units[10].z = 384, 384
 			enemies(8)
 			assert.is_true(flee(50))
@@ -832,6 +836,7 @@ describe("SGO CommanderB (order 49)", function()
 			enemy(901, "armwar", 384 + 300, 384)
 			world.frame = 57
 			builderstm:Update()
+			world.orders = {}
 			world.frame = 64
 			world.ai.commandertm:LookDgun()
 			assert.equal(0, #world.orders)
@@ -1151,12 +1156,19 @@ describe("SGO CommanderB (order 49)", function()
 			assert.same({ 1150, 384 }, { fightAt() })
 		end)
 
+		local function ours1000(x) -- a unit of ours worth 1000 at x, 384
+			SgoTeam.place(world, 850, "armwar", 1, x, 384)
+			local UNIT, ALL = { metalCost = 1000, mtype = "bot", RANGE = { G = 200 } }, world.ai.alliesam.ALL
+			ALL[#ALL + 1] = { id = 850, team = SgoTeam.TEAM, UNIT = UNIT, finished = true }
+		end
+
 		it("waits where it is while its place is lost to the enemies; not when it follows a push (order 95)", function()
 			local LIST = world.ai.enemyam.LIST
 			commander:Job()
 			assert.same({ 750, 384 }, { fightAt() })
 			world.units[10].cmd = SgoTeam.CMD.FIGHT -- on its way
-			local HEAVY = { metalCost = 900, mtype = "bot", RANGE = { G = 200 } } -- its own 1000 over it: 1.1
+			ours1000(800)
+			local HEAVY = { metalCost = 900, mtype = "bot", RANGE = { G = 200 } } -- 1000 of ours over it: 1.1
 			LIST[1] = { UNIT = HEAVY, x = 800, z = 384 }
 			commander:Job()
 			local order = world.orders[#world.orders]
@@ -1181,6 +1193,7 @@ describe("SGO CommanderB (order 49)", function()
 			tactictm.ClosestFront = function()
 				return 900, 384
 			end
+			ours1000(900)
 			local HEAVY = { metalCost = 900, mtype = "bot", RANGE = { G = 200 } }
 			world.ai.enemyam.LIST[1] = { UNIT = HEAVY, x = 900, z = 384 }
 			commander:Job()
@@ -1344,7 +1357,7 @@ describe("SGO CommanderB (order 49)", function()
 			turn()
 			assert.is_false(commander.CARD.pushing)
 			world.armyLevel = 1
-			local ratio = 1.1 ---@type number ours over the enemies at its place, itself too (order 95)
+			local ratio = 1.1 ---@type number ours over the enemies at its place (order 95)
 			world.ai.controlam.StayRatio = function()
 				return ratio
 			end

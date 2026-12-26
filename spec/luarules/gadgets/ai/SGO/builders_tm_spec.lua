@@ -873,7 +873,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm:flee(world.frame)
 			assert.is_false(alliesam:Fled(20))
 			local controlam = world.ai.controlam
-			assert.same({ nil, 0 }, { controlam:RatioAt(x, z, "mobile"), controlam:RatioAt(x, z) })
+			assert.same({ nil, 0 }, { controlam:RatioAt(x, z, "mobile"), (controlam:RatioAt(x, z)) })
 			enemyam.STATICS[801] = nil
 			world.units[20].x, world.units[20].z, world.units[20].health = x, z, 50
 			builderstm:flee(world.frame)
@@ -985,22 +985,20 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		-- order 95: whatever its health
-		it("flee with ours under the enemy, 0, 0.5, not 1, 2, at any health; not with no enemy", function()
+		it("flee with ours under the enemy, 0, 0.5, not 1, 2; not with no enemy", function()
 			builder:OwnerBuilt()
 			local GOT = {}
 			for _, ratio in ipairs({ 0, 0.5, 1, 2 }) do
 				world.ai.controlam.RatioAt = function()
 					return ratio
 				end
-				for _, health in ipairs({ 1, 0.6, 0.4, 0.1 }) do
-					GOT[#GOT + 1] = builderstm:fleesAt(builder, 384, 384, health) and 1 or 0
-				end
+				GOT[#GOT + 1] = builderstm:fleesAt(builder, 384, 384) and 1 or 0
 			end
-			assert.same({ 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 }, GOT)
+			assert.same({ 1, 1, 0, 0 }, GOT)
 			world.ai.controlam.RatioAt = function()
 				return nil
 			end
-			local flees, ratio = builderstm:fleesAt(builder, 384, 384, 0.1)
+			local flees, ratio = builderstm:fleesAt(builder, 384, 384)
 			assert.same({ false, nil }, { flees, ratio })
 		end)
 
@@ -1040,8 +1038,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			local x, z = world.units[20].x, world.units[20].z
 			local FIELDS = world.ai.armygm.UNITS.armsolar
 			local flees = true
-			builderstm.fleesAt = function(_, unit, _, _, health)
-				assert.same({ builder, 1 }, { unit, health })
+			builderstm.fleesAt = function(_, unit)
+				assert.equal(builder, unit)
 				return flees
 			end
 			eco20()
@@ -1175,13 +1173,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.frame = world.frame + 60
 			local asked = 1
 			local RatioAt = world.ai.controlam.RatioAt
-			world.ai.controlam.RatioAt = function(this, x, z, which, margin, own)
+			world.ai.controlam.RatioAt = function(this, x, z, which, margin)
 				if x == POS.x and z == POS.z then
 					return asked
 				elseif x == POS.x + 40 then
 					return 0.85
 				end
-				return RatioAt(this, x, z, which, margin, own)
+				return RatioAt(this, x, z, which, margin)
 			end
 			local left = 0
 			builderstm.assign = function()
@@ -3758,7 +3756,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					world.ai.enemyam.STATICS[801] = { UNIT = TOWER, POS = { x = x, z = z } }
 					world.threat[world.grid:RawPosToIndex(x, z)] = 85
 					builderstm:flee(world.frame) -- the base looked at
-					assert.same({ false, true }, { builderstm.homeFired, (builderstm:fleesAt(builder, x, z, 1)) })
+					assert.same({ false, true }, { builderstm.homeFired, (builderstm:fleesAt(builder, x, z)) })
 					local orders = #world.orders
 					assert.is_false(builderstm:AntiairJob(builder))
 					world.ai.enemyam.STATICS[801], world.threat = nil, {}

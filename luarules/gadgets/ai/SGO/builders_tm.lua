@@ -1330,10 +1330,10 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 	return true
 end
 
---a place promised to the builder, for a job that does not ask ControlAM:SafeTo, where it would flee (fleesAt, whole)
+--a place promised to the builder, for a job that does not ask ControlAM:SafeTo, where it would flee (fleesAt)
 --is let go: true if so (order 95: it would flee, come back and be sent there again)
 function BuildersTM:dropUnsafe(builder, key, x, z)
-	if not self:fleesAt(builder, x, z, 1) then
+	if not self:fleesAt(builder, x, z) then
 		return false
 	end
 	self.ai.buildingstm:Release(key, builder.id)
@@ -1700,7 +1700,7 @@ function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
-		and not self:fleesAt(builder, targetX, targetZ, 1)
+		and not self:fleesAt(builder, targetX, targetZ)
 end
 
 --the lab of ours, finished, that makes something, closest to x, z, that the builder may help; nil if none
@@ -1869,16 +1869,15 @@ function BuildersTM:homeUnderFire() --an enemy tower known covers the middle of 
 	return x ~= nil and UNIT ~= nil and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
 end
 
---the builder flees at x, z (order 95): ours over the enemies there (ControlAM:StayRatio) is under 1, whatever its health
---(the part health; only the commander is worth less hit); never within FLEE_HOME of the middle of the base, but the commander.
---And the ratio
-function BuildersTM:fleesAt(builder, x, z, health)
+--the builder flees at x, z (order 95): ours over the enemies there (ControlAM:StayRatio) is under 1, whatever its health;
+--never within FLEE_HOME of the middle of the base, but the commander. And the ratio, ours and theirs
+function BuildersTM:fleesAt(builder, x, z)
 	local homeX, homeZ = self.homeX, self.homeZ
 	if homeX and not builder.isCommander and Toolbox.DistanceSquared(x, z, homeX, homeZ) <= FLEE_HOME * FLEE_HOME then
 		return false, nil
 	end
-	local ratio = self.ai.controlam:StayRatio(builder.UNIT, x, z, health, self.homeFired)
-	return ratio ~= nil and ratio < 1, ratio
+	local ratio, ours, foes = self.ai.controlam:StayRatio(builder.UNIT, x, z, self.homeFired)
+	return ratio ~= nil and ratio < 1, ratio, ours, foes
 end
 
 --every builder, the commander too (order 50, pandaro), flees by fleesAt where it is, before the hits: it leaves its job, given up
@@ -1897,7 +1896,8 @@ end
 --One that does not flee, on its way to a place that is lost, leaves the job (dropLost).
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy);
 --when it leaves with what fires there (danger: tower, mobile or none; - if not known) and how far it goes: to its
---nano turret or to the middle of the base, -1 to the army
+--nano turret or to the middle of the base, -1 to the army; of the commander also the metal counted, ours and foes, and
+--its step (order 114)
 function BuildersTM:flee(frame)
 	local alliesam, controlam, enter = self.ai.alliesam, self.ai.controlam, ControlAM.SAFE_ENTER
 	self.homeX, self.homeZ = self.ai.alliesam:Base(self.teamId)
@@ -1908,19 +1908,19 @@ function BuildersTM:flee(frame)
 			local part = health / most
 			local x, _, z = spGetUnitPosition(builder.id)
 			local fled = alliesam:Fled(builder.id)
-			local flees, back, ratio = false, false, nil ---@type boolean, boolean, number?
+			local flees, back = false, false ---@type boolean, boolean
+			local ratio, ours, foes ---@type number?, number?, number?
 			if not fled and x then
-				flees, ratio = self:fleesAt(builder, x, z, part)
+				flees, ratio, ours, foes = self:fleesAt(builder, x, z)
 			elseif fled and part >= 1 and x then
-				local here = controlam:StayRatio(builder.UNIT, x, z, part, self.homeFired)
+				local here = controlam:StayRatio(builder.UNIT, x, z, self.homeFired)
 				local fledX, fledZ = alliesam:FledFrom(builder.id)
-				local own = ControlAM.OwnMetal(builder.UNIT, part)
-				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile", nil, own) or nil
+				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile") or nil
 				back = (not here or here >= enter) and (not ratio or ratio >= enter)
 			end
 			if flees then
 				builder.fleeRatio = ratio or -1
-				self:leave(builder, part, frame)
+				self:leave(builder, part, frame, ours, foes)
 			elseif back then
 				builder.fleeRatio = ratio or -1
 				self:FleeEnd(builder, "back", frame)
@@ -1960,7 +1960,7 @@ function BuildersTM:dropLost(builder, x, z, frame)
 		local POS = gridgm.CELLS[gridgm:RawPosToIndex(askX, askZ)].POS
 		askX, askZ = POS.x, POS.z
 	end
-	local ratio = self.ai.controlam:RatioAt(askX, askZ, nil, nil, ControlAM.OwnMetal(builder.UNIT, 1))
+	local ratio = self.ai.controlam:RatioAt(askX, askZ)
 	if not ratio or ratio >= 1 then
 		return
 	end
@@ -1975,8 +1975,9 @@ function BuildersTM:dropLost(builder, x, z, frame)
 	end
 end
 
-function BuildersTM:leave(builder, part, frame)
+function BuildersTM:leave(builder, part, frame, ours, foes)
 	local job = builder.job
+	local step = builder.isCommander and self.ai.commandertm:Step(builder.id)
 	if PAIR_JOBS[job] and builder.pairNext == "tower" then --its extractor, if begun: the tower after
 		builder.pairID = builder.buildingID or false
 	end
@@ -2023,6 +2024,9 @@ function BuildersTM:leave(builder, part, frame)
 			danger,
 			far
 		)
+		if step then
+			text = text .. string.format(" ours=%d foes=%d step=%d", ours or 0, foes or 0, step)
+		end
 		DebugGM.BB(frame, self.teamId, "bflee", text)
 	end
 end
@@ -2352,7 +2356,7 @@ function BuildersTM:pushRepair()
 		if x and front and not builder.isCommander then
 			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
 			local work = moved or self.ai.ecoam:WorkNear(self.teamId, builder.id, builder.UNIT, unitX, unitZ)
-			if work and not self:fleesAt(builder, x, z, 1) then
+			if work and not self:fleesAt(builder, x, z) then
 				builder.pushX, builder.pushZ = x, z
 				builder:Fight(x, z, tactictm:armyWhy())
 			end
