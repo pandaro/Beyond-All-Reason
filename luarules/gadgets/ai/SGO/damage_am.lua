@@ -7,10 +7,6 @@ local LAYERS = Toolbox.LAYERS ---@type string[]
 local DECAY_FRAMES = 300 --@tune 150 600 a cell fades every 10 seconds
 local DECAY = 0.9 --@tune 0.45 1 what is left of it; with math.floor it reaches 0
 local CHANNEL = DebugGM.CHANNELS.damageam ---@type integer of the drawings
---TEMPORARY: the metal of the units without weapons (economy, builders, labs) of a team lost within BIG_DAMAGE_WINDOW
---frames from the first hit that makes a big damage, received by an ally or dealt by us to an enemy (an event)
-local BIG_DAMAGE_METAL = 1000 --@tune 500 2000
-local BIG_DAMAGE_WINDOW = 900 --@tune 450 1800
 --order 46, the black box only, no choice reads it: for every team of SGO and every type of tower of the ground of
 --its (category turret, a range on the ground), the damage dealt in metal (dealt) and the metal of its towers finished
 --(UnitBuilt), both halved every WORTH_HALF_LIFE frames, so the sums follow the game; a line towerworth a minute for each
@@ -60,7 +56,6 @@ function DamageAM:Init()
 	self.TOWERS = {} ---@type table<integer, table?>
 	self.quitFrame = DebugGM.QuitFrame() ---@type integer?
 	self.endDone = false ---@type boolean the lines towerdealt of the end written
-	self.WINDOWS = {} ---@type table<integer, table?> team -> { start, the frame of its first hit; metal, lost since }
 	--the black box (DebugGM.BLACKBOX): of our units, the frame of the last line hit and the unit of ArmyGM that hit
 	--last (false if unknown); of the enemies, the team of ours that hit last
 	self.HIT_LINE, self.HIT_BY, self.DEALER = {}, {}, {} ---@type table<integer, integer?>, table<integer, table|false|nil>, table<integer, integer?>
@@ -131,7 +126,6 @@ function DamageAM:received(unit, attacker, damage)
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self:addTo(self.DAMAGE, i, layer, metal)
 	local ATTACKER = attackerDef and self.ai.armygm.DEFS[attackerDef] ---@type table?
-	self:bigDamage(self.ai.alliesam, unit:Team(), UNIT, metal, x, z, "received", ATTACKER and ATTACKER.name)
 	if DebugGM.BLACKBOX then
 		self.HIT_KNOWN[unitID] = ATTACKER and ATTACKER.isImmobile and self:towerKnown(attacker:ID()) or nil
 		self:bbHit(unitID, unit:Team(), UNIT, x, z, ATTACKER or false, attacker and attacker:ID(), damage:Damage())
@@ -150,7 +144,6 @@ function DamageAM:dealt(unit, damage, attacker) --by us to an enemy
 	end
 	local x, _, z = spGetUnitPosition(unitID)
 	local metal = self:metalOf(UNIT, damage:Damage())
-	self:bigDamage(enemyam, unit:Team(), UNIT, metal, x, z, "dealt", nil)
 	local attackerID = attacker:ID()
 	local defID = spGetUnitDefID(attackerID)
 	local tower = isTower(defID and self.ai.armygm.DEFS[defID])
@@ -347,27 +340,6 @@ function DamageAM:bbDead(unitID)
 			)
 			DebugGM.BB(frame, dealer, "aakill", text)
 		end
-	end
-end
-
---the metal lost by the units without weapons of a team: an event of the module of the team when it passes
---BIG_DAMAGE_METAL within BIG_DAMAGE_WINDOW from the first hit, then the window starts again. attacker: the name of the
---type of the unit that hit last, when it is known
-function DamageAM:bigDamage(module, team, UNIT, metal, x, z, direction, attacker)
-	if not module or UNIT.maxRange > 0 or UNIT.strikeRange > 0 then
-		return
-	end
-	local frame = self.game:Frame()
-	local WINDOW = self.WINDOWS[team] or { start = frame, metal = 0 }
-	self.WINDOWS[team] = WINDOW
-	if frame - WINDOW.start > BIG_DAMAGE_WINDOW then
-		WINDOW.start, WINDOW.metal = frame, 0
-	end
-	WINDOW.metal = WINDOW.metal + metal
-	if WINDOW.metal >= BIG_DAMAGE_METAL then
-		local DATA = { direction = direction, metal = WINDOW.metal, x = x, z = z, attacker = attacker }
-		module:AddEvent(team, "bigDamage", DATA)
-		WINDOW.start, WINDOW.metal = frame, 0
 	end
 end
 

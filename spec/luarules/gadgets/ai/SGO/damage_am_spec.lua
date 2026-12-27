@@ -527,11 +527,10 @@ describe("SGO DamageAM", function()
 	end)
 
 	describe("the events", function()
-		local enemyam, alliesam ---@type table, table
+		local enemyam ---@type table
 
 		before_each(function()
 			enemyam = SgoAlly.add(world, "enemy_am", "EnemyAM")
-			alliesam = SgoAlly.add(world, "allies_am", "AlliesAM")
 		end)
 
 		local function kinds(module)
@@ -549,34 +548,6 @@ describe("SGO DamageAM", function()
 			assert.same({ "unknownHit", "lab" }, kinds(enemyam)) -- the lab that makes it, deduced
 			local POS = world.grid.CELLS[LAND].POS
 			assert.same({ name = "tank", level = 1, hit = 1, x = POS.x, z = POS.z }, enemyam:Events(0)[1].DATA)
-		end)
-
-		it("tells a big damage to the units without weapons of an ally, within the window", function()
-			world:place(10, "fusion", 2, LAND) -- 3300 metal, 500 hp
-			world:place(11, "tank", 2, LAND)
-			hit(11, 500)
-			hit(10, 100) -- 660
-			world.frame = 1000
-			hit(10, 100) -- the window is over: 660 again
-			assert.same({}, kinds(alliesam))
-
-			world.frame = 1100
-			hit(10, 100)
-			assert.same({ "bigDamage" }, kinds(alliesam))
-			local EVENT = alliesam:Events(0)[1]
-			assert.same({ 2, "received", 1320 }, { EVENT.team, EVENT.DATA.direction, EVENT.DATA.metal })
-			assert.equal("tank", EVENT.DATA.attacker) -- the type of the unit that hit last
-		end)
-
-		it("tells a big damage that we deal to an enemy", function()
-			world:place(20, "fusion", ENEMY, LAND)
-			world:place(21, "tank", 1, LAND)
-			hit(20, 200, 21)
-
-			assert.same({ "bigDamage" }, kinds(enemyam))
-			assert.same({ ENEMY, "dealt" }, { enemyam:Events(0)[1].team, enemyam:Events(0)[1].DATA.direction })
-			hit(20, 200, 21, nil, true) -- a paralysis
-			assert.equal(1, #kinds(enemyam))
 		end)
 	end)
 end)

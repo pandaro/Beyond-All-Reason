@@ -77,7 +77,7 @@ local spGetTeamUnitDefCount = Spring.GetTeamUnitDefCount
 ---@field seq integer from 1, one more for every event of the module
 ---@field frame integer
 ---@field team integer
----@field kind string lab, tier, class, bigProject, eco, energyTier, ecoCluster, unknownHit, bigDamage
+---@field kind string lab, tier, class, bigProject, eco, energyTier, ecoCluster, unknownHit
 ---@field DATA table
 
 local function labOf(UNIT, UNITS) --the LAB of a factory, nil if it makes nothing that moves
@@ -368,7 +368,6 @@ function Players:MiddleBase() --the middle of the bases of the teams alive: x, z
 	return x / count, z / count
 end
 
---DamageAM gives its events here too
 function Players:AddEvent(team, kind, DATA)
 	self.lastEvent = self.lastEvent + 1
 	local frame = self.game:Frame()
