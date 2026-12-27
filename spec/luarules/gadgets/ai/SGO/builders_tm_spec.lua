@@ -3019,8 +3019,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			ASKED[#ASKED + 1] = { x, z, UNIT and UNIT.name }
 			return 85
 		end
-		builderstm.homeX, builderstm.homeZ = 300, 200
-		assert.is_true(builderstm:homeUnderFire())
+		local HOME_FIRED = world.ai.controlam.HOME_FIRED
+		world.ai.alliesam.Base = function()
+			return 300, 200
+		end
+		builderstm.LIST = {} -- nobody to flee: only the base is looked at
+		builderstm:flee(world.frame)
+		assert.is_true(HOME_FIRED[SgoTeam.TEAM])
 		local POS = world.grid.CELLS[cell(4, 3)].POS
 		statictm.VOTES[1] = { i = cell(4, 3), breach = 1, choke = 0 }
 		statictm.Vote = function()
@@ -3037,7 +3042,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			{ POS.x, POS.z, BUILDER.name },
 		}, ASKED)
 		builderstm.BUILDER = nil -- no builder yet: no base under fire
-		assert.is_false(builderstm:homeUnderFire())
+		builderstm:flee(world.frame)
+		assert.is_false(HOME_FIRED[SgoTeam.TEAM])
 	end)
 
 	describe("the tower of an extractor", function()
@@ -3988,7 +3994,10 @@ describe("SGO BuildersTM and BuildersB", function()
 					world.ai.enemyam.STATICS[801] = { UNIT = TOWER, POS = { x = x, z = z } }
 					world.threat[world.grid:RawPosToIndex(x, z)] = 85
 					builderstm:flee(world.frame) -- the base looked at
-					assert.same({ false, true }, { builderstm.homeFired, (builderstm:fleesAt(builder, x, z)) })
+					assert.same(
+						{ false, true },
+						{ world.ai.controlam.HOME_FIRED[SgoTeam.TEAM], (builderstm:fleesAt(builder, x, z)) }
+					)
 					local orders = #world.orders
 					assert.is_false(builderstm:AntiairJob(builder))
 					world.ai.enemyam.STATICS[801], world.threat = nil, {}

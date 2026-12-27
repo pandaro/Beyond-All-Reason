@@ -1,7 +1,8 @@
 --how the economy of the team goes: now (a short average of what the engine says every second), the history (one entry
 --for every sample of the statistics of the engine, with the average level of the storage, that the engine does not
---keep) and the trends (the slope of the history over a few windows); the wind and the tides of the map; and if it
---lets a lab of level 3 (T3Economy) be made: facts, by thresholds. What to make of it is for ManagementTM
+--keep) and the trends (the slope of the history over a few windows); the wind and the tides of the map; how
+--ready it is for the advanced lab (T2Economy) and if it lets a lab of level 3 (T3Economy) be made: facts, by thresholds.
+--What to make of it is for ManagementTM and LabsTM
 EconomyTM = class(Module)
 
 shard_include("toolbox")
@@ -12,6 +13,10 @@ local ENERGY_SHORT = 0.25 --@tune 0.125 0.5 part of the storage under which the 
 local RATIO_MINUTES = 1 --of the history: metal produced over spent, in the line [SGO economy] (WriteStats)
 --tidal generators in the water, for a builder that makes them, if the tides of the map (Game.tidal) are TIDAL_LEAST or more
 local TIDAL_LEAST = 15 --@tune 8 30
+--order 89: the economy of the advanced lab (T2Economy): two values, each linear from 0 to 1 between its limits: the metal
+--income (T2_INCOME_LOW to T2_INCOME_HIGH), the metal stored over the storage (empty to full)
+local T2_INCOME_LOW = 25 --@tune 15 35
+local T2_INCOME_HIGH = 35 --@tune 25 50
 --order 62 (pandaro): the economy of the lab of level 3 (T3Economy), the energy income at least T3_ENERGY ("the energy you
 --have counts, not where it comes from") and the metal income at least T3_INCOME - T3_STORED times the metal stored over
 --the storage
@@ -118,6 +123,17 @@ end
 
 function EconomyTM:Tidal() --the tides are enough for tidal generators, where the water is
 	return self.tidal >= TIDAL_LEAST
+end
+
+--the two values of the economy for the advanced lab, summed (see T2_INCOME_LOW), and "income=32.0:0.70 stored=0.00:0.00"
+--(each value and its part) if text
+function EconomyTM:T2Economy(text)
+	local stored, income = self:Part("metal", 0), self:Now("metal", "income")
+	local incomePart = Toolbox.Ramp(income, T2_INCOME_LOW, T2_INCOME_HIGH)
+	if not text then
+		return incomePart + stored
+	end
+	return incomePart + stored, string.format("income=%.1f:%.2f stored=%.2f:%.2f", income, incomePart, stored, stored)
 end
 
 --the economy is enough for the lab of level 3 (see T3_ENERGY); the incomes of energy and metal and the metal stored

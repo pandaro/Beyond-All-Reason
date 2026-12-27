@@ -5,7 +5,8 @@ shard_include("toolbox")
 --(order 43), and the units and the towers of the alliance that may fire there are worth SAFE_ENTER times the enemies
 --that may, the ones remembered too (EnemyAM.MEMORY: who goes there would find them); for the commander its own Strength
 --in place of ours. The type of the builder, its unit ID and where it is are given by who asks. And if it holds where it
---is (StayRatio): who asks says under what it flees; and the threat on what is ours (BaseThreat)
+--is (StayRatio): who asks says under what it flees; if an enemy tower covers the base of a team (LookHome); and the
+--threat on what is ours (BaseThreat)
 
 local SAFE_ENTER = 1.2 --@tune 1 1.5 ours over the enemy from which a builder goes there; over 1, where it is lost
 ControlAM.SAFE_ENTER = SAFE_ENTER
@@ -18,6 +19,7 @@ function ControlAM:initSafe()
 	self.CELL_FOES = {} ---@type table<integer, number> cell -> the metal of the enemies at its centre (cellUnsafe)
 	self.CELL_OURS = {} ---@type table<integer, number> cell -> and of ours
 	self.UNSAFE_FRAME = {} ---@type table<integer, integer> cell -> the frame it was asked
+	self.HOME_FIRED = {} ---@type table<integer, boolean> team of SGO -> LookHome, as it was last looked at
 end
 
 --what the commander unitID is worth against the enemies near it (order 116, pandaro): COMMANDER_PART of its metal by its
@@ -30,11 +32,19 @@ function ControlAM:Strength(UNIT, unitID)
 	return health and most > 0 and UNIT.metalCost * COMMANDER_PART * health / most or 0
 end
 
---ours over the enemies seen that may fire soon at the builder unitID of type UNIT at x, z (RatioAt), nil with none: what
---makes it flee there, and stay in flight; ours and theirs too. Of the commander only its Strength counts. The enemy towers
---only in a cell that they cover, as for its road (SafeRoad passes close to them), and not with homeFired, when one covers the middle of the base of who asks too: no shelter from it
-function ControlAM:StayRatio(UNIT, x, z, homeFired, unitID)
-	local covered = not homeFired and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
+--looks if an enemy tower known covers the middle of the base of the team, for UNIT, the type of the builder of its faction
+--(nil: none yet, no). For StayRatio, till the next look: BuildersTM asks it at its turn, before who flees (flee)
+function ControlAM:LookHome(teamId, UNIT)
+	local x, z = self.ai.alliesam:Base(teamId)
+	self.HOME_FIRED[teamId] = x ~= nil and UNIT ~= nil and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
+end
+
+--ours over the enemies seen that may fire soon at the builder unitID of type UNIT of teamId at x, z (RatioAt), nil with
+--none: what makes it flee there, and stay in flight; ours and theirs too. Of the commander only its Strength counts. The
+--enemy towers only in a cell that they cover, as for its road (SafeRoad passes close to them), and not while one covers the middle of
+--the base of teamId too (LookHome): no shelter from it
+function ControlAM:StayRatio(UNIT, x, z, teamId, unitID)
+	local covered = not self.HOME_FIRED[teamId] and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
 	return self:RatioAt(x, z, covered and "seen" or "mobile", nil, self:Strength(UNIT, unitID))
 end
 

@@ -10,7 +10,7 @@ shard_include("faction_lists")
 --and how (and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
 --turrets; the opening (Openings), all of it; which energy, and when a builder of level 1 makes it (RoleEnergy); the
 --order of the economy of level 2 (T2EcoJobs), the advanced fusion, the big yards (YardFree); the T1 lab
---to reclaim (the old energy: NanosTM); and the economic part of the labs, that LabsTM decides (T2Economy, MetalSpare)
+--to reclaim (the old energy: NanosTM); and the economic part of the labs, that LabsTM decides (MetalSpare)
 ManagementTM = class(Chooser)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
@@ -57,12 +57,6 @@ local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
 local WIND_AVERAGE = 7.5 --@tune 3.75 15
 local WIND_EARLY = 12 --@tune 6 24
 local FIRST_SOLARS = 2 --@tune 1 4
---order 89: the economic part of the sum of LabsTM:t2Sum, the advanced lab: three values, each linear from 0 to 1 between
---its limits: the metal income (T2_INCOME_LOW to T2_INCOME_HIGH), the metal stored over the storage (empty to full), the
---nano turrets of the base (INPUTS.nanos, not the ones of the front: 0 to T2_NANOS)
-local T2_INCOME_LOW = 25 --@tune 15 35
-local T2_INCOME_HIGH = 35 --@tune 25 50
-local T2_NANOS = 3 --@tune 1 6
 local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
 --order 15: the metal is held (MetalSpare: another T1 lab, LabsTM:spareLab): metalHeld at SPARE_HELD or more and
 --metalSurplus at SPARE_SURPLUS or more
@@ -885,21 +879,6 @@ function ManagementTM:yardLine(event, UNIT, unitID, second, builder, more)
 end
 
 -- the economic part of the labs (LabsTM decides them)
-
---the three economic values of the advanced lab, summed (see T2_INCOME_LOW), and "income=32.0:0.70 stored=0.00:0.00
---nanos=3:1.00" (each value and its part) if text
-function ManagementTM:T2Economy(text)
-	local economytm = self.ai.economytm
-	local stored, income, nanos = economytm:Part("metal", 0), economytm:Now("metal", "income"), self:Input("nanos")
-	local incomePart = Toolbox.Ramp(income, T2_INCOME_LOW, T2_INCOME_HIGH)
-	local nanosPart = Toolbox.Ramp(nanos, 0, T2_NANOS)
-	local sum = incomePart + stored + nanosPart
-	if not text then
-		return sum
-	end
-	local form = "income=%.1f:%.2f stored=%.2f:%.2f nanos=%d:%.2f"
-	return sum, string.format(form, income, incomePart, stored, stored, nanos, nanosPart)
-end
 
 function ManagementTM:MetalSpare() --the metal is held: another T1 lab would spend it (see SPARE_HELD)
 	return self:Input("metalHeld") >= SPARE_HELD and self:Input("metalSurplus") >= SPARE_SURPLUS

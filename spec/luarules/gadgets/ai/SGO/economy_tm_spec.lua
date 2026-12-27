@@ -301,6 +301,16 @@ describe("SGO EconomyTM", function()
 			assert.are.equal("wind", world.ai.managementtm:EnergyKind())
 		end)
 
+		it("sum for the advanced lab the metal income from 25 to 35 and the metal stored", function()
+			local NOW = economytm.NOW.metal
+			NOW.income = 40
+			assert.equal(1, economytm:T2Economy()) -- no storage
+			NOW.income, NOW.level, NOW.storage = 30, 250, 1000
+			assert.same({ 0.75, "income=30.0:0.50 stored=0.25:0.25" }, { economytm:T2Economy(true) })
+			NOW.income = 20
+			assert.equal(0.25, economytm:T2Economy())
+		end)
+
 		it("have tidal generators where the tides are 15 or more", function()
 			assert.is_false(economytm:Tidal())
 			load(function()

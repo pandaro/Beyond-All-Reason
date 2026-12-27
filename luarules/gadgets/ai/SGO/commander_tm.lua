@@ -495,7 +495,7 @@ end
 --order 95: it may go to wait at x, z: its strength over the enemies there is SAFE_ENTER or more (it would flee at 1,
 --FleesAt): else, back from a flight, it would go again to the place it lost
 function CommanderTM:mayGo(CARD, x, z)
-	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, self.ai.builderstm.homeFired, CARD.id)
+	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, self.teamId, CARD.id)
 	return not ratio or ratio >= ControlAM.SAFE_ENTER
 end
 
@@ -648,8 +648,7 @@ end
 --it would flee at x, z (order 116, pandaro): its strength over the enemies there (ControlAM:StayRatio) is 1 or less, in the
 --base too. And the ratio, ours and theirs
 function CommanderTM:FleesAt(id, x, z)
-	local UNIT, homeFired = self.CARDS[id].B.UNIT, self.ai.builderstm.homeFired
-	local ratio, ours, foes = self.ai.controlam:StayRatio(UNIT, x, z, homeFired, id)
+	local ratio, ours, foes = self.ai.controlam:StayRatio(self.CARDS[id].B.UNIT, x, z, self.teamId, id)
 	return ratio ~= nil and ratio <= 1, ratio, ours, foes
 end
 

@@ -9,14 +9,16 @@ shard_include("openings")
 --(ManagementTM:LabToReclaim). A line "[SGO t2]" at every step (DebugGM.LINES.t2, on in the commit: they are few)
 --TEMPORARY, all the numbers
 --the advanced lab (t2Due; order 82, pandaro, 21 December 2026): due with a sum of four values at least T2_SUM, each
---linear from 0 to 1 between its limits, plus T2_BASE: three of the economy (ManagementTM:T2Economy: the metal income,
---the metal stored, the nano turrets of the base) and the advantage (T2_ARMY_LOW to T2_ARMY_HIGH). The T2_BASE of each
+--linear from 0 to 1 between its limits, plus T2_BASE: two of the economy (EconomyTM:T2Economy: the metal income,
+--the metal stored), the nano turrets of the base (INPUTS.nanos of ManagementTM, not the ones of the front: 0 to
+--T2_NANOS) and the advantage (T2_ARMY_LOW to T2_ARMY_HIGH). The T2_BASE of each
 --is there so that no value at 0 blocks it alone. With 3 nano turrets and our army as the enemy's it starts earlier than the rule before (32 - 7 x the metal
 --stored over the storage: 28 of income with the storage empty, not 32); with the army at 0.66 (ours at minute 10 in
 --the base of order 81) it wants 35 of income with the storage empty, or 30 at half. While it is under way, no push
 --starts (t2Building: pushBlock) and the T1 labs wait while the metal stored is less than what it lacks to be finished
 --(T1LabsHeld, hold; pandaro, 24 December 2026: no threshold of ours, "if we have all the metal that builds it, the rest
 --we may spend"): there the metal is what limits the advanced lab, over it the build power is
+local T2_NANOS = 3 --@tune 1 6
 local T2_ARMY_LOW = 0.5 --@tune 0.25 0.75
 local T2_ARMY_HIGH = 1 --@tune 0.75 1.5
 local T2_BASE = 0.1 --@tune 0 0.25 added to each of the four
@@ -95,14 +97,16 @@ end
 --the sum of t2Due, and "income=32.0:0.70 stored=0.00:0.00 nanos=3:1.00 army=1.00:1.00 sum=3.10" (each value and its
 --part, without T2_BASE) if text
 function LabsTM:t2Sum(text)
-	local economy, words = self.ai.managementtm:T2Economy(text)
-	local army = self:Input("advantage")
+	local economy, words = self.ai.economytm:T2Economy(text)
+	local nanos, army = self.ai.managementtm:Input("nanos"), self:Input("advantage")
+	local nanosPart = Toolbox.Ramp(nanos, 0, T2_NANOS)
 	local armyPart = Toolbox.Ramp(army, T2_ARMY_LOW, T2_ARMY_HIGH)
-	local sum = economy + armyPart + 4 * T2_BASE
+	local sum = economy + nanosPart + armyPart + 4 * T2_BASE
 	if not text then
 		return sum
 	end
-	return sum, string.format("%s army=%.2f:%.2f sum=%.2f", words, army, armyPart, sum)
+	local form = "%s nanos=%d:%.2f army=%.2f:%.2f sum=%.2f"
+	return sum, string.format(form, words, nanos, nanosPart, army, armyPart, sum)
 end
 
 --1 if the advanced lab may be asked (see T2_SUM), else 0. The line "[SGO t2] ... event=due due=1 income=..." (t2Sum)

@@ -158,7 +158,7 @@ function BuildersTM:shelter(builder, x, z, reach)
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, NANO_KEY)) do
 		local distance = CARD.x and CARD.finished and Toolbox.DistanceSquared(x, z, CARD.x, CARD.z) or math.huge
 		if distance < least and mapgm:Reachable(builder.UNIT.mtype, x, z, CARD.x, CARD.z) then
-			local ratio = controlam:StayRatio(builder.UNIT, CARD.x, CARD.z, self.homeFired, builder.id)
+			local ratio = controlam:StayRatio(builder.UNIT, CARD.x, CARD.z, self.teamId, builder.id)
 			if not ratio or ratio >= ControlAM.SAFE_ENTER then
 				best, least = CARD, distance
 			end

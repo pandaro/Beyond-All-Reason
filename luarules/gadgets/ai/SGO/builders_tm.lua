@@ -140,7 +140,6 @@ function BuildersTM:Init()
 	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
 	self.TO_BUILD = {} ---@type table[] what toBuild gives
 	self.homeX, self.homeZ = nil, nil ---@type number?, number? the middle of our base at the last turn (fleesAt)
-	self.homeFired = false ---@type boolean at the last turn, an enemy tower covers the middle of our base (ControlAM:StayRatio)
 	self:initPosts() --builders_posts.lua
 	self:initVictory() --builders_victory.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
@@ -1938,11 +1937,6 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
-function BuildersTM:homeUnderFire() --an enemy tower known covers the middle of our base, for the builder of the faction
-	local x, z, UNIT = self.homeX, self.homeZ, self.BUILDER
-	return x ~= nil and UNIT ~= nil and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
-end
-
 --the builder flees at x, z (order 95): ours over the enemies there (ControlAM:StayRatio) is under 1, whatever its health;
 --never within FLEE_HOME of the middle of the base. Of the commander CommanderTM:FleesAt says it. And the ratio, ours and
 --theirs
@@ -1954,7 +1948,7 @@ function BuildersTM:fleesAt(builder, x, z)
 	if homeX and Toolbox.DistanceSquared(x, z, homeX, homeZ) <= FLEE_HOME * FLEE_HOME then
 		return false, nil
 	end
-	local ratio, ours, foes = self.ai.controlam:StayRatio(builder.UNIT, x, z, self.homeFired, builder.id)
+	local ratio, ours, foes = self.ai.controlam:StayRatio(builder.UNIT, x, z, self.teamId, builder.id)
 	return ratio ~= nil and ratio < 1, ratio, ours, foes
 end
 
@@ -1979,7 +1973,7 @@ end
 function BuildersTM:flee(frame)
 	local alliesam, controlam, enter = self.ai.alliesam, self.ai.controlam, ControlAM.SAFE_ENTER
 	self.homeX, self.homeZ = self.ai.alliesam:Base(self.teamId)
-	self.homeFired = self:homeUnderFire()
+	controlam:LookHome(self.teamId, self.BUILDER)
 	for _, builder in ipairs(self.LIST) do
 		local health, most = spGetUnitHealth(builder.id)
 		if builder.ready and health and most > 0 then
@@ -1996,7 +1990,7 @@ function BuildersTM:flee(frame)
 				flees, ratio, ours, foes = self:fleesAt(builder, x, z)
 				why = flees and "enemy" or nil
 			elseif fled and part >= 1 and x then
-				local here = controlam:StayRatio(builder.UNIT, x, z, self.homeFired, builder.id)
+				local here = controlam:StayRatio(builder.UNIT, x, z, self.teamId, builder.id)
 				local fledX, fledZ = alliesam:FledFrom(builder.id)
 				local strength = controlam:Strength(builder.UNIT, builder.id)
 				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile", nil, strength) or nil

@@ -475,7 +475,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 				enemy(1000, 1, 300)
 				army(31, OURS, 1000, 5000)
 				assert.same({ false, "mobile" }, safeFor(10))
-				assert.near(1800 / 1501, control:StayRatio(COM, 1000, 100, false, 10), 1e-9)
+				assert.near(1800 / 1501, control:StayRatio(COM, 1000, 100, OURS, 10), 1e-9)
 				enemyam.LIST[1], enemyam.LIST[2] = nil, nil
 				tower[world.grid:RawPosToIndex(1000, 100)] = 1
 				assert.same({ false, "tower" }, safeFor(10))
@@ -495,7 +495,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 				local function metal(unitID)
 					world.frame = world.frame + 1
 					local TYPE = unitID and COM or UNIT
-					return (select(3, control:StayRatio(TYPE, 1000, 100, false, unitID)))
+					return (select(3, control:StayRatio(TYPE, 1000, 100, OURS, unitID)))
 				end
 				enemy(1000 + 700, 400, 300)
 				enemyam.LIST[1].UNIT.speed = 40 -- 380 in 2 seconds, 700 in 10
@@ -516,9 +516,18 @@ describe("SGO ControlAM, the territory and the quotas", function()
 
 		it("holds or not where it is: the towers only in a cell they cover, never with the base under one", function()
 			local x = 1000
+			local HOME = world.grid.CELLS[cell(1, 6)]
+			world.ally.alliesam.Base = function(_, teamId)
+				if teamId == OURS then
+					return HOME.POS.x, HOME.POS.z
+				end
+			end
+			-- as after a look at the base of OURS, with an enemy tower over it or not
 			local function stay(homeFired)
 				world.frame = world.frame + 1
-				return control:StayRatio(UNIT, x, 100, homeFired)
+				tower[cell(1, 6)] = homeFired and 1 or nil
+				control:LookHome(OURS, UNIT)
+				return control:StayRatio(UNIT, x, 100, OURS)
 			end
 			assert.is_nil(stay(false))
 			enemyam.STATICS[900] = {
@@ -531,7 +540,15 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			tower[world.grid:RawPosToIndex(x, 100)] = 1
 			assert.equal(0.5, stay(false))
 			assert.equal(2, stay(true))
-			assert.same({ 0.5, 200, 400 }, { control:StayRatio(UNIT, x, 100, false) }) -- and ours and theirs
+			tower[cell(1, 6)] = nil
+			assert.equal(2, (control:StayRatio(UNIT, x, 100, OURS))) -- till the next look
+			assert.equal(0.5, (control:StayRatio(UNIT, x, 100, ALLIED))) -- the base of another team
+			assert.same({ 0.5, 200, 400 }, { stay(false) }) -- and ours and theirs
+			tower[cell(1, 6)] = 1
+			control:LookHome(OURS, nil) -- no builder yet
+			control:LookHome(ALLIED, UNIT) -- no base
+			assert.same({ [OURS] = false, [ALLIED] = false }, control.HOME_FIRED)
+			tower[cell(1, 6)] = nil
 			enemyam.STATICS[900] = nil
 		end)
 
