@@ -81,7 +81,6 @@ function StaticAM:Init()
 	--the free paths (order 54): the closed cells now and the ones of the last paths, by cell and in a list
 	self.CLOSED, self.NEXT_CLOSED = grid:NewDense(), grid:NewDense()
 	self.CLOSED_LIST, self.NEXT_CLOSED_LIST = {}, {} ---@type integer[], integer[]
-	self.BASE_X, self.BASE_Z = {}, {} ---@type number[], number[] the starts of the teams of the alliance alive
 	self.FREE = {} ---@type table<integer, integer[]?> base target cell -> its free path from the entry, the entry first
 	self.freeStale = true ---@type boolean the free paths are to make again
 	self.freeSearches = 0 ---@type integer
@@ -158,15 +157,10 @@ function StaticAM:FreePath(i)
 	return self.FREE[i]
 end
 
---x, z is in a base of the alliance: within Toolbox.BASE_REACH of the start of a team alive (order 54)
+--x, z is in a base of the alliance: within Toolbox.BASE_REACH of the base of a team alive (Players:Base; order 54)
 function StaticAM:InBases(x, z)
-	local XS, ZS, reach = self.BASE_X, self.BASE_Z, Toolbox.BASE_REACH
-	for n = 1, #XS do
-		if (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2 <= reach * reach then
-			return true
-		end
-	end
-	return false
+	local _, _, least = self.ai.alliesam:ClosestBase(x, z)
+	return least ~= nil and least <= Toolbox.BASE_REACH * Toolbox.BASE_REACH
 end
 
 -- the traffic
@@ -411,24 +405,25 @@ function StaticAM:isOutside(i)
 	return state == "neutral" or state == "enemy"
 end
 
--- the targets: the starts of the teams of the alliance, the groups of spots where we have a spot, the labs that are
+-- the targets: the bases of the teams of the alliance (Players:Base), the groups of spots where we have a spot, the labs that are
 -- there, built or under way, of the teams of SGO: not the ones of the humans and of the other AIs
 
 function StaticAM:lookTargets(GROUND)
 	local CELLS, KINDS = self.NEXT_TARGETS, self.NEXT_KINDS
 	Toolbox.ClearTail(CELLS, 0)
 	Toolbox.ClearTail(KINDS, 0)
-	local control, ecoam = self.ai.controlam, self.ai.ecoam
-	for _, teamId in ipairs(Spring.GetTeamList(self.ai.allyId) or {}) do
-		local start = not self.ai.alliesam.DEAD[teamId] and ecoam:StartOf(teamId)
-		self:addTarget(start and control:NearNetwork(GROUND, start), "base")
+	local control, ecoam, alliesam = self.ai.controlam, self.ai.ecoam, self.ai.alliesam
+	for _, teamId in ipairs(alliesam.TEAMS) do
+		local baseX, baseZ = alliesam:Base(teamId)
+		local base = baseX and not alliesam.DEAD[teamId] and self.ai.gridgm:RawPosToIndex(baseX, baseZ)
+		self:addTarget(base and control:NearNetwork(GROUND, base), "base")
 	end
 	for _, POINT in ipairs(control:Points()) do
 		if POINT.kind == "group" and POINT.COUNT.ours > 0 then
 			self:addTarget(POINT.ENTRY[MTYPE], "group")
 		end
 	end
-	for _, CARD in ipairs(self.ai.alliesam.LAB_LIST) do
+	for _, CARD in ipairs(alliesam.LAB_LIST) do
 		if CARD.INDEX and ecoam.TEAMS[CARD.team] then --no cell: the engine gave no place for it
 			self:addTarget(control:NearNetwork(GROUND, CARD.INDEX), "eco")
 		end
@@ -500,19 +495,9 @@ end
 
 -- the free paths (order 54, see the top)
 
---the starts of the teams alive in BASE_X, BASE_Z, the closed cells in NEXT_CLOSED: the cells in the range of the towers
---(SHUT_LIST, made just before by shutCells) out of the bases; true if they are not the ones of the last free paths, and
---then they are
+--the closed cells in NEXT_CLOSED: the cells in the range of the towers (SHUT_LIST, made just before by shutCells) out of
+--the bases as they are now; true if they are not the ones of the last free paths, and then they are
 function StaticAM:closedChanged()
-	local XS, ZS = self.BASE_X, self.BASE_Z
-	Toolbox.ClearTail(XS, 0)
-	Toolbox.ClearTail(ZS, 0)
-	for _, teamId in ipairs(Spring.GetTeamList(self.ai.allyId) or {}) do
-		local x, _, z = Spring.GetTeamStartPosition(teamId)
-		if x and not self.ai.alliesam.DEAD[teamId] then
-			XS[#XS + 1], ZS[#ZS + 1] = x, z
-		end
-	end
 	local NEXT, LIST = self.NEXT_CLOSED, self.NEXT_CLOSED_LIST
 	for n = #LIST, 1, -1 do
 		NEXT:Set(LIST[n], 0)

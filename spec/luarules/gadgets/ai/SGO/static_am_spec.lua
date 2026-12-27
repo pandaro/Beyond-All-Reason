@@ -84,6 +84,9 @@ describe("SGO StaticAM", function()
 			coverVersion = 0,
 			TEAMS = { OURS, 2 },
 			STARTS = {},
+			BASES = {},
+			FIXED = { [OURS] = {}, [2] = {} },
+			START_SEEN = { [OURS] = true, [2] = true },
 			DEAD = {},
 			LAB_LIST = {}, -- the cards of the labs: team, INDEX, finished
 			PROMISE_OF = {}, -- builder unit ID -> its promise
@@ -118,10 +121,16 @@ describe("SGO StaticAM", function()
 		}
 		SgoAlly.add(world, "path_gm", "PathGM")
 		world.env.VFS.Include("luarules/gadgets/ai/SGO/allies_am.lua")
-		for _, name in ipairs({ "TeamCovers", "Planned", "Covered" }) do -- the real ones, on towers and PROMISE_OF
+		-- the real ones: the cover on towers and PROMISE_OF, the bases on STARTS and FIXED
+		for _, name in ipairs({ "TeamCovers", "Planned", "Covered", "Base", "ClosestBase", "toBase", "offBase" }) do
 			ally.alliesam[name] = world.env.AlliesAM[name]
 		end
 		ally.alliesam.ai = ally
+	end
+
+	local function building(unitID, X, Z, metal) -- of the team OURS, that does not shoot
+		local POS = position(X, Z)
+		world.ally.alliesam:toBase(OURS, unitID, { isImmobile = true, maxRange = 0, metalCost = metal }, POS.x, POS.z)
 	end
 
 	local nextID = 0
@@ -387,7 +396,7 @@ describe("SGO StaticAM", function()
 			for X = 1, 12 do
 				zones[cell(X, 1)] = X <= 6 and 1 or 2
 			end
-			world.starts[OURS] = position(1, 1)
+			world.ally.alliesam.STARTS[OURS] = position(1, 1)
 			seen(5, 1)
 			seen(5, 1)
 			seen(9, 1)
@@ -462,7 +471,7 @@ describe("SGO StaticAM", function()
 
 		local function roads()
 			map(ROADS)
-			world.starts[OURS] = position(9, 3)
+			world.ally.alliesam.STARTS[OURS] = position(9, 3)
 			seen(1, 3)
 		end
 
@@ -517,7 +526,7 @@ describe("SGO StaticAM", function()
 
 		it("have no breach to a target that no path reaches", function()
 			map({ "...#." })
-			world.starts[OURS] = position(5, 1)
+			world.ally.alliesam.STARTS[OURS] = position(5, 1)
 			seen(1, 1)
 			static:Update()
 			assert.is_nil(static:Breach(cell(5, 1)))
@@ -532,7 +541,7 @@ describe("SGO StaticAM", function()
 
 		local function roads()
 			map(ROADS)
-			world.starts[OURS] = position(16, 2)
+			world.ally.alliesam.STARTS[OURS] = position(16, 2)
 			seen(1, 1)
 		end
 
@@ -594,6 +603,29 @@ describe("SGO StaticAM", function()
 			assert.is_false(static:InBases(position(6, 1).x, position(6, 1).z))
 		end)
 
+		it("measure the bases from the middle of their buildings, by metal; from the start without one", function()
+			roads()
+			tower(OURS, 6, 1, true)
+			static:Update()
+			assert.is_true(has(static:FreePath(cell(16, 2)), cell(8, 3))) -- 6, 1 closed: far from the start
+			building(70, 8, 1, 300)
+			building(71, 12, 1, 100)
+			static:Update()
+			local BASE = position(9, 1) -- 3 parts of 8 and one of 12
+			assert.same({ BASE.x, BASE.z }, { world.ally.alliesam:Base(OURS) })
+			assert.is_true(static:InBases(position(6, 1).x, position(6, 1).z))
+			assert.is_false(static:InBases(position(16, 2).x, position(16, 2).z)) -- the start
+			assert.same({ { kind = "base", INDEX = cell(9, 1) } }, static:Targets())
+			assert.is_nil(static:FreePath(cell(16, 2)))
+			assert.is_true(has(static:FreePath(cell(9, 1)), cell(6, 1))) -- the tower is in the base now
+			world.ally.alliesam:offBase(OURS, 70)
+			world.ally.alliesam:offBase(OURS, 71)
+			static:Update()
+			assert.is_true(has(static:FreePath(cell(16, 2)), cell(8, 3)))
+			world.ally.alliesam.DEAD[OURS] = true
+			assert.is_false(static:InBases(position(16, 2).x, position(16, 2).z))
+		end)
+
 		it("are made again only when the closed cells, the entries or the targets change", function()
 			roads()
 			static:Update()
@@ -621,7 +653,7 @@ describe("SGO StaticAM", function()
 
 		before_each(function()
 			map({ "................" })
-			world.starts[OURS] = position(16, 1)
+			world.ally.alliesam.STARTS[OURS] = position(16, 1)
 			seen(1, 1)
 			static:Update()
 		end)
@@ -799,19 +831,22 @@ describe("SGO StaticAM", function()
 			end
 		end)
 
-		it("come from the mirror of our start when the enemy is dead", function()
+		it("come from the mirror of our base when the enemy is dead: of the start without a building", function()
 			field()
 			world.ally.alliesam.STARTS[OURS] = position(11, 3)
 			world.ally.enemyam.DEAD[ENEMY] = true
 			static:Update()
 			assert.same({ cell(2, 3) }, static.REACH_FROM)
+			building(70, 9, 2, 100)
+			static:Update()
+			assert.same({ cell(4, 4) }, static.REACH_FROM)
 		end)
 	end)
 
 	describe("the weak points", function()
 		it("are first the choke that all the paths go through", function()
 			map({ "#########", ".........", "#########" })
-			world.starts[OURS] = position(9, 2)
+			world.ally.alliesam.STARTS[OURS] = position(9, 2)
 			points[1] = { kind = "group", COUNT = { ours = 1 }, ENTRY = { bot = cell(7, 2) } }
 			points[2] = { kind = "group", COUNT = { ours = 0 }, ENTRY = { bot = cell(8, 2) } }
 			local AWAY = choke(5, 1)
@@ -831,7 +866,7 @@ describe("SGO StaticAM", function()
 
 	it("draws the traffic in runs, the entries, the paths and the weak chokes on channel 4", function()
 		map({ "#########", ".........", "#########" })
-		world.starts[OURS] = position(9, 2)
+		world.ally.alliesam.STARTS[OURS] = position(9, 2)
 		choke(4, 2)
 		seen(1, 2)
 		seen(2, 2)

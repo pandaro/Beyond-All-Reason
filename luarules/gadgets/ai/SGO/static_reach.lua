@@ -1,16 +1,16 @@
 --where a bot of the enemy comes (order 57; order 57-bis, pandaro: without the home). Methods of StaticAM (static_am.lua).
 --On the ground of a bot: closed cells, the ones with the centre in the range on the ground of a tower of the alliance,
 --finished, under way or promised (shutCells); the free paths take of them the ones out of the bases (closedChanged).
---From the starts of the enemy teams alive known (without them, the mirror of ours through the middle of the map, as the
---line), the cells a bot reaches without entering a closed cell: reached (Reached, the light of a spot). Made again only
---when the closed cells or the enemy starts alive change
+--From the starts of the enemy teams alive known (without them, the mirror of our bases through the middle of the map, as
+--the line), the cells a bot reaches without entering a closed cell: reached (Reached, the light of a spot). Made again only
+--when the closed cells or the cells it starts from (REACH_FROM) change
 
 local TURRET_KEY = "turret"
 
 function StaticAM:initReach()
 	local grid = self.ai.gridgm
 	self.SHUT, self.SHUT_LIST = grid:NewDense(), {} ---@type table, integer[] the closed cells
-	self.REACH_FROM = {} ---@type integer[] the enemy starts, cells of the ground
+	self.REACH_FROM = {} ---@type integer[] the enemy starts, or the mirror of our bases, cells of the ground
 	self.OLD_SHUT, self.OLD_FROM = {}, {} ---@type integer[], integer[] of the last look
 	self.REACHED, self.REACHED_LIST = grid:NewDense(), {} ---@type table, integer[]
 end
@@ -105,7 +105,7 @@ function StaticAM:shut(x, z, range) --the cells whose centre is within range of 
 end
 
 --the enemy starts in REACH_FROM, cells of the ground: of the enemy teams alive known; without them, the mirror of the
---starts of the alliance alive through the middle of the map (as ControlAM:EnemyWay)
+--bases of the alliance alive (Players:Base) through the middle of the map (as ControlAM:EnemyWay)
 function StaticAM:reachFrom(GROUND)
 	local FROM, grid, control = self.REACH_FROM, self.ai.gridgm, self.ai.controlam
 	Toolbox.ClearTail(FROM, 0)
@@ -116,9 +116,10 @@ function StaticAM:reachFrom(GROUND)
 		end
 	end
 	if #FROM == 0 then
-		for team, START in pairs(alliesam.STARTS or {}) do
-			if not alliesam.DEAD[team] then
-				FROM[#FROM + 1] = grid:RawPosToIndex(grid.elmoMapSizeX - START.x, grid.elmoMapSizeZ - START.z)
+		for _, team in ipairs(alliesam.TEAMS) do
+			local baseX, baseZ = alliesam:Base(team)
+			if baseX and not alliesam.DEAD[team] then
+				FROM[#FROM + 1] = grid:RawPosToIndex(grid.elmoMapSizeX - baseX, grid.elmoMapSizeZ - baseZ)
 			end
 		end
 	end

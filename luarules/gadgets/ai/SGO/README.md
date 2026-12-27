@@ -186,7 +186,7 @@ Choices, thresholds and the state of the module itself, also where another decid
   - `lineEnemy`, a list in order and not the closest one, and `enemyNear`: the contact of a line and of a squad, used there only;
   - `lineWeights`, `BlobCosts`: how the metal spreads on the line, which cells a scout avoids, by all the metal of a lump;
   - `foeDistance`, `knownFoes`, `BoomValue`: the rally point of the planes and the strike, used there only.
-- `BuildersTM`: `InBase` (from the middle of `BuildingsTM`), `FarFromBase` (from that middle and the places of its own builders: a perceiver may not read `BuildingsTM`), `fleesAt` (`ControlAM:StayRatio` with its threshold), `mayDefend` (which builder makes which tower where): rules of choice.
+- `BuildersTM`: `InBase` (from `AlliesAM:Base`), `FarFromBase` (from that base and the places of its own builders), `fleesAt` (`ControlAM:StayRatio` with its threshold), `mayDefend` (which builder makes which tower where): rules of choice.
 - `BuildingsTM`: `Spots`, `ClosestSpot`, `OpenSpots`, `OpenGeos`, `FreeGeo`: from its register, the places that failed and the line; who has a spot they ask `EcoAM`.
 - `PlacementTM`: `RadarPlaces`, `pushRadar`, `RadarGap`: the choice of a place.
 - `StaticTM`: `TowerRoom`, a rule of choice, that leaves out the builder that asks.
@@ -381,7 +381,7 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 - `MapGM` also keeps a finer grid (16 elmo squares) where the commander passes, with land and sea.
 - `ZonesGM` reads that finer grid: zones all land or all sea, chokes between zones of the same kind.
 - `ControlAM` gives each cell a territory (ours, enemy, contested, neutral) from the armed turrets, and a state to metal groups, geos and the chokes of the land.
-- `StaticAM` records where the armed mobile enemies of the surface that we see pass (traffic) and the cheapest paths from there to what we have. An enemy counts once when it enters a cell, in two grids: its metal, and its metal times how close the cell was to our territory. The traffic of a cell is the second plus the damage taken there, as a share of the busiest cell, in tenths. The two grids halve in `HALF_LIFE` (5 minutes).
+- `StaticAM` records where the armed mobile enemies of the surface that we see pass (traffic) and the cheapest paths from there to what we have. An enemy counts once when it enters a cell, in two grids: its metal, and its metal times how close the cell was to our territory. The traffic of a cell is the second plus the damage taken there, as a share of the busiest cell, in tenths. The two grids halve in `HALF_LIFE` (5 minutes). The bases of the alliance are measured from `AlliesAM:Base`, the centre of their buildings by metal, the start without a building: for the cells in them (`InBases`, within `Toolbox.BASE_REACH`, as `BuildersTM:InBase`), for the targets of kind base, and for the mirror from where a bot of the enemy comes while no enemy start is known (`reachFrom`).
 
 | Grid or list | Module | Scope | Content |
 | --- | --- | --- | --- |
