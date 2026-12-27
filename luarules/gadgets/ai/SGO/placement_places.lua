@@ -264,7 +264,7 @@ function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z, layer, range)
 	if key then
 		return key, placeX, placeZ
 	end
-	local i = self:openNear(role, defID, UNIT, x, z, range)
+	local i = self:openNear(role, defID, UNIT, x, z, range, builderID)
 	if i then
 		CELLS[1] = i
 		return self:takeNearest(CELLS, 1, defID, builderID, x, z, layer)
@@ -276,7 +276,7 @@ end
 function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i, layer, weighed)
 	local buildingstm, CELLS = self.ai.buildingstm, self.NEAR_CELLS
 	local CELL = buildingstm.OPEN:GetMarked(i)
-	if CELL and CELL.role ~= role or not CELL and not buildingstm:canOpen(i, role, defID, UNIT, weighed) then
+	if CELL and CELL.role ~= role or not CELL and not buildingstm:canOpen(i, role, defID, UNIT, weighed, builderID) then
 		return nil
 	end
 	if not CELL then
@@ -361,8 +361,8 @@ end
 
 --of the cells that may open for the role, the one with the place for defID closest to x, z, opened; nil if none. Only
 --for a role of NEAR_REACH, or with range (order 58: the cells within it, and only if that place is within it): the
---others open as openCell
-function PlacementTM:openNear(role, defID, UNIT, x, z, range)
+--others open as openCell. For the builder builderID
+function PlacementTM:openNear(role, defID, UNIT, x, z, range, builderID)
 	if not NEAR_REACH[role] and not range then
 		return self:openCell(role, defID, UNIT)
 	end
@@ -371,7 +371,7 @@ function PlacementTM:openNear(role, defID, UNIT, x, z, range)
 	local reach = range and self.ai.gridgm:RangeInCells(range)
 	for k = 1, buildingstm:candidates(role, x, z, nil, reach) do
 		local i = buildingstm.CANDIDATES[k] --[[@as integer]]
-		if buildingstm:canOpen(i, role, defID, UNIT) then
+		if buildingstm:canOpen(i, role, defID, UNIT, false, builderID) then
 			local PLACES = self.ai.placesgm:Places(role, defID, i)
 			for n = 1, #PLACES / 2 do
 				local distance = (PLACES[2 * n - 1] - x) ^ 2 + (PLACES[2 * n] - z) ^ 2

@@ -334,12 +334,69 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.same({ true }, safe())
 		end)
 
-		it("does not count the metal of a commander that goes there (order 114)", function()
-			enemy(1000, 1000, 300)
-			UNIT.category, UNIT.metalCost = "commander", 2700
-			assert.same({ false, "mobile" }, safe())
-			assert.equal(0, control:StayRatio(UNIT, 1000, 100, false))
-			UNIT.category, UNIT.metalCost = nil, nil
+		describe("for a commander, by its strength (order 116)", function()
+			local COM = { category = "commander", metalCost = 2700, mtype = "bot", buildDistance = 100 }
+
+			before_each(function()
+				world:place(10, "tank", OURS, 1)
+			end)
+
+			local function safeFor(unitID)
+				world.frame = world.frame + 1
+				return { control:SafeAt(COM, 1000, 100, unitID) }
+			end
+
+			it("two thirds of its metal by its health; none for another builder", function()
+				assert.equal(1800, control:Strength(COM, 10))
+				world.units[10].health = 50
+				assert.equal(900, control:Strength(COM, 10))
+				assert.equal(0, control:Strength(COM, 999)) -- gone
+				assert.is_nil(control:Strength(UNIT, 10))
+			end)
+
+			it("a place is safe with 1.2 times the enemy, ours there do not count; a tower keeps it away", function()
+				enemy(1000, 1500, 300)
+				assert.same({ true }, safeFor(10))
+				enemy(1000, 1, 300)
+				army(31, OURS, 1000, 5000)
+				assert.same({ false, "mobile" }, safeFor(10))
+				assert.near(1800 / 1501, control:StayRatio(COM, 1000, 100, false, 10), 1e-9)
+				enemyam.LIST[1], enemyam.LIST[2] = nil, nil
+				tower[world.grid:RawPosToIndex(1000, 100)] = 1
+				assert.same({ false, "tower" }, safeFor(10))
+			end)
+
+			it("the same cell of a road in the same frame: lost to a builder, not to the commander", function()
+				local i = world.grid:RawPosToIndex(1000, 100)
+				enemy(1000, 200, 300)
+				assert.same({ true, false, true }, {
+					control:cellUnsafe(i),
+					control:cellUnsafe(i, control:Strength(COM, 10)),
+					control:cellUnsafe(i),
+				})
+			end)
+
+			it("looks 10 seconds ahead, a dot by its speed now; a builder 2, a dot still", function()
+				local function metal(unitID)
+					world.frame = world.frame + 1
+					local TYPE = unitID and COM or UNIT
+					return (select(3, control:StayRatio(TYPE, 1000, 100, false, unitID)))
+				end
+				enemy(1000 + 700, 400, 300)
+				enemyam.LIST[1].UNIT.speed = 40 -- 380 in 2 seconds, 700 in 10
+				assert.same({ 0, 400 }, { metal(), metal(10) })
+				world:place(950, "tank", ENEMY, 1)
+				enemyam.LIST[1] = { id = 950, x = 1000 + 700, z = 100 } -- a dot: 500, 600 with what fades
+				enemyam.DotMetal = function()
+					return 130
+				end
+				world.units[950].speed = 0
+				assert.same({ 0, 0 }, { metal(), metal(10) })
+				world.units[950].speed = 1 -- elmos a frame
+				assert.same({ 0, 130 }, { metal(), metal(10) })
+				world.units[950] = nil -- the engine gives none
+				assert.same({ 0, 0 }, { metal(), metal(10) })
+			end)
 		end)
 
 		it("holds or not where it is: the towers only in a cell they cover, never with the base under one", function()

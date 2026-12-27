@@ -284,8 +284,10 @@ local function newSpring(world)
 		end,
 		GetUnitVelocity = function(unitID) -- an immobile unit stands still, a mobile one moves unless it has a speed
 			local unit = world.units[unitID]
-			local UNIT = world.DEFS[world.ids[unit.name]]
-			return 0, 0, 0, unit.speed or UNIT.isImmobile and 0 or 1
+			if unit then
+				local UNIT = world.DEFS[world.ids[unit.name]]
+				return 0, 0, 0, unit.speed or UNIT.isImmobile and 0 or 1
+			end
 		end,
 		GetUnitIsDead = function(unitID)
 			local unit = world.units[unitID]

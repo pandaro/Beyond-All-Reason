@@ -374,11 +374,11 @@ local function insertByDistance(OUT, DISTANCES, count, k, distance)
 	return count + 1
 end
 
---the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, safe for it (ControlAM:SafeAt), with no
+--the spots free for the builder unitID (nil: any one) of type UNIT at x, z: free for EcoAM and for us, safe for it (ControlAM:SafeAt), with no
 --building of another team on them nor promised to a builder of another team that arrives first (EcoAM:SpotTaken), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
 --The cheap questions first: the registers of the buildings are asked only for a safe spot
-function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
+function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, unitID)
 	local ecoam = self.ai.ecoam ---@type table
 	local mapgm = self.ai.mapgm ---@type table
 	local controlam = self.ai.controlam ---@type table
@@ -386,7 +386,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
 		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:failedLately(-k)
-		local safe = free and controlam:SafeAt(UNIT, spot.x, spot.z)
+		local safe = free and controlam:SafeAt(UNIT, spot.x, spot.z, unitID)
 		if safe and not ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
@@ -451,9 +451,9 @@ function BuildingsTM:OpenGeos(UNIT, x, z, OUT) --the geo spots not ours (openPla
 	return openPlaces(self, self.GEOS, self.GEO_STATE, UNIT, x, z, OUT)
 end
 
---the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork)
+--the geo spot free for the builder unitID of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork)
 --and behind the line (BehindLine, order 53; any without a line): the closest, its place and x, z; nil if none, or if the road to it is not safe (SafeRoad)
-function BuildingsTM:FreeGeo(UNIT, x, z)
+function BuildingsTM:FreeGeo(UNIT, x, z, unitID)
 	local ecoam, mapgm, controlam = self.ai.ecoam, self.ai.mapgm, self.ai.controlam ---@type table, table, table
 	local tactictm, frame = self.ai.tactictm, spGetGameFrame() ---@type table, integer
 	local best, least = nil, math.huge ---@type integer?, number
@@ -462,7 +462,7 @@ function BuildingsTM:FreeGeo(UNIT, x, z)
 		local free = distance < least and self.GEO_STATE[g] == 0 and ecoam:SpotState(spot) == "free"
 		free = free and not self:failedLately(-GEO_KEY - g)
 		local behind = free and tactictm:MayWork(spot.x, spot.z) and tactictm:BehindLine(spot.x, spot.z) ~= false
-		if behind and controlam:SafeAt(UNIT, spot.x, spot.z) then
+		if behind and controlam:SafeAt(UNIT, spot.x, spot.z, unitID) then
 			local taken = ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, frame)
 			if not taken and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				best, least = g, distance
@@ -470,7 +470,7 @@ function BuildingsTM:FreeGeo(UNIT, x, z)
 		end
 	end
 	local spot = self.GEOS[best]
-	if spot and controlam:SafeRoad(UNIT, x, z, spot.x, spot.z) then
+	if spot and controlam:SafeRoad(UNIT, x, z, spot.x, spot.z, unitID) then
 		return best, spot.x, spot.z
 	end
 end
@@ -1162,12 +1162,12 @@ function BuildingsTM:lastOfLab(i) --the cell i is one of the last LAB_FREE free 
 	return false
 end
 
---not opened, not of another team, without threat for UNIT (an outpost, out of the base: its middle safe for it,
---ControlAM:SafeAt, asked last, but not with weighed: who asks looked at it, for a push), on the network of the start for it, with a place; not before
+--not opened, not of another team, without threat for UNIT (an outpost, out of the base: its middle safe for it, the
+--builder unitID, ControlAM:SafeAt, asked last, but not with weighed: who asks looked at it, for a push), on the network of the start for it, with a place; not before
 --the door of a lab of ours nor one of the last free cells next to it (LAB_FREE), and for a lab with the cell before its
 --door in the map and free, and LAB_FREE free cells next to it: the way out of the units it makes; order 61, with a
 --place whose door opens on a way out (labExits)
-function BuildingsTM:canOpen(i, role, defID, UNIT, weighed)
+function BuildingsTM:canOpen(i, role, defID, UNIT, weighed, unitID)
 	if not self:isFreeCell(i) or self:beforeLab(i) or self:lastOfLab(i) then
 		return false
 	elseif role == "lab" then
@@ -1191,7 +1191,7 @@ function BuildingsTM:canOpen(i, role, defID, UNIT, weighed)
 		return false
 	elseif role == "outpost" then
 		local POS = self.ai.gridgm.CELLS[i].POS
-		return weighed or (self.ai.controlam:SafeAt(UNIT, POS.x, POS.z))
+		return weighed or (self.ai.controlam:SafeAt(UNIT, POS.x, POS.z, unitID))
 	end
 	return role ~= "lab" or self:labOpens(i, defID)
 end

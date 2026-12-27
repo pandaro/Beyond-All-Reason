@@ -616,8 +616,8 @@ function BuildersTM:resumeTower(builder)
 		if
 			left
 			and self:mayDefend(builder, CARD.UNIT.defId, CARD.x, CARD.z)
-			and controlam:SafeAt(builder.UNIT, CARD.x, CARD.z)
-			and controlam:SafeRoad(builder.UNIT, x, z, CARD.x, CARD.z) == 0
+			and controlam:SafeAt(builder.UNIT, CARD.x, CARD.z, builder.id)
+			and controlam:SafeRoad(builder.UNIT, x, z, CARD.x, CARD.z, builder.id) == 0
 		then
 			builder:Assist(CARD.id, false)
 			builder.need = "resumetower"

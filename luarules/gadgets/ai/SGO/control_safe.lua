@@ -3,31 +3,44 @@ shard_include("toolbox")
 --is a place safe for a builder (order 95, pandaro: one answer for an extractor, a geothermal, a tower, a radar), methods
 --of ControlAM, on the balance of control_quota.lua: no tower of the enemy known covers the place nor the road to it
 --(order 43), and the units and the towers of the alliance that may fire there are worth SAFE_ENTER times the enemies
---that may, the ones remembered too (EnemyAM.MEMORY: who goes there would find them). The type of the builder and where
---it is are given by who asks. And if it holds where it is (StayRatio): who asks says under what it flees; and the
---threat on what is ours (BaseThreat)
+--that may, the ones remembered too (EnemyAM.MEMORY: who goes there would find them); for the commander its own Strength
+--in place of ours. The type of the builder, its unit ID and where it is are given by who asks. And if it holds where it
+--is (StayRatio): who asks says under what it flees; and the threat on what is ours (BaseThreat)
 
 local SAFE_ENTER = 1.2 --@tune 1 1.5 ours over the enemy from which a builder goes there; over 1, where it is lost
 ControlAM.SAFE_ENTER = SAFE_ENTER
+local COMMANDER_PART = 2 / 3 --pandaro: the part of its metal that a commander with its health full is worth (Strength)
+
+local spGetUnitHealth = Spring.GetUnitHealth
 
 function ControlAM:initSafe()
 	self.ROAD = {} ---@type number[] the turns of the last road of SafeRoad: x, z in a row
-	self.UNSAFE = {} ---@type table<integer, boolean> cell -> the enemies outweigh us at its centre (cellUnsafe)
+	self.CELL_FOES = {} ---@type table<integer, number> cell -> the metal of the enemies at its centre (cellUnsafe)
+	self.CELL_OURS = {} ---@type table<integer, number> cell -> and of ours
 	self.UNSAFE_FRAME = {} ---@type table<integer, integer> cell -> the frame it was asked
 end
 
---ours over the enemies seen that may fire soon at a builder of type UNIT at x, z (RatioAt), nil with none: what makes it
---flee there, and stay in flight; ours and theirs too. A commander is not of ours, as every builder: what is around it
---counts (order 114, pandaro). The enemy towers only in a cell that they cover, as for its road (SafeRoad passes close to them), and not with homeFired, when
---one covers the middle of the base of who asks too: no shelter from it
-function ControlAM:StayRatio(UNIT, x, z, homeFired)
-	local covered = not homeFired and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
-	return self:RatioAt(x, z, covered and "seen" or "mobile")
+--what the commander unitID is worth against the enemies near it (order 116, pandaro): COMMANDER_PART of its metal by its
+--health; nil for another builder, that counts who is around it
+function ControlAM:Strength(UNIT, unitID)
+	if UNIT.category ~= "commander" or not unitID then
+		return nil
+	end
+	local health, most = spGetUnitHealth(unitID)
+	return health and most > 0 and UNIT.metalCost * COMMANDER_PART * health / most or 0
 end
 
---a builder of type UNIT may work at x, z: true; else false and what is in the way: tower, mobile, road (out of the
---map). The range of the enemies is longer by its build distance: it may stand so far from x, z
-function ControlAM:SafeAt(UNIT, x, z)
+--ours over the enemies seen that may fire soon at the builder unitID of type UNIT at x, z (RatioAt), nil with none: what
+--makes it flee there, and stay in flight; ours and theirs too. Of the commander only its Strength counts. The enemy towers
+--only in a cell that they cover, as for its road (SafeRoad passes close to them), and not with homeFired, when one covers the middle of the base of who asks too: no shelter from it
+function ControlAM:StayRatio(UNIT, x, z, homeFired, unitID)
+	local covered = not homeFired and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
+	return self:RatioAt(x, z, covered and "seen" or "mobile", nil, self:Strength(UNIT, unitID))
+end
+
+--the builder unitID of type UNIT (nil: any one of it) may work at x, z: true; else false and what is in the way: tower,
+--mobile, road (out of the map). The range of the enemies is longer by its build distance: it may stand so far from x, z
+function ControlAM:SafeAt(UNIT, x, z, unitID)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
 		return false, "road"
@@ -35,12 +48,12 @@ function ControlAM:SafeAt(UNIT, x, z)
 	if self.ai.enemyam:ThreatParts(UNIT, i) > 0 then
 		return false, "tower"
 	end
-	local margin = UNIT.buildDistance or 0
-	local ratio = self:RatioAt(x, z, nil, margin)
+	local margin, strength = UNIT.buildDistance or 0, self:Strength(UNIT, unitID)
+	local ratio = self:RatioAt(x, z, nil, margin, strength)
 	if not ratio or ratio >= SAFE_ENTER then
 		return true
 	end
-	ratio = self:RatioAt(x, z, "moving", margin)
+	ratio = self:RatioAt(x, z, "moving", margin, strength)
 	return false, ratio and ratio < SAFE_ENTER and "mobile" or "tower"
 end
 
@@ -50,8 +63,8 @@ function ControlAM:SafeTo(UNIT, unitID, x, z)
 	if not unitX then
 		return false, "road"
 	end
-	local safe, why = self:SafeAt(UNIT, x, z)
-	if safe and self:SafeRoad(UNIT, unitX, unitZ, x, z) == nil then
+	local safe, why = self:SafeAt(UNIT, x, z, unitID)
+	if safe and self:SafeRoad(UNIT, unitX, unitZ, x, z, unitID) == nil then
 		return false, "road"
 	end
 	return safe, why
@@ -75,22 +88,23 @@ end
 
 -- the road of a builder (P7, order 31)
 
---the road of a builder of type UNIT from x, z to toX, toZ: what is on the cells it crosses, but the cell where it
+--the road of the builder unitID of type UNIT from x, z to toX, toZ: what is on the cells it crosses, but the cell where it
 --stands (it leaves it anyway). With threat on the shortest road, the road where a step into a cell with threat costs
 --more (EnemyAM:RoadCosts), if that one crosses none. In ROAD x and z of its turns (PathGM, turnsOnly), the last at
 --toX, toZ: how many; 0 when the shortest road crosses no threat (or there is none: the order goes as before); nil when
 --that second road crosses a threat too (it is the cheapest by those costs: a longer one with no threat may be there),
 --and the threat of the last road (roadThreat: static, an enemy tower, or mobile; order 50), and how many turns it has:
 --the road with the least threat, for one that flees (BuildersB:order)
-function ControlAM:SafeRoad(UNIT, x, z, toX, toZ)
+function ControlAM:SafeRoad(UNIT, x, z, toX, toZ, unitID)
 	local pathgm, ROAD, LAB_LIST = self.ai.pathgm, self.ROAD, self.ai.alliesam.LAB_LIST
+	local strength = self:Strength(UNIT, unitID)
 	local count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, nil, true)
-	local first = count > 0 and self:roadThreat(UNIT, x, z, count)
+	local first = count > 0 and self:roadThreat(UNIT, x, z, count, strength)
 	if not first then
 		return 0
 	end
 	count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, self.ai.enemyam:RoadCosts(UNIT), true)
-	local threat = count > 0 and self:roadThreat(UNIT, x, z, count)
+	local threat = count > 0 and self:roadThreat(UNIT, x, z, count, strength)
 	if count > 0 and not threat then
 		return count
 	end
@@ -99,8 +113,9 @@ end
 
 --a cell with threat for UNIT on the count turns of ROAD from x, z, but the cell of x, z: looked at every half cell.
 --Order 50: static at the first cell that an enemy tower covers, else mobile if one is lost to the mobile enemies
---(cellUnsafe), else false. The towers only by the cells they cover: the second road passes close to them
-function ControlAM:roadThreat(UNIT, x, z, count)
+--(cellUnsafe; strength, of the commander), else false. The towers only by the cells they
+--cover: the second road passes close to them
+function ControlAM:roadThreat(UNIT, x, z, count, strength)
 	local grid, enemyam, ROAD = self.ai.gridgm, self.ai.enemyam, self.ROAD
 	local start, step = grid:RawPosToIndex(x, z), grid.gridSizeHalf
 	local found = false ---@type string|false
@@ -114,7 +129,7 @@ function ControlAM:roadThreat(UNIT, x, z, count)
 			if i and i ~= start then
 				if enemyam:ThreatParts(UNIT, i) > 0 then
 					return "static"
-				elseif not found and self:cellUnsafe(i) then
+				elseif not found and self:cellUnsafe(i, strength) then
 					found = "mobile"
 				end
 			end
@@ -124,14 +139,16 @@ function ControlAM:roadThreat(UNIT, x, z, count)
 	return found
 end
 
---ours are under SAFE_ENTER times the mobile enemies, the ones remembered too, at the centre of the cell i, where they are
---now (MetalAt: the second road passes close to them too); worked out once a frame
-function ControlAM:cellUnsafe(i)
+--ours, or the strength of the commander, are under SAFE_ENTER times the mobile enemies, the ones remembered too, at the
+--centre of the cell i, where they are now (MetalAt: the second road passes close to them too); both sides counted once a
+--frame, whoever asks
+function ControlAM:cellUnsafe(i, strength)
 	local frame = self.game:Frame()
 	if self.UNSAFE_FRAME[i] ~= frame then
 		local POS = self.ai.gridgm.CELLS[i].POS
-		local foes, ours = self:MetalAt(POS.x, POS.z, "moving")
-		self.UNSAFE_FRAME[i], self.UNSAFE[i] = frame, foes > 0 and ours < SAFE_ENTER * foes
+		self.CELL_FOES[i], self.CELL_OURS[i] = self:MetalAt(POS.x, POS.z, "moving")
+		self.UNSAFE_FRAME[i] = frame
 	end
-	return self.UNSAFE[i]
+	local foes = self.CELL_FOES[i]
+	return foes > 0 and (strength or self.CELL_OURS[i]) < SAFE_ENTER * foes
 end

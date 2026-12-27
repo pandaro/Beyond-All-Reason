@@ -242,7 +242,7 @@ function BuildersB:order(cmdID, params, toX, toZ)
 	local controlam = self.ai.controlam
 	local flees, road = self.ai.alliesam:Fled(self.id), 0
 	if x and (cmdID < 0 or flees) then
-		local safe, _, least = controlam:SafeRoad(self.UNIT, x, z, toX, toZ)
+		local safe, _, least = controlam:SafeRoad(self.UNIT, x, z, toX, toZ, self.id)
 		road = safe or flees and least or 0
 	end
 	local frame = spGetGameFrame()

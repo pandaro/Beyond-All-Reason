@@ -21,7 +21,7 @@ end
 --and x, z of the builder
 function PlacementTM:spotsFor(builder, centreX, centreZ, reach)
 	local x, _, z = Spring.GetUnitPosition(builder.id)
-	return self.ai.buildingstm:Spots(builder.UNIT, x, z, self.SPOT_LIST, centreX, centreZ, reach), x, z
+	return self.ai.buildingstm:Spots(builder.UNIT, x, z, self.SPOT_LIST, centreX, centreZ, reach, builder.id), x, z
 end
 
 --the spot for the extractor defID of the builder, promised to it: its key and x, z; nil if none. With centreX, centreZ
@@ -242,7 +242,7 @@ end
 --the builder at x, z reaches the spot k, safe (BuildingsTM), by a safe road too (ControlAM:SafeRoad)
 function PlacementTM:safeSpot(builder, x, z, k)
 	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
-	return self.ai.controlam:SafeRoad(builder.UNIT, x, z, spotX, spotZ) ~= nil
+	return self.ai.controlam:SafeRoad(builder.UNIT, x, z, spotX, spotZ, builder.id) ~= nil
 end
 
 --of the first count spots of the list, in order, the ones where the team may work (TacticTM:MayWork, order 43: the
