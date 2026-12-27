@@ -609,6 +609,23 @@ describe("SGO CommanderB (order 49)", function()
 				assert.equal(1, lines(" ours=594 foes=0 step=1 why=health"))
 			end)
 
+			it("CommanderTM says when and why, BuildersTM asks it", function()
+				local commandertm = world.ai.commandertm
+				heavy(1799)
+				assert.is_nil((commandertm:Flees(10, 384, 384, 1)))
+				assert.is_false((builderstm:fleesAt(commander, 384, 384)))
+				heavy(1800)
+				assert.same({ "enemy", 1, 1800, 1800 }, { commandertm:Flees(10, 384, 384, 1) })
+				assert.same({ true, 1, 1800, 1800 }, { builderstm:fleesAt(commander, 384, 384) })
+				world.ai.enemyam.LIST[1] = nil
+				assert.is_nil((commandertm:Flees(10, 384, 384, 1 / 3)))
+				assert.equal("health", (commandertm:Flees(10, 384, 384, 0.33)))
+				commandertm.Flees = function()
+					return "health"
+				end
+				assert.is_true(flee(100))
+			end)
+
 			it("the line: its strength, the enemies counted, its step and why", function()
 				heavy(2000)
 				assert.is_true(flee(100))

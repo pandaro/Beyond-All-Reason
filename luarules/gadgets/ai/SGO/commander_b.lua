@@ -37,7 +37,7 @@ shard_include("builders_b")
 --back to the step it had (CommanderTM:t2LabWork)
 --With no lab of ours at all it leaves its steps only if no builder can make it: the opening is open again (S8).
 --A point of the front line of its team as expander (CommanderTM:LinePoint, TacticTM:makeLine).
---It flees (BuildersTM:flee; order 116, pandaro) when the enemies near are worth its strength or more (ControlAM:Strength:
+--It flees (CommanderTM:Flees; order 116, pandaro) when the enemies near are worth its strength or more (ControlAM:Strength:
 --it alone, by its health), or with less than a third of its health. Where (CommanderTM:Flee; order 87, pandaro: the units are
 --its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
 --ahead of it it goes home, and nobody is called (order 112, pandaro);

@@ -3,8 +3,8 @@ shard_include("toolbox")
 --the choices of the commander (order 94, rules 17 and 18: the pair of CommanderB), a card for each commander of the
 --team, made with its behaviour: the step it is at and the change to another one (NextStep), and the point it gives to the
 --front line (LinePoint); whether it follows the push (MayPush, order 64), its
---place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job); where it flees (Flee;
---when, BuildersTM:flee) and when it may hide (mayHide). It hears no event, and its one turn is the look of the dgun, whose target it chooses (LookDgun, dgunTarget);
+--place with the army (ArmyPlace) and where it may work (MayWork); its job at each step (Job); when it flees
+--(Flees, FleesAt) and where (Flee), and when it may hide (mayHide). It hears no event, and its one turn is the look of the dgun, whose target it chooses (LookDgun, dgunTarget);
 --for the rest it answers who asks, CommanderB first, in the turn of BuildersTM. The order is given by CommanderB (Build, Wait, Fight, walkTo, hide, Shoot), told what and
 --where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
@@ -14,6 +14,7 @@ local STEPS = { "expansion", "front", "t2mex", "home", "t2lab" } --the names of 
 local BEHIND_PART = 0.75
 --order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
 local CLOAK_INCOME = 1000 --@tune 500 2000
+local COMMANDER_HEALTH = 1 / 3 --pandaro: the part of its health under which it flees, with no enemy too
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
@@ -314,7 +315,7 @@ end
 --it may follow the push (see the top of commander_b.lua): true; else false and why: nopush, estimate, t2, place, unsafe
 --(order 95: it begins with its strength SAFE_ENTER times the enemies at its place, it goes on until it would flee there)
 function CommanderTM:MayPush(id)
-	local CARD, builderstm = self.CARDS[id], self.ai.builderstm
+	local CARD = self.CARDS[id]
 	local k, ahead = self.ai.tactictm:PushAdvantage()
 	if not k then
 		return false, "nopush"
@@ -328,8 +329,8 @@ function CommanderTM:MayPush(id)
 	if not x or not health or most <= 0 then
 		return false, "place"
 	end
-	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, builderstm.homeFired, id)
-	if ratio and (ratio <= 1 or not CARD.pushing and ratio < ControlAM.SAFE_ENTER) then
+	local flees, ratio = self:FleesAt(id, x, z)
+	if flees or ratio and not CARD.pushing and ratio < ControlAM.SAFE_ENTER then
 		return false, "unsafe"
 	end
 	return true, nil
@@ -492,7 +493,7 @@ function CommanderTM:Job(id)
 end
 
 --order 95: it may go to wait at x, z: its strength over the enemies there is SAFE_ENTER or more (it would flee at 1,
---ControlAM:StayRatio): else, back from a flight, it would go again to the place it lost
+--FleesAt): else, back from a flight, it would go again to the place it lost
 function CommanderTM:mayGo(CARD, x, z)
 	local ratio = self.ai.controlam:StayRatio(CARD.B.UNIT, x, z, self.ai.builderstm.homeFired, CARD.id)
 	return not ratio or ratio >= ControlAM.SAFE_ENTER
@@ -643,6 +644,21 @@ function CommanderTM:WithArmy(id)
 end
 
 -- its flight (order 87, see the top of commander_b.lua)
+
+--it would flee at x, z (order 116, pandaro): its strength over the enemies there (ControlAM:StayRatio) is 1 or less, in the
+--base too. And the ratio, ours and theirs
+function CommanderTM:FleesAt(id, x, z)
+	local UNIT, homeFired = self.CARDS[id].B.UNIT, self.ai.builderstm.homeFired
+	local ratio, ours, foes = self.ai.controlam:StayRatio(UNIT, x, z, homeFired, id)
+	return ratio ~= nil and ratio <= 1, ratio, ours, foes
+end
+
+--it flees from x, z, where it is, with this part of its health (BuildersTM:flee asks it at its turn): why, enemy (FleesAt)
+--or health (under COMMANDER_HEALTH, with no enemy too); nil: it stays. And the ratio, ours and theirs
+function CommanderTM:Flees(id, x, z, part)
+	local flees, ratio, ours, foes = self:FleesAt(id, x, z)
+	return flees and "enemy" or part < COMMANDER_HEALTH and "health" or nil, ratio, ours, foes
+end
 
 --it leaves (CommanderB:Flee): where, for the line bflee: army, home
 function CommanderTM:Flee(id)

@@ -61,7 +61,6 @@ local BASE_JOBS = {
 local SAFE_JOBS = { mex = true, mex2 = true, geo = true, frontnano = true, defence = true } ---@type table<string, boolean>
 --order 95: elmos from the middle of the base within which a builder does not flee: it is already where it would go
 local FLEE_HOME = 500 --@tune 250 1000
-local COMMANDER_HEALTH = 1 / 3 --pandaro: the part of its health under which the commander flees, with no enemy too
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
 BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander asks again for its LLT after it (CommanderTM)
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
@@ -1950,15 +1949,18 @@ function BuildersTM:homeUnderFire() --an enemy tower known covers the middle of 
 end
 
 --the builder flees at x, z (order 95): ours over the enemies there (ControlAM:StayRatio) is under 1, whatever its health;
---never within FLEE_HOME of the middle of the base. The commander there too, with its strength over them 1 or less (order
---116, pandaro). And the ratio, ours and theirs
+--never within FLEE_HOME of the middle of the base. Of the commander CommanderTM:FleesAt says it. And the ratio, ours and
+--theirs
 function BuildersTM:fleesAt(builder, x, z)
+	if builder.isCommander then
+		return self.ai.commandertm:FleesAt(builder.id, x, z)
+	end
 	local homeX, homeZ = self.homeX, self.homeZ
-	if homeX and not builder.isCommander and Toolbox.DistanceSquared(x, z, homeX, homeZ) <= FLEE_HOME * FLEE_HOME then
+	if homeX and Toolbox.DistanceSquared(x, z, homeX, homeZ) <= FLEE_HOME * FLEE_HOME then
 		return false, nil
 	end
 	local ratio, ours, foes = self.ai.controlam:StayRatio(builder.UNIT, x, z, self.homeFired, builder.id)
-	return ratio ~= nil and (ratio < 1 or builder.isCommander and ratio == 1), ratio, ours, foes
+	return ratio ~= nil and ratio < 1, ratio, ours, foes
 end
 
 --every builder, the commander too (order 50, pandaro), flees by fleesAt where it is, before the hits: it leaves its job, given up
@@ -1966,7 +1968,7 @@ end
 --safe (shelter; order 95: not to a tower, that draws the fire), which it guards (Guard); else home: a job of the base or
 --it helps there (limitOf), else it walks to the middle of the base; by the road with the least threat (BuildersB:order).
 --Its nano turret gone, it goes home. The commander
---(order 87, pandaro): to the army, or home (CommanderTM:Flee); under COMMANDER_HEALTH it flees with no enemy too.
+--(order 87, pandaro): when, CommanderTM:Flees; to the army, or home, CommanderTM:Flee.
 --With its health full it is back (order 87, pandaro: only where we are at least as strong; order 95), if both hold, or no enemy may fire
 --there: where it is, StayRatio, the count of its flight, is SAFE_ENTER of ControlAM or more; so are, at the place it
 --left, ours over the mobile enemies seen. The turns give it a job again. The enemy towers and the enemies remembered at
@@ -1978,7 +1980,7 @@ end
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy);
 --when it leaves with what fires there (danger: tower, mobile or none; - if not known) and how far it goes: to its
 --nano turret or to the middle of the base, -1 to the army; of the commander also its strength (ours) and the metal of the
---enemy (foes), its step (order 114) and why: enemy, or health (under COMMANDER_HEALTH)
+--enemy (foes), its step (order 114) and why (CommanderTM:Flees)
 function BuildersTM:flee(frame)
 	local alliesam, controlam, enter = self.ai.alliesam, self.ai.controlam, ControlAM.SAFE_ENTER
 	self.homeX, self.homeZ = self.ai.alliesam:Base(self.teamId)
@@ -1989,12 +1991,15 @@ function BuildersTM:flee(frame)
 			local part = health / most
 			local x, _, z = spGetUnitPosition(builder.id)
 			local fled = alliesam:Fled(builder.id)
-			local flees, back = false, false ---@type boolean, boolean
+			local back = false ---@type boolean
 			local ratio, ours, foes ---@type number?, number?, number?
 			local why ---@type string? of the flight
-			if not fled and x then
+			if not fled and x and builder.isCommander then
+				why, ratio, ours, foes = self.ai.commandertm:Flees(builder.id, x, z, part)
+			elseif not fled and x then
+				local flees ---@type boolean
 				flees, ratio, ours, foes = self:fleesAt(builder, x, z)
-				why = flees and "enemy" or builder.isCommander and part < COMMANDER_HEALTH and "health" or nil
+				why = flees and "enemy" or nil
 			elseif fled and part >= 1 and x then
 				local here = controlam:StayRatio(builder.UNIT, x, z, self.homeFired, builder.id)
 				local fledX, fledZ = alliesam:FledFrom(builder.id)
