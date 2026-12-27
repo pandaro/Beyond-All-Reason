@@ -1532,7 +1532,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				buildingstm:TakeSpot(3, ids.armmex, 103)
 				fail()
 				assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(10) })
-				assert.is_false(buildingstm.lastChoice)
+				assert.are.equal(0, buildingstm.choice)
 				assert.is_true(buildingstm:isFailed(-1))
 				local LAST = linesOf("buildlast")
 				assert.are.equal(1, #LAST)
@@ -1542,6 +1542,16 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal(2, #FAILS)
 				assert.matches(" last=0$", FAILS[1])
 				assert.matches(" last=1$", FAILS[2])
+			end)
+
+			it("with nothing else but places that failed, it tries them in turn, not the closest for ever", function()
+				onlyMex()
+				local KEYS = {}
+				for n = 1, 6 do -- the three spots, twice
+					fail()
+					KEYS[n] = commander.key
+				end
+				assert.are.same({ -2, -3, -1, -2, -3, -1 }, KEYS)
 			end)
 
 			it("gives it again to all when who failed finishes a building of its own, not when it helps", function()

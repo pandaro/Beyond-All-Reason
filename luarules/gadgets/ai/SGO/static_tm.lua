@@ -45,7 +45,9 @@ function StaticTM:Init()
 	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes by metal cost (byCost)
 	self.BY_COST = {}
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
-	self.AA_FAILED = {} ---@type table<integer, true?> cell -> a tower of the air had no place near its point (buildingsChanged)
+	--cell -> a tower of the air had no place near its point, with which places given (BuildingsTM.choice), till pointsAgain
+	self.AA_FAILED = {} ---@type table<integer, integer?>
+	self.forgiven = 0 ---@type integer BuildingsTM.forgiven at the last look (airOpen)
 	self.HEAVY = nil ---@type table? the heavy tower of ours started and not finished (static_big.lua): id, defID
 	self.roomRefused = 0 ---@type integer places refused by TowerRoom, with the black box (line towertry)
 	self:initVote() --static_vote.lua
@@ -72,6 +74,10 @@ function StaticTM:buildingsChanged(unit)
 	if CARD.team ~= self.teamId and category ~= "mex" and category ~= TOWER_KEY then
 		return
 	end
+	self:pointsAgain()
+end
+
+function StaticTM:pointsAgain()
 	for cell in pairs(self.AA_FAILED) do
 		self.AA_FAILED[cell] = nil
 	end

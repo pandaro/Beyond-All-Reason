@@ -319,6 +319,26 @@ describe("SGO StaticTM", function()
 			end
 		end)
 
+		it("is opened for the last choice, till it has no place with these too", function()
+			local buildingstm = world.ai.buildingstm
+			for choice = 1, 2 do
+				buildingstm:LastChoice(choice, {})
+				assert.is_true(open())
+				assert.is_nil(statictm:Antiair(builder))
+				assert.is_false(open())
+			end
+			buildingstm:LastChoice(0)
+			assert.is_false(open())
+		end)
+
+		it("is opened when a place where an order failed is as the others again: who failed is dead", function()
+			world.ai.buildingstm:Failed(-1, 21)
+			world.ai.buildingstm:Forgive(20)
+			assert.is_false(open())
+			world.ai.buildingstm:Forgive(21)
+			assert.is_true(open())
+		end)
+
 		it("is not opened by a mobile unit", function()
 			SgoTeam.place(world, 80, "armck", 1)
 			SgoTeam.finished(world, 80)

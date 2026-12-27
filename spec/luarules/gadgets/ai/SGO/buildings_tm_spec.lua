@@ -451,7 +451,11 @@ describe("SGO BuildingsTM", function()
 			assert.are_not.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 102, COMMANDER))
 			world.frame = 1000000
 			assert.are_not.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 103, COMMANDER))
-			buildingstm:LastChoice(true)
+			buildingstm:LastChoice(1, { [key] = true }) -- the ones that the builder has not tried
+			assert.is_true(buildingstm:isFailed(key))
+			buildingstm:LastChoice(1, {})
+			assert.is_false(buildingstm:isFailed(key))
+			buildingstm:LastChoice(2)
 			assert.are.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 104, COMMANDER))
 		end)
 

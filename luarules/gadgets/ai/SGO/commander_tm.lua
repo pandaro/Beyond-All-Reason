@@ -57,13 +57,18 @@ function CommanderTM:Add(id, commander)
 		wayZ = 0, ---@type number
 		fieldStep = 1, ---@type integer the step it goes back to after t2lab
 		depth = 0, ---@type number
-		stepRetreat = 0, ---@type integer the retreat of the army (TacticTM.retreats) of its last LLT (stepTower)
+		--the retreat of the army (TacticTM.retreats) of its last LLT, and with which places given (BuildingsTM.choice) it
+		--had none, huge once it had one (stepTower)
+		stepRetreat = 0, ---@type integer
+		stepChoice = 0, ---@type number
 		armyX = nil, ---@type number? where its last FIGHT behind the army went (armyJob)
 		armyZ = nil, ---@type number?
-		--order 60: the last vote with the army that gave no tower: its place and frame (armyTower)
+		--order 60: the last vote with the army that gave no tower: its place, its frame and with which places given
+		--(BuildingsTM.choice) (armyTower)
 		voteNoX = nil, ---@type number?
 		voteNoZ = nil, ---@type number?
 		voteNoFrame = 0, ---@type integer
+		voteNoChoice = 0, ---@type integer
 		--order 87: where its flight stops, with no job (army, home; nil: at home with the jobs of the base)
 		fleeStop = nil, ---@type string?
 		hideOver = false, ---@type boolean no more cloak in this flight (the income or the energy ended it: FleeTurn)
@@ -522,18 +527,20 @@ function CommanderTM:homeJob(CARD)
 end
 
 --order 68 (pandaro): at the front, the army back, an LLT once a retreat (order 88, the reviewer), the one of
---StaticTM:RetreatTower; true if taken
+--StaticTM:RetreatTower; true if taken. With no place, again only with more places given (BuildingsTM:LastChoice)
 function CommanderTM:stepTower(CARD)
 	local B = CARD.B ---@type table
-	local tactictm = self.ai.tactictm
-	if not tactictm.behind or not spGetUnitPosition(CARD.id) or CARD.stepRetreat == tactictm.retreats then
+	local tactictm, choice = self.ai.tactictm, self.ai.buildingstm.choice
+	local looked = CARD.stepRetreat == tactictm.retreats and CARD.stepChoice >= choice
+	if not tactictm.behind or not spGetUnitPosition(CARD.id) or looked then
 		return false
 	end
-	CARD.stepRetreat = tactictm.retreats
+	CARD.stepRetreat, CARD.stepChoice = tactictm.retreats, choice
 	local key, defID, x, z = self.ai.statictm:RetreatTower(B)
 	if not key then
 		return false
 	end
+	CARD.stepChoice = math.huge
 	B:Build("llt", key, defID, x, z)
 	B.need = "commander:steptower"
 	return true
@@ -578,16 +585,17 @@ end
 
 --an LLT by the vote in the area within radius of x, z (StaticTM:AreaTower, order 59); true if taken. Order 60: a vote
 --with no tower is not made again before the place moved more than move, or HELP_RECHECK passed: the pace of the
---work, not a rule of the game (what changes the answer has no event of its own)
+--work, not a rule of the game (what changes the answer has no event of its own); but at once with more places given
+--(BuildingsTM:LastChoice)
 function CommanderTM:armyTower(CARD, x, z, radius, move)
 	local B = CARD.B ---@type table
-	local frame = spGetGameFrame()
+	local frame, choice = spGetGameFrame(), self.ai.buildingstm.choice
 	local noX, noZ = CARD.voteNoX, CARD.voteNoZ
-	local recent = frame - CARD.voteNoFrame < BuildersTM.HELP_RECHECK
+	local recent = frame - CARD.voteNoFrame < BuildersTM.HELP_RECHECK and CARD.voteNoChoice >= choice
 	if noX and recent and Toolbox.DistanceSquared(x, z, noX, noZ) <= move * move then
 		return false
 	end
-	CARD.voteNoX, CARD.voteNoZ, CARD.voteNoFrame = x, z, frame
+	CARD.voteNoX, CARD.voteNoZ, CARD.voteNoFrame, CARD.voteNoChoice = x, z, frame, choice
 	local key, defID, placeX, placeZ = self.ai.statictm:AreaTower(B, x, z, radius)
 	if not key then
 		return false

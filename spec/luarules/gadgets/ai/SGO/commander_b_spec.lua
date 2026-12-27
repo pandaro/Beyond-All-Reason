@@ -1648,6 +1648,9 @@ describe("SGO CommanderB (order 49)", function()
 				builderstm:release(commander)
 				commander:Job() -- the same retreat: behind the army
 				assert.equal("commander:army", commander.need)
+				world.ai.buildingstm:LastChoice(2) -- it had one: no other for the last choice
+				assert.is_false(world.ai.commandertm:stepTower(world.ai.commandertm.CARDS[10]))
+				world.ai.buildingstm:LastChoice(0)
 				tactictm.retreats = 2 -- the next one: another LLT
 				builderstm:release(commander)
 				commander:Job()
@@ -1655,6 +1658,34 @@ describe("SGO CommanderB (order 49)", function()
 				assert.equal(0, lines("step=4"))
 			end
 		)
+
+		it("with no place for the LLT of the retreat, or for the one of the vote: again for the last choice", function()
+			local commandertm, statictm = world.ai.commandertm, world.ai.statictm
+			local CARD, looks = commandertm.CARDS[10], 0
+			local function none()
+				looks = looks + 1
+			end
+			statictm.RetreatTower, statictm.AreaTower = none, none
+			SgoTeam.armyIs(tactictm, "back")
+			tactictm.retreats = 1
+			for _, look in ipairs({
+				function()
+					return commandertm:stepTower(CARD)
+				end,
+				function()
+					return commandertm:armyTower(CARD, 600, 384, 100, 100)
+				end,
+			}) do
+				looks = 0
+				local LOOKS = {}
+				for n, choice in ipairs({ 0, 0, 1, 2, 2, 0 }) do
+					world.ai.buildingstm:LastChoice(choice, {})
+					assert.is_false(look())
+					LOOKS[n] = looks
+				end
+				assert.same({ 1, 1, 2, 3, 3, 3 }, LOOKS)
+			end
+		end)
 
 		it("home with an enemy of level 3 seen; at the front again after", function()
 			local jobs = 0

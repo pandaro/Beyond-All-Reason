@@ -55,7 +55,7 @@ function StaticTM:Antiair(builder)
 			self.ai.buildingstm:Release(key, builder.id)
 		end
 		local cell = self.ai.gridgm:RawPosToIndex(toX, toZ) or 0
-		self.AA_FAILED[cell] = true
+		self.AA_FAILED[cell] = self.ai.buildingstm.choice
 		self:antiairNoPlace(builder, where, defID, cell, why)
 		return nil
 	end
@@ -113,9 +113,16 @@ function StaticTM:airFront(builder, x, z)
 end
 
 --the point x, z wants the tower of the air defID and the builder may make it there (mayDefend): a place was not missing
---there since the buildings changed (AA_FAILED, StaticTM:buildingsChanged), and none of ours covers it (airCovered)
+--there since the buildings changed (AA_FAILED, StaticTM:buildingsChanged) or places where an order failed were as the
+--others again, but with more of these given now (BuildingsTM:LastChoice), and none of ours covers it (airCovered)
 function StaticTM:airOpen(builder, defID, x, z)
-	if self.AA_FAILED[self.ai.gridgm:RawPosToIndex(x, z) or 0] or self:airCovered(defID, x, z) then
+	local buildingstm = self.ai.buildingstm
+	if self.forgiven ~= buildingstm.forgiven then
+		self.forgiven = buildingstm.forgiven
+		self:pointsAgain()
+	end
+	local missing = self.AA_FAILED[self.ai.gridgm:RawPosToIndex(x, z) or 0]
+	if missing and missing >= buildingstm.choice or self:airCovered(defID, x, z) then
 		return false
 	end
 	return self.ai.builderstm:mayDefend(builder, defID, x, z)

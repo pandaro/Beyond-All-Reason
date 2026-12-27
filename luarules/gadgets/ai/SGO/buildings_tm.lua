@@ -138,7 +138,9 @@ function BuildingsTM:Init()
 	self.BY_UNIT = {} ---@type table<integer, integer?> unit ID of a building of ours on a place -> its place
 	self.FINISHED = {} ---@type table<integer, boolean?> the same, built
 	self.FAILED = {} ---@type table<integer, table?> place -> an order failed there (Failed): the builder and its x, z
-	self.lastChoice = false ---@type boolean the places of FAILED are given too (LastChoice)
+	--the places of FAILED that are given (LastChoice): 0 none, 1 the ones not in TRIED, 2 all
+	self.choice, self.TRIED = 0, nil ---@type integer, table<integer, true?>?
+	self.forgiven = 0 ---@type integer how many times places of FAILED were as the others again (StaticTM:airOpen)
 	self.NANOS = {} ---@type table<integer, number?> unit def ID of a nano turret of FactionLists -> its build distance
 	for _, FACTION in pairs(FactionLists) do
 		local UNIT = self.ai.armygm.UNITS[FACTION.nano] ---@type table?
@@ -635,22 +637,24 @@ function BuildingsTM:Failed(key, builderID)
 	self.FAILED[key] = { builder = builderID, x = x, z = z }
 end
 
-function BuildingsTM:isFailed(key) --an order failed there, and it is not the turn of the last choice
-	return self.FAILED[key] ~= nil and not self.lastChoice
+function BuildingsTM:isFailed(key) --an order failed there, and it is not its turn as the last choice
+	local choice = self.choice
+	return self.FAILED[key] ~= nil and (choice == 0 or choice == 1 and self.TRIED[key] ~= nil)
 end
 
 function BuildingsTM:HasFailed() --a place where an order failed
 	return next(self.FAILED) ~= nil
 end
 
-function BuildingsTM:LastChoice(on) --on: the places where an order failed are given as the others (BuildersTM:assign)
-	self.lastChoice = on
+--which places where an order failed are given as the others (BuildersTM:assign): 0 none, 1 the ones not in TRIED, 2 all
+function BuildingsTM:LastChoice(choice, TRIED)
+	self.choice, self.TRIED = choice, TRIED
 end
 
 function BuildingsTM:Forgive(builderID) --the places where an order of the builder failed are as the others again
 	for key, PLACE in pairs(self.FAILED) do
 		if PLACE.builder == builderID then
-			self.FAILED[key] = nil
+			self.FAILED[key], self.forgiven = nil, self.forgiven + 1
 		end
 	end
 end
@@ -664,7 +668,7 @@ function BuildingsTM:forgiveNear(unit)
 	local size = self.ai.gridgm.gridSize ---@type number
 	for key, PLACE in pairs(self.FAILED) do
 		if (PLACE.x - CARD.x) ^ 2 + (PLACE.z - CARD.z) ^ 2 <= size * size then
-			self.FAILED[key] = nil
+			self.FAILED[key], self.forgiven = nil, self.forgiven + 1
 		end
 	end
 end

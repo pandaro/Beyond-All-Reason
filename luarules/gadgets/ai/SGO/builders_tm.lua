@@ -467,18 +467,28 @@ function BuildersTM:release(builder)
 	builder:Clear()
 end
 
---the job of a free builder (giveJob); with none, once more with the places where an order failed: the last choice. An
---order on one of them is a line buildlast of the black box
+--the job of a free builder (giveJob); with none, once more with the places where an order failed: the last choice. First
+--the ones where its own did not (TRIED), then all, and TRIED from the start: so it tries them all in turn, not the
+--closest for ever. An order on one of them is a line buildlast of the black box
 function BuildersTM:assign(builder)
-	local buildingstm = self.ai.buildingstm
-	buildingstm:LastChoice(false) --an error may have left it on
+	local buildingstm, TRIED = self.ai.buildingstm, builder.TRIED
+	buildingstm:LastChoice(0) --an error may have left it on
 	self:giveJob(builder)
 	if not builder.waiting or builder.engineer or not buildingstm:HasFailed() then
 		return
 	end
-	buildingstm:LastChoice(true)
-	self:giveJob(builder)
-	buildingstm:LastChoice(false)
+	if next(TRIED) then
+		buildingstm:LastChoice(1, TRIED)
+		self:giveJob(builder)
+	end
+	if builder.waiting then
+		for key in pairs(TRIED) do
+			TRIED[key] = nil
+		end
+		buildingstm:LastChoice(2)
+		self:giveJob(builder)
+	end
+	buildingstm:LastChoice(0)
 	if DebugGM.BLACKBOX and builder.defID and buildingstm.FAILED[builder.key] then
 		local what = self.ai.armygm.DEFS[builder.defID].name
 		local text = "unit=%d def=%s job=%s what=%s place=%d,%d key=%d"
@@ -2229,6 +2239,7 @@ function BuildersTM:buildFailed(builder, why)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "buildfail", text)
 	end
 	self.ai.buildingstm:Failed(builder.key, builder.id)
+	builder.TRIED[builder.key] = true
 	self:Ready(builder)
 end
 

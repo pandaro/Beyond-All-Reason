@@ -56,6 +56,8 @@ function BuildersB:Init()
 	--none since its last antiair tower, and where
 	self.airAfter = nil ---@type string?
 	self.airX, self.airZ = 0, 0 ---@type number, number
+	--the places where its orders failed since it last had them all to choose from (BuildersTM:assign)
+	self.TRIED = {} ---@type table<integer, true?>
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing
