@@ -44,6 +44,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		world.energy = 500 -- order 52: the storage at half, no converter (over 0.75) and no energy (not asked)
 		ids = world.ids
 		buildingstm, builderstm = SgoTeam.load(world)
+		world.ai.placementtm.commanderRule = "closest" -- else drawn
 		statictm = world.ai.statictm
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
 		SgoTeam.place(world, 20, "armck", cell(3, 3))
@@ -306,6 +307,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.env.Game.windMin, world.env.Game.windMax = 3, 10
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
+			world.ai.placementtm.commanderRule = "closest" -- else drawn
 			statictm = world.ai.statictm
 			SgoTeam.place(world, 20, "armck", cell(3, 3))
 			builder = SgoTeam.behaviour(world, 20)
@@ -1571,6 +1573,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.opening = true
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
+			world.ai.placementtm.commanderRule = "closest" -- else drawn
 			world.ai.alliesam.TEAMS = { SgoTeam.TEAM } -- for the towers and the radars there (HomeHas)
 			statictm = world.ai.statictm
 			managementtm = world.ai.managementtm
@@ -1630,7 +1633,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		end
 
-		-- the builders of the nano turret out (Openings.NANO_BUILDERS), 21 the last: it makes it, 22 and 23 help it
+		-- the first builders out together (Openings.FIRST_BUILDERS), 21 the last
 		local function crew()
 			out(22)
 			out(23)
@@ -1639,13 +1642,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			return last
 		end
 
-		-- after crew: the nano turret by 21, the tower by the commander; the unit ID of the tower
-		local function throughBase()
-			done(21)
+		local function throughBase() -- after crew: the tower by the commander, its unit ID
 			return done(10)
 		end
 
-		local function alone() -- after crew: the two that helped the builder 21 die
+		local function alone() -- after crew: the builders but 21 die
 			for unitID = 22, 23 do
 				builderstm.BUILDERS[unitID]:OwnerDead()
 				SgoTeam.dead(world, unitID)
@@ -1727,7 +1728,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("the first two builders make the energy that is missing together, else they help the lab", function()
 			start()
 			throughStart()
-			world.energy = 90 -- under a tenth of the storage
+			world.energy = 150 -- of 1000, as the metal, at 200
 			needsAt(world.frame + 20 * 30)
 			local first, second = out(22), out(23)
 			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(22)), first.need })
@@ -1759,7 +1760,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			first:OwnerBuilt()
 			out(22)
 			out(23)
-			done(23) -- the nano turret: the opening is over, with the tower of the extractor
+			managementtm:LookOpening() -- the opening is over, with the tower of the extractor
 			assert.are.equal("eco", first.post)
 			builderstm:Ready(first)
 			assert.is_true(managementtm:OpeningOver())
@@ -1829,24 +1830,45 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("assistLab", commander.need)
 		end)
 
-		it("three builders make the nano turret together, with little metal too, and the lab does not wait", function()
+		-- pandaro, 27 December: the crew ends the opening, not a nano turret
+		it("is over once the third builder is out, with no nano turret, and stays over when they die", function()
 			start()
-			world.flows.metal.income = 4
 			throughStart(true) -- with a spot free: no builder expands
 			local first, second = out(22), out(23)
+			needsAt(world.frame + 30)
 			assert.are.same({ "assistLab", "assistLab" }, { first.need, second.need })
-			local third = out(21)
-			assert.are.same({ -ids.armnanotc, "nano" }, { (jobOf(21)), third.need })
-			needsAt(world.frame + 30) -- at once, not at the next look of who helps
-			assert.are.same({ CMD.GUARD, 21 }, { jobOf(22) })
-			assert.are.same({ CMD.GUARD, 21 }, { jobOf(23) })
-			assert.are.same({ "assistNano", "assistNano" }, { first.need, second.need })
-			assert.is_nil(managementtm:OpeningPause())
-			done(21)
-			assert.is_false(managementtm:OpeningOver())
 			done(10) -- the tower of the commander
+			needsAt(world.frame + 30)
+			assert.is_false(managementtm:OpeningOver())
+			assert.is_true(managementtm.OPENING.MISSING.crew)
+			out(21)
+			needsAt(world.frame + 30)
 			assert.is_true(managementtm:OpeningOver())
+			done(10) -- its extractor
 			assert.is_false(commander.opening) -- the utility: it expands
+			assert.are.equal(0, buildingstm:CountOf(ids.armnanotc))
+			alone()
+			needsAt(world.frame + 30)
+			assert.are.equal(1, builderstm:Crew())
+			assert.is_false(managementtm.OPENING.MISSING.crew)
+			assert.is_true(managementtm:OpeningOver())
+		end)
+
+		it("is not over with three builders one after the other, never out together", function()
+			start()
+			throughStart()
+			for unitID = 21, 23 do
+				local builder = out(unitID)
+				needsAt(world.frame + 30)
+				if unitID == 21 then
+					done(10) -- the tower of the commander
+				end
+				builder:OwnerDead()
+				SgoTeam.dead(world, unitID)
+			end
+			needsAt(world.frame + 30)
+			assert.is_true(managementtm.OPENING.MISSING.crew)
+			assert.is_false(managementtm:OpeningOver())
 		end)
 
 		it("is over without a place for the radar: not a factor of the opening", function()
@@ -1881,77 +1903,53 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("over while the commander builds an extractor leaves it to finish it", function()
 			start()
 			throughStart(true)
-			managementtm.OPENING.mayLeave = true
-			builderstm:Ready(commander)
+			out(22)
+			needsAt(world.frame + 30)
 			done(10) -- the tower
 			assert.are.equal("expand", commander.need)
 			create(700, "armmex", 1000, 700, 10)
-			create(701, "armnanotc", 600, 500)
-			SgoTeam.finished(world, 701)
+			out(23)
+			out(21)
+			needsAt(world.frame + 30)
 			assert.is_true(managementtm:OpeningOver())
 			assert.are.same({ "mex", 700 }, { commander.job, commander.buildingID })
 		end)
 
-		it("has one nano turret, by the next builder out if the one that goes to make it died", function()
-			start()
-			throughStart(true)
-			local first = crew()
-			local second, third = builderstm.BUILDERS[22], builderstm.BUILDERS[23]
-			first:OwnerDead()
-			SgoTeam.dead(world, 21) -- before the nano is started
-			recheck()
-			assert.are.same({ "assistLab", "assistLab" }, { second.need, third.need }) -- two are not enough
-			assert.are.equal("nano", out(24).need)
-			recheck()
-			assert.are.same({ "assistNano", "assistNano" }, { second.need, third.need })
-			assert.are.equal("assistNano", out(25).need)
-		end)
-
-		it("has a nano turret left under way finished by the ones left, two too", function()
-			start()
-			throughStart(true)
-			local first = crew()
-			local cmdID, x, z = jobOf(21)
-			create(700, world.DEFS[-cmdID].name, x, z, 21)
-			first:OwnerDead()
-			SgoTeam.dead(world, 21)
-			recheck()
-			for unitID = 22, 23 do
-				assert.are.same({ CMD.GUARD, 700 }, { jobOf(unitID) })
-				assert.are.equal("assistNano", builderstm.BUILDERS[unitID].need)
-			end
-		end)
-
-		it("has them make the nano far from the base too: no builder expands", function()
+		it("has no builder expand far from the base too, until it is over", function()
 			start()
 			throughStart(true)
 			builderstm.FarFromBase = function(_, other)
 				return not other.isCommander
 			end
 			crew()
+			assert.is_false(managementtm:OpeningOver()) -- the tower is still to come
 			local NEEDS = {}
 			for unitID = 21, 23 do
 				NEEDS[#NEEDS + 1] = builderstm.BUILDERS[unitID].need
 			end
-			assert.are.same({ "nano", "assistNano", "assistNano" }, NEEDS)
+			assert.are.same({ "assistLab", "assistLab", "assistLab" }, NEEDS)
 		end)
 
-		it("makes the tower without a place for the nano turret", function()
+		it("has one builder make the tower without the commander, once the third is out", function()
 			start()
 			throughStart(true)
-			builderstm.tryBuildpower = function(self)
-				self.noPlace = true
-				return false
-			end
 			commander:OwnerDead() -- else the tower is of the commander
 			SgoTeam.dead(world, 10)
-			local first = crew()
-			recheck()
-			local count = 0
-			for _, builder in ipairs({ first, builderstm.BUILDERS[22], builderstm.BUILDERS[23] }) do
-				count = count + (builder.need == "llt" and 1 or 0)
+			local function towers() -- how many builders go to make it
+				local count = 0
+				for unitID = 21, 23 do
+					local builder = builderstm.BUILDERS[unitID]
+					count = count + (builder and builder.need == "llt" and 1 or 0)
+				end
+				return count
 			end
-			assert.are.equal(1, count) -- one of them, the others not
+			out(22)
+			out(23)
+			recheck()
+			assert.are.equal(0, towers())
+			out(21)
+			recheck()
+			assert.are.equal(1, towers()) -- one of them, the others not
 		end)
 
 		-- order 95, after the close: a factor without a place does not keep the opening open
@@ -1978,20 +1976,6 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		-- order 95: the opening goes by its factors
-		it("goes on when the nano dies while it is built: its builder makes it again", function()
-			start()
-			throughStart()
-			crew()
-			local cmdID, x, z = jobOf(21)
-			create(700, world.DEFS[-cmdID].name, x, z, 21) -- started, nobody helps it: it decays
-			assert.is_false(managementtm:OpeningOver())
-			SgoTeam.dead(world, 700)
-			assert.is_false(managementtm:OpeningOver())
-			assert.are.same({ -ids.armnanotc }, { (jobOf(21)) })
-			throughBase()
-			assert.is_true(managementtm:OpeningOver())
-		end)
-
 		it("goes on when the lab is lost: the commander makes it again, a builder without the commander", function()
 			start()
 			armckLabs()
@@ -2009,12 +1993,15 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armlab, "lab" }, { (jobOf(21)), first.need })
 		end)
 
-		it("goes on when the tower is lost before the nano: it is made again", function()
+		it("goes on when the tower is lost before the third builder: it is made again", function()
 			start()
 			throughStart()
-			crew()
+			out(22)
+			needsAt(world.frame + 30)
 			SgoTeam.dead(world, done(10))
-			done(21) -- the nano
+			out(23)
+			out(21)
+			needsAt(world.frame + 30)
 			assert.is_false(managementtm:OpeningOver())
 			builderstm:Ready(commander)
 			assert.are.same({ -ids.armllt, "llt" }, { (jobOf(10)), commander.need })
@@ -2022,33 +2009,18 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(managementtm:OpeningOver())
 		end)
 
-		it("has the commander make energy under a tenth of the storage, but while the metal stalls", function()
+		it("has the commander make energy when it is emptier than the metal, but while the metal stalls", function()
 			start()
 			throughStart()
-			world.energy, world.flows.energy.income, world.flows.energy.pull = 50, 30, 10
+			world.energy, world.flows.energy.income, world.flows.energy.pull = 4, 30, 10
 			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 10
 			needsAt(world.frame + 20 * 30)
 			assert.equal("metal", managementtm:OpeningPause())
 			assert.equal("assistLab", commander.need)
-			world.metal = 500
+			world.energy, world.metal = 400, 500
 			needsAt(world.frame + 20 * 30)
 			assert.is_nil(managementtm:OpeningPause())
 			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
-		end)
-
-		it("goes on when the builder of the nano dies but the nano is finished", function()
-			start()
-			throughStart()
-			local first = crew()
-			local cmdID, x, z = jobOf(21)
-			create(700, world.DEFS[-cmdID].name, x, z, 21)
-			first:OwnerDead()
-			SgoTeam.dead(world, 21) -- the others helped: the nano is finished
-			assert.is_false(managementtm:OpeningOver())
-			SgoTeam.finished(world, 700)
-			assert.is_false(managementtm.OPENING.MISSING.nano)
-			assert.is_false(managementtm:OpeningOver()) -- the tower of the base is still to come
-			assert.are.equal("llt", commander.need)
 		end)
 
 		-- order 75 (pandaro): in the opening, while metal or energy stalls, the lab waits; order 83: the commander makes
@@ -2085,7 +2057,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
 		end)
 
-		it("is over with the nano and the tower: every builder takes the intents of the utility", function()
+		it("is over with the three builders and the tower: every builder takes the intents of the utility", function()
 			start()
 			throughStart()
 			crew()
@@ -2104,21 +2076,21 @@ describe("SGO BuildersTM and BuildersB", function()
 				throughStart()
 			end)
 
-			local function lost(nanos) -- the lab dies, the nano turrets too without nanos; a turn after
+			-- the opening over with the builder 21 left, an eco; then the lab dies: a turn after. nano: we have a nano turret
+			local function lost(nano)
 				first = crew()
 				alone()
 				homeMade()
 				first.post = "eco"
-				done(21)
 				create(650, "armllt", 600, 500)
 				SgoTeam.finished(world, 650)
+				if nano then
+					create(651, "armnanotc", 600, 400)
+					SgoTeam.finished(world, 651)
+				end
 				assert.is_true(managementtm:OpeningOver())
 				world.ai.labstm.T1Again = nil -- the one of LabsTM
-				for unitID, unit in pairs(world.units) do
-					if unitID == LAB or unit.name == "armnanotc" and not nanos then
-						SgoTeam.dead(world, unitID)
-					end
-				end
+				SgoTeam.dead(world, LAB)
 				needsAt(world.frame + 60)
 			end
 
@@ -2146,36 +2118,45 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal("t1lab", first.need)
 			end)
 
-			it("without a nano turret opens the opening again: the commander makes it, not the builder", function()
+			it("is made by the builder without a nano turret too: the first builders were all out", function()
 				lost(false)
+				assert.is_false(world.ai.alliesam:HasFinished(SgoTeam.TEAM, "nano"))
+				assert.are.equal(1, builderstm:Crew())
+				assert.is_true(builderstm:MakesLab())
+				assert.is_true(managementtm:OpeningOver())
+				assert.are.same({ "lab", "t1lab" }, { first.job, first.need })
+				assert.are_not.equal("lab", commander.job)
+			end)
+
+			it("without a builder opens the opening again: the commander makes it", function()
+				lost(false)
+				first:OwnerDead()
+				SgoTeam.dead(world, 21)
+				needsAt(world.frame + 60)
+				assert.is_false(builderstm:MakesLab())
 				assert.is_false(managementtm:OpeningOver())
-				assert.are_not.equal("lab", first.job)
 				builderstm:Ready(commander)
 				assert.are.same({ -ids.armlab, "lab" }, { (jobOf(10)), commander.need })
 				done(10)
 				needsAt(world.frame + 60)
-				assert.is_true(managementtm:OpeningOver()) -- the lab is there, not the nano turret
+				assert.is_true(managementtm:OpeningOver()) -- the lab is there, not the builders
 			end)
 		end)
 
 		it("open again takes who follows and the point of the commander, and leaves the posts as they are", function()
-			start()
-			armckLabs()
+			start() -- armck does not build the lab here: no builder can make it again
 			throughStart()
 			local first = crew()
 			local tower = throughBase()
 			assert.is_true(managementtm:OpeningOver())
 			first.post, first.job, first.leaderID, first.waiting = "eco", "follow", 10, false
 			world.ai.signalsam:CommanderAt(SgoTeam.TEAM, 384, 384)
-			for unitID, unit in pairs(world.units) do
-				if unitID == tower or unitID == LAB or unit.name == "armnanotc" then
-					SgoTeam.dead(world, unitID)
-				end
-			end
+			SgoTeam.dead(world, tower)
+			SgoTeam.dead(world, LAB)
 			world.ai.labstm.T1Again = nil -- the one of LabsTM: no lab at all
 			needsAt(world.frame + 60)
 			assert.is_false(managementtm:OpeningOver())
-			assert.are.same({ true, "eco" }, { first.opening, first.post })
+			assert.are.same({ "lab", "assist", "eco" }, { commander.job, first.job, first.post })
 			assert.is_nil(first.leaderID)
 			commander:Turn(world.frame)
 			assert.is_nil(world.ai.signalsam.COMMANDER_X[SgoTeam.TEAM])
@@ -2188,11 +2169,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			local tower = throughBase()
 			commander:OwnerDead()
 			SgoTeam.dead(world, 10)
-			for unitID, unit in pairs(world.units) do
-				if unitID == tower or unitID == LAB or unit.name == "armnanotc" then
-					SgoTeam.dead(world, unitID)
-				end
-			end
+			SgoTeam.dead(world, tower)
+			SgoTeam.dead(world, LAB)
 			world.ai.labstm.T1Again = nil -- the one of LabsTM: no lab at all
 			needsAt(world.frame + 60)
 			assert.is_false(managementtm:OpeningOver())
@@ -3512,10 +3490,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				"energyShort",
 				false,
 				false,
-				"nano",
+				false,
 				"lab",
 				"assistLab",
-				"assistNano",
+				false,
 				"expand",
 				"llt",
 				"assistEnergy",
@@ -3554,10 +3532,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000,nil)" },
 				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,54,table)" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
-				{ "nano", true, 1285, -12, 456, 376, "NanoCentre(1,384,384)" }, -- order 58: a cell of the energy
 				{ "lab", true, 769, -5, 192, 576, "LabPlace(5,table) Place(lab,5,60,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
-				{ "assistNano", true, "none", 25, 59, nil, "" },
 				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil,boolean)" },
 				{ "llt", true, 258, 10, 8, 384, "NanoCentre(1,384,384) BaseTower(table,9,384,384,430)" },
 				{
@@ -4942,6 +4918,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.energy = 500
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
+			world.ai.placementtm.commanderRule = "closest" -- else drawn
 			hasLab()
 			world.env.DebugGM.BLACKBOX = blackbox
 			SgoTeam.place(world, 10, "armcom", cell(2, 2))

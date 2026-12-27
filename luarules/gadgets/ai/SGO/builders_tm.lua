@@ -588,10 +588,11 @@ end
 
 --S8 (pandaro: «any builder makes it again as soon as it can», 22 December 2026): a builder of ours can make the lab of the
 --team: one that goes for it (counted: not the commander, nor an engineer, nor one in flight) and builds it, and we have
---a nano turret finished
+--a nano turret finished, or our first builders were all out once (ManagementTM:CrewOut)
 function BuildersTM:MakesLab()
 	local defID = self.DEFS.lab
-	if not defID or not self.ai.alliesam:HasFinished(self.teamId, "nano") then
+	local crew = self.ai.managementtm:CrewOut()
+	if not defID or not crew and not self.ai.alliesam:HasFinished(self.teamId, "nano") then
 		return false
 	end
 	for _, builder in ipairs(self.LIST) do
@@ -918,14 +919,12 @@ local OPENING_INTENTS = {
 	startEnergy = ENERGY_INTENT,
 	energyShort = ENERGY_INTENT,
 	energyStall = ENERGY_INTENT,
-	nano = { job = "buildpower", pending = 1 },
 }
 local HOME_KINDS = { "llt", "radar" } ---@type string[] what an eco keeps near its lab (homeJob), in the order
 ---@type table<string, boolean> the jobs that help
-local ASSISTS = { assistLab = true, assistNano = true, assistEnergy = true }
+local ASSISTS = { assistLab = true, assistEnergy = true }
 --the kinds of BuildingKinds of what they help (ToAssist)
 local ASSIST_KINDS = {
-	nano = { nano = true },
 	energy = { solar = true, advsol = true, wind = true, tide = true },
 } ---@type table<string, table<string, boolean>>
 
@@ -1010,10 +1009,6 @@ end
 
 function JOBS.assistLab(self, builder)
 	return self:tryLab(builder)
-end
-
-function JOBS.assistNano(self, builder)
-	return self:tryAssist(builder, "nano")
 end
 
 function JOBS.llt(self, builder)

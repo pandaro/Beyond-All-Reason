@@ -52,7 +52,8 @@ function MilitaryTM:RezWant(mtype)
 end
 
 --the rez that the lab (rec) lacks: of the network of the rez it makes, the wanted less the ones there (LabsTM:Rez),
---and no more than REZ_MOST less all the rez of the team; 0 for a lab without rez. Of the team (no lab): the most of its
+--and no more than REZ_MOST less all the rez of the team; 0 for a lab without rez, or that still owes its first builders
+--(LabsTM:RezWaits). Of the team (no lab): the most of its
 --labs that are ready
 function MilitaryTM:RezLack(rec)
 	local labstm = self.ai.labstm
@@ -66,7 +67,7 @@ function MilitaryTM:RezLack(rec)
 		return most
 	end
 	local defId = labstm:Builder(rec.UNIT.defId, "rez")
-	if not defId then
+	if not defId or labstm:RezWaits(rec) then
 		return 0
 	end
 	local mtype = self.ai.armygm.DEFS[defId].mtype

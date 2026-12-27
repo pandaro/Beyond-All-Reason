@@ -639,7 +639,8 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 	end)
 
-	-- order 89 (pandaro): "a military unit, then a builder, then another military unit"; then a builder every alive + 3
+	-- pandaro, 27 December: the first builder at once, then a soldier before each of the other two (order 89); then a
+	-- builder every alive + 3
 	describe("the first units of a lab", function()
 		before_each(function()
 			world = SgoTeam.new({})
@@ -678,23 +679,23 @@ describe("SGO LabsTM and LabsB", function()
 			return LIST
 		end
 
-		it("are three times a soldier and a builder; the fourth builder after 6 units of the vote", function()
+		it("are a builder, then twice a soldier and a builder; the fourth builder after 6 units of the vote", function()
 			finishLab()
 			local LIST = asked(12)
-			local FIRST = { "armpw 1", "armck 1", "armpw 1", "armck 1", "armpw 1", "armck 1" }
-			assert.are.same(FIRST, { unpack(LIST, 1, 6) })
-			local units, n = 0, 7
+			local FIRST = { "armck 1", "armpw 1", "armck 1", "armpw 1", "armck 1" }
+			assert.are.same(FIRST, { unpack(LIST, 1, 5) })
+			local units, n = 0, 6
 			while LIST[n] ~= "armck 1" do
 				units, n = units + tonumber(LIST[n]:match("%d+$")), n + 1
 			end
 			assert.is_true(units >= 6)
-			assert.is_true(units > n - 7) -- the lots of the vote, not one at a time
+			assert.is_true(units > n - 6) -- the lots of the vote, not one at a time
 		end)
 
 		it("the raiders made: of the batches of the army of the ground, till they are out (order 112)", function()
 			assert.same({ 0, 0 }, { labstm:RaidersMade() })
 			finishLab()
-			asked(5)
+			asked(4) -- the second soldier ordered, not out
 			world.DEFS[ids.armpw].raider = true
 			local size, out = 0, 0
 			for _, batch in ipairs(labstm.LABS[LAB_ID].BATCHES) do
@@ -709,14 +710,32 @@ describe("SGO LabsTM and LabsB", function()
 			assert.same({ 0, 0 }, { labstm:RaidersMade() })
 		end)
 
-		it("one soldier, though the vote wants five", function()
+		it("one soldier before a builder, though the vote wants five", function()
 			local Choose = labstm.Choose
 			labstm.Choose = function(self, rec, purpose)
 				local defId = Choose(self, rec, purpose)
 				return defId, 5
 			end
 			finishLab()
-			assert.are.same({ -ids.armpw }, batches()[1])
+			assert.are.same({ "armck 1", "armpw 1", "armck 1", "armpw 1", "armck 1", "armpw 5" }, asked(6))
+		end)
+
+		it("hold the rez till the first three builders are out or ordered, and again when one dies", function()
+			local rec = labstm.LABS[LAB_ID]
+			assert.is_true(labstm:RezWaits(rec))
+			finishLab()
+			asked(4) -- two builders
+			assert.is_true(labstm:RezWaits(rec))
+			asked(5)
+			assert.is_false(labstm:RezWaits(rec))
+			for unitID, unit in pairs(world.units) do
+				if unit.name == "armck" then
+					SgoTeam.dead(world, unitID)
+					break
+				end
+			end
+			assert.is_true(labstm:RezWaits(rec))
+			assert.is_false(labstm:RezWaits({ UNIT = world.DEFS[ids.armalab] })) -- an advanced lab
 		end)
 
 		it("are a soldier and then a builder again, when the builders fall from two to one", function()
@@ -755,10 +774,10 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(7, rec.sinceBuilder)
 		end)
 
-		it("are a builder at once for a lab that can make no soldier: its army reaches nothing", function()
+		it("are builders alone for a lab that can make no soldier: its army reaches nothing", function()
 			world.unreachable["896 640"] = true -- the start of the enemy, the only target
 			finishLab()
-			assert.are.same({ -ids.armck }, batches()[1])
+			assert.are.same({ "armck 1", "armck 1", "armck 1" }, asked(3))
 		end)
 	end)
 
@@ -838,7 +857,8 @@ describe("SGO LabsTM and LabsB", function()
 				return count
 			end
 			finishLab()
-			for _ = 1, 3 do -- the first three, a soldier before each (orders 89 and 114)
+			builders(1)
+			for _ = 1, 2 do -- the other two of the first three, a soldier before each
 				fighters(1)
 				builders(1)
 			end

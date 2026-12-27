@@ -44,6 +44,23 @@ describe("SGO military_rez", function()
 			world.wreckRez, NOW.income = 3000, 40
 			assert.equal(10, militarytm:RezWant("bot"))
 		end)
+
+		-- pandaro, 27 December
+		it("none lacks to a lab that still owes its first builders; then the wanted less the ones there", function()
+			M.army(15)
+			local labstm = world.ai.labstm
+			SgoTeam.place(world, 600, "armlab", M.cell(2, 2), 432, 432).beingBuilt = true -- it asks nothing on its own
+			SgoTeam.arrived(world, 600, "LabsB")
+			local rec = labstm.LABS[600]
+			rec.ready = true
+			assert.equal(2, militarytm:RezWant("bot"))
+			for id = 701, 703 do
+				assert.same({ 0, 0 }, { militarytm:RezLack(rec), militarytm:RezLack() })
+				SgoTeam.place(world, id, "armck", M.cell(3, 3))
+				SgoTeam.created(world, id)
+			end
+			assert.same({ 2, 2 }, { militarytm:RezLack(rec), militarytm:RezLack() })
+		end)
 	end)
 
 	describe("ALT", function()
