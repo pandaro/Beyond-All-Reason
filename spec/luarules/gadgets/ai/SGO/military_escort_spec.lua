@@ -1930,7 +1930,8 @@ describe("SGO military_escort", function()
 					{ true, 600, 600, false },
 					{ near.pushTrip, near.targetX, near.targetZ, far.pushTrip == true }
 				)
-				militarytm:scoutDanger(near, 150, "danger")
+				militarytm:scoutDanger(near, "danger")
+				militarytm:scoutAlarms(150)
 				assert.same({ true, "going" }, { near.pushTrip, militarytm.pushScoutState })
 			end)
 

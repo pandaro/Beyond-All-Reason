@@ -638,7 +638,11 @@ describe("SGO military_intercept", function()
 			scout.targetCell = nil
 			militarytm:turnScouts(200)
 			assert.is_nil(scout.targetCell)
-			militarytm:scoutDanger(scout, 300, "hit")
+			scout.alarm = "hit" -- come before the leak
+			militarytm:Hunt()
+			assert.is_nil(scout.targetCell)
+			militarytm:scoutDanger(scout, "hit")
+			militarytm:Hunt()
 			assert.is_nil(scout.targetCell)
 		end)
 	end)

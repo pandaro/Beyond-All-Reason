@@ -273,7 +273,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local count = #world.orders
 			turn()
 			assert.equal(count, #world.orders) -- not before RADAR_LOOK_FRAMES
-			militarytm:scoutDanger(scout, world.frame, "hit")
+			militarytm:scoutDanger(scout, "hit")
 			turn()
 			assert.same(
 				{ 896, 640 },
@@ -485,20 +485,25 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(scout.timeout, order.timeout)
 		end)
 
-		it("picks again at once when an enemy that can hit it is seen on its road, and avoids the place", function()
-			local scout = unit("armflea", 100, 100)
-			world.ages[cell(3, 2)] = 5000
-			world.ages[cell(2, 2)] = 4000
-			turn()
-			assert.equal(cell(3, 2), scout.targetCell)
-			seen(900, "armflea", 760, 300)
-			assert.equal(cell(2, 2), scout.targetCell)
-			assert.equal(1, #militarytm.DANGERS)
-			assert.equal(1, militarytm.SCOUT_ENDS.danger)
-			local orders = #world.orders
-			seen(901, "armck", 600, 300) -- unarmed: no danger
-			assert.equal(orders, #world.orders)
-		end)
+		it(
+			"picks again in the turn of the hunt when an enemy that can hit it is seen on its road, and avoids the place",
+			function()
+				local scout = unit("armflea", 100, 100)
+				world.ages[cell(3, 2)] = 5000
+				world.ages[cell(2, 2)] = 4000
+				turn()
+				assert.equal(cell(3, 2), scout.targetCell)
+				seen(900, "armflea", 760, 300)
+				militarytm:Hunt()
+				assert.equal(cell(2, 2), scout.targetCell)
+				assert.equal(1, #militarytm.DANGERS)
+				assert.equal(1, militarytm.SCOUT_ENDS.danger)
+				local orders = #world.orders
+				seen(901, "armck", 600, 300) -- unarmed: no danger
+				militarytm:Hunt()
+				assert.equal(orders, #world.orders)
+			end
+		)
 
 		it("attacks a builder of the enemy that nothing defends, then picks again", function()
 			local scout = unit("armflea", 100, 100)

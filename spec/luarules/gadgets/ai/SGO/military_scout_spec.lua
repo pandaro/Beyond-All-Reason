@@ -15,7 +15,7 @@ local IMP_NEVER = 2
 local SCOUT_LOOK_FRAMES = 60
 local DANGER_HIT = 600
 local DANGER_FRAMES = 450
-local DANGER_GAP = 90
+local HUNT = 15 -- the period of MilitaryTM:Hunt
 local DANGER_AHEAD = 1500
 local SIGHT = 600 -- of armflea, the scout here: the reach of its aggression
 local ROUTE_COST = 60
@@ -102,7 +102,7 @@ describe("SGO military_scout", function()
 
 		it("addScout: armed if it hits the ground", function()
 			assert.same({ true, false, false, 0 }, { scout.armed, scout.radarPlane, scout.aggress, scout.routeCount })
-			assert.same({ -DANGER_GAP, false }, { scout.dangerFrame, scout.TRIP.on })
+			assert.same({ nil, false }, { scout.alarm, scout.TRIP.on })
 		end)
 
 		it("removeScout: its death counted, its trip and cell left", function()
@@ -369,6 +369,7 @@ describe("SGO military_scout", function()
 			worth(cell(4, 1))
 			pick()
 			militarytm:ScoutSeen({ THREAT = { G = 10 }, RANGE = { G = 10 } }, 500, 128, world.frame)
+			militarytm:scoutAlarms(world.frame)
 			assert.same(
 				{ nil, false, {}, 1 },
 				{ scout.targetCell, scout.TRIP.on, militarytm.CLAIMED, militarytm.SCOUT_ENDS.danger }
@@ -458,6 +459,7 @@ describe("SGO military_scout", function()
 			worth(cell(4, 3))
 			local other = M.unit("armflea", 640, 640)
 			militarytm:ScoutHit(scout, nil)
+			militarytm:scoutAlarms(world.frame)
 			assert.same({ nil, {} }, { scout.targetCell, militarytm.REFUSED })
 			assert.is_true(militarytm:pickCell(other, 640, 640))
 			assert.equal(cell(4, 3), other.targetCell)
@@ -472,11 +474,14 @@ describe("SGO military_scout", function()
 			end
 			local ARMED = { THREAT = { G = 10 }, RANGE = { G = 500 } }
 			militarytm:ScoutSeen(ARMED, 500, 128, world.frame)
+			militarytm:scoutAlarms(world.frame)
 			assert.is_nil(scout.targetCell)
 			world.frame = world.frame + 100
 			militarytm:ScoutSeen(ARMED, 500, 128, world.frame)
+			militarytm:scoutAlarms(world.frame)
 			assert.same({ 1, 1 }, { picks, #militarytm.DANGERS })
 			militarytm:ScoutSeen(ARMED, 100, 750, world.frame)
+			militarytm:scoutAlarms(world.frame)
 			assert.same({ 2, 2 }, { picks, #militarytm.DANGERS })
 		end)
 
@@ -562,6 +567,7 @@ describe("SGO military_scout", function()
 			end
 			assert.equal(orders + 1, #world.orders)
 			militarytm:ScoutSeen({ THREAT = { G = 10 }, RANGE = { G = 500 } }, 500, 128, world.frame)
+			militarytm:scoutAlarms(world.frame)
 			assert.equal(orders + 2, #world.orders)
 			world.units[scout.id].cmd = nil
 			pick()
@@ -910,10 +916,12 @@ describe("SGO military_scout", function()
 			militarytm:addDanger(500, 500, 100, 100)
 			assert.same(
 				{ true, false },
-				{ militarytm:knownDanger(scout, 500, 550), militarytm:knownDanger(scout, 500, 601) }
+				{ militarytm:knownDanger(scout, 500, 550, 100), militarytm:knownDanger(scout, 500, 601, 100) }
 			)
+			assert.is_true(militarytm:knownDanger(scout, 500, 550, 100 + DANGER_FRAMES))
+			assert.is_false(militarytm:knownDanger(scout, 500, 550, 100 + DANGER_FRAMES + 1)) -- over
 			militarytm.DANGERS[1].frame = 101
-			assert.is_false(militarytm:knownDanger(scout, 500, 550))
+			assert.is_false(militarytm:knownDanger(scout, 500, 550, 101))
 		end)
 
 		it("onRoad: within reach of the scout, or of the next DANGER_AHEAD of its road while it goes", function()
@@ -938,31 +946,101 @@ describe("SGO military_scout", function()
 			local ARMED = { THREAT = { G = 10 }, RANGE = { G = 100 } }
 			militarytm:ScoutSeen(ARMED, 640, 384, world.frame)
 			assert.same({ { x = 640, z = 384, reach = 300, frame = world.frame } }, militarytm.DANGERS)
+			assert.same({ cell(3, 2), "danger" }, { scout.targetCell, scout.alarm })
+			militarytm:scoutAlarms(world.frame)
 			assert.same({ cell(1, 3), 1 }, { scout.targetCell, militarytm.SCOUT_ENDS.danger })
 			militarytm:ScoutSeen(ARMED, 640, 384, world.frame) -- known when it picked again
 			assert.equal(1, #militarytm.DANGERS)
 		end)
 
-		it("ScoutHit: a danger of DANGER_HIT where the attacker is, picks again, once every DANGER_GAP", function()
+		it("ScoutHit: a danger of DANGER_HIT where the attacker is, or the scout", function()
 			world.ages[cell(3, 2)] = 5000
 			pick()
 			SgoTeam.place(world, 950, "armpw", 1, 700, 500, SgoTeam.ENEMY_TEAM)
 			militarytm:ScoutHit(scout, SgoTeam.engineUnit(world, 950))
 			assert.same({ x = 700, z = 500, reach = DANGER_HIT, frame = world.frame }, militarytm.DANGERS[1])
-			assert.same({ 1, world.frame }, { militarytm.SCOUT_ENDS.hit, scout.dangerFrame })
-			militarytm:ScoutHit(scout, nil) -- where the scout is
-			assert.same(
-				{ 100, 100, 1 },
-				{ militarytm.DANGERS[2].x, militarytm.DANGERS[2].z, militarytm.SCOUT_ENDS.hit }
-			)
-			world.frame = world.frame + DANGER_GAP
-			world.ages[cell(4, 3)] = 5000
-			pick()
 			militarytm:ScoutHit(scout, nil)
-			assert.equal(2, militarytm.SCOUT_ENDS.hit)
+			assert.same({ 100, 100 }, { militarytm.DANGERS[2].x, militarytm.DANGERS[2].z })
 			world.units[scout.id] = nil
 			militarytm:ScoutHit(scout, nil)
-			assert.equal(3, #militarytm.DANGERS)
+			assert.equal(2, #militarytm.DANGERS)
+		end)
+
+		describe("the picks for a danger", function()
+			local picks ---@type integer
+			local ARMED = { THREAT = { G = 10 }, RANGE = { G = 100 } }
+
+			local function alarms()
+				world.frame = world.frame + HUNT
+				militarytm:scoutAlarms(world.frame)
+			end
+
+			before_each(function()
+				world.ages[cell(3, 2)] = 5000
+				pick()
+				picks = 0
+				local pickCell = militarytm.pickCell
+				militarytm.pickCell = function(...)
+					picks = picks + 1
+					return pickCell(...)
+				end
+			end)
+
+			it("two dangers in one frame: one pick, that knows both", function()
+				world.frame = world.frame + 1
+				militarytm:ScoutSeen(ARMED, 200, 100, world.frame)
+				militarytm:ScoutSeen(ARMED, 100, 400, world.frame)
+				assert.same({ 0, 2 }, { picks, #militarytm.DANGERS })
+				alarms()
+				alarms()
+				assert.same({ 1, 1 }, { picks, militarytm.SCOUT_ENDS.danger })
+				assert.is_true(militarytm:knownDanger(scout, 200, 100, world.frame))
+				assert.is_true(militarytm:knownDanger(scout, 100, 400, world.frame))
+			end)
+
+			it("hit again in a danger it knows: one pick; once that danger is over, another", function()
+				world.frame = world.frame + 1
+				militarytm:ScoutHit(scout, nil)
+				alarms()
+				militarytm:ScoutHit(scout, nil)
+				alarms()
+				assert.same({ 1, 1 }, { picks, #militarytm.DANGERS })
+				world.frame = world.frame + DANGER_FRAMES
+				militarytm:ScoutHit(scout, nil)
+				alarms()
+				assert.equal(2, picks)
+			end)
+
+			it("a new danger 30 frames after the last one: another pick", function()
+				militarytm:ScoutSeen(ARMED, 200, 100, world.frame)
+				alarms()
+				alarms()
+				militarytm:ScoutSeen(ARMED, 100, 400, world.frame)
+				alarms()
+				assert.equal(2, picks)
+			end)
+
+			it("hit in an attack, in a danger it knows too: the attack ends", function()
+				militarytm:addDanger(100, 100, 100, world.frame)
+				enemy(901, "armck", 600, 100, "con")
+				militarytm:aggress(scout, 901, world.frame)
+				militarytm:ScoutHit(scout, nil)
+				assert.equal(901, scout.aggress)
+				alarms()
+				assert.same({ false, 1, 1 }, { scout.aggress, militarytm.AGGRESS_ENDS.hit, picks })
+			end)
+
+			it("no attack starts between a danger and the pick for it", function()
+				enemy(901, "armck", 600, 100, "con")
+				militarytm:scoutDanger(scout, "danger")
+				militarytm.scoutPreyLook = -math.huge
+				militarytm:turnScouts(world.frame)
+				assert.same({ false, "danger" }, { scout.aggress, scout.alarm })
+				alarms()
+				militarytm.scoutPreyLook = -math.huge
+				militarytm:turnScouts(world.frame)
+				assert.equal(901, scout.aggress)
+			end)
 		end)
 
 		it("on a leak: no danger more inside one there is, of an enemy seen or that hits it", function()
@@ -981,11 +1059,11 @@ describe("SGO military_scout", function()
 
 		it("scoutDanger: a radar plane looks at its point again, one on the trip of a push goes on", function()
 			scout.radarPlane, scout.radarLook = true, 50
-			militarytm:scoutDanger(scout, world.frame, "hit")
+			militarytm:scoutDanger(scout, "hit")
 			assert.equal(0, scout.radarLook)
 			scout.radarPlane, scout.pushTrip = false, true
-			militarytm:scoutDanger(scout, world.frame, "hit")
-			assert.equal(-DANGER_GAP, scout.dangerFrame)
+			militarytm:scoutDanger(scout, "hit")
+			assert.is_nil(scout.alarm)
 		end)
 	end)
 

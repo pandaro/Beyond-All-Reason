@@ -17,8 +17,9 @@
 --pick a step of Schedule for the team, to the scout that picked the longest ago (nextPick).
 --Danger: an enemy that can hit the scout comes into sight within its range and DANGER_MARGIN of the scout or of the
 --next DANGER_AHEAD elmos of its road, or the scout is hit: the place is avoided for DANGER_FRAMES and the scout picks
---again at once, at most once every DANGER_GAP frames; an enemy within a danger known at the last pick of the scout,
---with a cell or none, changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
+--again in the turn of the hunt (scoutAlarms), once for all the dangers come since the last one; an enemy or a hit within
+--a danger known at the last pick of the scout, with a cell or none, changes nothing (a hit in an attack always counts).
+--Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) only if it hits it and nobody hits the scout (hitsSafe: order 103, 6), the
 --builders and the economy first, as long as from a look to the next it is closer to it or the prey has less health
 --(aggressGains); then it picks again. A prey that it gave up is closed to it
@@ -48,7 +49,6 @@ local SCOUT_LOOK_FRAMES = 60 --@tune 30 120 frames between two looks at the impo
 local DANGER_MARGIN = 200 --@tune 100 400 elmos beyond the range of an enemy where the scout is in danger
 local DANGER_HIT = 600 --@tune 300 1200 elmos around a scout hit by an attacker not seen that are a danger
 local DANGER_FRAMES = 450 --@tune 225 900 frames a danger is avoided
-local DANGER_GAP = 90 --@tune 30 300 frames between two picks of a scout for a danger
 local DANGER_AHEAD = 1500 --@tune 750 3000 elmos of its road ahead of a scout where an enemy is a danger
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where its cells are dearer
@@ -169,7 +169,7 @@ function MilitaryTM:addScout(scout) --it is there
 	--at the last look: how far it was from firing at its prey, the health of the prey (aggressGains)
 	scout.aggressFar, scout.aggressHealth = math.huge, math.huge ---@type number, number
 	scout.LEFT = {} ---@type table<integer, boolean> unit ID -> a prey it gave up since it last arrived at a cell
-	scout.dangerFrame = -DANGER_GAP ---@type integer
+	scout.alarm = nil ---@type string? a danger new to it since its last pick: danger (seen) or hit (scoutAlarms)
 	scout.homing = false ---@type boolean its last order is the one of scoutHome
 	scout.TRIP = { on = false, frame = 0, cell = 0, value = 0, road = 0, roads = 0, aggressFrame = 0, prey = "" }
 	scout.armed = (scout.UNIT.THREAT.G or 0) > 0 ---@type boolean it hits the ground
@@ -250,7 +250,7 @@ function MilitaryTM:turnScouts(frame)
 				end
 				self:release(scout)
 			end
-			if look and scout.armed and not scout.aggress and not scout.pushTrip then
+			if look and scout.armed and not (scout.aggress or scout.alarm or scout.pushTrip) then
 				self:preyFor(scout, x, z, frame)
 			end
 		end
@@ -454,6 +454,7 @@ end
 --straight line): its goal, along its road; true if there is one, else the scout goes home. One search gives the roads
 --after the first and the one home, made when the first of them is needed (scoutFan)
 function MilitaryTM:pickCell(scout, x, z)
+	scout.alarm = nil --this pick sees every danger there is
 	self:release(scout)
 	local frame = spGetGameFrame()
 	self:scoutValues(frame)
@@ -698,11 +699,12 @@ function MilitaryTM:dangerCloser(px, pz, x, z, frame)
 	return false
 end
 
---x, z is within a danger that was there when the scout picked its cell: its road knew it
-function MilitaryTM:knownDanger(scout, x, z)
+--x, z is within a danger, not over, that was there when the scout picked its cell: its road knew it
+function MilitaryTM:knownDanger(scout, x, z, frame)
 	for _, DANGER in ipairs(self.DANGERS) do
 		if
 			DANGER.frame <= scout.TRIP.frame
+			and frame - DANGER.frame <= DANGER_FRAMES
 			and Toolbox.DistanceSquared(x, z, DANGER.x, DANGER.z) <= DANGER.reach ^ 2
 		then
 			return true
@@ -734,13 +736,13 @@ function MilitaryTM:ScoutSeen(UNIT, x, z, frame)
 		local layer = scout.UNIT.mtype == "air" and "A" or "G"
 		if (UNIT.THREAT[layer] or 0) > 0 then
 			local reach = (UNIT.RANGE[layer] or 0) + DANGER_MARGIN
-			local known = scout.leak and self:inDanger(x, z, frame) or self:knownDanger(scout, x, z)
+			local known = scout.leak and self:inDanger(x, z, frame) or self:knownDanger(scout, x, z, frame)
 			if not known and self:onRoad(scout, x, z, reach) then
 				if not added then
 					self:addDanger(x, z, reach, frame)
 					added = true
 				end
-				self:scoutDanger(scout, frame, "danger")
+				self:scoutDanger(scout, "danger")
 			end
 		end
 	end
@@ -790,7 +792,8 @@ function MilitaryTM:routeStep(scout, x, z)
 	return math.min(best + 1, scout.routeCount)
 end
 
---the scout is hit (MilitaryB): a danger around it, where the attacker is if it is known; of one on a leak as in ScoutSeen
+--the scout is hit (MilitaryB): a danger around it, where the attacker is if it is known; of one on a leak as in ScoutSeen.
+--Within a danger that it knows it is on its way out of it: nothing, but in an attack, that nobody was to hit (hitsSafe)
 function MilitaryTM:ScoutHit(scout, attacker)
 	local frame = spGetGameFrame()
 	local x, z = scout:Position()
@@ -798,32 +801,45 @@ function MilitaryTM:ScoutHit(scout, attacker)
 	if attacker then
 		ax, az = self.ai.enemyam:Where(attacker:ID())
 	end
-	if not x or scout.leak and self:inDanger(ax or x, az or z, frame) then
+	if not x then
 		return
 	end
-	self:addDanger(ax or x, az or z, DANGER_HIT, frame)
-	self:scoutDanger(scout, frame, "hit")
+	ax, az = ax or x, az or z
+	if scout.leak and self:inDanger(ax, az, frame) then
+		return
+	elseif not scout.aggress and self:knownDanger(scout, ax, az, frame) then
+		return
+	end
+	self:addDanger(ax, az, DANGER_HIT, frame)
+	self:scoutDanger(scout, "hit")
 end
 
---the scout leaves its trip or its attack and picks again at once (once every DANGER_GAP frames); how: danger (seen)
---or hit
-function MilitaryTM:scoutDanger(scout, frame, how)
+--a danger new to the scout: it picks again in the next scoutAlarms; how: danger (seen) or hit
+function MilitaryTM:scoutDanger(scout, how)
 	if scout.radarPlane then --it looks at its point again
 		scout.radarLook = 0
 		return
 	elseif scout.leak or scout.pushTrip then --it goes on: on a leak, for the push
 		return
-	elseif frame - scout.dangerFrame < DANGER_GAP then
-		return
 	end
-	scout.dangerFrame, scout.homing = frame, false --its road home may be the one in danger
-	if scout.aggress then
-		self:endAggress(scout, how, frame)
-	end
-	self:endScoutTrip(scout, how, frame)
-	local x, z = scout:Position()
-	if x then
-		self:pickCell(scout, x, z)
+	scout.alarm, scout.homing = how, false --its road home may be the one in danger
+end
+
+--every scout with a danger new to it leaves its trip or its attack and picks again, once for all of them (Hunt)
+function MilitaryTM:scoutAlarms(frame)
+	for _, scout in ipairs(self.SCOUTS) do
+		local how = scout.alarm
+		scout.alarm = nil
+		if how and not (scout.leak or scout.pushTrip) then
+			if scout.aggress then
+				self:endAggress(scout, how, frame)
+			end
+			self:endScoutTrip(scout, how, frame)
+			local x, z = scout:Position()
+			if x then
+				self:pickCell(scout, x, z)
+			end
+		end
 	end
 end
 

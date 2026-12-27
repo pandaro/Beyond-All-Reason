@@ -23,7 +23,7 @@ SGO.SCHEDULE = {
 	{ "ManagementTM", "Update", 57 },
 	{ "TacticTM", "Update", 57 },
 	{ "BuildersTM", "Update", 57 },
-	{ "MilitaryTM", "Hunt", 15 }, --@tune 8 30 frames: who hunts a leak runs after an enemy that turns (order 115)
+	{ "MilitaryTM", "Hunt", 15 }, --@tune 8 30 frames: the hunters follow an enemy that turns, a scout leaves a new danger
 	{ "CommanderTM", "LookDgun", 8 }, --@tune 8 15 frames: an enemy in the range of the dgun is not waited for
 	{ "LabsTM", "Update", 57 },
 	{ "MilitaryTM", "Plan", 57 },

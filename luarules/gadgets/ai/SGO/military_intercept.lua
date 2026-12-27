@@ -246,11 +246,14 @@ function MilitaryTM:interceptScout(LEAK, frame)
 end
 
 --the turn of the hunt (SCHEDULE of ai.lua; order 115, pandaro), more often than the one of the army: a new MOVE to every
---unit that hunts already. Who goes, to which leak and how many are of the turn of the army
+--unit that hunts already. Who goes, to which leak and how many are of the turn of the army. Before it the scouts with a
+--danger new to them pick again (scoutAlarms)
 function MilitaryTM:Hunt()
+	local frame = spGetGameFrame()
+	self:scoutAlarms(frame)
 	local LINE, BLOB = self.LINES[GUARD_KEY], self.ai.tactictm:LeakPrey(GUARD_KEY)
 	if LINE and BLOB then
-		self:huntPlaces(LINE, BLOB, spGetGameFrame(), false)
+		self:huntPlaces(LINE, BLOB, frame, false)
 	end
 end
 
