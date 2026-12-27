@@ -817,6 +817,31 @@ describe("SGO EnemyAM", function()
 			assert.is_false(enemyam:Alive(10))
 		end)
 
+		it("PlaceOf: now, where it hit from, or remembered; nil if dead, seen empty or not known", function()
+			local function place(unitID)
+				return { enemyam:PlaceOf(unitID) }
+			end
+			local HERE, THERE = world.grid.CELLS[LAND].POS, world.grid.CELLS[2].POS
+			assert.same({}, place(10))
+			seen(10, "tank", LAND)
+			world:place(10, "tank", ENEMY, 2)
+			assert.same({ THERE.x, THERE.z, false }, place(10))
+			onRadar(11, "tank", LAND)
+			assert.same({ HERE.x, HERE.z, false }, place(11))
+			seen(20, "turret", LAND)
+			assert.same({ HERE.x, HERE.z, false }, place(20))
+			world:place(40, "tank", ENEMY, LAND)
+			enemyam:UnknownHit(40, ENEMY, world.ids.tank, 1, 0, 0)
+			world:place(40, "tank", ENEMY, 2) -- it went away: not known
+			assert.same({ HERE.x, HERE.z, false }, place(40))
+			see("UnitLeftLos", 10)
+			assert.same({ THERE.x, THERE.z, true }, place(10))
+			enemyam.MEMORY[10].out = true
+			assert.same({}, place(10))
+			enemyam:UnitDead(world:engineUnit(20))
+			assert.same({}, place(20))
+		end)
+
 		it("Health: of an enemy in our sight, nil out of it", function()
 			seen(10, "tank", LAND)
 			world.units[10].health = 40

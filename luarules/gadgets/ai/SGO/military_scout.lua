@@ -16,9 +16,12 @@
 --next best ones, SCOUT_CHOICES a pick, till there is none that is not closed (pandaro): it waits for one to open. One
 --pick a step of Schedule for the team, to the scout that picked the longest ago (nextPick).
 --Danger: an enemy that can hit the scout comes into sight within its range and DANGER_MARGIN of the scout or of the
---next DANGER_AHEAD elmos of its road, or the scout is hit: the place is avoided for DANGER_FRAMES and the scout picks
---again in the turn of the hunt (scoutAlarms), once for all the dangers come since the last one; an enemy or a hit within
---a danger known at the last pick of the scout, with a cell or none, changes nothing (a hit in an attack always counts).
+--next DANGER_AHEAD elmos of its road, or the scout is hit: the scout picks again in the turn of the hunt (scoutAlarms),
+--once for all the dangers come since the last one; an enemy or a hit within a danger known at the last pick of the scout,
+--with a cell or none, changes nothing (a hit in an attack always counts). The place is avoided till the scout that met
+--the enemy last has finished its retreat, at a cell or back home (endDangers), or the enemy is dead (pandaro): never a
+--way back half way. In the circle of the danger, the enemy still known there (stillIn), the retreat is not finished. The
+--danger of a scout that makes no more trips goes to the next one that picks (takeDangers).
 --Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) only if it hits it and nobody hits the scout (hitsSafe: order 103, 6), the
 --builders and the economy first, as long as from a look to the next it is closer to it or the prey has less health
@@ -48,7 +51,6 @@ local SCOUT_CHOICES = 6 --@tune 3 12 the best cells by score whose road is looke
 local SCOUT_LOOK_FRAMES = 60 --@tune 30 120 frames between two looks at the importance and at the prey
 local DANGER_MARGIN = 200 --@tune 100 400 elmos beyond the range of an enemy where the scout is in danger
 local DANGER_HIT = 600 --@tune 300 1200 elmos around a scout hit by an attacker not seen that are a danger
-local DANGER_FRAMES = 450 --@tune 225 900 frames a danger is avoided
 local DANGER_AHEAD = 1500 --@tune 750 3000 elmos of its road ahead of a scout where an enemy is a danger
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where its cells are dearer
@@ -108,8 +110,8 @@ function MISSION.RoundEnd(tm, frame)
 	tm:turnScouts(frame)
 end
 
-function MISSION.Seen(tm, UNIT, x, z, frame)
-	tm:ScoutSeen(UNIT, x, z, frame)
+function MISSION.Seen(tm, unitID, UNIT, x, z, frame)
+	tm:ScoutSeen(unitID, UNIT, x, z, frame)
 end
 
 function MISSION.Accepts(behaviour) --the scouts, and the units of the army that LabsTM made for a lot of scouts
@@ -130,7 +132,9 @@ function MilitaryTM:initScouts()
 	self.START_IMP = {} ---@type number[] cell -> the factor of the enemy starts, at the last look
 	self.scoutLook = -SCOUT_LOOK_FRAMES ---@type integer the frame of the last look at the importance
 	self.scoutPreyLook = -SCOUT_LOOK_FRAMES ---@type integer the frame of the last look at the prey
-	self.DANGERS = {} ---@type table[] x, z, reach, frame: the places that the scouts avoid
+	--the places that the scouts avoid: x, z, reach; id: the enemy, nil if not known who hit; scout: the last that met it;
+	--frame: when it did. One for an enemy, and one for a scout hit by who is not known
+	self.DANGERS = {} ---@type table[]
 	self.REFUSED = {} ---@type table<integer, table?> cell -> x, z: where a threat or a danger cut the road to it (closed)
 	--the cells that the scout of a pick can get to by cells with no threat (lookOpen)
 	self.OPEN_AT, self.OPEN_CELLS = {}, {} ---@type table<integer, integer>, integer[] cell -> the last look that got there
@@ -249,6 +253,9 @@ function MilitaryTM:turnScouts(frame)
 					end
 				end
 				self:release(scout)
+				if not scout.alarm then --one it met right now: the retreat from it starts with the next pick
+					self:endDangers(scout, x, z, "trip")
+				end
 			end
 			if look and scout.armed and not (scout.aggress or scout.alarm or scout.pushTrip) then
 				self:preyFor(scout, x, z, frame)
@@ -424,8 +431,8 @@ function MilitaryTM:scoutTop(scout, x, z, frame, open)
 				local score = value / ((perFrame > 0 and far / perFrame or 0) + SCOUT_TIME)
 				if (count < SCOUT_CHOICES or score > (SCORE[count] or 0)) and enemyam:ThreatFor(UNIT, i) <= 0 then
 					local fine = not ground
-						or mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z) and not self:closed(i, UNIT, frame)
-					if fine and not self:inDanger(POS.x, POS.z, frame) then
+						or mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z) and not self:closed(i, UNIT)
+					if fine and not self:inDanger(POS.x, POS.z) then
 						count = topInsert(TOP, SCORE, self.SCOUT_TOP_VALUE, count, i, score, value)
 					end
 				end
@@ -437,13 +444,13 @@ end
 
 --the cell i is closed to the scouts of the ground, UNIT the one that asks: its road was cut by a threat or a danger, and
 --one is still there. Once it is not, the cell is looked at again
-function MilitaryTM:closed(i, UNIT, frame)
+function MilitaryTM:closed(i, UNIT)
 	local AT = self.REFUSED[i]
 	if not AT then
 		return false
 	end
 	local cell = self.ai.gridgm:RawPosToIndex(AT.x, AT.z)
-	if cell and self.ai.enemyam:ThreatFor(UNIT, cell) > 0 or self:inDanger(AT.x, AT.z, frame) then
+	if cell and self.ai.enemyam:ThreatFor(UNIT, cell) > 0 or self:inDanger(AT.x, AT.z) then
 		return true
 	end
 	self.REFUSED[i] = nil
@@ -456,6 +463,7 @@ end
 function MilitaryTM:pickCell(scout, x, z)
 	scout.alarm = nil --this pick sees every danger there is
 	self:release(scout)
+	self:takeDangers(scout)
 	local frame = spGetGameFrame()
 	self:scoutValues(frame)
 	local UNIT, CELLS = scout.UNIT, self.ai.gridgm.CELLS --[[@as table]]
@@ -466,16 +474,16 @@ function MilitaryTM:pickCell(scout, x, z)
 	for n = 1, count do
 		local i = self.SCOUT_TOP[n] --[[@as integer]]
 		local POS = CELLS[i].POS --[[@as table]]
-		local fine = ground or self:lineSafe(UNIT, x, z, POS.x, POS.z, frame) ---@type boolean
+		local fine = ground or self:lineSafe(UNIT, x, z, POS.x, POS.z) ---@type boolean
 		if fine then
 			roads = roads + 1
 			self:scoutFan(UNIT, x, z, roads, frame)
 			self:scoutPath(scout, x, z, POS.x, POS.z, frame)
 			local cutX, cutZ
 			if ground then
-				fine, cutX, cutZ = self:roadSafe(scout, x, z, frame)
+				fine, cutX, cutZ = self:roadSafe(scout, x, z)
 			end
-			if not fine and not self:dangerCloser(x, z, x, z, frame) then --a danger on the scout itself says nothing of the cell
+			if not fine and not self:dangerCloser(x, z, x, z) then --a danger on the scout itself says nothing of the cell
 				self.REFUSED[i] = { x = cutX, z = cutZ }
 			end
 		end
@@ -499,14 +507,18 @@ end
 --no cell for the scout at x, z: back toward the middle of the base by its road, in place of the trip it had. In the base
 --it is sent once, to drop an order that led out, and not at all if it has none; out of it once, till another order, or a
 --danger (scoutDanger). It picks again as any scout without a cell (nextPick). roads: how many the pick looked at, for the
---black box
+--black box. In the base, or with its order home over, its retreat is finished (endDangers)
 function MilitaryTM:scoutHome(scout, x, z, frame, roads)
 	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if not baseX or baseX < 0 then --only without a start
 		return
 	end
 	local idle = not spGetUnitCurrentCommand(scout.id)
-	if scout.homing and not idle or (scout.homing or idle) and self.ai.builderstm:InBase(x, z) then
+	local back = (scout.homing or idle) and self.ai.builderstm:InBase(x, z) ---@type boolean
+	if back or scout.homing and idle then
+		self:endDangers(scout, x, z, "home")
+	end
+	if back or scout.homing and not idle then
 		return
 	end
 	self:scoutFan(scout.UNIT, x, z, roads, frame)
@@ -545,7 +557,7 @@ end
 --leave it: the threat where the road starts does not count till the road is out of it (a long cannon of the enemy over our
 --base would hold every scout there), and of a danger only the way closer to the enemy counts (dangerCloser). If not, the
 --point that is in one too
-function MilitaryTM:roadSafe(scout, x, z, frame)
+function MilitaryTM:roadSafe(scout, x, z)
 	local gridgm, enemyam = self.ai.gridgm, self.ai.enemyam ---@type table, table
 	local UNIT, ROUTE = scout.UNIT, scout.ROUTE
 	local start = gridgm:RawPosToIndex(x, z)
@@ -558,7 +570,7 @@ function MilitaryTM:roadSafe(scout, x, z, frame)
 			local px, pz = lastX + (toX - lastX) * s / steps, lastZ + (toZ - lastZ) * s / steps
 			local i = gridgm:RawPosToIndex(px, pz)
 			local threat = i ~= nil and enemyam:ThreatFor(UNIT, i) > 0
-			if threat and out or self:dangerCloser(px, pz, x, z, frame) then
+			if threat and out or self:dangerCloser(px, pz, x, z) then
 				return false, px, pz
 			end
 			out = out or not threat
@@ -569,14 +581,14 @@ function MilitaryTM:roadSafe(scout, x, z, frame)
 end
 
 --the straight line from x, z to toX, toZ has no threat for UNIT and no danger, every LINE_STEP elmos
-function MilitaryTM:lineSafe(UNIT, x, z, toX, toZ, frame)
+function MilitaryTM:lineSafe(UNIT, x, z, toX, toZ)
 	local gridgm, enemyam = self.ai.gridgm, self.ai.enemyam ---@type table, table
 	local length = mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ))
 	local steps = mathMax(1, math.ceil(length / LINE_STEP))
 	for s = 1, steps do
 		local px, pz = x + (toX - x) * s / steps, z + (toZ - z) * s / steps
 		local i = gridgm:RawPosToIndex(px, pz)
-		if i and enemyam:ThreatFor(UNIT, i) > 0 or self:inDanger(px, pz, frame) then
+		if i and enemyam:ThreatFor(UNIT, i) > 0 or self:inDanger(px, pz) then
 			return false
 		end
 	end
@@ -646,7 +658,7 @@ function MilitaryTM:BlobCosts(COSTS, cost)
 end
 
 --the costs of a road of a scout: ROUTE_COST in the cells within the reach of a blob that shoots (BlobCosts) and of a
---danger; a layer of GridGM, used again, made again every SCOUT_LOOK_FRAMES or with a new danger
+--danger; a layer of GridGM, used again, made again every SCOUT_LOOK_FRAMES or when a danger comes, moves or ends
 function MilitaryTM:ScoutCosts(frame)
 	local gridgm = self.ai.gridgm
 	local COSTS = self.SCOUT_COSTS or gridgm:NewDense(0)
@@ -670,14 +682,9 @@ end
 
 -- the danger
 
---x, z is within the reach of a danger of the last DANGER_FRAMES (the old ones are forgotten)
-function MilitaryTM:inDanger(x, z, frame)
-	local DANGERS = self.DANGERS
-	for n = #DANGERS, 1, -1 do
-		local DANGER = DANGERS[n]
-		if frame - DANGER.frame > DANGER_FRAMES then
-			table.remove(DANGERS, n)
-		elseif Toolbox.DistanceSquared(x, z, DANGER.x, DANGER.z) <= DANGER.reach * DANGER.reach then
+function MilitaryTM:inDanger(x, z) --within the reach of a danger
+	for _, DANGER in ipairs(self.DANGERS) do
+		if Toolbox.DistanceSquared(x, z, DANGER.x, DANGER.z) <= DANGER.reach * DANGER.reach then
 			return true
 		end
 	end
@@ -686,10 +693,10 @@ end
 
 --px, pz of a road from x, z is within the reach of a danger, and closer to it than x, z: who is in one may leave it. With
 --the danger on the scout itself (hit by who is not seen) no way out is known: all of it counts
-function MilitaryTM:dangerCloser(px, pz, x, z, frame)
+function MilitaryTM:dangerCloser(px, pz, x, z)
 	for _, DANGER in ipairs(self.DANGERS) do
 		local there = Toolbox.DistanceSquared(px, pz, DANGER.x, DANGER.z)
-		if frame - DANGER.frame <= DANGER_FRAMES and there <= DANGER.reach * DANGER.reach then
+		if there <= DANGER.reach * DANGER.reach then
 			local here = Toolbox.DistanceSquared(x, z, DANGER.x, DANGER.z)
 			if there < here or here <= SCOUT_REACH * SCOUT_REACH then
 				return true
@@ -699,12 +706,11 @@ function MilitaryTM:dangerCloser(px, pz, x, z, frame)
 	return false
 end
 
---x, z is within a danger, not over, that was there when the scout picked its cell: its road knew it
-function MilitaryTM:knownDanger(scout, x, z, frame)
+--x, z is within a danger that was there when the scout picked its cell: its road knew it
+function MilitaryTM:knownDanger(scout, x, z)
 	for _, DANGER in ipairs(self.DANGERS) do
 		if
 			DANGER.frame <= scout.TRIP.frame
-			and frame - DANGER.frame <= DANGER_FRAMES
 			and Toolbox.DistanceSquared(x, z, DANGER.x, DANGER.z) <= DANGER.reach ^ 2
 		then
 			return true
@@ -713,9 +719,78 @@ function MilitaryTM:knownDanger(scout, x, z, frame)
 	return false
 end
 
-function MilitaryTM:addDanger(x, z, reach, frame)
-	self.DANGERS[#self.DANGERS + 1] = { x = x, z = z, reach = reach, frame = frame }
-	self.scoutCostsFrame = -SCOUT_LOOK_FRAMES --the costs again, also if an old one was forgotten: as many as before
+--the scout meets the enemy id (nil: not known who hit it) at x, z: a danger of this reach; if there is one of that
+--enemy, or of this scout for an enemy not known, it moves there, with the longest reach
+function MilitaryTM:addDanger(scout, id, x, z, reach, frame)
+	local DANGERS, DANGER = self.DANGERS, nil ---@type table[], table?
+	for n = 1, #DANGERS do
+		local OTHER = DANGERS[n]
+		if OTHER.id == id and (id or OTHER.scout == scout) then
+			DANGER = OTHER
+			break
+		end
+	end
+	if not DANGER then
+		DANGER = { id = id, reach = 0 }
+		DANGERS[#DANGERS + 1] = DANGER
+		if DebugGM.BLACKBOX then
+			local text = "event=start enemy=%d scout=%d x=%d z=%d reach=%d"
+			DebugGM.BB(frame, self.teamId, "danger", string.format(text, id or -1, scout.id, x, z, reach))
+		end
+	end
+	DANGER.scout, DANGER.x, DANGER.z, DANGER.frame = scout, x, z, frame
+	DANGER.reach = mathMax(DANGER.reach, reach)
+	self.scoutCostsFrame = -SCOUT_LOOK_FRAMES --the costs again, with as many dangers as before too
+end
+
+--the danger n ends; why: trip, home (endDangers) or dead. The line of the black box: the frames since it was last met
+function MilitaryTM:dropDanger(n, why)
+	local DANGER = table.remove(self.DANGERS, n)
+	self.scoutCostsFrame = -SCOUT_LOOK_FRAMES
+	if DebugGM.BLACKBOX then
+		local frame = spGetGameFrame()
+		local text = "event=end enemy=%d scout=%d why=%s frames=%d"
+		text = string.format(text, DANGER.id or -1, DANGER.scout.id, why, frame - DANGER.frame)
+		DebugGM.BB(frame, self.teamId, "danger", text)
+	end
+end
+
+--the scout at x, z has finished its retreat: its dangers end, but the ones it is still in (stillIn)
+function MilitaryTM:endDangers(scout, x, z, why)
+	local DANGERS = self.DANGERS
+	for n = #DANGERS, 1, -1 do
+		if DANGERS[n].scout == scout and not self:stillIn(DANGERS[n], x, z) then
+			self:dropDanger(n, why)
+		end
+	end
+end
+
+--x, z is in the circle of the danger, and as far as we know its enemy is too (EnemyAM:PlaceOf)
+function MilitaryTM:stillIn(DANGER, x, z)
+	local reach2 = DANGER.reach * DANGER.reach
+	if not DANGER.id or Toolbox.DistanceSquared(x, z, DANGER.x, DANGER.z) > reach2 then
+		return false
+	end
+	local enemyX, enemyZ = self.ai.enemyam:PlaceOf(DANGER.id)
+	return enemyX ~= nil and Toolbox.DistanceSquared(enemyX, enemyZ, DANGER.x, DANGER.z) <= reach2
+end
+
+--the dangers of a scout that makes no trips (dead, on a leak, a radar plane) go to the scout that picks
+function MilitaryTM:takeDangers(scout)
+	for _, DANGER in ipairs(self.DANGERS) do
+		local OF = DANGER.scout
+		if not OF.ready or OF.leak or OF.radarPlane then
+			DANGER.scout = scout
+		end
+	end
+end
+
+function MilitaryTM:EnemyDead(unitID) --its danger ends
+	for n = #self.DANGERS, 1, -1 do
+		if self.DANGERS[n].id == unitID then
+			self:dropDanger(n, "dead")
+		end
+	end
 end
 
 local function segmentDistanceSquared(px, pz, ax, az, bx, bz) --of the point p from the segment a - b
@@ -727,21 +802,17 @@ local function segmentDistanceSquared(px, pz, ax, az, bx, bz) --of the point p f
 	return cx * cx + cz * cz
 end
 
---the enemy UNIT at x, z, come into sight: a danger for every scout that it can hit, within its range and DANGER_MARGIN
---of the scout or of the road ahead of it (MilitaryTM:UnitEnteredLos). Of a scout on a leak, that picks no cell and so knows
+--the enemy unitID of type UNIT at x, z, come into sight: a danger for every scout that it can hit, within its range and
+--DANGER_MARGIN of the scout or of the road ahead of it (MilitaryTM:UnitEnteredLos). Of a scout on a leak, that picks no cell and so knows
 --none (knownDanger), only out of the dangers there are: it sees a whole group, and stays
-function MilitaryTM:ScoutSeen(UNIT, x, z, frame)
-	local added = false
+function MilitaryTM:ScoutSeen(unitID, UNIT, x, z, frame)
 	for _, scout in ipairs(self.SCOUTS) do
 		local layer = scout.UNIT.mtype == "air" and "A" or "G"
 		if (UNIT.THREAT[layer] or 0) > 0 then
 			local reach = (UNIT.RANGE[layer] or 0) + DANGER_MARGIN
-			local known = scout.leak and self:inDanger(x, z, frame) or self:knownDanger(scout, x, z, frame)
+			local known = scout.leak and self:inDanger(x, z) or self:knownDanger(scout, x, z)
 			if not known and self:onRoad(scout, x, z, reach) then
-				if not added then
-					self:addDanger(x, z, reach, frame)
-					added = true
-				end
+				self:addDanger(scout, unitID, x, z, reach, frame)
 				self:scoutDanger(scout, "danger")
 			end
 		end
@@ -805,12 +876,12 @@ function MilitaryTM:ScoutHit(scout, attacker)
 		return
 	end
 	ax, az = ax or x, az or z
-	if scout.leak and self:inDanger(ax, az, frame) then
+	if scout.leak and self:inDanger(ax, az) then
 		return
-	elseif not scout.aggress and self:knownDanger(scout, ax, az, frame) then
+	elseif not scout.aggress and self:knownDanger(scout, ax, az) then
 		return
 	end
-	self:addDanger(ax, az, DANGER_HIT, frame)
+	self:addDanger(scout, attacker and attacker:ID() or nil, ax, az, DANGER_HIT, frame)
 	self:scoutDanger(scout, "hit")
 end
 

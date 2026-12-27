@@ -360,6 +360,23 @@ function EnemyAM:Where(unitID) --x, z of the unit now; nil if the engine does no
 	return x, z
 end
 
+--where an enemy is as far as we know: x, z, and true if it is only remembered (MEMORY); nil if it is dead, never seen, or
+--its last place was seen empty
+function EnemyAM:PlaceOf(unitID)
+	local BUILDING, ENEMY, GONE = self.STATICS[unitID], self.ENEMIES[unitID], self.MEMORY[unitID]
+	if BUILDING then
+		return BUILDING.POS.x, BUILDING.POS.z, false
+	elseif ENEMY and ENEMY.set == "hit" then
+		return ENEMY.hitX, ENEMY.hitZ, false
+	elseif ENEMY then
+		local x, z = self:Where(unitID)
+		return x, z, false
+	elseif GONE and not GONE.out then
+		return GONE.x, GONE.z, true
+	end
+	return nil
+end
+
 --ENEMY may be within reach of x, z now: by its place at the last turn and the road it can have made since (TURN_ROAD),
 --with no call to the engine; true without a place, or if it hit us, whose place may be older. Where it is: Where
 function EnemyAM:MayBeNear(ENEMY, x, z, reach)

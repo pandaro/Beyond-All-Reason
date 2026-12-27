@@ -49,8 +49,8 @@ local FORCE_AGAIN = 2 --@tune 1.5 3
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
 --the core does not name the missions: it asks their fields and calls their hooks. alone: its units (Accepts) make no
 --squad: AddUnit, RemoveUnit. Hooks of the team, in the order of the names of the missions: Init(tm), RoundEnd(tm, frame)
---(the end of the turn), Seen(tm, UNIT, x, z, frame) (an enemy came into sight), Killed(tm, UNIT, x, z) (an enemy died,
---black box only)
+--(the end of the turn), Seen(tm, unitID, UNIT, x, z, frame) (an enemy came into sight), Killed(tm, UNIT, x, z) (an enemy
+--died, black box only)
 
 --the missions in the order of their names: the core calls their hooks in this order
 function MilitaryTM.MissionList()
@@ -354,14 +354,16 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	for n = 1, #MISSIONS do
 		local Seen = MISSIONS[n].Seen
 		if Seen then
-			Seen(self, UNIT, x, z, frame)
+			Seen(self, unitID, UNIT, x, z, frame)
 		end
 	end
 end
 
 --a unit dies, of any team: an enemy is killed for the lines near it (LineKill) and, for the black box only, for the
---missions (MISSION.Killed). What it was, from the unit of the framework
+--missions (MISSION.Killed); the danger of a scout that it was ends (EnemyDead). What it was, from the unit of
+--the framework
 function MilitaryTM:UnitDead(unit)
+	self:EnemyDead(unit:ID())
 	local TYPE, team = unit:Type(), unit:Team()
 	local UNIT = TYPE and self.ai.armygm.DEFS[TYPE:ID()] ---@type table?
 	if not UNIT or not team or UNIT.category == "object" or unit:IsBeingBuilt() then

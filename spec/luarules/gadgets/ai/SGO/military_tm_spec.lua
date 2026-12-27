@@ -502,6 +502,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				seen(901, "armck", 600, 300) -- unarmed: no danger
 				militarytm:Hunt()
 				assert.equal(orders, #world.orders)
+				militarytm:UnitDead(SgoTeam.engineUnit(world, 900))
+				assert.same({}, militarytm.DANGERS)
 			end
 		)
 

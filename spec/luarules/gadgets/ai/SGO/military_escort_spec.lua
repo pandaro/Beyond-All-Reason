@@ -1924,7 +1924,7 @@ describe("SGO military_escort", function()
 
 			it("the closest goes to the spot when the gather starts, and goes on in danger", function()
 				near, far = scout(700, 700), scout(1500, 200)
-				militarytm:addDanger(650, 650, 100, 100) -- on its road: only its own trips look at it (order 95)
+				militarytm:addDanger(near, 900, 650, 650, 100, 100) -- on its road: only its own trips look at it (order 95)
 				gather()
 				assert.same(
 					{ true, 600, 600, false },

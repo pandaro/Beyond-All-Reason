@@ -1127,6 +1127,9 @@ local function newAI(world)
 		Where = function(self, unitID) -- its own, on world.units
 			return world.env.EnemyAM.Where(self, unitID)
 		end,
+		PlaceOf = function(self, unitID) -- its own, on the tables below
+			return world.env.EnemyAM.PlaceOf(self, unitID)
+		end,
 		GroundRange = function(ENEMY) -- its own: EnemyAM is loaded after this table
 			return world.env.EnemyAM.GroundRange(ENEMY)
 		end,
