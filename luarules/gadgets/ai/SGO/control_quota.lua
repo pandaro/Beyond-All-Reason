@@ -25,12 +25,12 @@ shard_include("debug_gm")
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
 --ArmyRatio: the army of a team over the one of an enemy team on average, another account than Armies, by another formula.
 --The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
---made again only when TacticTM asks it (MakeBold). 0 at least, no cap (order 83, pandaro: everything measured) =
+--made at every turn (lookBold), who reads it makes nothing again. 0 at least, no cap (order 83, pandaro: everything measured) =
 --(mex + advantage + area + cover + tech) / 5: mex the quota of the extractors of the team times the one of the
 --alliance over the alliances at the start, area the same of the cells (order 83, pandaro: the quotas of the team
 --balanced with the ones of the alliance; Quotas; at par, our half, 0.5); advantage the metal of the armed mobile units
 --of the alliance finished over it and the army of the enemy known (Armies, tech too); cover the cells in our radar or
---sight over all (ScoutedAM:Covered, asked once a minute); tech the
+--sight over all (ScoutedAM:Covered); tech the
 --level of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1
 --with none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
 --of a player do not fear more than one).
@@ -246,7 +246,7 @@ local function isArmy(UNIT) --a mobile unit that shoots, not a commander; an obj
 	return not UNIT.isImmobile and (UNIT.maxRange or 0) > 0 and UNIT.category ~= "commander"
 end
 
---the armies of the two sides now (for the boldness, MakeBold), counted again at every call: the advantage, the metal of
+--the armies of the two sides now (for the boldness, lookBold), counted again at every call: the advantage, the metal of
 --ours (the armed mobile units of the alliance finished) over it and the army of the enemy known (ArmyMetal and PileMetal
 --of EnemyAM), 0 with none; the tech, our level by metal less the one of the enemy known (LIST and MEMORY), 1 with none
 function ControlAM:Armies()
@@ -289,36 +289,40 @@ function ControlAM.Boldness(mex, advantage, area, cover, tech)
 	return math.max(0, (mex + advantage + area + cover + tech) / 5)
 end
 
---the signals of the team as last made (MakeBold), all at 0 before: mex, advantage, area, cover, tech; the quotas mex and
---area come from (order 83); frame, of the cover
+--the signals of the team as last made (lookBold), all at 0 before: mex, advantage, area, cover, tech; the quotas mex and
+--area come from (order 83)
 function ControlAM:BoldOf(teamId)
 	local B = self.BOLD[teamId]
 	if not B then
-		B = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -HUGE }
+		B = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0 }
 		B.mexQ, B.areaQ, B.allyMexQ, B.allyAreaQ = 0, 0, 0, 0
 		self.BOLD[teamId] = B
 	end
 	return B
 end
 
---the signals of the team made again: the cover once a minute, the others at every call. Who
---decides says when, never a turn of ours: a vote reads the same ones from its start to its end
-function ControlAM:MakeBold(teamId, frame)
-	local B = self:BoldOf(teamId)
-	if frame >= B.frame + Toolbox.MINUTE then
-		B.frame = frame
-		B.cover = self.ai.scoutedam:Covered()
+--the signals of the boldness of every team of SGO here (EcoAM:isOurs); the cover and the armies, the same for all, once.
+--Never without the modules they come from (some specs)
+function ControlAM:lookBold()
+	local ai = self.ai
+	local alliesam, ecoam = ai.alliesam, ai.ecoam
+	if not (alliesam and ai.enemyam and ecoam and ai.scoutedam) then
+		return
 	end
-	B.advantage, B.tech = self:Armies()
-	local mexQ, areaQ, allyMexQ, allyAreaQ = self:Quotas(teamId)
-	local alliances = self:Alliances()
-	B.mexQ, B.areaQ, B.allyMexQ, B.allyAreaQ = mexQ, areaQ, allyMexQ, allyAreaQ
-	B.mex = mexQ * allyMexQ / alliances
-	B.area = areaQ * allyAreaQ / alliances
-	return B
+	local cover, alliances = ai.scoutedam:Covered(), self:Alliances()
+	local advantage, tech = self:Armies()
+	for _, team in ipairs(alliesam.TEAMS) do
+		if ecoam:isOurs(team) then
+			local B = self:BoldOf(team)
+			local mexQ, areaQ, allyMexQ, allyAreaQ = self:Quotas(team)
+			B.cover, B.advantage, B.tech = cover, advantage, tech
+			B.mexQ, B.areaQ, B.allyMexQ, B.allyAreaQ = mexQ, areaQ, allyMexQ, allyAreaQ
+			B.mex, B.area = mexQ * allyMexQ / alliances, areaQ * allyAreaQ / alliances
+		end
+	end
 end
 
---the boldness of the team by its last signals; 0 before the first MakeBold
+--the boldness of the team by its last signals; 0 before the first lookBold
 function ControlAM:BoldNow(teamId)
 	local B = self:BoldOf(teamId)
 	return ControlAM.Boldness(B.mex, B.advantage, B.area, B.cover, B.tech)

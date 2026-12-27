@@ -404,8 +404,7 @@ function TacticTM:pushKeep()
 	return T
 end
 
-function TacticTM:targetLost(LINE, T) --localRatio at the target of the push under holdRatio, by the signals of now
-	self.ai.controlam:MakeBold(self.teamId, spGetGameFrame())
+function TacticTM:targetLost(LINE, T) --localRatio at the target of the push under holdRatio
 	local READ = self:readAt("target", LINE, T.centreX, T.centreZ)
 	T.targetRatio = READ.localRatio
 	return READ.localRatio < READ.holdRatio
@@ -644,18 +643,15 @@ end
 
 --"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 boldness=0.36
 --mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00" once a minute (order 67): the
---signals of the boldness; the quotas of the team and of the alliance of mex and area (order 83). The signals are made
---again here for the game too (BoldNow): with the black box off only the line is not written
+--signals of the boldness; the quotas of the team and of the alliance of mex and area (order 83), as
+--ControlAM has them (BoldOf); only with the black box (DebugGM.BLACKBOX)
 function TacticTM:boldnessLine(frame)
-	if frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
+	if not DebugGM.BLACKBOX or frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
 		return
 	end
-	self.boldLineFrame = frame --its own minute: the vote makes the boldness too (MakeBold)
+	self.boldLineFrame = frame
 	local controlam = self.ai.controlam
-	local B = controlam:MakeBold(self.teamId, frame)
-	if not DebugGM.BLACKBOX then
-		return
-	end
+	local B = controlam:BoldOf(self.teamId)
 	local text = "mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f boldness=%.2f"
 		.. " mexq=%.2f areaq=%.2f allymexq=%.2f allyareaq=%.2f"
 	local line = string.format(

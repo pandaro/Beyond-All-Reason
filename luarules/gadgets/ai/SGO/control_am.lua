@@ -58,7 +58,7 @@ function ControlAM:Init()
 	self:initKnown() --control_known.lua
 end
 
-function ControlAM:Update() --the steps owed since the last turn, the lengths on foot, the extractors held (order 83)
+function ControlAM:Update() --the steps owed since the last turn, the lengths on foot, the extractors held (order 83), the boldness
 	local frame = self.game:Frame()
 	for _ = 1, Schedule.Steps(self, "stepFrame", frame) do
 		self:step()
@@ -66,6 +66,7 @@ function ControlAM:Update() --the steps owed since the last turn, the lengths on
 	end
 	self:lookFoot()
 	self:lookMex()
+	self:lookBold()
 	self:quotaLines(frame)
 end
 

@@ -316,7 +316,6 @@ TacticTM.ByVote = byVote
 function TacticTM:voteOn(LINE, LIST, count)
 	self.VOTED, self.votedCount, self.checked = LIST, count, 0
 	if count > 0 then
-		self.ai.controlam:MakeBold(self.teamId, Spring.GetGameFrame())
 		self:voteCells(LIST, count, LINE.x, LINE.z)
 		table.sort(LIST, byVote)
 	end

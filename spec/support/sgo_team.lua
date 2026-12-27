@@ -741,7 +741,7 @@ end
 
 -- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies,
 -- ArmyRatio), the balance (MetalAt, FoesAt, MayFire, LocalRatio, RatioAt), if a place is safe and a builder holds there (SafeAt, SafeTo,
--- SafeRoad, StayRatio, Strength), the boldness (MakeBold), how much we know of the enemy (KnownPart) and the lengths on foot
+-- SafeRoad, StayRatio, Strength), the boldness (lookBold), how much we know of the enemy (KnownPart) and the lengths on foot
 -- (FootFrom, Advance), the real ones, on CONTROL, a made-up ControlAM of ai
 local PLACES = {
 	"WhereFor",
@@ -768,7 +768,7 @@ local PLACES = {
 	"Estimate",
 	"CloserEnemies",
 	"BoldOf",
-	"MakeBold",
+	"lookBold",
 	"BoldNow",
 }
 local function withPlaces(world, ai, CONTROL)

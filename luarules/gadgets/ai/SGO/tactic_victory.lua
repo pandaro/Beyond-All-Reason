@@ -109,8 +109,8 @@ function TacticTM:victoryEnds(why, frame)
 end
 
 --if the units that wait on the line (JOIN_KEY) would have a target by themselves, but the cell won (order 111, 4, pandaro):
---the vote and the look of pushVote with them alone. Only for the black box: it leaves what a choice reads as it was, so it
---makes no boldness again (voteOn). The cell, nil if none
+--the vote and the look of pushVote with them alone. Only for the black box: it leaves what a choice reads as it was. The
+--cell, nil if none
 function TacticTM:aloneTarget(won)
 	local LINE = self.ai.militarytm.LINES[JOIN_KEY]
 	if not LINE or LINE.count == 0 then

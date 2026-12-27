@@ -337,51 +337,56 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.near(1, Boldness(2, 1, 2, 0, 0), 1e-9) -- the alliance with the whole map
 		end)
 
-		it("the signals: mex, area of the quotas, advantage, tech now; cover once a minute", function()
+		it("the signals: mex, area of the quotas, advantage, tech, cover, all at every look", function()
 			local TANK, TANK2 = world.DEFS[world.ids.tank], world.DEFS[world.ids.tank2] -- 100 metal, 400 of level 2
 			world.ally.alliesam.ALL = { { finished = true, UNIT = TANK }, { finished = true, UNIT = TANK } }
 			enemyam.LIST[1] = { id = 90, UNIT = TANK2 }
 			enemyam.armyMetal = 200
 			QUOTAS[OURS] = { 1.2, 1, 0.7, 1 }
 			covered = 3 / 12
-			local BOLD = control:MakeBold(OURS, 100)
+			control:lookBold()
+			local BOLD = control:BoldOf(OURS)
 			assert.near(1.2 * 0.7 / 2, BOLD.mex, 1e-9) -- 0.84 over the 2 alliances
 			assert.same({ 0.5, 0.5 }, { BOLD.area, BOLD.advantage }) -- our half, at par: 0.5
 			assert.same({ 1.2, 1, 0.7, 1 }, { BOLD.mexQ, BOLD.areaQ, BOLD.allyMexQ, BOLD.allyAreaQ })
 			assert.equal(-1, BOLD.tech) -- 1 against 2
-			assert.same({ 3 / 12, 100 }, { BOLD.cover, BOLD.frame })
+			assert.equal(3 / 12, BOLD.cover)
 			QUOTAS[OURS] = { 2, 2, 2, 2 } -- the whole map: 2, no cap
 			covered = 0
-			assert.equal(BOLD, control:MakeBold(OURS, 100 + 1799))
-			assert.same({ 2, 2, 3 / 12, 100 }, { BOLD.mex, BOLD.area, BOLD.cover, BOLD.frame })
-			control:MakeBold(OURS, 100 + 1800)
-			assert.same({ 0, 1900, 2 }, { BOLD.cover, BOLD.frame, looks })
+			control:lookBold()
+			assert.same({ 2, 2, 0 }, { BOLD.mex, BOLD.area, BOLD.cover })
 		end)
 
-		it("is of each team, 0 before it is made", function()
+		it("is of each team of SGO, 0 before it is made; the armies and the cover are counted once for all", function()
+			local OTHER = 4 -- of the alliance, not of SGO
+			world.ally.alliesam.TEAMS = { OURS, ALLIED, OTHER }
+			world.ally.ecoam.isOurs = function(_, team)
+				return team ~= OTHER
+			end
+			local armies, Armies = 0, control.Armies
+			control.Armies = function(self)
+				armies = armies + 1
+				return Armies(self)
+			end
 			assert.equal(0, control:BoldNow(OURS))
-			QUOTAS[OURS], QUOTAS[ALLIED] = { 1, 1, 1, 1 }, { 2, 2, 1, 1 }
-			control:MakeBold(OURS, 100)
+			QUOTAS[OURS], QUOTAS[ALLIED], QUOTAS[OTHER] = { 1, 1, 1, 1 }, { 2, 2, 1, 1 }, { 2, 2, 1, 1 }
+			control:lookBold()
 			assert.near(0.2, control:BoldNow(OURS), 1e-9) -- 0.5 + 0.5 over 5
-			assert.equal(0, control:BoldNow(ALLIED))
-			control:MakeBold(ALLIED, 500)
 			assert.near(0.4, control:BoldNow(ALLIED), 1e-9)
-			assert.near(0.2, control:BoldNow(OURS), 1e-9)
-			assert.same({ 100, 500 }, { control:BoldOf(OURS).frame, control:BoldOf(ALLIED).frame })
+			assert.equal(0, control:BoldNow(OTHER))
+			assert.same({ 1, 1 }, { armies, looks })
 		end)
 
-		it("is not made again by a turn of ControlAM", function()
+		it("is made again by every turn of ControlAM", function()
 			QUOTAS[OURS] = { 1, 1, 1, 1 }
-			control:MakeBold(OURS, 100)
+			control:lookBold()
 			QUOTAS[OURS] = { 2, 2, 2, 2 }
-			world.frame = 100 + 3600
+			assert.near(0.2, control:BoldNow(OURS), 1e-9) -- read, not made
 			control.ready, control.turn = true, 1 -- a step in the middle of the round
 			control.GROUNDS = {} -- none: no lengths on foot
-			control.stepFrame = world.frame - world.env.Schedule.STEP
+			later()
 			control:Update()
-			assert.is_true(control.turn > 1)
-			assert.near(0.2, control:BoldNow(OURS), 1e-9)
-			assert.same({ 100, 1 }, { control:BoldOf(OURS).frame, looks })
+			assert.near(0.8, control:BoldNow(OURS), 1e-9)
 		end)
 	end)
 

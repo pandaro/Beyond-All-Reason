@@ -276,15 +276,14 @@ describe("SGO tactic_target", function()
 			end
 		)
 
-		it("the exit makes the boldness again, now; under holdRatio, without the trust (order 102)", function()
-			local controlam, TEAM = world.ai.controlam, SgoTeam.TEAM
+		it("the exit is under holdRatio, without the trust (order 102)", function()
+			local controlam = world.ai.controlam
 			local LINE, ratio = { count = 0, MEMBERS = {}, foeKilled = 0, foeLost = 900 }, 0.5
 			controlam.LocalRatio = function()
 				return ratio, 0, 100
 			end
 			local T = { centreX = 640, centreZ = 640, trust = 0 }
 			assert.is_false(tactictm:targetLost(LINE, T)) -- the metal lost here says nothing of the target
-			assert.equal(world.frame, controlam:BoldOf(TEAM).frame)
 			ratio = 0.49
 			assert.is_true(tactictm:targetLost(LINE, T))
 			assert.equal(0.49, T.targetRatio)

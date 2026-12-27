@@ -1613,15 +1613,11 @@ describe("SGO military_escort", function()
 					asked[#asked + 1] = { who, T.i }
 					return ratio > 1
 				end
-				local bold = 0
-				world.ai.controlam.MakeBold = function()
-					bold = bold + 1
-				end
 				turn(200)
 				assert.is_true(turn(257))
 				assert.equal(1, #M.lines("victory event=won .* frames=0 army=300 line=150 alone=yes alonecell=12$"))
 				assert.same({ WAIT, 12 }, asked[#asked]) -- not the cell won
-				assert.same({ 0, 5 }, { bold, pushed() }) -- what the army reads is as it was
+				assert.equal(5, pushed()) -- what the army reads is as it was
 				tactictm.fight = true
 				WAIT.force = 250
 				turn(314)
@@ -1727,13 +1723,9 @@ describe("SGO military_escort", function()
 				assert.equal(5, pushed())
 				world.ages[9] = 600 * 30 -- the cell never seen: no trust, and no matter after the start
 				LINE.foeLost = 5000
-				local made = 0
-				world.ai.controlam.MakeBold = function() -- by the signals of now
-					made = made + 1
-				end
 				estimate, bold, advance = 0.3, 0.8, 0.5 -- under 0.2
 				postTurn()
-				assert.same({ 5, 1 }, { pushed(), made })
+				assert.equal(5, pushed())
 				estimate, bold, advance = 0.85, 0.2, 0.5 -- under 0.8
 				postTurn()
 				assert.equal(5, pushed())
@@ -2533,26 +2525,26 @@ describe("SGO military_escort", function()
 			assert.same({ 1, 1 }, { #M.lines("event=arrive"), #M.lines("event=hold") })
 		end)
 
-		it("writes the boldness once a minute, the vote looking at it between or not (order 67)", function()
-			tactictm.boldLineFrame = nil -- the turns before the spec made the signals too
+		it("writes the boldness once a minute (order 67)", function()
+			tactictm.boldLineFrame = nil -- the turns before the spec wrote it too
 			tactictm:boldnessLine(100)
-			world.ai.controlam:MakeBold(SgoTeam.TEAM, 1900) -- the vote, in the same turn
+			tactictm:boldnessLine(1899)
 			tactictm:boldnessLine(1900)
 			tactictm:boldnessLine(2000)
 			assert.equal(2, #M.lines("boldness mex="))
 		end)
 
-		it("makes the signals of the boldness again once a minute with the black box off too, and no line", function()
-			world.env.DebugGM.BLACKBOX = false
+		it("only reads the signals of the boldness, with the black box on or off; off, no line", function()
 			local BOLD = world.ai.controlam:BoldOf(SgoTeam.TEAM)
-			tactictm.boldLineFrame, BOLD.frame = 100, 100
 			BOLD.advantage, BOLD.cover = -1, -1
-			tactictm:armyTurn(1899)
-			assert.same({ -1, -1 }, { BOLD.advantage, BOLD.cover })
-			tactictm:armyTurn(1900) -- no vote: no army
-			assert.equal(1900, BOLD.frame)
-			assert.is_true(BOLD.advantage >= 0 and BOLD.cover >= 0)
-			assert.equal(0, #M.lines("boldness mex="))
+			for n, lines in ipairs({ 1, 0 }) do
+				world.env.DebugGM.BLACKBOX = n == 1
+				tactictm.boldLineFrame = nil
+				local before = #M.lines("boldness mex=")
+				tactictm:armyTurn(1900 * n)
+				assert.equal(before + lines, #M.lines("boldness mex="))
+				assert.same({ -1, -1 }, { BOLD.advantage, BOLD.cover })
+			end
 		end)
 
 		-- pandaro, 24 December: the lab of level 3 being built stops the pushes no more (it did from order 72)
