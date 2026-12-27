@@ -15,7 +15,7 @@
 --The black box: a line guard a minute (guardLine); a line leak event=hunt when the group
 --goes to a leak, event=left when it leaves the one of an ally for one of ours
 
-local GUARD_KEY = -3 --the post of the group (military_escort.lua)
+local GUARD_KEY = Toolbox.GUARD_KEY
 local QUOTA_SECONDS = 15 --of the metal income, the quota: a quarter of what comes in in a minute (pandaro)
 
 local HUGE = math.huge

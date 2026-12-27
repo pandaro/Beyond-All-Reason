@@ -669,9 +669,13 @@ describe("SGO AlliesAM", function()
 	end)
 
 	describe("the players", function()
+		before_each(function()
+			world.env.DebugGM.LINES.event = true
+		end)
+
 		local function kinds()
 			local KINDS = {}
-			for _, EVENT in ipairs((alliesam:Events(0))) do
+			for _, EVENT in ipairs(SgoAlly.events(world)) do
 				KINDS[#KINDS + 1] = EVENT.kind .. " " .. EVENT.team
 			end
 			return KINDS
@@ -726,7 +730,7 @@ describe("SGO AlliesAM", function()
 			alliesam:UnitGiven(world:engineUnit(10), world.ids.lab, 2, 1)
 
 			assert.same({ "lab 2" }, kinds())
-			assert.equal("finished", alliesam:Events(0)[1].DATA.state)
+			assert.equal("kind=bot level=1 state=finished", SgoAlly.events(world)[1].text)
 			assert.same({ "finished", 1 }, { alliesam:Player(2).LABS.bot1.state, alliesam:Player(2).LABS.bot1.alive })
 		end)
 
@@ -738,9 +742,9 @@ describe("SGO AlliesAM", function()
 
 		local function tiers()
 			local TIERS = {}
-			for _, EVENT in ipairs((alliesam:Events(0))) do
+			for _, EVENT in ipairs(SgoAlly.events(world)) do
 				if EVENT.kind == "energyTier" then
-					TIERS[#TIERS + 1] = EVENT.team .. ":" .. EVENT.DATA.tier
+					TIERS[#TIERS + 1] = EVENT.team .. ":" .. EVENT.text:match("tier=(%d+)$")
 				end
 			end
 			return TIERS
@@ -776,6 +780,7 @@ describe("SGO AlliesAM", function()
 		end)
 
 		it("writes a line for every event only with the mod option sgo_event_lines", function()
+			world.env.DebugGM.LINES.event = false
 			build(10, "lab", 1)
 			assert.same({}, world.echoes)
 
@@ -799,9 +804,9 @@ describe("SGO AlliesAM", function()
 			world:place(10, "flak", 1, LAND)
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.flak, 1)
 
-			local DATA = alliesam:Events(0)[1].DATA
 			local POS = world.grid.CELLS[LAND].POS
-			assert.same({ class = "antiair", name = "flak", x = POS.x, z = POS.z }, DATA)
+			local text = string.format("class=antiair name=flak x=%.4g z=%.4g", POS.x, POS.z)
+			assert.equal(text, SgoAlly.events(world)[1].text)
 		end)
 
 		it("puts an enemy in a tier of the energy of its buildings seen", function()

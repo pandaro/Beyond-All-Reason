@@ -60,7 +60,7 @@ local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the ga
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it stays
 local START_ESTIMATE = 1 --the estimate at the target over which the army that pushes is in advantage, for the commander (PushAdvantage)
 local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
-local FRONT_KEY = 0 --the post of the army (military_escort.lua)
+local FRONT_KEY = Toolbox.FRONT_KEY
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathMin = math.min

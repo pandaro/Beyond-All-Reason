@@ -272,12 +272,10 @@ local HAS = {
 		return not self.OPENING.MISSING.crew or self.ai.builderstm:Crew() >= Openings.FIRST_BUILDERS
 	end,
 } ---@type table<string, fun(self: table): boolean>
---the buildings of FactionLists that make a factor
+--the buildings of FactionLists that make a factor of FACTOR_OF
 local KINDS_OF = {
-	lab = { "lab" },
 	energy = { "solar", "advsol", "wind", "tide" },
 	tower = { "llt" },
-	crew = {},
 } ---@type table<string, string[]>
 --the factor that a job of Openings.OPTIONS makes; not the lab, always waited for (D95-45)
 local FACTOR_OF = {

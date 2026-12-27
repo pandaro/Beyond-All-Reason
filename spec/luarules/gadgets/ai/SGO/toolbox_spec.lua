@@ -20,6 +20,11 @@ describe("SGO Toolbox", function()
 		end
 	)
 
+	it("names the posts of the lines, in a row from the group of raiders to the army", function()
+		local KEYS = { Toolbox.GUARD_KEY, Toolbox.JOIN_KEY, Toolbox.BUILDING_KEY, Toolbox.FRONT_KEY }
+		assert.same({ -3, -2, -1, 0 }, KEYS)
+	end)
+
 	describe("Distance", function()
 		it("gives the distance between two points on the map, and its square", function()
 			assert.equal(5, Toolbox.Distance(1, 2, 4, 6))

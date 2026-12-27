@@ -2,7 +2,7 @@ shard_include("toolbox")
 shard_include("debug_gm")
 
 --the part of EnemyAM and AlliesAM that knows the players (T63a, the user, 8-9 December 2026): a card for every team, its start,
---its base and its death (STARTS, Base, DEAD), and a list of events, one for every new thing. Not a module of its own:
+--its base and its death (STARTS, Base, DEAD), and a line for every new thing (AddEvent). Not a module of its own:
 --EnemyAM and AlliesAM are made from it
 Players = class(Module)
 
@@ -14,13 +14,10 @@ local ADVANCED_FUSION_ENERGY = 2000 --@tune 1000 4000
 --the energy of the first tier; every tier after it doubles: 500, 1000, 2000, 4000... (the user, 9 December 2026).
 --Under it a player is in tier 0, and is not compared with the others
 local ENERGY_FIRST = 500 --@tune 250 1000
-local MAX_EVENTS = 256 --kept, the oldest go
 --a test game switches the lines [SGO event] on (DebugGM.LINES.event) with the mod option sgo_event_lines = 1 in the
 --[MODOPTIONS] of its start script
 local MOD_OPTIONS = Spring.GetModOptions and Spring.GetModOptions() or {}
 local EVENT_OPTION = tostring(MOD_OPTIONS.sgo_event_lines) == "1"
-
-Players.MAX_EVENTS = MAX_EVENTS
 
 --the kind of a lab from the movement of the units it makes (ArmyGM.mtypeOf)
 local LAB_KINDS =
@@ -72,13 +69,6 @@ local spGetTeamUnitDefCount = Spring.GetTeamUnitDefCount
 ---@field DEFS table<integer, boolean> the unit def IDs already counted
 ---@field HITS table<integer, boolean> unit def ID -> true, it hit us unknown (EnemyAM)
 ---@field side string? arm, cor or leg, as the side of ArmyGM (EnemyAM)
-
----@class PlayerEvent
----@field seq integer from 1, one more for every event of the module
----@field frame integer
----@field team integer
----@field kind string lab, tier, class, bigProject, eco, energyTier, ecoCluster, unknownHit
----@field DATA table
 
 local function labOf(UNIT, UNITS) --the LAB of a factory, nil if it makes nothing that moves
 	local COUNT, kind, most = {}, nil, 0
@@ -224,9 +214,6 @@ function Players:initPlayers(TEAMS) --a card for every team
 	self.FACTS = {} ---@type table<integer, PlayerFacts|false> unit def ID -> its facts, once asked
 	self.TRACKED = {} ---@type table<integer, table?> unit ID -> { team, UNIT, FACTS, finished, x, z }
 	self.GIVEN = {} ---@type table<integer, true?> unit ID -> it came from another team (unitArrived)
-	self.EVENTS = {} ---@type PlayerEvent[] a ring of MAX_EVENTS, by seq
-	self.lastEvent = 0 ---@type integer the seq of the last event
-	self.AFTER = {} ---@type PlayerEvent[] what Events gives, the same table every time
 end
 
 ---@return PlayerFacts|false
@@ -368,11 +355,8 @@ function Players:MiddleBase() --the middle of the bases of the teams alive: x, z
 	return x / count, z / count
 end
 
+--a new thing of a team, a line [SGO event]; kind: lab, tier, class, bigProject, eco, energyTier, ecoCluster, unknownHit
 function Players:AddEvent(team, kind, DATA)
-	self.lastEvent = self.lastEvent + 1
-	local frame = self.game:Frame()
-	self.EVENTS[(self.lastEvent - 1) % MAX_EVENTS + 1] =
-		{ seq = self.lastEvent, frame = frame, team = team, kind = kind, DATA = DATA }
 	if DebugGM.LINES.event or EVENT_OPTION then
 		spEcho(
 			string.format(
@@ -380,23 +364,11 @@ function Players:AddEvent(team, kind, DATA)
 				kind,
 				team,
 				self.ai.allyId,
-				frame,
+				self.game:Frame(),
 				dataText(DATA)
 			)
 		)
 	end
-end
-
---the events with a seq over from, oldest first, and the seq of the last one. CAUTION: the same list every time, do not
---keep it; the ones older than MAX_EVENTS are gone
----@return PlayerEvent[], integer
-function Players:Events(from)
-	local AFTER = self.AFTER
-	Toolbox.ClearTail(AFTER, 0)
-	for seq = math.max(from + 1, self.lastEvent - MAX_EVENTS + 1, 1), self.lastEvent do
-		AFTER[#AFTER + 1] = self.EVENTS[(seq - 1) % MAX_EVENTS + 1]
-	end
-	return AFTER, self.lastEvent
 end
 
 ---@return PlayerCard?

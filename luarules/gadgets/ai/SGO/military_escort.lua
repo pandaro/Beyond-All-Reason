@@ -56,9 +56,8 @@ MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
 MilitaryTM.GATHER_REACH = GATHER_REACH --who is near a unit beyond the line (military_over.lua)
 
---the posts: the army 0, our building closest to the enemy (no line) -1, the units that wait on the line while the army
---gathers or pushes -2 (order 88), the group of raiders -3 (order 112, military_intercept.lua)
-local FRONT_KEY, BUILDING_KEY, JOIN_KEY, GUARD_KEY = 0, -1, -2, -3
+local FRONT_KEY, BUILDING_KEY = Toolbox.FRONT_KEY, Toolbox.BUILDING_KEY
+local JOIN_KEY, GUARD_KEY = Toolbox.JOIN_KEY, Toolbox.GUARD_KEY
 local STEP_OUT = 100 --elmos past the range of the enemies where the line back stands (order 68, order 88)
 local SPREAD_FRAMES = 900 --a line spread and a line hold every 30 seconds (orders 42, 88)
 

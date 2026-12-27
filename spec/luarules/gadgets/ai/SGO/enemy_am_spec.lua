@@ -1050,17 +1050,23 @@ describe("SGO EnemyAM", function()
 	end)
 
 	describe("the players", function()
-		local function kinds(from) -- the kinds of the events after from, in a row
+		before_each(function()
+			world.env.DebugGM.LINES.event = true
+		end)
+
+		local function kinds(from) -- the kinds of the events after the first from, in a row
 			local KINDS = {}
-			for _, EVENT in ipairs((enemyam:Events(from or 0))) do
-				KINDS[#KINDS + 1] = EVENT.kind
+			for n, EVENT in ipairs(SgoAlly.events(world)) do
+				if n > (from or 0) then
+					KINDS[#KINDS + 1] = EVENT.kind
+				end
 			end
 			return KINDS
 		end
 
 		local function last()
-			local EVENTS = enemyam:Events(0)
-			return EVENTS[#EVENTS]
+			local EVENTS = SgoAlly.events(world)
+			return EVENTS[#EVENTS].text
 		end
 
 		it("knows whether the commander and a lab of a team were seen", function()
@@ -1099,7 +1105,7 @@ describe("SGO EnemyAM", function()
 			local LAB = enemyam:Player(ENEMY).LABS.naval1
 			assert.same({ "naval", 1, "deduced", 0 }, { LAB.kind, LAB.level, LAB.state, LAB.alive })
 			assert.same({ "class", "lab" }, kinds())
-			assert.same({ kind = "naval", level = 1, state = "deduced", name = "ship" }, last().DATA)
+			assert.equal("kind=naval level=1 name=ship state=deduced", last())
 		end)
 
 		it("deduces no lab from a unit of another side: resurrected or taken", function()
@@ -1136,7 +1142,10 @@ describe("SGO EnemyAM", function()
 
 			world.units[10].nanoframe = false
 			enemyam:UnitBuilt(world:engineUnit(10), world.ids.shipyard, ENEMY)
-			assert.same({ "finished", "finished" }, { enemyam:Player(ENEMY).LABS.naval1.state, last().DATA.state })
+			assert.same(
+				{ "finished", "kind=naval level=1 state=finished" },
+				{ enemyam:Player(ENEMY).LABS.naval1.state, last() }
+			)
 
 			enemyam:UnitDead(world:engineUnit(10))
 			assert.same(
@@ -1158,7 +1167,7 @@ describe("SGO EnemyAM", function()
 			seen(10, "silo", LAND)
 
 			assert.same({ "tier", "class", "bigProject", "bigProject" }, kinds())
-			assert.same({ "nuke", "silo", "finished" }, { last().DATA.kind, last().DATA.name, last().DATA.state })
+			assert.matches("^kind=nuke name=silo state=finished ", last())
 			assert.same({ 1, 1 }, { enemyam:Player(ENEMY).bigProjects, enemyam:Player(ENEMY).BIG.nuke })
 
 			enemyam:UnitDead(world:engineUnit(10))
@@ -1190,12 +1199,12 @@ describe("SGO EnemyAM", function()
 			seen(22, "fusion", LAND)
 
 			local told = {}
-			for _, EVENT in ipairs((enemyam:Events(0))) do
+			for _, EVENT in ipairs(SgoAlly.events(world)) do
 				if EVENT.kind == "ecoCluster" then
-					told[#told + 1] = EVENT.DATA.state .. " " .. EVENT.DATA.metal
+					told[#told + 1] = EVENT.text:match("^metal=%d+ state=%a+")
 				end
 			end
-			assert.same({ "new 3500", "grown 6800" }, told)
+			assert.same({ "metal=3500 state=new", "metal=6800 state=grown" }, told)
 
 			for unitID = 20, 22 do
 				enemyam:UnitDead(world:engineUnit(unitID))
@@ -1210,7 +1219,7 @@ describe("SGO EnemyAM", function()
 			enemyam:UnknownHit(31, ENEMY, world.ids.ship)
 
 			assert.same({ "unknownHit", "class", "lab" }, kinds())
-			assert.same({ name = "ship", level = 1 }, enemyam:Events(0)[1].DATA)
+			assert.equal("level=1 name=ship", SgoAlly.events(world)[1].text)
 
 			seen(32, "tank", LAND)
 			enemyam:UnknownHit(32, ENEMY, world.ids.tank)
@@ -1228,8 +1237,8 @@ describe("SGO EnemyAM", function()
 			enemyam:UnknownHit(30, ENEMY, world.ids.flak, 1, 100, 200)
 
 			assert.same({ "unknownHit", "class" }, kinds())
-			assert.same({ name = "flak", level = 1, hit = 1, x = 100, z = 200 }, enemyam:Events(0)[1].DATA)
-			assert.same({ class = "antiair", name = "flak", x = 100, z = 200 }, last().DATA)
+			assert.equal("hit=1 level=1 name=flak x=100 z=200", SgoAlly.events(world)[1].text)
+			assert.equal("class=antiair name=flak x=100 z=200", last())
 		end)
 
 		it("gives no class of the sea to a building in the water", function()
@@ -1238,21 +1247,6 @@ describe("SGO EnemyAM", function()
 			assert.same({}, enemyam:Player(ENEMY).CLASSES)
 		end)
 
-		it("keeps the last MAX_EVENTS events in a ring, and gives the ones after a seq", function()
-			local MAX = enemyam.MAX_EVENTS
-			for n = 1, MAX + 3 do
-				enemyam:AddEvent(ENEMY, "test", { n = n })
-			end
-
-			local EVENTS, lastSeq = enemyam:Events(0)
-			assert.same({ MAX, 4, MAX + 3 }, { #EVENTS, EVENTS[1].seq, lastSeq })
-			assert.equal(MAX + 3, EVENTS[#EVENTS].DATA.n)
-
-			EVENTS = enemyam:Events(MAX + 1)
-			assert.same({ 2, MAX + 2 }, { #EVENTS, EVENTS[1].seq })
-			assert.same({}, (enemyam:Events(MAX + 3)))
-			assert.same({}, world.echoes) -- no lines without the mod option
-		end)
 	end)
 
 	describe("the dots of the radar", function()

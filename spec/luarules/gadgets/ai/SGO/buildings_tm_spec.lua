@@ -801,8 +801,8 @@ describe("SGO BuildingsTM", function()
 			assert.are.same({ 1, 4 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })
 		end)
 
-		-- order 95: the next extractor of the opening asks of the spot it chose alone, not of all
-		it("of nextMex is looked at alone, with the answer of the whole list: cases by chance", function()
+		-- order 95: the next extractor asks of the spot it chose alone, not of all
+		it("of freeSpot is looked at alone, with the answer of the whole list: cases by chance", function()
 			local random, LIST = math.random, {}
 			math.randomseed(31)
 			for n = 1, 12 do
@@ -813,23 +813,21 @@ describe("SGO BuildingsTM", function()
 			local B = { id = 60, UNIT = CON }
 			SgoTeam.place(world, 60, "armck", 1, 384, 384)
 			local placementtm, controlam = world.ai.placementtm, world.ai.controlam
-			local chosen, asked, safeAt = nil, 0, controlam.SafeAt ---@type integer?, integer, function
-			placementtm.safeSpot = function(_, _, _, _, k) -- asked only if it is free
-				chosen = k
-				return false
+			local asked, safeAt = 0, controlam.SafeAt ---@type integer, function
+			placementtm.safeSpot = function() -- asked only if it is free
+				return true
 			end
 			controlam.SafeAt = function(...)
 				asked = asked + 1
 				return safeAt(...)
 			end
-			local function before(x, z) -- the spot of ClosestSpot, if the list of all has it
-				local k = buildingstm:ClosestSpot(CON, x, z)
-				for n = 1, k and buildingstm:Spots(CON, x, z, OUT) or 0 do
+			local function listed(x, z, k) -- the list of all has the spot k
+				for n = 1, buildingstm:Spots(CON, x, z, OUT) do
 					if OUT[n] == k then
-						return k
+						return true
 					end
 				end
-				return nil
+				return false
 			end
 			local free, refused = 0, 0
 			for case = 1, 400 do
@@ -844,12 +842,12 @@ describe("SGO BuildingsTM", function()
 					world.spotStates[LIST[k]] = random() < 0.2 and "enemy" or nil
 					world.unreachable[LIST[k].x .. " " .. LIST[k].z] = random() < 0.1 or nil
 				end
-				local old = before(x, z)
-				chosen, asked = nil, 0
-				assert.is_nil(placementtm:nextMex(B, ids.armmex, true))
-				assert.equal(old, chosen, "case " .. case)
+				local k = random(#LIST)
+				local expected = listed(x, z, k)
+				asked = 0
+				assert.equal(expected, placementtm:freeSpot(B, x, z, k), "case " .. case)
 				assert.is_true(asked <= 1)
-				free, refused = free + (old and 1 or 0), refused + (old and 0 or 1)
+				free, refused = free + (expected and 1 or 0), refused + (expected and 0 or 1)
 			end
 			assert.is_true(free >= 50 and refused >= 50)
 		end)

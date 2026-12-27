@@ -13,7 +13,7 @@
 --The black box: a line leak event=go for every unit that goes (interceptGo; from=scout: the one that sees), event=meet
 --for every hunter at every turn of the army (huntPlaces), a line leakdead when one of the group dies on a leak (InterceptorDead, order 70)
 
-local GUARD_KEY = -3 --the post of the group (military_escort.lua)
+local GUARD_KEY = Toolbox.GUARD_KEY
 
 local HUGE = math.huge
 

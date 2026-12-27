@@ -531,23 +531,18 @@ describe("SGO DamageAM", function()
 
 		before_each(function()
 			enemyam = SgoAlly.add(world, "enemy_am", "EnemyAM")
+			world.env.DebugGM.LINES.event = true
 		end)
-
-		local function kinds(module)
-			local KINDS = {}
-			for _, EVENT in ipairs((module:Events(0))) do
-				KINDS[#KINDS + 1] = EVENT.kind
-			end
-			return KINDS
-		end
 
 		it("tells EnemyAM of a hit from an enemy it did not know", function()
 			world:place(10, "tank", 1, LAND)
 			hit(10, 50)
 
-			assert.same({ "unknownHit", "lab" }, kinds(enemyam)) -- the lab that makes it, deduced
+			local EVENTS = SgoAlly.events(world)
+			assert.same({ "unknownHit", "lab" }, { EVENTS[1].kind, EVENTS[2].kind })
+			assert.equal("deduced", enemyam:Player(ENEMY).LABS.bot1.state) -- the lab that makes it
 			local POS = world.grid.CELLS[LAND].POS
-			assert.same({ name = "tank", level = 1, hit = 1, x = POS.x, z = POS.z }, enemyam:Events(0)[1].DATA)
+			assert.equal(string.format("hit=1 level=1 name=tank x=%.4g z=%.4g", POS.x, POS.z), EVENTS[1].text)
 		end)
 	end)
 end)

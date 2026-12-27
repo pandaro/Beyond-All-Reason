@@ -6,7 +6,7 @@ shard_include("places_gm")
 --the register of the places of the team, of the family of PlacementTM (a decider, not a perceiver): the cells it opens for
 --a role, the places of each cell in a row, the metal and geo spots, whether each place is free, promised to a builder or
 --taken by a building of ours (one number for the three: SPOT_STATE, GEO_STATE, STATE), and where an order failed. It
---answers which spots a builder may take (Spots, ClosestSpot, OpenSpots, OpenGeos, FreeGeo); the place in a cell is chosen by
+--answers which spots a builder may take (Spots, OpenSpots, OpenGeos, FreeGeo); the place in a cell is chosen by
 --PlacementTM. The buildings that exist, of the whole alliance, are the cards of AlliesAM. The front line is read from TacticTM, the
 --cells taken by a team of the alliance are in SignalsAM (Claim)
 BuildingsTM = class(Module)
@@ -396,33 +396,6 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, unitID)
 	end
 	Toolbox.ClearTail(OUT, count)
 	return count
-end
-
---order 42 (PlacementTM:closestMex): the spot closest to a builder of type UNIT at x, z that it reaches, where the team may
---work (MexMayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
---TakenBy, and PromisedFirst as in Spots), and not one where an order of ours failed (isFailed); its key, nil if none. Order 53
---(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (BehindLine; any without a
---line), or ahead of it as far as the boldness lets (BoldReach, order 74)
-function BuildingsTM:ClosestSpot(UNIT, x, z)
-	local ecoam, mapgm, tactictm = self.ai.ecoam, self.ai.mapgm, self.ai.tactictm ---@type table, table, table
-	local frame = spGetGameFrame()
-	local best, least = nil, math.huge ---@type integer?, number
-	for k, spot in ipairs(self.SPOTS) do
-		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
-		local state = distance < least and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
-		local open = state and state ~= "ours" and state ~= "ally" and not self:isFailed(-k)
-		open = open and tactictm:MexMayWork(spot.x, spot.z)
-		open = open and (tactictm:BehindLine(spot.x, spot.z) ~= false or tactictm:BoldReach(spot.x, spot.z))
-		open = open and not ecoam:PromisedFirst(self.teamId, UNIT, x, z, spot, frame)
-		local _, whose = nil, nil ---@type string?, string?
-		if open then
-			_, whose = ecoam:TakenBy(self.teamId, spot.x, spot.z)
-		end
-		if open and whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
-			best, least = k, distance
-		end
-	end
-	return best
 end
 
 --the spots of PLACES not ours (the target of the army, TacticTM:raceCells; the next extractor, PlacementTM:nextMex), in OUT by

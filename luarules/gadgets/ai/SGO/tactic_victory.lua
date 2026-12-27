@@ -15,7 +15,7 @@
 --             The push goes on: with no fight any more it has won again. The point of the front and the builder stay
 --The first three end the push. t2, leave, exit and dead too, as at every other time of it
 
-local FRONT_KEY, JOIN_KEY = 0, -2 --the posts of the army and of who waits on the line (military_escort.lua)
+local FRONT_KEY, JOIN_KEY = Toolbox.FRONT_KEY, Toolbox.JOIN_KEY
 
 function TacticTM:initVictory()
 	--the place won: i its cell, x, z the point of the target, SPOTS and GEOS of its cell; waits: the army waits for the tower;

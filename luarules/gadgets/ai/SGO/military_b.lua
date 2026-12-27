@@ -52,8 +52,7 @@ function MilitaryB:Init()
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
-	self.post = nil ---@type integer? the post of its line: a spot, or 0 the front, -1 a building (military_escort.lua),
-	--or -3 the group of raiders (military_intercept.lua)
+	self.post = nil ---@type integer? the post of its line: a key of Toolbox (FRONT_KEY...)
 	self.inLine = false ---@type boolean it was at its place in the line since it took its post (order 54)
 	self.guard = false ---@type boolean of the group of raiders, for good (MilitaryTM:guardJoin)
 	self.leakKey = nil ---@type integer? of the group of raiders: the key of the leak it went to (GuardGo)

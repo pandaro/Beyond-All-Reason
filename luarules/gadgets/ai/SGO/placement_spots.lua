@@ -56,10 +56,10 @@ end
 
 --the spot for the extractor defID of the builder, promised to it: its key and x, z; nil if none. With centreX, centreZ
 --(the jobs of the opening) the closest by road of the closest ones in a straight line within reach of them; for the
---commander where it may work (keepArea). Without them the next extractor (nextMex); closest: of the opening
-function PlacementTM:Mex(builder, defID, centreX, centreZ, reach, closest)
+--commander where it may work (keepArea). Without them the next extractor (nextMex)
+function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	if not centreX then
-		return self:nextMex(builder, defID, closest)
+		return self:nextMex(builder, defID)
 	end
 	local SPOTS = self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder, centreX, centreZ, reach)
@@ -75,13 +75,11 @@ end
 --the next extractor of a builder (order 111, pandaro): of the spots not ours that it reaches (BuildingsTM:OpenSpots) the
 --one of the highest value, (1 - p) over the distance from it, p how far the spot is between us and them
 --(ControlAM:Advance): near it and toward home. It takes it if it may
---(mayMex), else it looks at the next one; none, and the builder does something else. The commander by its own rule;
---closest: in the opening, the closest one only (closestMex)
-function PlacementTM:nextMex(builder, defID, closest)
+--(mayMex), else it looks at the next one; none, and the builder does something else. The commander by its own rule
+--(frontMex)
+function PlacementTM:nextMex(builder, defID)
 	if builder.isCommander then
 		return self:frontMex(builder, defID)
-	elseif closest then
-		return self:closestMex(builder, defID)
 	end
 	local buildingstm, controlam, OPEN, VALUES = self.ai.buildingstm, self.ai.controlam, self.OPEN_LIST, self.MEX_VALUE
 	local x, _, z = Spring.GetUnitPosition(builder.id)
@@ -127,17 +125,6 @@ function PlacementTM:freeSpot(builder, x, z, k)
 		end
 	end
 	return false
-end
-
---the next extractor of a builder in the opening (order 42, pandaro: «is the mex closest to me free? I go. No? Something
---else»): one spot only, the closest where the team may work (BuildingsTM:ClosestSpot, order 43), if it is free (freeSpot)
-function PlacementTM:closestMex(builder, defID)
-	local x, _, z = Spring.GetUnitPosition(builder.id)
-	local k = x and self.ai.buildingstm:ClosestSpot(builder.UNIT, x, z)
-	if not k or not self:freeSpot(builder, x, z, k) then
-		return nil
-	end
-	return self.ai.buildingstm:TakeSpot(k, defID, builder.id)
 end
 
 --"[SGO bb] <frame> <team> nextmex unit=20 spot=12 x=3000 z=2500 value=0.000912 advance=0.31 distance=760 side=behind

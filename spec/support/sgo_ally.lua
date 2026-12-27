@@ -561,6 +561,18 @@ function SgoAlly.stepsAt(world, module, FRAMES, stepName, turnName)
 	return STEPS
 end
 
+-- the lines [SGO event] that the players wrote (Players:AddEvent, DebugGM.LINES.event on): kind, team, text (its data)
+function SgoAlly.events(world)
+	local EVENTS = {}
+	for _, line in ipairs(world.echoes) do
+		local kind, team, text = line:match("^%[SGO event%] (%S+) team (%d+) ally=%d+ frame=%d+ (.*)$")
+		if kind then
+			EVENTS[#EVENTS + 1] = { kind = kind, team = tonumber(team), text = text }
+		end
+	end
+	return EVENTS
+end
+
 -- the G, A and S of a table, in a row
 function SgoAlly.gas(LAYERS)
 	return { LAYERS.G, LAYERS.A, LAYERS.S }

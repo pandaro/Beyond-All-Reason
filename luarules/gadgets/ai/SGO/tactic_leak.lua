@@ -22,7 +22,7 @@
 --post why=lost how many of the units of the group are alive, in the los, on the radar, ghosts, in another blob
 
 local FIRST_KEY = -3 --the key of the first leak in the black box; the next ones go down
-local GUARD_KEY = -3 --the post of the group of raiders (military_escort.lua)
+local GUARD_KEY = Toolbox.GUARD_KEY
 
 local HUGE = math.huge
 

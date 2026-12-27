@@ -10,6 +10,12 @@ local BASE_REACH = 1500 --@tune 750 3000
 Toolbox.BASE_REACH = BASE_REACH
 Toolbox.CELL_COVER = 0.71 --of the side of a cell: a circle from its middle that covers it, a bit over half the diagonal
 
+--the posts of the lines of the army, the keys of MilitaryTM.LINES (military_escort.lua)
+Toolbox.FRONT_KEY = 0 --the army
+Toolbox.BUILDING_KEY = -1 --our building closest to the enemy, with no line
+Toolbox.JOIN_KEY = -2 --the units that wait on the line while the army gathers or pushes
+Toolbox.GUARD_KEY = -3 --the group of raiders (military_intercept.lua)
+
 --elmos of water where an amphibious unit counts as submerged: BAR's land units go no deeper (MAX_SHALLOW of gamedata/movedefs.lua)
 local DEEP = 20
 

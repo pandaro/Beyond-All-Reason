@@ -198,10 +198,7 @@ describe("SGO TacticTM", function()
 				finish(id)
 			end
 			buildingstm.GEOS, buildingstm.GEO_STATE = { { x = 900, y = 10, z = 600 } }, { 0 }
-			assert.same(
-				{ 5, nil },
-				{ buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) }
-			)
+			assert.is_nil(buildingstm:FreeGeo(COMMANDER, 850, 560))
 			local SAFE = { 4, 5 }
 			assert.same({ 1, 5 }, { world.ai.placementtm:behindLine(SAFE, 2), SAFE[1] })
 			local OUT = {} -- the free spots of the commander, before the line is asked: the spot ahead too
@@ -211,10 +208,7 @@ describe("SGO TacticTM", function()
 			tactictm.InArea = function()
 				return true
 			end
-			assert.same(
-				{ 4, 1, 900, 600 },
-				{ buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) }
-			)
+			assert.same({ 1, 900, 600 }, { buildingstm:FreeGeo(COMMANDER, 850, 560) })
 			SAFE = { 4, 5 }
 			assert.equal(2, world.ai.placementtm:behindLine(SAFE, 2))
 		end)
@@ -327,15 +321,15 @@ describe("SGO TacticTM", function()
 				finish(id)
 			end
 			local signalsam = world.ai.signalsam
-			local function state() -- the spot for a builder at 850, 560 (the line made again first), and the points
-				local k = buildingstm:ClosestSpot(COMMANDER, 850, 560)
-				return { k, tactictm.pointCount }
+			local function state() -- the spot 4 is behind the line (made again first), and the points
+				local behind = tactictm:BehindLine(900, 600)
+				return { behind, tactictm.pointCount }
 			end
-			assert.same({ 5, 4 }, state())
+			assert.same({ false, 4 }, state())
 			signalsam:PushAt(TEAM, 1000, 700) -- ahead: the line goes past the spot 4
-			assert.same({ 4, 5 }, state())
+			assert.same({ true, 5 }, state())
 			signalsam:PushAt(TEAM, nil, nil) -- the push ends: the line goes back
-			assert.same({ 5, 4 }, state())
+			assert.same({ false, 4 }, state())
 			signalsam:PushAt(TEAM, 384, 384) -- behind: not a point
 			tactictm:lineTurn()
 			assert.equal(4, tactictm.pointCount)

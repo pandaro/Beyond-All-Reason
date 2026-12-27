@@ -336,9 +336,9 @@ function CommanderTM:MayPush(id)
 	return true, nil
 end
 
---the middle of the units of the army (MilitaryTM LINES[0]) and how many; nil without one
+--the middle of the units of the army (MilitaryTM.LINES) and how many; nil without one
 function CommanderTM:ArmyMiddle()
-	local LINE = self.ai.militarytm.LINES[0]
+	local LINE = self.ai.militarytm.LINES[Toolbox.FRONT_KEY]
 	local count, x, z = 0, 0, 0
 	for n = 1, LINE and LINE.count or 0 do
 		local unitX, unitZ = LINE.MEMBERS[n]:Position()
@@ -361,7 +361,7 @@ end
 --(MilitaryTM.LINE_MOVE); nil without units or a base
 function CommanderTM:ArmyPlace(id)
 	local CARD = self.CARDS[id]
-	local LINE = self.ai.militarytm.LINES[0]
+	local LINE = self.ai.militarytm.LINES[Toolbox.FRONT_KEY]
 	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local x, _, z = spGetUnitPosition(id)
 	local middleX, middleZ = self:ArmyMiddle()

@@ -22,7 +22,7 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local mathSqrt = math.sqrt
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
-local FRONT_KEY, GUARD_KEY = 0, -3 --the posts of the line (military_escort.lua): the first and the last
+local FRONT_KEY, GUARD_KEY = Toolbox.FRONT_KEY, Toolbox.GUARD_KEY --the posts of the line: the first and the last
 
 -- the nano turrets of ours that repair: the cards of AlliesAM (x, z, UNIT), finished, of a nano turret of FactionLists,
 -- that NanosB makes patrol (behaviours.lua): one with no orders does not repair (nanos_b.lua)
