@@ -58,7 +58,7 @@ local OPTIONS = {
 			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.2 },
 			{ input = "metalIncome", curve = "linear", from = 0, to = 20, floor = 0.5 },
 			{ input = "advantage", curve = "linear", from = 0.5, to = 1, floor = 0.6 }, --behind, fewer lots of the army
-			--no army from a lab not of the land while one of the land is ready (labs_roles.lua)
+			--no army from a lab of planes while one of the land is ready (labs_roles.lua)
 			{ input = "labRoleQuota", curve = "inverse", from = 1, to = 1.5 },
 		},
 	},

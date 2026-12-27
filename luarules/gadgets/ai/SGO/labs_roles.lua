@@ -85,10 +85,9 @@ function LabsTM:labOfKind(kind)
 	end
 end
 
---of the lab that asks: huge for a lab not of the land while a lab of ours of the land is ready (it makes no army), else 0
---(the split of the army by the flags of the roles, with the flags of the generalist alone). 0 for the team
+--huge for a lab of planes that asks while a lab of ours of the land is ready (it makes no army), else 0
 function INPUTS.labRoleQuota(self, rec)
-	if not rec or self:LabKind(rec.UNIT.defId) == "land" then
+	if not rec or self:LabKind(rec.UNIT.defId) ~= "air" then
 		return 0
 	end
 	for _, other in pairs(self:Labs()) do

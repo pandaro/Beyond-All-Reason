@@ -88,8 +88,27 @@ describe("SGO the labs, the air and the gifts of the team", function()
 		table.insert(DEFS[ids.armcom].BUILDS, "armap")
 	end
 
+	local function addShips() -- a shipyard of level 1 that the commander builds, and its ship
+		local DEFS = world.DEFS
+		local labId, shipId = #DEFS + 1, #DEFS + 2
+		DEFS[labId] = { defId = labId, name = "armsy", isImmobile = true, isFactory = true, techLevel = 1 }
+		DEFS[labId].BUILDS, DEFS[labId].metalCost, DEFS[labId].side = { "armdecade" }, 600, "arm"
+		DEFS[labId].xsize, DEFS[labId].zsize, DEFS[labId].buildSpeed = 12, 12, 100
+		DEFS[shipId] = { defId = shipId, name = "armdecade", mtype = "shp", category = "attack", techLevel = 1 }
+		DEFS[shipId].BUILDS, DEFS[shipId].metalCost, DEFS[shipId].side = {}, 150, "arm"
+		DEFS[shipId].DPS, DEFS[shipId].RANGE = { G = 50, A = 0, S = 0, W = 0 }, { G = 300, A = 0, S = 0, W = 0 }
+		DEFS[shipId].DPS_METAL, DEFS[shipId].hpMetal = { G = 0.3, A = 0, S = 0 }, 5
+		DEFS[shipId].speed, DEFS[shipId].sightDistance = 60, 400
+		for _, UNIT in ipairs({ DEFS[labId], DEFS[shipId] }) do
+			world.ai.armygm.UNITS[UNIT.name] = UNIT
+			ids[UNIT.name] = UNIT.defId
+		end
+		world.ai.lotsgm.CANDIDATES[labId] = { army = { shipId } } -- made at its Init, before these units
+		table.insert(DEFS[ids.armcom].BUILDS, "armsy")
+	end
+
 	describe("the army of the labs", function()
-		it("comes not from a lab not of the land while one of the land is ready", function()
+		it("comes not from a lab of planes while one of the land is ready", function()
 			addPlanes()
 			local LAND, AIR = lab("armlab", cell(2, 1)), lab("armap", cell(3, 2))
 			local INPUTS = world.env.LabsTM.INPUTS ---@type table
@@ -97,6 +116,16 @@ describe("SGO the labs, the air and the gifts of the team", function()
 			assert.are.equal(0, INPUTS.labRoleQuota(labstm, AIR))
 			LAND.ready = true
 			assert.are.same({ math.huge, 0 }, { INPUTS.labRoleQuota(labstm, AIR), INPUTS.labRoleQuota(labstm, LAND) })
+		end)
+
+		-- order 121 (pandaro)
+		it("comes from a shipyard too while a lab of the land is ready", function()
+			addShips()
+			local LAND, WATER = lab("armlab", cell(2, 1)), lab("armsy", cell(3, 2))
+			local INPUTS = world.env.LabsTM.INPUTS ---@type table
+			LAND.ready, WATER.ready = true, true
+			assert.are.same({ "land", "water" }, { labstm:LabKind(ids.armlab), labstm:LabKind(ids.armsy) })
+			assert.are.same({ 0, 0 }, { INPUTS.labRoleQuota(labstm, WATER), INPUTS.labRoleQuota(labstm, LAND) })
 		end)
 	end)
 
