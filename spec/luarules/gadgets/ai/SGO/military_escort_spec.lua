@@ -1799,7 +1799,11 @@ describe("SGO military_escort", function()
 				end
 				assert.is_true(turn(314))
 				atX = 900
+				fireAt = function() -- nobody on the line, that wins alone nowhere (order 118)
+					return 100, 0
+				end
 				turn(371)
+				fireAt = nil
 				assert.same({ nil, nil }, { pushed(), tactictm.WON })
 				assert.equal(1, #M.lines("event=hold units=3 .* end=hold$"))
 				tactictm.readLine = nil
@@ -2735,9 +2739,10 @@ describe("SGO military_escort", function()
 				place({}, "advance"),
 				place({ inLine = false }, "back"),
 			})
-			assert.same({ "building", "join", "guard" }, {
+			assert.same({ "building", "join", "reinforce", "guard" }, {
 				place({ post = -1 }, "advance"),
 				place({ post = -2 }, "advance"),
+				place({ post = -4 }, "advance"),
 				place({ post = -3 }),
 			})
 			tactictm.guardTarget = {}

@@ -49,6 +49,9 @@ function TacticTM:initLine()
 	self.FRONT_X, self.FRONT_Z = {}, {} ---@type number[], number[] the centres of the cells of the section, in order
 	self.FRONT_CELLS = {} ---@type integer[] the cells of the section, in order
 	self.frontCount = 0 ---@type integer
+	--the same three of the line without the points ahead, while the place won by the push is one (HomeLine); else none
+	self.HOME_CELLS, self.HOME_X, self.HOME_Z = {}, {}, {} ---@type integer[], number[], number[]
+	self.homeCount = 0 ---@type integer
 	self.STAMP = {} ---@type table<integer, integer> cell -> the stamp of the last section it was in
 	self.stamp = 0 ---@type integer
 	self.cutLow, self.cutHigh = -math.huge, math.huge ---@type number, number the section, across
@@ -191,9 +194,17 @@ function TacticTM:LineCells()
 	return self.FRONT_CELLS, self.frontCount
 end
 
---the centre of the cell of the section closest to x, z: its x, z and the distance squared; nil without a line
-function TacticTM:ClosestFront(x, z)
+--as Line, but without the place won by the push of the team, where the army is: the line of who waits (JOIN_KEY)
+function TacticTM:HomeLine()
 	local XS, ZS, count = self:Line()
+	if self.homeCount > 0 then
+		return self.HOME_X, self.HOME_Z, self.homeCount
+	end
+	return XS, ZS, count
+end
+
+--of the count cells with their centres in XS, ZS, the centre of the closest to x, z, and the distance squared; nil with none
+local function closestCell(x, z, XS, ZS, count)
 	local best, least = 0, math.huge
 	for n = 1, count do
 		local distance = (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2
@@ -205,6 +216,15 @@ function TacticTM:ClosestFront(x, z)
 		return nil
 	end
 	return XS[best], ZS[best], least
+end
+
+--the centre of the cell of the section closest to x, z: its x, z and the distance squared; nil without a line
+function TacticTM:ClosestFront(x, z)
+	return closestCell(x, z, self:Line())
+end
+
+function TacticTM:ClosestHome(x, z) --so of HomeLine
+	return closestCell(x, z, self:HomeLine())
 end
 
 --how far x, z is ahead of the line (order 88): toward the enemy along the way of the line, from the point of the line at
@@ -495,9 +515,9 @@ function TacticTM:allyCuts()
 end
 
 --the cells of the section of the team: along the part of the line between the cuts, a step a quarter of a cell, in
---FRONT_CELLS and their centres in FRONT_X, FRONT_Z; how many, and whether they changed
-function TacticTM:lineCells()
-	local grid, CELLS, FX, FZ = self.ai.gridgm, self.FRONT_CELLS, self.FRONT_X, self.FRONT_Z
+--CELLS and their centres in FX, FZ; how many, and whether they changed
+function TacticTM:lineCells(CELLS, FX, FZ)
+	local grid = self.ai.gridgm
 	local LX, LZ = self.LINE_X, self.LINE_Z
 	local wayX, wayZ = self.cutWayX, self.cutWayZ --the cuts are across on their way
 	local low, high = self.cutLow, self.cutHigh
@@ -537,12 +557,15 @@ end
 function TacticTM:makeLine()
 	self.lineDirty = false
 	local oldCount, count, changed = self.frontCount, 0, false
-	self.pointCount, self.lineCount = 0, 0
+	self.pointCount, self.lineCount, self.homeCount = 0, 0, 0
 	if self:lineWay() then
 		self.pointCount = self:linePoints()
 		self.lineCount = self:joinLine(self:onLine(self.pointCount))
 		local before, after = self:makeCuts() --without the points ahead: the same line for every team of the alliance
 		self:allyCuts()
+		if self:pushAhead(self.teamId) then
+			self.homeCount = self:lineCells(self.HOME_CELLS, self.HOME_X, self.HOME_Z)
+		end
 		local points = self:commanderPoints()
 		if points > self.pointCount then
 			--order 95: where the team next to us has a point ahead too, its line and ours are not the same: there our
@@ -556,7 +579,7 @@ function TacticTM:makeLine()
 			self.cutLow = low and math.min(low, self.cutLow) or self.cutLow
 			self.cutHigh = high and math.max(high, self.cutHigh) or self.cutHigh
 		end
-		count, changed = self:lineCells()
+		count, changed = self:lineCells(self.FRONT_CELLS, self.FRONT_X, self.FRONT_Z)
 	end
 	self.frontCount = count
 	if changed or count ~= oldCount then

@@ -92,6 +92,14 @@ function MilitaryTM.FightMetal(UNIT)
 	return UNIT.category ~= "antiair" and UNIT.metalCost or 0
 end
 
+function MilitaryTM.LineMetal(LINE) --of the units of a line (FightMetal)
+	local metal = 0
+	for n = 1, LINE.count do
+		metal = metal + MilitaryTM.FightMetal(LINE.MEMBERS[n].UNIT)
+	end
+	return metal
+end
+
 --the range of a unit of ours where the longest one makes wider a contact, a line or its weights: none of an artillery
 --(UNIT.artillery of ArmyGM), that fires from behind. Its own place and fight are by its maxRange
 function MilitaryTM.ArmyRange(UNIT)

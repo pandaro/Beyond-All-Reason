@@ -75,7 +75,7 @@ ControlAM.ReachPart = reachPart
 --the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, OURS_V (the speed, elmos a second, 0 of a tower and of
 --a dot of the radar), OURS_TEAM (the team of a mobile unit, NONE of a tower), FOES_*, oursCount, foesCount; of the enemies the first
 --foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after. FOES_ID: their unit ID;
---FOES_DOT_V: FOES_V, but of a dot its speed now, if the engine gives it: for the commander
+--FOES_DOT_V: FOES_V, but of a dot its speed now, if the engine gives it: for the commander, and for FoesAt with ahead
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
@@ -195,8 +195,11 @@ function ControlAM:MetalAt(x, z, which)
 	return foes, foes > 0 and oursAt(B, x, z, 0) or 0
 end
 
-function ControlAM:FoesAt(x, z) --only the enemies of MetalAt, all of them
-	return foesAt(self:balance(), x, z, nil, 0, 0)
+--only the enemies of MetalAt, all of them; with ahead, the ones that may be there in so many seconds too, a dot of the
+--radar at the speed it has now
+function ControlAM:FoesAt(x, z, ahead)
+	local B = self:balance()
+	return foesAt(B, x, z, nil, 0, ahead or 0, B.FOES_DOT_V)
 end
 
 --an enemy known, but the unit ID but, may fire at x, z
@@ -212,10 +215,11 @@ function ControlAM:MayFire(x, z, but)
 end
 
 --order 102: how the army of teamId would stand at x, z: its metal force, as if it were there, with our towers and the
---armies of the other teams that may fire there, over the enemies known that may; huge with none. Ours and theirs too
-function ControlAM:LocalRatio(x, z, teamId, force)
+--armies of the other teams that may fire there, over the enemies known that may (ahead: see FoesAt); huge with none.
+--Ours and theirs too
+function ControlAM:LocalRatio(x, z, teamId, force, ahead)
 	local B = self:balance()
-	local ours, theirs = force, foesAt(B, x, z, nil, 0, 0)
+	local ours, theirs = force, self:FoesAt(x, z, ahead)
 	for n = 1, theirs > 0 and B.oursCount or 0 do
 		if B.OURS_TEAM[n] ~= teamId then
 			ours = ours + B.OURS_M[n] * reachPart(B.OURS_R[n], Toolbox.DistanceSquared(B.OURS_X[n], B.OURS_Z[n], x, z))

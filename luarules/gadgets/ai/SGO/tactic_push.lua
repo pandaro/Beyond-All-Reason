@@ -159,6 +159,7 @@ function TacticTM:armyTurn(frame)
 		end
 	end
 	self:pushStart(frame)
+	self:reinforceTurn(frame)
 	self:boldnessLine(frame)
 end
 
@@ -200,23 +201,24 @@ end
 --the count of the army of LINE at x, z (see the top), kept in READS by at: here, line, target, attack; at a target no fight
 --was: the exchange is 1
 function TacticTM:readAt(at, LINE, x, z)
-	local READ, controlam, force = self.READS[at], self.ai.controlam, 0
-	for n = 1, LINE.count do
-		force = force + MilitaryTM.FightMetal(LINE.MEMBERS[n].UNIT)
-	end
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	local READ = self.READS[at]
 	READ.x, READ.z = x, z
-	READ.localRatio, READ.ours, READ.theirs = controlam:LocalRatio(x, z, self.teamId, force)
+	READ.localRatio, READ.ours, READ.theirs =
+		self.ai.controlam:LocalRatio(x, z, self.teamId, MilitaryTM.LineMetal(LINE))
 	READ.killed, READ.lost = LINE.foeKilled, LINE.foeLost
 	READ.exchange = 1
 	if at ~= "target" and READ.theirs > 0 then
 		READ.exchange = (READ.theirs + READ.killed) / (READ.theirs + READ.lost)
 	end
 	READ.edge = READ.localRatio * READ.exchange
-	READ.advance = i and controlam:Advance(i) or 0
-	READ.caution = 1 - controlam:BoldNow(self.teamId)
-	READ.holdRatio = 2 * READ.advance * READ.caution
+	READ.holdRatio, READ.advance, READ.caution = self:holdAt(x, z)
 	return READ
+end
+
+function TacticTM:holdAt(x, z) --holdRatio of a place (see the top), and the advance and the caution it is made of
+	local i, controlam = self.ai.gridgm:RawPosToIndex(x, z), self.ai.controlam
+	local advance, caution = i and controlam:Advance(i) or 0, 1 - controlam:BoldNow(self.teamId)
+	return 2 * advance * caution, advance, caution
 end
 
 --where our unit with the most enemy on it is, the middle of the army if none has any; with called only of the units
@@ -238,16 +240,24 @@ function TacticTM:readHere(LINE, called)
 	return self:readAt("here", LINE, atX, atZ)
 end
 
-function TacticTM:readLine(LINE) --at the cell of the section with the most enemy on it, the first if none; nil without
+function TacticTM:readLine(LINE) --at the cell of the section with the most enemy on it (linePressed); nil without
+	local x, z = self:linePressed(0, self:Line())
+	return x and self:readAt("line", LINE, x, z) or nil
+end
+
+--of the cells of a line (XS, ZS: Line, HomeLine) the one with the most enemy on it, with the one that may be there in
+--ahead seconds: the first if none, nil without a line
+function TacticTM:linePressed(ahead, XS, ZS, cells)
 	local controlam, most, at = self.ai.controlam, 0, 1
-	local XS, ZS, cells = self:Line()
 	for k = 1, cells do
-		local theirs = controlam:FoesAt(XS[k], ZS[k])
+		local theirs = controlam:FoesAt(XS[k], ZS[k], ahead)
 		if theirs > most then
 			most, at = theirs, k
 		end
 	end
-	return cells > 0 and self:readAt("line", LINE, XS[at], ZS[at]) or nil
+	if cells > 0 then
+		return XS[at], ZS[at]
+	end
 end
 
 --the army on the line wins where BLOB is: edge over twice holdRatio there, and the count READ
@@ -448,6 +458,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 		return
 	end
 	self:victoryEnds(event, frame)
+	self:blockEnds("late", frame)
 	self.ai.signalsam:PushAt(self.teamId, nil, nil) --before Beyond: the line without it
 	local ARMY = self.ai.militarytm:armyLeaves(frame)
 	local READ = ARMY and ARMY.count > 0 and self:readHere(ARMY) or nil
@@ -480,7 +491,8 @@ end
 --GATHER_REACH of it. While it gathers the vote is made again at every turn: another target
 --that wins takes its place, with its gather point; none, or what gatherFalls says, and
 --the gather falls (a line push cancel). After the start the target changes only on the march (marchVote). The army goes there whole
---(push); the units out after it wait on the line (JOIN_KEY, order 88). While none goes nor gathers, a line pushwait with the
+--(push); the units out after it wait on the line (JOIN_KEY, order 88) or go to it in a block
+--(tactic_reinforce.lua). While none goes nor gathers, a line pushwait with the
 --first reason that stops it (pushWait); a line pushvote at every choice of the target (pushVoteLine)
 function TacticTM:pushStart(frame)
 	local militarytm = self.ai.militarytm
@@ -727,7 +739,8 @@ end
 -- who may pass the line
 
 --the unit may go beyond the line to x, z: a plane; a scout, one that goes to see a leak too (scoutLeak: from its own
---side of it); the army that pushes, of one unit too; a rez or a radar behind it (rezBehind, radarBehind); who comes back from a push, only to a point no farther ahead than where it is
+--side of it); the army that pushes, of one unit too, and the block that goes to
+--it (BLOCK_KEY); a rez or a radar behind it (rezBehind, radarBehind); who comes back from a push, only to a point no farther ahead than where it is
 --(waitPlace: all together); a called unit, only to the place given beyond the line (arcPlaces). Never a wounded unit
 function TacticTM:mayPass(behaviour, x, z)
 	if behaviour.UNIT.mtype == "air" or behaviour.isScout then
@@ -735,7 +748,7 @@ function TacticTM:mayPass(behaviour, x, z)
 	elseif behaviour.wounded then
 		return false
 	elseif self:Out() then
-		return behaviour.post == FRONT_KEY or behaviour.support and behaviour.pushX ~= nil
+		return Toolbox.GoesOut(behaviour.post) or behaviour.support and behaviour.pushX ~= nil
 	elseif x == behaviour.outX and z == behaviour.outZ then
 		return true
 	elseif self.phase ~= "retreat" or behaviour.post ~= FRONT_KEY then

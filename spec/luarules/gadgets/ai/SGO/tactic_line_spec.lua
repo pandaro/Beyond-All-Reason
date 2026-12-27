@@ -335,6 +335,30 @@ describe("SGO TacticTM", function()
 			assert.equal(4, tactictm.pointCount)
 		end)
 
+		it("keeps the line without the place won for who waits, until the push ends (order 118)", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			local signalsam = world.ai.signalsam
+			local function home()
+				local XS, ZS, count = tactictm:HomeLine()
+				local CELLS = {}
+				for n = 1, count do
+					CELLS[n] = world.ai.gridgm:RawPosToIndex(XS[n], ZS[n])
+				end
+				return CELLS
+			end
+			local BEFORE = cellsOf()
+			assert.same(BEFORE, home())
+			signalsam:PushAt(TEAM, 1000, 700)
+			assert.same(BEFORE, home())
+			assert.is_not.same(BEFORE, cellsOf())
+			assert.same({ 896, 640 }, { unpack({ tactictm:ClosestFront(1000, 700) }, 1, 2) })
+			assert.same({ 896, 384 }, { unpack({ tactictm:ClosestHome(1000, 700) }, 1, 2) })
+			signalsam:PushAt(TEAM, nil, nil)
+			assert.same({ cellsOf(), 0 }, { home(), tactictm.homeCount })
+		end)
+
 		it("the push and the commander of another team of the alliance are no points of our line (order 95)", function()
 			for id = 101, 104 do
 				finish(id)

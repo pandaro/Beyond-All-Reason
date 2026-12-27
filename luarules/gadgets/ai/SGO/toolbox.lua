@@ -15,6 +15,11 @@ Toolbox.FRONT_KEY = 0 --the army
 Toolbox.BUILDING_KEY = -1 --our building closest to the enemy, with no line
 Toolbox.JOIN_KEY = -2 --the units that wait on the line while the army gathers or pushes
 Toolbox.GUARD_KEY = -3 --the group of raiders (military_intercept.lua)
+Toolbox.BLOCK_KEY = -4 --the units on their way from the line to the army that is out (tactic_reinforce.lua)
+
+function Toolbox.GoesOut(key) --the units of the post go beyond the line in a push: the army, and the block that goes to it
+	return key == Toolbox.FRONT_KEY or key == Toolbox.BLOCK_KEY
+end
 
 --elmos of water where an amphibious unit counts as submerged: BAR's land units go no deeper (MAX_SHALLOW of gamedata/movedefs.lua)
 local DEEP = 20

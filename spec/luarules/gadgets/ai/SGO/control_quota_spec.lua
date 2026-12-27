@@ -660,6 +660,16 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.same({ 307 / 200, 307, 200 }, { control:LocalRatio(1000, 100, ALLIED, 60) })
 		end)
 
+		it("counts with ahead the enemies that may be there by then (order 118)", function()
+			enemy(3000, 200, 300)
+			enemyam.LIST[1].UNIT.speed = 60
+			assert.equal(0, control:FoesAt(1000, 100))
+			assert.equal(0, control:FoesAt(1000, 100, 10))
+			assert.equal(200, control:FoesAt(1000, 100, 30))
+			assert.same({ 1.5, 300, 200 }, { control:LocalRatio(1000, 100, OURS, 300, 30) })
+			assert.equal(math.huge, (control:LocalRatio(1000, 100, OURS, 300)))
+		end)
+
 		it("tells the enemies apart: seen, remembered, towers", function()
 			enemy(1000, 1, 300)
 			enemyam.MEMORY[95] = { id = 95, metal = 10, UNIT = { RANGE = { G = 300 } }, layer = "G", x = 1000, z = 100 }

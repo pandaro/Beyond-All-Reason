@@ -23,6 +23,13 @@ describe("SGO Toolbox", function()
 	it("names the posts of the lines, in a row from the group of raiders to the army", function()
 		local KEYS = { Toolbox.GUARD_KEY, Toolbox.JOIN_KEY, Toolbox.BUILDING_KEY, Toolbox.FRONT_KEY }
 		assert.same({ -3, -2, -1, 0 }, KEYS)
+		assert.is_true(Toolbox.BLOCK_KEY < Toolbox.GUARD_KEY) -- out of the row
+	end)
+
+	it("lets out in a push only the army and the block that goes to it", function()
+		assert.is_true(Toolbox.GoesOut(Toolbox.FRONT_KEY) and Toolbox.GoesOut(Toolbox.BLOCK_KEY))
+		assert.is_false(Toolbox.GoesOut(Toolbox.JOIN_KEY) or Toolbox.GoesOut(Toolbox.GUARD_KEY))
+		assert.is_false(Toolbox.GoesOut(Toolbox.BUILDING_KEY) or Toolbox.GoesOut(nil))
 	end)
 
 	describe("Distance", function()
