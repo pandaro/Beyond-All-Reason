@@ -53,6 +53,11 @@ describe("SGO military_scout", function()
 		militarytm:addDanger(scout, 5000 + #militarytm.DANGERS, x, z, reach, world.frame)
 	end
 
+	-- of a danger: the enemy, the last scout that met it, the circle, when it was new
+	local function dangerOf(DANGER)
+		return { DANGER.id, DANGER.scout, DANGER.x, DANGER.z, DANGER.reach, DANGER.frame }
+	end
+
 	-- the cell scout picks now, as the turn does
 	local function pick()
 		militarytm:pickCell(scout, scout:Position())
@@ -941,11 +946,29 @@ describe("SGO military_scout", function()
 			local other = M.unit("armflea", 100, 100)
 			militarytm:addDanger(scout, 900, 500, 500, 300, 100)
 			militarytm:addDanger(other, 900, 600, 400, 200, 130)
-			assert.same({ { id = 900, reach = 300, scout = other, x = 600, z = 400, frame = 130 } }, militarytm.DANGERS)
+			assert.equal(1, #militarytm.DANGERS)
+			assert.same({ 900, other, 600, 400, 300, 100 }, dangerOf(militarytm.DANGERS[1]))
+			assert.equal(130, militarytm.DANGERS[1].met)
 			militarytm:addDanger(scout, nil, 100, 100, 600, 130)
 			militarytm:addDanger(scout, nil, 200, 100, 600, 160)
 			militarytm:addDanger(other, nil, 100, 100, 600, 160)
 			assert.equal(3, #militarytm.DANGERS)
+		end)
+
+		it("met by another scout: new to who knew it only out of its first circle, or with a longer reach", function()
+			local other = M.unit("armflea", 100, 100)
+			militarytm:addDanger(scout, 900, 500, 500, 300, 100)
+			scout.TRIP.frame = 105
+			militarytm:addDanger(other, 900, 600, 500, 300, 200)
+			assert.is_true(militarytm:knownDanger(scout, 600, 500))
+			militarytm:addDanger(other, 900, 790, 500, 300, 210)
+			assert.is_true(militarytm:knownDanger(scout, 790, 500))
+			militarytm:addDanger(other, 900, 801, 500, 300, 220) -- a little at a time, out of the first circle
+			assert.is_false(militarytm:knownDanger(scout, 801, 500))
+			scout.TRIP.frame = 225
+			assert.is_true(militarytm:knownDanger(scout, 801, 500))
+			militarytm:addDanger(other, 900, 801, 500, 400, 230)
+			assert.is_false(militarytm:knownDanger(scout, 801, 500))
 		end)
 
 		it("the enemy dies: at once, and only its own", function()
@@ -1006,6 +1029,23 @@ describe("SGO military_scout", function()
 				assert.same({ 1, 1 }, { militarytm.SCOUT_ENDS.arrived, #militarytm.DANGERS })
 			end)
 
+			it("met by two scouts: not over till both have finished, or the other makes no more trips", function()
+				for _, gone in ipairs({ false, true }) do
+					local other = M.unit("armflea", 100, 100)
+					militarytm:addDanger(scout, 900, 700, 128, 100, world.frame)
+					militarytm:addDanger(other, 900, 700, 128, 100, world.frame)
+					scout.homing = true -- on its way
+					militarytm:endDangers(other, 100, 700, "trip")
+					assert.equal(1, #militarytm.DANGERS)
+					militarytm:addDanger(other, 900, 700, 128, 100, world.frame)
+					other.leak = gone and {}
+					militarytm:endDangers(scout, 100, 700, "home")
+					assert.equal(gone and 0 or 1, #militarytm.DANGERS)
+					militarytm:endDangers(other, 100, 700, "trip")
+					assert.same({}, militarytm.DANGERS)
+				end
+			end)
+
 			it("of a scout dead it goes to the next one that picks", function()
 				danger(700, 128, 100)
 				local other = M.unit("armflea", 100, 100)
@@ -1057,10 +1097,8 @@ describe("SGO military_scout", function()
 			assert.same({}, militarytm.DANGERS)
 			local ARMED = { THREAT = { G = 10 }, RANGE = { G = 100 } }
 			militarytm:ScoutSeen(900, ARMED, 640, 384, world.frame)
-			assert.same(
-				{ { id = 900, scout = scout, x = 640, z = 384, reach = 300, frame = world.frame } },
-				militarytm.DANGERS
-			)
+			assert.equal(1, #militarytm.DANGERS)
+			assert.same({ 900, scout, 640, 384, 300, world.frame }, dangerOf(militarytm.DANGERS[1]))
 			assert.same({ cell(3, 2), "danger" }, { scout.targetCell, scout.alarm })
 			militarytm:scoutAlarms(world.frame)
 			assert.same({ cell(1, 3), 1 }, { scout.targetCell, militarytm.SCOUT_ENDS.danger })
@@ -1073,10 +1111,7 @@ describe("SGO military_scout", function()
 			pick()
 			SgoTeam.place(world, 950, "armpw", 1, 700, 500, SgoTeam.ENEMY_TEAM)
 			militarytm:ScoutHit(scout, SgoTeam.engineUnit(world, 950))
-			assert.same(
-				{ id = 950, scout = scout, x = 700, z = 500, reach = DANGER_HIT, frame = world.frame },
-				militarytm.DANGERS[1]
-			)
+			assert.same({ 950, scout, 700, 500, DANGER_HIT, world.frame }, dangerOf(militarytm.DANGERS[1]))
 			militarytm:ScoutHit(scout, nil)
 			assert.same({ 100, 100 }, { militarytm.DANGERS[2].x, militarytm.DANGERS[2].z })
 			world.units[scout.id] = nil
