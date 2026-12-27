@@ -577,7 +577,8 @@ function CommanderTM:lineNano(CARD, x, z, radius)
 end
 
 --an LLT by the vote in the area within radius of x, z (StaticTM:AreaTower, order 59); true if taken. Order 60: a vote
---with no tower is not made again before the place moved more than move or HELP_RECHECK passed
+--with no tower is not made again before the place moved more than move, or HELP_RECHECK passed: the pace of the
+--work, not a rule of the game (what changes the answer has no event of its own)
 function CommanderTM:armyTower(CARD, x, z, radius, move)
 	local B = CARD.B ---@type table
 	local frame = spGetGameFrame()

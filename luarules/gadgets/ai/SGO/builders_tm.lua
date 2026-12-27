@@ -2187,7 +2187,8 @@ end
 
 --order 57: a builder with its build order still there that does not get to the place (the road of the engine: it turns
 --on itself). Stuck if its arrival is past (BuildersB:order) and it moved less than its footprint between two looks
---HELP_RECHECK apart; the building not started and no reclaim on the place (check). A line stuck of the black box
+--HELP_RECHECK apart (the window the movement is measured in, not a rule of the game); the building not started and no
+--reclaim on the place (check). A line stuck of the black box
 function BuildersTM:stuck(builder)
 	local frame = spGetGameFrame()
 	if frame - builder.stuckFrame < HELP_RECHECK then
