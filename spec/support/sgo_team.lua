@@ -516,6 +516,14 @@ local function newMapGM(world)
 		end
 		return not world.unreachable[x2 .. " " .. z2]
 	end
+	function mapgm.Swims(_, mtype)
+		return mtype == "shp" or mtype == "sub"
+	end
+	-- world.shore: elmos from every target to the closest water of the ships and subs
+	function mapgm.InReach(self, mtype, x1, z1, x2, z2, range)
+		return self:Reachable(mtype, x1, z1, x2, z2)
+			or self:Swims(mtype) and world.shore ~= nil and world.shore <= range
+	end
 	-- world.shares[mtype]: the part of the map and of the spots of its network, else all of them
 	function mapgm.NetworkShare(_, mtype)
 		local SHARE = world.shares[mtype]

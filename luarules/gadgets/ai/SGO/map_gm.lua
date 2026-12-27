@@ -389,7 +389,7 @@ function MapGM:newScan(CLASS)
 	}
 end
 
---the runs of the row qz in CLASS.ROWS[qz]: first and last square of each, in a row. squarePasses reads them
+--the runs of the row qz in CLASS.ROWS[qz]: first and last square of each, in a row. squarePasses and rowWithin read them
 local function keepRow(CLASS, qz)
 	local SCAN, ROW = CLASS.SCAN, {}
 	local A, B = SCAN.A, SCAN.B
@@ -1115,6 +1115,60 @@ end
 function MapGM:Reachable(mtype, x1, z1, x2, z2) --true if mtype can go from x1, z1 to x2, z2, terrain only
 	local component = self:ComponentAt(mtype, x1, z1)
 	return component > 0 and component == self:ComponentAt(mtype, x2, z2)
+end
+
+function MapGM:Swims(mtype) --true if mtype goes only on water, or only under it
+	local CLASS = self.CLASSES[mtype]
+	return CLASS ~= nil and CLASS.kind == SHIP
+end
+
+--true if a unit of mtype at x1, z1 reaches the target at x2, z2: it goes there (Reachable) or, for one that only swims,
+--the target is within range (elmos on the map: no height, no hill in the way) of water where it goes
+function MapGM:InReach(mtype, x1, z1, x2, z2, range)
+	if self:Reachable(mtype, x1, z1, x2, z2) then
+		return true
+	elseif not self:Swims(mtype) then
+		return false
+	end
+	local component = self:ComponentAt(mtype, x1, z1)
+	return component > 0 and self:componentWithin(self.CLASSES[mtype], component, x2, z2, range)
+end
+
+--true if the centre of a square of the component is within range of x, z: the rows of squares from the one of z
+--outwards, till the first found
+function MapGM:componentWithin(CLASS, component, x, z, range)
+	local middle = math.floor(z / SQUARE)
+	for away = 0, math.ceil(range / SQUARE) do
+		if
+			self:rowWithin(CLASS, component, middle + away, x, z, range)
+			or away > 0 and self:rowWithin(CLASS, component, middle - away, x, z, range)
+		then
+			return true
+		end
+	end
+	return false
+end
+
+function MapGM:rowWithin(CLASS, component, qz, x, z, range) --the same on the row qz alone
+	local ROW, dz = CLASS.ROWS[qz], (qz + 0.5) * SQUARE - z
+	if not ROW or math.abs(dz) > range then
+		return false
+	end
+	local half = math.sqrt(range * range - dz * dz)
+	local first, last = math.ceil((x - half) / SQUARE - 0.5), math.floor((x + half) / SQUARE - 0.5)
+	local cellSquares = self.cellSquares
+	for k = 1, #ROW, 2 do
+		local from, to = math.max(first, ROW[k]), math.min(last, ROW[k + 1])
+		if ROW[k] > last then
+			return false
+		elseif from <= to then --a run is all of one component
+			local i = self.ai.gridgm:GridToIndex(math.floor(from / cellSquares) + 1, math.floor(qz / cellSquares) + 1)
+			if self:squareComponent(CLASS, i, from, qz) == component then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 function MapGM:ComponentsIn(mtype, i, OUT) --the components of mtype in the cell i, in OUT: component, squares...; their count

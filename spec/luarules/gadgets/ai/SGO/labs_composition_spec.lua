@@ -353,8 +353,26 @@ describe("SGO LabsTM, the composition of a lot", function()
 			world.unreachable["100 100"] = true
 			choose()
 			assert.are.equal(3, labstm.targetCount)
-			assert.are.equal(2 / 3, labstm:reachOf("bot"))
+			assert.are.equal(2 / 3, labstm:reachOf(world.DEFS[ids.armpw]))
 			assert.are.equal(1, result("armpw", "reach"))
+		end)
+
+		-- order 121 (pandaro)
+		it("is of every ship by its own range, for the targets on land; of the others by mtype, as before", function()
+			choose()
+			world.stuck = { shp = true, bot = true }
+			world.shore = 400
+			for key in pairs(labstm.REACH) do
+				labstm.REACH[key] = nil
+			end
+			local NEAR = { defId = 9001, mtype = "shp", RANGE = { G = 280 } }
+			local FAR = { defId = 9002, mtype = "shp", RANGE = { G = 470 } }
+			assert.same({ 0, 1, 0 }, {
+				labstm:reachOf(NEAR),
+				labstm:reachOf(FAR),
+				labstm:reachOf(world.DEFS[ids.armpw]),
+			})
+			assert.same({ [9001] = 0, [9002] = 1, bot = 0 }, labstm.REACH)
 		end)
 	end)
 

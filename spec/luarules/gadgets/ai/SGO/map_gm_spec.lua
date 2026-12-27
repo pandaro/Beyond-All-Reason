@@ -930,6 +930,69 @@ describe("SGO MapGM", function()
 			assert.is_true(mapgm:Reachable("air", 100, 100, 1500, 1000))
 		end)
 
+		-- order 121 (pandaro). The water is from the square at 1024: the closest centre at 1028
+		it("have a target on land in reach of a ship from its water, within its range", function()
+			local mapgm = boot(wallAndWater())
+			local shipX, shipZ, landX, landZ = 1200, 500, 800, 500
+
+			assert.is_false(mapgm:Reachable("shp", shipX, shipZ, landX, landZ))
+			assert.is_true(mapgm:InReach("shp", shipX, shipZ, landX, landZ, 229))
+			assert.is_false(mapgm:InReach("shp", shipX, shipZ, landX, landZ, 227))
+			assert.is_true(mapgm:InReach("sub", shipX, shipZ, landX, landZ, 229))
+			assert.is_true(mapgm:InReach("shp", shipX, shipZ, 1500, 1000, 0)) -- in its water
+			assert.is_false(mapgm:InReach("shp", 900, 500, landX, landZ, 5000)) -- a shipyard on land
+			assert.is_false(mapgm:InReach("shp", shipX, shipZ, landX, landZ, 0))
+		end)
+
+		it("have a target in reach only from the water of the ship, not from another", function()
+			local mapgm = boot({
+				height = function(x)
+					return (x <= 512 or x >= 1024) and -100 or 10
+				end,
+			})
+
+			assert.is_true(mapgm:InReach("shp", 100, 500, 600, 500, 100))
+			assert.is_false(mapgm:InReach("shp", 1300, 500, 600, 500, 100))
+			assert.is_true(mapgm:InReach("shp", 1300, 500, 600, 500, 430))
+		end)
+
+		it("have in reach of what goes on land only where it goes, whatever its range", function()
+			local mapgm = boot(wallAndWater())
+			for _, mtype in ipairs({ "veh", "bot", "amp", "spider", "hov", "air" }) do
+				assert.is_false(mapgm:Swims(mtype))
+				for x1 = 100, 1500, 200 do
+					for x2 = 100, 1500, 200 do
+						local reached = mapgm:Reachable(mtype, x1, 500, x2, 500)
+						assert.equal(reached, mapgm:InReach(mtype, x1, 500, x2, 500, 5000))
+					end
+				end
+			end
+		end)
+
+		it("are within range as the distance of every square of the water tells, on maps made by chance", function()
+			local byRange = 0 -- on land, within some of the ranges and not all
+			for seed = 1, 4 do
+				local mapgm = boot(completed(randomWorld(seed)))
+				for _, POINTS in ipairs({ { 300, 300, 900, 600 }, { 1200, 200, 500, 700 }, { 700, 800, 1203, 77 } }) do
+					local x1, z1, x2, z2 = POINTS[1], POINTS[2], POINTS[3], POINTS[4]
+					local component, least = mapgm:ComponentAt("shp", x1, z1), math.huge
+					for qz = 0, SQUARES_Z - 1 do
+						for qx = 0, SQUARES_X - 1 do
+							if component > 0 and mapgm:ComponentAt("shp", centre(qx), centre(qz)) == component then
+								least = math.min(least, math.sqrt((centre(qx) - x2) ^ 2 + (centre(qz) - z2) ^ 2))
+							end
+						end
+					end
+					for _, range in ipairs({ 5, 50, 150, 400, 900 }) do
+						local reached = least <= range or mapgm:Reachable("shp", x1, z1, x2, z2)
+						assert.equal(reached, mapgm:InReach("shp", x1, z1, x2, z2, range))
+					end
+					byRange = byRange + (least > 5 and least <= 900 and 1 or 0)
+				end
+			end
+			assert.is_true(byRange > 0)
+		end)
+
 		it("give a component the metal and geo spots on its squares", function()
 			local world = wallAndWater()
 			local left, right, inWall =

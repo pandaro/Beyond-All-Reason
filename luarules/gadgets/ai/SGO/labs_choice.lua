@@ -9,9 +9,10 @@ shard_include("faction_lists")
 --without one, as a shipyard with no water near the start, is out. The considerations, as the ones of the options: vote,
 --the rating of STAI (STAI/labshst.lua, factoriesRating): the part of the map and the part of the metal spots in the
 --network (MapGM) of every unit of the army of the lab at its place, on average over the units, each over the best lab,
---and their mean; reach, the part of the targets that the units reach from there, on average over the units: a veto at
---0. The score is their product by the weight of the lab: HOVER_WEIGHT for a lab of hovers (the user: little efficient,
---avoided as much as possible), 1 for the others. TEMPORARY, all the numbers
+--and their mean; reach, the part of the targets that the units reach from there, on average over the units (a ship or a
+--sub, also the ones within its range on the ground from its water: MapGM:InReach): a veto at 0. The score is their
+--product by the weight of the lab: HOVER_WEIGHT for a lab of hovers (the user: little efficient, avoided as much as
+--possible), 1 for the others. TEMPORARY, all the numbers
 local LAB_CONSIDERATIONS = {
 	{ input = "vote", curve = "linear", from = 0, to = 1 },
 	{ input = "reach", curve = "linear", from = 0, to = 0.5 },
@@ -117,11 +118,11 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 	end
 	local hovers = 0
 	for _, defId in ipairs(ARMY) do
-		local mtype = DEFS[defId].mtype
+		local mtype, range = DEFS[defId].mtype, DEFS[defId].RANGE.G
 		local area, spots = mapgm:NetworkShare(mtype, REC.x, REC.z)
 		local reached = 0
 		for n = 1, count do
-			if mapgm:Reachable(mtype, REC.x, REC.z, TARGETS[2 * n - 1], TARGETS[2 * n]) then
+			if mapgm:InReach(mtype, REC.x, REC.z, TARGETS[2 * n - 1], TARGETS[2 * n], range) then
 				reached = reached + 1
 			end
 		end
@@ -270,18 +271,20 @@ local function labName(REC)
 end
 
 --"[SGO lab] team=1 frame=0 who=team chose=armlab score=0.62 top=armlab:0.62,armsy:0.00 why=vote:0.80>0.80,reach:1.00>1.00
---choice=first weight=1.00 out=armsy:place": the line of the choice (Utility.ChoiceLine), the kinds of lab scored the best
---first, the ones left out with why
+--choice=first weight=1.00 out=armsy:place reach=armlab:1.00": the line of the choice (Utility.ChoiceLine), the kinds of
+--lab scored the best first, the ones left out with why, the reach of the others
 function LabsTM:labLine(why, defId, RECORDS)
 	if not DebugGM.LINES.lab then
 		return
 	end
-	local CHOSEN, OUT = NO_LAB, {}
+	local CHOSEN, OUT, REACHES = NO_LAB, {}, {}
 	for _, REC in ipairs(RECORDS) do
 		CHOSEN = REC.UNIT.defId == defId and REC or CHOSEN
 		OUT[#OUT + 1] = REC.out and REC.UNIT.name .. ":" .. REC.out or nil
+		REACHES[#REACHES + 1] = not REC.out and string.format("%s:%.2f", REC.UNIT.name, REC.reach) or nil
 	end
-	local more = string.format("choice=%s weight=%.2f out=%s", why, CHOSEN.weight, table.concat(OUT, ","))
+	local more = "choice=%s weight=%.2f out=%s reach=%s"
+	more = string.format(more, why, CHOSEN.weight, table.concat(OUT, ","), table.concat(REACHES, ","))
 	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
 	local chose = UNIT and UNIT.name or "none"
 	local CONSIDERATIONS = CHOSEN == NO_LAB and {} or LAB_CONSIDERATIONS

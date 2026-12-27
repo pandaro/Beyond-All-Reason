@@ -28,6 +28,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		end
 		local defId = #world.DEFS + 1
 		local UNIT = { defId = defId, side = "arm", isImmobile = false, BUILDS = {}, techLevel = 1, speed = 50 }
+		UNIT.RANGE = { G = 300, A = 0, S = 0, W = 0 }
 		for field, value in pairs(FIELDS) do
 			UNIT[field] = value
 		end
@@ -101,6 +102,32 @@ describe("SGO LabsTM, the kind of lab", function()
 		assert.are.equal("armsy", name)
 		assert.are.same({ 0, 0 }, { SCORES.armlab, SCORES.armvp })
 		assert.are.near(0.85, SCORES.armsy, 1e-9)
+	end)
+
+	-- order 121 (pandaro)
+	it("has the targets on land within the range of its ships from their water reached by a shipyard", function()
+		world.stuck = { shp = true, veh = true }
+		world.shares = { bot = { 0.5, 0.5 }, veh = { 0.5, 0.5 }, hov = { 1, 1 }, shp = { 0.8, 0.8 } }
+		world.shore = 301
+		local name, SCORES = choose()
+		assert.are.same({ "armlab", 0, 0.5 }, { name, SCORES.armsy, SCORES.armlab })
+		world.shore = 300
+		name, SCORES = choose()
+		assert.are.same({ "armsy", 0.5, 0 }, { name, SCORES.armlab, SCORES.armvp }) -- the land as before
+		assert.are.near(0.8, SCORES.armsy, 1e-9)
+		world.DEFS[ids.armdecade].RANGE.G = 0 -- torpedoes alone
+		assert.are.equal("armlab", (choose()))
+	end)
+
+	it("writes the reach of the shipyard, chosen or not", function()
+		world.stuck, world.shore = { shp = true }, 300
+		local _, RECORDS = labstm:ChooseLab("arm", nil, true)
+		labstm:labLine("first", ids.armsy, RECORDS)
+		assert.matches("chose=armsy .* why=vote:1%.00>1%.00,reach:1%.00>1%.00", world.labLines[#world.labLines])
+		world.shore = 301
+		_, RECORDS = labstm:ChooseLab("arm", nil, true)
+		labstm:labLine("first", ids.armlab, RECORDS)
+		assert.matches(" out= reach=armlab:1%.00,.*armsy:0%.00", world.labLines[#world.labLines])
 	end)
 
 	it("on a mixed map, takes the hovers only when nothing else reaches a target", function()

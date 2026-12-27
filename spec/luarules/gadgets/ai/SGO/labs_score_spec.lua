@@ -1306,7 +1306,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			},
 			{
 				"lab",
-				"^%[SGO lab%] team=1 frame=0 who=team chose=none score=0.00 top= why= choice=first weight=0.00 out=$",
+				"^%[SGO lab%] team=1 frame=0 who=team chose=none score=0.00 top= why= choice=first weight=0.00 out= reach=$",
 				function()
 					world.ai.labstm:labLine("first", nil, {})
 				end,

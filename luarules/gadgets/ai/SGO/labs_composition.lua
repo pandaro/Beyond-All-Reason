@@ -75,7 +75,9 @@ function LabsTM:initComposition()
 	self.BEST = {} ---@type table<string, number> input -> the best of the candidates
 	self.TARGETS = {} ---@type number[] x, z of the targets of the reach, in a row
 	self.targetCount = 0 ---@type integer
-	self.REACH = {} ---@type table<string, number?> mtype -> the part of the targets it reaches, for the last choice
+	---@type table<string|integer, number?> mtype, or unit def ID (reachOf) -> the part of the targets it reaches, for the
+	--last choice
+	self.REACH = {}
 	self.towerRange = 0 ---@type number the range on the ground of the towers seen, by their metal; 0 if none
 	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
 	self.UNREACHED = {}
@@ -301,7 +303,7 @@ function LabsTM:fromList(CANDIDATES, advanced)
 	local cheapest, least = nil, math.huge ---@type integer?, number
 	for _, defId in ipairs(CANDIDATES) do
 		local UNIT = DEFS[defId]
-		if LIST[UNIT.name] == "base" and self:reachOf(UNIT.mtype) > 0 and UNIT.metalCost < least then
+		if LIST[UNIT.name] == "base" and self:reachOf(UNIT) > 0 and UNIT.metalCost < least then
 			cheapest, least = defId, UNIT.metalCost
 		end
 	end
@@ -326,7 +328,7 @@ function LabsTM:leastHeld(CANDIDATES, want, most)
 		elseif UNIT.metalCost <= most then
 			fit = kind and self:listAdmits(defId, kind)
 		end
-		if fit and self:reachOf(UNIT.mtype) > 0 then
+		if fit and self:reachOf(UNIT) > 0 then
 			local metal = self.ai.alliesam:ArmyMetal(self.teamId, defId)
 			if metal < held or metal == held and (UNIT.metalCost < cost or UNIT.metalCost == cost and defId < best) then
 				best, held, cost = defId, metal, UNIT.metalCost
@@ -423,8 +425,8 @@ function LabsTM:lookAround(labX, labZ, air)
 			self:addTarget(POINT.POS.x, POINT.POS.z)
 		end
 	end
-	for mtype in pairs(self.REACH) do
-		self.REACH[mtype] = nil
+	for key in pairs(self.REACH) do
+		self.REACH[key] = nil
 	end
 	self:aaLack()
 end
@@ -451,20 +453,24 @@ function LabsTM:addTarget(x, z)
 	self.TARGETS[2 * n - 1], self.TARGETS[2 * n], self.targetCount = x, z, n
 end
 
-function LabsTM:reachOf(mtype) --the part of the targets that the mtype reaches from the lab, once a choice
-	local part = self.REACH[mtype]
+--the part of the targets that the unit reaches from the lab (MapGM:InReach), once a choice for its mtype; for the unit
+--if it only swims: then its range counts
+function LabsTM:reachOf(UNIT)
+	local mapgm = self.ai.mapgm ---@type table
+	local mtype = UNIT.mtype
+	local key = mapgm:Swims(mtype) and UNIT.defId or mtype ---@type string|integer
+	local part = self.REACH[key]
 	if part then
 		return part
 	end
-	local mapgm = self.ai.mapgm ---@type table
 	local TARGETS, reached = self.TARGETS, 0
 	for n = 1, self.targetCount do
-		if mapgm:Reachable(mtype, self.labX, self.labZ, TARGETS[2 * n - 1], TARGETS[2 * n]) then
+		if mapgm:InReach(mtype, self.labX, self.labZ, TARGETS[2 * n - 1], TARGETS[2 * n], UNIT.RANGE.G) then
 			reached = reached + 1
 		end
 	end
 	part = self.targetCount > 0 and reached / self.targetCount or 0
-	self.REACH[mtype] = part
+	self.REACH[key] = part
 	return part
 end
 
@@ -502,7 +508,7 @@ function UNIT_INPUTS.outrange(self, UNIT)
 end
 
 function UNIT_INPUTS.reach(self, UNIT)
-	return self:reachOf(UNIT.mtype)
+	return self:reachOf(UNIT)
 end
 
 function UNIT_INPUTS.returns(self, UNIT) --the part of the metal of the army that is of the unit; 0 without an army
@@ -592,7 +598,7 @@ end
 function LabsTM:reachesAny() --some candidate of the last choice reaches a target
 	for n = 1, self.recordCount do
 		if
-			self:reachOf((self.RECORDS[n] --[[@as table]]).UNIT.mtype) > 0
+			self:reachOf((self.RECORDS[n] --[[@as table]]).UNIT) > 0
 		then
 			return true
 		end

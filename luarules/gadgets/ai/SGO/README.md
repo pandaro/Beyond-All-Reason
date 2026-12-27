@@ -381,7 +381,7 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 
 ## Terrain and grids
 
-- `MapGM` samples the ground of every cell and builds a **mobility network** for each movement type (`veh`, `bot`, `amp`, `spider`, `hov`, `shp`, `sub`, `air`). Two points in the same network are reachable.
+- `MapGM` samples the ground of every cell and builds a **mobility network** for each movement type (`veh`, `bot`, `amp`, `spider`, `hov`, `shp`, `sub`, `air`). Two points in the same network are reachable (`Reachable`). A target is also in reach (`InReach`; order 121, pandaro) of what only swims (`shp`, `sub`: `Swims`) if it is within its range on the ground (`UNIT.RANGE.G`: the torpedoes do not count) of the water where it goes: `LabsTM` asks so for the `reach` of the vote of the labs and of the units of a lot; so a shipyard with a ship that reaches a target is not "none reaches", and does not make `NewLab` ask for another kind of lab. For the others `InReach` is `Reachable`.
 - `MapGM` also keeps a finer grid (16 elmo squares) where the commander passes, with land and sea.
 - `ZonesGM` reads that finer grid: zones all land or all sea, chokes between zones of the same kind.
 - `ControlAM` gives each cell a territory (ours, enemy, contested, neutral) from the armed turrets, and a state to metal groups, geos and the chokes of the land.
