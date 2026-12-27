@@ -1229,11 +1229,18 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 	end)
 
 	describe("the cells not seen", function()
-		it("are the part of the map of ScoutedAM, with no look of its own", function()
+		it("are the mean age of ScoutedAM over the game, 0 till the opening is over", function()
+			local over = false
+			managementtm.OpeningOver = function()
+				return over
+			end
 			world.ai.scoutedam.Unscouted = function()
 				return 0.5
 			end
 			turnAt(0)
+			assert.are.equal(0, labstm.VALUES.unscouted)
+			over = true
+			turnAt(57)
 			assert.are.equal(0.5, labstm.VALUES.unscouted)
 			assert.is_nil(labstm.cursor)
 		end)

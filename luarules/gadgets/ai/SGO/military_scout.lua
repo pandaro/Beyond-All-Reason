@@ -1,6 +1,6 @@
 --the mission scout of MilitaryTM (T79): every scout alone goes to the cell of the best score, along a path that the
 --blobs that shoot make dearer (ScoutCosts), its waypoints in its queue, with one timeout. The value of a
---cell is its age (the frames since it was seen, SCOUT_AGE_MOST at most) times its importance:
+--cell is its age (the frames since it was seen, ScoutedAM:MeanAge at most) times its importance:
 --  importance = base * enemy * entry * start * never
 --  base: IMP_EMPTY on the border of the map and on water, else 1; enemy: IMP_ENEMY in a zone of ZonesGM with a
 --  building of the enemy seen (its base and its expansions); entry: IMP_ENTRY where the enemy comes from
@@ -39,7 +39,6 @@
 
 --TEMPORARY: the numbers of the scouts
 local SCOUT_REACH = 150 --@tune 75 300 elmos from its cell where a scout has arrived
-local SCOUT_AGE_MOST = 5400 --@tune 2700 10800 frames: an older cell is worth as much
 local SCOUT_TIME = 300 --@tune 150 900 frames added to the time to get to a cell: the closest cells are not all
 local IMP_EMPTY = 0.5 --@tune 0.25 1 the border of the map and the water, with nothing else
 local IMP_ENEMY = 3 --@tune 1.5 6 a zone with a building of the enemy seen
@@ -418,13 +417,12 @@ function MilitaryTM:scoutTop(scout, x, z, frame, open)
 	local TOP, SCORE = self.SCOUT_TOP, self.SCOUT_TOP_SCORE
 	local CELLS = gridgm.CELLS --[[@as table]]
 	local perFrame = (UNIT.speed or 0) / Toolbox.SECOND --elmos a frame
+	local most = scoutedam:MeanAge() --an older cell is worth as much
 	local count = 0
 	for i = 1, gridgm.gridArea do
 		if not CLAIMED[i] and (not open or OPEN_AT[i] == stamp) then
 			local age = mathMin(scoutedam:Age(i), frame - (ARRIVED[i] or -math.huge))
-			local value = mathMin(age, SCOUT_AGE_MOST)
-				* (IMP[i] or 1)
-				* ((frame > 0 and age >= frame) and IMP_NEVER or 1)
+			local value = mathMin(age, most) * (IMP[i] or 1) * ((frame > 0 and age >= frame) and IMP_NEVER or 1)
 			if value > 0 and (count < SCOUT_CHOICES or value > (SCORE[count] or 0) * SCOUT_TIME) then
 				local POS = CELLS[i].POS --[[@as table]]
 				local far = mathSqrt(Toolbox.DistanceSquared(x, z, POS.x, POS.z))
@@ -1086,11 +1084,11 @@ function MilitaryTM:scoutType()
 	return UNIT
 end
 
---the line know of the black box: what we know, the scouts, the radars of the alliance (AlliesAM) and the part of the
---cells of the map that they reach
+--the line know of the black box: what we know, the mean age of the cells in seconds and over the time of the game, the
+--scouts, the radars of the alliance (AlliesAM) and the part of the cells of the map that they reach
 function MilitaryTM:knowLine(frame)
 	self:ScoutWant()
-	local alliesam, gridgm = self.ai.alliesam, self.ai.gridgm ---@type table, table
+	local alliesam, gridgm, scoutedam = self.ai.alliesam, self.ai.gridgm, self.ai.scoutedam ---@type table, table, table
 	local covered = 0
 	for i = 1, gridgm.gridArea do
 		local POS = gridgm.CELLS[i].POS --[[@as table]]
@@ -1099,10 +1097,12 @@ function MilitaryTM:knowLine(frame)
 		end
 	end
 	local text = string.format(
-		"area=%.2f sight=%.2f known=%.2f want=%.1f scouts=%d loss=%.2f dangers=%d radars=%d radar_cover=%.3f %s",
+		"area=%.2f sight=%.2f known=%.2f age=%.0f unscouted=%.2f want=%.1f scouts=%d loss=%.2f dangers=%d radars=%d radar_cover=%.3f %s",
 		self.scoutArea,
 		self.scoutSight,
 		self.scoutKnown,
+		scoutedam:MeanAge() / Toolbox.SECOND,
+		scoutedam:Unscouted(),
 		self.scoutWant,
 		#self.SCOUTS,
 		self.scoutLoss,

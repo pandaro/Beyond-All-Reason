@@ -3,7 +3,6 @@
 local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
 
 local SWEEP_FRAMES = 900
-local UNSCOUTED_AGE = 5400
 
 describe("SGO ScoutedAM", function()
 	local scoutedam ---@type table
@@ -105,18 +104,41 @@ describe("SGO ScoutedAM", function()
 		end
 	)
 
-	it("has the part of the cells unscouted at the end of a sweep: not seen for UNSCOUTED_AGE", function()
-		local area = world.grid.gridArea
-		world.visible = { [1] = true, [2] = true, [3] = true }
+	it("knows the mean age of the cells by the last sweep, and that over the time of the game", function()
+		assert.equal(0, scoutedam:Unscouted()) -- the game has not started
 		turnAt(100)
-		assert.equal(0, scoutedam:Unscouted()) -- the game is younger than UNSCOUTED_AGE
-		world.visible = { [1] = true }
-		turnAt(100 + UNSCOUTED_AGE + 1)
-		local old = 0 -- as TacticTM counted them: the age over UNSCOUTED_AGE
-		for i = 1, area do
-			old = old + (scoutedam:Age(i) > UNSCOUTED_AGE and 1 or 0)
+		assert.same({ 100, 1 }, { scoutedam:MeanAge(), scoutedam:Unscouted() }) -- nothing ever seen
+		world.visible = { [1] = true, [2] = true, [3] = true }
+		turnAt(1200)
+		assert.same({ 900, 0.75 }, { scoutedam:MeanAge(), scoutedam:Unscouted() }) -- 3 of 12 seen
+		world.frame = 1500
+		assert.equal(1200, scoutedam:MeanAge()) -- it grows between two sweeps
+		for i = 1, world.grid.gridArea do
+			world.visible[i] = true
 		end
-		assert.same({ area - 1, (area - 1) / area }, { old, scoutedam:Unscouted() })
+		turnAt(1200 + SWEEP_FRAMES)
+		assert.same({ 0, 0 }, { scoutedam:MeanAge(), scoutedam:Unscouted() }) -- all in sight
+	end)
+
+	it("makes a cell to explore again as old as the average one, not one older or never seen", function()
+		world.visible = { [2] = true, [3] = true }
+		turnAt(1200)
+		world.visible = { [3] = true, [4] = true, [5] = true, [6] = true }
+		turnAt(2400) -- the mean of the last looks: (1200 + 4 * 2400) / 12 = 900
+		scoutedam:Unscout(3)
+		scoutedam:Unscout(1)
+		assert.same({ 1500, 0, 2400 }, { scoutedam:Age(3), scoutedam:SeenAge(3), scoutedam:Age(1) })
+		assert.same({ true, false }, { scoutedam:Seen(3), scoutedam:Seen(1) })
+		scoutedam.SCOUTED:Set(2, 500)
+		scoutedam:Unscout(2)
+		assert.equal(1900, scoutedam:Age(2))
+	end)
+
+	it("keeps a cell to explore again seen when none was at the last sweep", function()
+		turnAt(40)
+		scoutedam.SCOUTED:Set(2, 50)
+		scoutedam:Unscout(2)
+		assert.is_true(scoutedam:Seen(2))
 	end)
 
 	it("knows the age of a cell, the whole game if it was never seen", function()
@@ -208,7 +230,7 @@ describe("SGO ScoutedAM", function()
 		})
 	end)
 
-	it("draws only when asked, at the end of a sweep, the cells not seen for 3 minutes", function()
+	it("draws only when asked, at the end of a sweep, the cells older than the average", function()
 		world.visible = { [2] = true }
 		turnAt(5401)
 		assert.same({}, world.drawings)

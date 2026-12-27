@@ -277,8 +277,8 @@ function INPUTS.armyQuota(self)
 	return quota(self:Input("armyShare"), ARMY_SHARE)
 end
 
-function INPUTS.unscouted(self) --the part of the cells not seen for a while, at the last sweep of ScoutedAM
-	return self.ai.scoutedam:Unscouted()
+function INPUTS.unscouted(self) --how old our look at the map is; 0 in the opening: its lots are not scouts
+	return self.ai.managementtm:OpeningOver() and self.ai.scoutedam:Unscouted() or 0
 end
 
 --a builder is due for the lab (order 63, BuildersDue): -1, else 0. Without a lab that asks, -1 if one of the

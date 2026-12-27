@@ -5,7 +5,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local SCOUT_REACH = 150
-local SCOUT_AGE_MOST = 5400
+local MEAN_AGE = 4000 -- of the cells (world.meanAge)
 local SCOUT_TIME = 300
 local IMP_EMPTY = 0.5
 local IMP_ENEMY = 3
@@ -189,25 +189,27 @@ describe("SGO military_scout", function()
 
 	describe("the pick", function()
 		it(
-			"scoutTop: the age (SCOUT_AGE_MOST at most) over the time to get there and SCOUT_TIME, the best first",
+			"scoutTop: the age (the mean age of the cells at most) over the time to get there and SCOUT_TIME, the best first",
 			function()
+				world.meanAge = MEAN_AGE
 				world.ages[cell(3, 2)] = 5500
 				world.ages[cell(2, 2)] = 3000
 				local count = militarytm:scoutTop(scout, 100, 100, world.frame)
 				assert.equal(6, count) -- SCOUT_CHOICES of the 12
 				local far = math.sqrt((640 - 100) ^ 2 + (384 - 100) ^ 2)
 				assert.same({ cell(3, 2), cell(2, 2) }, { militarytm.SCOUT_TOP[1], militarytm.SCOUT_TOP[2] })
-				assert.near(SCOUT_AGE_MOST / (far / FLEA_PER_FRAME + SCOUT_TIME), militarytm.SCOUT_TOP_SCORE[1], 1e-9)
-				assert.equal(SCOUT_AGE_MOST, militarytm.SCOUT_TOP_VALUE[1])
+				assert.near(MEAN_AGE / (far / FLEA_PER_FRAME + SCOUT_TIME), militarytm.SCOUT_TOP_SCORE[1], 1e-9)
+				assert.equal(MEAN_AGE, militarytm.SCOUT_TOP_VALUE[1])
 			end
 		)
 
 		it("scoutTop: IMP_NEVER for a cell never seen; none claimed, with threat, in a danger, or of age 0", function()
+			world.meanAge = MEAN_AGE
 			world.ages[cell(3, 2)] = 3000
 			world.ages[cell(4, 3)] = world.frame -- never seen
 			militarytm:scoutTop(scout, 100, 100, world.frame)
 			assert.same(
-				{ cell(4, 3), IMP_NEVER * SCOUT_AGE_MOST },
+				{ cell(4, 3), IMP_NEVER * MEAN_AGE },
 				{ militarytm.SCOUT_TOP[1], militarytm.SCOUT_TOP_VALUE[1] }
 			)
 			militarytm.CLAIMED[cell(4, 3)] = 999
@@ -1489,10 +1491,16 @@ describe("SGO military_scout", function()
 			-- a radar of the register, of 2000 elmos, out of the map to the west: it reaches the first column (3 cells of 12)
 			SgoTeam.place(world, 600, "armrad", 1, -1700, 128)
 			world.ai.alliesam.TEAMS = { SgoTeam.TEAM } -- the radars of the alliance (order 43)
+			world.meanAge = 3000
+			world.ai.scoutedam.Unscouted = function()
+				return 0.25
+			end
 			militarytm:knowLine(world.frame)
 			assert.equal(
 				1,
-				#M.lines(" know area=.* scouts=1 loss=0.00 dangers=0 radars=1 radar_cover=0.250 arrived:0,")
+				#M.lines(
+					" know area=.* age=100 unscouted=0.25 want=.* scouts=1 loss=0.00 dangers=0 radars=1 radar_cover=0.250 arrived:0,"
+				)
 			)
 			world.DEFS[world.ids.armrad].radarDistance = 600 -- too short to be a radar of the cover
 			militarytm:knowLine(world.frame)

@@ -584,11 +584,15 @@ describe("SGO EnemyAM", function()
 
 		it("in the memory: PileMetal as the pile, the cell to explore, still seen (order 85)", function()
 			local scoutedam = world.ally.scoutedam
-			world.inLos = function()
-				return true
+			local looked = 0
+			world.inLos = function() -- the last cell is not in sight, the others are
+				looked = looked + 1
+				return looked < world.grid.gridArea
 			end
 			world.frame = 6000
-			scoutedam:Update() -- every cell seen at 6000
+			scoutedam:Update()
+			local mean = math.floor(6000 * (world.grid.gridArea - 1) / world.grid.gridArea)
+			assert.is_true(mean < 6000)
 			world.inLos = function()
 				return false
 			end
@@ -598,7 +602,7 @@ describe("SGO EnemyAM", function()
 			world.frame = 9300
 			enemyam:Update()
 			assert.same({ 100, 1 }, { enemyam:PileMetal() })
-			assert.same({ 5401, true, 3300 }, { scoutedam:Age(LAND), scoutedam:Seen(LAND), scoutedam:Age(2) })
+			assert.same({ 9300 - mean, true, 3300 }, { scoutedam:Age(LAND), scoutedam:Seen(LAND), scoutedam:Age(2) })
 			assert.equal(3300, scoutedam:SeenAge(LAND)) -- what we know of it is not older (order 95)
 		end)
 

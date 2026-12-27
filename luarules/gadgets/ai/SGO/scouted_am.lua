@@ -1,13 +1,12 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
-ScoutedAM = class(Module) --when we last saw every cell, the part of the map not seen for a while and the part covered
+ScoutedAM = class(Module) --when we last saw every cell, how old our look at the map is on average, the part covered
 
 --A look at every cell (a sweep) takes SWEEP_FRAMES, whatever the period of the module (SCHEDULE of ai.lua): the cells
 --of a turn are the part of the map for the frames since the last one. The first turn looks at all of them. The age of a
 --cell is known within a sweep
 local SWEEP_FRAMES = 900 --@tune 450 1800
-local UNSCOUTED_AGE = 5400 --@tune 2700 10800 frames: a cell not seen for longer is unscouted (and drawn so)
 local SHARE_FRAMES = 300 --frames a share of SeenShare is kept
 local CHANNEL = DebugGM.CHANNELS.scoutedam ---@type integer of the drawings
 
@@ -34,8 +33,8 @@ function ScoutedAM:Init()
 	self.coveredCells = 0 ---@type integer the sum of COVERED
 	self.cursor = 0 ---@type integer the last cell looked at
 	self.lastFrame = nil ---@type integer? of the last turn
-	self.oldCells = 0 ---@type integer the cells unscouted in the sweep so far
-	self.unscouted = 0 ---@type number the part of the cells unscouted at the end of the last sweep
+	self.seenSum = 0 ---@type integer the sum of SCOUTED in the sweep so far
+	self.meanSeen = 0 ---@type number the mean of SCOUTED over the cells at the end of the last sweep
 	--"mtype component" -> the cells where the component of mtype is (SeenShare), its share seen and when
 	self.REACHED, self.SHARE, self.SHARE_FRAME = {}, {}, {} ---@type table<string, integer[]>, table<string, number>, table<string, integer>
 	self.COMPONENTS = {} ---@type integer[] of MapGM:ComponentsIn, used again
@@ -55,7 +54,7 @@ function ScoutedAM:Init()
 end
 
 --the cells of the frames since the last turn, in order of index, then again from the first; at the end of a sweep the
---part unscouted
+--mean of SCOUTED
 function ScoutedAM:Update()
 	local area = self.ai.gridgm.gridArea ---@type integer
 	local frame = self.game:Frame()
@@ -65,7 +64,7 @@ function ScoutedAM:Update()
 		self.cursor = self.cursor % area + 1
 		self:look(self.cursor, frame)
 		if self.cursor == area then
-			self.unscouted, self.oldCells = self.oldCells / area, 0
+			self.meanSeen, self.seenSum = self.seenSum / area, 0
 			self:DrawDebug()
 		end
 	end
@@ -78,16 +77,20 @@ function ScoutedAM:look(i, frame)
 	if seen then
 		self.SCOUTED:Set(i, frame)
 		self.SEEN:Set(i, frame)
-	elseif frame - self.SCOUTED:Get(i) > UNSCOUTED_AGE then
-		self.oldCells = self.oldCells + 1
 	end
+	self.seenSum = self.seenSum + self.SCOUTED:Get(i)
 	local covered = (seen or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)) and 1 or 0
 	self.coveredCells = self.coveredCells + covered - self.COVERED:Get(i)
 	self.COVERED:Set(i, covered)
 end
 
-function ScoutedAM:Unscouted() --the part of the cells not seen for UNSCOUTED_AGE frames, at the end of the last sweep
-	return self.unscouted
+function ScoutedAM:MeanAge() --the age of the cells on average, by the last sweep: an older cell is old
+	return self.game:Frame() - self.meanSeen
+end
+
+function ScoutedAM:Unscouted() --the mean age over the time of the game: 1 nothing ever seen, 0 all in sight
+	local frame = self.game:Frame()
+	return frame > 0 and self:MeanAge() / frame or 0
 end
 
 function ScoutedAM:Age(i) --the frames since the cell i was last seen, the whole game if never
@@ -99,13 +102,13 @@ function ScoutedAM:SeenAge(i)
 	return self.game:Frame() - self.SEEN:Get(i)
 end
 
---order 85: the cell i is to be explored again (a unit of the memory of EnemyAM was last there): seen longer than
---UNSCOUTED_AGE ago, at the start of the game at most, and Seen and SeenAge stay as they are (the vote of the push does not
+--order 85: the cell i is to be explored again (a unit of the memory of EnemyAM was last there): as old as
+--the average cell (MeanAge), or older if it was, and Seen and SeenAge stay as they are (the vote of the push does not
 --change, orders 67 and 95). Nothing for a cell never seen
 function ScoutedAM:Unscout(i)
 	local seen = self.SCOUTED:Get(i)
 	if seen > 0 then
-		self.SCOUTED:Set(i, math.max(1, math.min(seen, self.game:Frame() - UNSCOUTED_AGE - 1)))
+		self.SCOUTED:Set(i, math.max(1, math.min(seen, math.floor(self.meanSeen))))
 	end
 end
 
@@ -201,9 +204,10 @@ function ScoutedAM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
 	end
+	local mean = self:MeanAge()
 	for i = 1, self.ai.gridgm.gridArea do
 		local age = self:Age(i)
-		if age > UNSCOUTED_AGE then
+		if age > mean then
 			self.ai.gridgm:DrawCell(self.map, i, COLOURS.blackGlass, math.floor(age / Toolbox.SECOND) .. "s", CHANNEL)
 		end
 	end

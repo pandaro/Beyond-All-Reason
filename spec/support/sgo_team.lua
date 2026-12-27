@@ -1094,6 +1094,9 @@ local function newAI(world)
 		SeenShare = function()
 			return 0
 		end,
+		MeanAge = function()
+			return 0
+		end,
 		Unscouted = function()
 			return 0
 		end,
@@ -2002,6 +2005,9 @@ function SgoTeam.military()
 		-- in our sight now: seen 0 frames ago (world.ages), or world.covered
 		Known = function(_, i)
 			return (world.ages[i] or 100) <= 0 or world.covered ~= nil and world.covered[i] == true
+		end,
+		MeanAge = function() -- world.meanAge
+			return world.meanAge or 5400
 		end,
 		Unscouted = function()
 			return 0
