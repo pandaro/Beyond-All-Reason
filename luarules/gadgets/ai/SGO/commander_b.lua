@@ -11,7 +11,8 @@ shard_include("builders_b")
 --(CommanderTM:Job). Its steps
 --(chosen by CommanderTM:NextStep), with a line commander at every change:
 --1 expander: the next extractor (BuildersTM:expanderMex, PlacementTM:frontMex: of the ones it
---may take, near it and toward the front). Order 87 (pandaro: «put the limits back»): only before the middle (ControlAM:Advance of the spot under 0.5, as
+--may take, by the rule drawn for the team: the closest, or toward the enemy). Order 87 (pandaro: «put the limits
+--back»): only before the middle (ControlAM:Advance of the spot under 0.5, as
 --commanderPoints); with none it stays here: the towers of the line (frontNano, frontTower). It never goes
 --to the front from here by itself: only after home. Order 87: for home (4) and for the T2 of the extractors (3) as from
 --any other step

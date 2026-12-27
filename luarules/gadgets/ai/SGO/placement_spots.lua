@@ -4,6 +4,10 @@
 
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
+--the rules of the next extractor of the commander (frontMex); pandaro, 27 December: one drawn for each team at its
+--start, so that the commanders do not all move the same way
+local COMMANDER_RULES = { "closest", "toward" } ---@type string[]
+local COMMANDER_RULE = 0 --@tune 0 2 0 drawn; else that one of COMMANDER_RULES, for every team (the trials)
 
 function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
@@ -15,6 +19,11 @@ function PlacementTM:initSpots() --tables used again by every call
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
 	self.SAFE_LIST = {} ---@type integer[] the free and safe spots at the last SafeSpots
 	self.safeFrame, self.safeCount = -1, 0 ---@type integer, integer
+	local rule = COMMANDER_RULE > 0 and COMMANDER_RULE or math.random(#COMMANDER_RULES)
+	self.commanderRule = COMMANDER_RULES[rule] ---@type string
+	if DebugGM.BLACKBOX then --"[SGO bb] <frame> <team> mexrule rule=toward"
+		DebugGM.BB(Spring.GetGameFrame(), self.teamId, "mexrule", "rule=" .. self.commanderRule)
+	end
 end
 
 --the spots the builder may take, in SPOT_LIST, the closest first: within reach of centreX, centreZ if given; how many,
@@ -44,7 +53,7 @@ end
 
 --the next extractor of a builder (order 111, pandaro): of the spots not ours that it reaches (BuildingsTM:OpenSpots) the
 --one of the highest value, (1 - p) over the distance from it, p how far the spot is between us and them
---(ControlAM:Advance): near it and toward home, the rule of the commander turned round (frontMex). It takes it if it may
+--(ControlAM:Advance): near it and toward home. It takes it if it may
 --(mayMex), else it looks at the next one; none, and the builder does something else. The commander by its own rule;
 --closest: in the opening, the closest one only (closestMex)
 function PlacementTM:nextMex(builder, defID, closest)
@@ -127,12 +136,11 @@ function PlacementTM:mexLine(builder, x, z, k, value, denied)
 	DebugGM.BB(Spring.GetGameFrame(), self.teamId, "nextmex", text)
 end
 
---the next extractor of the commander (pandaro, 24 December): of the spots that it may take now (free, safe and reached:
---BuildingsTM:Spots; where the team may work: keepArea; by the line: behindLine; order 87: before the middle, p under
---0.5) the one of the highest value, near times ahead. near: 1 the closest to it, the others the distance of the closest
---over their own. ahead: 1 the one closest to the middle on foot between us and the enemy, 0 at our start: p
---(ControlAM:Advance) over the highest of the list. The two that divide are the same for the whole list, so the value
---is p over the distance: the way toward the front that each elmo of walk gives. If its road is not safe none, as nextMex
+--the next extractor of the commander: of the spots that it may take now (free, safe and reached: BuildingsTM:Spots;
+--where the team may work: keepArea; by the line: behindLine; order 87: before the middle, p of ControlAM:Advance under
+--0.5) the one of the highest value, by the rule of the team (commanderRule; pandaro, 27 December). closest: the closest
+--to it. toward: near, times the cosine of its turn from the way to the closest enemy base, and none behind that way;
+--with no enemy base known, the closest. If its road is not safe none, as nextMex
 function PlacementTM:frontMex(builder, defID)
 	local buildingstm, controlam, SPOTS = self.ai.buildingstm, self.ai.controlam, self.SPOT_LIST
 	if not Spring.GetUnitPosition(builder.id) then
@@ -140,11 +148,19 @@ function PlacementTM:frontMex(builder, defID)
 	end
 	local count, x, z = self:spotsFor(builder)
 	count = self:behindLine(SPOTS, self:keepArea(SPOTS, count))
-	local best, most = nil, -1 ---@type integer?, number
+	local enemyX, enemyZ = nil, nil ---@type number?, number?
+	if self.commanderRule == "toward" then
+		enemyX, enemyZ = self.ai.enemyam:ClosestBase(x, z)
+	end
+	local best, most = nil, 0 ---@type integer?, number
 	for n = 1, count do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
 		local p = controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
-		local value = p / math.max(Toolbox.Distance(x, z, spotX, spotZ), 1)
+		local distance = math.max(Toolbox.Distance(x, z, spotX, spotZ), 1)
+		local value = 1 / distance
+		if enemyX and enemyZ then
+			value = ((spotX - x) * (enemyX - x) + (spotZ - z) * (enemyZ - z)) / distance ^ 2
+		end
 		if p < 0.5 and value > most then
 			best, most = SPOTS[n], value
 		end

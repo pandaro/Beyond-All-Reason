@@ -42,6 +42,7 @@ describe("SGO CommanderB (order 49)", function()
 			end
 			return 4
 		end
+		placementtm.commanderRule = "closest" -- not the drawn one
 		SgoTeam.place(world, 10, "armcom", 1, 384, 384)
 		commander = SgoTeam.behaviour(world, 10)
 		commander.ready = true
@@ -71,26 +72,67 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		end)
 
-		-- pandaro, 24 December: near it times toward the front
-		it("takes the spot with the most way toward the front for its walk", function()
-			local SPOTS = buildingstm.SPOTS
-			world.units[10].x, world.units[10].z = 900, 384
-			local near, far ---@type number, number the closest spot, and the one at 1000, 700
-			for _, spot in ipairs(SPOTS) do
-				local distance = math.sqrt((spot.x - 900) ^ 2 + (spot.z - 384) ^ 2)
-				near = math.min(near or distance, distance)
-				far = spot.x == 1000 and spot.z == 700 and distance or far
+		-- pandaro, 27 December: two rules, one drawn for each team
+		describe("by the rule of its team", function()
+			local placementtm ---@type table
+
+			before_each(function()
+				placementtm = world.ai.placementtm
+				world.units[10].x, world.units[10].z = 900, 384 -- the spot 4 is the closest, then the spot 3
+			end)
+
+			local function enemyBase(x, z)
+				world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = x, z = z } }
 			end
-			for i = 1, world.grid.gridArea do
-				PART[i] = 0.1
-			end
-			for _, case in ipairs({ { 0.9, false }, { 1.1, true } }) do
-				PART[cell(4, 3)] = 0.1 * far / near * case[1] -- as good as the closest, a little less, a little more
+
+			it("closest: the closest spot, with another one further ahead and toward the enemy", function()
+				enemyBase(1400, 400)
+				PART[cell(4, 2)], PART[cell(4, 3)] = 0.1, 0.45
 				assert.is_true(builderstm:expanderMex(commander))
-				assert.equal(case[2], commander.x == 1000 and commander.z == 700)
-				buildingstm:Release(commander.key, 10)
-				world.ai.alliesam:Unpromise(10)
-			end
+				assert.same({ 900, 500 }, { commander.x, commander.z })
+			end)
+
+			it("toward: the spot on the way to the enemy base, not a closer one to the side", function()
+				placementtm.commanderRule = "toward"
+				enemyBase(1400, 400)
+				assert.is_true(builderstm:expanderMex(commander))
+				assert.same({ 1000, 700 }, { commander.x, commander.z })
+			end)
+
+			it("toward: none with every spot behind that way; closest takes one there", function()
+				placementtm.commanderRule = "toward"
+				world.units[10].z = 200
+				enemyBase(900, -1000)
+				assert.is_false(builderstm:expanderMex(commander))
+				placementtm.commanderRule = "closest"
+				assert.is_true(builderstm:expanderMex(commander))
+				assert.same({ 900, 500 }, { commander.x, commander.z })
+			end)
+
+			it("toward: the closest with no enemy base known", function()
+				placementtm.commanderRule = "toward"
+				world.ai.enemyam.STARTS = {}
+				assert.is_true(builderstm:expanderMex(commander))
+				assert.same({ 900, 500 }, { commander.x, commander.z })
+			end)
+
+			it("is drawn at the start, with its line, and stays for the game", function()
+				local drawn ---@type integer
+				world.env.math.random = function(count)
+					assert.equal(2, count)
+					return drawn
+				end
+				for n, rule in ipairs({ "closest", "toward" }) do
+					drawn = n
+					placementtm:initSpots()
+					drawn = 3 - n
+					assert.is_true(builderstm:expanderMex(commander))
+					buildingstm:Release(commander.key, 10)
+					world.ai.alliesam:Unpromise(10)
+					assert.equal(rule, placementtm.commanderRule)
+					assert.equal(1, lines("mexrule rule=" .. rule))
+				end
+			end)
 		end)
 
 		it("takes the closest spot before the middle, none past it (order 87)", function()
