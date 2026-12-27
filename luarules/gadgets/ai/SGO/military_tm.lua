@@ -360,8 +360,8 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 end
 
 --a unit dies, of any team: an enemy is killed for the lines near it (LineKill) and, for the black box only, for the
---missions (MISSION.Killed); the danger of a scout that it was ends (EnemyDead). What it was, from the unit of
---the framework
+--missions (MISSION.Killed); the danger of a scout, or the prey given up, that it was ends (EnemyDead). What it was,
+--from the unit of the framework
 function MilitaryTM:UnitDead(unit)
 	self:EnemyDead(unit:ID())
 	local TYPE, team = unit:Type(), unit:Team()

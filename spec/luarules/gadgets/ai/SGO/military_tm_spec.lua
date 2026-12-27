@@ -539,7 +539,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.units[scout.id].x, world.units[scout.id].z = 640, 384
 			militarytm.scoutPreyLook = -math.huge
 			turn(world.env.Schedule.STEP)
-			assert.same({ 1, 900, {} }, { militarytm.SCOUT_ENDS.arrived, scout.aggress, scout.LEFT })
+			assert.same({ 1, 900, {} }, { militarytm.SCOUT_ENDS.arrived, scout.aggress, militarytm.PREY_LEFT })
 		end)
 
 		it("does not attack what an armed enemy near it defends", function()

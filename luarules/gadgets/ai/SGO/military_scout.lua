@@ -21,12 +21,13 @@
 --with a cell or none, changes nothing (a hit in an attack always counts). The place is avoided till every scout that met
 --the enemy has finished its retreat, at a cell or back home (endDangers), or the enemy is dead (pandaro): never a
 --way back half way. In the circle of the danger, the enemy still known there (stillIn), the retreat is not finished. The
---danger of scouts that make no more trips goes to the next one that picks (takeDangers).
+--danger of scouts that make no more trips goes to the next one that picks (takeOver).
 --Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) only if it hits it and nobody hits the scout (hitsSafe: order 103, 6), the
 --builders and the economy first, as long as from a look to the next it is closer to it or the prey has less health
---(aggressGains); then it picks again. A prey that it gave up is closed to it
---(scout.LEFT), not to the other scouts, until it arrives at a cell (pandaro). It is not an
+--(aggressGains); then it picks again. A prey that it gave up is closed to every scout of the team (PREY_LEFT) until the
+--one that gave it up arrives at a cell, or the prey is dead (pandaro); of a scout that makes no more trips, until the
+--next one that picks arrives (takeOver). It is not an
 --option of LabsTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
 --and of every attack, and a line know every KNOW_FRAMES.
 --How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
@@ -135,6 +136,8 @@ function MilitaryTM:initScouts()
 	--it, and when; WAITED: scout -> true, the ones that met it and have not finished their retreat; fromX, fromZ, frame:
 	--where it was new, and when (knownDanger). One for an enemy, and one for a scout hit by who is not known
 	self.DANGERS = {} ---@type table[]
+	--unit ID of a prey given up, closed to every scout -> the scout whose arrival at a cell opens it again
+	self.PREY_LEFT = {} ---@type table<integer, table>
 	self.REFUSED = {} ---@type table<integer, table?> cell -> x, z: where a threat or a danger cut the road to it (closed)
 	--the cells that the scout of a pick can get to by cells with no threat (lookOpen)
 	self.OPEN_AT, self.OPEN_CELLS = {}, {} ---@type table<integer, integer>, integer[] cell -> the last look that got there
@@ -172,7 +175,6 @@ function MilitaryTM:addScout(scout) --it is there
 	scout.aggress, scout.aggressLook = false, 0 ---@type integer|false, integer
 	--at the last look: how far it was from firing at its prey, the health of the prey (aggressGains)
 	scout.aggressFar, scout.aggressHealth = math.huge, math.huge ---@type number, number
-	scout.LEFT = {} ---@type table<integer, boolean> unit ID -> a prey it gave up since it last arrived at a cell
 	scout.alarm = nil ---@type string? a danger new to it since its last pick: danger (seen) or hit (scoutAlarms)
 	scout.homing = false ---@type boolean its last order is the one of scoutHome
 	scout.TRIP = { on = false, frame = 0, cell = 0, value = 0, road = 0, roads = 0, aggressFrame = 0, prey = "" }
@@ -248,9 +250,7 @@ function MilitaryTM:turnScouts(frame)
 				if arrived then
 					self.counts.scouted = self.counts.scouted + 1
 					self.ARRIVED[scout.targetCell] = frame
-					for id in pairs(scout.LEFT) do
-						scout.LEFT[id] = nil
-					end
+					self:openPrey(scout)
 				end
 				self:release(scout)
 				if not scout.alarm then --one it met right now: the retreat from it starts with the next pick
@@ -462,7 +462,7 @@ end
 function MilitaryTM:pickCell(scout, x, z)
 	scout.alarm = nil --this pick sees every danger there is
 	self:release(scout)
-	self:takeDangers(scout)
+	self:takeOver(scout)
 	local frame = spGetGameFrame()
 	self:scoutValues(frame)
 	local UNIT, CELLS = scout.UNIT, self.ai.gridgm.CELLS --[[@as table]]
@@ -760,11 +760,14 @@ function MilitaryTM:dropDanger(n, why)
 	end
 end
 
---a scout that met the danger has not finished its retreat; the ones that make no trips (dead, on a leak, a radar plane)
---are taken away
+local function noTrips(scout) --dead, on a leak, a radar plane
+	return not scout.ready or scout.leak or scout.radarPlane
+end
+
+--a scout that met the danger has not finished its retreat; the ones that make no trips (noTrips) are taken away
 local function waited(DANGER)
 	for scout in pairs(DANGER.WAITED) do
-		if not scout.ready or scout.leak or scout.radarPlane then
+		if noTrips(scout) then
 			DANGER.WAITED[scout] = nil
 		end
 	end
@@ -796,15 +799,23 @@ function MilitaryTM:stillIn(DANGER, x, z)
 	return enemyX ~= nil and Toolbox.DistanceSquared(enemyX, enemyZ, DANGER.x, DANGER.z) <= reach2
 end
 
-function MilitaryTM:takeDangers(scout) --the dangers that wait for no scout that makes trips go to the one that picks
+--the dangers that wait for no scout that makes trips, and the preys given up by one that makes none, go to the scout that
+--picks
+function MilitaryTM:takeOver(scout)
 	for _, DANGER in ipairs(self.DANGERS) do
 		if not waited(DANGER) then
 			DANGER.scout, DANGER.WAITED[scout] = scout, true
 		end
 	end
+	for id, by in pairs(self.PREY_LEFT) do
+		if noTrips(by) then
+			self.PREY_LEFT[id] = scout
+		end
+	end
 end
 
-function MilitaryTM:EnemyDead(unitID) --its danger ends
+function MilitaryTM:EnemyDead(unitID) --its danger ends, and it is no more a prey given up
+	self.PREY_LEFT[unitID] = nil
 	for n = #self.DANGERS, 1, -1 do
 		if self.DANGERS[n].id == unitID then
 			self:dropDanger(n, "dead")
@@ -952,7 +963,7 @@ function MilitaryTM:hitsSafe(scout, x, z, unitID, UNIT, preyX, preyZ)
 end
 
 --an enemy in sight (EnemyAM:InSight) within the reach of the armed scout that it hits with nobody hitting it (hitsSafe;
---the prey first, then the closest): it attacks it; true if so
+--the prey first, then the closest) and that no scout gave up (PREY_LEFT): it attacks it; true if so
 function MilitaryTM:preyFor(scout, x, z, frame)
 	local reach = (scout.UNIT.sightDistance or 0) * (1 + self.scoutPush)
 	local best, bestPrey, closest = nil, false, math.huge ---@type integer?, boolean, number
@@ -962,7 +973,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 		local ENEMY = SIGHT[n] --[[@as table]]
 		local UNIT = ENEMY.UNIT ---@type table
 		if UNIT.category ~= "object" and UNIT.mtype ~= "air" then
-			if not scout.LEFT[ENEMY.id] then
+			if not self.PREY_LEFT[ENEMY.id] then
 				local ex, ez = ENEMY.x, ENEMY.z
 				local distance = Toolbox.DistanceSquared(x, z, ex, ez)
 				local category = UNIT.category ---@type string
@@ -980,7 +991,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 			local POS = BUILDING.POS
 			local distance = Toolbox.DistanceSquared(x, z, POS.x, POS.z)
 			local better = not bestPrey or distance < closest
-			local left = scout.LEFT[BUILDING.id]
+			local left = self.PREY_LEFT[BUILDING.id]
 			if better and distance <= reach * reach and not left then
 				if self:hitsSafe(scout, x, z, BUILDING.id, BUILDING.UNIT, POS.x, POS.z) then
 					best, bestPrey, closest = BUILDING.id, true, distance
@@ -1044,9 +1055,18 @@ function MilitaryTM:turnAggress(scout, x, z, frame)
 	end
 end
 
-function MilitaryTM:endAggress(scout, how, frame) --the attack ends: a prey not killed is one given up (LEFT)
-	if how ~= "killed" then
-		scout.LEFT[scout.aggress] = true
+function MilitaryTM:openPrey(scout) --the scout arrived at a cell: the preys that wait for it are open to all
+	for id, by in pairs(self.PREY_LEFT) do
+		if by == scout then
+			self.PREY_LEFT[id] = nil
+		end
+	end
+end
+
+--the attack ends: a prey still alive is one given up (PREY_LEFT); one may die before the look that says killed
+function MilitaryTM:endAggress(scout, how, frame)
+	if how ~= "killed" and self.ai.enemyam:Alive(scout.aggress) then
+		self.PREY_LEFT[scout.aggress] = scout
 	end
 	self.AGGRESS_ENDS[how] = (self.AGGRESS_ENDS[how] or 0) + 1
 	if DebugGM.BLACKBOX then

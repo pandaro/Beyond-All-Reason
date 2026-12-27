@@ -1269,7 +1269,7 @@ describe("SGO military_scout", function()
 			end
 		)
 
-		it("preyFor: not a plane, an object, one out of sight, nor one it gave up", function()
+		it("preyFor: not a plane, an object, one out of sight, nor one given up", function()
 			local ENEMY = enemy(900, "armck", 300, 100, "con")
 			for _, CHANGE in ipairs({
 				{ "set", "radar" },
@@ -1282,23 +1282,88 @@ describe("SGO military_scout", function()
 				assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame), key)
 				ENEMY[key] = before
 			end
-			scout.LEFT[900] = true
+			militarytm.PREY_LEFT[900] = scout
 			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
 			building(950, "armmex", 500, 100, "mex")
-			scout.LEFT[950] = true
+			militarytm.PREY_LEFT[950] = scout
 			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
-			scout.LEFT[900] = nil
+			militarytm.PREY_LEFT[900] = nil
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
 		end)
 
-		it("another scout may attack the prey that one left", function()
-			local other = M.unit("armflea", 100, 100)
-			enemy(900, "armck", 300, 100, "con")
-			militarytm:aggress(scout, 900, world.frame)
-			militarytm:endAggress(scout, "hit", world.frame)
-			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
-			assert.is_true(militarytm:preyFor(other, 100, 100, world.frame))
-			assert.equal(900, other.aggress)
+		describe("a prey that one scout left", function()
+			local other ---@type table a second scout
+
+			-- by goes to a cell and gets there, its prey out of the look of the turn
+			local function trip(by)
+				world.ages[cell(3, 2)] = 5000
+				militarytm.ARRIVED = {}
+				assert.is_true(militarytm:pickCell(by, by:Position()))
+				world.units[by.id].x, world.units[by.id].z = by.targetX, by.targetZ
+				world.frame = world.frame + 1
+				militarytm.scoutPreyLook = world.frame
+				militarytm:turnScouts(world.frame)
+			end
+
+			local function open()
+				local taken = militarytm:preyFor(other, 100, 100, world.frame)
+				if taken then
+					assert.equal(900, other.aggress)
+				end
+				return taken
+			end
+
+			before_each(function()
+				other = M.unit("armflea", 100, 100)
+				enemy(900, "armck", 300, 100, "con")
+				militarytm:aggress(scout, 900, world.frame)
+				militarytm:endAggress(scout, "hit", world.frame)
+			end)
+
+			it("is closed to every scout, however long", function()
+				world.frame = world.frame + 100000
+				assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
+				assert.is_false(open())
+			end)
+
+			it("opens to all when the one that left it arrives at a cell, not when another does", function()
+				trip(other)
+				assert.same({ [900] = scout }, militarytm.PREY_LEFT)
+				assert.is_false(open())
+				trip(scout)
+				assert.is_true(open())
+			end)
+
+			it("of a scout dead waits for the next one that picks to arrive", function()
+				scout:OwnerDead()
+				assert.is_false(open())
+				trip(other)
+				assert.same({}, militarytm.PREY_LEFT)
+				assert.is_true(open())
+			end)
+
+			it("of a scout on a leak passes to the next one that picks", function()
+				scout.leak = {}
+				militarytm:pickCell(other, 100, 100)
+				assert.equal(other, militarytm.PREY_LEFT[900])
+			end)
+
+			it("is closed too if the scout dies in the attack", function()
+				militarytm.PREY_LEFT = {}
+				militarytm:aggress(scout, 900, world.frame)
+				scout:OwnerDead()
+				assert.equal(scout, militarytm.PREY_LEFT[900])
+				assert.is_false(open())
+			end)
+
+			it("is forgotten when it dies, and one already dead is not marked", function()
+				militarytm:UnitDead(SgoTeam.engineUnit(world, 900))
+				assert.same({}, militarytm.PREY_LEFT)
+				militarytm:aggress(scout, 900, world.frame)
+				world.units[900] = nil
+				militarytm:endAggress(scout, "danger", world.frame)
+				assert.same({}, militarytm.PREY_LEFT)
+			end)
 		end)
 
 		it("of two preys left none is taken again before the arrival", function()
@@ -1310,7 +1375,7 @@ describe("SGO military_scout", function()
 				militarytm:endAggress(scout, "vain", world.frame)
 			end
 			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
-			assert.same({ [900] = true, [901] = true }, scout.LEFT)
+			assert.same({ [900] = scout, [901] = scout }, militarytm.PREY_LEFT)
 		end)
 
 		it("a timeout does not clear the preys left; no time does", function()
@@ -1322,7 +1387,7 @@ describe("SGO military_scout", function()
 			world.frame = scout.timeout + 100000
 			militarytm:turnScouts(world.frame)
 			assert.equal(1, militarytm.SCOUT_ENDS.timeout)
-			assert.same({ false, { [900] = true } }, { scout.aggress, scout.LEFT })
+			assert.same({ false, { [900] = scout } }, { scout.aggress, militarytm.PREY_LEFT })
 		end)
 
 		it("preyFor: a building of the economy alive, the closest of the prey", function()
@@ -1358,7 +1423,8 @@ describe("SGO military_scout", function()
 			assert.equal(901, scout.aggress)
 			ENEMY.set = "radar"
 			militarytm:turnAggress(scout, 100, 100, frame + 1)
-			assert.same({ false, 1, { [901] = true } }, { scout.aggress, militarytm.AGGRESS_ENDS.gone, scout.LEFT })
+			assert.same({ false, 1 }, { scout.aggress, militarytm.AGGRESS_ENDS.gone })
+			assert.same({ [901] = scout }, militarytm.PREY_LEFT)
 			ENEMY.set = "los"
 			militarytm:aggress(scout, 901, frame)
 			enemy(902, "armpw", 500, 100)
@@ -1369,9 +1435,9 @@ describe("SGO military_scout", function()
 			assert.equal(1, militarytm.AGGRESS_ENDS.weak)
 			militarytm:aggress(scout, 901, frame)
 			world.units[901] = nil
-			scout.LEFT[901] = nil
+			militarytm.PREY_LEFT[901] = nil
 			militarytm:turnAggress(scout, 100, 100, frame + 1)
-			assert.same({ 1, nil }, { militarytm.AGGRESS_ENDS.killed, scout.LEFT[901] })
+			assert.same({ 1, nil }, { militarytm.AGGRESS_ENDS.killed, militarytm.PREY_LEFT[901] })
 			assert.equal(
 				1,
 				#M.lines(" scout scout=%d+ def=armflea kind=aggress prey=armck id=901 frames=1 how=killed push=0.00$")
@@ -1413,7 +1479,8 @@ describe("SGO military_scout", function()
 			it("neither: vain, and the prey is left", function()
 				look(500)
 				look(510)
-				assert.same({ false, 1, { [901] = true } }, { scout.aggress, militarytm.AGGRESS_ENDS.vain, scout.LEFT })
+				assert.same({ false, 1 }, { scout.aggress, militarytm.AGGRESS_ENDS.vain })
+				assert.same({ [901] = scout }, militarytm.PREY_LEFT)
 			end)
 
 			it("a prey that gets away, or that is repaired, is left", function()
