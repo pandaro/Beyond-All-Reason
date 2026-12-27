@@ -185,6 +185,7 @@ end
 --the inputs, the intents and the gift, in the turn of TacticTM, that calls it once the front line is made: the builders
 --read the intents of the same turn, and the turn of LabsTM comes after theirs
 function LabsTM:ChoiceTurn()
+	self.newLabKnown = false --NewLab chooses again
 	self:look()
 	self:watchGift() --after the inputs and the intents: it gives a builder its work again
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextSummary then

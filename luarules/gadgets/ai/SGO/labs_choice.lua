@@ -17,7 +17,6 @@ local LAB_CONSIDERATIONS = {
 	{ input = "reach", curve = "linear", from = 0, to = 0.5 },
 }
 local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
-local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another lab, while no lab of ours reaches the targets
 --order 15: a lab spends at most what its units take to come out (Comet, with 34 nanos: a bot of 54 metal started every
 --60-70 frames, built in 20). With the metal held (ManagementTM:MetalSpare) another lab of the kind of our first T1 lab
 --of the land, while our T1 labs of the land, built, under way or taken by a builder, are fewer than SPARE_LABS
@@ -37,7 +36,7 @@ local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 
 function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
 	self.newLabId = nil ---@type integer? the other lab of the last choice
-	self.newLabFrame = 0 ---@type integer when it is chosen again
+	self.newLabKnown = false ---@type boolean it is chosen in this turn (ChoiceTurn)
 	self.newLabWritten = false ---@type boolean its line is written
 end
 
@@ -189,8 +188,8 @@ end
 
 --the unit def ID of another T1 lab to build: the lab of planes (AirLab), first; when every lab of ours that is ready
 --has no army that reaches a target or hits the enemies (labs_composition.lua: the lines "none reaches" and "none hits"), the
---best of the other kinds that reaches; nil if none. Chosen again every LAB_RECHECK; its line is written when the choice
---changes. Else the spare lab
+--best of the other kinds that reaches; nil if none. Chosen once a turn (ChoiceTurn): the builders and the labs ask in any
+--frame, and ChooseLab looks for the place of every kind. Its line is written when the choice changes. Else the spare lab
 function LabsTM:NewLab()
 	local air = self:AirLab()
 	if air then
@@ -198,12 +197,11 @@ function LabsTM:NewLab()
 	end
 	local HAVE = self:labsUnreached()
 	if not HAVE then
-		self.newLabId, self.newLabWritten = nil, false
+		self.newLabId, self.newLabKnown, self.newLabWritten = nil, false, false
 		return self:spareLab()
 	end
-	local frame = spGetGameFrame()
-	if frame >= self.newLabFrame then
-		self.newLabFrame = frame + LAB_RECHECK
+	if not self.newLabKnown then
+		self.newLabKnown = true
 		local before, RECORDS = self.newLabId, nil
 		self.newLabId, RECORDS = self:ChooseLab(self.ai.builderstm.side, HAVE, false)
 		if self.newLabId ~= before or not self.newLabWritten then

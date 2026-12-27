@@ -200,6 +200,27 @@ describe("SGO LabsTM, the kind of lab", function()
 			assert.are.equal(0, newLab())
 		end)
 
+		it("is chosen again at every turn, once a turn, with a line only when the choice changes", function()
+			unreached("reaches")
+			local chooseLab, asked = labstm.ChooseLab, 0
+			labstm.ChooseLab = function(...)
+				asked = asked + 1
+				return chooseLab(...)
+			end
+			labstm:ChoiceTurn()
+			assert.are.equal(ids.armvp, labstm:NewLab())
+			local lines = #world.labLines
+			labstm:ChoiceTurn()
+			assert.are.same({ ids.armvp, 2, lines }, { labstm:NewLab(), asked, #world.labLines })
+			world.stuck = { veh = true }
+			assert.are.same({ ids.armvp, 2 }, { labstm:NewLab(), asked }) -- the same turn
+			labstm:ChoiceTurn() -- in the same frame
+			assert.are.same({ ids.armhp, 3, lines + 1 }, { labstm:NewLab(), asked, #world.labLines })
+			world.stuck = { veh = true, hov = true }
+			labstm:ChoiceTurn()
+			assert.are.same({ 0, 4, lines + 2 }, { newLab(), asked, #world.labLines })
+		end)
+
 		it("is not wanted when no other kind reaches a target", function()
 			unreached("hits")
 			world.stuck = { veh = true, hov = true }
