@@ -120,7 +120,7 @@ describe("SGO tactic_reinforce", function()
 		there, onLine = 6 * PW, 0 -- the whole line, two of six
 		plan()
 		assert.is_nil(tactictm.BLOCK)
-		assert.equal(0, #M.lines("reinforce"))
+		assert.equal(0, #M.lines("reinforce event=go"))
 		there = 7 * PW -- under half, enough or not
 		plan()
 		assert.is_nil(tactictm.BLOCK)
@@ -177,6 +177,118 @@ describe("SGO tactic_reinforce", function()
 		army(4)
 		plan()
 		assert.same({ FRONT, FRONT, FRONT, FRONT, BLOCK, BLOCK, BLOCK, GUARD }, posts())
+	end)
+
+	describe("why no block goes", function()
+		local function told(count, text) -- the lines event=no till now, and the last one
+			local LINES = M.lines("reinforce event=no")
+			assert.equal(count, #LINES)
+			assert.is_truthy(string.find(LINES[count], text))
+		end
+
+		it("nobody waits on the line", function()
+			army(8)
+			plan()
+			told(1, "why=nobody army=432 line=0$")
+		end)
+
+		it("the whole line is not enough", function()
+			army(4)
+			there = 8 * PW
+			plan()
+			told(1, "why=weak army=216 line=216 units=4 metal=216 foes=432 linefoes=0 secs=%d+%.%d$")
+		end)
+
+		it("the army wins alone and the line can spare nobody", function()
+			army(4)
+			there, onLine = PW, 4 * PW
+			plan()
+			told(1, "why=pressed army=216 line=216 units=0 metal=0 foes=54 linefoes=216 secs=")
+		end)
+
+		it("who may go is less than half of the army", function()
+			army(4)
+			there, onLine = 4.5 * PW, 2.5 * PW
+			plan()
+			told(1, "why=half army=216 line=216 units=1 metal=54 foes=243 linefoes=135 secs=")
+		end)
+
+		it("a block is on its way", function()
+			army(4)
+			plan()
+			assert.equal(0, #M.lines("reinforce event=no"))
+			plan()
+			plan()
+			told(1, "why=busy army=216 line=0$")
+		end)
+
+		it("the line has no cell, or who waits does not move", function()
+			army(4)
+			tactictm.HomeLine = function()
+				return {}, {}, 0
+			end
+			plan()
+			told(1, "why=noline army=216 line=216$")
+			tactictm.HomeLine = nil
+			militarytm.slowestSpeed = function()
+				return 0
+			end
+			plan()
+			told(2, "why=speed army=216 line=216$")
+		end)
+
+		it("one line for the same reason, another when it changes", function()
+			army(4)
+			tactictm.armyFight = function() end
+			there = 8 * PW
+			plan()
+			there = 9 * PW
+			plan()
+			told(1, "why=weak .* foes=432 ")
+			there, onLine = 4.5 * PW, 2.5 * PW
+			plan()
+			told(2, "why=half ")
+			there, onLine = 8 * PW, 0
+			plan()
+			told(3, "why=weak ")
+		end)
+
+		it("written again in the next push, and after a block", function()
+			army(4)
+			there = 8 * PW
+			plan()
+			tactictm:pushEnd(militarytm.LINES[FRONT], "t2", world.frame, 0)
+			army(4)
+			plan()
+			told(2, "why=weak ")
+			there = 0
+			plan() -- a block goes
+			plan()
+			told(3, "why=busy ")
+			M.moveTo(list, ARMY_X, 500, 5, 8)
+			plan() -- it arrives
+			plan()
+			told(4, "why=nobody ")
+		end)
+
+		it("nothing without the black box, nor out of a push", function()
+			tactictm.pushStart = function() end
+			tactictm.gatherX, tactictm.gatherZ = LINE_X, 500
+			army(4)
+			tactictm.PUSH = nil
+			SgoTeam.armyIs(tactictm, "gather")
+			there = 8 * PW
+			plan()
+			assert.equal(0, #M.lines("reinforce"))
+			army(4)
+			world.env.DebugGM.BLACKBOX = false
+			plan()
+			assert.equal(0, #M.lines("reinforce"))
+			assert.is_nil(tactictm.stayWhy)
+			world.env.DebugGM.BLACKBOX = true
+			plan()
+			told(1, "why=weak ")
+		end)
 	end)
 
 	describe("on its way", function()

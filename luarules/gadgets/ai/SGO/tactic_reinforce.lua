@@ -22,6 +22,7 @@ local HUGE = math.huge
 function TacticTM:initReinforce()
 	self.BLOCK = nil ---@type table? the block on its way: frame, when it left
 	self.BLOCK_UNITS = {} ---@type table[] the MilitaryB of the next block, used again
+	self.stayWhy = nil ---@type string? the black box only: why no block goes, as last written (blockStays)
 end
 
 --the metal over which a force of ours wins at x, z against who may fire there within ahead seconds: under 0 with our
@@ -53,12 +54,16 @@ function TacticTM:reinforceTurn(frame)
 	elseif not self.BLOCK then
 		if WAITING then
 			self:blockStart(ARMY, WAITING, frame)
+		else
+			self:blockStays("nobody", frame)
 		end
 	elseif not LINE then
 		self:blockEnds("dead", frame)
 	elseif self:gathered(LINE, ARMY.x, ARMY.z, true) then
 		self:blockEnds("arrive", frame)
 		militarytm:BlockArrives()
+	else
+		self:blockStays("busy", frame)
 	end
 end
 
@@ -68,7 +73,7 @@ function TacticTM:blockStart(ARMY, WAITING, frame) --who goes, if anybody (see t
 	local seconds = speed > 0 and Toolbox.Distance(WAITING.x, WAITING.z, ARMY.x, ARMY.z) / speed or 0
 	local lineX, lineZ = self:linePressed(seconds, self:HomeLine())
 	if speed <= 0 or not lineX then
-		return
+		return self:blockStays(lineX and "speed" or "noline", frame)
 	end
 	local HERE = self:readHere(ARMY)
 	local army, line = MilitaryTM.LineMetal(ARMY), MilitaryTM.LineMetal(WAITING)
@@ -80,8 +85,9 @@ function TacticTM:blockStart(ARMY, WAITING, frame) --who goes, if anybody (see t
 	if army + metal <= need then
 		why, count, metal = "all", freeOf(WAITING, -HUGE, UNITS)
 	end
-	if count == 0 or army + metal <= need or 2 * metal < army then
-		return
+	local stay = army + metal <= need and "weak" or count == 0 and "pressed" or 2 * metal < army and "half"
+	if stay then
+		return self:blockStays(stay, frame, count, metal, foes, lineFoes, seconds)
 	end
 	self.BLOCK = { frame = frame }
 	militarytm:BlockGoes(UNITS, frame)
@@ -92,13 +98,40 @@ function TacticTM:blockStart(ARMY, WAITING, frame) --who goes, if anybody (see t
 	end
 end
 
+--the black box: no block goes while the army is out, a line only when why is not the one of the last line; the first turn
+--after the end of a block or of the push writes it again (blockEnds):
+--  nobody   nobody waits on the line;
+--  weak     the army does not win even with the whole line;
+--  pressed  the army wins alone, and the line can spare nobody;
+--  half     who may go is less than half of the metal of the army;
+--  busy     a block is on its way;
+--  noline   the line has no cell; speed: one of who waits does not move.
+--"[SGO bb] <frame> <team> reinforce event=no why=half army=1200 line=700 units=2 metal=300 foes=1500 linefoes=300
+--secs=34.0": the fields of event=go (blockEnds), but line is all who wait, and units and metal who might have gone (weak:
+--the whole line). From units on only with weak, pressed and half: the others are known before the count
+function TacticTM:blockStays(why, frame, count, metal, foes, lineFoes, seconds)
+	if not DebugGM.BLACKBOX or why == self.stayWhy then
+		return
+	end
+	self.stayWhy = why
+	local LINES = self.ai.militarytm.LINES
+	local ARMY, WAITING = LINES[FRONT_KEY], LINES[JOIN_KEY]
+	local line = WAITING and MilitaryTM.LineMetal(WAITING) or 0
+	local text = string.format("event=no why=%s army=%d line=%d", why, MilitaryTM.LineMetal(ARMY), line)
+	if count then
+		local counted = " units=%d metal=%d foes=%d linefoes=%d secs=%.1f"
+		text = text .. string.format(counted, count, metal, foes, lineFoes, seconds)
+	end
+	DebugGM.BB(frame, self.teamId, "reinforce", text)
+end
+
 --"[SGO bb] <frame> <team> reinforce event=go why=free units=6 metal=900 army=1200 foes=1500 line=400 linefoes=300
 --secs=34.0": a block leaves: its units and their metal, the metal of the army there, of the enemy counted there, of who
 --stays on the line, of the enemy counted on the line, the seconds of its way (the metal is FightMetal). event=arrive
 --units=6 metal=900 frames=1100: it is of the army; late: the push was over first; dead: no unit left
 function TacticTM:blockEnds(event, frame)
 	local BLOCK, LINE = self.BLOCK, self.ai.militarytm.LINES[BLOCK_KEY]
-	self.BLOCK = nil
+	self.BLOCK, self.stayWhy = nil, nil
 	if BLOCK and DebugGM.BLACKBOX then
 		local text = "event=%s units=%d metal=%d frames=%d"
 		text = string.format(
