@@ -276,7 +276,9 @@ local function newLine(anchor)
 		orders = 0, --the turns it gave orders in the fight, the black box
 		targets = 0, --the targets it had, the black box
 		SEEN = {}, --blob ID -> true: the targets it had in this fight
-		ANSWERED = {}, --blob ID -> true: the attacks that the army on the line answers in this fight (TacticTM:Answers)
+		--blob ID -> the attacks that the army on the line answers in this fight: true, or out beyond the line too
+		--(TacticTM:Answers, MayCallOut)
+		ANSWERED = {},
 		orderFrame = 0, --its last orders
 		gap = 0, --the most frames without orders with a contact
 		held = 0, --the turns with no contact that a unit on its way kept in the fight (lineHeld), the black box
@@ -829,19 +831,10 @@ function MilitaryTM:clearOfTowers(x, z)
 	return baseX, baseZ
 end
 
---a known enemy may fire at a unit of the ground at x, z: a mobile one (EnemyAM.GroundRange) or a tower (TowersAt)
+--a known enemy may fire at a unit of the ground at x, z: a tower (TowersAt) or a mobile one (EnemyAM:MobileMayFire)
 function MilitaryTM:underFire(x, z)
-	local ai = self.ai
-	if ai.enemyam:TowersAt(x, z) > 0 then
-		return true
-	end
-	for _, ENEMY in ipairs(ai.enemyam.LIST) do
-		local range = ai.enemyam.GroundRange(ENEMY)
-		if range > 0 and Toolbox.DistanceSquared(ENEMY.x, ENEMY.z, x, z) <= range * range then
-			return true
-		end
-	end
-	return false
+	local enemyam = self.ai.enemyam
+	return enemyam:TowersAt(x, z) > 0 or enemyam:MobileMayFire(x, z)
 end
 
 --the points of the army back (order 88, pandaro): the cells of its section, all moved back toward us along the way of

@@ -1103,6 +1103,23 @@ describe("SGO military_escort", function()
 				assert.equal(4, #M.ordersOf(SgoTeam.CMD.MOVE))
 			end)
 
+			it("each time they go out they win there: one that steps away and hits again does not call them", function()
+				local theirs = 215
+				fireAt = function()
+					return theirs, 0
+				end
+				assert.equal(4, turn(200)[1])
+				theirs = 400 -- they are out: they stay
+				assert.equal(4, turn(210)[2])
+				HITTER.hitsOurs = false
+				turn(220)
+				HITTER.hitsOurs = true
+				assert.same({ 0, 0, 4, 0, 0 }, turn(230))
+				assert.is_truthy(LINE.ANSWERED[HITTER.id]) -- the fight goes on, on the line
+				theirs = 215
+				assert.equal(4, turn(240)[1])
+			end)
+
 			it("the exchange counts there too: who has lost there does not go again", function()
 				fireAt = function()
 					return 200, 0

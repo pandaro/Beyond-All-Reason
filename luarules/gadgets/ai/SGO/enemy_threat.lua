@@ -157,23 +157,50 @@ function EnemyAM.GroundRange(ENEMY)
 	return not UNIT.isImmobile and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
 end
 
---how far back, against the way wayX, wayZ, the least with which no known mobile enemy of the ground may fire at any of
---the cells points XS, ZS moved back by it (GroundRange); 0 if none may. An enemy reaches a point moved back from its
---first to its last depth: under the last one the points go on to it, and all are looked at again
+--a known mobile enemy of the ground may fire at x, z on the ground: one of the list (GroundRange), or one remembered
+--where it was last (GoneRange): who fires from out of the sight is in the one or in the other between two of its shots
+function EnemyAM:MobileMayFire(x, z)
+	for _, ENEMY in ipairs(self.LIST) do
+		local range = EnemyAM.GroundRange(ENEMY)
+		if range > 0 and Toolbox.DistanceSquared(ENEMY.x, ENEMY.z, x, z) <= range * range then
+			return true
+		end
+	end
+	for _, GONE in pairs(self.MEMORY) do
+		local range = EnemyAM.GoneRange(GONE)
+		if range > 0 and Toolbox.DistanceSquared(GONE.x, GONE.z, x, z) <= range * range then
+			return true
+		end
+	end
+	return false
+end
+
+--the least depth, from this one on, at which ENEMY of that range reaches none of the points of BackDepth. It reaches a
+--point moved back from its first to its last depth: under the last one the points go on to it
+local function depthOut(depth, ENEMY, range, XS, ZS, cells, wayX, wayZ)
+	for k = 1, range > 0 and cells or 0 do
+		local dx, dz = ENEMY.x - XS[k], ENEMY.z - ZS[k]
+		local ahead, aside = dx * wayX + dz * wayZ, dz * wayX - dx * wayZ
+		local half = math.sqrt(math.max(0, range * range - aside * aside))
+		if depth >= -half - ahead and depth < half - ahead then
+			depth = half - ahead
+		end
+	end
+	return depth
+end
+
+--how far back, against the way wayX, wayZ, the least with which no known mobile enemy of the ground, remembered too, may
+--fire at any of the cells points XS, ZS moved back by it (as MobileMayFire); 0 if none may. Once it grows all are looked
+--at again
 function EnemyAM:BackDepth(XS, ZS, cells, wayX, wayZ)
-	local depth, again = 0, cells > 0
-	while again do
-		again = false
+	local depth, before = 0, -1
+	while cells > 0 and depth > before do
+		before = depth
 		for _, ENEMY in ipairs(self.LIST) do
-			local range = EnemyAM.GroundRange(ENEMY)
-			for k = 1, range > 0 and cells or 0 do
-				local dx, dz = ENEMY.x - XS[k], ENEMY.z - ZS[k]
-				local ahead, aside = dx * wayX + dz * wayZ, dz * wayX - dx * wayZ
-				local half = math.sqrt(math.max(0, range * range - aside * aside))
-				if depth >= -half - ahead and depth < half - ahead then
-					depth, again = half - ahead, true
-				end
-			end
+			depth = depthOut(depth, ENEMY, EnemyAM.GroundRange(ENEMY), XS, ZS, cells, wayX, wayZ)
+		end
+		for _, GONE in pairs(self.MEMORY) do
+			depth = depthOut(depth, GONE, EnemyAM.GoneRange(GONE), XS, ZS, cells, wayX, wayZ)
 		end
 	end
 	return depth

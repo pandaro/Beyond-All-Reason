@@ -252,12 +252,18 @@ function TacticTM:readLine(LINE) --at the cell of the section with the most enem
 	return cells > 0 and self:readAt("line", LINE, XS[at], ZS[at]) or nil
 end
 
---the army on the line answers the attack of BLOB: with edge over twice holdRatio there; then it goes on till it leaves
+--the army on the line wins where BLOB is: edge over twice holdRatio there, and the count READ
+function TacticTM:winsAt(LINE, BLOB)
+	local READ = self:readAt("attack", LINE, BLOB.POS.x, BLOB.POS.z)
+	return READ.edge > 2 * READ.holdRatio, READ
+end
+
+--the army on the line answers the attack of BLOB: if it wins there (winsAt); then it goes on till it leaves
 --(armyFight) or the fight is over. A line attack event=go
 function TacticTM:Answers(LINE, BLOB)
 	if not LINE.ANSWERED[BLOB.id] then
-		local READ = self:readAt("attack", LINE, BLOB.POS.x, BLOB.POS.z)
-		if READ.edge <= 2 * READ.holdRatio then
+		local wins, READ = self:winsAt(LINE, BLOB)
+		if not wins then
 			return false
 		end
 		LINE.ANSWERED[BLOB.id] = true
@@ -742,9 +748,20 @@ end
 
 --the units of LINE called on BLOB may go out of the line to it (order 95): the army on the line, not while it gathers or
 --comes back from a push, and only on who hits a building or a builder of ours (EnemyAM:HitsOurs), if it answers it
---(Answers)
+--(Answers). To go out it has to win there (winsAt), each time: who steps away and hits again does not call them out by
+--the hit alone
 function TacticTM:MayCallOut(LINE, BLOB)
-	return LINE.anchor == FRONT_KEY and self.phase == "line" and not self.behind and self.ai.enemyam:HitsOurs(BLOB)
+	if LINE.anchor ~= FRONT_KEY then
+		return false
+	end
+	local ANSWERED, id = LINE.ANSWERED, BLOB.id
+	if self.phase ~= "line" or self.behind or not self.ai.enemyam:HitsOurs(BLOB) then
+		ANSWERED[id] = ANSWERED[id] and true
+		return false
+	elseif ANSWERED[id] ~= "out" and self:winsAt(LINE, BLOB) then
+		ANSWERED[id] = "out"
+	end
+	return ANSWERED[id] == "out"
 end
 
 --where the unit may go that wants to go to x, z: there, and true; beyond the line (TacticTM:Beyond), if it may not

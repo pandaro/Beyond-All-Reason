@@ -521,6 +521,22 @@ describe("SGO EnemyAM, the threat", function()
 			LIST[1].layer = "A"
 			assert.equal(0, depth(2))
 		end)
+
+		-- one that fires from out of the sight goes from the list to the memory between two of its shots
+		it("BackDepth, MobileMayFire: the same with it remembered, till its place is seen empty", function()
+			local TANK = unitOf("tank")
+			local ENEMY = { id = 95, UNIT = TANK, layer = "G", x = 1000 + TANK.RANGE.G - 200, z = 0 }
+			local function reached()
+				local depth = enemyam:BackDepth({ 1000 }, { 0 }, 1, 1, 0)
+				return { depth, enemyam:MobileMayFire(1000, 0), enemyam:MobileMayFire(799, 0) }
+			end
+			enemyam.LIST = { ENEMY }
+			assert.same({ 200, true, false }, reached())
+			enemyam.LIST, enemyam.MEMORY[95] = {}, ENEMY
+			assert.same({ 200, true, false }, reached())
+			ENEMY.out = true
+			assert.same({ 0, false, false }, reached())
+		end)
 	end)
 
 	it("draws only when asked, in a layer of its own, the cells with threat", function()
