@@ -18,7 +18,6 @@ local DANGER_FRAMES = 450
 local DANGER_GAP = 90
 local DANGER_AHEAD = 1500
 local SIGHT = 600 -- of armflea, the scout here: the reach of its aggression
-local AGGRESS_FRAMES = 450
 local ROUTE_COST = 60
 local FLEA_PER_FRAME = 132 / 30 -- elmos a frame of armflea
 
@@ -1074,7 +1073,7 @@ describe("SGO military_scout", function()
 			for _, id in ipairs({ 900, 901 }) do
 				assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
 				assert.equal(id, scout.aggress)
-				militarytm:endAggress(scout, "timeout", world.frame)
+				militarytm:endAggress(scout, "vain", world.frame)
 			end
 			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
 			assert.same({ [900] = true, [901] = true }, scout.LEFT)
@@ -1101,24 +1100,22 @@ describe("SGO military_scout", function()
 			assert.same({ 951, "armsolar" }, { scout.aggress, scout.TRIP.prey })
 		end)
 
-		it("aggress: its trip ends, its cell is free, ATTACK with the timeout AGGRESS_FRAMES", function()
+		it("aggress: its trip ends, its cell is free, ATTACK with no timeout", function()
 			world.ages[cell(3, 2)] = 5000
 			pick()
 			enemy(901, "armck", 600, 100, "con")
 			militarytm:aggress(scout, 901, world.frame)
 			assert.same(
-				{ 901, world.frame + AGGRESS_FRAMES, world.frame },
-				{ scout.aggress, scout.aggressTimeout, scout.aggressLook }
+				{ 901, world.frame, math.huge, math.huge },
+				{ scout.aggress, scout.aggressLook, scout.aggressFar, scout.aggressHealth }
 			)
 			assert.same({ 1, nil, {} }, { militarytm.SCOUT_ENDS.aggress, scout.targetCell, militarytm.CLAIMED })
 			local order = world.orders[#world.orders]
-			assert.same(
-				{ CMD.ATTACK, 901, "1-1", scout.aggressTimeout },
-				{ order.commands[1], order.params[1][1], order.method, order.timeout }
-			)
+			assert.same({ CMD.ATTACK, 901, "1-1" }, { order.commands[1], order.params[1][1], order.method })
+			assert.is_nil(order.timeout)
 		end)
 
-		it("turnAggress: killed, gone from sight, timeout, weak at a look; endAggress keeps the prey left", function()
+		it("turnAggress: killed, gone from sight, weak at a look; endAggress keeps the prey left", function()
 			world.env.DebugGM.BLACKBOX = true
 			local ENEMY = enemy(901, "armck", 600, 100, "con")
 			local frame = world.frame
@@ -1129,9 +1126,6 @@ describe("SGO military_scout", function()
 			militarytm:turnAggress(scout, 100, 100, frame + 1)
 			assert.same({ false, 1, { [901] = true } }, { scout.aggress, militarytm.AGGRESS_ENDS.gone, scout.LEFT })
 			ENEMY.set = "los"
-			militarytm:aggress(scout, 901, frame)
-			militarytm:turnAggress(scout, 100, 100, frame + AGGRESS_FRAMES)
-			assert.equal(1, militarytm.AGGRESS_ENDS.timeout)
 			militarytm:aggress(scout, 901, frame)
 			enemy(902, "armpw", 500, 100)
 			world.frame = world.frame + 1
@@ -1148,6 +1142,69 @@ describe("SGO military_scout", function()
 				1,
 				#M.lines(" scout scout=%d+ def=armflea kind=aggress prey=armck id=901 frames=1 how=killed push=0.00$")
 			)
+		end)
+
+		describe("goes on while it gains", function()
+			local frame ---@type integer of the last look
+
+			-- the next look, with the scout at x
+			local function look(x)
+				frame = frame + SCOUT_LOOK_FRAMES
+				militarytm:turnAggress(scout, x, 100, frame)
+			end
+
+			before_each(function()
+				enemy(901, "armck", 600, 100, "con")
+				frame = world.frame
+				militarytm:aggress(scout, 901, frame)
+				look(100) -- the first look always gains
+				assert.equal(901, scout.aggress)
+			end)
+
+			it("closer to its prey, that loses no health", function()
+				look(110)
+				look(120)
+				assert.equal(901, scout.aggress)
+			end)
+
+			it("the prey loses health, however long it takes", function()
+				look(500) -- within its range of 140: it gets no closer to firing
+				for health = 99, 80, -1 do
+					world.units[901].health = health
+					look(500)
+					assert.equal(901, scout.aggress)
+				end
+			end)
+
+			it("neither: vain, and the prey is left", function()
+				look(500)
+				look(510)
+				assert.same({ false, 1, { [901] = true } }, { scout.aggress, militarytm.AGGRESS_ENDS.vain, scout.LEFT })
+			end)
+
+			it("a prey that gets away, or that is repaired, is left", function()
+				world.units[901].x = 700
+				look(110)
+				assert.is_false(scout.aggress)
+				world.units[901].x, world.units[901].health = 600, 50
+				militarytm:aggress(scout, 901, frame)
+				look(500)
+				world.units[901].health = 60
+				look(500)
+				assert.equal(2, militarytm.AGGRESS_ENDS.vain)
+			end)
+
+			it("the health of a building out of sight is not known: only the distance counts", function()
+				building(950, "armmex", 600, 100, "mex")
+				world.units[950].hidden = true
+				militarytm:aggress(scout, 950, frame)
+				look(100)
+				look(200)
+				assert.equal(950, scout.aggress)
+				world.units[950].health = 50
+				look(200)
+				assert.equal(1, militarytm.AGGRESS_ENDS.vain)
+			end)
 		end)
 	end)
 
@@ -1225,7 +1282,7 @@ describe("SGO military_scout", function()
 			)
 			militarytm.AGGRESS_ENDS.weak = 2
 			assert.equal(
-				"arrived:0,danger:0,hit:0,timeout:1,aggress:0,dead:0,push:0,leak:0;killed:0,gone:0,timeout:0,danger:0,hit:0,dead:0,weak:2,push:0,leak:0",
+				"arrived:0,danger:0,hit:0,timeout:1,aggress:0,dead:0,push:0,leak:0;killed:0,gone:0,vain:0,danger:0,hit:0,dead:0,weak:2,push:0,leak:0",
 				militarytm:ScoutEndsText()
 			)
 		end)

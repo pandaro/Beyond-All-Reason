@@ -817,6 +817,14 @@ describe("SGO EnemyAM", function()
 			assert.is_false(enemyam:Alive(10))
 		end)
 
+		it("Health: of an enemy in our sight, nil out of it", function()
+			seen(10, "tank", LAND)
+			world.units[10].health = 40
+			assert.equal(40, enemyam:Health(10))
+			world.units[10].hidden = true
+			assert.is_nil(enemyam:Health(10))
+		end)
+
 		it("MayBeNear: by the place at the last turn and the road of a turn, 500; true if it is not known", function()
 			local ENEMY = { x = 1000, z = 100 }
 			assert.is_true(enemyam:MayBeNear(ENEMY, 900, 100, 250))

@@ -20,7 +20,8 @@
 --again at once, at most once every DANGER_GAP frames; an enemy within a danger known at the last pick of the scout,
 --with a cell or none, changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) only if it hits it and nobody hits the scout (hitsSafe: order 103, 6), the
---builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. A prey that it gave up is closed to it
+--builders and the economy first, as long as from a look to the next it is closer to it or the prey has less health
+--(aggressGains); then it picks again. A prey that it gave up is closed to it
 --(scout.LEFT), not to the other scouts, until it arrives at a cell (pandaro). It is not an
 --option of LabsTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
 --and of every attack, and a line know every KNOW_FRAMES.
@@ -49,7 +50,6 @@ local DANGER_HIT = 600 --@tune 300 1200 elmos around a scout hit by an attacker 
 local DANGER_FRAMES = 450 --@tune 225 900 frames a danger is avoided
 local DANGER_GAP = 90 --@tune 30 300 frames between two picks of a scout for a danger
 local DANGER_AHEAD = 1500 --@tune 750 3000 elmos of its road ahead of a scout where an enemy is a danger
-local AGGRESS_FRAMES = 450 --@tune 225 900 the timeout of an attack
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where its cells are dearer
 local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (EnemyAM knows the range of buildings)
@@ -77,7 +77,7 @@ local PREY = {
 	converter = true,
 	radar = true,
 }
-local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak", "push", "leak" }
+local AGGRESS_ENDS = { "killed", "gone", "vain", "danger", "hit", "dead", "weak", "push", "leak" }
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
@@ -165,7 +165,9 @@ end
 function MilitaryTM:addScout(scout) --it is there
 	self.SCOUTS[#self.SCOUTS + 1] = scout
 	scout.ROUTE, scout.routeCount = {}, 0 ---@type number[], integer its waypoints, x and z in a row
-	scout.aggress, scout.aggressTimeout, scout.aggressLook = false, 0, 0 ---@type integer|false, integer, integer
+	scout.aggress, scout.aggressLook = false, 0 ---@type integer|false, integer
+	--at the last look: how far it was from firing at its prey, the health of the prey (aggressGains)
+	scout.aggressFar, scout.aggressHealth = math.huge, math.huge ---@type number, number
 	scout.LEFT = {} ---@type table<integer, boolean> unit ID -> a prey it gave up since it last arrived at a cell
 	scout.dangerFrame = -DANGER_GAP ---@type integer
 	scout.homing = false ---@type boolean its last order is the one of scoutHome
@@ -887,21 +889,32 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 	return true
 end
 
-function MilitaryTM:aggress(scout, unitID, frame) --ATTACK it, for AGGRESS_FRAMES at most
+function MilitaryTM:aggress(scout, unitID, frame) --ATTACK it, till turnAggress ends it
 	self:endScoutTrip(scout, "aggress", frame)
 	self:release(scout)
 	scout.homing = false
-	scout.aggress, scout.aggressTimeout, scout.aggressLook = unitID, frame + AGGRESS_FRAMES, frame
+	scout.aggress, scout.aggressLook = unitID, frame
+	scout.aggressFar, scout.aggressHealth = math.huge, math.huge
 	local TRIP = scout.TRIP
 	TRIP.aggressFrame = frame
 	local enemyam = self.ai.enemyam ---@type table
 	local ENEMY = enemyam.ENEMIES[unitID] or enemyam.STATICS[unitID] ---@type table?
 	TRIP.prey = ENEMY and ENEMY.UNIT and ENEMY.UNIT.name or "?"
-	scout:OrderOnUnit(CMD.ATTACK, unitID, scout.aggressTimeout)
+	scout:OrderOnUnit(CMD.ATTACK, unitID)
 end
 
---the prey is dead (killed), out of sight (gone), the attack lasted too long (timeout), or the scout may be hit
---(weak: hitsSafe, looked at every SCOUT_LOOK_FRAMES)
+--from the last look to this one the scout at x, z got closer to firing at its prey, or the prey lost health; the health
+--of a prey out of our sight is the last one seen. The first look of an attack always gains
+function MilitaryTM:aggressGains(scout, x, z, unitID, preyX, preyZ)
+	local far = mathMax(0, Toolbox.Distance(x, z, preyX, preyZ) - scout.UNIT.RANGE.G)
+	local health = self.ai.enemyam:Health(unitID) or scout.aggressHealth
+	local gains = far < scout.aggressFar or health < scout.aggressHealth
+	scout.aggressFar, scout.aggressHealth = far, health
+	return gains
+end
+
+--the prey is dead (killed), out of sight (gone); every SCOUT_LOOK_FRAMES, longer than any armed scout takes to reload:
+--the scout may be hit (weak: hitsSafe), or it gains nothing (vain: aggressGains)
 function MilitaryTM:turnAggress(scout, x, z, frame)
 	local unitID = scout.aggress --[[@as integer]]
 	local enemyam = self.ai.enemyam ---@type table
@@ -910,14 +923,14 @@ function MilitaryTM:turnAggress(scout, x, z, frame)
 		how = "killed"
 	elseif not enemyam.STATICS[unitID] and (enemyam.ENEMIES[unitID] or {}).set ~= "los" then
 		how = "gone"
-	elseif frame >= scout.aggressTimeout then
-		how = "timeout"
 	elseif frame - scout.aggressLook >= SCOUT_LOOK_FRAMES then
 		scout.aggressLook = frame
 		local preyX, preyZ = enemyam:Where(unitID)
 		local ENEMY = enemyam.STATICS[unitID] or enemyam.ENEMIES[unitID]
 		if preyX and not self:hitsSafe(scout, x, z, unitID, ENEMY.UNIT, preyX, preyZ) then
 			how = "weak"
+		elseif preyX and not self:aggressGains(scout, x, z, unitID, preyX, preyZ) then
+			how = "vain"
 		end
 	end
 	if how then

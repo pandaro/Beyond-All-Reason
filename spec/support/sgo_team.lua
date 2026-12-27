@@ -655,6 +655,9 @@ local function newSpring(world)
 			local unit = world.units[unitID]
 			return unit and (unit.team == SgoTeam.ENEMY_TEAM and SgoTeam.ALLY + 1 or SgoTeam.ALLY)
 		end,
+		IsUnitInLos = function(unitID) -- but the ones with hidden
+			return world.units[unitID] ~= nil and world.units[unitID].hidden ~= true
+		end,
 		-- health and the most: world.units[unitID].health, 100 without; nil if it is gone
 		GetUnitHealth = function(unitID)
 			local unit = world.units[unitID]
@@ -1141,6 +1144,9 @@ local function newAI(world)
 		end,
 		Alive = function(self, unitID)
 			return world.env.EnemyAM.Alive(self, unitID)
+		end,
+		Health = function(self, unitID)
+			return world.env.EnemyAM.Health(self, unitID)
 		end,
 		LIST = world.enemies,
 		MEMORY = {}, -- the enemies out of the sight and the radar: a spec puts there the ones it needs
