@@ -9,6 +9,7 @@ local COMMANDER_RULES = { "closest", "toward", "advance" } ---@type string[]
 local COMMANDER_WEIGHTS = { 1, 4, 1 } ---@type integer[] the chances of each in the draw, the choice of pandaro
 local COMMANDER_DRAW = 0 --@tune 0 1 0 every team "toward"; 1 drawn for each team by COMMANDER_WEIGHTS (for the release)
 local COMMANDER_RULE = 0 --@tune 0 3 0 by COMMANDER_DRAW; else that one of COMMANDER_RULES, for every team (the trials)
+local COMMANDER_BEHIND = 0.1 --@tune 0 0.5 the cosine a spot behind or beside counts for: with 0.1, as one straight ahead ten times farther (pandaro: much less likely, never excluded)
 
 ---@return string rule the one of COMMANDER_RULES for a team
 local function chooseRule()
@@ -159,9 +160,9 @@ end
 --the next extractor of the commander: of the spots that it may take now (free, safe and reached: BuildingsTM:Spots;
 --where the team may work: keepArea; by the line: behindLine; order 87: before the middle, p of ControlAM:Advance under
 --0.5) the one of the highest value, by the rule of the team (commanderRule; pandaro, 27 December). closest: the closest
---to it. toward: near, times the cosine of its turn from the way to the closest enemy base, and none behind that way;
---with no enemy base known, the closest. advance: p over the distance, the way toward the front that each elmo of walk
---gives; p may be 0. If its road is not safe none, as nextMex
+--to it. toward: near, times the cosine of its turn from the way to the closest enemy base, COMMANDER_BEHIND at least: one
+--behind or beside that way counts little, never nothing; with no enemy base known, the closest. advance: p over the
+--distance, the way toward the front that each elmo of walk gives; p may be 0. If its road is not safe none, as nextMex
 function PlacementTM:frontMex(builder, defID)
 	local buildingstm, controlam, SPOTS = self.ai.buildingstm, self.ai.controlam, self.SPOT_LIST
 	if not Spring.GetUnitPosition(builder.id) then
@@ -173,6 +174,7 @@ function PlacementTM:frontMex(builder, defID)
 	if self.commanderRule == "toward" then
 		enemyX, enemyZ = self.ai.enemyam:ClosestBase(x, z)
 	end
+	local enemyDistance = enemyX and enemyZ and math.max(Toolbox.Distance(x, z, enemyX, enemyZ), 1)
 	local advance = self.commanderRule == "advance"
 	local best, most = nil, advance and -1 or 0 ---@type integer?, number
 	for n = 1, count do
@@ -180,8 +182,9 @@ function PlacementTM:frontMex(builder, defID)
 		local p = controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
 		local distance = math.max(Toolbox.Distance(x, z, spotX, spotZ), 1)
 		local value = (advance and p or 1) / distance
-		if enemyX and enemyZ then
-			value = ((spotX - x) * (enemyX - x) + (spotZ - z) * (enemyZ - z)) / distance ^ 2
+		if enemyDistance then
+			local along = (spotX - x) * (enemyX - x) + (spotZ - z) * (enemyZ - z)
+			value = math.max(along / (distance * enemyDistance), COMMANDER_BEHIND) / distance
 		end
 		if p < 0.5 and value > most then
 			best, most = SPOTS[n], value

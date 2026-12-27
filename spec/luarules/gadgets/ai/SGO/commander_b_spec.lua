@@ -99,15 +99,40 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ 1000, 700 }, { commander.x, commander.z })
 			end)
 
-			it("toward: none with every spot behind that way; closest takes one there", function()
+			it("toward: the closest with every spot behind that way, never one past the middle", function()
 				placementtm.commanderRule = "toward"
 				world.units[10].z = 200
 				enemyBase(900, -1000)
-				assert.is_false(builderstm:expanderMex(commander))
-				placementtm.commanderRule = "closest"
 				assert.is_true(builderstm:expanderMex(commander))
 				assert.same({ 900, 500 }, { commander.x, commander.z })
+				buildingstm:Release(commander.key, 10)
+				world.ai.alliesam:Unpromise(10)
+				for i = 1, world.grid.gridArea do
+					PART[i] = 0.5
+				end
+				assert.is_false(builderstm:expanderMex(commander))
 			end)
+
+			-- the commander at 500, 384, the enemy base straight along x, 900 away
+			for _, case in ipairs({
+				{ "straight ahead, not one behind five times closer", { 900, 384 }, { 420, 384 } },
+				{ "behind, not one straight ahead twenty times farther", { 480, 384 }, { 900, 384 } },
+				{ "60 degrees off the way, not one straight ahead at 2.1 times", { 600, 557.2 }, { 920, 384 } },
+				{ "straight ahead at 1.9 times, not one 60 degrees off the way", { 880, 384 }, { 600, 557.2 } },
+			}) do
+				it("toward: the spot " .. case[1], function()
+					placementtm.commanderRule = "toward"
+					world.units[10].x = 500
+					enemyBase(1400, 384)
+					local taken, left = case[2], case[3]
+					buildingstm.SPOTS = {
+						{ x = left[1], y = 10, z = left[2] },
+						{ x = taken[1], y = 10, z = taken[2] },
+					}
+					assert.is_true(builderstm:expanderMex(commander))
+					assert.same(taken, { commander.x, commander.z })
+				end)
+			end
 
 			it("toward: the closest with no enemy base known", function()
 				placementtm.commanderRule = "toward"
