@@ -66,7 +66,6 @@ local ARTILLERY_SHARE = 0.15 --@tune 0.05 0.25
 local LAYERS = { "G", "A", "S" } ---@type string[] of the mobile enemies, as EnemyAM counts them
 
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetGameFrame = Spring.GetGameFrame
 
 function LabsTM:initComposition()
@@ -394,8 +393,8 @@ end
 -- what the enemy is
 
 --the part of the mobile enemies in every layer (all in the air for the fighters of a lab of planes, air), the towers
---seen, and the targets: the enemies and the buildings seen and the points of ControlAM contested; the starts of the
---enemies if nothing is seen
+--seen, and the targets: the enemies and the buildings seen and the points of ControlAM contested; the bases of the
+--enemies (Players:Base) if nothing is seen
 function LabsTM:lookAround(labX, labZ, air)
 	self.labX, self.labZ = labX, labZ
 	local enemyam = self.ai.enemyam
@@ -413,8 +412,8 @@ function LabsTM:lookAround(labX, labZ, air)
 	end
 	if self.targetCount == 0 then
 		for teamId in pairs(enemyam.ENEMY_TEAMS) do
-			local x, _, z = spGetTeamStartPosition(teamId)
-			if x and x >= 0 and not enemyam.DEAD[teamId] then
+			local x, z = enemyam:Base(teamId)
+			if x and not enemyam.DEAD[teamId] then
 				self:addTarget(x, z)
 			end
 		end

@@ -1,21 +1,21 @@
 --where a bot of the enemy comes (order 57; order 57-bis, pandaro: without the home). Methods of StaticAM (static_am.lua).
 --On the ground of a bot: closed cells, the ones with the centre in the range on the ground of a tower of the alliance,
 --finished, under way or promised (shutCells); the free paths take of them the ones out of the bases (closedChanged).
---From the starts of the enemy teams alive known (without them, the mirror of our bases through the middle of the map, as
---the line), the cells a bot reaches without entering a closed cell: reached (Reached, the light of a spot). Made again only
---when the closed cells or the cells it starts from (REACH_FROM) change
+--From the bases of the enemy teams alive (Players:Base; without them, the mirror of our bases through the middle of the
+--map, as the line), the cells a bot reaches without entering a closed cell: reached (Reached, the light of a spot).
+--Made again only when the closed cells or the cells of those bases (REACH_FROM) change
 
 local TURRET_KEY = "turret"
 
 function StaticAM:initReach()
 	local grid = self.ai.gridgm
 	self.SHUT, self.SHUT_LIST = grid:NewDense(), {} ---@type table, integer[] the closed cells
-	self.REACH_FROM = {} ---@type integer[] the enemy starts, or the mirror of our bases, cells of the ground
+	self.REACH_FROM = {} ---@type integer[] the enemy bases, or the mirror of our bases, cells of the ground
 	self.OLD_SHUT, self.OLD_FROM = {}, {} ---@type integer[], integer[] of the last look
 	self.REACHED, self.REACHED_LIST = grid:NewDense(), {} ---@type table, integer[]
 end
 
---a bot comes to the cell i from the enemy starts without entering a closed cell (see the top)
+--a bot comes to the cell i from the enemy bases without entering a closed cell (see the top)
 function StaticAM:Reached(i)
 	return self.REACHED:Get(i) > 0
 end
@@ -55,9 +55,8 @@ local function unmark(LAYER, LIST)
 	end
 end
 
---every turn, after shutCells: the starts; with them or the closed cells changed the reached cells again
+--every turn, after reachFrom and shutCells: with the bases or the closed cells changed the reached cells again
 function StaticAM:reachLook(GROUND)
-	self:reachFrom(GROUND)
 	if not sameList(self.SHUT_LIST, self.OLD_SHUT) or not sameList(self.REACH_FROM, self.OLD_FROM) then
 		copy(self.SHUT_LIST, self.OLD_SHUT)
 		copy(self.REACH_FROM, self.OLD_FROM)
@@ -104,15 +103,15 @@ function StaticAM:shut(x, z, range) --the cells whose centre is within range of 
 	end
 end
 
---the enemy starts in REACH_FROM, cells of the ground: of the enemy teams alive known; without them, the mirror of the
---bases of the alliance alive (Players:Base) through the middle of the map (as ControlAM:EnemyWay)
+--every turn, before entriesDue: the bases (Players:Base) of the enemy teams alive in REACH_FROM, cells of the ground;
+--without them, the mirror of the ones of the alliance through the middle of the map (as ControlAM:EnemyWay)
 function StaticAM:reachFrom(GROUND)
 	local FROM, grid, control = self.REACH_FROM, self.ai.gridgm, self.ai.controlam
 	Toolbox.ClearTail(FROM, 0)
 	local enemyam, alliesam = self.ai.enemyam, self.ai.alliesam
-	for team, START in pairs(enemyam.STARTS or {}) do
+	for team in pairs(enemyam.STARTS or {}) do
 		if not enemyam.DEAD[team] then
-			FROM[#FROM + 1] = grid:RawPosToIndex(START.x, START.z)
+			FROM[#FROM + 1] = grid:RawPosToIndex(enemyam:Base(team))
 		end
 	end
 	if #FROM == 0 then
@@ -135,7 +134,7 @@ function StaticAM:reachFrom(GROUND)
 	table.sort(FROM)
 end
 
-function StaticAM:reach(GROUND) --the cells reached from the enemy starts (see the top)
+function StaticAM:reach(GROUND) --the cells reached from the enemy bases (see the top)
 	local REACHED, LIST = self.REACHED, self.REACHED_LIST
 	unmark(REACHED, LIST)
 	local pathgm = self.ai.pathgm

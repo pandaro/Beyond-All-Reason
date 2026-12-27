@@ -6,8 +6,8 @@ shard_include("debug_gm")
 --The territory, the rule of the closest cell: every cell of the grid goes to the team of the closest building of the
 --alliance (AlliesAM, every building of a team alive, finished or under way), or to its start while it has none (the
 --start is its first building); the cell is held (Held) if that building is closer than the closest enemy building known
---(EnemyAM.STATICS, and the starts of the enemy teams alive: pandaro counts the buildings only; the start is the base
---that is there from the first frame, so that the enemy half is not ours before the enemy is seen). The distances are
+--(EnemyAM.STATICS, and the bases of the enemy teams alive, Players:Base: pandaro counts the buildings only; the base is
+--there from the first frame, so that the enemy half is not ours before the enemy is seen). The distances are
 --in a straight line from the centre of the cell, one fill from many sources on the grid (GridGM.NEIGHBOURS): every cell
 --takes the source of a neighbour if it is closer, until none changes. Made again every Schedule.STEP frames at most,
 --when asked (territoryCheck).
@@ -498,10 +498,13 @@ end
 function ControlAM:seedEnemies()
 	local grid, enemyam = self.ai.gridgm, self.ai.enemyam
 	local CELLS, D, SX, SZ = grid.CELLS, self.ENEMY_D, self.ENEMY_X, self.ENEMY_Z
-	for team, START in pairs(enemyam.STARTS or {}) do
-		local i = not enemyam.DEAD[team] and grid:RawPosToIndex(START.x, START.z)
-		if i then
-			seed(D, SX, SZ, nil, i, START.x, START.z, nil, CELLS[i].POS)
+	for team in pairs(enemyam.STARTS or {}) do
+		if not enemyam.DEAD[team] then
+			local baseX, baseZ = enemyam:Base(team)
+			local i = grid:RawPosToIndex(baseX, baseZ)
+			if i then
+				seed(D, SX, SZ, nil, i, baseX, baseZ, nil, CELLS[i].POS)
+			end
 		end
 	end
 	for _, BUILDING in pairs(enemyam.STATICS or {}) do

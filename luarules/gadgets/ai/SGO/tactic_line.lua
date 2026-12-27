@@ -1,9 +1,9 @@
 --the front of the alliance (order 39, pandaro): one line for the alliance, from edge to edge of the map, cut in
 --sections, one a team. Every team of SGO makes the same line from the same data, but for the points of its own
 --commander and of its own push (order 95): the ones of an ally move the line of the ally only. The enemy
---is the way from the middle of the starts of the teams of the alliance alive to the middle of the starts of the enemy
---teams alive known; without them, the mirror of the first through the middle of the map. Across is square to it. The
---points are the extractors finished and the armed buildings of the ground finished (category turret, a range on the
+--is the way from the middle of the bases of the teams of the alliance alive to the middle of the bases of the enemy
+--teams alive (ControlAM:EnemyWay); without them, the mirror of the first through the middle of the map. Across is
+--square to it. The points are the extractors finished and the armed buildings of the ground finished (category turret, a range on the
 --ground) of every team of the alliance alive (AlliesAM), of SGO or not; and (order 49) the commander of the team if
 --it expands or is the static, ahead of the line made without it and before the middle (commanderPoints, order 75); and (order 53)
 --the place won by the push of the team till its end (order 104, SignalsAM:PushAt), ahead of the line too. A point is on

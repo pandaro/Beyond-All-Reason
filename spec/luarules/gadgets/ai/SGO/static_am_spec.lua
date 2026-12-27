@@ -99,13 +99,17 @@ describe("SGO StaticAM", function()
 				CELL.G, CELL.A, CELL.S = 0, 0, 0
 			end),
 		}
-		ally.enemyam = { LIST = {}, ENEMIES = {}, ENEMY_TEAMS = { [ENEMY] = true }, DEAD = {} }
+		ally.enemyam = {
+			LIST = {},
+			ENEMIES = {},
+			STARTS = {},
+			BASES = {},
+			FIXED = { [ENEMY] = {} },
+			START_SEEN = {},
+			DEAD = {},
+		}
 		ally.ecoam = {
 			TEAM_LIST = {},
-			StartOf = function(_, teamId)
-				local POS = world.starts[teamId]
-				return POS and world.grid:PosToIndex(POS)
-			end,
 			TEAMS = { [OURS] = true }, -- team 2 is not of SGO
 		}
 		ally.zonesgm = {
@@ -126,11 +130,18 @@ describe("SGO StaticAM", function()
 			ally.alliesam[name] = world.env.AlliesAM[name]
 		end
 		ally.alliesam.ai = ally
+		ally.enemyam.ai = { armygm = { commanderMetal = 100 } }
+		ally.enemyam.Base, ally.enemyam.toBase = world.env.AlliesAM.Base, world.env.AlliesAM.toBase
 	end
 
 	local function building(unitID, X, Z, metal) -- of the team OURS, that does not shoot
 		local POS = position(X, Z)
 		world.ally.alliesam:toBase(OURS, unitID, { isImmobile = true, maxRange = 0, metalCost = metal }, POS.x, POS.z)
+	end
+
+	local function enemyBuilding(unitID, X, Z, metal) -- the same, known, of the enemy
+		local POS = position(X, Z)
+		world.ally.enemyam:toBase(ENEMY, unitID, { isImmobile = true, maxRange = 0, metalCost = metal }, POS.x, POS.z)
 	end
 
 	local nextID = 0
@@ -373,9 +384,9 @@ describe("SGO StaticAM", function()
 			assert.same({ cell(4, 2), cell(12, 2) }, static:Entries())
 		end)
 
-		it("are where the living enemies started and the chokes on the border, without traffic", function()
+		it("are the bases of the living enemies and the chokes on the border, without traffic", function()
 			map({ "............" })
-			world.starts[ENEMY] = position(12, 1)
+			world.ally.enemyam.STARTS[ENEMY] = position(12, 1)
 			territory[cell(1, 1)] = "ours"
 			choke(3, 1) -- 2 cells from our territory
 			choke(6, 1) -- 5
@@ -383,12 +394,36 @@ describe("SGO StaticAM", function()
 			assert.same({ cell(3, 1), cell(12, 1) }, static:Entries())
 			world.ally.enemyam.DEAD[ENEMY] = true
 			static:Update()
-			assert.same({ cell(3, 1), cell(12, 1) }, static:Entries()) -- no event
-			turn()
 			assert.same({ cell(3, 1) }, static:Entries())
 			seen(8, 1)
 			static:Update()
 			assert.same({ cell(8, 1) }, static:Entries())
+		end)
+
+		it("without traffic follow the base of the enemy, chosen again only when it is in another cell", function()
+			map({ "............" })
+			world.ally.enemyam.STARTS[ENEMY] = position(12, 1)
+			local looks, lookEntries = 0, static.lookEntries
+			static.lookEntries = function(...)
+				looks = looks + 1
+				return lookEntries(...)
+			end
+			static:Update()
+			static:Update()
+			assert.same({ 1, { cell(12, 1) } }, { looks, static:Entries() })
+			enemyBuilding(70, 8, 1, 100) -- as much as the start
+			static:Update()
+			static:Update()
+			assert.same({ 2, { cell(10, 1) } }, { looks, static:Entries() })
+			enemyBuilding(71, 10, 1, 100) -- the same middle
+			static:Update()
+			assert.equal(2, looks)
+			seen(5, 1)
+			turn()
+			assert.same({ 3, { cell(5, 1) } }, { looks, static:Entries() })
+			enemyBuilding(72, 7, 1, 1000) -- with traffic the base is no event
+			static:Update()
+			assert.equal(3, looks)
 		end)
 
 		it("are never in the zone of a target of ours, and chosen again when the targets change zone", function()
@@ -404,7 +439,7 @@ describe("SGO StaticAM", function()
 			assert.same({ cell(9, 1) }, static:Entries())
 			points[1] = { kind = "group", COUNT = { ours = 1 }, INDEX = cell(11, 1), ENTRY = { bot = cell(11, 1) } }
 			static:Update()
-			assert.same({}, static:Entries()) -- none away, and no enemy start
+			assert.same({}, static:Entries()) -- none away, and no enemy base
 		end)
 
 		it("are not in the zone of a lab of a team of SGO, built or under way, as long as the lab is there", function()
@@ -829,6 +864,23 @@ describe("SGO StaticAM", function()
 				static:Update()
 				assert.is_true(static:Reached(cell(12, 1)))
 			end
+		end)
+
+		it("come from the base of the enemy, made again only when it is in another cell", function()
+			field()
+			local searches, reach = 0, static.reach
+			static.reach = function(...)
+				searches = searches + 1
+				return reach(...)
+			end
+			static:Update()
+			assert.same({ 1, { cell(1, 3) } }, { searches, static.REACH_FROM })
+			enemyBuilding(70, 5, 3, 100) -- as much as the start
+			static:Update()
+			assert.same({ 2, { cell(3, 3) } }, { searches, static.REACH_FROM })
+			enemyBuilding(71, 3, 3, 100) -- the same middle
+			static:Update()
+			assert.equal(2, searches)
 		end)
 
 		it("come from the mirror of our base when the enemy is dead: of the start without a building", function()

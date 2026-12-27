@@ -148,7 +148,7 @@ end
 -- lab of planes makes GROUP (10 fighters, 1 scout, 10 bombers) and stops; line: only fighters. With AirGo at 0 it
 -- makes none (the stop of the air). All our planes wait at the rally point: of the cells on the edge of the map, the
 -- one farthest from the enemy known closest to it (the cells of its mobile units and of its buildings, EnemyAM, and the
--- starts of the enemy teams alive); looked at every AIR_LOOK_FRAMES, moved only to a farther one
+-- bases of the enemy teams alive); looked at every AIR_LOOK_FRAMES, moved only to a farther one
 
 local AIR = {
 	name = "air",
@@ -326,8 +326,8 @@ function MilitaryTM:toRally(plane) --MOVE to the rally point, never dropped
 	end
 end
 
---x, z of the enemy known in FOES: the cells of its mobile units and of its buildings (EnemyAM), the starts of the
---enemy teams alive
+--x, z of the enemy known in FOES: the cells of its mobile units and of its buildings (EnemyAM), the bases of the
+--enemy teams alive (Players:Base)
 function MilitaryTM:knownFoes()
 	local enemyam, grid = self.ai.enemyam, self.ai.gridgm ---@type table, table
 	local FOES, count = self.FOES, 0
@@ -337,9 +337,10 @@ function MilitaryTM:knownFoes()
 			FOES[2 * count + 1], FOES[2 * count + 2], count = POS.x, POS.z, count + 1
 		end
 	end
-	for team, START in pairs(enemyam.STARTS) do
+	for team in pairs(enemyam.STARTS) do
 		if not enemyam.DEAD[team] then
-			FOES[2 * count + 1], FOES[2 * count + 2], count = START.x, START.z, count + 1
+			local baseX, baseZ = enemyam:Base(team)
+			FOES[2 * count + 1], FOES[2 * count + 2], count = baseX, baseZ, count + 1
 		end
 	end
 	self.foeCount = count

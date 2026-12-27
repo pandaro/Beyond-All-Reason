@@ -157,6 +157,16 @@ describe("SGO the air of the team", function()
 		assert.same({ 896, 640 }, { militarytm.rallyX, militarytm.rallyZ })
 	end)
 
+	it("is far from the base of the enemy, not from its start (Players:Base)", function()
+		M.unit("armfig")
+		assert.same({ 896, 640 }, { militarytm.rallyX, militarytm.rallyZ })
+		enemyam.Base = function()
+			return 896, 640 -- its buildings are not where it started
+		end
+		look()
+		assert.same({ 128, 128 }, { militarytm.rallyX, militarytm.rallyZ })
+	end)
+
 	it("is hidden until the threat of the air is seen, then line for good", function()
 		M.unit("armfig")
 		assert.equal("hidden", militarytm:AirMode())

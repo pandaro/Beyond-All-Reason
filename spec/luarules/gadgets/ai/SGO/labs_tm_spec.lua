@@ -42,6 +42,7 @@ describe("SGO LabsTM and LabsB", function()
 			return 0
 		end
 		SgoTeam.load(world)
+		world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 		labstm = SgoTeam.loadLabs(world)
 		world.env.LabsTM.UNIT_INPUTS.returns = function() -- the same unit again: the lots are the point here
 			return 0
@@ -650,6 +651,7 @@ describe("SGO LabsTM and LabsB", function()
 			end
 			ids = world.ids
 			SgoTeam.load(world)
+			world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 			labstm = SgoTeam.loadLabs(world)
 			world.env.LabsTM.UNIT_INPUTS.returns = function()
 				return 0

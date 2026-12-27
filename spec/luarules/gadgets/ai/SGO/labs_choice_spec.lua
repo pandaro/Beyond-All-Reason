@@ -40,6 +40,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		ids = world.ids
 		SgoTeam.load(world)
 		labstm = world.ai.labstm
+		world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 		local MTYPES = { armflash = "veh", armsh = "hov", armdecade = "shp", armpeep = "air" }
 		local BUILDER_MTYPES = { armcv = "veh", armch = "hov", armcs = "shp", armca = "air" }
 		for lab, NAMES in pairs(LABS) do
@@ -125,6 +126,21 @@ describe("SGO LabsTM, the kind of lab", function()
 		assert.are.same({ 0, 0, 0, 0 }, { SCORES.armlab, SCORES.armvp, SCORES.armhp, SCORES.armsy })
 		assert.are.equal("armlab", (choose(true))) -- 0.5 against 1 * HOVER_WEIGHT
 	end)
+
+	it(
+		"with nothing seen has the bases of the enemy teams alive as targets, not their starts (Players:Base)",
+		function()
+			local enemyam = world.ai.enemyam
+			local START = world.starts[SgoTeam.ENEMY_TEAM]
+			assert.same({ { START.x, START.z }, 1 }, { labstm:labTargets() })
+			enemyam.Base = function()
+				return 700, 300
+			end
+			assert.same({ { 700, 300 }, 1 }, { labstm:labTargets() })
+			enemyam.DEAD[SgoTeam.ENEMY_TEAM] = true
+			assert.same({ {}, 0 }, { labstm:labTargets() })
+		end
+	)
 
 	it("never takes the lab of the planes, even the best", function()
 		world.stuck = { bot = true, veh = true, hov = true, shp = true }

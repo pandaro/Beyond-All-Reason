@@ -67,6 +67,7 @@ function StaticAM:Init()
 	self.TARGET_ZONES, self.NEXT_ZONES = {}, {} ---@type table<integer, boolean?>, table<integer, boolean?> with a target
 	self.entryTotal = nil ---@type number? the traffic at the last choice of the entries, nil to choose again
 	self.entryTerritory = -1 ---@type integer the version of ControlAM at that choice
+	self.entryFallback = false ---@type boolean that choice had no traffic: the enemy bases (fallbackEntries)
 	self.BREACH = {} ---@type table<integer, table?> target cell -> cost and CELLS, from the entry to it
 	self.COSTS = grid:NewDense() --of a step into a cell, by its cover
 	self.PATHS = grid:NewDense() --how many cheapest paths go through a cell
@@ -95,6 +96,7 @@ function StaticAM:Update()
 	local GROUND = self.ai.controlam.GROUNDS[MTYPE] ---@type table?
 	if GROUND and GROUND.ready then
 		self:lookTargets(GROUND)
+		self:reachFrom(GROUND)
 		if self:entriesDue() then
 			self:lookEntries(GROUND)
 		end
@@ -283,7 +285,8 @@ local function sameList(A, B)
 end
 
 --the events of a new choice of the entries: the traffic in all, with the hits, the territory, and the zones of the
---targets (an entry is never in one of them)
+--targets (an entry is never in one of them); without traffic, a base that the reach comes from in another cell too
+--(REACH_FROM, OLD_FROM of the last turn: static_reach.lua)
 function StaticAM:entriesDue()
 	local total = self.total
 	local DAMAGE = self.ai.damageam.DAMAGE
@@ -292,7 +295,8 @@ function StaticAM:entriesDue()
 		total = total + (CELL and CELL.G or 0)
 	end
 	local territory, last = self.ai.controlam.VERSION.G, self.entryTotal
-	if last and territory == self.entryTerritory and math.abs(total - last) <= ENTRY_CHANGE * last then
+	local moved = self.entryFallback and not sameList(self.REACH_FROM, self.OLD_FROM)
+	if last and not moved and territory == self.entryTerritory and math.abs(total - last) <= ENTRY_CHANGE * last then
 		return false
 	end
 	self.entryTotal, self.entryTerritory = total, territory
@@ -300,7 +304,7 @@ function StaticAM:entriesDue()
 end
 
 --the ENTRIES hottest cells out of our territory on the ground, in a land zone with no target of ours, apart; without
---traffic, where the enemies started and the chokes on the border. A new set makes the paths again
+--traffic, the bases of the enemies and the chokes on the border. A new set makes the paths again
 function StaticAM:lookEntries(GROUND)
 	local NEXT = self.NEXT_ENTRIES
 	Toolbox.ClearTail(NEXT, 0)
@@ -312,7 +316,8 @@ function StaticAM:lookEntries(GROUND)
 		end
 		NEXT[#NEXT + 1] = best
 	end
-	if #NEXT == 0 then
+	self.entryFallback = #NEXT == 0
+	if self.entryFallback then
 		self:fallbackEntries(GROUND, NEXT)
 	end
 	table.sort(NEXT)
@@ -374,10 +379,10 @@ function StaticAM:canEnter(GROUND, i)
 end
 
 function StaticAM:fallbackEntries(GROUND, NEXT)
-	local control, ecoam = self.ai.controlam, self.ai.ecoam
-	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
-		local start = not self.ai.enemyam.DEAD[teamId] and ecoam:StartOf(teamId)
-		local i = start and control:NearNetwork(GROUND, start)
+	local control, enemyam, grid = self.ai.controlam, self.ai.enemyam, self.ai.gridgm
+	for team in pairs(enemyam.STARTS or {}) do
+		local base = not enemyam.DEAD[team] and grid:RawPosToIndex(enemyam:Base(team))
+		local i = base and control:NearNetwork(GROUND, base)
 		if i then
 			NEXT[#NEXT + 1] = i
 		end

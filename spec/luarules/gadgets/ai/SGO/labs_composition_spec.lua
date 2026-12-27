@@ -20,6 +20,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			return 0
 		end
 		SgoTeam.load(world)
+		world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 		labstm = SgoTeam.loadLabs(world)
 		SgoTeam.place(world, LAB_ID, "armlab", world.grid:GridToIndex(2, 2))
 		rec = { id = LAB_ID, UNIT = world.DEFS[ids.armlab] }
@@ -328,15 +329,21 @@ describe("SGO LabsTM, the composition of a lot", function()
 			}, LINES)
 		end)
 
-		it("with nothing seen has the starts of the enemy teams alive (order 95)", function()
+		it("with nothing seen has the bases of the enemy teams alive, not their starts (Players:Base)", function()
 			choose()
 			assert.equal(1, labstm.targetCount)
+			assert.equal(ENEMY_START, labstm.TARGETS[1] .. " " .. labstm.TARGETS[2])
+			world.ai.enemyam.Base = function()
+				return 700, 300
+			end
+			choose()
+			assert.same({ 1, 700, 300 }, { labstm.targetCount, labstm.TARGETS[1], labstm.TARGETS[2] })
 			world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = true }
 			choose()
 			assert.equal(0, labstm.targetCount)
 		end)
 
-		it("is the part of the targets reached: the blobs seen and the points contested, not the starts", function()
+		it("is the part of the targets reached: the blobs seen and the points contested, not the bases", function()
 			world.blobs.G = { { POS = { x = 100, z = 100 } } }
 			world.blobs.STATIC = { { POS = { x = 200, z = 100 } } }
 			world.points = {

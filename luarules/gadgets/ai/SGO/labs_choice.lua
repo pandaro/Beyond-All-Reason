@@ -32,7 +32,6 @@ local SPARE_LABS = 1 --@tune 1 4
 local AIR_LAB = false
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 
 local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 
@@ -55,8 +54,8 @@ function LabsTM:labKinds(COMMANDER)
 	return LIST
 end
 
---x, z of the targets in a row and their count: the ones of the last choice of a unit, else the starts of the
---living enemies
+--x, z of the targets in a row and their count: the ones of the last choice of a unit, else the bases of the
+--living enemies (Players:Base)
 function LabsTM:labTargets()
 	local TARGETS, count = {}, 0
 	if self.targetCount > 0 then
@@ -66,8 +65,8 @@ function LabsTM:labTargets()
 		return TARGETS, self.targetCount
 	end
 	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
-		local x, _, z = spGetTeamStartPosition(teamId)
-		if x and x >= 0 and not self.ai.enemyam.DEAD[teamId] then
+		local x, z = self.ai.enemyam:Base(teamId)
+		if x and not self.ai.enemyam.DEAD[teamId] then
 			count = count + 1
 			TARGETS[2 * count - 1], TARGETS[2 * count] = x, z
 		end

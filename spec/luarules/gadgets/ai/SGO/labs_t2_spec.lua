@@ -34,6 +34,7 @@ describe("SGO the level 2", function()
 			return 0
 		end
 		SgoTeam.load(world)
+		world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 		labstm = SgoTeam.loadLabs(world)
 		tactictm, managementtm, nanostm = world.ai.tactictm, world.ai.managementtm, world.ai.nanostm
 		builderstm, buildingstm = world.ai.builderstm, world.ai.buildingstm

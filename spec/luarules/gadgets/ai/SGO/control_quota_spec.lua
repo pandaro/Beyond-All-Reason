@@ -108,6 +108,28 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.is_false(control:Held(cell(4, 2))) -- closer to it than to our start
 	end)
 
+	it("has the enemy at the middle of its buildings known, not at its start (Players:Base)", function()
+		starts()
+		assert.is_true(control:Held(cell(4, 3)))
+		enemyam.START_SEEN[ENEMY] = true
+		for unitID, i in pairs({ [60] = cell(4, 1), [61] = cell(4, 5) }) do -- the middle: 4, 3
+			world:place(unitID, "mex", ENEMY, i)
+			enemyam:addStatic(unitID, world.DEFS[world.ids.mex], ENEMY)
+		end
+		later()
+		local MIDDLE = world.grid.CELLS[cell(4, 3)].POS
+		assert.is_false(control:Held(cell(4, 3)))
+		assert.same({ 0, MIDDLE.x, MIDDLE.z }, {
+			control.ENEMY_D[cell(4, 3)],
+			control.ENEMY_X[cell(4, 3)],
+			control.ENEMY_Z[cell(4, 3)],
+		})
+		enemyam.DEAD[ENEMY] = true
+		later()
+		control:Held(cell(4, 3))
+		assert.is_true(control.ENEMY_D[cell(4, 3)] > 0) -- a dead team has no base
+	end)
+
 	it("holds the quotas: held over due, no cap, of the team and of the alliance", function()
 		starts()
 		world:place(70, "mex", OURS, cell(1, 1))
@@ -117,7 +139,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		local mex, area, allyMex, allyArea = control:Quotas(OURS)
 		assert.is_near(3 / 2, mex, 1e-9) -- 8 spots, 2 alliances, 2 teams: 2 due
 		assert.is_near(3 / 4, allyMex, 1e-9)
-		-- 48 cells, 24 due to the alliance, 12 to a team: no enemy known but its start, every cell held is 1
+		-- 48 cells, 24 due to the alliance, 12 to a team: no enemy known but its base, every cell held is 1
 		assert.is_true(area > 1)
 		local held = 0
 		for i = 1, world.grid.gridArea do
