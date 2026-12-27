@@ -13,7 +13,8 @@
 --range of it (lookContact, once in its turn): under EXIT it gathers (gather, decision
 --19: the force gathers where it has cover) at the closest place covered by a turret of ours (within WALL_COVER of its
 --range) farther from the enemy than it is, but with the metal in overflow and an army over BANZAI_ARMY times the one of an
---enemy team ("banzai"); else, or with no such place, it FIGHTs to the enemy (fightForming)
+--enemy team ("banzai"); else, or with no such place, it FIGHTs to the enemy (fightForming). Out of contact, under EXIT,
+--it does not go to an enemy of the radar or the memory
 
 --TEMPORARY: the numbers of the contact and of the estimate
 local EXIT = 0.5 --@tune 0.1 1.1 (order 34, pandaro) our metal over theirs under which a squad that forms gathers
@@ -267,13 +268,13 @@ function MilitaryTM:turnForming(SQUAD)
 end
 
 --a squad that forms, not gathered: its enemy (formEnemy) makes it FIGHT to it, once (formFight, until there is none:
---turnForming). True while it fights
+--turnForming). Out of contact it goes to none that it would leave once in contact (formLeaves). True while it fights
 function MilitaryTM:fightForming(SQUAD)
 	if SQUAD.formFight then
 		return true
 	end
 	local BLOB = self:formEnemy(SQUAD)
-	if not BLOB then
+	if not BLOB or not self:inContact(SQUAD) and self.ai.tactictm:formLeaves(SQUAD) then
 		return false
 	end
 	SQUAD.formFight = true

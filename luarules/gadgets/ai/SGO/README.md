@@ -357,7 +357,7 @@ A unit of the army takes a post on the line of the team as soon as it is out of 
 - **The artillery** stands behind the others, at 0.8 of its own range, and its range widens no circle, contact nor line of theirs (`MilitaryTM.ArmyRange`); once called it keeps the contact with a target of its fight up to its own range (`lineEnemy`).
 - **The end of a fight of a line** (`turnLine`): the first turn with no enemy in contact nor coming, and all go back to their places; but as long as a called unit is on its way to a place with an enemy near (`lineHeld`) the fight stays open, with no new order nor target. In the black box ` held=` of the line `linefight` counts these turns.
 
-A unit with no post (the opening, before there is a front) stays at the rally point, under a turret of ours near the door of the lab (`coveredRally`), and FIGHTs an enemy in contact, dots of the radar too, and goes back once there is none (`formEnemy`); attacked under `EXIT` its squad gathers at the closest place covered by a turret of ours that is farther from the enemy.
+A unit with no post (the opening, before there is a front) stays at the rally point, under a turret of ours near the door of the lab (`coveredRally`), and FIGHTs an enemy in contact, dots of the radar too, and goes back once there is none (`formEnemy`), but under `EXIT` it does not go to one that it does not see; attacked under `EXIT` its squad gathers at the closest place covered by a turret of ours that is farther from the enemy.
 
 ### The trace
 

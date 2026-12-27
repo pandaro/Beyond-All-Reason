@@ -304,6 +304,19 @@ describe("SGO military_engage", function()
 				militarytm:turnSquad(F)
 				assert.equal(before + 2, #M.ordersOf(SgoTeam.CMD.MOVE))
 			end)
+
+			it("under EXIT, an enemy that goes in and out of the sight: no FIGHT to it", function()
+				turret(501, 100, 110) -- the cover: the cell of its rally point
+				local BLOB = enemy(300, 100, 1000)
+				BLOB.GUESS.count, BLOB.GUESS.metal, BLOB.GUESS.THREAT.G = 1, 1000, 1000
+				for turn = 1, 6 do
+					BLOB.KNOWN.count = turn % 2 == 0 and 1 or 0
+					world.frame = 20 * turn
+					militarytm:turnSquad(F)
+					M.nextTurn()
+				end
+				assert.same({ 0, false }, { M.fightsTo(300, 100), F.formFight })
+			end)
 		end)
 	end)
 end)
