@@ -367,7 +367,7 @@ A target that a scout gave up (`aggress`) or that the bombers did not kill (`bom
 | Wait | Deadline | From |
 | --- | --- | --- |
 | a support at the rally point | no | |
-| a wounded unit at a nano turret | yes | the timeout of its order on the road (`MilitaryB:TimeoutTo`), then `REPAIR_STALL` (450 frames) idle there with no health won |
+| a wounded unit at a nano turret | yes | the timeout of its order on the road (`MilitaryB:TimeoutTo`) and no other: there it stays as long as the turret is alive and reaches it, a busy one too |
 
 ### The estimate
 

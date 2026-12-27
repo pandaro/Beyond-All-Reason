@@ -427,7 +427,7 @@ end
 function MilitaryTM:planEnd(frame) --after the squads: the lines, the wounded, the supports, the scouts, drawings, traces, stats
 	local MISSIONS = self.MISSION_LIST
 	self:turnLines(frame)
-	self:turnWounded(frame)
+	self:turnWounded()
 	self:turnSupports()
 	for n = 1, #MISSIONS do
 		local RoundEnd = MISSIONS[n].RoundEnd

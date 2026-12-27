@@ -6,7 +6,6 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 local CMD = SgoTeam.CMD
 local BASE_X, BASE_Z = SgoTeam.BASE_X, SgoTeam.BASE_Z
 local REPAIR_REACH = 1500
-local REPAIR_STALL = 450
 local NEAR = 400 * 0.5 -- NANO_NEAR of the build distance of armnanotc
 
 describe("SGO military_repair", function()
@@ -99,12 +98,12 @@ describe("SGO military_repair", function()
 
 	describe("the wound", function()
 		it("leaves its squad, goes to NANO_NEAR of the closest nano turret", function()
-			nano(BASE_X + 600, BASE_Z)
+			local NANO = nano(BASE_X + 600, BASE_Z)
 			health(list[1], 40)
 			militarytm:wound(list[1])
-			assert.same({ true, 40, false, 1 }, {
+			assert.same({ true, NANO.id, false, 1 }, {
 				list[1].wounded,
-				list[1].health,
+				list[1].repairNano,
 				list[1].idleThere,
 				#SQUAD.MEMBERS,
 			})
@@ -165,35 +164,73 @@ describe("SGO military_repair", function()
 
 		it("back in a squad that forms over REPAIRED_HEALTH", function()
 			health(list[1], 89)
-			militarytm:turnWounded(world.frame)
-			assert.same({ 89, world.frame }, { list[1].health, list[1].repairFrame })
+			militarytm:turnWounded()
+			assert.is_true(list[1].wounded)
 			health(list[1], 90)
-			militarytm:turnWounded(world.frame)
+			militarytm:turnWounded()
 			assert.same({ false, false, 1 }, { list[1].wounded, list[1].unrepaired, militarytm.counts.repaired })
 			assert.same({}, militarytm.WOUNDED)
 			assert.equal(militarytm.FORMING.bot, list[1].squad)
 		end)
 
-		it("back unrepaired when idle there with no health won for REPAIR_STALL", function()
+		it("stays by a turret alive and in reach whatever the time", function()
+			M.moveTo({ list[1] }, BASE_X + 200, BASE_Z) -- at the edge of its reach
 			militarytm:repairIdle(list[1])
-			local frame = list[1].repairFrame
-			militarytm:repairIdle(list[1]) -- the first idle counts
-			militarytm:turnWounded(frame + REPAIR_STALL)
-			assert.is_true(list[1].wounded)
-			militarytm:turnWounded(frame + REPAIR_STALL + 1)
-			assert.same({ false, true, 1 }, { list[1].wounded, list[1].unrepaired, militarytm.counts.unrepaired })
+			local mark = #world.orders
+			world.frame = world.frame + 100000
+			militarytm:turnWounded()
+			assert.same({ true, mark }, { list[1].wounded, #world.orders })
 		end)
 
-		it("waiting at the rally point, to a nano turret built since", function()
+		it("idle out of the reach of its turret: back, with no other order to it", function()
+			world.env.DebugGM.BLACKBOX = true
+			M.moveTo({ list[1] }, BASE_X + 199, BASE_Z)
+			militarytm:turnWounded()
+			assert.is_true(list[1].wounded) -- on its way
+			local moves = #M.ordersOf(CMD.MOVE)
+			world.frame = world.frame + 30
+			militarytm:repairIdle(list[1])
+			militarytm:turnWounded()
+			assert.same({ false, true, 1 }, { list[1].wounded, list[1].unrepaired, militarytm.counts.unrepaired })
+			assert.equal(moves, #M.ordersOf(CMD.MOVE))
+			assert.equal(1, #M.lines(" wounded_back def=armpw how=far frames=30$"))
+		end)
+
+		it("its turret dead, on the way or there: to another one, or back with none", function()
+			local OTHER = nano(BASE_X + 900, BASE_Z)
+			SgoTeam.dead(world, NANO.id)
+			militarytm:turnWounded()
+			assert.same({ OTHER.id, true }, { list[1].repairNano, list[1].wounded })
+			assert.same({ list[1].id, CMD.MOVE, BASE_X + 900 - NEAR, BASE_Z }, lastOrder())
+			M.moveTo({ list[1] }, BASE_X + 900 - NEAR, BASE_Z)
+			militarytm:repairIdle(list[1])
+			SgoTeam.dead(world, OTHER.id)
+			world.env.DebugGM.BLACKBOX = true
+			militarytm:turnWounded()
+			assert.same({ false, true }, { list[1].wounded, list[1].unrepaired })
+			assert.equal(1, #M.lines(" wounded_back def=armpw how=noturret "))
+		end)
+
+		it("a turret given away counts as gone", function()
+			world.units[NANO.id].team = SgoTeam.TEAM + 1
+			assert.is_nil(militarytm:repairTurret(list[1]))
+		end)
+
+		it("at the rally point: back at once with no turret, to one built since", function()
 			SgoTeam.dead(world, NANO.id)
 			militarytm.RALLY.bot = { x = 700, z = 600 }
 			militarytm:toRepair(list[1])
+			militarytm:turnWounded()
+			assert.same({ "rally", true }, { list[1].repairAt, list[1].wounded }) -- on its way
 			militarytm:repairIdle(list[1])
-			militarytm:turnWounded(world.frame)
-			assert.equal("rally", list[1].repairAt)
-			nano(BASE_X + 600, BASE_Z)
-			militarytm:turnWounded(world.frame)
-			assert.same({ "nano", false }, { list[1].repairAt, list[1].idleThere })
+			local BUILT = nano(BASE_X + 600, BASE_Z)
+			militarytm:turnWounded()
+			assert.same({ BUILT.id, "nano", false }, { list[1].repairNano, list[1].repairAt, list[1].idleThere })
+			SgoTeam.dead(world, BUILT.id)
+			militarytm:toRepair(list[1])
+			militarytm:repairIdle(list[1])
+			militarytm:turnWounded()
+			assert.same({ false, true }, { list[1].wounded, list[1].unrepaired })
 		end)
 
 		it("woundedDead: counted, its line", function()

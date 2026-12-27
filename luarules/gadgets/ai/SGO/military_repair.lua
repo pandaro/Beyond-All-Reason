@@ -6,13 +6,14 @@ shard_include("faction_lists")
 --timeout, near the closest nano turret of ours, which repairs it on its patrol (NanosB); with none, to the rally point of
 --its network. A wounded unit that dies on its way is counted (woundedDead, a line wounded_dead in the black box). The
 --short list of the wounded is looked at every turn: over REPAIRED_HEALTH the unit is back in the squad that forms in its
---network; idle there with no health won for REPAIR_STALL frames, it is back unrepaired. Who is hurt on the line and has
---no nano turret near its rally point is healed where it stands, by a rez (woundedFor, MilitaryTM:rezHeal)
+--network; till then it stays as long as its nano turret is alive and reaches it, a busy one too. Its turret gone, on the
+--way too, or idle at the rally point, it goes to another one, or is back unrepaired with none; idle out of the reach of
+--its turret, it is back unrepaired. Who is hurt on the line and has no nano turret near its rally point is healed where
+--it stands, by a rez (woundedFor, MilitaryTM:rezHeal)
 
 --TEMPORARY: the numbers of the repair
 local RETREAT_HEALTH = 0.5 --@tune 0.25 0.75 share of its health under which a unit goes to be repaired (BARb behaviour.json, retreat)
 local REPAIRED_HEALTH = 0.9 --@tune 0.6 1 share of its health over which it is back
-local REPAIR_STALL = 450 --@tune 225 900 frames idle where it is repaired, with no health won, after which it is back unrepaired
 local NANO_NEAR = 0.5 --@tune 0.25 1 share of the build distance of a nano turret, from it, where the unit waits
 local REPAIR_REACH = 1500 --@tune 750 3000 elmos from the rally point within which a nano turret of ours makes a wounded unit go
 
@@ -153,9 +154,7 @@ end
 
 function MilitaryTM:wound(behaviour) --the unit leaves its squad and goes to be repaired
 	self:leave(behaviour)
-	local health = self:hurt(behaviour) or 0
-	behaviour.wounded, behaviour.health, behaviour.repairFrame, behaviour.idleThere = true, health, 0, false
-	behaviour.woundFrame = spGetGameFrame()
+	behaviour.wounded, behaviour.idleThere, behaviour.woundFrame = true, false, spGetGameFrame()
 	self.WOUNDED[#self.WOUNDED + 1] = behaviour
 	self.counts.wounded = self.counts.wounded + 1
 	self:toRepair(behaviour)
@@ -239,33 +238,54 @@ function MilitaryTM:toRepair(behaviour)
 		local RALLY = self.RALLY[behaviour.UNIT.mtype]
 		toX, toZ = RALLY and RALLY.x or x, RALLY and RALLY.z or z
 	end
-	behaviour.repairAt, behaviour.idleThere = nano and "nano" or "rally", false
+	behaviour.repairAt, behaviour.repairNano, behaviour.idleThere = nano and "nano" or "rally", nano and nano.id, false
 	behaviour.repairX, behaviour.repairZ = toX, toZ
 	behaviour:Order(CMD.MOVE, toX, toZ, behaviour:TimeoutTo(x, z, toX, toZ), "repair")
 end
 
 function MilitaryTM:repairIdle(behaviour) --a wounded unit is where it is repaired (or its order was dropped)
-	if not behaviour.idleThere then
-		behaviour.idleThere, behaviour.repairFrame = true, spGetGameFrame()
+	behaviour.idleThere = true
+end
+
+--the card of the nano turret where the wounded unit goes, or waits; nil if it is gone
+function MilitaryTM:repairTurret(behaviour)
+	local CARD = behaviour.repairNano and self.ai.alliesam:Unit(behaviour.repairNano)
+	return CARD and not CARD.dead and CARD.team == self.teamId and repairs(CARD) and CARD or nil
+end
+
+local function inReach(behaviour, NANO) --the nano turret reaches the unit from where it is
+	local x, z = behaviour:Position()
+	local reach = NANO.UNIT.buildDistance or 0
+	return x ~= nil and Toolbox.DistanceSquared(x, z, NANO.x, NANO.z) <= reach * reach
+end
+
+function MilitaryTM:repairElsewhere(behaviour) --to a nano turret of ours; with none, back unrepaired
+	if self:hasNano() then
+		self:toRepair(behaviour)
+	else
+		self:healed(behaviour, false, "noturret")
 	end
 end
 
---every wounded unit: back over REPAIRED_HEALTH, or idle with no health won for REPAIR_STALL frames; waiting at the rally
---point, to a nano turret built since
-function MilitaryTM:turnWounded(frame)
+--every wounded unit: back over REPAIRED_HEALTH; its nano turret gone, or idle at the rally point, elsewhere; idle out of
+--the reach of its turret (its order was dropped, or the road is closed), back unrepaired
+function MilitaryTM:turnWounded()
 	local WOUNDED = self.WOUNDED
 	for n = #WOUNDED, 1, -1 do
 		local behaviour = WOUNDED[n]
 		local health, maxHealth = behaviour:Health()
 		if health then
 			if health >= REPAIRED_HEALTH * maxHealth then
-				self:healed(behaviour, true)
-			elseif health > behaviour.health then
-				behaviour.health, behaviour.repairFrame = health, frame
-			elseif behaviour.idleThere and frame - behaviour.repairFrame > REPAIR_STALL then
-				self:healed(behaviour, false)
-			elseif behaviour.idleThere and behaviour.repairAt == "rally" and self:hasNano() then
-				self:toRepair(behaviour)
+				self:healed(behaviour, true, "repaired")
+			elseif behaviour.repairAt == "nano" then
+				local NANO = self:repairTurret(behaviour)
+				if not NANO then
+					self:repairElsewhere(behaviour)
+				elseif behaviour.idleThere and not inReach(behaviour, NANO) then
+					self:healed(behaviour, false, "far")
+				end
+			elseif behaviour.idleThere then
+				self:repairElsewhere(behaviour)
 			end
 		end
 	end
@@ -282,8 +302,9 @@ function MilitaryTM:unwound(behaviour) --out of the list of the wounded
 	end
 end
 
---back from the repair: it joins the squad that forms
-function MilitaryTM:healed(behaviour, repaired)
+--back from the repair: it joins the squad that forms; how: why it is back (repaired, noturret, far), for its line
+--wounded_back in the black box
+function MilitaryTM:healed(behaviour, repaired, how)
 	self:unwound(behaviour)
 	if repaired then
 		self.counts.repaired = self.counts.repaired + 1
@@ -291,6 +312,12 @@ function MilitaryTM:healed(behaviour, repaired)
 		self.counts.unrepaired = self.counts.unrepaired + 1
 	end
 	behaviour.unrepaired = not repaired
+	if DebugGM.BLACKBOX then
+		local frame = spGetGameFrame()
+		local text = "def=%s how=%s frames=%d"
+		local line = string.format(text, behaviour.UNIT.name, how, frame - behaviour.woundFrame)
+		DebugGM.BB(frame, self.teamId, "wounded_back", line)
+	end
 	self:toSquad(behaviour)
 end
 

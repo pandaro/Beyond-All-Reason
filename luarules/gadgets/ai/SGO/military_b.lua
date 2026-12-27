@@ -45,7 +45,7 @@ function MilitaryB:Init()
 	self.waiting = false ---@type boolean of a support: on its way to the rally point, or there
 	self.rallyTimeout = 0 ---@type integer of a support: the timeout of its last MOVE to the rally point, 0 if none
 	self.wounded = false ---@type boolean being repaired (military_repair.lua)
-	self.health, self.repairFrame = 0, 0 ---@type number, integer of a wounded unit: the most health seen, and when
+	self.repairNano = nil ---@type integer? of a wounded unit: the nano turret where it goes, nil at the rally point
 	self.idleThere = false ---@type boolean of a wounded unit: idle where it is repaired
 	self.repairAt = "" ---@type string of a wounded unit: "nano" or "rally"
 	self.repairX, self.repairZ, self.woundFrame = 0, 0, 0 ---@type number, number, integer where it goes, and when

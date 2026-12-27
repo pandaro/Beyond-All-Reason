@@ -224,7 +224,7 @@ describe("SGO military_intercept", function()
 				{ militarytm:GuardForce(), select(2, militarytm:GuardForce()), select(3, militarytm:GuardMiddle()) }
 			)
 			look(120)
-			militarytm:healed(list[1], true)
+			militarytm:healed(list[1], true, "repaired")
 			assert.same({ -3, true }, { list[1].post, list[1].guard })
 			militarytm:Remove(list[1])
 			assert.same({ 54, 1 }, { militarytm:GuardForce() })
