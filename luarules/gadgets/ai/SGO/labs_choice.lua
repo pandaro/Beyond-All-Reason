@@ -38,6 +38,8 @@ function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
 	self.newLabId = nil ---@type integer? the other lab of the last choice
 	self.newLabKnown = false ---@type boolean it is chosen in this turn (ChoiceTurn)
 	self.newLabWritten = false ---@type boolean its line is written
+	self.openingScouts = math.random(Openings.SCOUTS) ---@type integer the scouts of ScoutBatch, one draw a team
+	self.scoutLab = nil ---@type table|false|nil the first lab of the team while it makes them; nil before, false after
 end
 
 --the T1 labs that COMMANDER builds (the hovers are 1.5), but the ones that make planes: their UNITs
@@ -318,6 +320,38 @@ function LabsTM:AirBatch(rec, executor)
 	end
 	AIR_BATCH.type = kind == "scout" and "scout" or "army"
 	return executor:Accept(AIR_BATCH, rec) and AIR_BATCH or false
+end
+
+-- the scouts of the opening (order 120, pandaro: how many is how aggressive the team starts)
+
+local SCOUT_BATCH = { type = "scout", size = 1 } ---@type table the batch of ScoutBatch, used again
+
+--the scouts of the opening, one batch, before any other unit of the first lab of the team that is ready; nil for the labs
+--after it, and for a lab that makes no scout by itself (LotsGM: the cheapest of its army, of Candidates, is none here)
+function LabsTM:ScoutBatch(rec, executor)
+	if self.scoutLab ~= nil then
+		return nil
+	end
+	self.scoutLab = rec
+	SCOUT_BATCH.size = self.openingScouts
+	if self.ai.lotsgm:Candidates(rec.UNIT.defId, "scout") and executor:Accept(SCOUT_BATCH, rec) then
+		return SCOUT_BATCH
+	end
+	self:scoutsOver(rec, 0)
+	return nil
+end
+
+--the lab rec makes no more scouts of the opening, if it was making them: all are out, or its queue is gone (it is dead, or
+--idle), or it makes none. "[SGO bb] <frame> <team> openscouts lab=600 name=armlab drawn=4 born=4", once a team
+function LabsTM:scoutsOver(rec, born)
+	if self.scoutLab ~= rec then
+		return
+	end
+	self.scoutLab = false
+	if DebugGM.BLACKBOX then
+		local text = string.format("lab=%d name=%s drawn=%d born=%d", rec.id, rec.UNIT.name, self.openingScouts, born)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "openscouts", text)
+	end
 end
 
 -- the cadence of the builders (order 64, pandaro: no least, no most)

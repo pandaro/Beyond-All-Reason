@@ -308,6 +308,7 @@ end
 
 function LabsTM:clear(rec) --no batch in the lab
 	local BATCHES = rec.BATCHES
+	self:scoutsOver(rec, BATCHES[1] and BATCHES[1].out or 0) --the scouts are its first batch
 	for n = #BATCHES, 1, -1 do
 		local batch = BATCHES[n]
 		self.QUEUED[batch.type] = self.QUEUED[batch.type] - (batch.size - batch.entered)
@@ -331,13 +332,16 @@ function LabsTM:RaidersMade()
 	return metal, count
 end
 
---the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: the mobile radar
---(RadarBatch, order 105), or of the advanced lab (T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
+--the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: the scouts of the
+--opening, of the first lab (ScoutBatch, order 120), or the mobile radar (RadarBatch, order 105), or of the advanced lab (T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
 --wants, else nothing), or of a T1 lab with an advanced lab of ours finished (T1Batch, order 60: no army), or a builder by
 --the cadence, or the soldier before one of the first (BuilderBatch, orders 63, 89), else the intent that Pick gives
 --it
 function LabsTM:nextBatch(rec)
-	local BATCH = self:RadarBatch(rec, self) or self:T2Batch(rec, self) or self:EngineerBatch(rec, self)
+	local BATCH = self:ScoutBatch(rec, self)
+		or self:RadarBatch(rec, self)
+		or self:T2Batch(rec, self)
+		or self:EngineerBatch(rec, self)
 	if BATCH then
 		return BATCH.type, BATCH.size
 	end
@@ -571,6 +575,7 @@ function LabsTM:left(batch) --a unit of the batch is out of the lab
 	end
 	self:chain(rec, batch)
 	if batch.out >= batch.size then
+		self:scoutsOver(rec, batch.out)
 		local BATCHES = rec.BATCHES
 		for n, other in ipairs(BATCHES) do
 			if other == batch then

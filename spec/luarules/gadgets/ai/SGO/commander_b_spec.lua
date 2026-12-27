@@ -182,12 +182,12 @@ describe("SGO CommanderB (order 49)", function()
 			local function ruleWith(CONSTANTS, drawn)
 				SgoTeam.PINNED["placement_spots.lua"] = CONSTANTS
 				world = SgoTeam.new(SPOTS)
+				SgoTeam.load(world)
 				local random = world.env.math.random
 				world.env.math.random = function(count)
 					assert.equal(6, count)
 					return assert(drawn, "a draw")
 				end
-				SgoTeam.load(world)
 				world.env.DebugGM.BLACKBOX = true -- load turns it off
 				world.ai.placementtm:initSpots()
 				world.env.math.random = random

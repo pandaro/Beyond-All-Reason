@@ -277,7 +277,7 @@ function INPUTS.armyQuota(self)
 	return quota(self:Input("armyShare"), ARMY_SHARE)
 end
 
-function INPUTS.unscouted(self) --how old our look at the map is; 0 in the opening: its lots are not scouts
+function INPUTS.unscouted(self) --how old our look at the map is; 0 in the opening: the vote makes no scouts in it
 	return self.ai.managementtm:OpeningOver() and self.ai.scoutedam:Unscouted() or 0
 end
 

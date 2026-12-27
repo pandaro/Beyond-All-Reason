@@ -47,6 +47,7 @@ describe("SGO LabsTM and LabsB", function()
 		world.env.LabsTM.UNIT_INPUTS.returns = function() -- the same unit again: the lots are the point here
 			return 0
 		end
+		labstm.scoutLab = false -- the scouts of the opening are over
 		newLab()
 		-- the cadence of the builders apart (orders 63, 89: cadence() takes it back): the vote makes the first two at once
 		labstm.BuilderBatch = function() end
@@ -656,6 +657,7 @@ describe("SGO LabsTM and LabsB", function()
 			world.env.LabsTM.UNIT_INPUTS.returns = function()
 				return 0
 			end
+			labstm.scoutLab = false -- the scouts of the opening are over
 			newLab()
 		end)
 
@@ -780,6 +782,82 @@ describe("SGO LabsTM and LabsB", function()
 			world.unreachable["896 640"] = true -- the start of the enemy, the only target
 			finishLab()
 			assert.are.same({ "armck 1", "armck 1", "armck 1" }, asked(3))
+		end)
+
+		-- order 120 (pandaro)
+		describe("with the scouts of the opening", function()
+			local FIRST = { "armck 1", "armpw 1", "armck 1", "armpw 1", "armck 1" }
+
+			local function draw(count)
+				labstm.scoutLab, labstm.openingScouts = nil, count
+				world.env.DebugGM.BLACKBOX = true
+			end
+
+			-- another lab, finished: the first command of its first batch, and how many
+			local function secondLab()
+				SgoTeam.place(world, LAB_ID + 1, "armlab", cell(3, 2))
+				SgoTeam.arrived(world, LAB_ID + 1, "LabsB"):OwnerBuilt()
+				for _, order in ipairs(ordersOf(LAB_ID + 1)) do
+					if order.commands[1] < 0 then
+						return order.commands[1], #order.commands
+					end
+				end
+			end
+
+			it("are from 1 to 5, each of them drawn", function()
+				world.env.math.random = math.random
+				local DRAWN = {}
+				for _ = 1, 500 do
+					labstm:initLabs()
+					DRAWN[labstm.openingScouts] = true
+				end
+				assert.are.same({ true, true, true, true, true }, DRAWN)
+			end)
+
+			it("are the scouts drawn, in one batch, then the units of before", function()
+				for count = 1, 5 do
+					world.orders, labstm.LABS = {}, {}
+					world.units = {}
+					world.ai.alliesam:ClearPurposes(SgoTeam.TEAM)
+					draw(count)
+					newLab()
+					finishLab()
+					local LIST = asked(6)
+					assert.are.equal("armflea " .. count, LIST[1])
+					assert.are.same(FIRST, { unpack(LIST, 2, 6) })
+					assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=" .. count .. " born=" .. count))
+				end
+				assert.are.equal(5, #lines("openscouts"))
+			end)
+
+			it("are none for a lab that makes no scout: a builder first, not the cheapest of its army", function()
+				draw(3)
+				world.ai.lotsgm.CANDIDATES[ids.armlab].scout = nil
+				finishLab()
+				assert.are.same(FIRST, asked(5))
+				assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=3 born=0"))
+			end)
+
+			it("are none for the second lab, while the first makes them", function()
+				draw(2)
+				finishLab()
+				assert.are.equal(-ids.armflea, batches()[1][1])
+				assert.are.same({ -ids.armck, 1 }, { secondLab() })
+				labB:OwnerDead()
+				assert.are.equal(1, #lines("openscouts"))
+			end)
+
+			it("are over with the first lab dead halfway: the next one starts with the builder", function()
+				draw(3)
+				finishLab()
+				produce("armflea", true)
+				produce("armflea")
+				assert.are.equal(0, #lines("openscouts"))
+				labB:OwnerDead()
+				assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=3 born=1"))
+				assert.are.same({ -ids.armck, 1 }, { secondLab() })
+				assert.are.equal(1, #lines("openscouts"))
+			end)
 		end)
 	end)
 

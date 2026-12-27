@@ -1,6 +1,6 @@
 --the opening of a team, as data: what the commander and the builders of the labs do in the first minutes. The first lab has
---no queue of its own (order 89: LabsTM:BuilderBatch, the first builder at once, then a soldier before each of the first
---FIRST_BUILDERS). Order 95 (pandaro): the opening is over by its factors, not by events (ManagementTM:LookOpening): a lab
+--no queue of its own (order 120: LabsTM:ScoutBatch, its scouts if it makes any; order 89: LabsTM:BuilderBatch, a builder,
+--then a soldier before each of the others of the first FIRST_BUILDERS). Order 95 (pandaro): the opening is over by its factors, not by events (ManagementTM:LookOpening): a lab
 --and a tower that fires at the ground finished, the energy income at ENERGY, and the first FIRST_BUILDERS builders out
 --together once (pandaro, 27 December); from then on the utility decides alone, until there
 --is no lab at all and no builder can make it (S8: it is open again until a lab is finished). A factor without a place
@@ -32,6 +32,7 @@ Openings = {
 	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST
 	ENERGY = 40, --@tune 20 80 the energy income of a team out of its opening (STAI: energy over 40)
 	FIRST_BUILDERS = 3, --@tune 2 4 the builders of level 1 out together that end the opening (pandaro)
+	SCOUTS = 5, --the most scouts that the first lab of a team makes before anything else, drawn from 1 (pandaro)
 	FAR = 0.1, --@tune 0.05 0.3 the part of the weight of a job of the base for who is far, with another builder there
 	--the level 2 (LabsTM, labs_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder
