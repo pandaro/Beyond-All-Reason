@@ -360,7 +360,7 @@ A unit with no post (the opening, before there is a front) stays at the rally po
 
 ### The trace
 
-A target that a scout gave up (`aggress`) or that the bombers did not kill (`bomb`) goes to the trace of `MilitaryTM` (`Fail`): it is not tried again for a while, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`).
+A target that the bombers did not kill (`bomb`) goes to the trace of `MilitaryTM` (`Fail`): it is not tried again for a while, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`). A prey that a scout gave up is not in it: it is closed to that scout alone (`scout.LEFT`) until it arrives at a cell; another scout may attack it at once.
 
 ### The deadlines
 

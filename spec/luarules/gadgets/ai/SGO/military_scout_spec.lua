@@ -19,7 +19,6 @@ local DANGER_GAP = 90
 local DANGER_AHEAD = 1500
 local SIGHT = 600 -- of armflea, the scout here: the reach of its aggression
 local AGGRESS_FRAMES = 450
-local AGGRESS_LEFT = 1800
 local ROUTE_COST = 60
 local FLEA_PER_FRAME = 132 / 30 -- elmos a frame of armflea
 
@@ -1037,7 +1036,7 @@ describe("SGO military_scout", function()
 			end
 		)
 
-		it("preyFor: not a plane, an object, one out of sight, nor one given up lately", function()
+		it("preyFor: not a plane, an object, one out of sight, nor one it gave up", function()
 			local ENEMY = enemy(900, "armck", 300, 100, "con")
 			for _, CHANGE in ipairs({
 				{ "set", "radar" },
@@ -1050,9 +1049,47 @@ describe("SGO military_scout", function()
 				assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame), key)
 				ENEMY[key] = before
 			end
-			militarytm:Fail("aggress", 900, world.frame - AGGRESS_LEFT + 1, AGGRESS_LEFT)
+			scout.LEFT[900] = true
 			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
-			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame + 1))
+			building(950, "armmex", 500, 100, "mex")
+			scout.LEFT[950] = true
+			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
+			scout.LEFT[900] = nil
+			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
+		end)
+
+		it("another scout may attack the prey that one left", function()
+			local other = M.unit("armflea", 100, 100)
+			enemy(900, "armck", 300, 100, "con")
+			militarytm:aggress(scout, 900, world.frame)
+			militarytm:endAggress(scout, "hit", world.frame)
+			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
+			assert.is_true(militarytm:preyFor(other, 100, 100, world.frame))
+			assert.equal(900, other.aggress)
+		end)
+
+		it("of two preys left none is taken again before the arrival", function()
+			enemy(900, "armck", 300, 100, "con")
+			enemy(901, "armck", 400, 100, "con")
+			for _, id in ipairs({ 900, 901 }) do
+				assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
+				assert.equal(id, scout.aggress)
+				militarytm:endAggress(scout, "timeout", world.frame)
+			end
+			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
+			assert.same({ [900] = true, [901] = true }, scout.LEFT)
+		end)
+
+		it("a timeout does not clear the preys left; no time does", function()
+			enemy(900, "armck", 300, 100, "con")
+			militarytm:aggress(scout, 900, world.frame)
+			militarytm:endAggress(scout, "gone", world.frame)
+			world.ages[cell(3, 2)] = 5000
+			pick()
+			world.frame = scout.timeout + 100000
+			militarytm:turnScouts(world.frame)
+			assert.equal(1, militarytm.SCOUT_ENDS.timeout)
+			assert.same({ false, { [900] = true } }, { scout.aggress, scout.LEFT })
 		end)
 
 		it("preyFor: a building of the economy alive, the closest of the prey", function()
@@ -1090,10 +1127,7 @@ describe("SGO military_scout", function()
 			assert.equal(901, scout.aggress)
 			ENEMY.set = "radar"
 			militarytm:turnAggress(scout, 100, 100, frame + 1)
-			assert.same(
-				{ false, 1, frame + 1 + AGGRESS_LEFT },
-				{ scout.aggress, militarytm.AGGRESS_ENDS.gone, militarytm.FAILED.aggress[901].till }
-			)
+			assert.same({ false, 1, { [901] = true } }, { scout.aggress, militarytm.AGGRESS_ENDS.gone, scout.LEFT })
 			ENEMY.set = "los"
 			militarytm:aggress(scout, 901, frame)
 			militarytm:turnAggress(scout, 100, 100, frame + AGGRESS_FRAMES)
@@ -1107,12 +1141,12 @@ describe("SGO military_scout", function()
 			assert.equal(1, militarytm.AGGRESS_ENDS.weak)
 			militarytm:aggress(scout, 901, frame)
 			world.units[901] = nil
-			militarytm.FAILED.aggress = {}
+			scout.LEFT[901] = nil
 			militarytm:turnAggress(scout, 100, 100, frame + 1)
-			assert.same({ 1, nil }, { militarytm.AGGRESS_ENDS.killed, militarytm.FAILED.aggress[901] })
+			assert.same({ 1, nil }, { militarytm.AGGRESS_ENDS.killed, scout.LEFT[901] })
 			assert.equal(
 				1,
-				#M.lines(" scout scout=%d+ def=armflea kind=aggress prey=armck frames=1 how=killed push=0.00$")
+				#M.lines(" scout scout=%d+ def=armflea kind=aggress prey=armck id=901 frames=1 how=killed push=0.00$")
 			)
 		end)
 	end)

@@ -39,9 +39,9 @@ local COUNTS = {
 	"rezHeals", --the wounded of the line taken by a rez (order 95)
 }
 MilitaryTM.COUNTS = COUNTS
---the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. aggress: a prey that a
---scout gave up (military_scout.lua); bomb: a target whose bombers retreated, died or did not arrive (military_bomb.lua)
-local TRACE_KINDS = { "aggress", "bomb" }
+--the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. bomb: a target whose
+--bombers retreated, died or did not arrive (military_bomb.lua)
+local TRACE_KINDS = { "bomb" }
 local NO_MISSIONS = {} --the black box off (UnitDead)
 --a failure holds against a squad with less than FORCE_AGAIN times the force that failed (the user: unless something
 --changes: the force, or what is known of the target)

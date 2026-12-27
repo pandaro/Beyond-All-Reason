@@ -517,23 +517,22 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(cell(3, 2), scout.targetCell)
 		end)
 
-		it("forgets a prey given up once AGGRESS_LEFT is over: 1000 of them leave nothing behind", function()
+		it("a prey given up is attacked again only after an arrival", function()
 			local scout = unit("armflea", 100, 100)
 			SgoTeam.place(world, 900, "armck", 1, 300, 300, SgoTeam.ENEMY_TEAM)
 			local ENEMY = { id = 900, set = "los", UNIT = world.DEFS[world.ids.armck] }
 			world.enemies[1], world.enemyUnits[900] = ENEMY, ENEMY
-			world.frame = 1000
-			for id = 5000, 5999 do -- given up, and gone from sight since
-				militarytm:Fail("aggress", id, 1000, 1800)
-			end
-			militarytm:Fail("aggress", 900, 1000, 1800)
+			world.ages[cell(3, 2)] = 5000
 			turn()
-			assert.is_false(scout.aggress) -- given up a moment ago
-			world.frame = 1000 + 1800
-			militarytm.scoutPreyLook = -math.huge
-			turn(0)
 			assert.equal(900, scout.aggress)
-			assert.is_nil(next(militarytm.FAILED.aggress))
+			militarytm:endAggress(scout, "gone", world.frame)
+			militarytm.scoutPreyLook = -math.huge
+			turn(world.env.Schedule.STEP)
+			assert.same({ false, cell(3, 2) }, { scout.aggress, scout.targetCell })
+			world.units[scout.id].x, world.units[scout.id].z = 640, 384
+			militarytm.scoutPreyLook = -math.huge
+			turn(world.env.Schedule.STEP)
+			assert.same({ 1, 900, {} }, { militarytm.SCOUT_ENDS.arrived, scout.aggress, scout.LEFT })
 		end)
 
 		it("does not attack what an armed enemy near it defends", function()
@@ -879,11 +878,11 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				assert.same({ 1400, 400, 150 }, { RECORD.till, RECORD.force, RECORD.lost })
 				assert.is_false(militarytm:Failed("bomb", 900, 1400))
 				assert.is_nil(militarytm.FAILED.bomb[900]) -- past its frame: removed
-				militarytm:Fail("aggress", 900, 1000, 900)
-				militarytm:forgetFailed("aggress", 1899)
-				assert.is_table(militarytm.FAILED.aggress[900])
-				militarytm:forgetFailed("aggress", 1900)
-				assert.is_nil(militarytm.FAILED.aggress[900])
+				militarytm:Fail("bomb", 900, 1000, 900)
+				militarytm:forgetFailed("bomb", 1899)
+				assert.is_table(militarytm.FAILED.bomb[900])
+				militarytm:forgetFailed("bomb", 1900)
+				assert.is_nil(militarytm.FAILED.bomb[900])
 			end
 		)
 	end)

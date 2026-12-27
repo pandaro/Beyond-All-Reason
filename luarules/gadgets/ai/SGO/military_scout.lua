@@ -20,7 +20,8 @@
 --again at once, at most once every DANGER_GAP frames; an enemy within a danger known at the last pick of the scout,
 --with a cell or none, changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) only if it hits it and nobody hits the scout (hitsSafe: order 103, 6), the
---builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
+--builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. A prey that it gave up is closed to it
+--(scout.LEFT), not to the other scouts, until it arrives at a cell (pandaro). It is not an
 --option of LabsTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
 --and of every attack, and a line know every KNOW_FRAMES.
 --How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
@@ -49,7 +50,6 @@ local DANGER_FRAMES = 450 --@tune 225 900 frames a danger is avoided
 local DANGER_GAP = 90 --@tune 30 300 frames between two picks of a scout for a danger
 local DANGER_AHEAD = 1500 --@tune 750 3000 elmos of its road ahead of a scout where an enemy is a danger
 local AGGRESS_FRAMES = 450 --@tune 225 900 the timeout of an attack
-local AGGRESS_LEFT = 1800 --@tune 900 3600 frames a prey given up is not attacked again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where its cells are dearer
 local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (EnemyAM knows the range of buildings)
@@ -166,6 +166,7 @@ function MilitaryTM:addScout(scout) --it is there
 	self.SCOUTS[#self.SCOUTS + 1] = scout
 	scout.ROUTE, scout.routeCount = {}, 0 ---@type number[], integer its waypoints, x and z in a row
 	scout.aggress, scout.aggressTimeout, scout.aggressLook = false, 0, 0 ---@type integer|false, integer, integer
+	scout.LEFT = {} ---@type table<integer, boolean> unit ID -> a prey it gave up since it last arrived at a cell
 	scout.dangerFrame = -DANGER_GAP ---@type integer
 	scout.homing = false ---@type boolean its last order is the one of scoutHome
 	scout.TRIP = { on = false, frame = 0, cell = 0, value = 0, road = 0, roads = 0, aggressFrame = 0, prey = "" }
@@ -216,9 +217,6 @@ function MilitaryTM:turnScouts(frame)
 		self.nextKnow = frame + KNOW_FRAMES
 		self:knowLine(frame)
 	end
-	if look then
-		self:forgetFailed("aggress", frame) --the prey given up that died or went out of sight too
-	end
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
@@ -244,6 +242,9 @@ function MilitaryTM:turnScouts(frame)
 				if arrived then
 					self.counts.scouted = self.counts.scouted + 1
 					self.ARRIVED[scout.targetCell] = frame
+					for id in pairs(scout.LEFT) do
+						scout.LEFT[id] = nil
+					end
 				end
 				self:release(scout)
 			end
@@ -853,7 +854,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 		local ENEMY = SIGHT[n] --[[@as table]]
 		local UNIT = ENEMY.UNIT ---@type table
 		if UNIT.category ~= "object" and UNIT.mtype ~= "air" then
-			if not self:Failed("aggress", ENEMY.id, frame) then
+			if not scout.LEFT[ENEMY.id] then
 				local ex, ez = ENEMY.x, ENEMY.z
 				local distance = Toolbox.DistanceSquared(x, z, ex, ez)
 				local category = UNIT.category ---@type string
@@ -871,7 +872,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 			local POS = BUILDING.POS
 			local distance = Toolbox.DistanceSquared(x, z, POS.x, POS.z)
 			local better = not bestPrey or distance < closest
-			local left = self:Failed("aggress", BUILDING.id, frame)
+			local left = scout.LEFT[BUILDING.id]
 			if better and distance <= reach * reach and not left then
 				if self:hitsSafe(scout, x, z, BUILDING.id, BUILDING.UNIT, POS.x, POS.z) then
 					best, bestPrey, closest = BUILDING.id, true, distance
@@ -924,18 +925,19 @@ function MilitaryTM:turnAggress(scout, x, z, frame)
 	end
 end
 
-function MilitaryTM:endAggress(scout, how, frame) --the attack ends: a prey given up is not attacked again for a while
+function MilitaryTM:endAggress(scout, how, frame) --the attack ends: a prey not killed is one given up (LEFT)
 	if how ~= "killed" then
-		self:Fail("aggress", scout.aggress, frame, AGGRESS_LEFT)
+		scout.LEFT[scout.aggress] = true
 	end
 	self.AGGRESS_ENDS[how] = (self.AGGRESS_ENDS[how] or 0) + 1
 	if DebugGM.BLACKBOX then
 		local TRIP = scout.TRIP
 		local text = string.format(
-			"scout=%d def=%s kind=aggress prey=%s frames=%d how=%s push=%.2f",
+			"scout=%d def=%s kind=aggress prey=%s id=%d frames=%d how=%s push=%.2f",
 			scout.id,
 			scout.UNIT.name or "?",
 			TRIP.prey,
+			scout.aggress,
 			frame - TRIP.aggressFrame,
 			how,
 			self.scoutPush
