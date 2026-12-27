@@ -105,7 +105,7 @@ describe("SGO builders_victory", function()
 		world.ai.alliesam.RadarDistance = function()
 			return 0
 		end
-		buildingstm:Failed(-2)
+		buildingstm:Failed(-2, 21)
 		builderstm:victoryTurn(100)
 		assert.is_nil(builderstm.wonBuilder)
 		assert.not_equal("victory", builder.need)

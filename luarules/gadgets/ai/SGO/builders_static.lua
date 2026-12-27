@@ -217,15 +217,19 @@ function BuildersTM:AntiairJob(builder)
 	return true
 end
 
+--the card of the building of the job of the builder, made by it (not helped nor reclaimed), finished and alive; nil if none
+function BuildersTM:builtByItself(builder)
+	local job = builder.job
+	local own = builder.buildingID and job ~= "assist" and job ~= "reclaim"
+	local CARD = own and self.ai.alliesam:Unit(builder.buildingID) ---@type table?
+	return CARD and CARD.finished and not CARD.dead and CARD or nil
+end
+
 --the job of the builder is over (Ready): if it is a job of its post, a building made by it, an antiair tower may be next
 --(AntiairJob). Of who expands only an extractor or a geothermal: its towers and its radar go with it
 function BuildersTM:airJobDone(builder)
-	local job = builder.job
-	local CARD = builder.buildingID
-		and job ~= "assist"
-		and job ~= "reclaim"
-		and self.ai.alliesam:Unit(builder.buildingID)
-	if not CARD or not CARD.finished or CARD.dead or builder.antiair then
+	local job, CARD = builder.job, self:builtByItself(builder)
+	if not CARD or builder.antiair then
 		return
 	elseif not self:Expands(builder) or job == "mex" or job == "mex2" or job == "geo" then
 		builder.airAfter, builder.airX, builder.airZ = builder.post, CARD.x, CARD.z

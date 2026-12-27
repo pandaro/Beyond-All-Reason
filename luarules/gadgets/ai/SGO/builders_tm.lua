@@ -260,6 +260,7 @@ function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (bu
 		self:leavePost(builder, "dead")
 	end
 	self:release(builder)
+	self.ai.buildingstm:Forgive(builder.id)
 	self.BUILDERS[builder.id] = nil
 	self.STATIC_HOLE[builder.id] = nil
 	self.ai.signalsam:TeamBuilder(self.teamId, builder.id, false)
@@ -274,7 +275,8 @@ end
 
 --built, or its job is over: the posts again (builders_posts.lua), then the next job; an advanced one just out may be a gift
 --for an ally (LabsTM:GiftOut): given, no job. The helpers of
---an expander of level 1 that made an extractor choose again
+--an expander of level 1 that made an extractor choose again. A building of its own finished: the places where its orders
+--failed are as the others again
 function BuildersTM:Ready(builder)
 	local built = not builder.ready
 	builder.ready = true
@@ -290,6 +292,9 @@ function BuildersTM:Ready(builder)
 		self:extractorDone(builder)
 	end
 	self:airJobDone(builder)
+	if self:builtByItself(builder) then
+		self.ai.buildingstm:Forgive(builder.id)
+	end
 	self:release(builder)
 	local advanced = LotsGM.IsAdvanced(builder.UNIT)
 	local team = built and advanced and self.ai.labstm:GiftOut(builder)
@@ -462,12 +467,32 @@ function BuildersTM:release(builder)
 	builder:Clear()
 end
 
---the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help.
+--the job of a free builder (giveJob); with none, once more with the places where an order failed: the last choice. An
+--order on one of them is a line buildlast of the black box
+function BuildersTM:assign(builder)
+	local buildingstm = self.ai.buildingstm
+	buildingstm:LastChoice(false) --an error may have left it on
+	self:giveJob(builder)
+	if not builder.waiting or builder.engineer or not buildingstm:HasFailed() then
+		return
+	end
+	buildingstm:LastChoice(true)
+	self:giveJob(builder)
+	buildingstm:LastChoice(false)
+	if DebugGM.BLACKBOX and builder.defID and buildingstm.FAILED[builder.key] then
+		local what = self.ai.armygm.DEFS[builder.defID].name
+		local text = "unit=%d def=%s job=%s what=%s place=%d,%d key=%d"
+		text = string.format(text, builder.id, builder.UNIT.name, builder.job, what, builder.x, builder.z, builder.key)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "buildlast", text)
+	end
+end
+
+--the first job of the opening it can do, else the first intent it can do, else help.
 --Block 2: who has just made an extractor first its radar there (expanderRadar), the commander too.
 --Order 64: the commander after the opening, out of home, only its own jobs (CommanderTM:Job). Order 72 (pandaro): a
 --builder of level 2 only the jobs of its post (roleJob: t2Job), no help, no job of the opening. With nothing, it waits: written once, and the turns look for
 --a job again. Order 104: the one that comes to the place won by the army first that (victoryJob)
-function BuildersTM:assign(builder)
+function BuildersTM:giveJob(builder)
 	if self:victoryJob(builder) then
 		return
 	elseif builder.engineer then --order 60: it only reclaims; order 72: it does not help
@@ -2182,13 +2207,14 @@ function BuildersTM:check(builder)
 end
 
 --a build order failed on its place, why (dropped by the engine, refused by the outbox twice, stuck): counted, the place
---marked, the next job; a line buildfail of the black box, with what blocks the place (blockedCause)
+--marked, the next job; a line buildfail of the black box, with what blocks the place (blockedCause) and last, 1 if an
+--order had failed there before and the place was given as the last choice
 function BuildersTM:buildFailed(builder, why)
 	local count = why == "stuck" and "stuck" or "failed"
 	self.counts[count] = self.counts[count] + 1
 	if DebugGM.BLACKBOX then
 		local text = string.format(
-			"unit=%d def=%s job=%s what=%s place=%d,%d key=%s why=%s %s",
+			"unit=%d def=%s job=%s what=%s place=%d,%d key=%s why=%s %s last=%d",
 			builder.id,
 			builder.UNIT.name,
 			tostring(builder.job),
@@ -2197,11 +2223,12 @@ function BuildersTM:buildFailed(builder, why)
 			builder.z,
 			tostring(builder.key),
 			why,
-			self:blockedCause(builder.defID, builder.x, builder.z)
+			self:blockedCause(builder.defID, builder.x, builder.z),
+			self.ai.buildingstm.FAILED[builder.key] and 1 or 0
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "buildfail", text)
 	end
-	self.ai.buildingstm:Failed(builder.key)
+	self.ai.buildingstm:Failed(builder.key, builder.id)
 	self:Ready(builder)
 end
 

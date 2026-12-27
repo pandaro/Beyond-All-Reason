@@ -139,7 +139,7 @@ function BuildersTM:victoryTower(builder, WON) --the tower of ours under way tha
 	return self:mexTower(builder, WON.x, WON.z)
 end
 
---the first place of LIST (spots, or geos with kind geo) still free and not failed lately, or with a building of ours
+--the first place of LIST (spots, or geos with kind geo) still free where no order failed, or with a building of ours
 --under way: true if taken. With the push over it is safe for the builder (ControlAM:SafeTo)
 function BuildersTM:victoryMex(builder, LIST, kind)
 	local buildingstm, defID, geo = self.ai.buildingstm, self:DefOf(builder, kind), kind == "geo"

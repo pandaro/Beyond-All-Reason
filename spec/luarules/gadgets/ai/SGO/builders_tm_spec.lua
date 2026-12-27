@@ -1473,6 +1473,99 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 		end)
 
+		-- T8: a place where an order failed is the last choice of every builder
+		describe("that failed on its place", function()
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+			end)
+
+			-- the only job is the extractor, of the spots free
+			local function onlyMex()
+				builderstm.giveJob = function(self, who)
+					if not self:tryMex(who) then
+						who:Wait()
+					end
+				end
+			end
+
+			local function linesOf(kind)
+				local LINES = {}
+				for _, line in ipairs(world.echoes) do
+					LINES[#LINES + 1] = line:find(" " .. kind .. " ", 1, true) and line or nil
+				end
+				return LINES
+			end
+
+			local function fail() -- the commander, on the spot 1
+				world.units[10].cmd = nil
+				world.frame = world.frame + ORDER_GRACE + 1
+				builderstm:Update()
+			end
+
+			it("leaves the place to nobody while there is another", function()
+				onlyMex()
+				fail()
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
+				builder.ready = true
+				builderstm:assign(builder)
+				assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+				assert.are.equal(0, #linesOf("buildlast"))
+			end)
+
+			it("leaves it to nobody with another job", function()
+				buildingstm:TakeSpot(2, ids.armmex, 102)
+				buildingstm:TakeSpot(3, ids.armmex, 103)
+				buildingstm:Release(-1, 10)
+				buildingstm:Failed(-1, 10)
+				ecoBuilder:Build("solar", 0, ids.armsolar, 100, 700)
+				builderstm.eco1, builder.ready = ecoBuilder, true
+				builderstm:assign(builder)
+				assert.are.same({ "follow", 30 }, { builder.job, builder.leaderID })
+				ecoBuilder:Wait() -- nobody to help
+				builderstm:assign(builder)
+				assert.are.same({ "mex", -1 }, { builder.job, builder.key })
+			end)
+
+			it("gives it with nothing else, the last choice off after, with its lines", function()
+				onlyMex()
+				buildingstm:TakeSpot(2, ids.armmex, 102)
+				buildingstm:TakeSpot(3, ids.armmex, 103)
+				fail()
+				assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(10) })
+				assert.is_false(buildingstm.lastChoice)
+				assert.is_true(buildingstm:isFailed(-1))
+				local LAST = linesOf("buildlast")
+				assert.are.equal(1, #LAST)
+				assert.matches("buildlast unit=10 def=armcom job=mex what=armmex place=300,300 key=%-1$", LAST[1])
+				fail()
+				local FAILS = linesOf("buildfail")
+				assert.are.equal(2, #FAILS)
+				assert.matches(" last=0$", FAILS[1])
+				assert.matches(" last=1$", FAILS[2])
+			end)
+
+			it("gives it again to all when who failed finishes a building of its own, not when it helps", function()
+				onlyMex()
+				fail()
+				create(500, "armsolar", 900, 900, 99)
+				commander:Assist(500, false)
+				SgoTeam.finished(world, 500)
+				assert.is_true(buildingstm:isFailed(-1))
+				commander:Build("mex", -3, ids.armmex, 1000, 700)
+				create(501, "armmex", 1000, 700, 10)
+				assert.is_true(buildingstm:isFailed(-1))
+				SgoTeam.finished(world, 501)
+				assert.is_false(buildingstm:isFailed(-1))
+			end)
+
+			it("gives it again to all when who failed dies", function()
+				fail()
+				assert.is_true(buildingstm:isFailed(-1))
+				commander:OwnerDead()
+				assert.is_false(buildingstm:isFailed(-1))
+			end)
+		end)
+
 		it("is given time to arrive", function()
 			world.frame = ORDER_GRACE
 			builderstm:Update()

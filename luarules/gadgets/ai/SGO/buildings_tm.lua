@@ -1,5 +1,4 @@
 shard_include("toolbox")
-shard_include("trace")
 shard_include("debug_gm")
 shard_include("faction_lists")
 shard_include("places_gm")
@@ -60,7 +59,6 @@ local EXTRA_ROLE = "mix" --the role of PlacesGM whose places a building takes in
 local BASE_MEX_REACH = 600 --@tune 300 1200 elmos from the start: the extractors there are the commander's, the energy goes near them
 local SPOT_REACH = 48 --@tune 24 96 elmos from a spot to the extractor that takes it
 local PUSH = 4 --@tune 2 8 squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
-local FAIL_WAIT = 900 --@tune 450 1800 frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
 local GEO_KEY = 1000000 --and a geothermal minus GEO_KEY and its geo spot
 local CHANNEL = DebugGM.CHANNELS.buildingstm ---@type integer of the drawings
@@ -139,7 +137,8 @@ function BuildingsTM:Init()
 	self.OPEN = grid:NewLayer(resetCell) --the cells opened for a role, in the order they were opened
 	self.BY_UNIT = {} ---@type table<integer, integer?> unit ID of a building of ours on a place -> its place
 	self.FINISHED = {} ---@type table<integer, boolean?> the same, built
-	self.FAILED = Trace.New("place") --place -> the frame until which an order that failed there keeps it out
+	self.FAILED = {} ---@type table<integer, table?> place -> an order failed there (Failed): the builder and its x, z
+	self.lastChoice = false ---@type boolean the places of FAILED are given too (LastChoice)
 	self.NANOS = {} ---@type table<integer, number?> unit def ID of a nano turret of FactionLists -> its build distance
 	for _, FACTION in pairs(FactionLists) do
 		local UNIT = self.ai.armygm.UNITS[FACTION.nano] ---@type table?
@@ -385,7 +384,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, unitID)
 	local DISTANCES, count, frame = self.SPOT_DISTANCES, 0, spGetGameFrame()
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
-		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:failedLately(-k)
+		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:isFailed(-k)
 		local safe = free and controlam:SafeAt(UNIT, spot.x, spot.z, unitID)
 		if safe and not ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
@@ -399,7 +398,7 @@ end
 
 --order 42 (PlacementTM:closestMex): the spot closest to a builder of type UNIT at x, z that it reaches, where the team may
 --work (MexMayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
---TakenBy, and PromisedFirst as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
+--TakenBy, and PromisedFirst as in Spots), and not one where an order of ours failed (isFailed); its key, nil if none. Order 53
 --(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (BehindLine; any without a
 --line), or ahead of it as far as the boldness lets (BoldReach, order 74)
 function BuildingsTM:ClosestSpot(UNIT, x, z)
@@ -409,7 +408,7 @@ function BuildingsTM:ClosestSpot(UNIT, x, z)
 	for k, spot in ipairs(self.SPOTS) do
 		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		local state = distance < least and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
-		local open = state and state ~= "ours" and state ~= "ally" and not self:failedLately(-k)
+		local open = state and state ~= "ours" and state ~= "ally" and not self:isFailed(-k)
 		open = open and tactictm:MexMayWork(spot.x, spot.z)
 		open = open and (tactictm:BehindLine(spot.x, spot.z) ~= false or tactictm:BoldReach(spot.x, spot.z))
 		open = open and not ecoam:PromisedFirst(self.teamId, UNIT, x, z, spot, frame)
@@ -460,7 +459,7 @@ function BuildingsTM:FreeGeo(UNIT, x, z, unitID)
 	for g, spot in ipairs(self.GEOS) do
 		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		local free = distance < least and self.GEO_STATE[g] == 0 and ecoam:SpotState(spot) == "free"
-		free = free and not self:failedLately(-GEO_KEY - g)
+		free = free and not self:isFailed(-GEO_KEY - g)
 		local behind = free and tactictm:MayWork(spot.x, spot.z) and tactictm:BehindLine(spot.x, spot.z) ~= false
 		if behind and controlam:SafeAt(UNIT, spot.x, spot.z, unitID) then
 			local taken = ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, frame)
@@ -475,14 +474,14 @@ function BuildingsTM:FreeGeo(UNIT, x, z, unitID)
 	end
 end
 
---the geo spot g promised to builderID for the geothermal defID; its key and x, z, nil if the engine says no (then the
---spot is not given for a while)
+--the geo spot g promised to builderID for the geothermal defID; its key and x, z, nil if the engine says no (then
+--it is the last choice: Failed)
 function BuildingsTM:TakeGeo(g, defID, builderID)
 	local spot = self.GEOS[g] ---@type table
 	if self.GEO_STATE[g] ~= 0 then
 		return
 	elseif spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0 then
-		self:Failed(-GEO_KEY - g)
+		self:Failed(-GEO_KEY - g, builderID)
 		return
 	end
 	self.GEO_STATE[g] = -builderID
@@ -589,7 +588,7 @@ function BuildingsTM:Upgrades(defID, UNIT, x, z, OUT)
 		local state = self.SPOT_STATE[k] --[[@as integer]]
 		local BELOW = state > 0 and self.FINISHED[state] and DEFS[spGetUnitDefID(state) or 0] ---@type table?
 		local lower = BELOW and (BELOW.techLevel or 1) < level
-		local free = lower and not self.UPGRADING[k] and not self:failedLately(-k)
+		local free = lower and not self.UPGRADING[k] and not self:isFailed(-k)
 		if free and controlam:SafeAt(UNIT, spot.x, spot.z) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
 		end
@@ -621,16 +620,57 @@ function BuildingsTM:TakeUpgrade(k, defID, builderID)
 	return -k, spot.x, spot.z
 end
 
-function BuildingsTM:Failed(key) --an order failed there: the place is not given for a while
-	Trace.Fail(self.FAILED, "place", key, spGetGameFrame() + FAIL_WAIT)
+--an order of builderID failed on the place of key: for every builder it is the last choice (LastChoice), until who failed
+--finishes a building of its own or is gone (Forgive), a building of the alliance is finished or dies near it
+--(forgiveNear), or one of ours is begun on it (UnitCreated)
+function BuildingsTM:Failed(key, builderID)
+	local x, z ---@type number, number
+	if key <= -GEO_KEY then
+		x, z = self:GeoAt(-key - GEO_KEY)
+	elseif key < 0 then
+		x, z = self:SpotAt(-key)
+	else
+		x, z = placeAt(self.OPEN:Get(math.floor(key / KEY_STEP)), key % KEY_STEP)
+	end
+	self.FAILED[key] = { builder = builderID, x = x, z = z }
 end
 
-function BuildingsTM:failedLately(key)
-	return Trace.Failed(self.FAILED, "place", key, spGetGameFrame())
+function BuildingsTM:isFailed(key) --an order failed there, and it is not the turn of the last choice
+	return self.FAILED[key] ~= nil and not self.lastChoice
 end
 
-function BuildingsTM:PlaceFailed(k, geo) --an order failed lately at the spot k, or at the geo spot k
-	return self:failedLately(geo and -GEO_KEY - k or -k)
+function BuildingsTM:HasFailed() --a place where an order failed
+	return next(self.FAILED) ~= nil
+end
+
+function BuildingsTM:LastChoice(on) --on: the places where an order failed are given as the others (BuildersTM:assign)
+	self.lastChoice = on
+end
+
+function BuildingsTM:Forgive(builderID) --the places where an order of the builder failed are as the others again
+	for key, PLACE in pairs(self.FAILED) do
+		if PLACE.builder == builderID then
+			self.FAILED[key] = nil
+		end
+	end
+end
+
+--a building of the alliance finished or dead: the places where an order failed within a cell of it are as the others again
+function BuildingsTM:forgiveNear(unit)
+	local CARD = self:HasFailed() and self.ai.alliesam:Unit(unit:ID()) ---@type table?
+	if not CARD or not CARD.UNIT.isImmobile or not CARD.x then
+		return
+	end
+	local size = self.ai.gridgm.gridSize ---@type number
+	for key, PLACE in pairs(self.FAILED) do
+		if (PLACE.x - CARD.x) ^ 2 + (PLACE.z - CARD.z) ^ 2 <= size * size then
+			self.FAILED[key] = nil
+		end
+	end
+end
+
+function BuildingsTM:PlaceFailed(k, geo) --an order failed at the spot k, or at the geo spot k (isFailed)
+	return self:isFailed(geo and -GEO_KEY - k or -k)
 end
 
 function BuildingsTM:Release(key, builderID) --the place is free again if builderID still has it
@@ -752,7 +792,7 @@ local function addPlace(LIST, count, i, n, placeX, placeZ, x, z)
 	return count
 end
 
---the free places for defID of the first count cells of CELLS that no order failed on lately, with their distance from
+--the free places for defID of the first count cells of CELLS that no order failed on (isFailed), with their distance from
 --x, z: in LIST from 1, each with i (the cell), n (its place), its x, z and score (minus the distance squared); how many.
 --In a cell of another building, the places of PlacesGM for defID there are extra places: n is minus their place in that
 --list
@@ -763,7 +803,7 @@ function BuildingsTM:FreePlaces(CELLS, count, defID, x, z, LIST)
 		local CELL = self.OPEN:Get(i)
 		if CELL.defID == defID then
 			for n = 1, CELL.base do
-				if CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n) then
+				if CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:isFailed(i * KEY_STEP + n) then
 					local placeX, placeZ = placeAt(CELL, n)
 					free = addPlace(LIST, free, i, n, placeX, placeZ, x, z)
 				end
@@ -787,7 +827,7 @@ function BuildingsTM:NanoPlaces(defID, x, z, LIST)
 		local eco = ECO[CELL.role] and not self:NanoCrowded(i, defID)
 		for n = CELL.base + 1, eco and #CELL.STATE or 0 do
 			local placeX, placeZ, placeDefID = placeAt(CELL, n)
-			local free = CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n)
+			local free = CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:isFailed(i * KEY_STEP + n)
 			if placeDefID == defID and free then
 				count = addPlace(LIST, count, i, n, placeX, placeZ, x, z)
 			end
@@ -801,7 +841,7 @@ function BuildingsTM:takePlace(i, CELL, builderID)
 	local STATE, DROPPED = CELL.STATE, CELL.DROPPED
 	for n = 1, #STATE do
 		local free = STATE[n] == 0 and not DROPPED[n] and isOwnKind(CELL, n)
-		if free and not self:failedLately(i * KEY_STEP + n) then
+		if free and not self:isFailed(i * KEY_STEP + n) then
 			local key, x, z = self:tryPlace(i, CELL, n, builderID)
 			if key then
 				return key, x, z
@@ -830,7 +870,7 @@ function BuildingsTM:tryExtra(i, CELL, defID, m, builderID)
 	for k = 1, #EXTRAS / 3 do
 		if EXTRAS[3 * k - 2] == x and EXTRAS[3 * k - 1] == z and EXTRAS[3 * k] == defID then
 			local n = base + k
-			if CELL.STATE[n] ~= 0 or self:failedLately(i * KEY_STEP + n) then
+			if CELL.STATE[n] ~= 0 or self:isFailed(i * KEY_STEP + n) then
 				return
 			end
 			return self:tryPlace(i, CELL, n, builderID)
@@ -1467,6 +1507,7 @@ function BuildingsTM:UnitCreated(unit, unitDefId, teamId)
 		end
 		STATE[n] = unitID
 		self.BY_UNIT[unitID] = key
+		self.FAILED[key] = nil
 		self:DrawDebug()
 	end
 end
@@ -1474,6 +1515,7 @@ end
 function BuildingsTM:UnitBuilt(unit)
 	local unitID = unit:ID()
 	self.ai.tactictm:LineEvent(unit)
+	self:forgiveNear(unit)
 	if self.BY_UNIT[unitID] then
 		self.FINISHED[unitID] = true
 	end
@@ -1482,6 +1524,7 @@ end
 function BuildingsTM:UnitDead(unit)
 	local unitID = unit:ID()
 	self.ai.tactictm:LineEvent(unit)
+	self:forgiveNear(unit)
 	local key = self.BY_UNIT[unitID]
 	if not key then
 		return

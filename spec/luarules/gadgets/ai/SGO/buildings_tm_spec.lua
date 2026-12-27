@@ -3,7 +3,6 @@
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local TEAM, ENEMY = SgoTeam.TEAM, SgoTeam.ENEMY_TEAM
-local FAIL_WAIT = 900
 
 describe("SGO BuildingsTM", function()
 	local world ---@type table
@@ -445,13 +444,55 @@ describe("SGO BuildingsTM", function()
 			assert.are.same({ 392, 312 }, { x, z })
 		end)
 
-		it("where an order failed is not given for a while", function()
+		it("where an order failed is not given, whatever the time, but as the last choice", function()
 			local key = world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
 			buildingstm:Release(key, 101)
-			buildingstm:Failed(key)
+			buildingstm:Failed(key, 101)
 			assert.are_not.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 102, COMMANDER))
-			world.frame = FAIL_WAIT
-			assert.are.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 103, COMMANDER))
+			world.frame = 1000000
+			assert.are_not.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 103, COMMANDER))
+			buildingstm:LastChoice(true)
+			assert.are.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 104, COMMANDER))
+		end)
+
+		describe("where an order failed is as the others again", function()
+			local key, x, z
+
+			before_each(function()
+				key, x, z = world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
+				buildingstm:Release(key, 101)
+				buildingstm:Failed(key, 101)
+			end)
+
+			it("when who failed is forgiven, not another builder", function()
+				buildingstm:Forgive(102)
+				assert.is_true(buildingstm:isFailed(key))
+				buildingstm:Forgive(101)
+				assert.is_false(buildingstm:isFailed(key))
+				assert.is_false(buildingstm:HasFailed())
+			end)
+
+			it("when a building of the alliance is finished or dies near it, not a far one nor a unit", function()
+				local size = world.grid.gridSize
+				for unitID, event in pairs({ [500] = "UnitBuilt", [501] = "UnitDead" }) do
+					buildingstm:Failed(key, 101)
+					SgoTeam.place(world, unitID, "armck", 1, x + 100, z, 2)
+					SgoTeam.place(world, unitID + 10, "armmex", 1, x + size + 1, z, 2)
+					SgoTeam.place(world, unitID + 20, "armmex", 1, x + size, z, 2)
+					buildingstm[event](buildingstm, SgoTeam.engineUnit(world, unitID))
+					buildingstm[event](buildingstm, SgoTeam.engineUnit(world, unitID + 10))
+					assert.is_true(buildingstm:isFailed(key))
+					buildingstm[event](buildingstm, SgoTeam.engineUnit(world, unitID + 20))
+					assert.is_false(buildingstm:isFailed(key))
+				end
+			end)
+
+			it("when a building of ours is begun on it, not elsewhere", function()
+				build(500, "armsolar", x + 80, z, true)
+				assert.is_true(buildingstm:isFailed(key))
+				build(501, "armsolar", x, z, true)
+				assert.is_false(buildingstm:isFailed(key))
+			end)
 		end)
 
 		-- cell 2, 2 in squares of 16 from 0: the solars take columns and rows 1-5 and 6-10; a builder of 2 squares at

@@ -320,7 +320,7 @@ function PlacementTM:PlaceNano(defID, builderID, x, z)
 	if best then
 		local key, placeX, placeZ = buildingstm:tryPlace(best.i, buildingstm.OPEN:Get(best.i), best.n, builderID)
 		if not key then
-			buildingstm:Failed(best.i * KEY_STEP + best.n)
+			buildingstm:Failed(best.i * KEY_STEP + best.n, builderID)
 		end
 		return key, placeX, placeZ
 	end
