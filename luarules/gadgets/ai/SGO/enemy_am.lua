@@ -30,9 +30,7 @@ local SQUARE = 8 --elmos of a square of the footprint
 --building of any kind, stays at it
 local DOT_METAL = 120 --@tune 90 140
 --a mobile enemy that hit us out of the los and the radar stays where it hit from, with its type, for so long after its
---last hit (a building that hit us stays until it dies). And for so long after its last hit on a building or a builder
---of ours an enemy is one that hits our things (Struck, HitsOurs): the units called on it stay beyond the line
---(TacticTM:MayCallOut)
+--last hit (a building that hit us stays until it dies)
 local HIT_FRAMES = 300 --@tune 150 600
 --the longest road of a mobile enemy in a turn of EnemyAM (57 frames: up to 263 elmos a second), see MayBeNear
 local TURN_ROAD = 500 --@tune 400 700 elmos
@@ -142,7 +140,7 @@ function EnemyAM:put(unitID, set, UNIT, team)
 		self.ENEMIES[unitID] = ENEMY
 		self.LIST[ENEMY.place] = ENEMY
 		if GONE then --who hit our things is still one when found again
-			ENEMY.struckFrame, ENEMY.struckX, ENEMY.struckZ = GONE.struckFrame, GONE.struckX, GONE.struckZ
+			ENEMY.STRUCK = GONE.STRUCK
 		end
 	end
 	ENEMY.set = set
@@ -445,7 +443,7 @@ end
 
 function EnemyAM:memory()
 	--unit ID -> GONE: id, team, UNIT, metal, INDEX (nil out of the map), x, z, layer and afloat of its last place; memory
-	--true; out: its last place was seen empty (lookMemory); struckFrame, struckX, struckZ: its last hit on our things (Struck)
+	--true; out: its last place was seen empty (lookMemory); STRUCK: its last hit on our things (Struck)
 	self.MEMORY = {} ---@type table<integer, table?>
 	self.MEMORY_CELLS = self.ai.gridgm:NewLayer(resetMemory) --IDS: the units of the memory last seen in the cell
 	self.pileCount, self.pileMetal = 0, 0 ---@type integer, number of the memory, as PileMetal gives them
@@ -475,7 +473,7 @@ function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell i
 	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
 	local GONE = { id = unitID, team = ENEMY.team, UNIT = UNIT, metal = UNIT.metalCost, INDEX = i, x = x, z = z }
 	GONE.memory = true
-	GONE.struckFrame, GONE.struckX, GONE.struckZ = ENEMY.struckFrame, ENEMY.struckX, ENEMY.struckZ
+	GONE.STRUCK = ENEMY.STRUCK
 	self.MEMORY[unitID] = GONE
 	self.pileCount, self.pileMetal = self.pileCount + 1, self.pileMetal + UNIT.metalCost
 	if not i then
@@ -1068,27 +1066,47 @@ function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	end
 end
 
---a building or a builder of ours, the commander too, hit by the enemy attackerID (DamageAM, after UnknownHit): its frame
---and place. A hit on the army (not thing) only keeps it, while the enemy is within a cell of that place: who turns on
---the units that come is still one, who goes away is not
-function EnemyAM:Struck(attackerID, thing)
-	local ENEMY, frame = self.ENEMIES[attackerID], self.game:Frame()
+--a building or a builder of ours, the commander too, of team hit by the enemy attackerID (DamageAM, after UnknownHit):
+--STRUCK, the place it hit from. It is one that hits our things (HitsOurs) while it stays within a cell of that place;
+--who goes away is one no more (makeMobiles), until it hits again. frame, team: of its first hit, for the black box
+function EnemyAM:Struck(attackerID, team)
+	local ENEMY = self.ENEMIES[attackerID]
 	local x, _, z = spGetUnitPosition(attackerID)
 	if not ENEMY or not x then
 		return
-	elseif thing then
-		ENEMY.struckFrame, ENEMY.struckX, ENEMY.struckZ = frame, x, z
-	elseif ENEMY.struckFrame and frame - ENEMY.struckFrame < HIT_FRAMES then
-		local cell = self.ai.gridgm.gridSize
-		if Toolbox.DistanceSquared(x, z, ENEMY.struckX, ENEMY.struckZ) <= cell * cell then
-			ENEMY.struckFrame = frame
-		end
 	end
+	local STRUCK = ENEMY.STRUCK
+	if not STRUCK then
+		STRUCK = { frame = self.game:Frame(), team = team }
+		ENEMY.STRUCK = STRUCK
+		self:struckLine(ENEMY, "start")
+	end
+	STRUCK.x, STRUCK.z = x, z
 end
 
---one of the blob hit a building or a builder of ours within HIT_FRAMES
+function EnemyAM:stillThere(ENEMY) --within a cell of the place of its last hit on our things
+	local STRUCK, cell = ENEMY.STRUCK, self.ai.gridgm.gridSize
+	return Toolbox.DistanceSquared(ENEMY.x, ENEMY.z, STRUCK.x, STRUCK.z) <= cell * cell
+end
+
+--the black box, for the team hit first: an enemy begins to hit our things, or went away, frames after
+function EnemyAM:struckLine(ENEMY, event)
+	local STRUCK = ENEMY.STRUCK
+	if not DebugGM.BLACKBOX or not DebugGM.TeamAI(self.ai, STRUCK.team) then
+		return
+	end
+	local frame, UNIT = self.game:Frame(), ENEMY.UNIT --no UNIT: a dot of the radar
+	local text = string.format("event=%s unit=%d def=%s", event, ENEMY.id, UNIT and UNIT.name or "?")
+	if event == "end" then
+		text = string.format("%s frames=%d", text, frame - STRUCK.frame)
+	end
+	DebugGM.BB(frame, STRUCK.team, "struck", text)
+end
+
+--one of the blob hit a building or a builder of ours, and is still there: the units called on it stay beyond the line
+--(TacticTM:MayCallOut)
 function EnemyAM:HitsOurs(BLOB)
-	return BLOB.struckFrame ~= nil and self.game:Frame() - BLOB.struckFrame < HIT_FRAMES
+	return BLOB.struck
 end
 
 --an enemy that hit us out of the los and the radar, of team and type UNIT: one with the same ID, where it is now. A

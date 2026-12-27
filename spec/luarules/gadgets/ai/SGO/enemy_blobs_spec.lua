@@ -216,58 +216,79 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.same({ { 1, 1 } }, cells("G")[1])
 		end)
 
-		it("tells the blob of who hit a building or a builder of ours, for HIT_FRAMES (order 95)", function()
+		it("tells the blob of who hit a building or a builder of ours, while it stays within a cell", function()
 			seen(10, "tank", 1)
 			seen(11, "tank", 9)
 			round()
 			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
-			enemyam:Struck(10, true)
-			enemyam:Struck(99, true) -- not known
+			enemyam:Struck(10, 1)
+			enemyam:Struck(99, 1) -- not known
 			round()
 			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
 			assert.is_false(enemyam:HitsOurs(blobAt("G", 9)))
-			world.frame = world.frame + 299
-			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
-			world.frame = world.frame + 1
-			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
-			round()
-			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
-			enemyam:Struck(10, false) -- too late: a hit on the army alone starts nothing
-			round()
-			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
-			enemyam:Struck(10, true)
-			world.frame = world.frame + 200
-			enemyam:Struck(10, false) -- it turns on the army: still one
-			world.frame = world.frame + 200
+			world.frame = world.frame + 3000
 			round()
 			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
-			seen(10, "tank", 4) -- it goes away, and fires at who follows
-			enemyam:Struck(10, false)
-			world.frame = world.frame + 100
+			seen(10, "tank", 2) -- a cell away
 			round()
-			assert.is_false(enemyam:HitsOurs(blobAt("G", 4)))
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 2)))
 		end)
 
-		it("tells it of one lost out of sight too, and seen again, for HIT_FRAMES (order 95)", function()
+		it("who goes away is one no more, till it hits again", function()
 			seen(10, "tank", 1)
 			round()
-			enemyam:Struck(10, true)
-			world.frame = world.frame + 30
-			enemyam:UnitLeftLos(10) -- the building that saw it is gone
+			enemyam:Struck(10, 1)
 			round()
-			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
-			world.frame = world.frame + 170
-			seen(10, "tank", 1)
+			seen(10, "tank", 4)
 			round()
-			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
-			enemyam:Struck(10, false) -- it turns on the army: still one
-			world.frame = world.frame + 200
-			round()
-			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
-			enemyam:UnitLeftLos(10)
-			world.frame = world.frame + 100
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 4)))
+			seen(10, "tank", 1) -- back, without a hit
 			round()
 			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
+			enemyam:Struck(10, 1)
+			round()
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
+		end)
+
+		it("tells it of one lost out of sight too, till its place is seen empty", function()
+			seen(10, "tank", 1)
+			seen(11, "tank", 1)
+			round()
+			enemyam:Struck(10, 1)
+			enemyam:UnitLeftLos(10) -- the building that saw it is gone
+			world.frame = world.frame + 3000
+			round()
+			assert.is_true(enemyam:HitsOurs(blobAt("G", 1)))
+			enemyam.MEMORY[10].out = true
+			round()
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 1)))
+			seen(10, "tank", 5) -- found again elsewhere
+			round()
+			assert.is_false(enemyam:HitsOurs(blobAt("G", 5)))
+		end)
+
+		it("writes a line struck when it begins and when it goes away, with the frames between", function()
+			local LINES, DebugGM = {}, world.env.DebugGM
+			local BB, TeamAI = DebugGM.BB, DebugGM.TeamAI
+			DebugGM.BLACKBOX = true
+			DebugGM.TeamAI = function(_, team)
+				return team == 1
+			end
+			DebugGM.BB = function(_, team, kind, text)
+				if kind == "struck" then
+					LINES[#LINES + 1] = team .. " " .. text
+				end
+			end
+			seen(10, "tank", 1)
+			round()
+			enemyam:Struck(10, 1)
+			enemyam:Struck(10, 1)
+			round()
+			world.frame = world.frame + 90
+			seen(10, "tank", 4)
+			round()
+			DebugGM.BLACKBOX, DebugGM.BB, DebugGM.TeamAI = false, BB, TeamAI
+			assert.same({ "1 event=start unit=10 def=tank", "1 event=end unit=10 def=tank frames=90" }, LINES)
 		end)
 
 		it("has two units of the memory in cells next to each other, guessed, with their metal (order 85)", function()

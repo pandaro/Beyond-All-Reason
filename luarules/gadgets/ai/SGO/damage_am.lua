@@ -115,8 +115,9 @@ function DamageAM:received(unit, attacker, damage)
 	local attackerDef = attacker and spGetUnitDefID(attacker:ID()) ---@type integer?
 	if attacker and self.ai.enemyam then
 		self.ai.enemyam:UnknownHit(attacker:ID(), attacker:Team(), attackerDef, unit:Team(), x, z)
-		--a rez goes with the army: not a builder here
-		self.ai.enemyam:Struck(attacker:ID(), UNIT.isImmobile or UNIT.isBuilder and UNIT.category ~= "rez")
+		if UNIT.isImmobile or UNIT.isBuilder and UNIT.category ~= "rez" then --a rez goes with the army
+			self.ai.enemyam:Struck(attacker:ID(), unit:Team())
+		end
 	end
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then

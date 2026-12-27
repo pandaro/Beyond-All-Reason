@@ -106,8 +106,8 @@ describe("SGO DamageAM", function()
 		local struck, enemyam = {}, damageam.ai.enemyam
 		damageam.ai.enemyam = {
 			UnknownHit = function() end,
-			Struck = function(_, id, thing)
-				struck[#struck + 1] = { id, thing and true or false }
+			Struck = function(_, id, team)
+				struck[#struck + 1] = { id, team }
 			end,
 		}
 		local CON = damageam.ai.armygm.DEFS[world.ids.con]
@@ -118,12 +118,12 @@ describe("SGO DamageAM", function()
 		world:place(12, "mex", 2, LAND)
 		hit(10, 50)
 		hit(11, 50, 1, GUN, true) -- a paralysis
-		assert.same({ { 1, false } }, struck)
+		assert.same({}, struck)
 		hit(11, 50)
 		hit(12, 50)
 		CON.category = "rez"
 		hit(11, 50)
-		assert.same({ { 1, false }, { 1, true }, { 1, true }, { 1, false } }, struck)
+		assert.same({ { 1, 1 }, { 1, 2 } }, struck)
 		damageam.ai.enemyam, CON.isBuilder, CON.category = enemyam, nil, category
 	end)
 
