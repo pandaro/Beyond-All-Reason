@@ -300,7 +300,7 @@ function ControlAM:BoldOf(teamId)
 	return B
 end
 
---the signals of the team made again: the cover once a minute (it looks at the whole map), the others at every call. Who
+--the signals of the team made again: the cover once a minute, the others at every call. Who
 --decides says when, never a turn of ours: a vote reads the same ones from its start to its end
 function ControlAM:MakeBold(teamId, frame)
 	local B = self:BoldOf(teamId)

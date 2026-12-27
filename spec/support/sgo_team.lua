@@ -811,12 +811,15 @@ local function withEco(world, ai, ECO)
 	return ECO
 end
 
--- ScoutedAM:Covered, the real one, on SCOUTED, a made-up ScoutedAM of ai: it asks IsPosInLos (world.covered)
-local function withCovered(world, ai, SCOUTED)
-	if not world.env.ScoutedAM then -- here, not at the first call: it reads debug_gm again
-		world.env.VFS.Include(ROOT .. "SGO/scouted_am.lua")
+-- ScoutedAM:Covered on SCOUTED, a made-up ScoutedAM: the part of the cells in world.covered
+local function withCovered(world, SCOUTED)
+	SCOUTED.Covered = function()
+		local covered = 0
+		for _, seen in pairs(world.covered or {}) do
+			covered = covered + (seen and 1 or 0)
+		end
+		return covered / world.grid.gridArea
 	end
-	SCOUTED.ai, SCOUTED.Covered = ai, world.env.ScoutedAM.Covered
 	return SCOUTED
 end
 
@@ -1073,7 +1076,7 @@ local function newAI(world)
 		end,
 	}
 	withCards(world, ai.alliesam)
-	ai.scoutedam = withCovered(world, ai, {
+	ai.scoutedam = withCovered(world, {
 		Age = function()
 			return 0
 		end,
@@ -1983,7 +1986,7 @@ function SgoTeam.military()
 			return world.alliances or 2
 		end,
 	})
-	world.ai.scoutedam = withCovered(world, world.ai, {
+	world.ai.scoutedam = withCovered(world, {
 		Age = function(_, i)
 			return world.ages[i] or 100
 		end,

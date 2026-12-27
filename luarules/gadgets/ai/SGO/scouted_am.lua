@@ -1,7 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
-ScoutedAM = class(Module) --when we last saw every cell, and the part of the map not seen for a while
+ScoutedAM = class(Module) --when we last saw every cell, the part of the map not seen for a while and the part covered
 
 --A look at every cell (a sweep) takes SWEEP_FRAMES, whatever the period of the module (SCHEDULE of ai.lua): the cells
 --of a turn are the part of the map for the frames since the last one. The first turn looks at all of them. The age of a
@@ -30,6 +30,8 @@ function ScoutedAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.SCOUTED = self.ai.gridgm:NewDense() --the last frame the centre of the cell was in los, 0 if never
 	self.SEEN = self.ai.gridgm:NewDense() --the same, never made older by Unscout (SeenAge)
+	self.COVERED = self.ai.gridgm:NewDense() --1: the centre of the cell was in our sight or radar at its last look
+	self.coveredCells = 0 ---@type integer the sum of COVERED
 	self.cursor = 0 ---@type integer the last cell looked at
 	self.lastFrame = nil ---@type integer? of the last turn
 	self.oldCells = 0 ---@type integer the cells unscouted in the sweep so far
@@ -71,12 +73,17 @@ end
 
 function ScoutedAM:look(i, frame)
 	local POS = self.ai.gridgm.CELLS[i].POS ---@type table
-	if spIsPosInLos(POS.x, POS.y, POS.z, self.ai.allyId) then
+	local allyId = self.ai.allyId
+	local seen = spIsPosInLos(POS.x, POS.y, POS.z, allyId)
+	if seen then
 		self.SCOUTED:Set(i, frame)
 		self.SEEN:Set(i, frame)
 	elseif frame - self.SCOUTED:Get(i) > UNSCOUTED_AGE then
 		self.oldCells = self.oldCells + 1
 	end
+	local covered = (seen or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)) and 1 or 0
+	self.coveredCells = self.coveredCells + covered - self.COVERED:Get(i)
+	self.COVERED:Set(i, covered)
 end
 
 function ScoutedAM:Unscouted() --the part of the cells not seen for UNSCOUTED_AGE frames, at the end of the last sweep
@@ -118,16 +125,10 @@ function ScoutedAM:Known(i)
 	return spIsPosInLos(POS.x, POS.y, POS.z, allyId) or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
 end
 
---the part of the cells whose centre is in our sight or in our radar now, 0 to 1 (the boldness of ControlAM). Not kept:
---every call looks at all of them
+--the part of the cells whose centre was in our sight or in our radar at the last look at each, within a sweep, 0 to 1
+--(the boldness of ControlAM)
 function ScoutedAM:Covered()
-	local grid, allyId, covered = self.ai.gridgm, self.ai.allyId, 0
-	for i = 1, grid.gridArea do
-		local POS = grid.CELLS[i].POS
-		local seen = spIsPosInLos(POS.x, POS.y, POS.z, allyId) or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
-		covered = covered + (seen and 1 or 0)
-	end
-	return covered / grid.gridArea
+	return self.coveredCells / self.ai.gridgm.gridArea
 end
 
 --the part of the cells that mtype reaches from x, z (its component of MapGM is there; all of them for a plane) that were

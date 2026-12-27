@@ -49,18 +49,37 @@ describe("SGO ScoutedAM", function()
 		assert.is_true(scoutedam:Known(3))
 	end)
 
-	it("knows the part of the cells in sight or in radar now, not kept", function()
+	it("knows the part of the cells in sight or in radar at the last look", function()
 		assert.equal(0, scoutedam:Covered())
 		world.visible = { [2] = true, [5] = true }
+		assert.equal(0, scoutedam:Covered()) -- not looked at yet
+		turnAt(40)
 		assert.equal(2 / 12, scoutedam:Covered())
 		world.inRadar = function(x, z)
 			local i = world.grid:RawPosToIndex(x, z)
 			return i == 5 or i == 7 -- 5 is in sight too: once
 		end
+		turnAt(40 + SWEEP_FRAMES)
 		assert.equal(3 / 12, scoutedam:Covered())
 		world.visible = {}
+		turnAt(40 + 2 * SWEEP_FRAMES)
 		assert.equal(2 / 12, scoutedam:Covered()) -- in radar only
 		world.inRadar = nil
+		turnAt(40 + 3 * SWEEP_FRAMES)
+		assert.equal(0, scoutedam:Covered())
+	end)
+
+	it("counts a cell out of sight and radar as covered until it is looked at again", function()
+		local step = SWEEP_FRAMES / world.grid.gridArea -- a cell
+		world.visible = { [1] = true, [2] = true }
+		turnAt(40)
+		looks = {}
+		world.visible = {}
+		assert.equal(2 / 12, scoutedam:Covered())
+		assert.same({}, looks) -- a read looks at nothing
+		turnAt(40 + step)
+		assert.equal(1 / 12, scoutedam:Covered())
+		turnAt(40 + 2 * step)
 		assert.equal(0, scoutedam:Covered())
 	end)
 
@@ -169,7 +188,7 @@ describe("SGO ScoutedAM", function()
 			CELLS[i] = { POS = { x = i, y = 0, z = 0 } }
 		end
 		world.grid.gridArea = 300
-		scoutedam.SCOUTED = world.grid:NewDense()
+		scoutedam.SCOUTED, scoutedam.COVERED = world.grid:NewDense(), world.grid:NewDense()
 		world.inLos = function(x)
 			looks[#looks + 1] = x
 			return false
