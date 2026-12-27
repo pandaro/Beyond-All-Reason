@@ -77,8 +77,10 @@ describe("SGO military_repair", function()
 			function()
 				list[1].unrepaired = true
 				health(list[1], 10)
+				assert.same({ false, false }, { SQUAD.contact, SQUAD.hit })
 				militarytm:Damaged(list[1], nil)
-				assert.same({ world.frame, false, 2 }, { SQUAD.contactFrame, list[1].unrepaired, #SQUAD.MEMBERS })
+				assert.same({ true, true }, { SQUAD.contact, SQUAD.hit })
+				assert.same({ false, 2 }, { list[1].unrepaired, #SQUAD.MEMBERS })
 			end
 		)
 
@@ -340,7 +342,7 @@ describe("SGO military_repair", function()
 				local tactictm, circle = world.ai.tactictm, unit.UNIT.engage
 				local x = BASE_X + 400
 				SgoTeam.armyIs(tactictm, "advance")
-				LINE.hitFrame, LINE.hitRange = -1e6, 0
+				LINE.hitRange = 0
 				tactictm.PUSH = { x = 900, z = 700 }
 				local TOWER = enemy("armhlt", x, BASE_Z)
 				militarytm:Damaged(unit, TOWER) -- no tower over the target: as before
@@ -371,7 +373,7 @@ describe("SGO military_repair", function()
 			M.moveTo({ unit }, 900, 600)
 			world.threat[world.grid:RawPosToIndex(900, 600)] = 100
 			SgoTeam.armyIs(tactictm, "advance")
-			LINE.hitFrame, LINE.hitRange = -1e6, 0
+			LINE.hitRange = 0
 			tactictm.PUSH = { x = 900, z = 600 + circle }
 			targetCovered(tactictm)
 			militarytm:Damaged(unit, nil)

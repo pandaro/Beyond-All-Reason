@@ -75,10 +75,10 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		rallyZ = RALLY and RALLY.z or 0,
 		centreX = 0,
 		centreZ = 0,
-		contactFrame = 0, --the last frame of a contact: a unit hit, or an enemy within its range
-		--the range of the enemy that hit it last, at hitFrame (military_engage.lua: Circle)
+		contact = false, --in contact at its last turn, or hit since (military_engage.lua: lookContact)
+		hit = false, --hit since its last turn
+		hitID = nil, --who hit it, the one with the longest range, and that range; nil and 0 once gone (hitterNear)
 		hitRange = 0,
-		hitFrame = 0,
 		formFight = false, --it FIGHTs to an enemy in contact (military_engage.lua)
 		escorting = false, --its units stand in lines on the posts (military_escort.lua)
 		orderTurn = -1, --the turn of its last order (MilitaryTM.turns)

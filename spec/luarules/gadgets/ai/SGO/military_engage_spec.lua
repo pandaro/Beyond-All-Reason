@@ -3,7 +3,6 @@
 -- characterization of military_engage.lua: what it does today, method by method
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-local QUIET_FRAMES = 300
 local SIGHT = 429 -- of armpw: longer than its range (180), the reach of a contact of a squad of armpw
 
 describe("SGO military_engage", function()
@@ -20,6 +19,13 @@ describe("SGO military_engage", function()
 		local BLOB = M.newBlob(#world.blobs.G + 1, x, z, threat)
 		world.blobs.G[#world.blobs.G + 1] = BLOB
 		return BLOB
+	end
+
+	-- an enemy unit in our sight at x, z, that is in no blob
+	local function hitter(id, name, x, z)
+		SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+		world.enemyUnits[id] = { set = "los", UNIT = world.DEFS[world.ids[name]] }
+		return world.DEFS[world.ids[name]]
 	end
 
 	-- a squad of 12 armpw (648 metal: 1080 dps, 4440 hp, range 180) that forms, at 200, 100
@@ -45,13 +51,14 @@ describe("SGO military_engage", function()
 			assert.equal(0, militarytm:Circle(SQUAD))
 		end)
 
-		it("reaches the range of the enemy that hit it, within QUIET_FRAMES", function()
-			world.frame = 1000
-			militarytm:hitFrom(SQUAD, world.DEFS[world.ids.armhlt], 1000)
+		it("reaches the range of the enemy that hit it, while it is there", function()
+			militarytm:hitFrom(SQUAD, hitter(900, "armhlt", 800, 100), 900)
+			militarytm:lookContact(SQUAD)
 			assert.equal(620, militarytm:Circle(SQUAD))
-			militarytm:hitFrom(SQUAD, world.DEFS[world.ids.armllt], 1000) -- a shorter one keeps the longer
+			militarytm:hitFrom(SQUAD, world.DEFS[world.ids.armllt], 901) -- a shorter one keeps the longer
 			assert.equal(620, militarytm:Circle(SQUAD))
-			world.frame = 1300
+			world.enemyUnits[900] = nil
+			militarytm:lookContact(SQUAD)
 			assert.equal(429, militarytm:Circle(SQUAD))
 		end)
 	end)
@@ -160,17 +167,43 @@ describe("SGO military_engage", function()
 	end)
 
 	describe("the enemy that hit the squad", function()
-		it(
-			"makes the circle reach the longest range of who hit it within QUIET_FRAMES, and is worth no metal",
-			function()
-				militarytm:hitFrom(SQUAD, { maxRange = 300, metalCost = 250 }, 10)
-				militarytm:hitFrom(SQUAD, { maxRange = 100, metalCost = 50 }, 20) -- a shorter one keeps the longer
-				assert.same({ 300, 20 }, { SQUAD.hitRange, SQUAD.hitFrame })
-				assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil)) -- nothing there: EnemyAM puts it there
-				militarytm:hitFrom(SQUAD, { maxRange = 100, metalCost = 50 }, 20 + QUIET_FRAMES)
-				assert.equal(100, SQUAD.hitRange)
+		it("is the one with the longest range, and is worth no metal", function()
+			militarytm:hitFrom(SQUAD, { maxRange = 300, metalCost = 250 }, 900)
+			militarytm:hitFrom(SQUAD, { maxRange = 100, metalCost = 50 }, 901) -- a shorter one keeps the longer
+			assert.same({ 300, 900 }, { SQUAD.hitRange, SQUAD.hitID })
+			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil)) -- nothing there: EnemyAM puts it there
+		end)
+
+		it("known and with the squad in its range: in contact, however long; else not, and forgotten", function()
+			local function look() -- a turn: the contact, and the range of who hit it
+				militarytm:lookContact(SQUAD)
+				return { SQUAD.contact, SQUAD.hitRange }
 			end
-		)
+			local function hit() -- by an armhlt (620) at 800, 100, more than a turn ago
+				militarytm:hitFrom(SQUAD, hitter(900, "armhlt", 800, 100), 900)
+				SQUAD.hit = true
+				militarytm:lookContact(SQUAD)
+				world.frame = world.frame + 1000
+				assert.same({ true, 620 }, look())
+			end
+			hit()
+			world.units[900].x = 200 + 621 -- far
+			assert.same({ false, 0 }, look())
+			hit()
+			world.enemyUnits[900] = nil -- dead
+			assert.same({ false, 0 }, look())
+			hit()
+			world.enemyUnits[900], world.ai.enemyam.MEMORY[900] = nil, { x = 800, z = 100 } -- remembered
+			assert.same({ false, 0 }, look())
+		end)
+
+		it("not known: in contact for one turn", function()
+			SQUAD.hit = true
+			militarytm:lookContact(SQUAD)
+			assert.is_true(militarytm:inContact(SQUAD))
+			militarytm:lookContact(SQUAD)
+			assert.is_false(militarytm:inContact(SQUAD))
+		end)
 	end)
 
 	describe("a squad under EXIT gathers where it has cover", function()
@@ -210,9 +243,9 @@ describe("SGO military_engage", function()
 			it("is hit and outmatched: it gathers where it has cover (it does not stay still)", function()
 				enemy(300, 100, 500) -- with the turret 193 / 500 = 0.39
 				turret(501, 100, 600)
-				F.contactFrame = 20 -- hit
+				F.hit, F.contact = true, true
 				world.frame = 20
-				militarytm:turnSquad(F, 20)
+				militarytm:turnSquad(F)
 				local MOVES = M.ordersOf(SgoTeam.CMD.MOVE)
 				local LAST = MOVES[#MOVES].params[1]
 				assert.same({ 100, 100 }, { LAST[1], F.rallyX })
@@ -225,36 +258,51 @@ describe("SGO military_engage", function()
 				M.moveTo(F.MEMBERS, 200, 100) -- toward the enemy
 				enemy(300, 100, 1000)
 				turret(501, 100, 110) -- the cover: the cell of its rally point
-				F.formFight, F.contactFrame = true, 20
+				F.formFight, F.hit, F.contact = true, true, true
 				world.frame = 20
 				local before = #M.ordersOf(SgoTeam.CMD.MOVE)
-				militarytm:turnSquad(F, 20)
+				militarytm:turnSquad(F)
 				local MOVES = M.ordersOf(SgoTeam.CMD.MOVE)
 				assert.same({ before + 2, false }, { #MOVES, F.formFight }) -- an order for each unit
 				assert.same({ 100, 100 }, { MOVES[#MOVES].params[1][1], MOVES[#MOVES].params[1][3] })
 				assert.same({ 100, 100, 0 }, { F.rallyX, F.rallyZ, militarytm.gathers })
 				local orders = #world.orders
 				M.nextTurn()
-				militarytm:turnSquad(F, 40) -- on its way: no new order
+				militarytm:turnSquad(F) -- on its way: no new order
 				assert.same({ orders, false }, { #world.orders, F.formFight })
 			end)
 
-			it("with a blob in contact over EXIT, it FIGHTs to it; back once the contact is over", function()
+			it("with a blob in contact over EXIT, it FIGHTs to it; back at the first turn without", function()
 				enemy(300, 100, 20) -- 108 / 20
 				world.frame = 20
-				militarytm:turnSquad(F, 20)
+				militarytm:turnSquad(F)
 				assert.equal(2, M.fightsTo(300, 100)) -- an order for each unit
 				M.nextTurn()
-				militarytm:turnSquad(F, 40) -- still in contact: no new order
+				militarytm:turnSquad(F) -- still in contact: no new order
 				assert.equal(2, M.fightsTo(300, 100))
 				world.blobs.G = {}
 				M.nextTurn()
-				world.frame = 40 + QUIET_FRAMES
+				world.frame = 60
 				local before = #M.ordersOf(SgoTeam.CMD.MOVE)
-				militarytm:turnSquad(F, 40 + QUIET_FRAMES)
+				militarytm:turnSquad(F)
 				local MOVES = M.ordersOf(SgoTeam.CMD.MOVE)
 				assert.equal(before + 2, #MOVES)
 				assert.same({ F.rallyX, F.rallyZ }, { MOVES[#MOVES].params[1][1], MOVES[#MOVES].params[1][3] })
+			end)
+
+			it("dots of the radar only: one FIGHT, no MOVE back while they are there", function()
+				local BLOB = enemy(300, 100, 0)
+				BLOB.KNOWN.count, BLOB.GUESS.count, BLOB.GUESS.metal, BLOB.GUESS.THREAT.G = 0, 1, 20, 20
+				local before = #M.ordersOf(SgoTeam.CMD.MOVE)
+				for turn = 1, 6 do
+					world.frame = 20 * turn
+					militarytm:turnSquad(F)
+					M.nextTurn()
+				end
+				assert.same({ 2, before }, { M.fightsTo(300, 100), #M.ordersOf(SgoTeam.CMD.MOVE) }) -- one a unit
+				world.blobs.G = {}
+				militarytm:turnSquad(F)
+				assert.equal(before + 2, #M.ordersOf(SgoTeam.CMD.MOVE))
 			end)
 		end)
 	end)

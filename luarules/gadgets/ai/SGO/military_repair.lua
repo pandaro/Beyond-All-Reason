@@ -66,10 +66,9 @@ function MilitaryTM:Damaged(behaviour, attacker)
 	local ATTACKER = attackerID and self.ai.armygm.DEFS[spGetUnitDefID(attackerID) or 0] ---@type table?
 	if SQUAD then
 		if ATTACKER then
-			self:hitFrom(SQUAD, ATTACKER, frame)
+			self:hitFrom(SQUAD, ATTACKER, attackerID)
 		end
-		SQUAD.contactFrame = frame
-		self:LineHit(behaviour, frame)
+		SQUAD.hit, SQUAD.contact = true, true
 	end
 	behaviour.hitBy = DebugGM.BLACKBOX and ATTACKER and ATTACKER.name or behaviour.hitBy --who hit it last (leakdead)
 	self:stepBack(behaviour, ATTACKER or nil, attackerID, frame)
@@ -169,7 +168,7 @@ end
 --not stand still
 function MilitaryTM:standsAt(SQUAD)
 	local x, z = SQUAD.rallyX, SQUAD.rallyZ
-	if self:inContact(SQUAD, spGetGameFrame()) then
+	if self:inContact(SQUAD) then
 		return nil, nil
 	elseif Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) > MilitaryTM.REACHED * MilitaryTM.REACHED then
 		return nil, nil

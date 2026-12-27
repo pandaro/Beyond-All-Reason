@@ -176,7 +176,6 @@ describe("SGO military_escort", function()
 			anchor = 0,
 			count = count,
 			UNIT = SQUAD.UNIT,
-			hitFrame = 0,
 			hitRange = 0,
 			force = 100 * count,
 			x = 300,
@@ -195,8 +194,8 @@ describe("SGO military_escort", function()
 			SEEN = {},
 			orderFrame = 0,
 			gap = 0,
+			held = 0,
 			called = 0,
-			contactFrame = 0,
 			MEMBERS = {},
 		}
 		for n = 1, count do
@@ -402,7 +401,7 @@ describe("SGO military_escort", function()
 				return lane
 			end
 			assert.equal(BLOB, militarytm:lineEnemy(LINE))
-			LINE.fighting, LINE.blob, LINE.blobMetal, LINE.fightFrame, LINE.contactFrame = true, 9, 100, 100, 100
+			LINE.fighting, LINE.blob, LINE.blobMetal, LINE.fightFrame = true, 9, 100, 100
 			LINE.units, LINE.killed, LINE.lost, LINE.fallen = 4, 0, 0, 0
 			lane = false
 			assert.is_nil(militarytm:lineEnemy(LINE))
@@ -732,6 +731,92 @@ describe("SGO military_escort", function()
 			end)
 		end)
 
+		describe("the end", function()
+			local function moves()
+				return #M.ordersOf(SgoTeam.CMD.MOVE)
+			end
+
+			local function going(cmd) -- the command that the units have now
+				for n = 1, 4 do
+					world.units[list[n].id].cmd = cmd
+				end
+			end
+
+			-- a fight with a blob 100 out of the reach of the line (429), that comes toward it and stops: its units called
+			local function coming()
+				militarytm:endLineFight(LINE, "over", 105)
+				BLOB.POS.x, BLOB.POS.z, BLOB.VELOCITY.z = 600, 500 + LINE.reach + 100, -100
+				world.orders = {}
+				militarytm:turnLine(LINE, 200)
+				assert.same({ true, 4, 0 }, { LINE.fighting, fights(), moves() })
+				BLOB.VELOCITY.z = 0
+			end
+
+			it("the fight is over at the first turn with no enemy: back to their places at once", function()
+				world.blobs.G[1] = nil
+				militarytm:turnLine(LINE, 130)
+				assert.same({ false, 4 }, { LINE.fighting, moves() })
+				assert.equal(1, #M.lines("linefight .* frames=30 .* how=gone .* held=0$"))
+			end)
+
+			it(
+				"an enemy that stops before the contact does not end it, while a called unit goes to its place",
+				function()
+					coming()
+					going(SgoTeam.CMD.FIGHT)
+					militarytm:turnLine(LINE, 230)
+					militarytm:turnLine(LINE, 260)
+					assert.same({ true, 0, 2 }, { LINE.fighting, moves(), LINE.held })
+					going(nil)
+					militarytm:turnLine(LINE, 290)
+					assert.same({ false, 4 }, { LINE.fighting, moves() })
+					assert.equal(1, #M.lines("linefight .* how=over .* held=2$"))
+				end
+			)
+
+			it("held gives no order and no target", function()
+				coming()
+				going(SgoTeam.CMD.FIGHT)
+				local x, z, orders = list[1].fightX, list[1].fightZ, #world.orders
+				BLOB.POS.x = 900 -- a place at it would be more than LINE_MOVE from the one given
+				militarytm:turnLine(LINE, 230)
+				assert.same({ true, orders, x, z }, { LINE.fighting, #world.orders, list[1].fightX, list[1].fightZ })
+			end)
+
+			it("an enemy that goes out of the reach of the places ends it", function()
+				coming()
+				going(SgoTeam.CMD.FIGHT)
+				BLOB.POS.z = BLOB.POS.z + LINE.reach
+				militarytm:turnLine(LINE, 230)
+				assert.same({ false, 4 }, { LINE.fighting, moves() })
+			end)
+
+			it("an artillery on its way holds it from its own range, as its contact", function()
+				coming()
+				list[4].UNIT = setmetatable({ maxRange = 1200, artillery = true }, { __index = list[4].UNIT })
+				list[4].fightX, list[4].fightZ = BLOB.POS.x, BLOB.POS.z - 960
+				world.units[list[4].id].cmd = SgoTeam.CMD.FIGHT
+				M.moveTo(list, 700, -800, 4, 4)
+				militarytm:turnLine(LINE, 230)
+				assert.is_true(LINE.fighting)
+			end)
+
+			it("at the edge: once back it takes an enemy closer to go out again", function()
+				coming()
+				for n = 1, 4 do
+					M.moveTo(list, list[n].fightX, list[n].fightZ, n, n)
+				end
+				BLOB.POS.z = BLOB.POS.z + LINE.reach
+				for turn = 1, 10 do
+					militarytm:turnLine(LINE, 200 + 30 * turn)
+					for n = 1, 4 do -- at their places
+						M.moveTo(list, list[n].lineX, list[n].lineZ, n, n)
+					end
+				end
+				assert.same({ false, 4, 4 }, { LINE.fighting, fights(), moves() })
+			end)
+		end)
+
 		describe("how many", function()
 			-- order 102 (pandaro): all go
 			it("the whole line, a scout or an army", function()
@@ -945,7 +1030,7 @@ describe("SGO military_escort", function()
 			assert.same({ 4, 0, 0, 1, 0 }, refused("advance", near))
 			LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = 4, 0, 0, 0
 			militarytm:endLineFight(LINE, "over", 260)
-			local refusals = "refused=line:0,far:0,step:1,back:0,weak:0,tower:0 out=0$"
+			local refusals = "refused=line:0,far:0,step:1,back:0,weak:0,tower:0 out=0 "
 			assert.equal(1, #M.lines("linefight .* army=advance asked=4 " .. refusals))
 			world.env.DebugGM.BLACKBOX = false
 			assert.same({ 0, 0, 0, 0, 0 }, refused("line"))
@@ -1992,7 +2077,6 @@ describe("SGO military_escort", function()
 			SgoTeam.armyIs(tactictm, "advance")
 			setPush(5)
 			LINE.range, LINE.reach = 300, 300
-			militarytm:LineHit(list[1], 2000) -- hit: it stays
 			LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = true, 2000, 3, 0, 0, 0
 			M.moveTo(list, 300, 300)
 			militarytm:LineKill({ metalCost = 120 }, 300, 300) -- an enemy dead in its reach: killed by the push
@@ -2188,7 +2272,6 @@ describe("SGO military_escort", function()
 					militarytm:turnLine(LINE, 2030)
 					world.blobs.G[1], world.blobs.G[2] = nil, nil -- out of sight, the fight over
 					militarytm:turnLine(LINE, 2060)
-					militarytm:turnLine(LINE, 2060 + militarytm.QUIET_FRAMES)
 					assert.is_false(LINE.fighting)
 					militarytm:LineDead(list[1])
 					SgoTeam.armyIs(tactictm, "back")

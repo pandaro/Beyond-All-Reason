@@ -409,8 +409,8 @@ function MilitaryTM:turn(which)
 	local SQUADS = self.SQUADS
 	for n = #SQUADS, 1, -1 do
 		local SQUAD = SQUADS[n]
-		if SQUAD and not SQUAD.gone and (which == "all" or (which == "react") == self:inContact(SQUAD, frame)) then
-			self:turnSquad(SQUAD, frame)
+		if SQUAD and not SQUAD.gone and (which == "all" or (which == "react") == self:inContact(SQUAD)) then
+			self:turnSquad(SQUAD)
 		end
 	end
 	if plan then
@@ -460,14 +460,18 @@ function MilitaryTM:planEnd(frame) --after the squads: the lines, the wounded, t
 	end
 end
 
---attacked under EXIT, it gathers (turnForming, military_engage.lua; not a squad in the lines), else its units stand in
---lines on the posts (postSquad, military_escort.lua), else it fights an enemy in contact (fightForming). Nothing if the
---squad had an order in this turn already
-function MilitaryTM:turnSquad(SQUAD, frame)
-	if #SQUAD.MEMBERS == 0 or not self:centre(SQUAD) or not self:mayOrder(SQUAD) or self:WoundedAtRally(SQUAD) then
+--its contact is looked at first (lookContact, military_engage.lua); attacked under EXIT, it gathers (turnForming; not a
+--squad in the lines), else its units stand in lines on the posts (postSquad, military_escort.lua), else it fights an
+--enemy in contact (fightForming). Nothing if the squad had an order in this turn already
+function MilitaryTM:turnSquad(SQUAD)
+	if #SQUAD.MEMBERS == 0 or not self:centre(SQUAD) then
 		return
 	end
-	if not SQUAD.escorting and self:turnForming(SQUAD, frame) then --the lines fight on their own
+	self:lookContact(SQUAD)
+	if not self:mayOrder(SQUAD) or self:WoundedAtRally(SQUAD) then
+		return
+	end
+	if not SQUAD.escorting and self:turnForming(SQUAD) then --the lines fight on their own
 		return
 	end
 	if not self:postSquad(SQUAD) and self:mayOrder(SQUAD) then

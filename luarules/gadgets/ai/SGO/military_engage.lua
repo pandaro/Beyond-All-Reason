@@ -5,39 +5,34 @@
 --(Circle) is where it fights: the
 --farthest that one of its armed units reaches with its range (but the one of an artillery), its sight or its radar
 --(ArmyGM), and at least the range of
---the enemy that hit it last, within QUIET_FRAMES: an attacker not seen is an enemy where it hit from (EnemyAM:HitAt), and
---so in the fight. A squad for it is whoever has MEMBERS, UNIT, force, hitFrame and hitRange: a line of the army
+--the enemy that hit it, while it is there (hitterNear): an attacker not seen is an enemy where it hit from (EnemyAM:HitAt), and
+--so in the fight. A squad for it is whoever has MEMBERS, UNIT, force and hitRange: a line of the army
 --(military_escort.lua) and a scout alone too (military_scout.lua).
 --The contact: only the units with no post in the lines (military_escort.lua: the opening, with no front, and the
---gunships). A squad hit, or with an enemy blob within its reach, for QUIET_FRAMES: under EXIT it gathers (gather, decision
+--gunships). A squad hit since its last turn, with an enemy blob within its reach, or with who hit it still there and in
+--range of it (lookContact, once in its turn): under EXIT it gathers (gather, decision
 --19: the force gathers where it has cover) at the closest place covered by a turret of ours (within WALL_COVER of its
 --range) farther from the enemy than it is, but with the metal in overflow and an army over BANZAI_ARMY times the one of an
 --enemy team ("banzai"); else, or with no such place, it FIGHTs to the enemy (fightForming)
 
 --TEMPORARY: the numbers of the contact and of the estimate
-local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a fight is over
 local EXIT = 0.5 --@tune 0.1 1.1 (order 34, pandaro) our metal over theirs under which a squad that forms gathers
 local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward a squad arrives (arriving)
 local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours within which a squad gathers under it
-MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = EXIT, QUIET_FRAMES
+MilitaryTM.EXIT = EXIT
 MilitaryTM.WALL_COVER = WALL_COVER
 
 local KINDS = { "STATIC", "G", "A", "S" } --of EnemyAM
 
-local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
 local mathMax = math.max
 
 -- the estimate
 
 --the circle of the squad, where it fights: the farthest that one of its units reaches (ArmyGM, engage: the range, but
---of an artillery, the sight or the radar of an armed unit), and the range of the enemy that hit it within
---QUIET_FRAMES (Damaged)
+--of an artillery, the sight or the radar of an armed unit), and the range of the enemy that hit it (hitFrom)
 function MilitaryTM:Circle(SQUAD)
-	local MEMBERS, circle = SQUAD.MEMBERS, 0
-	if spGetGameFrame() - SQUAD.hitFrame < QUIET_FRAMES then
-		circle = SQUAD.hitRange
-	end
+	local MEMBERS, circle = SQUAD.MEMBERS, SQUAD.hitRange
 	for n = 1, #MEMBERS do
 		local engage = MEMBERS[n].UNIT.engage
 		if engage > circle then
@@ -47,14 +42,30 @@ function MilitaryTM:Circle(SQUAD)
 	return circle
 end
 
---the enemy that hit the squad (ATTACKER, of ArmyGM) at frame: the circle reaches its range, the longest of the ones that
---hit it within QUIET_FRAMES
-function MilitaryTM:hitFrom(SQUAD, ATTACKER, frame)
-	local range = ATTACKER.maxRange
-	if frame - SQUAD.hitFrame < QUIET_FRAMES then
-		range = mathMax(range, SQUAD.hitRange)
+--the enemy attackerID (ATTACKER, of ArmyGM) hit the squad: who hit it is the one with the longest range, till hitterNear
+--forgets it
+function MilitaryTM:hitFrom(SQUAD, ATTACKER, attackerID)
+	if ATTACKER.maxRange >= SQUAD.hitRange then
+		SQUAD.hitID, SQUAD.hitRange = attackerID, ATTACKER.maxRange
 	end
-	SQUAD.hitRange, SQUAD.hitFrame = range, frame
+end
+
+--who hit the squad is known where it is, not only remembered (EnemyAM:PlaceOf), and has one of its units in its range;
+--else it is forgotten
+function MilitaryTM:hitterNear(SQUAD)
+	if not SQUAD.hitID then
+		return false
+	end
+	local x, z, remembered = self.ai.enemyam:PlaceOf(SQUAD.hitID)
+	local MEMBERS, reach2 = SQUAD.MEMBERS, SQUAD.hitRange * SQUAD.hitRange
+	for n = 1, x and not remembered and #MEMBERS or 0 do
+		local unitX, unitZ = MEMBERS[n]:Position()
+		if unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) <= reach2 then
+			return true
+		end
+	end
+	SQUAD.hitID, SQUAD.hitRange = nil, 0
+	return false
 end
 
 --the mobile blob comes toward x, z and is within circle of it (its radius too) in ARRIVE_FRAMES, at the velocity of its
@@ -102,9 +113,17 @@ end
 
 -- the contact
 
---the squad had a contact within QUIET_FRAMES (as turnForming tells it): its turn is React's
-function MilitaryTM:inContact(SQUAD, frame)
-	return SQUAD.contactFrame > 0 and frame - SQUAD.contactFrame < QUIET_FRAMES
+--the contact of the squad, once in its turn: hit since the last one, who hit it still there, or an enemy near (not for
+--a squad in the lines, that fight on their own)
+function MilitaryTM:lookContact(SQUAD)
+	local near = self:hitterNear(SQUAD) --always: it forgets who is gone
+	SQUAD.contact = SQUAD.hit or near or not SQUAD.escorting and self:enemyNear(SQUAD)
+	SQUAD.hit = false
+end
+
+--the squad was in contact at its last turn, or was hit since: its turn is React's
+function MilitaryTM:inContact(SQUAD)
+	return SQUAD.contact
 end
 
 --the reach of a contact of the squad: the longest range (ArmyRange) or sight of its units
@@ -220,36 +239,41 @@ function MilitaryTM:coverDistance(SQUAD, x, z, enemyX, enemyZ, away)
 	return Toolbox.DistanceSquared(fromX, fromZ, x, z)
 end
 
---a squad that forms, attacked: a unit hit within QUIET_FRAMES, or an enemy blob within its reach (enemyNear: a
---contact now). Under EXIT (formLeaves) it gathers (gather: true). Its fight over (formFight), it goes back to where
---it forms (true). False else: it fights (fightForming)
-function MilitaryTM:turnForming(SQUAD, frame)
-	if self:enemyNear(SQUAD) then
-		SQUAD.contactFrame = frame
+--the enemy that the squad fights: the closest of its fight, within the reach of a contact (contactReach); nil if none
+function MilitaryTM:formEnemy(SQUAD)
+	local BLOB = self:fightEnemy(SQUAD)
+	if not BLOB then
+		return nil
 	end
-	if SQUAD.contactFrame <= 0 or frame - SQUAD.contactFrame >= QUIET_FRAMES then
-		if SQUAD.formFight then
-			SQUAD.formFight = false
-			self:OrderSquad(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ)
-			return true
-		end
-		return false
+	local reach = self:contactReach(SQUAD) + BLOB.radius
+	if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) > reach * reach then
+		return nil
 	end
-	return self.ai.tactictm:formLeaves(SQUAD) and self:gather(SQUAD)
+	return BLOB
 end
 
---a squad that forms, not gathered: the closest enemy of its fight within the reach of a contact
---(contactReach) makes it FIGHT to it, once (formFight, until the contact is over: turnForming). True while it fights
+--a squad that forms, in contact (lookContact): under EXIT (formLeaves) it gathers (gather: true). Out of contact, with
+--its fight over (formFight, and no formEnemy), it goes back to where it forms (true). False else: it fights
+--(fightForming)
+function MilitaryTM:turnForming(SQUAD)
+	if self:inContact(SQUAD) then
+		return self.ai.tactictm:formLeaves(SQUAD) and self:gather(SQUAD)
+	elseif SQUAD.formFight and not self:formEnemy(SQUAD) then
+		SQUAD.formFight = false
+		self:OrderSquad(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ)
+		return true
+	end
+	return false
+end
+
+--a squad that forms, not gathered: its enemy (formEnemy) makes it FIGHT to it, once (formFight, until there is none:
+--turnForming). True while it fights
 function MilitaryTM:fightForming(SQUAD)
 	if SQUAD.formFight then
 		return true
 	end
-	local BLOB = self:fightEnemy(SQUAD)
+	local BLOB = self:formEnemy(SQUAD)
 	if not BLOB then
-		return false
-	end
-	local reach = self:contactReach(SQUAD) + BLOB.radius
-	if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) > reach * reach then
 		return false
 	end
 	SQUAD.formFight = true

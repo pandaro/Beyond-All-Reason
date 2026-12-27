@@ -379,7 +379,7 @@ describe("SGO military_intercept", function()
 			assert.is_table(BLOB)
 			militarytm:lookPosts(200)
 			assert.same({ 384, 384 }, { tactictm.LEAKS[1].blobX, tactictm.LEAKS[1].blobZ })
-			militarytm:lookPosts(200 + militarytm.QUIET_FRAMES) -- not covered: it does not end
+			militarytm:lookPosts(500) -- not covered: it does not end
 			assert.equal(1, #tactictm.LEAKS)
 			world.covered = { [cell(2, 2)] = true }
 			militarytm:lookPosts(600)
@@ -726,7 +726,7 @@ describe("SGO military_intercept", function()
 			assert.is_nil(tactictm:LeakPrey(-3)) -- its line fights what comes
 			assert.same({ 384, 300 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] }) -- the tower
 			assert.equal(1, #M.lines("leak event=post key=%-3 x=384 z=300 why=lost"))
-			militarytm:lookPosts(130 + militarytm.QUIET_FRAMES)
+			militarytm:lookPosts(430)
 			assert.equal(1, #tactictm.LEAKS)
 			world.covered = { [cell(2, 2)] = true }
 			militarytm:lookPosts(500)
@@ -874,8 +874,8 @@ describe("SGO military_intercept", function()
 				M.moveTo(list, 1900, 128, n, n)
 			end
 			BLOB.VELOCITY.x = 50
-			MOVES = turn() -- the fight is not over yet
-			assert.is_true(militarytm.LINES[-3].fighting)
+			MOVES = turn() -- the fight is over, the hunt is not
+			assert.is_false(militarytm.LINES[-3].fighting)
 			assert.is_table(MOVES[1])
 			assert.is_true(MOVES[1][1] > 600)
 		end)

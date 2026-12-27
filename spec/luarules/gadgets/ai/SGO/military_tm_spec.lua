@@ -72,7 +72,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			unit("armpw") -- the event: it may not order the squad in this turn
 			assert.equal(2, membersOf(SQUAD))
 			world.blobs.G[1] = newBlob(1, 200, 100, 10) -- in contact
-			militarytm:turnSquad(SQUAD, world.frame)
+			militarytm:turnSquad(SQUAD)
 			assert.equal(0, fightsTo(200, 100))
 			turn()
 			assert.equal(2, fightsTo(200, 100))
@@ -136,9 +136,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn()
 			local TURNED, armies = {}, 0 -- armies: the turns of the army (planStart)
 			local turnSquad, planStart = militarytm.turnSquad, militarytm.planStart
-			function militarytm.turnSquad(tm, S, frame)
+			function militarytm.turnSquad(tm, S)
 				TURNED[#TURNED + 1] = S == SQUAD
-				return turnSquad(tm, S, frame)
+				return turnSquad(tm, S)
 			end
 			function militarytm.planStart(tm, frame)
 				armies = armies + 1
@@ -839,10 +839,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm.postSquad = function()
 				looked = looked + 1
 			end
-			militarytm:turnSquad(SQUAD, world.frame)
+			militarytm:turnSquad(SQUAD)
 			assert.equal(0, looked)
 			M.nextTurn()
-			militarytm:turnSquad(SQUAD, world.frame)
+			militarytm:turnSquad(SQUAD)
 			assert.equal(1, looked)
 		end)
 
