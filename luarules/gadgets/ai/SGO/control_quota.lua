@@ -1,5 +1,6 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("faction_lists")
 
 --the territory and the quotas of the alliance (order 83, pandaro: every team knows how much is due to it, not where),
 --methods of ControlAM.
@@ -23,7 +24,9 @@ shard_include("debug_gm")
 --place of what it was. The quotas: held over quota, by team and of the alliance, no cap; who reads them makes nothing
 --again. The line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
---ArmyRatio: the army of a team over the one of an enemy team on average, another account than Armies, by another formula.
+--ArmyRatio: the army of a team over the one of an enemy team on average, another account than Armies, by another formula;
+--ArmyShare: the same two armies, ours over both.
+--The metal due (MetalDue): what the metal spots give a second, divided as the quota of the extractors
 --The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
 --made at every turn (lookBold), who reads it makes nothing again. 0 at least, no cap (order 83, pandaro: everything measured) =
 --(mex + advantage + area + cover + tech) / 5: mex the quota of the extractors of the team times the one of the
@@ -274,12 +277,24 @@ function ControlAM:Armies()
 	return ours + army > 0 and ours / (ours + army) or 0, oursTech - (theirs > 0 and theirsLevel / theirs or 1)
 end
 
---the army of the team over the enemy's, in metal: ours, alive or in a lab, by purpose (AlliesAM:ArmyMetal), over the one
---of an enemy team on average (EnemyAM:ArmyPerTeam, the mobile enemies that shoot, seen or guessed on the radar, and
---the ones seen before that are in its pile, without a place), both with ADVANTAGE_EVEN: the advantage of LabsTM
-function ControlAM:ArmyRatio(teamId)
+--in metal: the army of the team, alive or in a lab, by purpose (AlliesAM:ArmyMetal), and the one of an enemy team on
+--average (EnemyAM:ArmyPerTeam, the mobile enemies that shoot, seen or guessed on the radar, and the ones seen before that
+--are in its pile, without a place)
+local function teamArmies(self, teamId)
 	local _, ours = self.ai.alliesam:ArmyMetal(teamId, 0)
-	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
+	return ours, self.ai.enemyam:ArmyPerTeam(true)
+end
+
+--the army of the team over the enemy's (teamArmies), both with ADVANTAGE_EVEN: the advantage of LabsTM
+function ControlAM:ArmyRatio(teamId)
+	local ours, theirs = teamArmies(self, teamId)
+	return (ours + ADVANTAGE_EVEN) / (theirs + ADVANTAGE_EVEN)
+end
+
+--the army of the team over it and the enemy's (teamArmies), nothing added: 0.5 at par, and with no army on either side
+function ControlAM:ArmyShare(teamId)
+	local ours, theirs = teamArmies(self, teamId)
+	return ours + theirs > 0 and ours / (ours + theirs) or 0.5
 end
 
 -- the boldness
@@ -433,6 +448,7 @@ function ControlAM:initQuota()
 	self.territoryFrame = nil ---@type integer? the frame it was made
 	self.alliances = nil ---@type integer? at the start, once asked
 	self.footCells = nil ---@type integer? the cells a bot reaches, once asked
+	self.spotIncome = nil ---@type number? the metal a second of all the spots with extractors of level 1, once asked
 	self.quotaLineFrame = -HUGE ---@type number of the last lines quota
 	self.allyMex, self.allyArea = 0, 0 ---@type number, number held by the alliance
 	self.BALANCE = ControlAM.NewBalance({}) ---@type table the units of the balance (balance)
@@ -663,6 +679,19 @@ end
 function ControlAM:AllyDue()
 	local alliances = self:Alliances()
 	return #(self.ai.ecoam.SPOTS or {}) / alliances, self:FootCells() / alliances
+end
+
+--the metal a second due to each of our teams alive: what the spots give with an extractor of level 1 on each (the same for
+--every side), over the alliances and the teams alive, as the extractors of Quotas; without the metal a commander makes
+function ControlAM:MetalDue()
+	if not self.spotIncome then
+		local metal = 0
+		for _, SPOT in ipairs(self.ai.ecoam.SPOTS) do
+			metal = metal + (SPOT.spot.metal or 0) --a geo has none
+		end
+		self.spotIncome = metal * self.ai.armygm.UNITS[FactionLists.arm.mex].extractsMetal
+	end
+	return self.spotIncome / self:Alliances() / self:alive()
 end
 
 --the quotas of the team and of the alliance, as last looked at (lookMex, areaStep): held over due, no cap. mex, area of the

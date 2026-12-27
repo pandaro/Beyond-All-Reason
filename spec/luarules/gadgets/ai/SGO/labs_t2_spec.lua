@@ -172,61 +172,74 @@ describe("SGO the level 2", function()
 			assert.is_true(math.abs(weight * 0.7 - intent("lab:t2").score) < 1e-9)
 		end)
 
-		-- order 82 (pandaro): the sum of the income (25 to 35), the metal stored over the storage, the nano turrets of the
-		-- base (0 to 3) and the advantage (0.5 to 1), each from 0 to 1 and 0.1 more, at least 2.7
+		-- order 119 (pandaro): the sum of the income (80% to 120% of the metal due), the metal stored over the storage, the
+		-- nano turrets of the base (0 to 3) and our army over both (1/3 to 2/3), each from 0 to 1 and 0.1 more, at least 2.7
 		describe("is due with the sum of income, storage, nanos and army at least 2.7", function()
 			local count ---@type function
 			before_each(function()
 				count = buildingstm.CountOf
+				world.metalDue = 30.6 -- Comet Catcher, 3 against 3
 			end)
 
-			local function due(income, held, turrets, advantage)
+			-- share: the income over the metal due; ours, theirs: the armies, in metal
+			local function due(share, held, turrets, ours, theirs)
 				buildingstm.CountOf = count
 				nanos(turrets)
-				-- the advantage: (ours + 300) / (theirs + 300), theirs 2700
-				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = advantage * 3000 - 300, 2700
-				economy(held, 1.5, income, 800)
+				world.ai.alliesam.PURPOSES[SgoTeam.TEAM].armyMetal, world.enemyArmy = ours, theirs
+				economy(held, 1.5, share * 30.6, 800)
 				local sum = labstm:t2Sum(false)
 				return labstm.VALUES.t2Due, math.floor(sum * 100 + 0.5) / 100
 			end
 
-			it("32, empty, 3, 1.0: yes (3.10)", function()
-				assert.are.same({ 1, 3.1 }, { due(32, 0, 3, 1) })
+			it("with the metal due, 3 nanos and an army at par, only with metal stored", function()
+				assert.are.same({ 0, 2.4 }, { due(1, 0, 3, 1000, 1000) })
+				assert.are.same({ 1, 2.75 }, { due(1, 0.35, 3, 1000, 1000) })
+				assert.are.same({ 1, 2.75 }, { due(1.14, 0, 3, 1000, 1000) })
 			end)
 
-			it("35, empty, 3, 0.66: yes (2.72)", function()
-				assert.are.same({ 1, 2.72 }, { due(35, 0, 3, 0.66) })
+			it("the income: 80% of the metal due 0, all of it 0.5, 120% 1; with nothing due 1", function()
+				assert.are.same({ 0, 1.9 }, { due(0.5, 0, 3, 1000, 1000) })
+				assert.are.same({ 0, 1.9 }, { due(0.8, 0, 3, 1000, 1000) })
+				assert.are.same({ 0, 2.4 }, { due(1, 0, 3, 1000, 1000) })
+				assert.are.same({ 1, 2.9 }, { due(1.2, 0, 3, 1000, 1000) })
+				assert.are.same({ 1, 2.9 }, { due(2, 0, 3, 1000, 1000) })
+				world.metalDue = 0
+				assert.are.same({ 1, 2.9 }, { due(0, 0, 3, 1000, 1000) })
 			end)
 
-			it("32, empty, 3, 0.66: no (2.42)", function()
-				assert.are.same({ 0, 2.42 }, { due(32, 0, 3, 0.66) })
+			it("the army: half of theirs 0, par 0.5, double 1; nothing on both sides is par", function()
+				assert.are.same({ 0, 2.4 }, { due(1.2, 0, 3, 500, 1000) })
+				assert.are.same({ 1, 2.9 }, { due(1.2, 0, 3, 1000, 1000) })
+				assert.are.same({ 1, 3.4 }, { due(1.2, 0, 3, 2000, 1000) })
+				assert.are.same({ 1, 2.9 }, { due(1.2, 0, 3, 0, 0) })
+				assert.are.same({ 1, 3.4 }, { due(1.2, 0, 3, 100, 0) })
+				assert.are.same({ 0, 2.4 }, { due(1.2, 0, 3, 0, 100) })
 			end)
 
-			it("30, empty, 2, 1.2: no (2.57)", function()
-				assert.are.same({ 0, 2.57 }, { due(30, 0, 2, 1.2) })
+			it("with the income and the nanos full and an army at half of theirs, only with metal stored", function()
+				assert.are.same({ 0, 2.6 }, { due(2, 0.2, 5, 500, 1000) })
+				assert.are.same({ 1, 2.8 }, { due(2, 0.4, 5, 500, 1000) })
+				assert.are.same({ 1, 3.4 }, { due(2, 1, 5, 500, 1000) })
 			end)
 
-			it("32, empty, 3, 0.5: no (2.10)", function()
-				assert.are.same({ 0, 2.1 }, { due(32, 0, 3, 0.5) })
-			end)
-
-			it("is written with its four values and the sum when it changes", function()
-				due(32, 0, 3, 0.5)
-				due(32, 0, 3, 1)
-				due(32, 0, 3, 1)
-				due(32, 0, 3, 0.5)
+			it("is written with its four values, the sum and the metal due when it changes", function()
+				due(1, 0, 3, 1000, 1000)
+				due(1, 0, 3, 2000, 1000)
+				due(1, 0, 3, 2000, 1000)
+				due(1, 0, 3, 1000, 1000)
 				local LINES = lines("^%[SGO t2%] team=1 frame=%d+ event=due ")
 				assert.are.equal(2, #LINES)
 				assert.matches(
-					"due=1 income=32%.0:0%.70 stored=0%.00:0%.00 nanos=3:1%.00 army=1%.00:1%.00 sum=3%.10$",
+					"due=1 income=30%.6:0%.50 stored=0%.00:0%.00 nanos=3:1%.00 army=0%.67:1%.00 sum=2%.90 owed=30%.6$",
 					LINES[1]
 				)
-				assert.matches(" due=0 .* sum=2%.10$", LINES[2])
+				assert.matches(" due=0 .* army=0%.50:0%.50 sum=2%.40 owed=30%.6$", LINES[2])
 			end)
 		end)
 
 		it("is the first intent to build with the metal in excess and a low energy income", function()
 			world.energy, world.flows.energy.pull = 100, 120 -- the energy wanted (order 52): an intent too
+			nanos(3)
 			economy(0.8, 1.5, 32, 100)
 			assert.are.equal("lab:t2", builderstm:toBuild()[1].name)
 			local energy = intent("energy").score
@@ -281,6 +294,7 @@ describe("SGO the level 2", function()
 			eco.exit, eco.post, builderstm.exits = 1, "eco", 1
 			economy(0.05, 1.5, 34, 800) -- order 53: out it takes an extractor, its tower after (not first, in a cell of the lab)
 			local con = builder("armck", 400, 400)
+			nanos(3)
 			economy(0.8, 1.5, 34, 800)
 			assert.is_true(builderstm:tryIntent(con, intent("lab:t2")))
 			assert.are.equal(-ids.armalab, (orderOf(con.id)))
@@ -288,7 +302,7 @@ describe("SGO the level 2", function()
 			local LINES = lines("^%[SGO t2%] team=1 frame=%d+ who=" .. con.id .. ":armck chose=armalab ")
 			assert.are.equal(1, #LINES)
 			assert.matches("why=t2Labs:0%.00>1%.00,t2Due:1%.00>1%.00,metalIncome:34%.00>1%.00", LINES[1])
-			assert.matches(" event=chose advantage=", LINES[1])
+			assert.matches(" event=chose income=34%.0:.* army=%d.* sum=%d%.%d+ owed=%d+%.%d", LINES[1])
 		end)
 	end)
 

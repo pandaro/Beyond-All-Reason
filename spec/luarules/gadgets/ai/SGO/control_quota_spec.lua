@@ -311,6 +311,53 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.equal(300 / 1500, control:ArmyRatio(OURS))
 	end)
 
+	it("ArmyShare: the army of the team over it and the one of an enemy team, nothing added; none is par", function()
+		local ours = 0
+		world.ally.alliesam.ArmyMetal = function()
+			return 0, ours
+		end
+		enemyam.ENEMY_LIST, enemyam.armyMetal, enemyam.pileMetal = { ENEMY }, 0, 0
+		assert.equal(0.5, control:ArmyShare(OURS))
+		ours = 100
+		assert.equal(1, control:ArmyShare(OURS))
+		ours, enemyam.armyMetal = 0, 100
+		assert.equal(0, control:ArmyShare(OURS))
+		for metal, share in pairs({ [300] = 1 / 3, [600] = 1 / 2, [1200] = 2 / 3 }) do
+			ours, enemyam.armyMetal, enemyam.pileMetal = metal, 400, 200 -- the ones seen before too
+			assert.near(share, control:ArmyShare(OURS), 1e-9)
+		end
+	end)
+
+	describe("the metal due to a team", function()
+		-- count spots of the map, each with the metal of the ground under an extractor
+		local function spots(count, metal)
+			local SPOTS = {}
+			for n = 1, count do
+				SPOTS[n] = { spot = { metal = metal } }
+			end
+			world.ally.ecoam.SPOTS = SPOTS
+			world.ally.armygm.UNITS.armmex = { extractsMetal = 0.001 }
+		end
+
+		it("on Comet Catcher, 3 against 3: 30.6 a second, 45.9 with an ally dead; a geo gives none", function()
+			local alliesam = world.ally.alliesam
+			alliesam.TEAMS = { OURS, ALLIED, 4 }
+			spots(80, 2295)
+			table.insert(world.ally.ecoam.SPOTS, { spot = {} }) -- a geo
+			assert.near(30.6, control:MetalDue(), 1e-9)
+			alliesam.DEAD[ALLIED] = true
+			assert.near(45.9, control:MetalDue(), 1e-9)
+		end)
+
+		it("on a metal map counts the places kept, however many; with no metal at all it is 0", function()
+			spots(2000, 9 * 255) -- 2 alliances, 2 teams
+			assert.near(500 * 2.295, control:MetalDue(), 1e-9)
+			control:initQuota()
+			spots(0)
+			assert.equal(0, control:MetalDue())
+		end)
+	end)
+
 	describe("the boldness", function()
 		local QUOTAS ---@type table<integer, number[]> team -> mex, area, of the team and of the alliance
 		local covered ---@type number the part of the map in sight
