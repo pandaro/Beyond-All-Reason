@@ -414,7 +414,7 @@ describe("SGO ControlAM", function()
 		while not control.ready do
 			control:step()
 		end
-		control.quotaCheck = function() end -- not here
+		control.areaStep, control.lookMex = function() end, function() end -- not here
 		control:Update() -- at its turn
 		local FOOT_OURS, FOOT_ENEMY = control.FOOT_OURS, control.FOOT_ENEMY
 		assert.equal(0, FOOT_ENEMY[cell(4, 1)])

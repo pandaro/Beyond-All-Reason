@@ -16,11 +16,12 @@ shard_include("debug_gm")
 --its lane that are held.
 --The quota (fixed, from the start): of the cells, the cells of the map a bot reaches (MapGM.NETWORKS of QUOTA_FOOT, the
 --AREA_FOOT of Advance) over the alliances at the start; of the extractors, the metal spots (EcoAM) over the
---alliances; of a team, the one of the alliance over our teams alive. What we hold, once a minute (lookQuota): the
---extractors finished and alive, by team and in all; the held cells a bot reaches, each worth ours over ours plus theirs
---of the metal that may fire at its centre (MetalAt, the balance, order 50), 1 with no
---enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
---line quota of the black box a minute for every team of SGO here
+--alliances; of a team, the one of the alliance over our teams alive. What we hold: the extractors finished
+--and alive, by team and in all, at every turn (lookMex); the held cells a bot reaches, each worth ours over ours plus
+--theirs of the metal that may fire at its centre (MetalAt, the balance, order 50), 1 with no enemy there (contested: the
+--ones with an enemy), a part of the map a step (areaStep): a cell looked at puts what it is worth, and its team, in
+--place of what it was. The quotas: held over quota, by team and of the alliance, no cap; who reads them makes nothing
+--again. The line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
 --ArmyRatio: the army of a team over the one of an enemy team on average, another account than Armies, by another formula.
 --The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
@@ -421,13 +422,15 @@ function ControlAM:initQuota()
 	self.HELD = {} ---@type boolean[] cell -> it is held
 	self.LANE_CODE = {} ---@type table<integer, integer[]> team -> cell -> 0 out, 1 its, 2 of another on its border, 3 its on the border
 	self.TEAM_CELLS, self.TEAM_BORDER = {}, {} ---@type table<integer, integer>, table<integer, integer> held, of a bot
-	self.HOLD_MEX, self.HOLD_AREA = {}, {} ---@type table<integer, number>, table<integer, number> of the last minute
+	self.HOLD_MEX, self.HOLD_AREA = {}, {} ---@type table<integer, number>, table<integer, number> team -> held
+	self.AREA_TEAM = {} ---@type (integer|false)[] cell -> the team it counts for in HOLD_AREA, false for none
+	self.AREA_VALUE = {} ---@type number[] cell -> what it is worth there
+	self.areaPlace = nil ---@type integer? the last cell looked at by areaStep, nil before the first step
 	self.territoryFrame = nil ---@type integer? the frame it was made
 	self.alliances = nil ---@type integer? at the start, once asked
 	self.footCells = nil ---@type integer? the cells a bot reaches, once asked
-	self.quotaFrame = -HUGE ---@type number of the last lookQuota
-	self.allyMex, self.allyArea = 0, 0 ---@type number, number held by the alliance at the last minute
-	self.contested, self.contestedValue = 0, 0 ---@type integer, number
+	self.quotaLineFrame = -HUGE ---@type number of the last lines quota
+	self.allyMex, self.allyArea = 0, 0 ---@type number, number held by the alliance
 	self.BALANCE = ControlAM.NewBalance({}) ---@type table the units of the balance (balance)
 	self.balanceFrame = nil ---@type integer? the frame they were read
 	self.BOLD = {} ---@type table<integer, table> team -> the signals of its boldness (BoldOf)
@@ -658,10 +661,9 @@ function ControlAM:AllyDue()
 	return #(self.ai.ecoam.SPOTS or {}) / alliances, self:FootCells() / alliances
 end
 
---the quotas of the team and of the alliance, of the last minute (lookQuota): held over due, no cap. mex, area of the
+--the quotas of the team and of the alliance, as last looked at (lookMex, areaStep): held over due, no cap. mex, area of the
 --team, mex, area of the alliance; 0 where nothing is due
 function ControlAM:Quotas(team)
-	self:quotaCheck()
 	local mexDue, areaDue = self:AllyDue()
 	local alive = self:alive()
 	local teamMex, teamArea = mexDue / alive, areaDue / alive
@@ -671,22 +673,12 @@ function ControlAM:Quotas(team)
 		areaDue > 0 and self.allyArea / areaDue or 0
 end
 
-function ControlAM:quotaCheck() --once a minute, when asked or at a turn; never without AlliesAM (some specs)
-	local frame = self.game:Frame()
-	if frame < self.quotaFrame + Toolbox.MINUTE or not (self.ai.alliesam and self.ai.enemyam and self.ai.ecoam) then
+function ControlAM:lookMex() --the extractors held; never without AlliesAM (some specs)
+	local alliesam = self.ai.alliesam
+	if not alliesam then
 		return
 	end
-	self.quotaFrame = frame
-	self:lookQuota()
-	self:quotaLines(frame)
-end
-
---what the alliance holds (see the top)
-function ControlAM:lookQuota()
-	self:territoryCheck()
-	local alliesam, grid, B = self.ai.alliesam, self.ai.gridgm, self:balance()
-	local NETWORKS = self.ai.mapgm.NETWORKS[QUOTA_FOOT]
-	self.allyMex, self.allyArea = 0, 0
+	self.allyMex = 0
 	for _, team in ipairs(alliesam.TEAMS) do
 		local mex = 0
 		if not alliesam.DEAD[team] then
@@ -694,27 +686,56 @@ function ControlAM:lookQuota()
 				mex = mex + (CARD.finished and 1 or 0)
 			end
 		end
-		self.HOLD_MEX[team], self.HOLD_AREA[team] = mex, 0
+		self.HOLD_MEX[team] = mex
 		self.allyMex = self.allyMex + mex
 	end
-	local contested, contestedValue = 0, 0
-	for i = 1, grid.gridArea do
-		local team = self.LABEL[i]
-		if self.HELD[i] and team ~= NONE and (not NETWORKS or NETWORKS:Get(i) > 0) then
-			local value = 1
-			if B.foesCount > 0 then
-				local POS = grid.CELLS[i].POS
-				local foes, ours = self:MetalAt(POS.x, POS.z, "seen")
-				if foes > 0 then
-					value = ours / (ours + foes)
-					contested, contestedValue = contested + 1, contestedValue + value
-				end
-			end
-			self.HOLD_AREA[team] = (self.HOLD_AREA[team] or 0) + value
-			self.allyArea = self.allyArea + value
+end
+
+--the cells held, the next part of the map, 1 / ROUND of it; all of it at the first step. Never without AlliesAM and
+--EnemyAM (some specs)
+function ControlAM:areaStep()
+	if not (self.ai.alliesam and self.ai.enemyam) then
+		return
+	end
+	self:territoryCheck()
+	local area = self.ai.gridgm.gridArea
+	local count = self.areaPlace and math.ceil(area / ControlAM.ROUND) or area
+	local i = self.areaPlace or 0
+	for _ = 1, count do
+		i = i % area + 1
+		self:lookHeld(i)
+	end
+	self.areaPlace = i
+end
+
+function ControlAM:lookHeld(i) --what the cell i is worth, and for which team, in place of what it was
+	local NETWORKS = self.ai.mapgm.NETWORKS[QUOTA_FOOT]
+	local AREA, before = self.HOLD_AREA, self.AREA_TEAM[i]
+	if before then
+		AREA[before] = AREA[before] - self.AREA_VALUE[i]
+		self.allyArea = self.allyArea - self.AREA_VALUE[i]
+	end
+	local team, value = self.LABEL[i], 0 ---@type integer|false, number
+	if self.HELD[i] and team ~= NONE and (not NETWORKS or NETWORKS:Get(i) > 0) then
+		local POS = self.ai.gridgm.CELLS[i].POS
+		local foes, ours = self:MetalAt(POS.x, POS.z, "seen")
+		value = foes > 0 and ours / (ours + foes) or 1
+		AREA[team] = AREA[team] + value
+		self.allyArea = self.allyArea + value
+	else
+		team = false
+	end
+	self.AREA_TEAM[i], self.AREA_VALUE[i] = team, value
+end
+
+function ControlAM:contested() --the cells held with an enemy near, and what they are worth
+	local count, sum = 0, 0
+	for i = 1, self.ai.gridgm.gridArea do
+		if self.AREA_TEAM[i] and self.AREA_VALUE[i] < 1 then
+			count, sum = count + 1, sum + self.AREA_VALUE[i]
 		end
 	end
-	self.contested, self.contestedValue = contested, contestedValue
+	return count, sum
 end
 
 --"[SGO bb] 3600 1 quota mex=5 mexdue=4.3 mexq=1.15 area=80.5 areadue=42.7 areaq=1.89 allymex=9
@@ -722,12 +743,18 @@ end
 --due and quota of the team and of the alliance, and the cells contested and what they are worth; for every team of
 --SGO here (EcoAM:isOurs), once a minute, with the black box (DebugGM.BLACKBOX)
 function ControlAM:quotaLines(frame)
-	if not DebugGM.BLACKBOX then
+	local alliesam, ecoam = self.ai.alliesam, self.ai.ecoam
+	if
+		not DebugGM.BLACKBOX
+		or frame < self.quotaLineFrame + Toolbox.MINUTE
+		or not (alliesam and self.ai.enemyam and ecoam)
+	then
 		return
 	end
-	local alliesam, ecoam = self.ai.alliesam, self.ai.ecoam
+	self.quotaLineFrame = frame
 	local mexDue, areaDue = self:AllyDue()
 	local alive = self:alive()
+	local contested, contestedValue = self:contested()
 	for _, team in ipairs(alliesam.TEAMS) do
 		if not alliesam.DEAD[team] and ecoam:isOurs(team) then
 			local mexQ, areaQ, allyMexQ, allyAreaQ = self:Quotas(team)
@@ -751,8 +778,8 @@ function ControlAM:quotaLines(frame)
 					self.allyArea,
 					areaDue,
 					allyAreaQ,
-					self.contested,
-					self.contestedValue
+					contested,
+					contestedValue
 				)
 			)
 		end

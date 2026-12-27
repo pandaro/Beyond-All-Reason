@@ -13,6 +13,7 @@ local AREA_FOOT = "bot" --the mtype of the ground the lengths on foot of Advance
 local BASE_REACH = 6 --@tune 3 12 cells: a base is on a network no farther than this, the size of a base
 local LINKS_SIZE = 2400 --@tune 1200 4800 cells linked in a step (a step every Schedule.STEP frames)
 local ROUND = 20 --@tune 10 40 steps, as EcoAM: that is who tells the bases and the spots
+ControlAM.ROUND = ROUND --the held cells are looked at in as many steps (areaStep)
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local STATES = { "neutral", "ours", "enemy", "contested" } ---@type string[] of the territory, by the code: 1 + ours + 2 * enemy
 local CODES = {} ---@type table<string, integer> the name of a state -> its code
@@ -57,12 +58,15 @@ function ControlAM:Init()
 	self:initKnown() --control_known.lua
 end
 
-function ControlAM:Update() --the steps owed since the last turn, the lengths on foot; the quotas once a minute (order 83)
-	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
+function ControlAM:Update() --the steps owed since the last turn, the lengths on foot, the extractors held (order 83)
+	local frame = self.game:Frame()
+	for _ = 1, Schedule.Steps(self, "stepFrame", frame) do
 		self:step()
+		self:areaStep()
 	end
 	self:lookFoot()
-	self:quotaCheck()
+	self:lookMex()
+	self:quotaLines(frame)
 end
 
 function ControlAM:step() --the links of the grounds, that never change, and then the state of the points

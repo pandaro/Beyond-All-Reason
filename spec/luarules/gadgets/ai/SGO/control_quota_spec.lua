@@ -63,6 +63,25 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		world.frame = world.frame + world.env.Schedule.STEP
 	end
 
+	-- what ControlAM looks at for the quotas in a turn of a step
+	local function look()
+		control:areaStep()
+		control:lookMex()
+	end
+
+	-- the cells held and what they are worth, counted all at once
+	local function heldNow()
+		local AREA = { [OURS] = 0, [ALLIED] = 0 }
+		for i = 1, world.grid.gridArea do
+			if control:Held(i) then
+				local POS = world.grid.CELLS[i].POS
+				local foes, ours = control:MetalAt(POS.x, POS.z, "seen")
+				AREA[control.LABEL[i]] = AREA[control.LABEL[i]] + (foes > 0 and ours / (ours + foes) or 1)
+			end
+		end
+		return AREA
+	end
+
 	-- the team of the closest building of the alliance to the cell, once the territory is made
 	local function teamOf(i)
 		control:Held(i)
@@ -136,6 +155,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		world:place(71, "mex", OURS, cell(2, 1))
 		world:place(72, "mex", OURS, cell(2, 2))
 		world:place(73, "mex", ALLIED, cell(1, 6)).nanoframe = true -- under way: not counted
+		look()
 		local mex, area, allyMex, allyArea = control:Quotas(OURS)
 		assert.is_near(3 / 2, mex, 1e-9) -- 8 spots, 2 alliances, 2 teams: 2 due
 		assert.is_near(3 / 4, allyMex, 1e-9)
@@ -153,9 +173,11 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		world.env.DebugGM.BLACKBOX = true
 		local POS = world.grid.CELLS[cell(2, 2)].POS
 		enemyam.LIST[#enemyam.LIST + 1] = { x = POS.x, z = POS.z, UNIT = world.DEFS[world.ids.tank] }
-		control:quotaCheck()
-		assert.is_true(control.contested > 0)
-		assert.is_true(control.contestedValue < control.contested) -- none of ours: 0 each
+		look()
+		local contested, value = control:contested()
+		assert.is_true(contested > 0)
+		assert.is_true(value < contested) -- none of ours: 0 each
+		control:quotaLines(world.frame)
 		local line
 		for _, text in ipairs(world.echoes) do
 			line = text:find("[SGO bb] 0 1 quota ", 1, true) and text or line
@@ -163,9 +185,75 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.is_truthy(line)
 		assert.is_truthy(line:find("contested=", 1, true))
 		local count = #world.echoes
-		world.frame = world.frame + 30
-		control:quotaCheck()
+		control:quotaLines(world.frame + 1799)
 		assert.equal(count, #world.echoes)
+		control:quotaLines(world.frame + 1800)
+		assert.equal(count + 1, #world.echoes)
+	end)
+
+	it("looks at the whole map at the first step, then at a part a step; a round is the whole count", function()
+		starts()
+		local ROUND = world.env.ControlAM.ROUND
+		local seen = 0
+		local lookHeld = control.lookHeld
+		control.lookHeld = function(self, i)
+			seen = seen + 1
+			return lookHeld(self, i)
+		end
+		control:areaStep()
+		assert.equal(world.grid.gridArea, seen)
+		local before = control.allyArea
+		-- a tank near us, an extractor of an ally in our lane, and one of the enemy: worth, team and held change
+		local POS = world.grid.CELLS[cell(2, 2)].POS
+		enemyam.LIST[#enemyam.LIST + 1] = { x = POS.x, z = POS.z, UNIT = world.DEFS[world.ids.tank] }
+		world:place(50, "mex", ALLIED, cell(3, 2))
+		world:place(60, "mex", ENEMY, cell(5, 5))
+		enemyam:addStatic(60, world.DEFS[world.ids.mex])
+		later()
+		seen = 0
+		control:areaStep()
+		assert.equal(math.ceil(world.grid.gridArea / ROUND), seen)
+		for _ = 2, ROUND do
+			control:areaStep()
+		end
+		local AREA = heldNow()
+		assert.is_true(math.abs(before - control.allyArea) > 0.5)
+		assert.near(AREA[OURS], control.HOLD_AREA[OURS], 1e-9)
+		assert.near(AREA[ALLIED], control.HOLD_AREA[ALLIED], 1e-9)
+		assert.near(AREA[OURS] + AREA[ALLIED], control.allyArea, 1e-9)
+	end)
+
+	it("gives the cells of a dead team to the others in a round, and its extractors to nobody at once", function()
+		starts()
+		world:place(70, "mex", ALLIED, cell(1, 6))
+		look()
+		assert.is_true(control.HOLD_AREA[ALLIED] > 0)
+		assert.equal(1, control.allyMex)
+		world.ally.alliesam.DEAD[ALLIED] = true
+		later()
+		look()
+		assert.same({ 0, 0 }, { control.HOLD_MEX[ALLIED], control.allyMex })
+		for _ = 2, world.env.ControlAM.ROUND do
+			control:areaStep()
+		end
+		assert.near(0, control.HOLD_AREA[ALLIED], 1e-9)
+		assert.near(control.allyArea, control.HOLD_AREA[OURS], 1e-9)
+	end)
+
+	it("makes nothing again when the quotas are read, however late", function()
+		starts()
+		world:place(70, "mex", OURS, cell(1, 1))
+		look()
+		local before = { control:Quotas(OURS) }
+		world:place(71, "mex", OURS, cell(2, 1))
+		world:place(50, "mex", ALLIED, cell(3, 2))
+		world.frame = world.frame + 3600
+		for _ = 1, 10 do
+			assert.same(before, { control:Quotas(OURS) })
+			control:BoldNow(OURS)
+		end
+		control:lookMex()
+		assert.is_near(2 * before[1], (control:Quotas(OURS)), 1e-9)
 	end)
 
 	it("knows team 0 as a team of the alliance (the 83-guarda: its lane was empty)", function()
