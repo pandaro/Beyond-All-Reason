@@ -2175,14 +2175,34 @@ function BuildersTM:check(builder)
 	elseif cmdID == CMD.RECLAIM then --the engine reclaims the wreck on the place before it builds (order 53): it waits
 		return
 	elseif cmdID ~= -builder.defID and cmdID ~= CMD.MOVE then
-		counts.failed = counts.failed + 1
-		self.ai.buildingstm:Failed(builder.key)
-		self:Ready(builder)
+		self:buildFailed(builder, builder.refused >= 2 and "refused" or "dropped")
 	elseif builder.defID and self:stuck(builder) then
-		counts.stuck = counts.stuck + 1
-		self.ai.buildingstm:Failed(builder.key)
-		self:Ready(builder)
+		self:buildFailed(builder, "stuck")
 	end
+end
+
+--a build order failed on its place, why (dropped by the engine, refused by the outbox twice, stuck): counted, the place
+--marked, the next job; a line buildfail of the black box, with what blocks the place (blockedCause)
+function BuildersTM:buildFailed(builder, why)
+	local count = why == "stuck" and "stuck" or "failed"
+	self.counts[count] = self.counts[count] + 1
+	if DebugGM.BLACKBOX then
+		local text = string.format(
+			"unit=%d def=%s job=%s what=%s place=%d,%d key=%s why=%s %s",
+			builder.id,
+			builder.UNIT.name,
+			tostring(builder.job),
+			self.ai.armygm.DEFS[builder.defID].name,
+			builder.x,
+			builder.z,
+			tostring(builder.key),
+			why,
+			self:blockedCause(builder.defID, builder.x, builder.z)
+		)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "buildfail", text)
+	end
+	self.ai.buildingstm:Failed(builder.key)
+	self:Ready(builder)
 end
 
 --order 57: a builder with its build order still there that does not get to the place (the road of the engine: it turns

@@ -1416,6 +1416,63 @@ describe("SGO BuildersTM and BuildersB", function()
 			)
 		end)
 
+		-- T8a: how many build orders fail, where and why, in the black box
+		describe("that failed on its place writes a line buildfail", function()
+			local function failLines(why)
+				local count = 0
+				for _, line in ipairs(world.echoes) do
+					if line:find(" buildfail ", 1, true) then
+						count = count + 1
+						assert.matches(
+							"buildfail unit=10 def=armcom job=mex what=armmex place=300,300 key=%S+ why="
+								.. why
+								.. " cause=",
+							line
+						)
+					end
+				end
+				return count
+			end
+
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+			end)
+
+			it("dropped by the engine", function()
+				world.units[10].cmd = nil
+				world.frame = ORDER_GRACE + 1
+				builderstm:Update()
+				assert.are.equal(1, failLines("dropped"))
+			end)
+
+			it("refused by the outbox twice, not once", function()
+				world.refuseOrders = true
+				commander:Build("mex", commander.key, ids.armmex, 300, 300)
+				world.frame = ORDER_GRACE + 1
+				builderstm:Update()
+				assert.are.equal(0, failLines("refused"))
+				world.refuseOrders = false
+				world.frame = 2 * ORDER_GRACE + 2
+				builderstm:Update()
+				assert.are.equal(1, failLines("refused"))
+			end)
+
+			it("stuck on its way", function()
+				world.units[10].cmd = -ids.armmex
+				world.frame = math.max(commander.arrivalFrame, HELP_RECHECK) + 1
+				builderstm:Update()
+				assert.are.equal(1, failLines("stuck"))
+			end)
+
+			it("only with the black box on", function()
+				world.env.DebugGM.BLACKBOX = false
+				world.units[10].cmd = nil
+				world.frame = ORDER_GRACE + 1
+				builderstm:Update()
+				assert.are.same({ 1, 0 }, { builderstm.counts.failed, failLines("dropped") })
+			end)
+		end)
+
 		it("is given time to arrive", function()
 			world.frame = ORDER_GRACE
 			builderstm:Update()
