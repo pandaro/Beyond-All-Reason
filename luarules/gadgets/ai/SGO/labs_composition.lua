@@ -173,12 +173,12 @@ function LabsTM:Choose(rec, purpose)
 end
 
 --order 112 (pandaro): while the group of raiders is under its quota, with the ones made already (TacticTM:GuardLacks), the
---lot is of the raiders of the candidates only (UNIT.raider of ArmyGM), scored and drawn as every lot: as many as it
---lacks, a lot at most (CountOf). A line "[SGO bb] <frame> <team> guard event=lab few=2 unit=armflash count=2"; nil if
---it lacks none, or with no raider scored (unit=none count=0): the lot of before
+--lot is of the raiders of the candidates only (UNIT.raider of ArmyGM), scored and drawn as every lot: as many as it takes
+--to fill the metal it lacks, a lot at most (CountOf). A line "[SGO bb] <frame> <team> guard event=lab lacks=150
+--unit=armflash count=2"; nil if it lacks none, or with no raider scored (unit=none count=0): the lot of before
 function LabsTM:guardLot(rec, CANDIDATES, CONSIDER)
-	local few = self.ai.tactictm:GuardLacks()
-	if few <= 0 then
+	local lacks = self.ai.tactictm:GuardLacks()
+	if lacks <= 0 then
 		return nil
 	end
 	local RAIDERS, DEFS, count = self.RAIDERS, self.ai.armygm.DEFS, 0
@@ -195,10 +195,10 @@ function LabsTM:guardLot(rec, CANDIDATES, CONSIDER)
 		self:scoreUnits(RAIDERS, CONSIDER)
 		RECORD = self:draw(TOP)
 	end
-	local size = RECORD and math.min(few, self:CountOf(RECORD.UNIT)) or 0
+	local size = RECORD and math.min(math.ceil(lacks / RECORD.UNIT.metalCost), self:CountOf(RECORD.UNIT)) or 0
 	if DebugGM.BLACKBOX then
 		local unit = RECORD and RECORD.UNIT.name or "none"
-		local text = string.format("event=lab few=%d unit=%s count=%d", few, unit, size)
+		local text = string.format("event=lab lacks=%.0f unit=%s count=%d", lacks, unit, size)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "guard", text)
 	end
 	if RECORD then

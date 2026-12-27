@@ -1,10 +1,10 @@
 --the group of raiders of the team (order 112, pandaro), methods of TacticTM: how many it wants, which leak it goes to,
 --where it waits. It is the only answer to who passes the line (tactic_leak.lua): no unit of the line, of a push, or on its
 --way to the line goes, not even with the enemy in the base.
---The quota (guardQuota): as many raiders as the minutes of the game gone by, whatever the enemy has. The minute is an
---exception to the rule "never a timer", that pandaro wants for this test (order 114). Under it (the dead are replaced)
---the labs make raiders (GuardLacks, LabsTM:guardLot) and the ones that come out join the group (GuardOpen,
---MilitaryTM:guardJoin); who is in the line never does.
+--The quota (guardWants, order 116, pandaro) is metal: a part of the metal that comes in, whatever the enemy has; a raider
+--of any level counts for what it costs. Under it (the dead are replaced) the labs make raiders (GuardLacks,
+--LabsTM:guardLot) and the ones that come out join the group (GuardOpen, MilitaryTM:guardJoin); who is in the line never
+--does. With the income down no more are made, and nobody leaves the group.
 --Where it goes (guardChoose). A leak is ours if it is across in our section (InPart; where two sections overlap, of both).
 --One of ours: at once, always, the closest one, what is in sight before what is lost (the executor). None of ours: one of
 --an ally that is closer to the base of the ally than to the line, always; one closer to the line, only if our group is
@@ -16,6 +16,7 @@
 --goes to a leak, event=left when it leaves the one of an ally for one of ours
 
 local GUARD_KEY = -3 --the post of the group (military_escort.lua)
+local QUOTA_SECONDS = 15 --of the metal income, the quota: a quarter of what comes in in a minute (pandaro)
 
 local HUGE = math.huge
 
@@ -29,20 +30,19 @@ end
 
 -- the quota
 
-function TacticTM:guardQuota() --the raiders wanted: one for every minute of the game (order 114, pandaro)
-	return math.floor(self.game:Frame() / Toolbox.MINUTE)
+function TacticTM:guardWants() --the metal of raiders wanted, and the metal income a second that it comes from
+	local income = self.ai.economytm:Now("metal", "income")
+	return income * QUOTA_SECONDS, income
 end
 
 function TacticTM:GuardOpen() --the group is under its quota: a raider out of a lab joins it
-	local _, count = self.ai.militarytm:GuardForce()
-	return count < self:guardQuota()
+	return self.ai.militarytm:GuardForce() < self:guardWants()
 end
 
---the raiders that the group lacks, with the ones that our labs make already; not over 0: it lacks none
+--the metal of raiders that the group lacks, with the ones that our labs make already; not over 0: it lacks none
 function TacticTM:GuardLacks()
-	local _, count = self.ai.militarytm:GuardForce()
-	local _, making = self.ai.labstm:RaidersMade()
-	return self:guardQuota() - count - making
+	local metal, making = self.ai.militarytm:GuardForce(), self.ai.labstm:RaidersMade()
+	return self:guardWants() - metal - making
 end
 
 -- which leak
@@ -185,20 +185,23 @@ end
 
 -- the lines of the black box
 
---"[SGO bb] <frame> <team> guard event=minute wantunits=5 metal=108 units=2 making=54 makingunits=1 x=900 z=1200 cell=812
---defence=0 leak=-5": the raiders wanted, there (the wounded too), and made by the labs, with their metal; where it waits,
---for which cell and with what defence there; the key of the leak it is on, 0 if none
+--"[SGO bb] <frame> <team> guard event=minute income=14.5 want=218 metal=108 units=2 making=54 makingunits=1 x=900 z=1200
+--cell=812 defence=0 leak=-5": the metal income a second and the quota in metal; the raiders there (the wounded too) and
+--made by the labs, with their metal; where it waits, for which cell and with what defence there; the key of the leak it is
+--on, 0 if none
 function TacticTM:guardLine(frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
 	local metal, count = self.ai.militarytm:GuardForce()
 	local making, units = self.ai.labstm:RaidersMade()
-	local text =
-		"event=minute wantunits=%d metal=%d units=%d making=%d makingunits=%d x=%d z=%d cell=%d defence=%d leak=%d"
+	local want, income = self:guardWants()
+	local text = "event=minute income=%.1f want=%.0f metal=%d units=%d making=%d makingunits=%d"
+		.. " x=%d z=%d cell=%d defence=%d leak=%d"
 	local line = string.format(
 		text,
-		self:guardQuota(),
+		income,
+		want,
 		metal,
 		count,
 		making,

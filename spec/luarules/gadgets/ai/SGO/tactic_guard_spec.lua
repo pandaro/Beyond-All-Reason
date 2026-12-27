@@ -1,6 +1,6 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- tactic_guard.lua (order 112, pandaro): how many raiders the group of the team wants, which leak it goes to, where it
+-- tactic_guard.lua (order 112, pandaro): how much metal of raiders the group of the team wants, which leak it goes to, where it
 -- waits. The line at z 1024, the enemy toward +z; our section x from 0 to 1000, the one of the ally from 800 on: from 800
 -- to 1000 both. Our base at 300, 300, the one of the ally at 1500, 300
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
@@ -12,6 +12,7 @@ describe("SGO tactic_guard", function()
 	local world, militarytm, tactictm, signalsam ---@type table, table, table, table
 	local list ---@type table[] two armpw of the group, 54 metal each, at 300, 500
 	local MADE ---@type number[] what the labs make: metal, number
+	local income ---@type number of metal, a second
 
 	local function blob(id, x, z, metal, count)
 		local BLOB = M.newBlob(id, x, z, metal or 20)
@@ -65,6 +66,12 @@ describe("SGO tactic_guard", function()
 				return 0, 0
 			end,
 		}
+		income = 0
+		world.ai.economytm = {
+			Now = function(_, resource, field)
+				return resource == "metal" and field == "income" and income
+			end,
+		}
 		MADE = { 0, 0 }
 		world.ai.labstm.RaidersMade = function()
 			return MADE[1], MADE[2]
@@ -76,39 +83,59 @@ describe("SGO tactic_guard", function()
 	end)
 
 	describe("the quota", function()
-		local function lacks(minutes) -- at so many minutes: how many it lacks, if one that comes out joins
-			world.frame = minutes * 1800
+		local function lacks(perSecond) -- with this income: the metal it lacks, if one that comes out joins
+			income = perSecond
 			return { tactictm:GuardLacks(), tactictm:GuardOpen() }
 		end
 
-		it("one raider for every minute gone by: none in the first", function()
+		it("15 seconds of the metal income, up and down with it, at any minute; none without income", function()
 			militarytm.GUARDS = {}
+			world.frame = 20 * 1800
 			assert.same({ 0, false }, lacks(0))
-			assert.same({ 0, false }, lacks(0.99))
-			assert.same({ 1, true }, lacks(1))
-			assert.same({ 5, true }, lacks(5.5))
-			assert.same({ 10, true }, lacks(10))
+			assert.same({ 150, true }, lacks(10))
+			assert.same({ 300, true }, lacks(20))
+			assert.same({ 75, true }, lacks(5))
 		end)
 
-		it("lacks what is not there nor made yet; the dead count, the wounded are there", function()
-			assert.same({ -2, false }, lacks(0)) -- who is there stays
-			assert.same({ 3, true }, lacks(5))
-			MADE = { 162, 3 }
-			assert.same({ 0, true }, lacks(5)) -- made: no more are asked, but the ones that come out join
-			assert.same({ 5, true }, lacks(10))
-			MADE = { 0, 0 }
+		it("the group just under it, at it and just over it", function() -- two armpw, 108
+			assert.same({ 1.5, true }, lacks(7.3))
+			assert.same({ 0, false }, lacks(7.2))
+			assert.same({ -1.5, false }, lacks(7.1))
+		end)
+
+		it("with the income down nobody leaves", function()
+			lacks(20)
+			assert.same({ -108, false }, lacks(0))
+			look()
+			assert.same({ 108, 2 }, { militarytm:GuardForce() })
+			assert.same({ true, true }, { list[1].guard, list[2].guard })
+		end)
+
+		it("one being made fills it, and joins once out", function()
+			MADE = { 54, 1 }
+			assert.same({ -12, true }, lacks(10))
+			assert.same({ 63, true }, lacks(15))
+		end)
+
+		it("the wounded count, the dead do not", function()
 			militarytm:wound(list[1])
-			assert.same({ 3, true }, lacks(5))
+			assert.same({ 42, true }, lacks(10))
 			militarytm:Remove(list[1])
-			assert.same({ 4, true }, lacks(5))
+			assert.same({ 96, true }, lacks(10))
+		end)
+
+		it("one of level 2 alone fills it", function()
+			militarytm.GUARDS = { { UNIT = { metalCost = 180, techLevel = 2 } } }
+			assert.same({ -30, false }, lacks(10))
+			assert.same({ 45, true }, lacks(15))
 		end)
 
 		it("the same whatever is seen, or passes the line in our section", function()
-			world.frame = 5 * 1800
+			income = 10
 			M.seen(901, "armrock", 1900, 1900)
 			blob(7, 500, 900, 5000, 30)
 			assert.equal(7, (look(9000)))
-			assert.equal(3, tactictm:GuardLacks())
+			assert.equal(42, tactictm:GuardLacks())
 		end)
 	end)
 
@@ -279,10 +306,10 @@ describe("SGO tactic_guard", function()
 	end)
 
 	it("writes a line guard a minute", function()
-		world.frame = 1800
+		world.frame, income = 1800, 14.5
 		look(1800)
 		look(2000)
-		local text = "guard event=minute wantunits=1 metal=108 units=2 making=0"
+		local text = "guard event=minute income=14.5 want=218 metal=108 units=2 making=0"
 			.. " makingunits=0 x=214 z=470 cell=%d+ defence=0 leak=0$"
 		assert.equal(1, #M.lines(text))
 		look(3600)

@@ -100,24 +100,28 @@ describe("SGO LabsTM, the composition of a lot", function()
 	end)
 
 	-- order 112 (pandaro): while the group of raiders lacks some, raiders only, a lot at most
-	it("while the group of raiders lacks some only raiders, as many as it lacks; else the lots of before", function()
-		local few = 0
+	it("while the group of raiders lacks metal only raiders, as many as fill it; else the lots of before", function()
+		local lacks = 0
 		world.ai.tactictm.GuardLacks = function()
-			return few
+			return lacks
 		end
 		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
 			world.DEFS[ids[name]].raider = name == "armham"
 		end
-		local most = labstm:CountOf(world.DEFS[ids.armham])
+		local HAM = world.DEFS[ids.armham]
 		assert.same({ "armpw", 5 }, { choose() })
-		few = 2
+		lacks = 1
+		assert.same({ "armham", 1 }, { choose() })
+		lacks = HAM.metalCost
+		assert.same({ "armham", 1 }, { choose() })
+		lacks = HAM.metalCost + 1
 		assert.same({ "armham", 2 }, { choose() })
-		few = 100
-		assert.same({ "armham", most }, { choose() })
-		few = -1
+		lacks = 100 * HAM.metalCost
+		assert.same({ "armham", labstm:CountOf(HAM) }, { choose() })
+		lacks = -1
 		assert.same({ "armpw", 5 }, { choose() })
-		few = 2
-		world.DEFS[ids.armham].raider = false -- the lab makes none
+		lacks = 1
+		HAM.raider = false -- the lab makes none
 		assert.same({ "armpw", 5 }, { choose() })
 	end)
 
