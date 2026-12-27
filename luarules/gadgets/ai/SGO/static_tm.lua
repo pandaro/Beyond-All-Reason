@@ -45,10 +45,36 @@ function StaticTM:Init()
 	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes by metal cost (byCost)
 	self.BY_COST = {}
 	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
-	self.AA_FAILED = {} ---@type table<integer, integer?> cell -> when a tower of the air had no place near its point
+	self.AA_FAILED = {} ---@type table<integer, true?> cell -> a tower of the air had no place near its point (buildingsChanged)
 	self.HEAVY = nil ---@type table? the heavy tower of ours started and not finished (static_big.lua): id, defID
 	self.roomRefused = 0 ---@type integer places refused by TowerRoom, with the black box (line towertry)
 	self:initVote() --static_vote.lua
+end
+
+-- the events of the buildings
+
+function StaticTM:UnitBuilt(unit)
+	self:buildingsChanged(unit)
+end
+
+function StaticTM:UnitDead(unit)
+	self:buildingsChanged(unit)
+end
+
+--a building of ours, or one that makes the line (an extractor or an armed building of the alliance), finished or gone:
+--the points with no place for a tower of the air are looked at again
+function StaticTM:buildingsChanged(unit)
+	local CARD = self.ai.alliesam:Unit(unit:ID())
+	if not CARD or not CARD.UNIT.isImmobile then
+		return
+	end
+	local category = CARD.UNIT.category
+	if CARD.team ~= self.teamId and category ~= "mex" and category ~= TOWER_KEY then
+		return
+	end
+	for cell in pairs(self.AA_FAILED) do
+		self.AA_FAILED[cell] = nil
+	end
 end
 
 -- the answers to who builds

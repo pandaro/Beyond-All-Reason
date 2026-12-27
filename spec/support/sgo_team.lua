@@ -5,7 +5,7 @@
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
 local ROOT = "luarules/gadgets/ai/"
-local TEAM_MODULES = { "buildingstm", "builderstm", "labstm", "placementtm", "managementtm", "tactictm" } -- the modules that hear the events of units
+local TEAM_MODULES = { "buildingstm", "statictm", "builderstm", "labstm", "placementtm", "managementtm", "tactictm" } -- the modules that hear the events of units
 local SQUARE = 8
 
 local SgoTeam = {

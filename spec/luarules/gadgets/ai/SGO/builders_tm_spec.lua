@@ -3786,7 +3786,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it(
-				"at the front the point closest to the builder without one, a point with no place left a minute",
+				"at the front the point closest to the builder without one, a point with no place left till a building is finished",
 				function()
 					world.airThreat, inBase = 50, false
 					world.ai.tactictm.Line = function()
@@ -3798,7 +3798,8 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.is_nil(statictm:Antiair(builder)) -- from 640, 640: as close, the first, no place
 					x, z = select(2, statictm:airFront(builder, 600, 384))
 					assert.same({ 384, 600 }, { x, z }) -- the other
-					world.frame = world.frame + 1800
+					SgoTeam.place(world, 90, "armsolar", 1)
+					SgoTeam.finished(world, 90)
 					x, z = select(2, statictm:airFront(builder, 600, 384))
 					assert.same({ 600, 384 }, { x, z })
 				end
@@ -3813,7 +3814,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it(
-				"none where the builder would flee, in a cell open already too: the point left a minute (order 95)",
+				"none where the builder would flee, in a cell open already too: the point left till a building is finished (order 95)",
 				function()
 					world.airThreat, inBase = 50, false
 					world.ai.tactictm.Line = function()
@@ -3833,7 +3834,8 @@ describe("SGO BuildersTM and BuildersB", function()
 					world.ai.enemyam.STATICS[801], world.threat = nil, {}
 					assert.is_false(builderstm:AntiairJob(builder))
 					assert.equal(orders, #world.orders)
-					world.frame = world.frame + 1800
+					SgoTeam.place(world, 90, "armsolar", 1)
+					SgoTeam.finished(world, 90)
 					assert.is_true(builderstm:AntiairJob(builder))
 					assert.same({ key, x, z }, { builder.key, builder.x, builder.z }) -- the place was free
 				end

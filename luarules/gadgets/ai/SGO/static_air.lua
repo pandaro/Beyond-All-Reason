@@ -10,7 +10,6 @@
 
 local TURRET_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
 local APART = 2 --order 108 (pandaro): no antiair tower within so many ranges of one as dear
-local FAILED_FRAMES = 1800 --@tune 450 3600 a point without a place for a tower is left so long
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -41,16 +40,23 @@ function StaticTM:Antiair(builder)
 	local key, placeX, placeZ = self:PlaceWithin("outpost", defID, builder, toX, toZ, range, "A")
 	--too close to another one, ahead of the line, or where the builder would flee (order 95, as BuildersTM:dropUnsafe: else it flees, comes back
 	--and is sent there again)
-	local ahead = key and self.ai.tactictm:BehindLine(placeX, placeZ) == false
-	if
-		key
-		and (ahead or self:airCovered(defID, placeX, placeZ) or self.ai.builderstm:fleesAt(builder, placeX, placeZ))
-	then
-		self.ai.buildingstm:Release(key, builder.id)
-		key = nil
-	end
+	local why = nil ---@type string?
 	if not key then
-		self.AA_FAILED[self.ai.gridgm:RawPosToIndex(toX, toZ) or 0] = spGetGameFrame()
+		why = "place"
+	elseif self.ai.tactictm:BehindLine(placeX, placeZ) == false then
+		why = "ahead"
+	elseif self:airCovered(defID, placeX, placeZ) then
+		why = "covered"
+	elseif self.ai.builderstm:fleesAt(builder, placeX, placeZ) then
+		why = "flee"
+	end
+	if why then
+		if key then
+			self.ai.buildingstm:Release(key, builder.id)
+		end
+		local cell = self.ai.gridgm:RawPosToIndex(toX, toZ) or 0
+		self.AA_FAILED[cell] = true
+		self:antiairNoPlace(builder, where, defID, cell, why)
 		return nil
 	end
 	self:antiairLineOf(builder, where, defID, placeX, placeZ)
@@ -107,10 +113,9 @@ function StaticTM:airFront(builder, x, z)
 end
 
 --the point x, z wants the tower of the air defID and the builder may make it there (mayDefend): a place was not missing
---in the last FAILED_FRAMES, and none of ours covers it (airCovered)
+--there since the buildings changed (AA_FAILED, StaticTM:buildingsChanged), and none of ours covers it (airCovered)
 function StaticTM:airOpen(builder, defID, x, z)
-	local failed = self.AA_FAILED[self.ai.gridgm:RawPosToIndex(x, z) or 0]
-	if failed and spGetGameFrame() - failed < FAILED_FRAMES or self:airCovered(defID, x, z) then
+	if self.AA_FAILED[self.ai.gridgm:RawPosToIndex(x, z) or 0] or self:airCovered(defID, x, z) then
 		return false
 	end
 	return self.ai.builderstm:mayDefend(builder, defID, x, z)
@@ -149,6 +154,16 @@ function StaticTM:antiairLineOf(builder, where, defID, x, z)
 		local level = LotsGM.IsAdvanced(builder.UNIT) and 2 or 1
 		local text = "event=start where=%s name=%s cell=%d unit=%d role=%s level=%d"
 		text = string.format(text, where, name, i, builder.id, tostring(builder.post), level)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "aatower", text)
+	end
+end
+
+--a line aatower noplace: the point (its cell) of a tower of the air is left, and why: place (none free within range), or
+--the place found is ahead of the line, covered by another one, or where the builder would flee
+function StaticTM:antiairNoPlace(builder, where, defID, cell, why)
+	if DebugGM.BLACKBOX then
+		local text = "event=noplace where=%s name=%s cell=%d unit=%d why=%s"
+		text = string.format(text, where, self.ai.armygm.DEFS[defID].name, cell, builder.id, why)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "aatower", text)
 	end
 end

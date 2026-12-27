@@ -241,6 +241,124 @@ describe("SGO StaticTM", function()
 		end)
 	end)
 
+	describe("a point with no place for a tower of the air", function()
+		local ALLY = 7
+		local world, ids, statictm, builder ---@type table, table<string, integer>, table, table
+
+		before_each(function()
+			world = SgoTeam.new({ { x = 300, y = 10, z = 300 } })
+			ids = world.ids
+			SgoTeam.load(world)
+			SgoTeam.loadLabs(world)
+			statictm = world.ai.statictm
+			SgoTeam.place(world, 20, "armck", 1)
+			SgoTeam.behaviour(world, 20)
+			builder = world.ai.builderstm.BUILDERS[20]
+			builder.post = "static"
+			world.airThreat = 50
+			world.ai.builderstm.mayDefend = function()
+				return true
+			end
+			statictm.airFront = function(self)
+				if self:airOpen(builder, ids.armrl, 700, 384) then
+					return ids.armrl, 700, 384
+				end
+			end
+			statictm.PlaceWithin = function() end
+			world.env.DebugGM.BLACKBOX = true
+			world.echoes = {}
+			assert.is_nil(statictm:Antiair(builder))
+		end)
+
+		local function open()
+			return statictm:airOpen(builder, ids.armrl, 700, 384)
+		end
+
+		local function noplace() -- how many lines aatower noplace, and the last
+			local count, last = 0, nil ---@type integer, string?
+			for _, line in ipairs(world.echoes) do
+				if line:find("aatower event=noplace", 1, true) then
+					count, last = count + 1, line
+				end
+			end
+			return count, last
+		end
+
+		it("stays closed whatever the time, with one line that says why", function()
+			local cell = world.grid:RawPosToIndex(700, 384)
+			world.frame = world.frame + 100000
+			assert.is_false(open())
+			assert.is_nil(statictm:Antiair(builder))
+			local count, line = noplace()
+			assert.equal(1, count)
+			local text = "aatower event=noplace where=line name=armrl cell=%d unit=20 why=place"
+			assert.is_truthy(line:find(string.format(text, cell), 1, true))
+		end)
+
+		it("is opened by a building of ours finished, and by one dead", function()
+			SgoTeam.place(world, 80, "armsolar", 1)
+			SgoTeam.finished(world, 80)
+			assert.is_true(open())
+			assert.is_nil(statictm:Antiair(builder))
+			assert.is_false(open())
+			SgoTeam.dead(world, 80)
+			assert.is_true(open())
+		end)
+
+		it("is opened by an extractor or a tower of an ally, not by its solar", function()
+			SgoTeam.place(world, 80, "armsolar", 1, nil, nil, ALLY)
+			SgoTeam.finished(world, 80)
+			SgoTeam.dead(world, 80)
+			assert.is_false(open())
+			for n, name in ipairs({ "armmex", "armllt" }) do
+				SgoTeam.place(world, 80 + n, name, 1, nil, nil, ALLY)
+				SgoTeam.finished(world, 80 + n)
+				assert.is_true(open(), name)
+				assert.is_nil(statictm:Antiair(builder))
+				assert.is_false(open(), name)
+			end
+		end)
+
+		it("is not opened by a mobile unit", function()
+			SgoTeam.place(world, 80, "armck", 1)
+			SgoTeam.finished(world, 80)
+			SgoTeam.dead(world, 80)
+			assert.is_false(open())
+		end)
+
+		it(
+			"tells why a place found is not good: ahead of the line, covered, or where the builder would flee",
+			function()
+				local ahead, covered = true, true
+				statictm.PlaceWithin = function()
+					return -9, 700, 384
+				end
+				world.ai.tactictm.BehindLine = function()
+					return not ahead
+				end
+				world.ai.builderstm.fleesAt = function()
+					return true
+				end
+				statictm.airFront = function()
+					return ids.armrl, 700, 384
+				end
+				statictm.airCovered = function()
+					return covered
+				end
+				local function why()
+					assert.is_nil(statictm:Antiair(builder))
+					local _, line = noplace()
+					return line:match("why=(%a+)")
+				end
+				assert.equal("ahead", why())
+				ahead = false
+				assert.equal("covered", why())
+				covered = false
+				assert.equal("flee", why())
+			end
+		)
+	end)
+
 	describe("the stopwatch of LineTower (order 95)", function()
 		local world, ids, statictm, builder, reads ---@type table, table<string, integer>, table, table, integer
 
