@@ -12,10 +12,11 @@ local FLYING = 50 --@tune 25 100 elmos over the ground or the water: a dot of th
 local UNDER = 15 --@tune 8 30 elmos under the water: a dot this low is submerged, subs go no shallower
 local STILL = 0.1 --@tune 0.05 0.2 elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
 --the enemy seen is not forgotten (the user, decision 64): an enemy of the army seen that leaves the los and the radar,
---or that hit us HIT_FRAMES ago, goes in the memory, until it dies (or is reclaimed, or changes team). Seen again, on the
---radar or hitting us, it leaves the memory and is in its set again; lost again, in the memory again. Order 85 (pandaro):
---the memory is a grid, in the cell of the last place of the unit (MEMORY, MEMORY_CELLS), and that cell is to be
---explored again (ScoutedAM:Unscout); it counts in the whole force of the enemy (PileMetal: the advantage, t2Due)
+--or that hit us unseen and did not hit again in a turn, goes in the memory, until it dies (or is reclaimed, or changes
+--team). Seen again, on the radar or hitting us, it leaves the memory and is in its set again; lost again, in the memory
+--again. Order 85 (pandaro): the memory is a grid, in the cell of the last place of the unit (MEMORY, MEMORY_CELLS), and
+--that cell is to be explored again (ScoutedAM:Unscout); it counts in the whole force of the enemy (PileMetal: the
+--advantage, t2Due)
 local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 --TEMPORARY: the metal of the buildings of the economy seen and alive in a zone of ZonesGM that makes a concentration of
 --the enemy economy, and how much it grows for another event
@@ -29,9 +30,6 @@ local SQUARE = 8 --elmos of a square of the footprint
 --average cost of the armed units of level 1 of an army (90 to 140 in the games of the suite). One that never moved, a
 --building of any kind, stays at it
 local DOT_METAL = 120 --@tune 90 140
---a mobile enemy that hit us out of the los and the radar stays where it hit from, with its type, for so long after its
---last hit (a building that hit us stays until it dies)
-local HIT_FRAMES = 300 --@tune 150 600
 --the longest road of a mobile enemy in a turn of EnemyAM (57 frames: up to 263 elmos a second), see MayBeNear
 local TURN_ROAD = 500 --@tune 400 700 elmos
 
@@ -365,7 +363,7 @@ end
 --with no call to the engine; true without a place, or if it hit us, whose place may be older. Where it is: Where
 function EnemyAM:MayBeNear(ENEMY, x, z, reach)
 	local enemyX, enemyZ = ENEMY.x, ENEMY.z
-	if not enemyX or ENEMY.hitFrame then
+	if not enemyX or ENEMY.hitX then
 		return true
 	end
 	reach = reach + TURN_ROAD
@@ -918,10 +916,11 @@ function EnemyAM:countMobile(ENEMY) --add an enemy to its cell, in one kind and 
 	end
 	local x, y, z ---@type number?, number?, number?
 	if ENEMY.set == "hit" then
-		if self.game:Frame() - ENEMY.hitFrame >= HIT_FRAMES then
+		if not ENEMY.hitNew then
 			self:drop(ENEMY.id, true)
 			return
 		end
+		ENEMY.hitNew = false
 		x, z = ENEMY.hitX, ENEMY.hitZ
 	else
 		x, y, z = spGetUnitPosition(ENEMY.id)
@@ -1110,16 +1109,17 @@ function EnemyAM:HitsOurs(BLOB)
 end
 
 --an enemy that hit us out of the los and the radar, of team and type UNIT: one with the same ID, where it is now. A
---building is a building seen (addStatic), until it dies; a mobile unit is in the set hit, in that place, until
---HIT_FRAMES after its last hit (countMobile), and it moves to the place of a later hit. Once it is in the los or on
---the radar it is the same enemy. The black box has the line hitenemy of the team hit (hit), once for the enemy
+--building is a building seen (addStatic), until it dies; a mobile unit is in the set hit, in that place, as
+--long as it hits again (hitNew): at the first turn without a hit it goes in the memory (countMobile). It moves to the
+--place of a later hit. Once it is in the los or on the radar it is the same enemy. The black box has the line hitenemy
+--of the team hit (hit) for an enemy not known, not even in the memory
 function EnemyAM:HitAt(attackerID, team, UNIT, hit)
 	local x, _, z = spGetUnitPosition(attackerID)
 	if not x or UNIT.category == "object" then
 		return
 	end
-	local ENEMY, frame = self.ENEMIES[attackerID], self.game:Frame()
-	local new = not ENEMY and not self.STATICS[attackerID]
+	local ENEMY = self.ENEMIES[attackerID]
+	local new = not ENEMY and not self.STATICS[attackerID] and not self.MEMORY[attackerID] --before put, that empties it
 	if UNIT.isImmobile then
 		self:addStatic(attackerID, UNIT, team)
 	else
@@ -1128,11 +1128,11 @@ function EnemyAM:HitAt(attackerID, team, UNIT, hit)
 			self:put(attackerID, "hit", UNIT, team)
 			ENEMY = self.ENEMIES[attackerID] --[[@as table]]
 		end
-		ENEMY.hitX, ENEMY.hitZ, ENEMY.hitFrame = x, z, frame
+		ENEMY.hitX, ENEMY.hitZ, ENEMY.hitNew = x, z, true
 	end
 	if new and DebugGM.BLACKBOX and DebugGM.TeamAI(self.ai, hit) then
 		local text = string.format("unit=%d def=%s x=%d z=%d", attackerID, UNIT.name, x, z)
-		DebugGM.BB(frame, hit, "hitenemy", text)
+		DebugGM.BB(self.game:Frame(), hit, "hitenemy", text)
 	end
 end
 

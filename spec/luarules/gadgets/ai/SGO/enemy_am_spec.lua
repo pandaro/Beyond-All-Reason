@@ -519,8 +519,8 @@ describe("SGO EnemyAM", function()
 			hitBy(40, "tank", LAND)
 			hitBy(40, "tank", 2)
 			assert.equal(1, #enemyam.LIST)
-			assert.same({ 0, 0, 0 }, mobile("ARMED", LAND))
 			assert.same({ 100, 0, 0 }, mobile("ARMED", 2))
+			assert.equal(0, enemyam.ENEMY_MOBILE.ARMED.G:Get(LAND))
 		end)
 
 		it("stays where it hit from, and not where it goes", function()
@@ -529,24 +529,51 @@ describe("SGO EnemyAM", function()
 			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
 		end)
 
-		it("goes, mobile, HIT_FRAMES after its last hit", function()
-			world.frame = 1000
+		it("goes, mobile, at the first turn without a hit", function()
 			hitBy(40, "tank", LAND)
-			world.frame = 1200
-			hitBy(40, "tank", LAND)
-			world.frame = 1499
 			enemyam:Update()
 			assert.equal("hit", setOf(40))
-			world.frame = 1500
 			enemyam:Update()
 			assert.same({ nil, 0, 100 }, { setOf(40), #enemyam.LIST, (enemyam:PileMetal()) }) -- known: in the pile
 		end)
 
-		it("is in the memory after HIT_FRAMES, in the cell of its last hit, until seen (order 85)", function()
-			world.frame = 1000
+		it("stays as long as it hits again every turn, however far apart the hits are", function()
+			for turn = 1, 20 do
+				world.frame = turn * 400
+				hitBy(40, "tank", LAND)
+				world.frame = turn * 400 + 399
+				enemyam:Update()
+				assert.equal("hit", setOf(40))
+			end
+		end)
+
+		it("is forgotten, not of the army, at the first turn without a hit", function()
+			hitBy(43, "commander", LAND)
+			enemyam:Update()
+			assert.equal("hit", setOf(43))
+			enemyam:Update()
+			assert.same({ nil, nil, 0 }, { setOf(43), enemyam.MEMORY[43], #enemyam.LIST })
+		end)
+
+		it("has one line hitenemy, also when it hits again from the memory", function()
+			world.env.DebugGM.BLACKBOX = true
+			hitBy(40, "tank", LAND)
+			enemyam:Update()
+			enemyam:Update()
+			assert.is_not_nil(enemyam.MEMORY[40])
+			hitBy(40, "tank", LAND)
+			assert.equal("hit", setOf(40))
+			local lines = 0
+			for _, line in ipairs(world.echoes) do
+				lines = lines + (line:find(" hitenemy ", 1, true) and 1 or 0)
+			end
+			assert.equal(1, lines)
+		end)
+
+		it("is in the memory at the first turn without a hit, in the cell of its last hit, until seen", function()
 			hitBy(40, "tank", LAND)
 			world:place(40, "tank", ENEMY, 2) -- it went away
-			world.frame = 1300
+			enemyam:Update()
 			enemyam:Update()
 			assert.same({ LAND, { 40 } }, { enemyam.MEMORY[40].INDEX, enemyam.MEMORY_CELLS:Get(LAND).IDS })
 			assert.same({ LAND }, enemyam.MEMORY_CELLS.LIST)
@@ -567,6 +594,7 @@ describe("SGO EnemyAM", function()
 			end
 			world.frame = 9000
 			hitBy(40, "tank", LAND)
+			enemyam:Update()
 			world.frame = 9300
 			enemyam:Update()
 			assert.same({ 100, 1 }, { enemyam:PileMetal() })
@@ -794,7 +822,7 @@ describe("SGO EnemyAM", function()
 			assert.is_true(enemyam:MayBeNear(ENEMY, 900, 100, 250))
 			assert.is_true(enemyam:MayBeNear(ENEMY, 250, 100, 250)) -- 750 away: the reach and the road
 			assert.is_false(enemyam:MayBeNear(ENEMY, 249, 100, 250))
-			ENEMY.hitFrame = 1 -- its place is the one of its hit, that may be older
+			ENEMY.hitX = 1 -- its place is the one of its hit, that may be older
 			assert.is_true(enemyam:MayBeNear(ENEMY, 249, 100, 250))
 			assert.is_true(enemyam:MayBeNear({}, 249, 100, 250)) -- no turn since it was seen
 		end)
@@ -1229,7 +1257,7 @@ describe("SGO EnemyAM", function()
 				return true
 			end
 			assert.equal(average, dot(14, ENEMY, LAND))
-			assert.equal(1, enemyam.memoryOut)
+			assert.equal(2, enemyam.memoryOut) -- the bot, and the tank that hit us and did not hit again
 		end)
 
 		it(
