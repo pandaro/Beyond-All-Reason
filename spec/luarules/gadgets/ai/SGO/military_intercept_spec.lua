@@ -245,7 +245,7 @@ describe("SGO military_intercept", function()
 			assert.same({ -3, -3, 0, 0 }, posts())
 		end)
 
-		it("is not of the army: it stops no gather (sparsi)", function()
+		it("is not of the army: it stops no gather (sparse)", function()
 			assert.equal(108, militarytm:armyMetal())
 			militarytm:wound(list[1])
 			assert.equal(108, militarytm:armyMetal())

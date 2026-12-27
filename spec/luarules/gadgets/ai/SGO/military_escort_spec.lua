@@ -665,7 +665,7 @@ describe("SGO military_escort", function()
 		end)
 
 		-- order 88 (pandaro: who is beyond the line, and where it comes from); the way +z
-		it("a unit beyond the line by its FIGHT, back; one still, the line back over it: the lines oltre", function()
+		it("a unit beyond the line by its FIGHT, back; one still, the line back over it: the lines beyond", function()
 			local lineZ = 500
 			tactictm.Ahead = function(_, _, z)
 				return z - lineZ
@@ -678,14 +678,14 @@ describe("SGO military_escort", function()
 			M.moveTo(list, 700, 600, 4, 4)
 			militarytm:overLook(140)
 			local all = "unit=" .. list[4].id .. " def=armpw kind=army why=fight state=line post=0 job=%- "
-			assert.equal(2, #M.lines(" oltre "))
-			assert.equal(1, #M.lines("oltre event=out " .. all .. "depth=160 near=3 frames=0"))
-			assert.equal(1, #M.lines("oltre event=in " .. all .. "depth=200 near=3 frames=30"))
+			assert.equal(2, #M.lines(" beyond "))
+			assert.equal(1, #M.lines("beyond event=out " .. all .. "depth=160 near=3 frames=0"))
+			assert.equal(1, #M.lines("beyond event=in " .. all .. "depth=200 near=3 frames=30"))
 			lineZ = 340 -- the line goes back
 			militarytm:overLook(200)
-			assert.equal(4, #M.lines("oltre event=out .* why=line .* frames=0"))
+			assert.equal(4, #M.lines("beyond event=out .* why=line .* frames=0"))
 			militarytm:OverDead(list[1])
-			assert.equal(1, #M.lines("oltre event=dead unit=" .. list[1].id .. " .* why=line .* depth=160 "))
+			assert.equal(1, #M.lines("beyond event=dead unit=" .. list[1].id .. " .* why=line .* depth=160 "))
 		end)
 
 		describe("the target is who is in contact now", function()
@@ -1413,7 +1413,7 @@ describe("SGO military_escort", function()
 					world.orders = {}
 					tactictm:pushEnd(LINE, "done", 100, 1)
 					assert.equal("retreat", tactictm.phase)
-					assert.equal("rientro", tactictm:pushBlock())
+					assert.equal("returning", tactictm:pushBlock())
 					local XS = {}
 					for n, ORDER in ipairs(world.orders) do
 						XS[n] = ORDER.params[1][1]
@@ -1435,12 +1435,12 @@ describe("SGO military_escort", function()
 				end
 			)
 
-			it("half of the army not in the line: no gather (sparsi); the group of raiders does not count", function()
+			it("half of the army not in the line: no gather (sparse); the group of raiders does not count", function()
 				LINE = frontLine(2)
 				LINE.force = 108
 				tactictm:pushStart(100)
 				assert.not_equal("gather", tactictm.phase)
-				assert.equal(1, #M.lines("pushwait why=sparsi units=2"))
+				assert.equal(1, #M.lines("pushwait why=sparse units=2"))
 				list[1].guard, list[2].guard = true, true
 				assert.is_false(tactictm:armySparse())
 			end)
@@ -1554,7 +1554,7 @@ describe("SGO military_escort", function()
 						.. " exchange=1.00 edge=0.40 advance=0.50 caution=0.50 holdRatio=0.50 at=target atX=600 atZ=600"
 				)
 			)
-			assert.equal(1, #M.lines("frontline from=arrive to=line why=svantaggio"))
+			assert.equal(1, #M.lines("frontline from=arrive to=line why=disadvantage"))
 		end)
 
 		-- order 104, 5 (pandaro): tactic_victory.lua
@@ -2019,7 +2019,10 @@ describe("SGO military_escort", function()
 				#M.lines("push spot=5 x=600 z=600 event=leave units=3 metal=300 killed=120 lost=0 estimate=0.40")
 			)
 			assert.equal(1, #M.lines("event=leave .* localRatio=0.40 .* holdRatio=0.50 at=here"))
-			assert.equal(1, #M.lines("frontline from=advance to=line why=svantaggio units=3 estimate=0.40 .* at=here"))
+			assert.equal(
+				1,
+				#M.lines("frontline from=advance to=line why=disadvantage units=3 estimate=0.40 .* at=here")
+			)
 		end)
 
 		-- order 88 (pandaro): the section goes back whole, as a line; the cells at x 600, the enemy toward +x, the base at
@@ -2077,7 +2080,7 @@ describe("SGO military_escort", function()
 					assert.is_true(tactictm:armyFight(LINE, 2000))
 					assert.same({ "back", false }, { tactictm:State(), LINE.fighting })
 					assert.same({ { 400, 400, 400 }, { 300, 500, 700 } }, { places() }) -- 100 and STEP_OUT
-					assert.equal(1, #M.lines("frontline from=line to=back why=svantaggio units=3 estimate=0.40"))
+					assert.equal(1, #M.lines("frontline from=line to=back why=disadvantage units=3 estimate=0.40"))
 					assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] }) -- the post as on the line
 				end
 			)
@@ -2109,7 +2112,7 @@ describe("SGO military_escort", function()
 				assert.equal(
 					1,
 					#M.lines(
-						"frontline from=back to=line why=vantaggio units=3 estimate=1.01 localRatio=1.01 exchange=1.00"
+						"frontline from=back to=line why=advantage units=3 estimate=1.01 localRatio=1.01 exchange=1.00"
 							.. " edge=1.01 advance=0.50 caution=0.50 holdRatio=0.50 at=line atX=600 atZ=500 theirs=199"
 							.. " atOurs=200 foeKilled=0 foeLost=0$"
 					)
@@ -2285,7 +2288,7 @@ describe("SGO military_escort", function()
 			militarytm:turnLines(200)
 			assert.equal("line", tactictm:State())
 			assert.is_nil(militarytm.LINES[0])
-			assert.equal(1, #M.lines("frontline from=back to=line why=vuoto units=0 estimate=0.00"))
+			assert.equal(1, #M.lines("frontline from=back to=line why=empty units=0 estimate=0.00"))
 			dead[1].post = nil
 			estimate = 0.5 -- no push
 			SQUAD.MEMBERS = { dead[1] } -- the next turn, a new unit
@@ -2294,7 +2297,7 @@ describe("SGO military_escort", function()
 			assert.equal(0, dead[1].post)
 			assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
 			assert.equal(1, militarytm.LINES[0].count)
-			assert.equal(1, #M.lines("why=vuoto")) -- once
+			assert.equal(1, #M.lines("why=empty")) -- once
 		end)
 
 		-- order 104: the army on the line holds with fight there, edge at most twice holdRatio

@@ -54,12 +54,12 @@ function TacticTM:initLine()
 	self.cutLow, self.cutHigh = -math.huge, math.huge ---@type number, number the section, across
 	self.enemyX, self.enemyZ, self.enemyKnown = 0, 0, false ---@type number, number, boolean the enemy of the line
 	self.wayX, self.wayZ = 1, 0 ---@type number, number toward the enemy, of length 1; across is -wayZ, wayX
-	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row (DA CANCELLARE)
+	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row (TO DELETE)
 	self.cutWayX, self.cutWayZ = 1, 0 ---@type number, number the way of the line when the cuts were made
 	--the sections of the other teams of the alliance alive, across, on the line without the points ahead (allyCuts)
 	self.PART_LOW, self.PART_HIGH = {}, {} ---@type table<integer, number?>, table<integer, number?>
 	self.areaFrame = 0 ---@type integer the frame of the last line area
-	self.PUSH_MARKS = {} ---@type number[] x, y, z of the markers drawn (DA CANCELLARE)
+	self.PUSH_MARKS = {} ---@type number[] x, y, z of the markers drawn (TO DELETE)
 end
 
 -- the territory (order 83)
@@ -561,7 +561,7 @@ function TacticTM:makeLine()
 	self.frontCount = count
 	if changed or count ~= oldCount then
 		self:lineLine()
-		self:drawFront() --DA CANCELLARE
+		self:drawFront() --TO DELETE
 		self:DrawDebug()
 	end
 end
@@ -593,7 +593,7 @@ function TacticTM:lineLine()
 	DebugGM.BB(spGetGameFrame(), self.teamId, "line", text)
 end
 
---DA CANCELLARE (pandaro, order 36): the drawing of the front with markers is only for watching the games; it goes,
+--TO DELETE (pandaro, order 36): the drawing of the front with markers is only for watching the games; it goes,
 --with its call in makeLine, self.MARKS and DebugGM.LINES.front, when pandaro says so
 --the part of the line of the team and its cuts with markers on the map, for this client only (DebugGM.LINES.front):
 --the old ones erased. The teams of SGO together draw the line
@@ -651,7 +651,7 @@ local function markLine(MARKS, ax, az, bx, bz, label) --a line from a to b, its 
 	end
 end
 
---DA CANCELLARE (order 43): a line from the group to the spot of a push while it goes (DebugGM.LINES.front); nil x
+--TO DELETE (order 43): a line from the group to the spot of a push while it goes (DebugGM.LINES.front); nil x
 --erases it
 function TacticTM:DrawPush(x, z, spotX, spotZ)
 	if not DebugGM.LINES.front or not Spring.MarkerAddLine then

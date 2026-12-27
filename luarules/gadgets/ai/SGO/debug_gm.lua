@@ -30,7 +30,7 @@ local HELP = "SGO drawings: sgodebug all on|off, sgodebug <1-9> on|off, sgodebug
 --of what happens in a game, to read it in writing; they are the measures of the tuning too (.ai-notes/taratura.md),
 --and .ai-notes/tools/blackbox.py makes a page of them. Some of the kinds: hit, lost and kill (DamageAM), intruder
 --and response (EnemyAM), tower, push and leak (TacticTM; leak LabsTM and MilitaryTM too), yard (ManagementTM), military
---and oltre (MilitaryTM), gate
+--and beyond (MilitaryTM), gate
 --(MilitaryB), team (DebugGM, of every team); every line says its fields where it is written. false in the commit
 DebugGM.BLACKBOX = false ---@type boolean
 DebugGM.BB_HIT_FRAMES = 90 --frames at least between two lines hit of the same unit
@@ -62,7 +62,7 @@ DebugGM.LINES = {
 	event = false, --[SGO event] every event of the players (Players)
 	schedule = true, --[SGO schedule] the most turns and ms of the modules in a frame, every minute (Schedule)
 	mark = true, --not a line: a marker "SGO <team>" on the map, for this client, at the commander of a team of SGO
-	front = true, --DA CANCELLARE (order 36). Not a line: the front of a team of SGO with markers on the map, for this client (TacticTM:Line)
+	front = true, --TO DELETE (order 36). Not a line: the front of a team of SGO with markers on the map, for this client (TacticTM:Line)
 }
 --the classes of the lines lost: categories of ArmyGM
 local ENERGY = { solar = true, wind = true, tidal = true, fusion = true, geo = true, estor = true } ---@type table<string, boolean>

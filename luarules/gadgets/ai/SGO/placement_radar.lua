@@ -106,7 +106,7 @@ function PlacementTM:radarWithin(x, z, reach)
 	return self.ai.alliesam:RadarDistance(self.ai.id, x, z) < reach
 end
 
---the revisore (order 35): x, z is closer to the middle of our base than to the base of every enemy team alive
+--the reviewer (order 35): x, z is closer to the middle of our base than to the base of every enemy team alive
 --(EnemyAM:ClosestBase); false without a base
 function PlacementTM:ourSide(x, z, baseX, baseZ)
 	if not baseX then

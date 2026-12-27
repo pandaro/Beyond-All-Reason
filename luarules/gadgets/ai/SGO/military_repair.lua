@@ -104,7 +104,7 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	if not x then
 		return
 	end
-	local range, reach, kind = behaviour.UNIT.maxRange or 0, 0, "ignoto"
+	local range, reach, kind = behaviour.UNIT.maxRange or 0, 0, "unknown"
 	local attackerX, attackerZ, _ = nil, nil, nil ---@type number?, number?, number?
 	if ATTACKER then
 		attackerX, _, attackerZ = spGetUnitPosition(attackerID)
@@ -136,7 +136,7 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 		local after = attackerX and mathSqrt(Toolbox.DistanceSquared(attackerX, attackerZ, toX, toZ)) or -1
 		local text = "def=%s by=%s kind=%s range=%d reach=%d before=%d after=%d moved=%d x=%d z=%d"
 		local moved = mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ))
-		local by = attackerX and ATTACKER.name or "ignoto"
+		local by = attackerX and ATTACKER.name or "unknown"
 		local line = string.format(text, behaviour.UNIT.name, by, kind, range, reach, before, after, moved, x, z)
 		DebugGM.BB(frame, self.teamId, "stepback", line)
 	end

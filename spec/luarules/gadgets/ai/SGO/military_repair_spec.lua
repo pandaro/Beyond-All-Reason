@@ -274,7 +274,7 @@ describe("SGO military_repair", function()
 			assert.is_true(world.grid:RawPosToIndex(x, z) ~= world.grid:RawPosToIndex(900, 600))
 			assert.equal(
 				1,
-				#M.lines(" stepback def=armpw by=ignoto kind=ignoto range=180 reach=0 before=%-1 after=%-1")
+				#M.lines(" stepback def=armpw by=unknown kind=unknown range=180 reach=0 before=%-1 after=%-1")
 			)
 		end)
 

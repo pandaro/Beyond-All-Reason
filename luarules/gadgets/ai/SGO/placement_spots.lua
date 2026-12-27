@@ -108,8 +108,8 @@ function PlacementTM:freeSpot(builder, x, z, k)
 	return false
 end
 
---the next extractor of a builder in the opening (order 42, pandaro: «il mex più vicino a me è libero? Vado. No? Faccio
---altro»): one spot only, the closest where the team may work (BuildingsTM:ClosestSpot, order 43), if it is free (freeSpot)
+--the next extractor of a builder in the opening (order 42, pandaro: «is the mex closest to me free? I go. No? Something
+--else»): one spot only, the closest where the team may work (BuildingsTM:ClosestSpot, order 43), if it is free (freeSpot)
 function PlacementTM:closestMex(builder, defID)
 	local x, _, z = Spring.GetUnitPosition(builder.id)
 	local k = x and self.ai.buildingstm:ClosestSpot(builder.UNIT, x, z)

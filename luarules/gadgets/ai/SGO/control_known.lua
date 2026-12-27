@@ -3,8 +3,8 @@ shard_include("toolbox")
 --how much we know of the enemy (order 95), methods of ControlAM: what was seen of the ground (ScoutedAM) and who was
 --seen (EnemyAM). How many scouts to make of it, and how heavy the army, is for who asks
 --  area = the part of the cells that our scouts reach from the base without danger ever seen (ScoutedAM:SafeSeenShare:
---  from the base through the cells where the threat for the scout is SAFE_THREAT or less; T80, the user: "se hai
---  scoutato tutta l'area raggiungibile non insisti oltremodo"): the raiders and everything else of the alliance see
+--  from the base through the cells where the threat for the scout is SAFE_THREAT or less; T80, the user: "if you have
+--  scouted all the area you can reach, do not insist too much"): the raiders and everything else of the alliance see
 --  too; sight = the commanders and labs of the enemy teams alive seen, over two for each of them (EnemyAM:SightedShare)
 --  known = (min(1, area / AREA_ENOUGH) + min(1, sight / SIGHT_ENOUGH)) / 2
 

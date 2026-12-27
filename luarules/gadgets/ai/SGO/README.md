@@ -211,7 +211,7 @@ The files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_escort.lua` | the lines: the posts, the places on the line, of the push, of the line that goes back, of who waits; who is called to a fight |
 | `military_repair.lua` | the wounded: to a nano turret, and back; the ones of the line that a rez heals where they stand; the step back out of a range |
 | `military_rez.lua` | the rez: how many, in which cell of wrecks, behind the army |
-| `military_over.lua` | the lines `oltre` of the black box: who is beyond the line, why |
+| `military_over.lua` | the lines `beyond` of the black box: who is beyond the line, why |
 
 The files of `TacticTM` beyond `tactic_tm.lua`:
 
