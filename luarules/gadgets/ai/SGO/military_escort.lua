@@ -261,6 +261,12 @@ function MilitaryTM.NewCounts()
 	return { hurt = 0, dealt = 0, lost = 0, killed = 0, fights = 0 }
 end
 
+function MilitaryTM.ClearCounts(COUNTS) --a phase starts (TacticTM:newPhase)
+	for name in pairs(COUNTS) do
+		COUNTS[name] = 0
+	end
+end
+
 local function newLine(anchor)
 	return {
 		anchor = anchor,
@@ -1309,6 +1315,15 @@ function MilitaryTM:linePush(LINE, frame)
 		LINE.holdFrame = frame
 		tactictm:pushLine(LINE, T, "hold", frame, 0)
 	end
+end
+
+--the army answers this attack till the fight is over: true, or "out" beyond the line too (TacticTM:Answers, MayCallOut)
+function MilitaryTM:LineAnswers(LINE, blobId, answer)
+	LINE.ANSWERED[blobId] = answer
+end
+
+function MilitaryTM:PhaseFight(LINE) --a turn of its phase in a fight (TacticTM:fightAt)
+	LINE.PHASE.fights = LINE.PHASE.fights + 1
 end
 
 --a unit of a line dies: its metal is lost to its line, against the enemy it has (lineFoes), and to the fight of its line

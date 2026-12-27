@@ -138,9 +138,7 @@ function TacticTM:newPhase(phase, LINE, frame)
 		DebugGM.BB(frame, self.teamId, "phase", text)
 	end
 	self.phase, self.phaseFrame = phase, frame
-	for name in pairs(COUNTS) do
-		COUNTS[name] = 0
-	end
+	MilitaryTM.ClearCounts(COUNTS)
 end
 
 --what the army does, at the end of its turn (turnLines), its lines known: a push with nobody ends, and so does the
@@ -266,7 +264,7 @@ function TacticTM:Answers(LINE, BLOB)
 		if not wins then
 			return false
 		end
-		LINE.ANSWERED[BLOB.id] = true
+		self.ai.militarytm:LineAnswers(LINE, BLOB.id, true)
 		self:attackLine(LINE, "go", spGetGameFrame(), READ)
 	end
 	return true
@@ -283,7 +281,9 @@ end
 --the fight of the army where READ was taken (see the top), nil for no place
 function TacticTM:fightAt(LINE, READ)
 	self.fight = READ ~= nil and READ.theirs > 0 and READ.edge <= 2 * READ.holdRatio
-	LINE.PHASE.fights = LINE.PHASE.fights + (self.fight and 1 or 0)
+	if self.fight then
+		self.ai.militarytm:PhaseFight(LINE)
+	end
 end
 
 --the two steps, and the fight (see the top). True if the army moved: the push ends, the fight is left, back or on the
@@ -754,14 +754,17 @@ function TacticTM:MayCallOut(LINE, BLOB)
 	if LINE.anchor ~= FRONT_KEY then
 		return false
 	end
-	local ANSWERED, id = LINE.ANSWERED, BLOB.id
+	local out = LINE.ANSWERED[BLOB.id] == "out"
 	if self.phase ~= "line" or self.behind or not self.ai.enemyam:HitsOurs(BLOB) then
-		ANSWERED[id] = ANSWERED[id] and true
+		if out then
+			self.ai.militarytm:LineAnswers(LINE, BLOB.id, true)
+		end
 		return false
-	elseif ANSWERED[id] ~= "out" and self:winsAt(LINE, BLOB) then
-		ANSWERED[id] = "out"
+	elseif not out and self:winsAt(LINE, BLOB) then
+		self.ai.militarytm:LineAnswers(LINE, BLOB.id, "out")
+		return true
 	end
-	return ANSWERED[id] == "out"
+	return out
 end
 
 --where the unit may go that wants to go to x, z: there, and true; beyond the line (TacticTM:Beyond), if it may not

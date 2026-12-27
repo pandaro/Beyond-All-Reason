@@ -1120,6 +1120,30 @@ describe("SGO military_escort", function()
 				assert.equal(4, turn(240)[1])
 			end)
 
+			it("the attacks answered are written by MilitaryTM, once each, and so is who goes out", function()
+				local ANSWERS = {}
+				militarytm.LineAnswers = function(_, OF, id, answer)
+					ANSWERS[#ANSWERS + 1] = { OF == LINE, id, answer }
+				end
+				assert.is_true(tactictm:Answers(LINE, HITTER))
+				assert.is_true(tactictm:MayCallOut(LINE, HITTER))
+				assert.same({ { true, HITTER.id, true }, { true, HITTER.id, "out" } }, ANSWERS)
+				assert.same({}, LINE.ANSWERED)
+				militarytm.LineAnswers = nil -- the one of the class
+				assert.is_true(tactictm:Answers(LINE, HITTER))
+				assert.same({ [HITTER.id] = true }, LINE.ANSWERED)
+				militarytm.LineAnswers = function()
+					error("answered already")
+				end
+				assert.is_true(tactictm:Answers(LINE, HITTER))
+				militarytm.LineAnswers = nil
+				assert.is_true(tactictm:MayCallOut(LINE, HITTER))
+				assert.same({ [HITTER.id] = "out" }, LINE.ANSWERED)
+				HITTER.hitsOurs = false -- it stops: answered still, on the line
+				assert.is_false(tactictm:MayCallOut(LINE, HITTER))
+				assert.same({ [HITTER.id] = true }, LINE.ANSWERED)
+			end)
+
 			it("the exchange counts there too: who has lost there does not go again", function()
 				fireAt = function()
 					return 200, 0
