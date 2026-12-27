@@ -727,7 +727,7 @@ function MilitaryTM:advancedBuilder()
 		if not self.ai.alliesam:Fled(builder.id) then
 			x, _, z = spGetUnitPosition(builder.id)
 		end
-		if x and tactictm:InLane(x, z) and not builderstm:InBase(x, z) then
+		if x and tactictm:InLane(x, z) and not self.ai.alliesam:InBase(self.teamId, x, z) then
 			local _, _, toEnemy = self.ai.enemyam:ClosestBase(x, z)
 			local distance = toEnemy or HUGE
 			if distance < least or not best then

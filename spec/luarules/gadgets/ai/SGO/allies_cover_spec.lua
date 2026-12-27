@@ -134,6 +134,21 @@ describe("SGO AlliesAM, the cover", function()
 		assert.same({ false, true, false }, covered())
 	end)
 
+	it("HoldsPlace: a tower of the ground finished of any team of the alliance covers the point", function()
+		local turret, flak, POS = world.ids.turret, world.ids.flak, world.grid.CELLS[LAND].POS
+		world.DEFS[turret].category, world.DEFS[flak].category = "turret", "turret"
+		world:place(10, "flak", 1, LAND) -- of the air alone
+		alliesam:UnitCreated(world:engineUnit(10), flak, 1)
+		alliesam:UnitBuilt(world:engineUnit(10), flak, 1)
+		world:place(11, "turret", 2, LAND).nanoframe = true
+		alliesam:UnitCreated(world:engineUnit(11), turret, 2)
+		assert.is_false(alliesam:HoldsPlace(POS.x, POS.z)) -- under way
+		world.units[11].nanoframe = nil
+		alliesam:UnitBuilt(world:engineUnit(11), turret, 2)
+		assert.is_true(alliesam:HoldsPlace(POS.x + 500, POS.z)) -- its range
+		assert.is_false(alliesam:HoldsPlace(POS.x + 501, POS.z))
+	end)
+
 	it("CellDefence: the towers there of the alliance, the ones under way or promised of the team only", function()
 		local turret, POS = world.ids.turret, world.grid.CELLS[LAND].POS
 		world.DEFS[turret].category = "turret"

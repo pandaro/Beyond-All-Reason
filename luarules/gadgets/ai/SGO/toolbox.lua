@@ -5,7 +5,7 @@ Toolbox.MINUTE = 60 * Game.gameSpeed --frames
 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24: the top of a counter that goes around, and a
 --distance farther than any
 Toolbox.MAX_VERSION = 16777215
---elmos: a place this close to a base of ours (Players:Base) is in it (BuildersTM:InBase, StaticAM:InBases, order 54)
+--elmos: a place this close to a base of ours (Players:Base) is in it (AlliesAM:InBase, StaticAM:InBases, order 54)
 local BASE_REACH = 1500 --@tune 750 3000
 Toolbox.BASE_REACH = BASE_REACH
 Toolbox.CELL_COVER = 0.71 --of the side of a cell: a circle from its middle that covers it, a bit over half the diagonal

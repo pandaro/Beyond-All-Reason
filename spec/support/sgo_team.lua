@@ -991,6 +991,9 @@ local function newAI(world)
 		MiddleBase = function(self)
 			return world.env.EnemyAM.MiddleBase(self)
 		end,
+		InBase = function(self, ...)
+			return world.env.AlliesAM.InBase(self, ...)
+		end,
 		TURRET_LIST = world.turrets,
 		ALL = {}, -- the cards in a row: a spec puts there the ones it needs
 		LAB_LIST = world.labList, -- the labs of the alliance (LAB: x, z, halfX, halfZ)
@@ -1004,6 +1007,9 @@ local function newAI(world)
 		-- the ones of AlliesAM, on these lists
 		TeamCovers = function(self, ...)
 			return world.env.AlliesAM.TeamCovers(self, ...)
+		end,
+		HoldsPlace = function(self, ...)
+			return world.env.AlliesAM.HoldsPlace(self, ...)
 		end,
 		HasFinished = function(self, ...)
 			return world.env.AlliesAM.HasFinished(self, ...)

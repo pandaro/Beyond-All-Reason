@@ -312,7 +312,7 @@ describe("SGO military_scout", function()
 
 		before_each(function()
 			inBase = false
-			world.ai.builderstm.InBase = function()
+			world.ai.alliesam.InBase = function()
 				return inBase
 			end
 			world.ai.alliesam.Base = function()
@@ -997,7 +997,7 @@ describe("SGO military_scout", function()
 					world.ages[i] = 0
 				end
 				world.ages[cell(1, 3)] = 5000
-				world.ai.builderstm.InBase = function()
+				world.ai.alliesam.InBase = function()
 					return false
 				end
 			end)
@@ -1058,7 +1058,7 @@ describe("SGO military_scout", function()
 
 			it("in the base, in its circle: not over as long as the enemy is remembered there", function()
 				world.ages[cell(1, 3)] = 0
-				world.ai.builderstm.InBase = function()
+				world.ai.alliesam.InBase = function()
 					return true
 				end
 				danger(300, 100, 250)
@@ -1129,7 +1129,7 @@ describe("SGO military_scout", function()
 			end
 
 			before_each(function()
-				world.ai.builderstm.InBase = function()
+				world.ai.alliesam.InBase = function()
 					return false
 				end
 				world.ages[cell(3, 2)] = 5000

@@ -440,7 +440,7 @@ describe("SGO military_escort", function()
 			range = list[1].UNIT.maxRange
 			LIST = {}
 			world.ai.builderstm.LIST = LIST
-			world.ai.builderstm.InBase = function()
+			world.ai.alliesam.InBase = function()
 				return false
 			end
 			tactictm.InLane = function()

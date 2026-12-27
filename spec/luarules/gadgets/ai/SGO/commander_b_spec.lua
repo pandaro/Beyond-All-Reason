@@ -1832,7 +1832,7 @@ describe("SGO CommanderB (order 49)", function()
 				tactictm.InLane = function()
 					return true
 				end
-				builderstm.InBase = function(_, x)
+				world.ai.alliesam.InBase = function(_, _, x)
 					return x < 400
 				end
 				tactictm.ClosestFront = function()
@@ -1877,7 +1877,7 @@ describe("SGO CommanderB (order 49)", function()
 			tactictm.InLane = function()
 				return true
 			end
-			builderstm.InBase = function()
+			world.ai.alliesam.InBase = function()
 				return false
 			end
 			PUSH = { 1000, 640, 250 }

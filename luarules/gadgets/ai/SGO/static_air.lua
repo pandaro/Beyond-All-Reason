@@ -185,7 +185,7 @@ function StaticTM:antiairDone()
 		local air = CARD.finished and CARD.x and CARD.UNIT.RANGE.A > 0 and (CARD.UNIT.RANGE.G or 0) == 0
 		if air and not DONE[CARD.id] then
 			DONE[CARD.id] = true
-			local where = self.ai.builderstm:InBase(CARD.x, CARD.z) and "base" or "line"
+			local where = self.ai.alliesam:InBase(self.teamId, CARD.x, CARD.z) and "base" or "line"
 			local i = self.ai.gridgm:RawPosToIndex(CARD.x, CARD.z) or 0
 			local text = string.format("event=finished where=%s name=%s cell=%d", where, CARD.UNIT.name, i)
 			DebugGM.BB(spGetGameFrame(), self.teamId, "aatower", text)

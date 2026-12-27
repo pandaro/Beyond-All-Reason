@@ -298,6 +298,19 @@ describe("SGO AlliesAM", function()
 			assert.same({ nil, nil }, { alliesam:Unit(13), alliesam:Unit(12).x })
 		end)
 
+		it("InBase: within BASE_REACH of the base of that team; true without a base", function()
+			local reach = world.env.Toolbox.BASE_REACH
+			alliesam.STARTS[1], alliesam.STARTS[2] = { x = 0, z = 0 }, nil
+			assert.same({ true, false, true }, {
+				alliesam:InBase(1, reach, 0),
+				alliesam:InBase(1, reach + 1, 0),
+				alliesam:InBase(2, reach + 1, 0),
+			})
+			alliesam.STARTS[2], alliesam.BASES[2] = { x = reach + 1, z = 0 }, nil
+			assert.is_true(alliesam:InBase(2, reach + 1, 0))
+			assert.is_false(alliesam:InBase(2, 0, 0))
+		end)
+
 		it("has a place in range on a layer: of a tower of the team, built or under way", function()
 			world.DEFS[world.ids.turret].category = "turret"
 			world:place(10, "turret", 1, LAND).nanoframe = true

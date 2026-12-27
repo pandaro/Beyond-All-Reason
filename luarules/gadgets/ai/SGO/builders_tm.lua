@@ -14,7 +14,8 @@ local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is
 
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes. Within it is in the base
---(InBase): one of the expansion does not work there (decision 66). An eco builder has no limit of distance (order 14)
+--(AlliesAM:InBase): one of the expansion does not work there (decision 66). An eco builder has no limit of distance
+--(order 14)
 local BASE_REACH = Toolbox.BASE_REACH
 --the intents to build that an eco builder takes (BuilderRole), by their kind, wherever (order 14): energy,
 --storages, converters, nano turrets, labs. Never an extractor, a tower or a radar but near its lab (homeJob). The ones of the base that a
@@ -1274,12 +1275,6 @@ function BuildersTM:FarFromBase(builder)
 	return false
 end
 
---x, z is in the base: within BASE_REACH from its middle (true without a middle)
-function BuildersTM:InBase(x, z)
-	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
-	return not baseX or (x - baseX) ^ 2 + (z - baseZ) ^ 2 <= BASE_REACH * BASE_REACH
-end
-
 --the role of the builder that limits what it does (decision 66): eco (ECO_JOBS, ECO_HELP), expansion (not back to the
 --base for its jobs) or static (the defences, order 25), of a builder of level 1 after the opening
 --(BuilderRole); nil for the commander (home at its step home, order 64), an advanced builder and in the opening. A
@@ -1770,11 +1765,11 @@ function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 	local limit = self:limitOf(builder)
 	if limit == "eco" and not (UNIT and ECO_HELP[UNIT.category]) then
 		return false
-	elseif limit == "expansion" and self:InBase(targetX, targetZ) then
+	elseif limit == "expansion" and self.ai.alliesam:InBase(self.teamId, targetX, targetZ) then
 		return false
-	elseif limit == "static" and self:InBase(targetX, targetZ) then
+	elseif limit == "static" and self.ai.alliesam:InBase(self.teamId, targetX, targetZ) then
 		return false
-	elseif limit == "home" and not self:InBase(targetX, targetZ) then
+	elseif limit == "home" and not self.ai.alliesam:InBase(self.teamId, targetX, targetZ) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
@@ -2471,7 +2466,10 @@ function BuildersTM:pushRepair()
 			and builder.post ~= "expansion"
 		local front = free
 			and unitX
-			and (builder.pushX or tactictm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
+			and (
+				builder.pushX
+				or tactictm:InLane(unitX, unitZ) and not self.ai.alliesam:InBase(self.teamId, unitX, unitZ)
+			)
 		if x and front and not builder.isCommander then
 			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
 			local work = moved or self.ai.ecoam:WorkNear(self.teamId, builder.id, builder.UNIT, unitX, unitZ)

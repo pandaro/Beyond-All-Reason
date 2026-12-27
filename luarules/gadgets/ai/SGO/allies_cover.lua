@@ -2,8 +2,8 @@ shard_include("toolbox")
 shard_include("debug_gm")
 
 --what our turrets cover, of AIs and humans, methods of AlliesAM: compareTurrets tells which come and go; and whether a
---point is covered, or will be (Covered), and the defence of a cell (CellDefence); how far the closest radar is
---(RadarDistance), and the closest tower of the ground (TowerDistance)
+--point is covered, or will be (Covered), or held by a tower finished (HoldsPlace), and the defence of a cell (CellDefence);
+--how far the closest radar is (RadarDistance), and the closest tower of the ground (TowerDistance)
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
@@ -40,6 +40,15 @@ function AlliesAM:Covered(teamId, layer, x, z, allied)
 			if team ~= teamId and self:TeamCovers(team, layer, x, z) then
 				return true
 			end
+		end
+	end
+	return false
+end
+
+function AlliesAM:HoldsPlace(x, z) --a tower of the alliance finished covers x, z on the ground
+	for _, team in ipairs(self.TEAMS) do
+		if self:TeamCovers(team, "G", x, z, true) then
+			return true
 		end
 	end
 	return false

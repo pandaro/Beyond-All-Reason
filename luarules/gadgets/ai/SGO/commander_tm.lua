@@ -521,7 +521,7 @@ function CommanderTM:homeJob(CARD)
 	B.need = "commander:home"
 	local x, _, z = spGetUnitPosition(CARD.id)
 	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
-	if x and baseX and not builderstm:InBase(x, z) then
+	if x and baseX and not self.ai.alliesam:InBase(self.teamId, x, z) then
 		B:walkTo(baseX, baseZ, "place")
 	end
 	return true

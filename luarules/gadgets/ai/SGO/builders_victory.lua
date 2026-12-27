@@ -73,7 +73,7 @@ function BuildersTM:victoryTurn(frame)
 		builder, self.wonBuilder = nil, nil
 	end
 	--done, and the tower lost while the army still waits: again
-	local lost = self.wonDone and WON.waits and not self.ai.tactictm:HoldsPlace(WON.x, WON.z)
+	local lost = self.wonDone and WON.waits and not self.ai.alliesam:HoldsPlace(WON.x, WON.z)
 	if not builder and (lost or not self.wonDone) and (WON.waits or not self.wonAsked) then
 		local first = not self.wonAsked
 		self.wonAsked, self.wonDone = true, false
@@ -111,7 +111,7 @@ function BuildersTM:victoryJob(builder)
 	if builder ~= self.wonBuilder or not WON or self:victoryLost(builder) then
 		return false
 	end
-	local tower = not WON.held or self.ai.tactictm:HoldsPlace(WON.x, WON.z)
+	local tower = not WON.held or self.ai.alliesam:HoldsPlace(WON.x, WON.z)
 	local took = not tower and self:victoryTower(builder, WON)
 	took = took or self:victoryMex(builder, WON.SPOTS, "mex") or self:victoryMex(builder, WON.GEOS, "geo")
 	if not took and not tower then

@@ -513,7 +513,7 @@ function MilitaryTM:scoutHome(scout, x, z, frame, roads)
 		return
 	end
 	local idle = not spGetUnitCurrentCommand(scout.id)
-	local back = (scout.homing or idle) and self.ai.builderstm:InBase(x, z) ---@type boolean
+	local back = (scout.homing or idle) and self.ai.alliesam:InBase(self.teamId, x, z) ---@type boolean
 	if back or scout.homing and idle then
 		self:endDangers(scout, x, z, "home")
 	end

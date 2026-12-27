@@ -3749,7 +3749,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				statictm.byCost = function(_, _, layer)
 					return layer == "A" and { ids.armrl } or {}
 				end
-				builderstm.InBase = function()
+				world.ai.alliesam.InBase = function()
 					return inBase
 				end
 				world.ai.tactictm.Line = function() -- 300 behind it toward the base (384, 384): 600, 384

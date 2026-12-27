@@ -464,7 +464,7 @@ function TacticTM:isHeld(T)
 		return false
 	end
 	local LOOKED = self:targetOf(T, self.LOOKED)
-	return self:HoldsPlace(LOOKED.x, LOOKED.z)
+	return self.ai.alliesam:HoldsPlace(LOOKED.x, LOOKED.z)
 end
 
 -- the target

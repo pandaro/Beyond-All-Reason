@@ -44,16 +44,6 @@ function TacticTM:foesIn(i) --something of the enemy is known in the cell i (IsF
 	return false
 end
 
-function TacticTM:HoldsPlace(x, z) --a tower of the alliance finished covers x, z on the ground
-	local alliesam = self.ai.alliesam
-	for _, team in ipairs(alliesam.TEAMS) do
-		if alliesam:TeamCovers(team, "G", x, z, true) then
-			return true
-		end
-	end
-	return false
-end
-
 --the turn of the army LINE that has arrived (see the top)
 function TacticTM:victoryTurn(LINE, frame)
 	local T, WON = self.PUSH, self.WON ---@type table, table?
@@ -76,7 +66,7 @@ function TacticTM:victoryTurn(LINE, frame)
 	local _, any = self.ai.builderstm:VictoryBuilder(WON.x, WON.z)
 	local READ = self:readLine(LINE)
 	local held = READ and READ.theirs > 0 and READ.edge <= 2 * READ.holdRatio
-	local why = (self:HoldsPlace(WON.x, WON.z) and "done")
+	local why = (self.ai.alliesam:HoldsPlace(WON.x, WON.z) and "done")
 		or (held and self.ai.gridgm:RawPosToIndex(READ.x, READ.z) ~= T.i and "hold")
 		or (not any and "nobuilder")
 	if why then

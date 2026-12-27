@@ -429,6 +429,12 @@ function AlliesAM:FusionAlive(teamId, kind)
 	return false
 end
 
+--x, z is in the base of the team: within Toolbox.BASE_REACH from its middle (true without a middle)
+function AlliesAM:InBase(teamId, x, z)
+	local baseX, baseZ = self:Base(teamId)
+	return not baseX or Toolbox.DistanceSquared(x, z, baseX, baseZ) <= Toolbox.BASE_REACH * Toolbox.BASE_REACH
+end
+
 --the place near which the nano turrets of the team go: a lab finished of the highest level (order 58), of two of a
 --level the first in the list; else the first under way; and true. Else baseX, baseZ, the middle of the base that the
 --caller gives (nil if it has none), and false

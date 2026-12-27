@@ -91,7 +91,7 @@ describe("SGO the builders of another side", function()
 		end
 		builderstm:victoryTurn(100)
 		assert.same({ "mex", ids[COR.mex] }, { con.job, con.defID }) -- no place for the tower now
-		world.ai.tactictm.HoldsPlace = function()
+		world.ai.alliesam.HoldsPlace = function()
 			return true
 		end
 		buildingstm.SPOT_STATE[2] = 900
