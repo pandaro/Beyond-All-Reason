@@ -44,7 +44,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		world.energy = 500 -- order 52: the storage at half, no converter (over 0.75) and no energy (not asked)
 		ids = world.ids
 		buildingstm, builderstm = SgoTeam.load(world)
-		world.ai.placementtm.commanderRule = "closest" -- else drawn
+		world.ai.placementtm.commanderRule = "closest" -- not the default
 		statictm = world.ai.statictm
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
 		SgoTeam.place(world, 20, "armck", cell(3, 3))
@@ -307,7 +307,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.env.Game.windMin, world.env.Game.windMax = 3, 10
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
-			world.ai.placementtm.commanderRule = "closest" -- else drawn
+			world.ai.placementtm.commanderRule = "closest" -- not the default
 			statictm = world.ai.statictm
 			SgoTeam.place(world, 20, "armck", cell(3, 3))
 			builder = SgoTeam.behaviour(world, 20)
@@ -1573,7 +1573,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.opening = true
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
-			world.ai.placementtm.commanderRule = "closest" -- else drawn
+			world.ai.placementtm.commanderRule = "closest" -- not the default
 			world.ai.alliesam.TEAMS = { SgoTeam.TEAM } -- for the towers and the radars there (HomeHas)
 			statictm = world.ai.statictm
 			managementtm = world.ai.managementtm
@@ -4918,7 +4918,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.energy = 500
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
-			world.ai.placementtm.commanderRule = "closest" -- else drawn
+			world.ai.placementtm.commanderRule = "closest" -- not the default
 			hasLab()
 			world.env.DebugGM.BLACKBOX = blackbox
 			SgoTeam.place(world, 10, "armcom", cell(2, 2))

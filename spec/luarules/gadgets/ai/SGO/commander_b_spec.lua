@@ -42,7 +42,7 @@ describe("SGO CommanderB (order 49)", function()
 			end
 			return 4
 		end
-		placementtm.commanderRule = "closest" -- not the drawn one
+		placementtm.commanderRule = "closest" -- not the default
 		SgoTeam.place(world, 10, "armcom", 1, 384, 384)
 		commander = SgoTeam.behaviour(world, 10)
 		commander.ready = true
@@ -72,7 +72,7 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		end)
 
-		-- pandaro, 27 December: two rules, one drawn for each team
+		-- pandaro, 27 December: three rules, one for each team
 		describe("by the rule of its team", function()
 			local placementtm ---@type table
 
@@ -116,22 +116,81 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ 900, 500 }, { commander.x, commander.z })
 			end)
 
-			it("is drawn at the start, with its line, and stays for the game", function()
-				local drawn ---@type integer
-				world.env.math.random = function(count)
-					assert.equal(2, count)
-					return drawn
+			-- near it times toward the front
+			it("advance: the spot with the most way toward the front for its walk", function()
+				placementtm.commanderRule = "advance"
+				local near, far ---@type number, number the closest spot, and the one at 1000, 700
+				for _, spot in ipairs(buildingstm.SPOTS) do
+					local distance = math.sqrt((spot.x - 900) ^ 2 + (spot.z - 384) ^ 2)
+					near = math.min(near or distance, distance)
+					far = spot.x == 1000 and spot.z == 700 and distance or far
 				end
-				for n, rule in ipairs({ "closest", "toward" }) do
-					drawn = n
-					placementtm:initSpots()
-					drawn = 3 - n
+				for i = 1, world.grid.gridArea do
+					PART[i] = 0.1
+				end
+				for _, case in ipairs({ { 0.9, false }, { 1.1, true } }) do
+					PART[cell(4, 3)] = 0.1 * far / near * case[1] -- as good as the closest, a little less, a little more
 					assert.is_true(builderstm:expanderMex(commander))
+					assert.equal(case[2], commander.x == 1000 and commander.z == 700)
 					buildingstm:Release(commander.key, 10)
 					world.ai.alliesam:Unpromise(10)
-					assert.equal(rule, placementtm.commanderRule)
-					assert.equal(1, lines("mexrule rule=" .. rule))
 				end
+			end)
+
+			it("advance: takes one with every spot at our start", function()
+				placementtm.commanderRule = "advance"
+				for i = 1, world.grid.gridArea do
+					PART[i] = 0
+				end
+				assert.is_true(builderstm:expanderMex(commander))
+			end)
+		end)
+
+		describe("the rule of a team", function()
+			local PINNED = SgoTeam.PINNED["placement_spots.lua"]
+
+			after_each(function()
+				SgoTeam.PINNED["placement_spots.lua"] = PINNED
+			end)
+
+			-- the rule of a new team with these constants, the draw giving drawn (nil: no draw allowed)
+			local function ruleWith(CONSTANTS, drawn)
+				SgoTeam.PINNED["placement_spots.lua"] = CONSTANTS
+				world = SgoTeam.new(SPOTS)
+				local random = world.env.math.random
+				world.env.math.random = function(count)
+					assert.equal(6, count)
+					return assert(drawn, "a draw")
+				end
+				SgoTeam.load(world)
+				world.env.DebugGM.BLACKBOX = true -- load turns it off
+				world.ai.placementtm:initSpots()
+				world.env.math.random = random
+				local rule = world.ai.placementtm.commanderRule
+				assert.equal(1, lines("mexrule rule="))
+				assert.equal(1, lines("mexrule rule=" .. rule))
+				return rule
+			end
+
+			it("is toward, with no draw", function()
+				assert.equal("toward", ruleWith(nil))
+			end)
+
+			it("is the one that COMMANDER_RULE sets, the draw on or off", function()
+				for n, rule in ipairs({ "closest", "toward", "advance" }) do
+					for draw = 0, 1 do
+						assert.equal(rule, ruleWith({ COMMANDER_RULE = n, COMMANDER_DRAW = draw }))
+					end
+				end
+			end)
+
+			it("is drawn by the weights with COMMANDER_DRAW on: toward 4 in 6, the others 1 each", function()
+				local COUNTS = { closest = 0, toward = 0, advance = 0 }
+				for drawn = 1, 6 do
+					local rule = ruleWith({ COMMANDER_DRAW = 1 }, drawn)
+					COUNTS[rule] = COUNTS[rule] + 1
+				end
+				assert.same({ closest = 1, toward = 4, advance = 1 }, COUNTS)
 			end)
 		end)
 

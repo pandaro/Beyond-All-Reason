@@ -4,10 +4,31 @@
 
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
---the rules of the next extractor of the commander (frontMex); pandaro, 27 December: one drawn for each team at its
---start, so that the commanders do not all move the same way
-local COMMANDER_RULES = { "closest", "toward" } ---@type string[]
-local COMMANDER_RULE = 0 --@tune 0 2 0 drawn; else that one of COMMANDER_RULES, for every team (the trials)
+--the rules of the next extractor of the commander (frontMex); pandaro, 27 December: each team has one for the whole game
+local COMMANDER_RULES = { "closest", "toward", "advance" } ---@type string[]
+local COMMANDER_WEIGHTS = { 1, 4, 1 } ---@type integer[] the chances of each in the draw, the choice of pandaro
+local COMMANDER_DRAW = 0 --@tune 0 1 0 every team "toward"; 1 drawn for each team by COMMANDER_WEIGHTS (for the release)
+local COMMANDER_RULE = 0 --@tune 0 3 0 by COMMANDER_DRAW; else that one of COMMANDER_RULES, for every team (the trials)
+
+---@return string rule the one of COMMANDER_RULES for a team
+local function chooseRule()
+	if COMMANDER_RULE > 0 then
+		return COMMANDER_RULES[COMMANDER_RULE]
+	end
+	if COMMANDER_DRAW == 0 then
+		return "toward"
+	end
+	local total = 0
+	for _, weight in ipairs(COMMANDER_WEIGHTS) do
+		total = total + weight
+	end
+	local left, n = math.random(total), 0
+	repeat
+		n = n + 1
+		left = left - COMMANDER_WEIGHTS[n]
+	until left <= 0
+	return COMMANDER_RULES[n]
+end
 
 function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
@@ -19,8 +40,7 @@ function PlacementTM:initSpots() --tables used again by every call
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
 	self.SAFE_LIST = {} ---@type integer[] the free and safe spots at the last SafeSpots
 	self.safeFrame, self.safeCount = -1, 0 ---@type integer, integer
-	local rule = COMMANDER_RULE > 0 and COMMANDER_RULE or math.random(#COMMANDER_RULES)
-	self.commanderRule = COMMANDER_RULES[rule] ---@type string
+	self.commanderRule = chooseRule() ---@type string
 	if DebugGM.BLACKBOX then --"[SGO bb] <frame> <team> mexrule rule=toward"
 		DebugGM.BB(Spring.GetGameFrame(), self.teamId, "mexrule", "rule=" .. self.commanderRule)
 	end
@@ -140,7 +160,8 @@ end
 --where the team may work: keepArea; by the line: behindLine; order 87: before the middle, p of ControlAM:Advance under
 --0.5) the one of the highest value, by the rule of the team (commanderRule; pandaro, 27 December). closest: the closest
 --to it. toward: near, times the cosine of its turn from the way to the closest enemy base, and none behind that way;
---with no enemy base known, the closest. If its road is not safe none, as nextMex
+--with no enemy base known, the closest. advance: p over the distance, the way toward the front that each elmo of walk
+--gives; p may be 0. If its road is not safe none, as nextMex
 function PlacementTM:frontMex(builder, defID)
 	local buildingstm, controlam, SPOTS = self.ai.buildingstm, self.ai.controlam, self.SPOT_LIST
 	if not Spring.GetUnitPosition(builder.id) then
@@ -152,12 +173,13 @@ function PlacementTM:frontMex(builder, defID)
 	if self.commanderRule == "toward" then
 		enemyX, enemyZ = self.ai.enemyam:ClosestBase(x, z)
 	end
-	local best, most = nil, 0 ---@type integer?, number
+	local advance = self.commanderRule == "advance"
+	local best, most = nil, advance and -1 or 0 ---@type integer?, number
 	for n = 1, count do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
 		local p = controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
 		local distance = math.max(Toolbox.Distance(x, z, spotX, spotZ), 1)
-		local value = 1 / distance
+		local value = (advance and p or 1) / distance
 		if enemyX and enemyZ then
 			value = ((spotX - x) * (enemyX - x) + (spotZ - z) * (enemyZ - z)) / distance ^ 2
 		end
