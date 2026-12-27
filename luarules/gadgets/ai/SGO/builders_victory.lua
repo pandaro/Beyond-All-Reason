@@ -1,5 +1,6 @@
 --the builder of the victory (orders 104, 5, and 111, 2, pandaro), methods of BuildersTM. The army has won a place (TacticTM.WON,
---tactic_victory.lua) and waits there: the builder closest to it comes (VictoryBuilder), taken from what it does. There
+--tactic_victory.lua) and waits there: the builder closest to it comes (VictoryBuilder), taken from what it does, but
+--not one with a building of its own begun (order 116, pandaro): with all of them busy it is asked again at every turn. There
 --(victoryJob), before any other job (assign), its need victory:
 --  first the light tower that covers the point of the target (mexTower), while the push is not over; one begun by who died
 --  or fled, finished; with no place for it now, the rest, then it waits there and asks again;
@@ -21,28 +22,34 @@ function BuildersTM:initVictory()
 end
 
 --who comes to x, z: the closest builder of level 1 that makes the light tower and gets there, not the eco, not fled; the
---commander only with none of those alive, and not while it helps the T2. nil if none may now; and whether there is one, fled too
+--commander only with none of those alive, and not while it helps the T2. Not one with a building of its own begun (not helped
+--nor reclaimed). nil if none may now; whether there is one, fled or busy too; and how many are busy
 function BuildersTM:VictoryBuilder(x, z)
 	local mapgm, alliesam = self.ai.mapgm, self.ai.alliesam
 	local best, least, any, commander = nil, math.huge, false, nil ---@type table?, number, boolean, table?
+	local busyCount, commanderBusy = 0, false ---@type integer, boolean
 	for _, builder in ipairs(self.LIST) do
 		local unitX, _, unitZ = spGetUnitPosition(builder.id)
 		local may = builder.ready and unitX and self:DefOf(builder, "llt") ~= nil
 		may = may and mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, x, z)
+		local busy = builder.buildingID ~= nil and builder.job ~= "assist" and builder.job ~= "reclaim"
 		if may and builder.isCommander then
 			commander = not self.ai.commandertm:HelpsT2(builder.id) and builder or commander
+			commanderBusy = busy
 		elseif may and not builder.engineer and builder.post ~= "eco" and not LotsGM.IsAdvanced(builder.UNIT) then
 			local distance = Toolbox.DistanceSquared(x, z, unitX, unitZ)
 			any = true
-			if distance < least and not alliesam:Fled(builder.id) then
+			busyCount = busyCount + (busy and 1 or 0)
+			if distance < least and not busy and not alliesam:Fled(builder.id) then
 				best, least = builder, distance
 			end
 		end
 	end
 	if not any and commander then
-		return not alliesam:Fled(commander.id) and commander or nil, true
+		local free = not commanderBusy and not alliesam:Fled(commander.id)
+		return free and commander or nil, true, commanderBusy and 1 or 0
 	end
-	return best, any
+	return best, any, busyCount
 end
 
 --at every turn: the place won changed or was left, the builder of it dead or fled, another one sent
@@ -68,13 +75,18 @@ function BuildersTM:victoryTurn(frame)
 	--done, and the tower lost while the army still waits: again
 	local lost = self.wonDone and WON.waits and not self.ai.tactictm:HoldsPlace(WON.x, WON.z)
 	if not builder and (lost or not self.wonDone) and (WON.waits or not self.wonAsked) then
+		local first = not self.wonAsked
 		self.wonAsked, self.wonDone = true, false
-		builder = self:VictoryBuilder(WON.x, WON.z)
+		local called, _, busyCount = self:VictoryBuilder(WON.x, WON.z)
+		builder = called
 		if builder then
 			self.wonBuilder, self.wonFrame, self.wonThere = builder, frame, false
-			self:victoryLine("go", builder, frame, builder.need or "none")
+			self:victoryLine("go", builder, frame, builder.need or "none", busyCount)
 			self:release(builder)
 			self:assign(builder)
+		elseif first and busyCount > 0 and DebugGM.BLACKBOX then
+			local text = string.format("event=busy cell=%d busy=%d", WON.i, busyCount)
+			DebugGM.BB(frame, self.teamId, "victory", text)
 		end
 	end
 	if builder and not self.wonThere then
@@ -171,8 +183,10 @@ end
 
 --"[SGO bb] <frame> <team> victory event=go cell=812 unit=20 def=armck post=expansion why=expansion x=1500 z=2300 far=900
 --frames=0": the builder of the victory: go, sent, why its need till then; there, the place in its build distance; lost, why
---fled, dead or t2; done, its last job there, why radar or none. Its post, where it is, how far, the frames since it was sent
-function BuildersTM:victoryLine(event, builder, frame, why)
+--fled, dead or t2; done, its last job there, why radar or none. Its post, where it is, how far, the frames since it was sent;
+--go also busy=1, the builders with a building begun when it was asked. "event=busy cell=812 busy=2": nobody to send at the
+--first asking, for those
+function BuildersTM:victoryLine(event, builder, frame, why, busyCount)
 	if not DebugGM.BLACKBOX then
 		return
 	end
@@ -192,5 +206,8 @@ function BuildersTM:victoryLine(event, builder, frame, why)
 		x and Toolbox.Distance(x, z, WON.x, WON.z) or -1,
 		frame - self.wonFrame
 	)
+	if busyCount then
+		text = text .. " busy=" .. busyCount
+	end
 	DebugGM.BB(frame, self.teamId, "victory", text)
 end

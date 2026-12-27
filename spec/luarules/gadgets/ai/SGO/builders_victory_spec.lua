@@ -66,7 +66,7 @@ describe("SGO builders_victory", function()
 		local CARD = world.ai.commandertm.CARDS[10]
 		for _, step in ipairs({ 3, 5 }) do -- the T2 of the extractors, the advanced lab
 			CARD.step = step
-			assert.same({ nil, false }, { builderstm:VictoryBuilder(1000, 700) })
+			assert.same({ nil, false, 0 }, { builderstm:VictoryBuilder(1000, 700) })
 		end
 		CARD.step = 1
 		tactictm.WON = WON
@@ -189,5 +189,94 @@ describe("SGO builders_victory", function()
 		WON.held = false
 		builderstm:dropLost(builder, 700, 700, 100)
 		assert.not_equal("defence", builder.job)
+	end)
+
+	-- order 116, 2 (pandaro): who has begun a building is not called
+	describe("a building begun", function()
+		local LINES ---@type string[] the lines victory of the black box
+
+		local function begins(builder) -- its extractor at the spot 1, under way
+			builder:Build("mex", -1, ids.armmex, 300, 300)
+			local unit = {
+				ID = function()
+					return 900 + builder.id
+				end,
+			}
+			builderstm:UnitCreated(unit, ids.armmex, SgoTeam.TEAM, builder.id)
+			assert.equal(900 + builder.id, builder.buildingID)
+		end
+
+		before_each(function()
+			LINES = {}
+			world.env.DebugGM.BLACKBOX = true
+			world.env.DebugGM.BB = function(_, _, kind, text)
+				LINES[#LINES + 1] = kind == "victory" and text or nil
+			end
+			tactictm.WON = WON
+		end)
+
+		it("the closest has one: the second goes", function()
+			local first = builderAt(20, "armck", 700, 700, "expansion")
+			local second = builderAt(21, "armck", 500, 700, "static")
+			begins(first)
+			builderstm:victoryTurn(100)
+			assert.equal(second, builderstm.wonBuilder)
+			assert.same({ "mex", 920 }, { first.job, first.buildingID })
+		end)
+
+		it("one on the road, nothing begun, is called; the line go counts the busy ones", function()
+			local first = builderAt(20, "armck", 700, 700, "expansion")
+			local second = builderAt(21, "armck", 500, 700, "static")
+			begins(first)
+			second:Build("mex", -1, ids.armmex, 300, 300)
+			builderstm:victoryTurn(100)
+			assert.same({ second, "victory" }, { builderstm.wonBuilder, second.need })
+			assert.is_truthy(LINES[1]:find("event=go .* unit=21 .* busy=1$"))
+		end)
+
+		it("all busy: nobody goes and the push does not end, then the first that finishes", function()
+			local first = builderAt(20, "armck", 700, 700, "expansion")
+			local second = builderAt(21, "armck", 500, 700, "static")
+			local LINE, ends = { PHASE = { hurt = 0, dealt = 0 } }, {}
+			tactictm.PUSH = { i = 1, x = 1000, z = 700 }
+			tactictm.readLine = function()
+				return nil
+			end
+			tactictm.pushEnd = function(_, _, why)
+				ends[#ends + 1] = why
+			end
+			begins(first)
+			begins(second)
+			for frame = 100, 300, 100 do
+				tactictm:victoryTurn(LINE, frame)
+				builderstm:victoryTurn(frame)
+			end
+			assert.same({ {}, { "event=busy cell=1 busy=2" } }, { ends, LINES })
+			assert.is_nil(builderstm.wonBuilder)
+			builderstm:Ready(second)
+			tactictm:victoryTurn(LINE, 400)
+			builderstm:victoryTurn(400)
+			assert.same({ {}, second, 920 }, { ends, builderstm.wonBuilder, first.buildingID })
+		end)
+
+		it("the commander alone, busy: it may come later", function()
+			local commander = builderAt(10, "armcom", 900, 700)
+			begins(commander)
+			assert.same({ nil, true, 1 }, { builderstm:VictoryBuilder(1000, 700) })
+			commander:Assist(910, false) -- it only helps
+			assert.same({ commander, true, 0 }, { builderstm:VictoryBuilder(1000, 700) })
+		end)
+
+		it("the place lost while it waits: nobody is called", function()
+			local builder = builderAt(20, "armck", 700, 700, "expansion")
+			begins(builder)
+			builderstm:victoryTurn(100)
+			tactictm.WON = nil
+			builderstm:Ready(builder)
+			builderstm:victoryTurn(200)
+			assert.is_nil(builderstm.wonBuilder)
+			assert.not_equal("victory", builder.need)
+			assert.same({ "event=busy cell=1 busy=1" }, LINES)
+		end)
 	end)
 end)

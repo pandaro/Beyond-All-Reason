@@ -10,6 +10,7 @@
 --  hold       the line is in a fight in another cell (theirs > 0 and edge <= 2 * holdRatio at readLine): the army goes back
 --             to defend, the place is left;
 --  nobuilder  nobody may come: no builder of level 1 but the eco, no commander free (BuildersTM:VictoryBuilder);
+--             one with a building begun may come later: the army waits for it
 --  fight      again a fight there: the army fights, and goes back if it loses, as in every push (armyFight, pushKeep).
 --             The push goes on: with no fight any more it has won again. The point of the front and the builder stay
 --The first three end the push. t2, leave, exit and dead too, as at every other time of it
