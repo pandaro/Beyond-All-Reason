@@ -144,12 +144,12 @@ describe("SGO EnemyAM, the blobs", function()
 			})
 		end)
 
-		it("leaves out an object, and what is not counted yet or out of the map", function()
+		it("leaves out an object, and a dot not counted yet or what is out of the map", function()
 			seen(10, "hat", 1)
 			seen(11, "tank", 2)
 			world.units[11].x = -50
 			enemyam:Update()
-			seen(12, "tank", 3)
+			onRadar(12, "tank", 3)
 			for _ = 1, ROUND do
 				enemyam:lookBlobs()
 				enemyam:blobsStep()

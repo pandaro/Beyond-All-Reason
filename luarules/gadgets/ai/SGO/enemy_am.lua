@@ -147,6 +147,21 @@ function EnemyAM:put(unitID, set, UNIT, team)
 	ENEMY.UNIT = UNIT
 	if UNIT then --it is mobile, or an object
 		self:dropUnknownStatic(ENEMY)
+		if not ENEMY.x and UNIT.category ~= "object" then
+			self:firstPlace(ENEMY)
+		end
+	end
+end
+
+--where an enemy of a known type is when it is put, so that the counts of force have it before the turn that counts it
+--(countMobile). Not its place in the memory, that can be minutes old (MayBeNear). A dot waits for that turn, that says
+--if it moves
+function EnemyAM:firstPlace(ENEMY)
+	local x, _, z = spGetUnitPosition(ENEMY.id)
+	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
+	ENEMY.INDEX, ENEMY.x, ENEMY.z = i, x, z
+	if i then
+		ENEMY.layer = Toolbox.LayerAt(ENEMY.UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	end
 end
 
@@ -384,8 +399,8 @@ function EnemyAM:PlaceOf(unitID)
 	return nil
 end
 
---ENEMY may be within reach of x, z now: by its place at the last turn and the road it can have made since (TURN_ROAD),
---with no call to the engine; true without a place, or if it hit us, whose place may be older. Where it is: Where
+--ENEMY may be within reach of x, z now: by its place at the last turn (or when it was put, after it) and the road it
+--can have made since (TURN_ROAD), with no call to the engine; true without a place, or if it hit us, whose place may be older. Where it is: Where
 function EnemyAM:MayBeNear(ENEMY, x, z, reach)
 	local enemyX, enemyZ = ENEMY.x, ENEMY.z
 	if not enemyX or ENEMY.hitX then

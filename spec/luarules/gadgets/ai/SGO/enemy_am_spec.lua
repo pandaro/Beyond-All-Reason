@@ -516,6 +516,34 @@ describe("SGO EnemyAM", function()
 		assert.same({ 2, true }, { enemyam:ArmyLevel(), enemyam:T3Seen() })
 	end)
 
+	-- order 125: before the next turn of the module
+	describe("an enemy remembered that is found again has its place at once", function()
+		local cases = {
+			{ "in the los", "los", "UnitEnteredLos" },
+			{ "on the radar", "ghost", "UnitEnteredRadar" },
+			{ "when it hits us", "hit" },
+		}
+		for _, case in ipairs(cases) do
+			it(case[1] .. ", the one where it is, not the one remembered", function()
+				seen(10, "tank", LAND)
+				enemyam:Update()
+				see("UnitLeftLos", 10)
+				assert.is_not_nil(enemyam.MEMORY[10])
+				local POS = world.grid.CELLS[5].POS
+				world:place(10, "tank", ENEMY, 5)
+				if case[3] then
+					see(case[3], 10)
+				else
+					enemyam:UnknownHit(10, ENEMY, world.ids.tank, 1, 0, 0)
+				end
+
+				local data = enemyam.ENEMIES[10]
+				assert.same({ case[2], 5, POS.x, POS.z, "G" }, { data.set, data.INDEX, data.x, data.z, data.layer })
+				assert.is_true(enemyam:MobileMayFire(POS.x, POS.z))
+			end)
+		end
+	end)
+
 	describe("an enemy that hit us out of the los and the radar", function()
 		local function hitBy(unitID, name, i, team) -- it is at i when it hits a unit of our team 1
 			world:place(unitID, name, team or ENEMY, i)
@@ -784,7 +812,8 @@ describe("SGO EnemyAM", function()
 			seen(10, "tank", LAND)
 			onRadar(11, "plane", 5, 61)
 			seen(12, "hat", LAND)
-			assert.is_nil(enemyam.ENEMIES[10].INDEX)
+			assert.is_nil(enemyam.ENEMIES[11].INDEX)
+			assert.is_nil(enemyam.ENEMIES[12].INDEX)
 			enemyam:Update()
 			local ENEMIES = enemyam.ENEMIES
 			assert.same({ LAND, 5 }, { ENEMIES[10].INDEX, ENEMIES[11].INDEX })

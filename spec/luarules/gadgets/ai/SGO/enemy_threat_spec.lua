@@ -400,13 +400,16 @@ describe("SGO EnemyAM, the threat", function()
 			end
 		)
 
-		it("takes what EnemyAM has not counted yet, or out of the map, for nothing", function()
-			seen(10, "tank", LAND)
+		it("takes a dot that EnemyAM has not counted yet, or a unit out of the map, for nothing", function()
+			world:place(11, "tank", ENEMY, LAND)
+			enemyam:UnitEnteredRadar(11, ENEMY)
 			for _ = 1, 4 do
 				enemyam:threatStep()
 			end
 			assert.same(spreadOneByOne({}), values(enemyam.THREAT_MOBILE))
 
+			dead(11)
+			seen(10, "tank", LAND)
 			round()
 			world.units[10].x = -50
 			round()
