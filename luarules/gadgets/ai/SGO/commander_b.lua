@@ -43,7 +43,8 @@ shard_include("builders_b")
 --still or goes away only by its range), or with less than a third of its health. Where (CommanderTM:Flee; order 87, pandaro: the units are
 --its defence), by the distance from the middle of the base, its own and that of the middle of the army (CommanderTM:ArmyMiddle): with the army
 --ahead of it it goes home, and nobody is called (order 112, pandaro);
---with the army behind it it goes into the middle of the army, and stops there; with none, home. By the road with the
+--with the army behind it it goes into the middle of the army, and stops there; with none, home. With less than a third
+--of its health home, always, also when it is in the army or on its way there (order 132, pandaro). By the road with the
 --least threat (BuildersB:order, order 95). In the army, with no
 --known enemy that may fire where it stands (ControlAM:RatioAt nil) and its health not full, home to be repaired
 --(CommanderTM:fleeArmy).

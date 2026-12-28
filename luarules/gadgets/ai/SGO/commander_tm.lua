@@ -14,7 +14,8 @@ local STEPS = { "expansion", "front", "t2mex", "home", "t2lab", "t2eco" } --the 
 local BEHIND_PART = 0.75
 --order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
 local CLOAK_INCOME = 1000 --@tune 500 2000
-local COMMANDER_HEALTH = 1 / 3 --pandaro: the part of its health under which it flees, with no enemy too
+--pandaro: the part of its health under which it flees, with no enemy too, and always home (order 132)
+local COMMANDER_HEALTH = 1 / 3
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
@@ -662,6 +663,12 @@ function CommanderTM:Flees(id, x, z, part)
 	return flees and "enemy" or part < COMMANDER_HEALTH and "health" or nil, ratio, ours, foes
 end
 
+--order 132 (pandaro): under COMMANDER_HEALTH it goes home, not to the army
+local function hurt(id)
+	local health, most = spGetUnitHealth(id)
+	return health ~= nil and health < COMMANDER_HEALTH * most
+end
+
 --it leaves (CommanderB:Flee): where, for the line bflee: army, home
 function CommanderTM:Flee(id)
 	local CARD = self.CARDS[id]
@@ -670,7 +677,7 @@ function CommanderTM:Flee(id)
 	local x, _, z = spGetUnitPosition(id)
 	local baseX = self.ai.alliesam:Base(self.teamId)
 	local armyX, armyZ = self:ArmyMiddle()
-	if x and baseX and armyX and self:armyBehind(x, z, armyX, armyZ) then
+	if x and baseX and armyX and not hurt(id) and self:armyBehind(x, z, armyX, armyZ) then
 		CARD.fleeStop = "army"
 		B:walkTo(armyX, armyZ, "flee")
 		return "army"
@@ -741,8 +748,8 @@ function CommanderTM:FleeTurn(id, frame)
 	return true
 end
 
---in the army, or on its way there: home if the army is no more, or if it stopped with no known enemy that may fire
---where it is and its health not full; else, not hidden, after the middle of the army once that moved more than
+--in the army, or on its way there: home if the army is no more, if it is hurt, or if it stopped with no known enemy that
+--may fire where it is and its health not full; else, not hidden, after the middle of the army once that moved more than
 --LINE_MOVE, if it is not ahead of it
 function CommanderTM:fleeArmy(CARD, frame)
 	local B = CARD.B ---@type table
@@ -755,7 +762,7 @@ function CommanderTM:fleeArmy(CARD, frame)
 	local controlam = self.ai.controlam
 	local alone = not controlam:RatioAt(x, z, "seen", nil, controlam:Strength(B.UNIT, CARD.id))
 	local safe = B:stopped(frame) and health < most and alone
-	if not armyX or safe then
+	if not armyX or safe or hurt(CARD.id) then
 		if B.hidden then
 			B:hide(frame, false, "home") --it does not walk cloaked: ten times the energy
 		end

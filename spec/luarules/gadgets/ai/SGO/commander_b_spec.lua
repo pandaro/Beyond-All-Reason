@@ -864,6 +864,50 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ 1, { 300, 100 } }, { assigned, given(CMD.MOVE) })
 			end)
 
+			-- order 132 (pandaro): under a third of its health always home
+			it("under a third of its health it goes home, with the army behind it too", function()
+				ARMY.x = 300
+				enemies(4)
+				assert.is_true(flee(33))
+				assert.same({ "home", 1, { 100 } }, { commander.fleeTo, assigned, given(CMD.MOVE) })
+				assert.equal(1, lines("event=leave health=0.33 to=home"))
+			end)
+
+			for _, case in ipairs({ { name = "in the army", x = 300 }, { name = "on its way to it", x = 384 } }) do
+				it(case.name .. " it stays at half its health, under a third goes home, and on at 40%", function()
+					ARMY.x = 300
+					enemies(4)
+					flee(90)
+					world.units[10].x, world.units[10].health = case.x, 50
+					world.units[10].cmd = case.x == 384 and CMD.MOVE or nil
+					turns(2)
+					assert.same({ 0, { 300 } }, { assigned, given(CMD.MOVE) })
+					world.units[10].health = 33
+					turns(1)
+					assert.same({ 1, { 300, 100 } }, { assigned, given(CMD.MOVE) })
+					world.units[10].health, world.units[10].cmd = 40, CMD.MOVE
+					ARMY.x = 140
+					turns(3)
+					assert.same({ { 300, 100 }, true }, { given(CMD.MOVE), world.ai.alliesam:Fled(10) })
+				end)
+			end
+
+			it("hidden in the army, under a third of its health: no more cloak, then home to hide", function()
+				ARMY.x = 300
+				enemies(4)
+				world.ai.economytm.NOW.energy.income = 1000
+				flee(90)
+				world.units[10].x, world.units[10].cmd = 300, nil
+				turns(3)
+				assert.same({ 1 }, given(37382))
+				world.units[10].health = 33
+				world.orders = {}
+				turns(1)
+				assert.same({ 37382, CMD.MOVE }, { world.orders[1].commands[1], world.orders[2].commands[1] })
+				assert.same({ { 0 }, { 100 } }, { given(37382), given(CMD.MOVE) })
+				assert.equal(1, lines("event=uncloak why=home to=army"))
+			end)
+
 			it("stopped it hides with an income of 1000, not of 900; under it no more, once", function()
 				ARMY.x = 300
 				enemies(4)
