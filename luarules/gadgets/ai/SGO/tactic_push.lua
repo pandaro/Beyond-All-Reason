@@ -11,8 +11,9 @@ shard_include("utility")
 --line moved back, order 88). Over the phase fight, yes or no: an enemy known may fire and we do not win large there,
 --theirs > 0 and edge <= 2 * holdRatio (below), where the phase looks: line and gather, the cell of the line with the most
 --enemy on it; else our unit with the most enemy on it. On the line with fight the army holds (Holds): no gather
---starts, and the one going falls. The counts of a phase in LINE.PHASE, from its start (newPhase): only the black box
---reads them.
+--starts, and the one going falls. The counts of a phase in LINE.PHASE, from its start (newPhase): hurt and
+--dealt say if the place is won (victoryTurn: no blow since the turn before); lost, killed and fights are only for the
+--black box.
 --A push (order 53), one at a time, to the target of the vote (order 104, pushVote: tactic_target.lua), only with the army
 --on the line (order 59: never from back), not where it holds (Holds), our advanced lab not being built (t2Building). It
 --asks nobody that builds (order 104, pandaro: the army chooses by itself). First it gathers at the cell
