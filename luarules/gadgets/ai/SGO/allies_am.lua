@@ -68,16 +68,10 @@ function AlliesAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.DRAW_LAYER_ORDER = { "units", "cover" } ---@type string[]
 	self.DRAW_LAYERS = { units = true, cover = false } ---@type table<string, boolean>
-	local grid = self.ai.gridgm
 	self.TEAMS = Spring.GetTeamList(self.ai.allyId) or {} ---@type integer[]
 	self.turn = 1 --the place in TEAMS of the next team to count
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
-	self.OWN = {} ---@type table<integer, table> team -> sparse layer
-	for _, teamId in ipairs(self.TEAMS) do
-		self.OWN[teamId] = grid:NewLayer(resetCell)
-	end
-	self.ALLY = grid:NewLayer(resetCell) --CAUTION: another table every round, do not keep it
-	self.NEXT_ALLY = grid:NewLayer(resetCell) --the ALLY of this round, not finished
+	self.ALLY = self.ai.gridgm:NewLayer(resetCell) --the metal of the units by cell, only for the drawing (countUnits)
 	self:register()
 	self:initPlayers(self.TEAMS)
 	self:initCover()
@@ -93,7 +87,7 @@ function AlliesAM:Update() --the dead of the last turn forgotten, the teams dead
 	end
 end
 
-function AlliesAM:step() --one team a step, ALLY is ready when all of them are counted
+function AlliesAM:step() --one team a step, the register is right when all of them are counted
 	local teamId = self.TEAMS[self.turn]
 	if not teamId then
 		return
@@ -102,31 +96,28 @@ function AlliesAM:step() --one team a step, ALLY is ready when all of them are c
 	self.turn = self.turn + 1
 	if self.turn > #self.TEAMS then
 		self.turn = 1
-		self:swapAlly()
 		self:reconcile()
 		self:DrawDebug()
 	end
 end
 
-function AlliesAM:swapAlly()
-	self.ALLY, self.NEXT_ALLY = self.NEXT_ALLY, self.ALLY
-	self.NEXT_ALLY:Clear()
-end
-
---OWN of the team again, and its part of NEXT_ALLY; every unit counted has its card, seen in this round
-function AlliesAM:countTeam(teamId)
-	local OWN = self.OWN[teamId]
-	OWN:Clear()
+function AlliesAM:countTeam(teamId) --every unit of the team has its card, seen in this round
 	local units = spGetTeamUnits(teamId) or {}
 	for _, unitID in ipairs(units) do
-		local CARD = self:counted(unitID, spGetUnitDefID(unitID), teamId)
-		if CARD and CARD.finished then
-			self:countUnit(CARD, OWN)
+		self:counted(unitID, spGetUnitDefID(unitID), teamId)
+	end
+end
+
+function AlliesAM:countUnits() --ALLY again, for the drawing: the units finished of the alliance
+	self.ALLY:Clear()
+	for _, CARD in ipairs(self.ALL) do
+		if CARD.finished then
+			self:countUnit(CARD)
 		end
 	end
 end
 
-function AlliesAM:countUnit(CARD, OWN) --a building where its card says, a mobile unit where it is now
+function AlliesAM:countUnit(CARD) --a building where its card says, a mobile unit where it is now
 	local UNIT, i = CARD.UNIT, CARD.INDEX
 	if not UNIT.isImmobile then
 		local x, _, z = spGetUnitPosition(CARD.id)
@@ -135,10 +126,10 @@ function AlliesAM:countUnit(CARD, OWN) --a building where its card says, a mobil
 	if not i then --a plane can leave the map
 		return
 	end
-	local kind = self:kindOf(UNIT)
+	local METAL = self.ALLY:Get(i)[self:kindOf(UNIT)]
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-	self:addMetal(OWN, i, kind, layer, UNIT.metalCost)
-	self:addMetal(self.NEXT_ALLY, i, kind, layer, UNIT.metalCost)
+	METAL[layer] = METAL[layer] + UNIT.metalCost
+	self.ALLY:Mark(i)
 end
 
 function AlliesAM:kindOf(UNIT)
@@ -146,12 +137,6 @@ function AlliesAM:kindOf(UNIT)
 		return UNIT.maxRange > 0 and "TURRETS" or "BUILDINGS"
 	end
 	return UNIT.maxRange > 0 and "ARMED" or "UNARMED"
-end
-
-function AlliesAM:addMetal(LAYER, i, kind, layer, metal)
-	local METAL = LAYER:Get(i)[kind]
-	METAL[layer] = METAL[layer] + metal
-	LAYER:Mark(i)
 end
 
 -- the register
@@ -731,6 +716,7 @@ function AlliesAM:DrawDebug() --the layers that are on, each switched apart (/lu
 end
 
 function AlliesAM:drawUnits() --the metal of the units, by cell
+	self:countUnits()
 	for _, i in ipairs(self.ALLY.LIST) do
 		local CELL, label = self.ALLY:Get(i), ""
 		for _, kind in ipairs(KINDS) do

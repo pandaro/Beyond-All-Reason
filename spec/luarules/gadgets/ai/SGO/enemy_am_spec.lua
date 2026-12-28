@@ -33,11 +33,12 @@ describe("SGO EnemyAM", function()
 		return data and data.set
 	end
 
-	-- the metal of a kind in a cell, G, A and S, after a turn
+	-- the metal of a kind in a cell, G, A and S, after a turn, as the drawing makes it
 	local function mobile(kind, i)
 		enemyam:Update()
-		local LAYERS = enemyam.ENEMY_MOBILE[kind]
-		return { LAYERS.G:Get(i), LAYERS.A:Get(i), LAYERS.S:Get(i) }
+		enemyam:mobileMetal()
+		local CELL = enemyam.ENEMY_MOBILE:GetMarked(i)
+		return CELL and SgoAlly.gas(CELL[kind]) or { 0, 0, 0 }
 	end
 
 	describe("the black box", function()
@@ -556,7 +557,7 @@ describe("SGO EnemyAM", function()
 			hitBy(40, "tank", 2)
 			assert.equal(1, #enemyam.LIST)
 			assert.same({ 100, 0, 0 }, mobile("ARMED", 2))
-			assert.equal(0, enemyam.ENEMY_MOBILE.ARMED.G:Get(LAND))
+			assert.same({ 0, 0, 0 }, mobile("ARMED", LAND))
 		end)
 
 		it("stays where it hit from, and not where it goes", function()
@@ -713,6 +714,12 @@ describe("SGO EnemyAM", function()
 	end)
 
 	describe("ENEMY_MOBILE", function()
+		it("is made only while the drawing is on (order 128)", function()
+			seen(10, "tank", LAND)
+			enemyam:Update()
+			assert.same({ {}, { LAND } }, { enemyam.ENEMY_MOBILE.LIST, enemyam.MOBILE_CELLS.LIST })
+		end)
+
 		it("counts the units in los by what they are and their layer", function()
 			seen(10, "tank", LAND)
 			seen(11, "con", LAND)

@@ -1292,23 +1292,6 @@ local function newAI(world)
 			end
 			return metal / math.max(alive, 1)
 		end,
-		-- the metal of the planes of the enemy seen in a cell: world.planes
-		ENEMY_MOBILE = {
-			ARMED = {
-				A = {
-					Get = function(_, i)
-						return world.planes[i] or 0
-					end,
-				},
-			},
-			UNKNOWN = {
-				A = {
-					Get = function()
-						return 0
-					end,
-				},
-			},
-		},
 	})
 	-- no purposes, no lab and no army until loadLabs and loadMilitary
 	ai.lotsgm = {
@@ -1442,7 +1425,7 @@ function SgoTeam.new(spots)
 	world.unreachable, world.badSites, world.paths, world.costPaths = {}, {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.enemyUnits = {} ---@type table<integer, table?> unit ID -> ENEMY of EnemyAM (set, UNIT)
-	world.turrets, world.planes, world.sides = {}, {}, {}
+	world.turrets, world.sides = {}, {}
 	world.labList = {}
 	world.stuck, world.siteless = {}, {}
 	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)

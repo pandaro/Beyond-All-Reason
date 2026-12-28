@@ -881,25 +881,24 @@ function EnemyAM:enemyLine()
 	end
 end
 
--- ENEMY_MOBILE
+-- the mobile enemies
 
-function EnemyAM:mobile() --ENEMY_MOBILE[kind][layer], dense: the metal of the mobile enemies
-	local grid = self.ai.gridgm
-	self.ENEMY_MOBILE = {} ---@type table<string, table<string, table>>
-	self.MOBILE_LAYERS = {} --all of them in a row
+local function resetMobile(CELL) --CELL[kind][layer], in metal
 	for _, kind in ipairs(KINDS) do
-		self.ENEMY_MOBILE[kind] = {}
+		CELL[kind] = CELL[kind] or {}
 		for _, layer in ipairs(LAYERS) do
-			local DENSE = grid:NewDense()
-			self.ENEMY_MOBILE[kind][layer] = DENSE
-			self.MOBILE_LAYERS[#self.MOBILE_LAYERS + 1] = DENSE
+			CELL[kind][layer] = 0
 		end
 	end
-	self.MOBILE_CELLS = grid:NewLayer() --the cells with mobile enemies, no data
 end
 
-function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
-	self:clearMobiles()
+function EnemyAM:mobile()
+	self.ENEMY_MOBILE = self.ai.gridgm:NewLayer(resetMobile) --their metal by cell, only for the drawing (mobileMetal)
+	self.MOBILE_CELLS = self.ai.gridgm:NewLayer() --the cells with mobile enemies, no data
+end
+
+function EnemyAM:countMobiles() --where they are, and their sums, again from the sets
+	self.MOBILE_CELLS:Clear()
 	self:lookKnown() --before the dots are counted
 	self.armyMetal, self.airMetal, self.gunshipMetal = 0, 0, 0
 	self.armyLevel = 0
@@ -911,17 +910,21 @@ function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 	end
 end
 
-function EnemyAM:clearMobiles() --only the cells of the last turn
-	local LIST = self.MOBILE_CELLS.LIST ---@type integer[]
-	for _, i in ipairs(LIST) do
-		for _, DENSE in ipairs(self.MOBILE_LAYERS) do
-			DENSE:Set(i, 0)
+function EnemyAM:mobileMetal() --ENEMY_MOBILE again, for the drawing: every enemy in its cell, in one kind and one layer
+	local MOBILE = self.ENEMY_MOBILE
+	MOBILE:Clear()
+	for _, ENEMY in ipairs(self.LIST) do
+		local UNIT, i = ENEMY.UNIT, ENEMY.INDEX
+		if i and ENEMY.layer and not ENEMY.unknownPlace then
+			local kind = not UNIT and "UNKNOWN" or UNIT.maxRange > 0 and "ARMED" or "UNARMED"
+			local METAL = MOBILE:Get(i)[kind]
+			METAL[ENEMY.layer] = METAL[ENEMY.layer] + (UNIT and UNIT.metalCost or self:DotMetal(ENEMY))
+			MOBILE:Mark(i)
 		end
 	end
-	self.MOBILE_CELLS:Clear()
 end
 
-function EnemyAM:countMobile(ENEMY) --add an enemy to its cell, in one kind and one layer
+function EnemyAM:countMobile(ENEMY) --the cell and the layer of an enemy
 	local UNIT = ENEMY.UNIT
 	if UNIT and UNIT.category == "object" then
 		ENEMY.INDEX = nil
@@ -955,13 +958,11 @@ end
 
 function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
 	local UNIT = ENEMY.UNIT
-	local kind = UNIT.maxRange > 0 and "ARMED" or "UNARMED"
 	ENEMY.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-	self.ENEMY_MOBILE[kind][ENEMY.layer]:Add(i, UNIT.metalCost)
 	if EnemyAM.Gunship(UNIT) then
 		self.gunshipMetal = self.gunshipMetal + UNIT.metalCost
 	end
-	if kind == "ARMED" and UNIT.category ~= "commander" then
+	if UNIT.maxRange > 0 and UNIT.category ~= "commander" then
 		self:countArmy(ENEMY, UNIT.metalCost)
 		self.armyLevel = math.max(self.armyLevel, levelOf(UNIT))
 		self.t3Seen = self.t3Seen or self.armyLevel >= 3
@@ -978,7 +979,6 @@ function EnemyAM:countUnknown(ENEMY, i, x, y, z) --a dot of the radar
 	end
 	self:dropUnknownStatic(ENEMY)
 	local metal = self:DotMetal(ENEMY)
-	self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, metal)
 	self.MOBILE_CELLS:Mark(i)
 	self:countArmy(ENEMY, metal)
 	self.dotCount, self.dotMetal = self.dotCount + 1, self.dotMetal + metal
@@ -1237,16 +1237,15 @@ function EnemyAM:drawEnemies() --the buildings seen, and the mobile enemies by c
 	for _, ENEMY in ipairs(self.UNKNOWN_STATIC) do
 		self.ai.gridgm:DrawCell(self.map, ENEMY.INDEX, COLOURS.whiteGlass, "unknown static", CHANNEL)
 	end
-	for _, i in ipairs(self.MOBILE_CELLS.LIST) do
-		local label = self:mobileLabel("armed", self.ENEMY_MOBILE.ARMED, i)
-		label = label .. self:mobileLabel("unarmed", self.ENEMY_MOBILE.UNARMED, i)
-		label = label .. self:mobileLabel("unknown", self.ENEMY_MOBILE.UNKNOWN, i)
+	self:mobileMetal()
+	for _, i in ipairs(self.ENEMY_MOBILE.LIST) do
+		local CELL, label = self.ENEMY_MOBILE:Get(i), ""
+		for _, kind in ipairs(KINDS) do
+			local METAL = CELL[kind]
+			label = label .. string.format("%s G%d A%d S%d ", string.lower(kind), METAL.G, METAL.A, METAL.S)
+		end
 		self.ai.gridgm:DrawCell(self.map, i, COLOURS.redGlass, label, CHANNEL)
 	end
-end
-
-function EnemyAM:mobileLabel(name, KIND, i)
-	return string.format("%s G%d A%d S%d ", name, KIND.G:Get(i), KIND.A:Get(i), KIND.S:Get(i))
 end
 
 shard_include("enemy_threat")

@@ -18,11 +18,9 @@ describe("SGO AlliesAM", function()
 		world:turn(alliesam)
 	end
 
-	local function own(teamId, i)
-		return alliesam.OWN[teamId]:GetMarked(i)
-	end
-
+	-- the metal by cell that the drawing makes
 	local function ally(i)
+		alliesam:countUnits()
 		return alliesam.ALLY:GetMarked(i)
 	end
 
@@ -38,99 +36,75 @@ describe("SGO AlliesAM", function()
 		assert.same({ 2, 3, 3 }, stepsAt(world, alliesam, { 384, 534, 684 })) -- every 150 frames
 	end)
 
-	it("counts armed and unarmed, mobile and immobile apart, by layer", function()
-		world:place(10, "tank", 1, LAND)
-		world:place(11, "con", 1, LAND)
-		world:place(12, "plane", 1, LAND)
-		world:place(13, "turret", 1, LAND)
-		world:place(14, "lab", 1, LAND)
-		world:place(15, "sub", 1, DEEP)
-		round()
+	describe("the metal by cell, for the drawing", function()
+		it("only while the drawing is on, and nothing old when it is on again (order 128)", function()
+			local drawn = {}
+			alliesam.map = { EraseAll = function() end }
+			alliesam.ai.gridgm.DrawCell = function(_, _, i)
+				drawn[#drawn + 1] = i
+			end
+			world:place(10, "tank", 1, LAND)
+			round()
+			assert.same({ {}, {} }, { alliesam.ALLY.LIST, drawn })
+			alliesam.drawDebug = true
+			round()
+			assert.same({ { LAND }, { LAND } }, { alliesam.ALLY.LIST, drawn })
+			alliesam.drawDebug = false
+			world:place(10, "tank", 1, 5)
+			round()
+			alliesam.drawDebug = true
+			alliesam:DrawDebug()
+			assert.same({ { 5 }, { LAND, 5 } }, { alliesam.ALLY.LIST, drawn })
+		end)
 
-		local CELL = own(1, LAND)
-		assert.same({ 100, 80, 0 }, gas(CELL.ARMED))
-		assert.same({ 60, 0, 0 }, gas(CELL.UNARMED))
-		assert.same({ 300, 0, 0 }, gas(CELL.TURRETS))
-		assert.same({ 700, 0, 0 }, gas(CELL.BUILDINGS))
-		assert.same({ 0, 0, 200 }, gas(own(1, DEEP).ARMED))
-	end)
+		it("counts armed and unarmed, mobile and immobile apart, by layer", function()
+			world:place(10, "tank", 1, LAND)
+			world:place(11, "con", 1, LAND)
+			world:place(12, "plane", 1, LAND)
+			world:place(13, "turret", 1, LAND)
+			world:place(14, "lab", 1, LAND)
+			world:place(15, "sub", 1, DEEP)
+			round()
 
-	it("counts layer X by the water of the cell", function()
-		world:place(10, "amphibious", 1, LAND)
-		world:place(11, "amphibious", 1, DEEP)
-		world:place(12, "mex", 1, DEEP)
-		round()
+			local CELL = ally(LAND)
+			assert.same({ 100, 80, 0 }, gas(CELL.ARMED))
+			assert.same({ 60, 0, 0 }, gas(CELL.UNARMED))
+			assert.same({ 300, 0, 0 }, gas(CELL.TURRETS))
+			assert.same({ 700, 0, 0 }, gas(CELL.BUILDINGS))
+			assert.same({ 0, 0, 200 }, gas(ally(DEEP).ARMED))
+		end)
 
-		assert.same({ 150, 0, 0 }, gas(own(1, LAND).ARMED))
-		assert.same({ 0, 0, 150 }, gas(own(1, DEEP).ARMED))
-		assert.same({ 0, 0, 50 }, gas(own(1, DEEP).BUILDINGS))
-	end)
+		it("counts layer X by the water of the cell", function()
+			world:place(10, "amphibious", 1, LAND)
+			world:place(11, "amphibious", 1, DEEP)
+			world:place(12, "mex", 1, DEEP)
+			round()
 
-	it("has OWN for every team of the alliance and ALLY for all of them, without the enemies", function()
-		world:place(10, "tank", 1, LAND)
-		world:place(11, "tank", 2, LAND)
-		world:place(12, "con", 2, 5)
-		world:place(13, "tank", ENEMY, LAND)
-		round()
+			assert.same({ 150, 0, 0 }, gas(ally(LAND).ARMED))
+			assert.same({ 0, 0, 150 }, gas(ally(DEEP).ARMED))
+			assert.same({ 0, 0, 50 }, gas(ally(DEEP).BUILDINGS))
+		end)
 
-		assert.same({ 100, 0, 0 }, gas(own(1, LAND).ARMED))
-		assert.same({ 100, 0, 0 }, gas(own(2, LAND).ARMED))
-		assert.same({ 200, 0, 0 }, gas(ally(LAND).ARMED))
-		assert.same({ 60, 0, 0 }, gas(ally(5).UNARMED))
-		assert.is_nil(alliesam.OWN[ENEMY])
-		assert.is_nil(own(1, 5))
-	end)
+		it("of all the teams of the alliance, without the enemies", function()
+			world:place(10, "tank", 1, LAND)
+			world:place(11, "tank", 2, LAND)
+			world:place(12, "con", 2, 5)
+			world:place(13, "tank", ENEMY, LAND)
+			round()
 
-	it("counts one team a turn, and ALLY changes when all of them are counted", function()
-		world:place(10, "tank", 1, LAND)
-		world:place(11, "tank", 2, LAND)
-		world:turn(alliesam)
-		assert.same({ 100, 0, 0 }, gas(own(1, LAND).ARMED))
-		assert.is_nil(own(2, LAND))
-		assert.is_nil(ally(LAND))
+			assert.same({ 200, 0, 0 }, gas(ally(LAND).ARMED))
+			assert.same({ 60, 0, 0 }, gas(ally(5).UNARMED))
+		end)
 
-		world:turn(alliesam)
-		assert.same({ 200, 0, 0 }, gas(ally(LAND).ARMED))
+		it("skips what is being built, the hats and what is out of the map", function()
+			world:place(10, "lab", 1, LAND).nanoframe = true
+			world:place(11, "hat", 1, LAND)
+			world:place(12, "plane", 1, LAND).z = 5000
+			round()
 
-		world:place(11, "tank", 2, 5)
-		world:turn(alliesam)
-		assert.same({ 200, 0, 0 }, gas(ally(LAND).ARMED))
-	end)
-
-	it("starts again every round: a unit that moves or dies leaves nothing behind", function()
-		world:place(10, "tank", 1, LAND)
-		world:place(11, "tank", 2, LAND)
-		round()
-		world:place(10, "tank", 1, 5)
-		world.units[11] = nil
-		round()
-
-		assert.is_nil(own(1, LAND))
-		assert.is_nil(own(2, LAND))
-		assert.same({ 5 }, alliesam.ALLY.LIST)
-		assert.same({ 100, 0, 0 }, gas(ally(5).ARMED))
-		round()
-		assert.same({ 5 }, alliesam.ALLY.LIST)
-		assert.same({ 100, 0, 0 }, gas(ally(5).ARMED))
-	end)
-
-	it("skips what is being built, the hats and what is out of the map", function()
-		world:place(10, "lab", 1, LAND).nanoframe = true
-		world:place(11, "hat", 1, LAND)
-		world:place(12, "plane", 1, LAND).z = 5000
-		round()
-
-		assert.same({}, alliesam.OWN[1].LIST)
-		assert.same({}, alliesam.ALLY.LIST)
-	end)
-
-	it("marks the cells in the order of the units", function()
-		for unitID, i in ipairs({ 7, 3, 12, 3, 1 }) do
-			world:place(unitID, "tank", unitID % 2 + 1, i)
-		end
-		round()
-
-		assert.same({ 3, 7, 12, 1 }, alliesam.ALLY.LIST)
+			assert.is_nil(ally(LAND))
+			assert.same({}, alliesam.ALLY.LIST)
+		end)
 	end)
 
 	describe("the turrets", function()
@@ -469,7 +443,7 @@ describe("SGO AlliesAM", function()
 			round()
 			assert.is_nil(alliesam:Unit(10))
 			assert.same({}, alliesam:List(1, "ARMED"))
-			assert.is_nil(own(1, LAND))
+			assert.is_nil(ally(LAND))
 
 			world.units[10] = nil
 			world:place(10, "turret", 1, LAND)
@@ -532,7 +506,7 @@ describe("SGO AlliesAM", function()
 			end)
 		end)
 
-		it("reads the place of a building once, and the one of a mobile unit at every count", function()
+		it("reads the place of a building once, and none at the counts (order 128)", function()
 			world:place(10, "turret", 1, LAND)
 			world:place(11, "tank", 1, LAND)
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
@@ -540,7 +514,7 @@ describe("SGO AlliesAM", function()
 			for _ = 1, 3 do
 				round()
 			end
-			assert.same({ 1, 4 }, { world.positionReads[10], world.positionReads[11] })
+			assert.same({ 1, 1 }, { world.positionReads[10], world.positionReads[11] })
 		end)
 
 		it("the footprint of a building as it faces", function()
