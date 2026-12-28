@@ -99,6 +99,23 @@ describe("SGO builders_victory", function()
 		assert.is_nil(builderstm.wonBuilder)
 	end)
 
+	-- order 135, 132 item 1 (pandaro): who is called for the light tower makes the light tower
+	it("a heavy tower under way that covers the place is not helped: it makes the light one; a light one is", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		local function underWay(unitID, name, x) -- ours, whose builder is dead
+			SgoTeam.place(world, unitID, name, 1, x, 700).beingBuilt = true
+			SgoTeam.created(world, unitID, 99)
+		end
+		tactictm.WON = WON
+		underWay(901, "armanni", 900)
+		builderstm:victoryTurn(100)
+		assert.same({ "defence", "victory", ids.armllt }, { builder.job, builder.need, builder.defID })
+		underWay(902, "armllt", 1100)
+		builderstm:release(builder)
+		builderstm:assign(builder)
+		assert.same({ "assist", "victory", 902 }, { builder.job, builder.need, builder.buildingID })
+	end)
+
 	it("an extractor that failed there is not asked again", function()
 		local builder = builderAt(20, "armck", 700, 700, "static")
 		held, tactictm.WON = true, WON

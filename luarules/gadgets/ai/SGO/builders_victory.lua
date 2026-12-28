@@ -2,8 +2,9 @@
 --tactic_victory.lua) and waits there: the builder closest to it comes (VictoryBuilder), taken from what it does, but
 --not one with a building of its own begun (order 116, pandaro): with all of them busy it is asked again at every turn. There
 --(victoryJob), before any other job (assign), its need victory:
---  first the light tower that covers the point of the target (mexTower), while the push is not over; one begun by who died
---  or fled, finished; with no place for it now, the rest, then it waits there and asks again;
+--  first the light tower that covers the point of the target (mexTower), while the push is not over; a light one begun by
+--  who died or fled, finished, never one of another class (order 135, pandaro: it does the job it is called for); with no
+--  place for it now, the rest, then it waits there and asks again;
 --  then the extractors and the geothermals of the cell still free; an extractor refused by the engine, that holds the spot
 --  busy in the frame when the one on it dies, asked again at the next turn, once a place (wonRefused);
 --  then the radar, if none of the alliance reaches the point;
@@ -132,10 +133,13 @@ function BuildersTM:victoryJob(builder)
 	return took
 end
 
-function BuildersTM:victoryTower(builder, WON) --the tower of ours under way that covers the point, else a new one: true if taken
+--the light tower of ours under way that covers the point, else a new one: true if taken
+function BuildersTM:victoryTower(builder, WON)
+	local statictm = self.ai.statictm
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
 		local range = CARD.UNIT.RANGE.G
-		if CARD.x and not CARD.finished and Toolbox.DistanceSquared(CARD.x, CARD.z, WON.x, WON.z) <= range * range then
+		local light = CARD.x and not CARD.finished and statictm:classOf(CARD.UNIT.defId) == "light"
+		if light and Toolbox.DistanceSquared(CARD.x, CARD.z, WON.x, WON.z) <= range * range then
 			builder:Assist(CARD.id, false)
 			return true
 		end
