@@ -3,7 +3,7 @@ shard_include("openings")
 --the levels 2 and 3 of the labs of the team, the gifts and the T1 lab made again, methods of LabsTM.
 --the level 2 of the team (the user, 7-8 December 2026): the option lab:t2 (labs_score.lua), on events, makes one advanced lab,
 --the one of the kind of our first lab (T2Lab); it makes one advanced builder first, that upgrades the closest safe
---extractors of ours (Openings.T2_FIRST_MEX), then another one (Openings.T2_LAB_QUEUE), then the utility. The advanced
+--extractors of ours (Openings.T2_FIRST_MEX), and at once another one by the cadence (BuildersDue), then the utility. The advanced
 --builders do their own jobs (BuildersTM:t2Job), in cells of their own next to the base (decision 79: no fixed
 --layouts). A line "[SGO t2]" at every step (DebugGM.LINES.t2, on in the commit: they are few)
 --TEMPORARY, all the numbers
@@ -37,12 +37,13 @@ local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 
+local T2_FIRST = { type = "builder", size = 1 } ---@type table the first batch of the advanced lab (T2Batch)
 local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 local NONE = {} ---@type table[]
 
 ---@class SgoT2
 ---@field LAB table? the record of the advanced lab that asked first
----@field batch integer the batches of Openings.T2_LAB_QUEUE asked
+---@field asked boolean its first builder, that is ours, was asked (T2Batch)
 ---@field STARTED table<string, integer> kind (lab, mex2, fusion, aconverter) -> started
 ---@field DONE table<string, integer> and finished
 ---@field written boolean the line of the choice is written
@@ -54,7 +55,7 @@ function LabsTM:initT2() --at the Init of LabsTM
 	---@type SgoT2
 	self.T2 = {
 		LAB = nil,
-		batch = 0,
+		asked = false,
 		STARTED = { lab = 0, mex2 = 0, fusion = 0, afusion = 0, aconverter = 0 },
 		DONE = { lab = 0, mex2 = 0, fusion = 0, afusion = 0, aconverter = 0 },
 		written = false,
@@ -166,32 +167,24 @@ end
 
 -- what the executors ask
 
---the next batch of Openings.T2_LAB_QUEUE for the lab, if it is the advanced lab that asked first: the first that
---executor:Accept(BATCH, rec) takes; a batch with after = "mex" waits until the first advanced builder started
---Openings.T2_FIRST_MEX extractors, or died (BuildersTM:FirstT2Over). A builder not due by the cadence
---(order 63, BuildersDue) is left, but the first, that is ours (pandaro, 26 December 2026); after it the gifts (giftBatch): the second comes at once by the cadence (nextBatch). nil: the utility
+--of the advanced lab that asked first, the first builder, that is ours whatever the cadence (pandaro, 26 December 2026),
+--if executor:Accept(BATCH, rec) takes it, then the gifts (giftBatch). nil: the others, the second builder at once by the
+--cadence (nextBatch, BuildersDue)
 function LabsTM:T2Batch(rec, executor)
 	local T2 = self.T2
 	if not LotsGM.IsAdvanced(rec.UNIT) then
 		return nil
 	end
 	T2.LAB = T2.LAB or rec
-	local GIFT = T2.LAB == rec and T2.batch > 0 and self:giftBatch(rec, executor)
-	if GIFT then
-		return GIFT
+	if T2.LAB ~= rec then
+		return nil
+	elseif T2.asked then
+		return self:giftBatch(rec, executor)
 	end
-	local QUEUE = Openings.T2_LAB_QUEUE
-	while T2.LAB == rec and T2.batch < #QUEUE do
-		local BATCH = QUEUE[T2.batch + 1] --[[@as table]]
-		local left = T2.batch > 0 and BATCH.type == "builder" and not self:BuildersDue(rec)
-		if not left and BATCH.after == "mex" and not self.ai.builderstm:FirstT2Over() then
-			return nil
-		end
-		T2.batch = T2.batch + 1
-		if not left and executor:Accept(BATCH, rec) then
-			self:t2Line("batch", string.format("lab=%d batch=%sx%d", rec.id, BATCH.type, BATCH.size))
-			return BATCH
-		end
+	T2.asked = true
+	if executor:Accept(T2_FIRST, rec) then
+		self:t2Line("batch", string.format("lab=%d batch=%sx%d", rec.id, T2_FIRST.type, T2_FIRST.size))
+		return T2_FIRST
 	end
 end
 

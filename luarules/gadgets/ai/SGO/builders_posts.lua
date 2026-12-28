@@ -540,13 +540,6 @@ function BuildersTM:T2MexStarted(builder) --an advanced builder started an advan
 	end
 end
 
---the first advanced builder started its extractors (Openings.T2_FIRST_MEX), or came out and died: the advanced lab goes
---on (LabsTM:T2Batch)
-function BuildersTM:FirstT2Over()
-	local first = self.T2_OUT[1]
-	return self.firstMex >= Openings.T2_FIRST_MEX or first ~= nil and self.BUILDERS[first] == nil
-end
-
 --order 89 (pandaro): a big yard open (ManagementTM:Yards) that no builder works on, the first opened first: the first
 --builder of level 2 free that reaches it finishes it, before any other job, or it would keep the other yards closed
 --forever; not one fled, and an eco of level 2 that waits before the others. True if taken
