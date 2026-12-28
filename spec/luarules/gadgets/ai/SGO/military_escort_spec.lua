@@ -1002,6 +1002,68 @@ describe("SGO military_escort", function()
 				assert.is_true(X[2] < X[4] and X[4] < X[3] and X[3] < X[1])
 			end)
 
+			describe("the army out (order 136)", function()
+				local units, ARMY ---@type table[], table
+				local short, rocket, antiair ---@type table, table, table
+
+				before_each(function()
+					world.blobs.G = {}
+					units = { M.unit("armpw"), M.unit("armpw"), M.unit("armrock"), M.unit("armjeth") }
+					short, rocket, antiair = units[1], units[3], units[4]
+					local RANGE = setmetatable({ G = 0, A = 760 }, { __index = antiair.UNIT.RANGE })
+					antiair.UNIT = setmetatable({ maxRange = 760, RANGE = RANGE }, { __index = antiair.UNIT })
+					M.moveTo(units, 600, 1000)
+					SgoTeam.armyIs(tactictm, "advance")
+					tactictm.PUSH = { x = 600, z = 1800 }
+					militarytm.POST_X[0], militarytm.POST_Z[0] = 600, 1800
+					ARMY = lineOf(units)
+					militarytm:lineCentre(ARMY)
+				end)
+
+				local function fight(TARGET) -- a turn of its fight with TARGET: the z of the place of each unit there
+					ARMY.fighting, ARMY.fightId = true, 99
+					world.blobs.G[1] = TARGET
+					militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = TARGET, 1
+					militarytm:lineFight(ARMY, 100)
+					local ZS = {}
+					for n, behaviour in ipairs(units) do
+						ZS[n] = behaviour.called == 99 and behaviour.fightZ or false
+					end
+					return ZS
+				end
+
+				it(
+					"an enemy before the goal: all on the side of the army, the longer range the farther back",
+					function()
+						local ZS = fight(M.newBlob(20, 600, 1200, 1000))
+						for n = 1, 4 do
+							assert.is_true(ZS[n] and ZS[n] < 1200)
+						end
+						assert.is_true(ZS[3] < ZS[1] and ZS[3] < ZS[2])
+						assert.is_true(ZS[4] < ZS[3])
+						assert.near(1200 - 0.8 * 760, ZS[4], 1e-6)
+						M.moveTo(units, 600, 1040) -- closer: the places are the same, the antiair behind the middle too
+						militarytm:lineCentre(ARMY)
+						assert.same(ZS, fight(world.blobs.G[1]))
+					end
+				)
+
+				it("an enemy past the goal: on the side of the goal", function()
+					tactictm.PUSH.z, militarytm.POST_Z[0] = 1100, 1100
+					local ZS = fight(M.newBlob(20, 600, 1300, 1000))
+					assert.near(1300 - 0.8 * rocket.UNIT.maxRange, ZS[3], 1e-6)
+					assert.is_true(ZS[1] < 1300 and ZS[2] < 1300)
+				end)
+
+				it("an enemy farther from the goal than the army: nobody follows it", function()
+					M.moveTo(units, 600, 1600)
+					militarytm:lineCentre(ARMY)
+					ARMY.reach = 200
+					fight(M.newBlob(20, 600, 700, 1000))
+					assert.is_nil(short.called)
+				end)
+			end)
+
 			it("no limit past the line (order 59): the front goes to its target; not the leak (order 84)", function()
 				BLOB.KNOWN.THREAT.G, BLOB.POS.x, BLOB.POS.z = 1000, 700, 1000 -- 500 past the line
 				M.moveTo(list, 700, 900, 4, 4) -- in contact

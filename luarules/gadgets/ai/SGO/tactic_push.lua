@@ -790,17 +790,18 @@ end
 
 --where the unit may go that wants to go to x, z: there, and true; beyond the line (TacticTM:Beyond), if it may not
 --pass (mayPass), the same point brought back onto the line along its way, and false. Nobody (nil: the post of a leak)
---never passes. LINE: x, z is a place of its line on the arc of a fight: beyond the line only in the push (else see
---MayCallOut), and there (1b, the reviewer: who runs away is not followed) no farther from the target of the push than the
+--never passes. LINE: x, z is a place of its line on the arc of a fight around BLOB: beyond the line only in the push (else
+--see MayCallOut), and there (1b, the reviewer: who runs away is not followed) the place, or BLOB (a long range stands
+--behind the army), no farther from the target of the push than the
 --middle of the army, or than the reach of the line, or its own range (an artillery, not in that reach). The last
 --who asks is MilitaryB, before it gives an order (gate)
-function TacticTM:MayGo(behaviour, x, z, LINE)
+function TacticTM:MayGo(behaviour, x, z, LINE, BLOB)
 	local T = LINE and LINE.anchor == FRONT_KEY and self:Out() and self.PUSH
 	local far = false
 	if T then
 		local reach = math.max(LINE.reach, behaviour.UNIT.maxRange or 0)
 		local most = math.max(Toolbox.Distance(LINE.x, LINE.z, T.x, T.z), reach)
-		far = Toolbox.Distance(x, z, T.x, T.z) > most
+		far = Toolbox.Distance(x, z, T.x, T.z) > most and Toolbox.Distance(BLOB.POS.x, BLOB.POS.z, T.x, T.z) > most
 	end
 	if not self:Beyond(x, z) then
 		return x, z, not far

@@ -66,8 +66,8 @@ describe("SGO tactic_push", function()
 		return world.orders[1].params[1][1], world.orders[1].params[1][3]
 	end
 
-	local function may(behaviour, x, z, LINE)
-		local _, _, passes = tactictm:MayGo(behaviour, x, z, LINE)
+	local function may(behaviour, x, z, LINE, BLOB) -- the enemy at the place, if not said
+		local _, _, passes = tactictm:MayGo(behaviour, x, z, LINE, BLOB or { POS = { x = x, z = z } })
 		return passes
 	end
 
@@ -185,6 +185,7 @@ describe("SGO tactic_push", function()
 			SgoTeam.armyIs(tactictm, "advance")
 			assert.is_true(may(unit, 600, 2100, LINE)) -- 600 from the target, as the army
 			assert.is_false(may(unit, 600, 2110, LINE))
+			assert.is_true(may(unit, 600, 2110, LINE, { POS = { x = 600, z = 2100 } })) -- behind the army, its enemy no farther
 			LINE.z = 1500 -- arrived: the reach
 			assert.is_true(may(unit, 600, 1900, LINE))
 			assert.is_false(may(unit, 600, 1910, LINE))

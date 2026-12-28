@@ -36,7 +36,7 @@
 --(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
 --blobs in contact now, the closest to the line first: all the units go to it (order 102), who may not to the next; a
 --unit with a place at none keeps the one in the line. The called FIGHT to a place on an
---arc around their target, on our side (arcPlaces); an order is given again only to a unit whose place moved more
+--arc around their target, on our side, of the army that is out the side where its middle is (arcPlaces); an order is given again only to a unit whose place moved more
 --than LINE_MOVE. Order 95 (pandaro): the ones of the army on the line go beyond it, up to their arc, on who hits a
 --building or a builder of ours (TacticTM:MayCallOut); else, and once the
 --target is no more so, they take their place in the line. Order 103: the army on the line answers an attack only if it
@@ -736,7 +736,8 @@ function MilitaryTM:aimLine(LINE, nobody, frame)
 end
 
 --the places of the units of FIGHT_UNITS (order 56): on an arc around the target, on
---our side (centred on the way from the target to the point of the line closest to it: linePoints), at ARC_RANGE of the
+--our side (centred on the way from the target to the point of the line closest to it: linePoints; for the army that is
+--out to the middle of its units, its one point is the goal and may be past the target), at ARC_RANGE of the
 --range of the unit, a unit every LINE_SPACING, at most a half circle; a full arc goes on one LINE_SPACING farther.
 --Different ranges make different arcs. The units of an arc in the order of their angle around the target, so they do
 --not cross. A FIGHT only to a unit not called yet, or whose place moved more than LINE_MOVE; how many. A place where the
@@ -746,9 +747,11 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 	local FREE = self.FIGHT_UNITS
 	local take = #FREE
 	local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
+	local leak, tactictm = LINE.anchor == GUARD_KEY, self.ai.tactictm --on a leak (order 84)
+	local pushing = LINE.anchor == FRONT_KEY and tactictm:Out()
 	local XS, ZS, points = self:linePoints(LINE)
 	local pointX, pointZ, closest = LINE.x, LINE.z, HUGE
-	for k = 1, points do
+	for k = 1, pushing and 0 or points do
 		local distance = Toolbox.DistanceSquared(XS[k], ZS[k], targetX, targetZ)
 		if distance < closest then
 			pointX, pointZ, closest = XS[k], ZS[k], distance
@@ -768,9 +771,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 	table.sort(FREE, byFightKey)
 	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
 	local frame = spGetGameFrame()
-	local leak, tactictm = LINE.anchor == GUARD_KEY, self.ai.tactictm --on a leak (order 84)
 	--the black box: in the push the target is what refuses a place (TacticTM:MayGo), with out only a tower
-	local pushing = LINE.anchor == FRONT_KEY and tactictm:Out()
 	local refused = pushing and "refusedFar" or out and "refusedTower" or "refusedLine"
 	if DebugGM.BLACKBOX then
 		LINE.asked = (LINE.asked or 0) + take
@@ -793,7 +794,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 			local new = behaviour.called ~= LINE.fightId or not behaviour.fightX --after a stepBack too (order 61)
 			local stepping = frame < (behaviour.stepUntil or 0)
 			local moved = new or Toolbox.DistanceSquared(x, z, behaviour.fightX, behaviour.fightZ) > far
-			local _, _, may = tactictm:MayGo(behaviour, x, z, LINE)
+			local _, _, may = tactictm:MayGo(behaviour, x, z, LINE, BLOB)
 			local over = false --beyond the line, and it may (order 95): not under an enemy tower, it would step back
 			if out and not may then
 				local controlam = self.ai.controlam
