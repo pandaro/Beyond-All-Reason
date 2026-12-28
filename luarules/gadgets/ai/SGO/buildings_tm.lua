@@ -1525,6 +1525,10 @@ function BuildingsTM:UnitDead(unit)
 	local STATE, n = self:stateOf(key)
 	if STATE and STATE[n] == unitID then
 		STATE[n] = self:otherOn(key)
+		local promised = STATE == self.SPOT_STATE and self.UPGRADING[n] ---@type integer?
+		if STATE[n] == 0 and promised then --the builder of the advanced extractor is on its way: the spot stays its own
+			STATE[n], self.UPGRADING[n] = -promised, nil
+		end
 	end
 	self:DrawDebug()
 end

@@ -461,6 +461,16 @@ describe("SGO the level 2", function()
 			assert.are.equal(0, buildingstm:Upgrades(ids.armmoho, world.DEFS[ids.armack], 400, 400, SPOT_LIST))
 		end)
 
+		it("stay promised to their builder when the extractor below dies before they are begun (order 125)", function()
+			local finished = make("armmex", 300, 300)
+			buildingstm:TakeUpgrade(1, ids.armmoho, 77)
+			SgoTeam.dead(world, finished)
+			assert.is_nil(buildingstm:TakeSpot(1, ids.armmex, 78))
+			assert.are.equal(-77, buildingstm.SPOT_STATE[1])
+			buildingstm:Release(-1, 77) -- the builder leaves it: free for all
+			assert.are.same({ -1, 300, 300 }, { buildingstm:TakeSpot(1, ids.armmex, 78) })
+		end)
+
 		-- order 58 (pandaro): the closest spot, our extractor of level 1 or an empty one, no precedence
 		describe("the closest spot, ours to upgrade or empty", function()
 			local function advancedAt(x, z) -- an advanced builder at x, z, with no job
