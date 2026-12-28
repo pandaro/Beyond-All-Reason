@@ -2533,6 +2533,14 @@ describe("SGO military_escort", function()
 				assert.same({ 54, 54 }, { LINE.lost, LINE.foeLost })
 			end)
 
+			it("near a dead enemy one unit is enough: the others are not looked at", function()
+				M.moveTo(list, 600, 600)
+				assert.same(
+					{ 1, LINE.count },
+					{ militarytm:unitsNear(LINE, 600, 600, 100, 1), militarytm:unitsNear(LINE, 600, 600, 100) }
+				)
+			end)
+
 			it("says in the line pushwait the count that keeps it back", function()
 				fight(2000)
 				fire(1000)

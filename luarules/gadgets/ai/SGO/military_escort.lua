@@ -1343,11 +1343,15 @@ function MilitaryTM:armyLeaves(frame)
 	return ARMY
 end
 
-function MilitaryTM:unitsNear(LINE, x, z, reach) --how many units of the line are within reach of x, z (order 42)
+--how many units of the line are within reach of x, z (order 42); with enough, it stops counting there
+function MilitaryTM:unitsNear(LINE, x, z, reach, enough)
 	local there, far = 0, reach * reach
 	for n = 1, LINE.count do
 		local unitX, unitZ = LINE.MEMBERS[n]:Position()
 		there = there + ((unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) <= far) and 1 or 0)
+		if there == enough then
+			return there
+		end
 	end
 	return there
 end
@@ -1479,7 +1483,7 @@ end
 --middle: a line is wider than its reach, and the ones lost count wherever they are); killed, killedAll: in a fight
 function MilitaryTM:LineKill(UNIT, x, z)
 	for _, LINE in pairs(self.LINES) do
-		if self:unitsNear(LINE, x, z, LINE.reach) > 0 then
+		if self:unitsNear(LINE, x, z, LINE.reach, 1) > 0 then
 			LINE.foeKilled = LINE.foeKilled + UNIT.metalCost
 			LINE.PHASE.killed = LINE.PHASE.killed + UNIT.metalCost
 			if LINE.fighting then
