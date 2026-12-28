@@ -538,6 +538,27 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(builder.helping)
 		end)
 
+		-- order 129 (K5-06): the framework tells the modules of a death before the behaviour of who died
+		it("that helped a builder dead does not choose it again; one line bdead, with its job", function()
+			world.env.DebugGM.BLACKBOX = true
+			lab(false)
+			SgoTeam.place(world, 21, "armck", cell(1, 3))
+			local walker = SgoTeam.behaviour(world, 21)
+			walker:Build("solar", 0, ids.armsolar, 100, 700)
+			builder:OwnerBuilt()
+			assert.are.equal(21, builder.buildingID)
+			SgoTeam.dead(world, 21)
+			walker:OwnerDead()
+			assert.is_nil(builderstm.BUILDERS[21])
+			assert.is_nil(world.promises[21])
+			assert.is_nil(builder.buildingID)
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				LINES[#LINES + 1] = line:find(" bdead unit=21 .* job=solar ") and line or nil
+			end
+			assert.are.equal(1, #LINES)
+		end)
+
 		-- order 57 (pandaro): the T1 help the T2, not the other way
 		it("of level 2 does not help a builder of level 1", function()
 			lab(false)

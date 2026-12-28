@@ -345,7 +345,10 @@ function BuildersB:OwnerBuilt()
 	self.ai.builderstm:Ready(self)
 end
 
-function BuildersB:OwnerDead()
+function BuildersB:OwnerDead() --once: BuildersTM:UnitDead calls it before the framework
+	if self.ai.builderstm.BUILDERS[self.id] ~= self then
+		return
+	end
 	if DebugGM.BLACKBOX then
 		self.ai.builderstm:BBDead(self)
 		if self.ready and self.ai.militarytm then

@@ -2343,8 +2343,14 @@ function BuildersTM:UnitBuilt(unit)
 	self:freeBound(unitID)
 end
 
-function BuildersTM:UnitDead(unit) --a building of ours that dies
+--a building or a builder of ours that dies: who made it, helped it, takes its next job. A builder leaves the lists first,
+--with its place and its post: its own OwnerDead comes after the modules, and it could be helped again
+function BuildersTM:UnitDead(unit)
 	local unitID = unit:ID()
+	local builder = self.BUILDERS[unitID]
+	if builder then
+		BuildersB.OwnerDead(builder)
+	end
 	self.ai.statictm:bigOver(unitID, "dead")
 	self:freeBound(unitID)
 end
