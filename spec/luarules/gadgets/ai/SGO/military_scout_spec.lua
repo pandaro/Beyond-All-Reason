@@ -309,8 +309,8 @@ describe("SGO military_scout", function()
 
 		it("ScoutCosts: under fire a cell costs as much as the whole map in a reach, for the type that asks", function()
 			local HOVER = { mtype = "hover" }
-			world.ai.enemyam.FireAt = function(_, UNIT, i)
-				return i == (UNIT == HOVER and cell(2, 2) or cell(3, 2))
+			world.ai.enemyam.ThreatFor = function(_, UNIT, i)
+				return i == (UNIT == HOVER and cell(2, 2) or cell(3, 2)) and 1 or 0
 			end
 			local function costs(UNIT)
 				local COSTS = militarytm:ScoutCosts(world.frame, UNIT)
@@ -877,12 +877,11 @@ describe("SGO military_scout", function()
 					for _, name in ipairs({
 						"initThreat",
 						"makeThreatMobile",
-						"countReach",
+						"fireCells",
 						"AddStaticThreat",
+						"RemoveStaticThreat",
 						"ThreatFor",
 						"ThreatParts",
-						"TowersReach",
-						"FireAt",
 					}) do
 						enemyam[name] = EnemyAM[name]
 					end
@@ -895,12 +894,12 @@ describe("SGO military_scout", function()
 				it("a gap wide between the true ranges, that the range in whole cells closes: it passes", function()
 					local x, z = centre(8, 6)
 					world.units[scout.id].x, world.units[scout.id].z = centre(2, 6)
-					tower(950, x, 256 * 4 - 70) -- its range ends at 954 + 430 = 1384
-					tower(951, x, 256 * 7 + 100) -- at 1892 - 430 = 1462
+					tower(950, x, 920) -- its range and a tenth ends at 920 + 473 = 1393
+					tower(951, x, 256 * 7 + 100) -- at 1892 - 473 = 1419
 					tower(952, x, 100) -- the rest of the column
 					tower(953, x, 2700)
-					for Z = 1, 12 do
-						assert.is_true(world.ai.enemyam:ThreatFor(scout.UNIT, cell(8, Z)) > 0)
+					for Z = 1, 12 do -- the centre of the 6 is at 1408
+						assert.equal(Z ~= 6, world.ai.enemyam:ThreatFor(scout.UNIT, cell(8, Z)) > 0)
 					end
 					only(cell(14, 6))
 					assert.equal(cell(14, 6), pick())
@@ -985,9 +984,9 @@ describe("SGO military_scout", function()
 						assert.is_true(closest(x, z) < 50)
 						world.frame = world.frame + HUNT
 						tower(950, x, z)
-						world.ai.enemyam:countReach(world.statics[950], -1)
+						world.ai.enemyam:RemoveStaticThreat(world.statics[950])
 						world.statics[950].UNIT.RANGE.G = 800 -- the scout is at 768
-						world.ai.enemyam:countReach(world.statics[950], 1)
+						world.ai.enemyam:AddStaticThreat(world.statics[950])
 						militarytm:ScoutSeen(950, world.statics[950].UNIT, x, z, world.frame)
 						militarytm:scoutAlarms(world.frame)
 						assert.equal(cell(13, 6), scout.targetCell)
@@ -1021,13 +1020,18 @@ describe("SGO military_scout", function()
 					assert.same({ cell(3, 10), 1 }, { scout.targetCell, militarytm.SCOUT_ENDS.danger })
 				end)
 
-				it("scoutfire: the cells that the range in whole cells closes and the true one opens", function()
-					world.env.DebugGM.BLACKBOX = true
+				it("a scout and a builder have the same answer on every cell (order 138)", function()
 					local x, z = centre(8, 6)
-					tower(950, x, z) -- in whole cells 13, within 430 of its middle 9
-					world.ai.enemyam.THREAT_MOBILE.G:Set(cell(8, 8), 50)
-					militarytm:turnScouts(world.frame)
-					assert.equal(1, #M.lines(" scoutfire def=armflea cells=192 grid=13 reach=9 open=4 mobile=1$"))
+					tower(950, x + 60, z)
+					local BUILDER = { mtype = "bot", LAYER = "G" }
+					local closed = 0
+					for i, CELL in ipairs(world.grid.CELLS) do
+						local fire = world.ai.enemyam:TowersAt(CELL.POS.x, CELL.POS.z, BUILDER) > 0
+						assert.equal(not fire, militarytm:lookOpen(scout.UNIT, CELL.POS.x, CELL.POS.z))
+						closed = closed + (fire and 1 or 0)
+					end
+					assert.is_true(closed > 5 and closed < 13, closed) -- 13 in whole cells
+					assert.is_true(world.ai.enemyam:TowersAt(x + 512, z) > 0) -- 452 from it: the margin
 				end)
 			end)
 

@@ -1183,12 +1183,6 @@ local function newAI(world)
 		ThreatParts = function(_, _, i)
 			return world.threat[i] or 0, world.mobileThreat[i] or 0
 		end,
-		TowersReach = function(_, _, i)
-			return world.threat[i] or 0
-		end,
-		FireAt = function(self, UNIT, i)
-			return self:ThreatFor(UNIT, i) > 0
-		end,
 		-- world.threat as the metal of the turrets that cover the cell
 		RoadCosts = function()
 			local COSTS = world.grid:NewDense(0)
@@ -1235,6 +1229,10 @@ local function newAI(world)
 		end,
 		YardFire = function(self)
 			return world.env.EnemyAM.YardFire(self)
+		end,
+		REACH_CELLS = {},
+		fireCells = function(self, BUILDING, layer)
+			return world.env.EnemyAM.fireCells(self, BUILDING, layer)
 		end,
 		LIST = world.enemies,
 		MEMORY = {}, -- the enemies out of the sight and the radar: a spec puts there the ones it needs

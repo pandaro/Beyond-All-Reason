@@ -7,8 +7,7 @@
 --  (StaticAM:Entries); start: 1 + IMP_START for each of the commander and a lab of an enemy team alive not seen yet,
 --  within START_RADIUS of its start (the most of the starts there); never: IMP_NEVER for a cell never seen
 --  score = value / (frames to get there in a straight line at its speed + SCOUT_TIME)
---For a scout of the ground a cell is under threat if a mobile enemy may fire there, or if its centre is in the true range
---of an enemy tower known, from where it stands (EnemyAM:FireAt; order 134, pandaro: the scouts pass between the towers).
+--A cell is under threat if an enemy known, a tower or a mobile one, may fire there (EnemyAM:ThreatFor).
 --The same look for its cells, its roads and their costs, where a cell under threat costs as much as the whole map along it
 --(fireCost): the road goes around a tower if there is a way. A tower new on its road makes no danger: the scout keeps its
 --cell and looks for another road there (keepCell), and picks again only with none.
@@ -155,7 +154,7 @@ function MilitaryTM:initScouts()
 	self.openStamp, self.openUNIT = 0, nil ---@type integer, table?
 	---@param i integer
 	self.acceptOpen = function(i)
-		if self.ai.enemyam:FireAt(self.openUNIT, i) then
+		if self.ai.enemyam:ThreatFor(self.openUNIT, i) > 0 then
 			return false
 		end
 		self.OPEN_AT[i] = self.openStamp
@@ -177,7 +176,6 @@ function MilitaryTM:initScouts()
 	self.SCOUT_DEATHS = {} ---@type integer[] the frames our scouts died at, the oldest first
 	self.scoutLoss = 0 ---@type number of the last ScoutWant
 	self.nextKnow = 0 ---@type integer the frame of the next line know
-	self.nextFire = 0 ---@type integer the frame of the next line scoutfire
 	self.scoutStepFrame = nil ---@type integer? the frame the picks reached (Schedule.Steps)
 end
 
@@ -241,10 +239,6 @@ function MilitaryTM:turnScouts(frame)
 	if DebugGM.BLACKBOX and frame >= self.nextKnow then
 		self.nextKnow = frame + KNOW_FRAMES
 		self:knowLine(frame)
-	end
-	if DebugGM.BLACKBOX and frame >= self.nextFire then
-		self.nextFire = frame + Toolbox.MINUTE
-		self:fireLine(frame)
 	end
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
@@ -450,7 +444,7 @@ function MilitaryTM:scoutTop(scout, x, z, frame, open)
 				local POS = CELLS[i].POS --[[@as table]]
 				local far = mathSqrt(Toolbox.DistanceSquared(x, z, POS.x, POS.z))
 				local score = value / ((perFrame > 0 and far / perFrame or 0) + SCOUT_TIME)
-				if (count < SCOUT_CHOICES or score > (SCORE[count] or 0)) and not enemyam:FireAt(UNIT, i) then
+				if (count < SCOUT_CHOICES or score > (SCORE[count] or 0)) and enemyam:ThreatFor(UNIT, i) <= 0 then
 					local fine = not ground
 						or mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z) and not self:closed(i, UNIT)
 					if fine and not self:inDanger(POS.x, POS.z) and not scoutedam:InSight(i) then
@@ -471,7 +465,7 @@ function MilitaryTM:closed(i, UNIT)
 		return false
 	end
 	local cell = self.ai.gridgm:RawPosToIndex(AT.x, AT.z)
-	if cell and self.ai.enemyam:FireAt(UNIT, cell) or self:inDanger(AT.x, AT.z) then
+	if cell and self.ai.enemyam:ThreatFor(UNIT, cell) > 0 or self:inDanger(AT.x, AT.z) then
 		return true
 	end
 	self.REFUSED[i] = nil
@@ -559,7 +553,7 @@ end
 function MilitaryTM:lookOpen(UNIT, x, z)
 	local gridgm = self.ai.gridgm
 	local start = gridgm:RawPosToIndex(x, z)
-	if not start or self.ai.enemyam:FireAt(UNIT, start) then
+	if not start or self.ai.enemyam:ThreatFor(UNIT, start) > 0 then
 		return false
 	end
 	self.openStamp, self.openUNIT = self.openStamp + 1, UNIT
@@ -583,7 +577,7 @@ function MilitaryTM:roadSafe(scout, x, z, step)
 	local gridgm, enemyam = self.ai.gridgm, self.ai.enemyam ---@type table, table
 	local UNIT, ROUTE = scout.UNIT, scout.ROUTE
 	local start = gridgm:RawPosToIndex(x, z)
-	local out = not start or not enemyam:FireAt(UNIT, start) ---@type boolean
+	local out = not start or enemyam:ThreatFor(UNIT, start) <= 0 ---@type boolean
 	local lastX, lastZ = x, z ---@type number, number
 	for k = step or 1, scout.routeCount do
 		local toX, toZ = ROUTE[2 * k - 1], ROUTE[2 * k]
@@ -591,7 +585,7 @@ function MilitaryTM:roadSafe(scout, x, z, step)
 		for s = 1, steps do
 			local px, pz = lastX + (toX - lastX) * s / steps, lastZ + (toZ - lastZ) * s / steps
 			local i = gridgm:RawPosToIndex(px, pz)
-			local threat = i ~= nil and enemyam:FireAt(UNIT, i)
+			local threat = i ~= nil and enemyam:ThreatFor(UNIT, i) > 0
 			if threat and out or self:dangerCloser(px, pz, x, z) then
 				return false, px, pz
 			end
@@ -680,7 +674,7 @@ function MilitaryTM:BlobCosts(COSTS, cost)
 end
 
 --the costs of a road of a scout of type UNIT: ROUTE_COST in the cells within the reach of a blob that shoots (BlobCosts)
---and of a danger, twice next to one under fire for that type (EnemyAM:FireAt), fireCost in the ones under fire; a layer of GridGM, used again, made
+--and of a danger, twice next to one under fire for that type (EnemyAM:ThreatFor), fireCost in the ones under fire; a layer of GridGM, used again, made
 --again at another frame, for another type, or when a danger comes, moves or ends
 function MilitaryTM:ScoutCosts(frame, UNIT)
 	local gridgm, enemyam = self.ai.gridgm, self.ai.enemyam ---@type table, table
@@ -701,7 +695,7 @@ function MilitaryTM:ScoutCosts(frame, UNIT)
 	end
 	local fireCost = ROUTE_COST * mathMax(gridgm.gridSideX, gridgm.gridSideZ) --the longest side of the map within a reach
 	for i = 1, gridgm.gridArea do
-		if enemyam:FireAt(UNIT, i) then
+		if enemyam:ThreatFor(UNIT, i) > 0 then
 			COSTS:Set(i, fireCost)
 			for _, j in ipairs(gridgm.NEIGHBOURS[i]) do --next to it a diagonal step cuts its corner
 				COSTS:Set(j, mathMax(COSTS:Get(j), 2 * ROUTE_COST))
@@ -908,7 +902,7 @@ end
 function MilitaryTM:underTower(scout)
 	local x, z = scout:Position()
 	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
-	return i ~= nil and self.ai.enemyam:TowersReach(scout.UNIT, i) > 0
+	return i ~= nil and self.ai.enemyam:ThreatParts(scout.UNIT, i) > 0
 end
 
 function MilitaryTM:roadCut(scout) --the road ahead of a scout on its way to a cell, or home, is not safe any more (roadSafe)
@@ -1138,12 +1132,12 @@ end
 function MilitaryTM:flightOpen(scout, x, z, toX, toZ)
 	local gridgm, enemyam, UNIT = self.ai.gridgm, self.ai.enemyam, scout.UNIT ---@type table, table, table
 	local start, seen = gridgm:RawPosToIndex(x, z), enemyam:InSight()
-	local out = not start or enemyam:TowersReach(UNIT, start) <= 0 ---@type boolean
+	local out = not start or enemyam:ThreatParts(UNIT, start) <= 0 ---@type boolean
 	local steps = math.ceil(Toolbox.Distance(x, z, toX, toZ) / gridgm.gridSizeHalf)
 	for s = 1, steps do
 		local px, pz = x + (toX - x) * s / steps, z + (toZ - z) * s / steps
 		local i = gridgm:RawPosToIndex(px, pz)
-		local tower = i and enemyam:TowersReach(UNIT, i) > 0
+		local tower = i and enemyam:ThreatParts(UNIT, i) > 0
 		if not i or tower and out or not self.ai.mapgm:Reachable(UNIT.mtype, x, z, px, pz) then
 			return false
 		end
@@ -1436,27 +1430,6 @@ function MilitaryTM:knowLine(frame)
 		self:ScoutEndsText()
 	)
 	DebugGM.BB(frame, self.teamId, "know", text)
-end
-
---the line scoutfire of the black box, every minute (order 134, pandaro): of the cells for our scouts of the ground, how many
---the towers close by the range in whole cells (grid: EnemyAM:ThreatFor) and by the true one (reach: TowersReach); of the
---first, how many the true one opens (open), and how many of these a mobile enemy still closes (mobile)
-function MilitaryTM:fireLine(frame)
-	local UNIT, enemyam = self:scoutType(), self.ai.enemyam ---@type table?, table
-	if not UNIT or UNIT.mtype == "air" then
-		return
-	end
-	local grid, reach, open, mobile = 0, 0, 0, 0
-	for i = 1, self.ai.gridgm.gridArea do
-		local closed, reached = enemyam:ThreatParts(UNIT, i) > 0, enemyam:TowersReach(UNIT, i) > 0
-		grid, reach = grid + (closed and 1 or 0), reach + (reached and 1 or 0)
-		if closed and not reached then
-			open, mobile = open + 1, mobile + (enemyam:FireAt(UNIT, i) and 1 or 0)
-		end
-	end
-	local text = "def=%s cells=%d grid=%d reach=%d open=%d mobile=%d"
-	text = string.format(text, UNIT.name or "?", self.ai.gridgm.gridArea, grid, reach, open, mobile)
-	DebugGM.BB(frame, self.teamId, "scoutfire", text)
 end
 
 -- the record

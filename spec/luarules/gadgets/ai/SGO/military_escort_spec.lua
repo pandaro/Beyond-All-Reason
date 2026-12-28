@@ -2633,7 +2633,7 @@ describe("SGO military_escort", function()
 			world.unreachable["1000 700"] = true
 			assert.same({ 610, 600 }, { tactictm:pushPoint(T) })
 			world.unreachable["1000 700"] = nil
-			baseX, baseZ = 500, 300 -- it covers our base too, as a gun of a long range: not there
+			baseX, baseZ = 700, 500 -- it covers our base too, as a gun of a long range: not there
 			assert.same({ 610, 600 }, { tactictm:pushPoint(T) })
 			baseX, baseZ = 100, 100
 			assert.same({ 1000, 700 }, { tactictm:pushPoint(T) })

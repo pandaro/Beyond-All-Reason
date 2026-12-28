@@ -162,42 +162,80 @@ describe("SGO EnemyAM, the threat", function()
 			end)
 		end)
 
-		-- order 134, 1 (pandaro): the true range only for the scouts of the ground
-		describe("FireAt", function()
-			it("a scout is out of the fire where the tower does not reach the centre; a builder is not", function()
-				local grid, TANK = world.grid, unitOf("tank")
-				local EDGE = grid:GridToIndex(3, 1)
-				seen(20, "turret", LAND) -- 500: the centre is at 512
-				local POS = grid.CELLS[EDGE].POS
-				assert.same({ 0, false }, { enemyam:TowersReach(TANK, EDGE), enemyam:FireAt(TANK, EDGE) })
-				assert.same({ 300, 300, 300 }, {
-					enemyam:ThreatFor(TANK, EDGE),
-					enemyam:TowersAt(POS.x, POS.z, TANK),
+		-- order 138, 4 (pandaro): the true range and a tenth, from where the tower stands, for all who ask
+		describe("the true range", function()
+			-- a building seen dx elmos to the right of the centre of its cell
+			local function off(unitID, name, i, dx)
+				world:place(unitID, name, ENEMY, i)
+				world.units[unitID].x = world.units[unitID].x + dx
+				enemyam:UnitEnteredLos(unitID, ENEMY, ALLY, world.ids[name])
+			end
+
+			-- what each of the ones that ask says of the cell i
+			local function asked(i)
+				local TANK, POS = unitOf("tank"), world.grid.CELLS[i].POS
+				local FIRE, TOWER = enemyam:YardFire(), enemyam:TowerOver(POS.x, POS.z)
+				world.frame = world.frame + 1
+				return {
+					enemyam:ThreatFor(TANK, i),
 					enemyam:TowersAt(POS.x, POS.z),
-				})
-				assert.is_true(enemyam:FireAt(TANK, grid:GridToIndex(2, 1)))
-				seen(21, "flak", LAND)
-				assert.is_true(enemyam:FireAt({ mtype = "air", LAYER = "A" }, EDGE)) -- a plane, in whole cells
-			end)
+					enemyam:TowersAt(POS.x, POS.z, TANK),
+					enemyam:RoadCosts(TANK):Get(i),
+					FIRE and FIRE:Get(i) or 0,
+					TOWER and 300 or 0,
+				}
+			end
 
-			it("measured from where the tower stands, till it dies", function()
-				local TANK, EDGE = unitOf("tank"), world.grid:GridToIndex(3, 1)
-				world:place(20, "turret", ENEMY, LAND)
-				world.units[20].x = world.units[20].x + 12
-				enemyam:UnitEnteredLos(20, ENEMY, ALLY, world.ids.turret)
-				assert.is_true(enemyam:FireAt(TANK, EDGE))
+			it("holds the centre of the cell or not, for all who ask alike", function()
+				local EDGE = world.grid:GridToIndex(3, 1) -- 512 from the centre of LAND
+				local ALL, NONE = { 300, 300, 300, 300, 300, 300 }, { 0, 0, 0, 0, 0, 0 }
+				off(20, "turret", LAND, -38) -- 500 and a tenth: 550
+				world.units[20].nanoframe = true
+				assert.same({ ALL, ALL }, { asked(LAND), asked(EDGE) })
+				off(21, "turret", LAND, -39)
+				world.units[21].nanoframe = true
 				dead(20)
-				assert.is_false(enemyam:FireAt(TANK, LAND))
+				assert.same({ ALL, NONE }, { asked(LAND), asked(EDGE) })
+				dead(21)
+				assert.same(NONE, asked(LAND))
 			end)
 
-			it("a mobile enemy in whole cells, as ThreatFor", function()
-				local TANK = unitOf("tank")
-				seen(20, "tank", LAND) -- 300
-				round()
-				for i = 1, world.grid.gridArea do
-					assert.equal(enemyam:ThreatFor(TANK, i) > 0, enemyam:FireAt(TANK, i))
+			it("on every layer: added and taken away in any order, all is at 0 and ControlAM knows", function()
+				local OFF = { turret = 90, flak = -70, torpedoes = 45 }
+				local TURNED = { G = {}, A = {}, S = {}, W = {} }
+				local changed = world.ally.controlam.Changed
+				world.ally.controlam.Changed = function(self, CHANGED)
+					for _, layer in ipairs(LAYERS) do
+						for _, i in ipairs(CHANGED[layer]) do
+							TURNED[layer][i] = not TURNED[layer][i] or nil
+							assert.equal(TURNED[layer][i] == true, enemyam.THREAT_STATIC[layer]:Get(i) > 0)
+						end
+					end
+					changed(self, CHANGED)
 				end
-				assert.is_true(enemyam:FireAt(TANK, world.grid:GridToIndex(3, 1)))
+				local id = 20
+				for name, dx in pairs(OFF) do
+					for i = 1, world.grid.gridArea, 5 do
+						id = id + 1
+						off(id, name, i, dx)
+					end
+				end
+				for _, layer in ipairs(LAYERS) do
+					for i = 1, world.grid.gridArea do
+						assert.equal(TURNED[layer][i] == true, enemyam.THREAT_STATIC[layer]:Get(i) > 0)
+					end
+				end
+				for n = 0, id - 21 do
+					dead(21 + (n * 7) % (id - 20))
+				end
+				assert.same(spreadOneByOne({}), values(enemyam.THREAT_STATIC))
+				assert.same({ G = {}, A = {}, S = {}, W = {} }, TURNED)
+			end)
+
+			it("a mobile enemy goes by whole cells", function()
+				seen(20, "tank", LAND) -- 300, the centre at 512
+				round()
+				assert.is_true(enemyam:ThreatFor(unitOf("tank"), world.grid:GridToIndex(3, 1)) > 0)
 			end)
 		end)
 
@@ -218,7 +256,7 @@ describe("SGO EnemyAM, the threat", function()
 			seen(10, "mex", LAND) -- it is no tower
 			assert.is_false(may(0))
 			seen(20, "turret", LAND) -- its own range
-			assert.same({ true, false }, { may(300), may(431) }) -- the centres at 256 and 512
+			assert.same({ true, false }, { may(431), may(700) }) -- the centres at 512 and 768
 		end)
 
 		it("has the torpedoes in S and W, and the depth charges only in S", function()
