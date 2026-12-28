@@ -33,8 +33,8 @@ shard_include("utility")
 --closer to its middle from a turn of it to the next (still: it may never be there), then it goes at
 --its next turn, to its own target. Who is waited for waits for nobody. While it waits it still gathers. After
 --the start, while it advances, only the cells that come in sight are voted against the target (order 104, marchVote):
---one with a higher vote that the army wins takes its place at once (pushSwitch). Arrived, it chooses no other target: it
---fights there, or has won and waits for a tower (tactic_victory.lua). The push goes on until its victory is over (done, hold,
+--one with a higher vote that the army wins takes its place at once (pushSwitch). Arrived, it fights there; it has won, and
+--goes on to the next target if it wins there large, else waits for a tower (order 140, pandaro: tactic_victory.lua). The push goes on until its victory is over (done, hold,
 --nobuilder), the army would lose there (exit) or loses where it is (leave: the count below), or the army is gone. No
 --gather while the army comes back from a push (retreat, why returning).
 --One count for the army (order 102, pandaro), always of the whole army of the line, whoever fires. localRatio, at a
@@ -435,7 +435,7 @@ function TacticTM:pushKeep()
 	if here and not t2 and self.phase == "advance" then
 		local best, vote = self:marchVote(LINE)
 		if best then
-			self:pushSwitch(LINE, best, vote, spGetGameFrame())
+			self:pushSwitch(LINE, best, vote, (spGetGameFrame())) --only the first of its two values
 			return T
 		end
 	end
@@ -602,7 +602,7 @@ end
 --(order 139; a line push gather), and goes once GATHER_SHARE of its units are near the middle of now (gatherLook), if it
 --does not wait for another team (mayStart). While it gathers the vote is made again at every turn: another target
 --that wins takes its place, the units keep theirs; none, or what gatherFalls says, and
---the gather falls (a line push cancel). After the start the target changes only on the march (marchVote). The army goes there whole
+--the gather falls (a line push cancel). After the start the target changes only on the march (marchVote) and at a place won (victoryOnward). The army goes there whole
 --(push); the units out after it wait on the line (JOIN_KEY, order 88) or go to it in a block
 --(tactic_reinforce.lua). While none goes nor gathers, a line pushwait with the
 --first reason that stops it (pushWait); a line pushvote at every choice of the target (pushVoteLine)
@@ -662,16 +662,17 @@ function TacticTM:pushStart(frame)
 end
 
 --the push goes to the target best from where the army is (order 72): no gather, no step back to the line; its
---units take their new places. A line push
+--units take their new places. why: onward from a place won (victoryOnward), nil on the march. A line push
 --event=switch of the new target, with " from=812 to=845 voteFrom=0.62 voteTo=0.80" (the cells and the votes) and
---the metal killed and lost of the old one; a line pushvote event=switch
-function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
+--the metal killed and lost of the old one, " why=onward" with the new memory; a line pushvote event=switch, or onward
+function TacticTM:pushSwitch(LINE, best, voteFrom, frame, why)
 	local T = self.PUSH ---@type table
 	local from = T.i
 	self:targetOf(best, T)
 	self:DrawPush(LINE.x, LINE.z, T.x, T.z) --TO DELETE
 	if DebugGM.BLACKBOX then
 		local extra = string.format(" from=%d to=%d voteFrom=%.2f voteTo=%.2f", from, T.i, voteFrom, T.vote)
+		extra = why and extra .. " " .. self:memoryText() or extra
 		self:pushText(
 			T,
 			"switch",
@@ -681,13 +682,13 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
 			LINE.killedAll,
 			LINE.lostAll,
 			T.targetRatio,
-			nil,
+			why,
 			extra
 		)
 	end
 	self:foundStarts() --after its line, as armyOut: the metal is of the old target
 	self.ai.militarytm:armyOut(LINE, self:pushPoint(T))
-	self:pushVoteLine("switch", frame)
+	self:pushVoteLine(why or "switch", frame)
 end
 
 -- what a push finds (order 137), and what the next one guesses from it (order 138, pandaro)
@@ -716,7 +717,7 @@ function TacticTM:lookKnown() --the army of the enemy known now, once for all th
 	return self.known
 end
 
---the push ends, its phase not changed yet: the memory is half of itself and half of the part of the army of the enemy
+--the push ends, or goes on from a place won, its phase not changed yet: the memory is half of itself and half of the part of the army of the enemy
 --known that it found (1 at most; with none known, 1 if it found any), all of it the first time; one that never arrived
 --and found nothing does not count
 function TacticTM:pushLearns()
@@ -860,7 +861,7 @@ end
 --target (guessed) and if the army would go against the one read alone, then
 --" wide=420" (gatherWide). Order 139: a gather with " centreX=2800 centreZ=2300", the middle of the army; a
 --switch, of the old target, and an end with " found=900 foundkill=1100", the most enemy that might fire at our unit with
---the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory and the army known then too
+--the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory and the army known then too. Order 140: a switch from a place won with why=onward
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
 	local READ = event == "exit" and self.READS.target or event == "leave" and self.READS.here or nil
 	local extra = READ and self:readText(READ) or nil

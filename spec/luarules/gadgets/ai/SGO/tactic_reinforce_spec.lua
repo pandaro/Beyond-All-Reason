@@ -404,7 +404,7 @@ describe("SGO tactic_reinforce", function()
 			plan()
 			assert.equal(
 				1,
-				#M.lines("victory event=end .* why=done .* lineratio=1.43 avoided=yes linex=700 linez=300$")
+				#M.lines("victory event=end .* why=done .* lineratio=1.43 avoided=yes linex=700 linez=300 ours=")
 			)
 		end)
 
@@ -415,7 +415,7 @@ describe("SGO tactic_reinforce", function()
 			onLine = 20 * PW
 			plan()
 			assert.is_nil(tactictm.PUSH)
-			assert.equal(1, #M.lines("victory event=end .* why=hold .* avoided=no linex=700 linez=300$"))
+			assert.equal(1, #M.lines("victory event=end .* why=hold .* avoided=no linex=700 linez=300 ours="))
 		end)
 
 		it("if nobody wins there but all together", function()
@@ -423,7 +423,10 @@ describe("SGO tactic_reinforce", function()
 			onLine = 6 * PW
 			plan()
 			assert.is_nil(tactictm.PUSH)
-			assert.equal(1, #M.lines("victory event=end .* why=hold .* lineratio=0.33 avoided=no linex=700 linez=300$"))
+			assert.equal(
+				1,
+				#M.lines("victory event=end .* why=hold .* lineratio=0.33 avoided=no linex=700 linez=300 ours=")
+			)
 		end)
 
 		it("not for a raider with the line empty", function()
@@ -433,7 +436,10 @@ describe("SGO tactic_reinforce", function()
 			assert.is_not_nil(tactictm.PUSH)
 			holds = true
 			plan()
-			assert.equal(1, #M.lines("victory event=end .* why=done .* lineratio=0.00 avoided=no linex=700 linez=300$"))
+			assert.equal(
+				1,
+				#M.lines("victory event=end .* why=done .* lineratio=0.00 avoided=no linex=700 linez=300 ours=")
+			)
 		end)
 
 		it("not for the enemy on the way to the place won, only for the line without it", function()
@@ -454,7 +460,7 @@ describe("SGO tactic_reinforce", function()
 			home = 6 * PW -- less than on the way
 			plan()
 			assert.is_nil(tactictm.PUSH)
-			assert.equal(1, #M.lines("victory event=end .* why=hold .* linex=700 linez=500$"))
+			assert.equal(1, #M.lines("victory event=end .* why=hold .* linex=700 linez=500 ours="))
 		end)
 
 		it("the metal killed and lost in the push does not count on the line", function()

@@ -5,8 +5,9 @@
 --  the front passes there: its point is a point of our line, not of the allies' (SignalsAM:PushAt), till the push ends;
 --  who waits (JOIN_KEY) stays on the line without it (HomeLine);
 --  a builder comes (BuildersTM:victoryTurn, that reads WON);
---  the army waits there and chooses no other target.
---The victory is over:
+--  the army that wins there large goes on, at once and whole, to the next target (order 140, pandaro: onwardLook), else it
+--  waits there for the tower.
+--The victory is over, in this order, the first three before the look at the next target:
 --  done       any tower of the alliance finished covers the point of the target: the army is of the line, that passes there;
 --  hold       the line without the place won (HomeLine) is in a fight in another cell (theirs > 0 and edge <= 2 * holdRatio at
 --             readHome, exchange 1: the army did not fight there), and who is on it would not win it alone (lineAlone, order
@@ -15,14 +16,22 @@
 --             one with a building begun may come later: the army waits for it
 --  fight      again a fight there: the army fights, and goes back if it loses, as in every push (armyFight, pushKeep).
 --             The push goes on: with no fight any more it has won again. The point of the front and the builder stay
---The first three end the push. t2, leave, exit and dead too, as at every other time of it
+--  onward     the army goes on (victoryOnward).
+--The first three end the push. t2, leave, exit and dead too, as at every other time of it.
+--Onward: the count of a start (targetWins, with the guess) made at the place won is over its bar, and the vote (pushVote) gives
+--another target. With no memory of the pushes yet, or nothing guessed there, nothing is known: it waits. The change is
+--the one of the march (pushSwitch): from where it is, no gather, no step back. The push goes on, so the place won stays one:
+--its point is of the line till the next place is won, it is not voted (isHeld), and its builder comes and does its jobs; dead or
+--fled, no other is called, for the army is not there. The next place won takes its place in WON, and the builder, but for what it has
+--begun
 
 local FRONT_KEY, JOIN_KEY = Toolbox.FRONT_KEY, Toolbox.JOIN_KEY
 
 function TacticTM:initVictory()
 	--the place won: i its cell, x, z the point of the target, SPOTS and GEOS of its cell; waits: the army waits for the tower;
 	--held: its push is not over; alone: the ratio of who is on the line, at the last turn with the line attacked, avoided:
-	--it kept the army from going back (lineAlone); lineX, lineZ: where alone was read.
+	--it kept the army from going back (lineAlone); lineX, lineZ: where alone was read; onward: the army went on without the
+	--tower; proof: the last count there, for the black box (onwardProof).
 	--nil once the push ended without a tower. A new table for every place: BuildersTM keeps it
 	self.WON = nil ---@type table?
 	self.blows = nil ---@type number? the damage taken and given since the arrival, at the last turn; nil before the first
@@ -67,6 +76,10 @@ function TacticTM:victoryTurn(LINE, frame)
 		WON = self:victoryStarts(T, frame)
 	end
 	---@cast WON table
+	local onward = self:onwardLook(LINE, WON)
+	if not waits then
+		self:victoryLine("won", frame, T.kind, DebugGM.BLACKBOX and self:aloneText(T.i) or nil)
+	end
 	local _, any = self.ai.builderstm:VictoryBuilder(WON.x, WON.z)
 	local READ = self:readHome(LINE)
 	local attacked = READ and READ.theirs > 0 and self.ai.gridgm:RawPosToIndex(READ.x, READ.z) ~= T.i
@@ -78,7 +91,43 @@ function TacticTM:victoryTurn(LINE, frame)
 		or (not any and "nobuilder")
 	if why then
 		self:pushEnd(LINE, why, frame, READ and READ.edge or 0)
+	elseif onward then
+		local _, best = self:pushVote(LINE)
+		if best then
+			self:victoryOnward(LINE, best, frame)
+		end
 	end
+end
+
+--the army would start a push for the place where it is, that it has won (see the top)
+function TacticTM:onwardLook(LINE, WON)
+	local T = self.PUSH ---@type table
+	self:lookKnown()
+	local wins = self:targetWins(LINE, T, true)
+	if DebugGM.BLACKBOX then
+		WON.proof = self:onwardProof(T)
+	end
+	return wins and self.memory ~= nil and T.guess > 0
+end
+
+--" ours=1200 guess=900 trust=1.00 bar=1.40 memory=0.450 known=2000": the count of onwardLook: over the bar, ours over the
+--guess, times the trust; the memory and the army known (memoryText)
+function TacticTM:onwardProof(T)
+	local READ = self.READS.target
+	local text = " ours=%d guess=%d trust=%.2f bar=%.2f %s"
+	return string.format(text, READ.ours, T.guess, T.trust, 2 * READ.holdRatio, self:memoryText())
+end
+
+--the army goes on to best without the tower: what it found there is learnt (pushLearns), and it finds again from zero
+function TacticTM:victoryOnward(LINE, best, frame)
+	local WON = self.WON ---@type table
+	WON.waits, WON.onward = false, true
+	self:victoryLine("end", frame, "onward", " to=" .. best.i)
+	self:pushLearns()
+	self:newPhase("advance", LINE, frame)
+	self:pushSwitch(LINE, best, self.PUSH.vote, frame, "onward")
+	self.FOUND.most = 0
+	self:marchStart()
 end
 
 --who is on the line now (JOIN_KEY) wins alone where READ was taken, with what fires there of ours: its ratio in WON.alone,
@@ -93,17 +142,17 @@ end
 
 function TacticTM:victoryStarts(T, frame) --the army has won T: WON, and the point of the front
 	local WON = self.WON
-	if not WON or not WON.held then
+	if not WON or not WON.held or WON.i ~= T.i then
 		WON = { i = T.i, x = T.x, z = T.z, SPOTS = { unpack(T.SPOTS) }, GEOS = { unpack(T.GEOS) }, held = true }
 		self.WON = WON
 	end
 	WON.waits, WON.frame, WON.alone, WON.avoided = true, frame, nil, false
 	self.ai.signalsam:PushAt(self.teamId, T.x, T.z)
-	self:victoryLine("won", frame, T.kind, DebugGM.BLACKBOX and self:aloneText(T.i) or nil)
 	return WON
 end
 
---the push ends (pushEnd), why its event: the place won stays one only with its tower (done), for what is left to its builder
+--the push ends (pushEnd), why its event: the place won stays one only with its tower (done, or made with the army gone on),
+--for what is left to its builder
 function TacticTM:victoryEnds(why, frame)
 	local WON = self.WON
 	if not WON or not WON.held then
@@ -112,7 +161,8 @@ function TacticTM:victoryEnds(why, frame)
 		self:victoryLine("end", frame, why)
 	end
 	WON.waits, WON.held = false, false
-	self.WON = why == "done" and WON or nil
+	local tower = why == "done" or WON.onward and self.ai.alliesam:HoldsPlace(WON.x, WON.z)
+	self.WON = tower and WON or nil
 end
 
 --if the units that wait on the line (JOIN_KEY) would have a target by themselves, but the cell won (order 111, 4, pandaro):
@@ -147,7 +197,8 @@ end
 
 --"[SGO bb] <frame> <team> victory event=won cell=812 x=3000 z=2500 why=mex frames=0 army=2400 line=600 alone=no alonecell=0":
 --the army has won its target, why what it has (KindOf); event=end, why it is over (see the top) and after how many frames.
---army, line: the metal of the army there and of who waits on the line. With the line attacked while the army was there,
+--army, line: the metal of the army there and of who waits on the line. Both events end with the last count there
+--(onwardProof), event=end why=onward has " to=845", the cell of the next target, before it. With the line attacked while the army was there,
 --event=end has " lineratio=1.40 avoided=yes linex=700 linez=500": alone, avoided (no if it ends with hold), lineX and lineZ
 --of WON. Its builder: BuildersTM:victoryLine
 function TacticTM:victoryLine(event, frame, why, extra)
@@ -156,12 +207,14 @@ function TacticTM:victoryLine(event, frame, why, extra)
 		local ARMY, WAITING = LINES[FRONT_KEY], LINES[JOIN_KEY]
 		if event == "end" and WON.alone then
 			local avoided = WON.avoided and why ~= "hold" and "yes" or "no"
-			extra = " lineratio=%.2f avoided=%s linex=%d linez=%d"
-			extra = string.format(extra, math.min(WON.alone, 99), avoided, WON.lineX, WON.lineZ)
+			local alone = " lineratio=%.2f avoided=%s linex=%d linez=%d"
+			alone = string.format(alone, math.min(WON.alone, 99), avoided, WON.lineX, WON.lineZ)
+			extra = alone .. (extra or "")
 		end
 		local text = "event=%s cell=%d x=%d z=%d why=%s frames=%d army=%d line=%d%s"
 		local army, line = ARMY and ARMY.force or 0, WAITING and WAITING.force or 0
 		text = string.format(text, event, WON.i, WON.x, WON.z, why, frame - WON.frame, army, line, extra or "")
+		text = text .. (WON.proof or "")
 		DebugGM.BB(frame, self.teamId, "victory", text)
 	end
 end

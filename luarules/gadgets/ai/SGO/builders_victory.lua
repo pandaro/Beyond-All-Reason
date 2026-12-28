@@ -9,9 +9,9 @@
 --  busy in the frame when the one on it dies, asked again at the next turn, once a place (wonRefused);
 --  then the radar, if none of the alliance reaches the point;
 --then its own jobs again. The lane does not count. It flees as every builder (flee); on its way it does not leave the job for
---the count at the place (dropLost) while the push is not over: the army is there. Dead or fled, the closest after it comes,
---while the army waits; one is looked for once even if a tower holds the place already, for the rest. A push that ends
---without a tower: it leaves what it has not begun. The tower and the buildings are of its own side (DefOf). The commander that
+--the count at the place (dropLost) while the push is not over. The army that goes on without the tower (order 140, pandaro)
+--leaves it its jobs there. Dead or fled, the closest after it comes, only while the army waits; one is looked for once even if a tower holds the place already, for the rest. A push that ends
+--without a tower, or the next place won: it leaves what it has not begun. The tower and the buildings are of its own side (DefOf). The commander that
 --helps the T2 (CommanderTM:HelpsT2) is not called, and one that begins to help it is of the victory no more
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -22,6 +22,7 @@ function BuildersTM:initVictory()
 	self.wonFrame, self.wonThere = 0, false ---@type integer, boolean when it was sent; it got there (victoryLine)
 	self.wonRefused = nil ---@type integer? the frame when the engine first refused an extractor there (victoryMex)
 	self.wonAsked, self.wonDone = false, false ---@type boolean, boolean a builder was looked for; nothing is left to do there
+	self.wonTower = false ---@type boolean the black box: the line of its tower is written
 end
 
 --who comes to x, z: the closest builder of level 1 that makes the light tower and gets there, not the eco, not fled; the
@@ -59,8 +60,12 @@ end
 function BuildersTM:victoryTurn(frame)
 	local WON, builder = self.ai.tactictm.WON, self.wonBuilder
 	if WON ~= self.WON then
+		if builder then
+			local left = self.BUILDERS[builder.id] ~= builder and "dead" or builder.buildingID and "begun" or "left"
+			self:victoryLine("lost", builder, frame, left)
+		end
 		self.WON, self.wonBuilder, self.wonAsked, self.wonDone = WON, nil, false, false
-		self.wonRefused = nil
+		self.wonRefused, self.wonTower = nil, false
 		if builder and builder.need == "victory" and not builder.buildingID and self.BUILDERS[builder.id] then
 			self:release(builder)
 			self:assign(builder)
@@ -117,6 +122,10 @@ function BuildersTM:victoryJob(builder)
 		return false
 	end
 	local tower = not WON.held or self.ai.alliesam:HoldsPlace(WON.x, WON.z)
+	if tower and not self.wonTower then
+		self.wonTower = true
+		self:victoryLine("tower", builder, Spring.GetGameFrame(), self.wonThere and "there" or "away")
+	end
 	local took = not tower and self:victoryTower(builder, WON)
 	took = took or self:victoryMex(builder, WON.SPOTS, "mex") or self:victoryMex(builder, WON.GEOS, "geo")
 	if not took and (not tower or self.wonRefused == Spring.GetGameFrame()) then
@@ -195,8 +204,9 @@ function BuildersTM:victoryRadar(builder, WON)
 end
 
 --"[SGO bb] <frame> <team> victory event=go cell=812 unit=20 def=armck post=expansion why=expansion x=1500 z=2300 far=900
---frames=0": the builder of the victory: go, sent, why its need till then; there, the place in its build distance; lost, why
---fled, dead or t2; done, its last job there, why radar or none. Its post, where it is, how far, the frames since it was sent;
+--frames=0 onward=no": the builder of the victory: go, sent, why its need till then; there, the place in its build distance; lost, why
+--fled, dead or t2, or with the place no more the one won: begun, it finishes what it builds, or left; tower, the place has
+--one finished, why there or away, where the builder is; done, its last job there, why radar or none. onward=yes: the army went on before. Its post, where it is, how far, the frames since it was sent;
 --go also busy=1, the builders with a building begun when it was asked. "event=busy cell=812 busy=2": nobody to send at the
 --first asking, for those
 function BuildersTM:victoryLine(event, builder, frame, why, busyCount)
@@ -205,7 +215,7 @@ function BuildersTM:victoryLine(event, builder, frame, why, busyCount)
 	end
 	local WON = self.WON ---@type table
 	local x, _, z = spGetUnitPosition(builder.id)
-	local text = "event=%s cell=%d unit=%d def=%s post=%s why=%s x=%d z=%d far=%d frames=%d"
+	local text = "event=%s cell=%d unit=%d def=%s post=%s why=%s x=%d z=%d far=%d frames=%d onward=%s"
 	text = string.format(
 		text,
 		event,
@@ -217,7 +227,8 @@ function BuildersTM:victoryLine(event, builder, frame, why, busyCount)
 		x or 0,
 		z or 0,
 		x and Toolbox.Distance(x, z, WON.x, WON.z) or -1,
-		frame - self.wonFrame
+		frame - self.wonFrame,
+		WON.onward and "yes" or "no"
 	)
 	if busyCount then
 		text = text .. " busy=" .. busyCount

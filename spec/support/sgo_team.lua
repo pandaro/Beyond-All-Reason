@@ -580,8 +580,8 @@ end
 
 local function newSpring(world)
 	return {
-		GetGameFrame = function()
-			return world.frame
+		GetGameFrame = function() -- two values, as the engine
+			return world.frame, 0
 		end,
 		GetGroundHeight = function()
 			return 10

@@ -2743,21 +2743,24 @@ describe("SGO military_escort", function()
 				end
 				turn(200)
 				assert.is_true(turn(257))
-				assert.equal(1, #M.lines("victory event=won .* frames=0 army=300 line=150 alone=yes alonecell=12$"))
+				assert.equal(
+					1,
+					#M.lines("victory event=won .* frames=0 army=300 line=150 alone=yes alonecell=12 ours=")
+				)
 				assert.same({ WAIT, 12 }, asked[#asked]) -- not the cell won
 				assert.equal(5, pushed()) -- what the army reads is as it was
 				tactictm.fight = true
 				WAIT.force = 250
 				turn(314)
-				assert.equal(1, #M.lines("victory event=end .* why=fight frames=57 army=300 line=250$"))
+				assert.equal(1, #M.lines("victory event=end .* why=fight frames=57 army=300 line=250 ours="))
 				tactictm.fight, ratio = false, 1
 				turn(371)
-				assert.equal(1, #M.lines("event=won .* alone=no alonecell=0$"))
+				assert.equal(1, #M.lines("event=won .* alone=no alonecell=0 ours="))
 				tactictm.fight = true
 				turn(428)
 				tactictm.fight, ratio, militarytm.LINES[-2] = false, 2, nil -- nobody waits
 				turn(485)
-				assert.equal(1, #M.lines("event=won .* line=0 alone=no alonecell=0$"))
+				assert.equal(1, #M.lines("event=won .* line=0 alone=no alonecell=0 ours="))
 				tactictm.targetWins = targetWins
 			end)
 
@@ -2831,6 +2834,110 @@ describe("SGO military_escort", function()
 				tactictm.fight = false
 				assert.is_true(turn(371))
 				assert.equal(WON, tactictm.WON)
+			end)
+
+			-- order 140, 1 (pandaro): twice holdRatio is 1, the force of the army 162
+			describe("the army that wins large at the place won", function()
+				local ours ---@type table<integer, number> x of a place -> our metal there, of the army too
+
+				before_each(function()
+					ours = { [600] = 1000, [900] = 1000 }
+					fireAt = function(x)
+						return 0, (ours[x] or 0) - militarytm.LineMetal(LINE)
+					end
+					tactictm.memory, world.enemyArmy = 0.5, 1000 -- 500 guessed
+					turn(200)
+				end)
+
+				it("goes on to another target in the same turn, no gather, no step back", function()
+					local orders = #world.orders
+					tactictm:pushFinds(800)
+					assert.is_false(turn(257))
+					assert.same({ 6, "advance", false }, { pushed(), tactictm.phase, tactictm.behind })
+					assert.equal(orders, #world.orders)
+					assert.same({ 900, 600 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+					assert.same({ 600, true, true }, { PUSH_X[SgoTeam.TEAM], tactictm.WON.held, tactictm.WON.onward })
+					assert.near(0.65, tactictm.memory, 1e-9) -- half of 0.5 and of 800 / 1000
+					assert.same({ 0, 0 }, { tactictm.FOUND.most, tactictm.FOUND.all })
+					local proof = "ours=1000 guess=500 trust=1.00 bar=1.00 memory=0.500 known=1000$"
+					assert.equal(1, #M.lines("victory event=won cell=9 .* " .. proof))
+					assert.equal(1, #M.lines("victory event=end cell=9 .* why=onward frames=0 .* to=12 " .. proof))
+					assert.equal(1, #M.lines("push spot=6 .* event=switch .* why=onward from=9 to=12 .* memory=0.650 "))
+					assert.equal(1, #M.lines("event=gather units")) -- the one of its start
+				end)
+
+				it("waits under the bar, and goes on at the turn when it is over it", function()
+					ours[600] = 499
+					assert.is_true(turn(257))
+					assert.same({ 5, "arrive" }, { pushed(), tactictm.phase })
+					ours[600] = 501
+					assert.is_false(turn(314))
+					assert.equal(6, pushed())
+				end)
+
+				it("waits with no other target that it wins", function()
+					ours[900] = 499
+					assert.is_true(turn(257))
+					PUSHABLE = { 5 }
+					assert.is_true(turn(314))
+					assert.equal(5, pushed())
+				end)
+
+				it("waits with no memory yet, or with nothing guessed; none read but a memory: it goes", function()
+					tactictm.memory = nil
+					assert.is_true(turn(257))
+					tactictm.memory = 0
+					assert.is_true(turn(314))
+					tactictm.memory = 0.1
+					assert.is_false(turn(371))
+				end)
+
+				it("goes back to the line that needs it, before going on", function()
+					tactictm.readHome = function()
+						return { x = 900, z = 600, theirs = 100, edge = 1, holdRatio = 0.5 }
+					end
+					tactictm.lineAlone = function()
+						return false
+					end
+					turn(257)
+					assert.is_nil(pushed())
+					assert.equal(1, #M.lines("event=hold units=3 .* end=hold$"))
+					assert.equal(0, #M.lines("why=onward"))
+				end)
+
+				it("the next place won: it is the one of the builder, the memory learns again", function()
+					turn(257)
+					local FIRST = tactictm.WON
+					assert.is_true(tactictm:isHeld({ i = 9, known = true })) -- no way back there
+					PUSHABLE = { 6 }
+					tactictm:pushFinds(1000)
+					local memory = tactictm.memory
+					tactictm:pushArrives(LINE, 300)
+					turn(300)
+					assert.equal(FIRST, tactictm.WON)
+					ours[600], PUSHABLE = 1000, { 5, 6 }
+					assert.is_false(turn(357)) -- 5 has no tower, and may be a target again
+					assert.equal(12, tactictm.WON.i)
+					assert.same({ 900, 5 }, { PUSH_X[SgoTeam.TEAM], pushed() })
+					assert.near((memory + 1) / 2, tactictm.memory, 1e-9)
+				end)
+
+				it("the push over after it went on: the place stays won only with its tower", function()
+					turn(257)
+					held = true
+					tactictm:pushEnd(LINE, "leave", 300, 0)
+					assert.same({ 9, false }, { tactictm.WON.i, tactictm.WON.held })
+					LINE = frontLine(3)
+					held, tactictm.WON = false, nil
+					tactictm.phase, tactictm.memory = "line", 0.5
+					tactictm:pushStart(400)
+					tactictm:pushArrives(LINE, 400)
+					turn(400)
+					turn(457)
+					assert.is_true(tactictm.WON.onward)
+					tactictm:pushEnd(LINE, "leave", 500, 0)
+					assert.is_nil(tactictm.WON)
+				end)
 			end)
 
 			it("it comes back from beyond the line without its point (retreat)", function()
@@ -2915,6 +3022,7 @@ describe("SGO military_escort", function()
 			end
 			assert.equal(6, march(1.5, 1.5))
 			assert.equal(1, #M.lines("push spot=6 .* event=switch .* from=9 to=12 "))
+			assert.equal(0, #M.lines("event=switch .* why="))
 			assert.equal(5, march(1.5, 1)) -- twice holdRatio: not over
 			assert.equal(1, #M.lines("pushvote event=march cells=2 checked=1 winner=9"))
 			assert.equal(6, march(0.4, 1.5))

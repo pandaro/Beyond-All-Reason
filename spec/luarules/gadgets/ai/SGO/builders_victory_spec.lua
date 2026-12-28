@@ -245,6 +245,58 @@ describe("SGO builders_victory", function()
 		assert.not_equal("victory", builder.need)
 	end)
 
+	-- order 140, 1 (pandaro)
+	describe("the army gone on without the tower", function()
+		local builder ---@type table
+
+		local function lines(pattern)
+			local found = {}
+			for _, line in ipairs(world.echoes) do
+				found[#found + 1] = line:find(pattern) and line or nil
+			end
+			return found
+		end
+
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			builder = builderAt(20, "armck", 700, 700, "expansion")
+			tactictm.WON = WON
+			builderstm:victoryTurn(100)
+			WON.waits, WON.onward = false, true
+			builderstm:victoryTurn(200)
+		end)
+
+		it("its builder makes the tower, then the rest", function()
+			assert.same({ builder, "defence", "victory" }, { builderstm.wonBuilder, builder.job, builder.need })
+			held = true
+			builderstm:Ready(builder)
+			assert.same({ "mex", "victory", 1000 }, { builder.job, builder.need, builder.x })
+			assert.equal(1, #lines("victory event=tower cell=1 unit=20 .* onward=yes$"))
+		end)
+
+		it("fled: no other is called", function()
+			builderAt(21, "armck", 500, 700, "static")
+			world.ai.alliesam:SetFled(SgoTeam.TEAM, 20, ids.armck, 700, 700, 1)
+			builderstm:victoryTurn(300)
+			builderstm:victoryTurn(400)
+			assert.is_nil(builderstm.wonBuilder)
+		end)
+
+		it("another place won: it goes there, but with the tower begun it finishes it", function()
+			local NEXT = { i = 2, x = 300, z = 300, SPOTS = {}, GEOS = {}, waits = true, held = true, frame = 300 }
+			tactictm.WON = NEXT
+			builderstm:victoryTurn(300)
+			assert.same({ builder, "defence", 300 }, { builderstm.wonBuilder, builder.job, builder.x })
+			builder.buildingID = 900
+			tactictm.WON = WON
+			builderstm:victoryTurn(400)
+			assert.is_nil(builderstm.wonBuilder)
+			assert.same({ "defence", 300 }, { builder.job, builder.x })
+			assert.equal(1, #lines("victory event=lost cell=1 .* why=left "))
+			assert.equal(1, #lines("victory event=lost cell=2 .* why=begun "))
+		end)
+	end)
+
 	it("on its way it does not leave the job for the count there while the push is not over", function()
 		local builder = builderAt(20, "armck", 700, 700, "static")
 		tactictm.WON = WON
@@ -309,6 +361,9 @@ describe("SGO builders_victory", function()
 			tactictm.PUSH = { i = 1, x = 1000, z = 700 }
 			tactictm.readHome = function()
 				return nil
+			end
+			tactictm.onwardLook = function()
+				return false
 			end
 			tactictm.pushEnd = function(_, _, why)
 				ends[#ends + 1] = why

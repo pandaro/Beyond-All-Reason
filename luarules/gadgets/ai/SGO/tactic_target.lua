@@ -25,10 +25,10 @@
 --  home     near the middle of our base: 1 - the distance / the farthest
 --First the vote, then the look (pushVote): from the highest vote the first cell that the army wins (targetWins), not ours
 --already (isHeld, order 109), is the target. The ones after it are not looked at; none: no push. A push
---arrived does not vote: it wins its target (tactic_victory.lua)
+--arrived votes so only at the place that it has won, if it wins there large (tactic_victory.lua)
 --On the march (marchVote, order 104, 4) only the cells of the race that come in our sight now are voted, together with the
 --target, and only among themselves: the first with a higher vote than the target that the army may take (mayTake) is the new target. A
---cell is looked at once in a push, when it comes in sight; the ones in sight at the start are not
+--cell is looked at once in a march, when it comes in sight; the ones in sight at its start are not
 --targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua). For a start,
 --from the vote of the gather on, the enemy there is not the one read alone but the guess (order 139, pandaro): the
 --memory, the part of the army of the enemy known that the pushes found, of the one known now, never under the one read
@@ -73,7 +73,7 @@ function TacticTM:initTargets()
 	self.votePass = 0 ---@type integer the voteCells so far
 	self.checked = 0 ---@type integer the cells looked at by the last vote (targetWins)
 	self.VOTED, self.votedCount = self.RACE, 0 ---@type table[], integer the cells of the last vote, by it, and how many
-	self.MARCH, self.march = {}, 0 ---@type table[], integer the cells of marchVote; the pushes so far
+	self.MARCH, self.march = {}, 0 ---@type table[], integer the cells of marchVote; the marches so far
 	--the spots and the geos not ours (BuildingsTM:OpenSpots, OpenGeos) of the last raceCells
 	self.OPEN_SPOTS, self.OPEN_GEOS = {}, {} ---@type integer[], integer[]
 	self.openSpots, self.openGeos = 0, 0 ---@type integer, integer
@@ -407,7 +407,7 @@ function TacticTM:stopLine(T, frame)
 	end
 end
 
---the cells of the race that come in our sight now, the first time in this push, in MARCH; how many
+--the cells of the race that come in our sight now, the first time in this march, in MARCH; how many
 function TacticTM:comeInSight()
 	local MARCH, count = self.MARCH, 0
 	for n = 1, self:raceCells() do
@@ -421,7 +421,7 @@ function TacticTM:comeInSight()
 	return count
 end
 
-function TacticTM:marchStart() --a push starts: the cells in our sight are looked at already
+function TacticTM:marchStart() --a push starts, or goes on from a place won: the cells in our sight are looked at already
 	self.march = self.march + 1
 	self:comeInSight()
 end
@@ -529,9 +529,13 @@ function TacticTM:targetWins(LINE, T, start)
 end
 
 --the place of the cell T of the race is ours already (order 109, pandaro): a tower of the alliance finished covers the
---point it would have as a target, and no enemy but a plane is known in it: seen, or remembered and not found gone
+--point it would have as a target, and no enemy but a plane is known in it: seen, or remembered and not found gone; or it is
+--the place that this push has won, of its builder now, with a tower or not (order 140, pandaro)
 function TacticTM:isHeld(T)
-	if T.known then
+	local WON = self.WON
+	if WON and WON.held and WON.i == T.i then
+		return true
+	elseif T.known then
 		return false
 	end
 	local LOOKED = self:targetOf(T, self.LOOKED)
@@ -587,7 +591,7 @@ function TacticTM.KindOf(T, FROM)
 end
 
 --"[SGO bb] <frame> <team> pushvote event=gather cells=412 checked=2 winner=812 kind=mex+enemy ratio=1.60 first=813 vote=8.21
---near=0.80 line=0.90 ..." at every choice of the target (event: gather, switch, start, march): the cells in the race, the ones
+--near=0.80 line=0.90 ..." at every choice of the target (event: gather, switch, start, march, onward): the cells in the race, the ones
 --looked at, the target, what it has and its targetRatio; the first of the vote, its vote and its items (ITEMS). On the
 --march the cells voted: switch, or march if the target stays
 function TacticTM:pushVoteLine(event, frame)
