@@ -41,16 +41,6 @@ local OPTIONS = {
 		},
 	},
 	{
-		name = "batch:builder",
-		family = "batch",
-		type = "builder",
-		CONSIDERATIONS = {
-			--a builder due by the cadence of order 63 (BuildersDue)
-			{ input = "labBuilders", curve = "inverse", from = -1, to = 0 },
-			{ input = "spots", curve = "linear", from = 0, to = 6, floor = 0.7 },
-		},
-	},
-	{
 		name = "batch:army",
 		family = "batch",
 		type = "army",
@@ -80,7 +70,6 @@ local OPTIONS = {
 local WEIGHTS = {
 	lab = 1,
 	["lab:t2"] = 2.5,
-	["batch:builder"] = 1,
 	["batch:army"] = 1,
 	["batch:scout"] = 1,
 	["batch:rez"] = 1, --order 30: the rez and the layers of mines (military_rez.lua)
@@ -92,9 +81,9 @@ local ARMY_SHARE = 0.4
 
 --the inputs that depend on the lab that asks: the others are the same for the whole team
 ---@type table<string, boolean>
-local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of AddInput
+local GROUP_INPUTS = { labRoleQuota = true, scoutRatio = true } --and the ones of AddInput
 --the inputs in the order they are worked out (Chooser): baseDanger reads baseThreat, armyQuota armyShare. The ones of
---the economy that the options here read (spots, metalIncome, energyIncome) are of ManagementTM
+--the economy that the options here read (metalIncome, energyIncome) are of ManagementTM
 local INPUT_ORDER = {
 	"scouts",
 	"scoutRatio",
@@ -102,7 +91,6 @@ local INPUT_ORDER = {
 	"armyShare",
 	"armyQuota",
 	"unscouted",
-	"labBuilders",
 	"labRoleQuota",
 	"baseThreat",
 	"baseDanger",
@@ -281,22 +269,6 @@ function INPUTS.unscouted(self) --how old our look at the map is; 0 in the openi
 	return self.ai.managementtm:OpeningOver() and self.ai.scoutedam:Unscouted() or 0
 end
 
---a builder is due for the lab (order 63, BuildersDue): -1, else 0. Without a lab that asks, -1 if one of the
---ready labs has one due; 0 without a lab, or for a lab that makes no builder
-function INPUTS.labBuilders(self, rec)
-	if rec then
-		return self:BuildersDue(rec) and -1 or 0
-	end
-	local least = nil ---@type number?
-	for _, LAB in pairs(self:Labs()) do
-		if LAB.ready then
-			local gap = INPUTS.labBuilders(self, LAB)
-			least = least and math.min(least, gap) or gap
-		end
-	end
-	return least or 0
-end
-
 --the most threat on what is ours, or on the middle of the base for our builder (ControlAM:BaseThreat)
 function INPUTS.baseThreat(self)
 	local FACTION = self.ai.builderstm.FACTION
@@ -366,7 +338,7 @@ function LabsTM:writeSummary() --the inputs that tell how the team goes
 			"[SGO tactic] team=%d frame=%d summary army_share=%.2f towers=%d"
 				.. " advantage=%.2f scouts=%d nanos=%d"
 				.. " base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
-				.. " energy_ask=%.2f lab_builders=%.2f storages=%d mstorages=%d converted=%.2f",
+				.. " energy_ask=%.2f storages=%d mstorages=%d converted=%.2f",
 			self.teamId,
 			self.valuesFrame,
 			VALUES.armyShare,
@@ -379,7 +351,6 @@ function LabsTM:writeSummary() --the inputs that tell how the team goes
 			managementtm:Input("metalLevel"),
 			managementtm:Input("energyLevel"),
 			managementtm:Input("energyAsk"),
-			VALUES.labBuilders,
 			managementtm:Input("storages"),
 			managementtm:Input("mstorages"),
 			math.min(managementtm:Input("converted"), 99)

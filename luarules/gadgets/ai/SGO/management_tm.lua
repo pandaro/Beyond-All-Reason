@@ -67,7 +67,7 @@ local YARD_METAL = 3000 --@tune 2500 5000
 local SECOND_METAL = 0.9 --@tune 0.8 0.95
 local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
 local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short: a T1 lab may be reclaimed (LabToReclaim)
-local SPOTS_COUNTED = 6 --where the last curve of the input spots ends (batch:builder, labs_score.lua): more is the same
+local SPOTS_COUNTED = 2 --where the curve of the input spots ends (mex): more is the same
 local OPTIONS = {
 	{
 		name = "mex",

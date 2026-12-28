@@ -49,16 +49,15 @@ describe("SGO LabsTM and LabsB", function()
 		end
 		labstm.scoutLab = false -- the scouts of the opening are over
 		newLab()
-		-- the cadence of the builders apart (orders 63, 89: cadence() takes it back): the vote makes the first two at once
-		labstm.BuilderBatch = function() end
-		labstm.BuildersDue = function(_, rec)
+		-- the cadence of the builders apart (orders 63, 89: cadence() takes it back): the first two at once, then none
+		labstm.BuilderBatch = function(_, rec)
 			local kind = labstm:KindOf(rec)
-			return kind ~= nil and labstm:Builders(kind) < 2
+			return kind and labstm:Builders(kind) < 2 and { type = "builder", size = 1 } or nil
 		end
 	end)
 
 	local function cadence() -- the one of LabsTM
-		labstm.BuilderBatch, labstm.BuildersDue = nil, nil
+		labstm.BuilderBatch = nil
 	end
 
 	local function ordersOf(unitID)
@@ -97,6 +96,7 @@ describe("SGO LabsTM and LabsB", function()
 	-- Pick gives the first of the purposes that the lab accepts, as it does without its scores
 	local function wants(...)
 		local PURPOSES = { ... }
+		labstm.BuilderBatch = function() end
 		labstm.Pick = function(_, who, _, executor)
 			for _, purpose in ipairs(PURPOSES) do
 				local INTENT = { type = purpose }
@@ -109,6 +109,7 @@ describe("SGO LabsTM and LabsB", function()
 
 	-- the options want builders while the lab has fewer than count, alive, in it or ordered; then nothing
 	local function buildersUpTo(count)
+		labstm.BuilderBatch = function() end
 		labstm.Pick = function(_, who, _, executor)
 			local INTENT = { type = "builder" }
 			if labstm:Builders(labstm:KindOf(labstm.LABS[LAB_ID])) < count and executor:Accept(INTENT, who) then
@@ -969,6 +970,7 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 
 		it("are let go when the lab dies", function()
+			labstm.BuilderBatch = function() end
 			finishLab()
 			local rec = labstm.LABS[LAB_ID]
 			assert.is_not_nil(labstm.CHOSEN[rec])

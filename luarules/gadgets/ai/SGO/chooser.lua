@@ -159,7 +159,7 @@ local function recordName(RECORD)
 	return RECORD.name
 end
 
---"[SGO <family>] team=1 frame=900 who=lab:600 chose=batch:light score=0.62 top=batch:light:0.62,batch:builder:0.40,...
+--"[SGO <family>] team=1 frame=900 who=lab:600 chose=batch:light score=0.62 top=batch:light:0.62,batch:scout:0.40,...
 --why=armyShare:0.31>0.95,...": the line of the choice (Utility.ChoiceLine), the top of LIST of family, if given
 function Chooser:writeLine(who, RECORD, LIST, family)
 	local keep = family and function(OTHER)

@@ -1061,8 +1061,8 @@ describe("SGO BuildingsTM", function()
 				asked = asked + 1
 				return spotState(...)
 			end
-			assert.equal(6, managementtm.INPUTS.spots(managementtm))
-			assert.equal(6, asked)
+			assert.equal(managementtm.SPOTS_COUNTED, managementtm.INPUTS.spots(managementtm))
+			assert.equal(managementtm.SPOTS_COUNTED, asked)
 		end)
 
 		-- a part of the spots has an extractor of ours, finished or not, one with an advanced one promised

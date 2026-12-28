@@ -93,7 +93,6 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			"buildpower",
 			"lab",
 			"lab:t2",
-			"batch:builder",
 			"batch:rez", -- no rez lacks (order 30)
 		}, NAMES)
 		local FAMILY = {}
@@ -103,7 +102,6 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 		assert.same({
 			{ "batch:army", 0.29999999999999993 },
 			{ "batch:scout", 0.15000000000000002 },
-			{ "batch:builder", 0 },
 			{ "batch:rez", 0 },
 		}, FAMILY)
 	end)
@@ -138,13 +136,13 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 
 	describe("the score", function()
 		it("is the product of the considerations by the weight of the profile", function()
-			-- three spots free, the energy full, the metal low: the considerations of mex at 1; no army on either side,
+			-- three spots free (counted up to two), the energy full, the metal low: the considerations of mex at 1; no army on either side,
 			-- an advantage of 1
 			turnAt(0)
 			local even = 0.7 + 0.3 * (1 - 0.2 / 0.7)
 			local MEX = intent("mex") --[[@as table]]
 			assert.near(0.8 * even, MEX.score, 1e-9)
-			assert.are.same({ 3, 1, 0.2, 1 }, MEX.VALUES)
+			assert.are.same({ 2, 1, 0.2, 1 }, MEX.VALUES)
 			assert.are.same({ 1, 1, 1 }, { MEX.RESULTS[1], MEX.RESULTS[2], MEX.RESULTS[3] })
 			assert.near(even, MEX.RESULTS[4], 1e-9)
 		end)
@@ -433,7 +431,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 
 	describe("the builders of a lab", function()
 		local builders, level ---@type number, integer
-		local LAB = { ready = true }
+		local LAB = {}
 
 		before_each(function()
 			builders, level = 0, 1
@@ -445,51 +443,45 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				Builders = function()
 					return builders
 				end,
-				Labs = function()
-					return { LAB }
-				end,
-				Queued = function()
-					return 0
-				end,
 			}) do
 				world.ai.labstm[name] = fake
 			end
 		end)
 
-		local function gap()
-			return labstm.INPUTS.labBuilders(labstm, LAB)
+		local function due()
+			return (labstm:BuildersDue(LAB))
 		end
 
 		-- order 64 (pandaro): one every alive + 3 units of the lab; no most. Orders 89 and 114: the first at once,
 		-- the second and the third after a unit each
 		it("are due the first at once, two after a unit each, by an advanced lab the first two at once", function()
 			builders, LAB.sinceBuilder = 0, 0
-			assert.are.equal(-1, gap())
+			assert.is_true(due())
 			for alive, after in ipairs({ 1, 1, 6 }) do
 				builders = alive
 				LAB.sinceBuilder = after - 1
-				assert.are.equal(0, gap())
+				assert.is_false(due())
 				LAB.sinceBuilder = after
-				assert.are.equal(-1, gap())
+				assert.is_true(due())
 			end
 			LAB.UNIT, LAB.sinceBuilder = world.DEFS[world.ids.armalab], 0
 			builders = 1
-			assert.are.equal(-1, gap())
+			assert.is_true(due())
 			builders = 2
-			assert.are.equal(0, gap())
+			assert.is_false(due())
 		end)
 
 		it("with 3 alive the fourth after 6 units; with 6 alive the seventh after 9; no most", function()
 			builders, LAB.sinceBuilder = 3, 5
-			assert.are.equal(0, gap())
+			assert.is_false(due())
 			LAB.sinceBuilder = 6
-			assert.are.equal(-1, gap())
+			assert.is_true(due())
 			builders, LAB.sinceBuilder = 6, 8
-			assert.are.equal(0, gap())
+			assert.is_false(due())
 			LAB.sinceBuilder = 9
-			assert.are.equal(-1, gap())
+			assert.is_true(due())
 			builders, LAB.sinceBuilder = 30, 33
-			assert.are.equal(-1, gap())
+			assert.is_true(due())
 		end)
 
 		it("have the rez of a T1 lab wait for the first three, of an advanced lab never", function()
@@ -499,27 +491,6 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			end
 			LAB.UNIT, builders = world.DEFS[world.ids.armalab], 0
 			assert.is_false(labstm:RezWaits(LAB))
-		end)
-
-		it("without a lab that asks, are the ones of the ready lab", function()
-			LAB.sinceBuilder = 1
-			assert.are.equal(-1, labstm.INPUTS.labBuilders(labstm, nil))
-			LAB.ready = false
-			assert.are.equal(0, labstm.INPUTS.labBuilders(labstm, nil))
-			LAB.ready = true
-		end)
-
-		it("make the lab want a builder when one is due, and none else", function()
-			LAB.sinceBuilder = 1
-			turnAt(0)
-			labstm:score(intent("batch:builder"), LAB)
-			local RECORD = intent("batch:builder")
-			assert.is_near(0.85, RECORD.score, 1e-9) -- order 16: not lower when we are ahead
-			assert.same({ -1, 3 }, { unpack(RECORD.VALUES) })
-			assert.same({ "labBuilders", "spots" }, RECORD.NAMES)
-			builders, LAB.sinceBuilder = 2, 0 -- and no unit since the last
-			labstm:score(intent("batch:builder"), LAB)
-			assert.are.equal(0, intent("batch:builder").score)
 		end)
 	end)
 
