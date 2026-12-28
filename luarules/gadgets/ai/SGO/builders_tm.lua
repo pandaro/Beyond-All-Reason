@@ -2162,8 +2162,7 @@ end
 
 --its command is not there: the order failed (the engine drops a build order on a blocked place without a word, and one
 --still on its way looks the same: dropped tells them apart), or a construction it was bound to stopped; or another team
---has the place where it goes to build, or gets there first (placeTaken). A build order that the outbox refused never
---left: the place has no fault, it is given again, once
+--has the place where it goes to build, or gets there first (placeTaken)
 function BuildersTM:check(builder)
 	local cmdID = commandOf(builder.id)
 	local counts = self.counts
@@ -2197,14 +2196,10 @@ function BuildersTM:check(builder)
 		end
 	elseif self:placeTaken(builder) then
 		self:Ready(builder)
-	elseif builder.refused == 1 then
-		builder:BuildAgain()
 	elseif cmdID == CMD.RECLAIM then --the engine reclaims the wreck on the place before it builds (order 53): it waits
 		return
 	elseif cmdID ~= -builder.defID and cmdID ~= CMD.MOVE then
-		if builder.refused >= 2 then
-			self:buildFailed(builder, "refused")
-		elseif self:dropped(builder) then
+		if self:dropped(builder) then
 			self:buildFailed(builder, "dropped")
 		end
 	elseif builder.defID and self:stuck(builder) then
@@ -2225,7 +2220,7 @@ function BuildersTM:dropped(builder)
 	return false
 end
 
---a build order failed on its place, why (dropped by the engine, refused by the outbox twice, stuck): counted, the place
+--a build order failed on its place, why (dropped by the engine, stuck): counted, the place
 --marked, the next job; a line buildfail of the black box, with what blocks the place (blockedCause) and last, 1 if an
 --order had failed there before and the place was given as the last choice
 function BuildersTM:buildFailed(builder, why)

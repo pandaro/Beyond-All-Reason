@@ -1524,47 +1524,16 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 		end)
 
-		-- order 95, 6c: a refused order never left, the place has no fault
-		describe("that the outbox refused", function()
-			local key, orders
-
-			before_each(function()
-				key = commander.key
-				world.refuseOrders = true
-				commander:Build("mex", key, ids.armmex, 300, 300)
-				commander.need = "mex"
-				orders = #world.orders
-			end)
-
-			it("is given again once, its place not failed, its job kept, whatever it does meanwhile", function()
-				world.refuseOrders = false
-				world.units[10].cmd = CMD.MOVE -- the order before
-				world.frame = ORDER_GRACE
-				builderstm:Update()
-				assert.are.equal(orders, #world.orders) -- not before the time of an order
-				world.frame = ORDER_GRACE + 1
-				builderstm:Update()
-				assert.are.equal(orders + 1, #world.orders)
-				assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(10) })
-				assert.are.same({ "mex", "mex", key }, { commander.job, commander.need, commander.key })
-				assert.are.equal(0, builderstm.counts.failed)
-				world.units[10].cmd = nil -- taken by the outbox, dropped by the engine: the place failed, as ever
-				world.frame = 2 * ORDER_GRACE + 2
-				dropped()
-				assert.are.equal(1, builderstm.counts.failed)
-				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
-			end)
-
-			it("and refused again: failed, the next job", function()
-				world.frame = ORDER_GRACE + 1
-				builderstm:Update()
-				assert.are.same({ 0, 2, 300 }, { builderstm.counts.failed, commander.refused, commander.x })
-				world.refuseOrders = false
-				world.frame = 2 * ORDER_GRACE + 2
-				builderstm:Update()
-				assert.are.equal(1, builderstm.counts.failed)
-				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
-			end)
+		-- order 129 (K5-04): only an order that is not valid is refused, the same one again would be too
+		it("that the outbox refused is not given again: a line of the error, and the place failed", function()
+			world.refuseOrders = true
+			commander:Build("mex", commander.key, ids.armmex, 300, 300)
+			assert.matches("^%[SGO order%] refused .* id=10 ", world.echoes[#world.echoes])
+			world.refuseOrders = false
+			world.frame = ORDER_GRACE + 1
+			dropped()
+			assert.are.equal(1, builderstm.counts.failed)
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
 		end)
 
 		-- order 53: the engine puts a RECLAIM of the wreck on the place in front of the build, from afar too
@@ -1669,18 +1638,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.frame = ORDER_GRACE + 1
 				dropped()
 				assert.are.equal(1, failLines("dropped"))
-			end)
-
-			it("refused by the outbox twice, not once", function()
-				world.refuseOrders = true
-				commander:Build("mex", commander.key, ids.armmex, 300, 300)
-				world.frame = ORDER_GRACE + 1
-				builderstm:Update()
-				assert.are.equal(0, failLines("refused"))
-				world.refuseOrders = false
-				world.frame = 2 * ORDER_GRACE + 2
-				builderstm:Update()
-				assert.are.equal(1, failLines("refused"))
 			end)
 
 			it("stuck on its way", function()

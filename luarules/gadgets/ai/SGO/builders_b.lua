@@ -86,7 +86,6 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.helping = false ---@type boolean it helps because it has no need to do
 	self.key = nil ---@type integer? the place that BuildingsTM promised it
 	self.defID = nil ---@type integer? what it builds
-	self.refused = 0 ---@type integer the orders of the job refused by the outbox, in a row (order; BuildersTM:check)
 	self.x, self.z = nil, nil ---@type number?, number? where
 	self.beyond = false ---@type boolean what it builds is beyond the line (CommanderB:pushTurn)
 	self.buildingID = nil ---@type integer? the building it made, or helps
@@ -159,11 +158,6 @@ function BuildersB:Build(job, key, defID, x, z)
 	local tower = Toolbox.TowerPromised(self) and defID or nil
 	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ, self.arrivalFrame, tower, defID)
 	self.lastOrder = string.format("%s %d,%d", job, x, z)
-end
-
---the build order of its job again, that the outbox refused (BuildersTM:check): the job and the place promised stay
-function BuildersB:BuildAgain()
-	self:order(-self.defID, self.BUILD_PARAMS, self.x, self.z)
 end
 
 --a marker behind its last order: a WAIT at the end of its queue, with the frame of that order, that the engine never
@@ -259,7 +253,7 @@ end
 --or it would build from the yard and the lab could not go on. To build, it goes by the road
 --with no threat of ControlAM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first;
 --in flight (order 95) wherever it goes, and when no road is without threat by the one with the least. The
---frame it arrives, by all the turns, and where it is now (order 57: BuildersTM:stuck). Refused by the outbox: counted
+--frame it arrives, by all the turns, and where it is now (order 57: BuildersTM:stuck)
 function BuildersB:order(cmdID, params, toX, toZ)
 	local x, _, z = spGetUnitPosition(self.id)
 	local buildingstm = self.ai.buildingstm
@@ -292,7 +286,6 @@ function BuildersB:order(cmdID, params, toX, toZ)
 	end
 	length = length + Toolbox.Distance(lastX, lastZ, toX, toZ)
 	local speed = self.UNIT.speed ---@type number
-	local given ---@type boolean
 	self.arrivalFrame = frame + (speed > 0 and length / speed * Toolbox.SECOND or 0)
 	if freeX or road > 1 then
 		local n = 0
@@ -309,14 +302,10 @@ function BuildersB:order(cmdID, params, toX, toZ)
 		Toolbox.ClearTail(COMMANDS, n)
 		Toolbox.ClearTail(PARAMS, n)
 		Toolbox.ClearTail(OPTIONS, n)
-		given = OrderQueue.Give(self, COMMANDS, PARAMS, OPTIONS, nil)
-	else
-		given = self.game:GiveOrder(self.id, cmdID, params, 0, "1-1")
-		if not given then
-			OrderQueue.Refused(self.ai, self:Name(), self.id, cmdID, 1)
-		end
+		OrderQueue.Give(self, COMMANDS, PARAMS, OPTIONS, nil)
+	elseif not self.game:GiveOrder(self.id, cmdID, params, 0, "1-1") then
+		OrderQueue.Refused(self.ai, self:Name(), self.id, cmdID, 1)
 	end
-	self.refused = given and 0 or self.refused + 1
 	self.orderFrame = frame
 end
 
