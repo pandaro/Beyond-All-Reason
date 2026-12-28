@@ -99,7 +99,7 @@ end
 
 -- the wounded of the line, healed where they stand by a rez (order 95)
 
---the wounded of the line, in LINE_WOUNDED, once a turn (turnSupports): the units on its posts, of the
+--the wounded of the line, in LINE_WOUNDED, once a turn with a rez (turnSupports): the units on its posts, of the
 --group of raiders too while it waits, not on a leak (nor of the block on its way to the army, BLOCK_KEY), under
 --REPAIRED_HEALTH and not called to a fight
 function MilitaryTM:lookLineWounded()

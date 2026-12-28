@@ -254,6 +254,22 @@ describe("SGO military_rez", function()
 			assert.same({ first.id, 900, 100 }, lastFight())
 		end)
 
+		it("is looked for only with a rez among the supports", function()
+			line(0, { 900, 40 })
+			local looks, look = 0, militarytm.lookLineWounded
+			militarytm.lookLineWounded = function(tm)
+				looks = looks + 1
+				return look(tm)
+			end
+			local radar = M.unit("armmark")
+			militarytm.SUPPORTS = { radar }
+			militarytm:turnSupports()
+			assert.equal(0, looks)
+			militarytm.SUPPORTS = { radar, first, second }
+			militarytm:turnSupports()
+			assert.equal(1, looks)
+		end)
+
 		it("is taken under half of its health, and left at 90%", function()
 			local LINE = line(0, { 900, 60 })
 			local health = function(value)

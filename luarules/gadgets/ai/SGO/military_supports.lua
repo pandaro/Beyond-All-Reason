@@ -31,8 +31,11 @@ end
 
 function MilitaryTM:turnSupports() --a rez to its work, a radar behind the army, else to the rally point
 	local SUPPORTS = self.SUPPORTS
-	if #SUPPORTS > 0 then
-		self:lookLineWounded()
+	for n = 1, #SUPPORTS do
+		if SUPPORTS[n].rez then --only a rez reads the wounded of the line
+			self:lookLineWounded()
+			break
+		end
 	end
 	for n = 1, #SUPPORTS do
 		local support = SUPPORTS[n]
