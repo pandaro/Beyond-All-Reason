@@ -46,7 +46,16 @@ local ECO_HELP = {
 }
 --the jobs of a builder (BuildersB.job) that an eco builder never holds: one that becomes eco with one of them, out of the
 --opening, leaves it (order 14bis: two eco died 2.300 elmos from the base with an order taken before)
-local ECO_DROP = { mex = true, mex2 = true, defence = true, llt = true, radar = true } ---@type table<string, boolean>
+---@type table<string, boolean>
+local ECO_DROP = {
+	mex = true,
+	mex2 = true,
+	seemex = true,
+	reclaimmex = true,
+	defence = true,
+	llt = true,
+	radar = true,
+}
 ---@type table<string, boolean>
 local BASE_JOBS = {
 	storage = true,
@@ -59,7 +68,8 @@ local BASE_JOBS = {
 
 --order 95: the jobs whose place asks if it is safe before it is taken (ControlAM:SafeAt): one on its way there leaves
 --them once it is lost (dropLost). The others would be taken again at once
-local SAFE_JOBS = { mex = true, mex2 = true, geo = true, frontnano = true, defence = true } ---@type table<string, boolean>
+---@type table<string, boolean>
+local SAFE_JOBS = { mex = true, mex2 = true, seemex = true, geo = true, frontnano = true, defence = true }
 --order 95: elmos from the middle of the base within which a builder does not flee: it is already where it would go
 local FLEE_HOME = 500 --@tune 250 1000
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
@@ -807,10 +817,11 @@ end
 --the builder took an extractor or a geothermal (not of the start, not an eco builder): its place, for its radar
 --(expanderRadar) and its tower, that it makes with it before another job (order 53, pandaro: «you are there for that, you
 --do not leave without the mex and the tower»): of level 1 or 2 or the commander, in the opening too, only one that closes an
---open breach or choke (order 96, pandaro: StaticTM:PairTower), and the two places are decided together. The metal stored says only which comes first: if it pays
---the tower the tower, else the extractor. One try: with no place for the tower the extractor alone. Fled, it finishes
---what is left when it is back (pairJob)
-function BuildersTM:pairStart(builder)
+--open breach or choke (order 96, pandaro: StaticTM:PairTower), and the two places are decided together, but the one of
+--what comes after is not promised: another builder may take it (expanderPair). The metal stored says only which comes
+--first: if it pays the tower the tower, else the extractor; with mexFirst (mexFree) always the extractor. One try: with
+--no place for the tower the extractor alone. Fled, it finishes what is left when it is back (pairJob)
+function BuildersTM:pairStart(builder, mexFirst)
 	local kind = builder.job
 	if not PAIR_JOBS[kind] or builder.need == "startMex" or self:limitOf(builder) == "eco" then
 		return
@@ -818,7 +829,7 @@ function BuildersTM:pairStart(builder)
 	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = nil, builder.x, builder.z, builder.key
 	builder.pairDef, builder.pairJob, builder.pairID = builder.defID, kind, false
 	if builder.post ~= "eco" then
-		self:expanderPair(builder)
+		self:expanderPair(builder, mexFirst)
 	end
 end
 
@@ -828,12 +839,12 @@ end
 
 --the tower of the extractor of who expands (pairStart), if it closes something: first, or after in the same cell. The
 --place of what comes after is let go: taken again then (pairJob)
-function BuildersTM:expanderPair(builder)
+function BuildersTM:expanderPair(builder, mexFirst)
 	local start = self:clock()
 	local statictm, buildingstm, mexKey = self.ai.statictm, self.ai.buildingstm, builder.key
 	local key, defID, x, z, why, cell = statictm:PairTower(builder, builder.x, builder.z)
 	self:lap("pair", start)
-	local first = key and self:paysTower(defID)
+	local first = key and not mexFirst and self:paysTower(defID)
 	self:pairLine(builder, key ~= nil, why, key and (first and "tower" or "mex") or "-", defID)
 	if not key then
 		return
@@ -1627,20 +1638,70 @@ function BuildersTM:closestLab(finished, x, z) --the lab of ours finished, or un
 	return best
 end
 
---an extractor on the spot of PlacementTM:Mex: within reach of centreX, centreZ if given, else the next one (nextMex)
+--an extractor on the spot of PlacementTM:Mex: within reach of centreX, centreZ if given, else the next one (nextMex). On one
+--that the engine refuses it goes to see (lookMex)
 function BuildersTM:tryMex(builder, centreX, centreZ, reach)
 	local defID = self:DefOf(builder, "mex")
 	if not defID then
 		return false
 	end
 	local start = self:clock()
-	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, defID, centreX, centreZ, reach)
+	local key, spotX, spotZ, refused = self.ai.placementtm:Mex(builder, defID, centreX, centreZ, reach)
 	self:lap("mex", start)
 	if not key then
 		return false
+	elseif refused then
+		builder:SeeMex(key, defID, spotX, spotZ)
+		return true
 	end
 	builder:Build("mex", key, defID, spotX, spotZ)
 	return true
+end
+
+--order 135 (pandaro: «if there is an extractor of an enemy, I reclaim it»): the builder that goes to a spot refused by the
+--engine (BuildersB:SeeMex), once there: an extractor of the enemy seen on it is reclaimed, and ours comes when it is gone
+--(freeBound); nothing on it any more, ours at once; still refused with no extractor of the enemy, or its reclaim stopped,
+--the place failed (buildFailed). On its way it leaves it as every builder: stuck, or the place taken (placeTaken)
+function BuildersTM:lookMex(builder, cmdID)
+	local reclaims = builder.job == "reclaimmex"
+	local x, _, z = spGetUnitPosition(builder.id)
+	local there = x and Toolbox.Distance(x, z, builder.x, builder.z) <= (builder.UNIT.buildDistance or 0)
+	local halfX, halfZ = self.ai.placesgm:HalfOf(builder.defID, self.ai.buildingstm:FacingOf(builder.key))
+	local BUILDING = self.ai.enemyam:BuildingOn(builder.x, builder.z, halfX, halfZ) ---@type table?
+	local foe = BUILDING and BUILDING.UNIT.category == "mex" and BUILDING or nil
+	if reclaims then
+		if cmdID == CMD.RECLAIM or cmdID == CMD.MOVE or not self:dropped(builder) then
+			return
+		end
+	elseif not there then
+		if not foe and self:placeTaken(builder) then
+			self:Ready(builder)
+			return
+		elseif cmdID == CMD.MOVE and self:stuck(builder) then
+			self:buildFailed(builder, "stuck")
+			return
+		elseif cmdID == CMD.MOVE or not self:dropped(builder) then
+			return
+		end
+	end
+	if foe and not reclaims then
+		builder:ReclaimMex(foe.id)
+	elseif spTestBuildOrder(builder.defID, builder.x, spGetGroundHeight(builder.x, builder.z), builder.z, 0) ~= 0 then
+		self:mexFree(builder, "free")
+	else
+		builder:MexEnd("nothing")
+		self:buildFailed(builder, "refused")
+	end
+end
+
+--the spot where the builder went to see is free, how (BuildersB:MexEnd): its extractor there at once, or the enemy would
+--have the spot again; its tower, if it has one, after (pairStart)
+function BuildersTM:mexFree(builder, how)
+	local need, opening = builder.need, builder.opening
+	builder:MexEnd(how)
+	builder:Build("mex", builder.key, builder.defID, builder.x, builder.z)
+	builder.need, builder.opening = need, opening
+	self:pairStart(builder, true)
 end
 
 --with no intent it can do: the lab of ours that makes something, else the construction of ours closest by road, else the
@@ -2196,6 +2257,8 @@ function BuildersTM:check(builder)
 			counts.failed = counts.failed + 1
 			self:Ready(builder)
 		end
+	elseif builder.job == "seemex" or builder.job == "reclaimmex" then
+		self:lookMex(builder, cmdID)
 	elseif builder.buildingID then
 		if cmdID == nil then --the building is there, not finished: go on with it
 			counts.stalled = counts.stalled + 1
@@ -2227,7 +2290,7 @@ function BuildersTM:dropped(builder)
 	return false
 end
 
---a build order failed on its place, why (dropped by the engine, stuck): counted, the place
+--a build order failed on its place, why (dropped by the engine, stuck, refused: lookMex): counted, the place
 --marked, the next job; a line buildfail of the black box, with what blocks the place (blockedCause) and last, 1 if an
 --order had failed there before and the place was given as the last choice
 function BuildersTM:buildFailed(builder, why)
@@ -2357,13 +2420,16 @@ function BuildersTM:UnitDead(unit)
 	self:freeBound(unitID)
 end
 
---the builders that made or helped the building go on; one that reclaimed a panel builds the nano turret on its place
+--the builders that made or helped the building go on; one that reclaimed a panel builds the nano turret on its place, one
+--that reclaimed an extractor of the enemy (the deaths of every unit come here) ours
 function BuildersTM:freeBound(unitID)
 	for _, builder in ipairs(self.LIST) do
 		if builder.buildingID == unitID and builder.job == "reclaim" then
 			local key, defID, x, z = builder.key, builder.nanoID, builder.x, builder.z
 			builder:Build("nano", key, defID, x, z)
 			builder.need = "buildpower"
+		elseif builder.foeMexID == unitID then
+			self:mexFree(builder, "reclaimed")
 		elseif builder.buildingID == unitID then
 			self:Ready(builder)
 		end

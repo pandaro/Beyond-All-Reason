@@ -62,6 +62,7 @@ function BuildersB:Init()
 	--none since its last antiair tower, and where
 	self.airAfter = nil ---@type string?
 	self.airX, self.airZ = 0, 0 ---@type number, number
+	self.mexFrame = nil ---@type integer? when it took the spot of SeeMex, nil once its end is written (MexEnd)
 	--the places where its orders failed since it last had them all to choose from (BuildersTM:assign)
 	self.TRIED = {} ---@type table<integer, true?>
 	self:Clear()
@@ -79,8 +80,11 @@ function BuildersB:Init()
 end
 
 function BuildersB:Clear() --no job: no place promised to it
+	if self.mexFrame then
+		self:MexEnd("lost")
+	end
 	self.ai.alliesam:Unpromise(self.id)
-	self.job = nil ---@type string? mex, solar, wind, storage, nano, lab, llt, assist, reclaim
+	self.job = nil ---@type string? mex, solar, wind, storage, nano, lab, llt, assist, reclaim, seemex, reclaimmex
 	self.need = nil ---@type string? why: the name of the intent, help, or the job of the opening
 	self.opening = false ---@type boolean the job is of the opening (ManagementTM:OpeningJobs)
 	self.helping = false ---@type boolean it helps because it has no need to do
@@ -93,6 +97,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.antiair = false ---@type boolean what it builds is a tower of the air (BuildersTM:AntiairJob): an eco keeps it
 	self.assistLab = false ---@type boolean the building it helps is a lab
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
+	self.foeMexID = nil ---@type integer? the extractor of the enemy that it reclaims (ReclaimMex)
 	self.shelterID = nil ---@type integer? the nano turret of ours that it fled to and guards (BuildersTM:shelter)
 	self.leaderID = nil ---@type integer? the builder that it follows (Follow)
 	self.rezCell = nil ---@type integer? the cell of wrecks of an engineer (ReclaimArea)
@@ -235,6 +240,47 @@ function BuildersB:Reclaim(panelID, key, nanoID, x, z)
 	self.lastOrder = "reclaim " .. panelID
 end
 
+--it goes to the metal spot key at x, z, promised to it for the extractor defID, that the engine refuses: job seemex. There
+--BuildersTM:lookMex says what comes next
+function BuildersB:SeeMex(key, defID, x, z)
+	self:Clear()
+	self.job, self.key, self.defID, self.x, self.z = "seemex", key, defID, x, z
+	self.why, self.mexFrame = MilitaryTM.JobWhy("mex"), spGetGameFrame()
+	local MOVE = self.MOVE_PARAMS
+	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
+	self:order(CMD.MOVE, MOVE, x, z)
+	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, self.ai.buildingstm:FacingOf(key))
+	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ, self.arrivalFrame, nil, defID)
+	self.lastOrder = string.format("seemex %d,%d", x, z)
+end
+
+--it reclaims the extractor of the enemy mexID on the spot of SeeMex, that stays promised to it: job reclaimmex
+function BuildersB:ReclaimMex(mexID)
+	self.job, self.foeMexID = "reclaimmex", mexID
+	self.GUARD_PARAMS[1] = mexID
+	self:order(CMD.RECLAIM, self.GUARD_PARAMS, self.x, self.z)
+	self.lastOrder = "reclaimmex " .. mexID
+end
+
+--"[SGO bb] <frame> <team> mexreclaim unit=20 spot=12 end=reclaimed why=- seconds=41": how a spot of SeeMex ended: reclaimed,
+--the extractor of the enemy is gone; free, nothing on it any more; nothing, still refused and no extractor of the enemy
+--there; lost, the builder left it, why dead, fled or left (a danger there, another job). The seconds since it was taken
+function BuildersB:MexEnd(how)
+	local frame, start = spGetGameFrame(), self.mexFrame
+	self.mexFrame = nil
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local why = "-"
+	if how == "lost" then
+		local CARD = self.ai.alliesam:Unit(self.id) ---@type table?
+		why = (not CARD or CARD.dead) and "dead" or self.ai.alliesam:Fled(self.id) and "fled" or "left"
+	end
+	local text = "unit=%d spot=%d end=%s why=%s seconds=%d"
+	text = string.format(text, self.id, -self.key, how, why, (frame - start) / Toolbox.SECOND)
+	DebugGM.BB(frame, self.ai.id, "mexreclaim", text)
+end
+
 function BuildersB:arrival(x, z) --the frame when it arrives at x, z in a straight line at its speed
 	local unitX, _, unitZ = spGetUnitPosition(self.id)
 	local speed = self.UNIT.speed ---@type number
@@ -250,7 +296,7 @@ function BuildersB:Bind(buildingID) --its building is there: the place is no mor
 end
 
 --a builder in a block of ours that goes to another cell leaves it first, to the corridor; one just out of the lab always,
---or it would build from the yard and the lab could not go on. To build, it goes by the road
+--or it would build from the yard and the lab could not go on. To build, or to a spot of SeeMex, it goes by the road
 --with no threat of ControlAM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first;
 --in flight (order 95) wherever it goes, and when no road is without threat by the one with the least. The
 --frame it arrives, by all the turns, and where it is now (order 57: BuildersTM:stuck)
@@ -269,7 +315,7 @@ function BuildersB:order(cmdID, params, toX, toZ)
 	self.leaving = false
 	local controlam = self.ai.controlam
 	local flees, road = self.ai.alliesam:Fled(self.id), 0
-	if x and (cmdID < 0 or flees) then
+	if x and (cmdID < 0 or flees or self.job == "seemex") then
 		local safe, _, least = controlam:SafeRoad(self.UNIT, x, z, toX, toZ, self.id)
 		road = safe or flees and least or 0
 	end

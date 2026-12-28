@@ -55,7 +55,7 @@ end
 
 --the spot for the extractor defID of the builder, promised to it: its key and x, z; nil if none. With centreX, centreZ
 --(the jobs of the opening) the closest by road of the closest ones in a straight line within reach of them; for the
---commander where it may work (keepArea). Without them the next extractor (nextMex)
+--commander where it may work (keepArea). Without them the next extractor (nextMex), then true if the engine refuses it
 function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	if not centreX then
 		return self:nextMex(builder, defID)
@@ -74,8 +74,10 @@ end
 --the next extractor of a builder (order 111, pandaro): of the spots not ours that it reaches (BuildingsTM:OpenSpots) the
 --one of the highest value, (1 - p) over the distance from it, p how far the spot is between us and them
 --(ControlAM:Advance): near it and toward home. It takes it if it may
---(mayMex), else it looks at the next one; none, and the builder does something else. The commander by its own rule
---(frontMex)
+--(mayMex), else it looks at the next one; none, and the builder does something else. One that the engine refuses, where we
+--know of nothing, is taken all the same (order 135, pandaro: an extractor of the enemy never seen, that the builder
+--reclaims: BuildersTM:lookMex), and true comes after x, z; only once, till who failed there is forgiven (TakeSpot). The
+--commander by its own rule (frontMex)
 function PlacementTM:nextMex(builder, defID)
 	if builder.isCommander then
 		return self:frontMex(builder, defID)
@@ -97,8 +99,11 @@ function PlacementTM:nextMex(builder, defID)
 		end
 		local k = table.remove(OPEN, best) ---@type integer
 		if self:mayMex(builder, x, z, k) then
-			self:mexLine(builder, x, z, k, VALUES[k], denied)
-			return buildingstm:TakeSpot(k, defID, builder.id)
+			local key, spotX, spotZ, refused = buildingstm:TakeSpot(k, defID, builder.id, true)
+			if key then
+				self:mexLine(builder, x, z, k, VALUES[k], denied, refused)
+				return key, spotX, spotZ, refused
+			end
 		end
 	end
 	return nil
@@ -120,9 +125,9 @@ function PlacementTM:freeSpot(builder, x, z, k)
 end
 
 --"[SGO bb] <frame> <team> nextmex unit=20 spot=12 x=3000 z=2500 value=0.000912 advance=0.31 distance=760 side=behind
---denied=2" at every extractor that nextMex takes: its value, p and distance, whether it is behind the line or ahead of it
---(none: no line), and how many of a higher value the builder might not take
-function PlacementTM:mexLine(builder, x, z, k, value, denied)
+--denied=2 refused=no" at every extractor that nextMex takes: its value, p and distance, whether it is behind the line or
+--ahead of it (none: no line), how many of a higher value the builder might not take, and yes if the engine refuses it
+function PlacementTM:mexLine(builder, x, z, k, value, denied, refused)
 	if not DebugGM.BLACKBOX then
 		return
 	end
@@ -130,9 +135,10 @@ function PlacementTM:mexLine(builder, x, z, k, value, denied)
 	local p = self.ai.controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
 	local behind = self.ai.tactictm:BehindLine(spotX, spotZ)
 	local side = behind and "behind" or behind == false and "ahead" or "none"
-	local text = "unit=%d spot=%d x=%d z=%d value=%.6f advance=%.2f distance=%d side=%s denied=%d"
+	local text = "unit=%d spot=%d x=%d z=%d value=%.6f advance=%.2f distance=%d side=%s denied=%d refused=%s"
 	local distance = Toolbox.Distance(x, z, spotX, spotZ)
-	text = string.format(text, builder.id, k, spotX, spotZ, value, p, distance, side, denied)
+	local answer = refused and "yes" or "no"
+	text = string.format(text, builder.id, k, spotX, spotZ, value, p, distance, side, denied, answer)
 	DebugGM.BB(Spring.GetGameFrame(), self.teamId, "nextmex", text)
 end
 

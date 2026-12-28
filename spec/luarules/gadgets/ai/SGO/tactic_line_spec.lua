@@ -273,7 +273,8 @@ describe("SGO TacticTM", function()
 					buildingstm:Release(key, 301)
 				end
 				for n = before + 1, #world.echoes do
-					local side, denied = world.echoes[n]:match(" nextmex unit=301 .* side=(%a+) denied=(%d+)$")
+					local side, denied =
+						world.echoes[n]:match(" nextmex unit=301 .* side=(%a+) denied=(%d+) refused=no$")
 					if side then
 						return { key, side, tonumber(denied) }
 					end

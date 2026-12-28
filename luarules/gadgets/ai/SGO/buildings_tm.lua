@@ -553,16 +553,21 @@ function BuildingsTM:boldLine(spot, k)
 	)
 end
 
---the spot k promised to builderID for the extractor defID; its key and x, z, nil if the engine says no
-function BuildingsTM:TakeSpot(k, defID, builderID)
+--the spot k promised to builderID for the extractor defID; its key and x, z, nil if the engine says no. With anyway
+--(PlacementTM:nextMex) promised also if the engine says no, but where an order failed already, and true after x, z then
+function BuildingsTM:TakeSpot(k, defID, builderID, anyway)
 	local spot = self.SPOTS[k] ---@type table
-	if self.SPOT_STATE[k] ~= 0 or spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0 then
+	if self.SPOT_STATE[k] ~= 0 then
+		return
+	end
+	local refused = spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0
+	if refused and (not anyway or self.FAILED[-k]) then
 		return
 	end
 	self.SPOT_STATE[k] = -builderID
 	self:DrawDebug()
 	self:boldLine(spot, k)
-	return -k, spot.x, spot.z
+	return -k, spot.x, spot.z, refused or nil
 end
 
 --the spots with an extractor of ours finished that the advanced extractor defID may go on (of a lower level, without one

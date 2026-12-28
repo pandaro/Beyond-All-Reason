@@ -690,6 +690,151 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
 		end)
 
+		-- order 135, 133 item 2 (pandaro: «if there is an extractor of an enemy, I reclaim it»)
+		describe("the closest spot refused by the engine", function()
+			local THIRD, FOE = SPOTS[3], 810
+			local refused ---@type boolean
+
+			local function lineOf(kind) -- the last line of the kind in the black box, after its name
+				for n = #world.echoes, 1, -1 do
+					local text = type(world.echoes[n]) == "string" and world.echoes[n]:match(" " .. kind .. " (.*)$")
+					if text then
+						return text
+					end
+				end
+			end
+
+			local function foeMex() -- an extractor of the enemy on the spot, in sight
+				SgoTeam.place(world, FOE, "armmex", 1, THIRD.x, THIRD.z, SgoTeam.ENEMY_TEAM)
+				world.statics[FOE] = { id = FOE, UNIT = world.DEFS[ids.armmex], POS = { x = THIRD.x, z = THIRD.z } }
+			end
+
+			local function turn(cmdID, x, z) -- a turn later, with the command cmdID, at x, z if given
+				local unit = world.units[20]
+				unit.cmd, unit.x, unit.z = cmdID, x or unit.x, z or unit.z
+				world.frame = world.frame + 60
+				builderstm:Update()
+			end
+
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+				energyFine()
+				world.DEFS[ids.armck].buildDistance = 130
+				refused = true
+				world.blocked = function(defID, x)
+					return refused and defID == ids.armmex and x == THIRD.x
+				end
+				world.units[20].x, world.units[20].z = 1000, 350
+				builder:OwnerBuilt()
+			end)
+
+			it("is promised to the builder, that goes there; the others choose another", function()
+				assert.are.same({ CMD.MOVE, THIRD.x, THIRD.z }, { orderOf(20) })
+				assert.are.same(
+					{ "seemex", "expansion", -20 },
+					{ builder.job, builder.need, buildingstm.SPOT_STATE[3] }
+				)
+				assert.is_truthy(lineOf("nextmex"):find("^unit=20 spot=3 .* refused=yes$"))
+				assert.equal(20, world.ai.alliesam:PromiseOn(THIRD.x, THIRD.z, 0, 0, SgoTeam.TEAM + 1).builder)
+				SgoTeam.place(world, 21, "armck", cell(4, 2), 1000, 350)
+				local other = SgoTeam.behaviour(world, 21)
+				other.post = "expansion"
+				other:OwnerBuilt()
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(21) })
+				assert.is_truthy(lineOf("nextmex"):find("^unit=21 spot=2 .* refused=no$"))
+			end)
+
+			it("with an extractor of the enemy there: reclaimed, then ours", function()
+				local orders = #world.orders
+				turn(CMD.MOVE)
+				assert.are.same({ "seemex", orders }, { builder.job, #world.orders }) -- on its way
+				foeMex()
+				turn(CMD.MOVE, 1000, 640)
+				assert.are.same({ CMD.RECLAIM, FOE }, { orderOf(20) })
+				assert.are.same({ "reclaimmex", -20 }, { builder.job, buildingstm.SPOT_STATE[3] })
+				orders = #world.orders
+				turn(CMD.RECLAIM)
+				assert.are.same({ "reclaimmex", orders }, { builder.job, #world.orders })
+				refused, world.statics[FOE] = false, nil
+				SgoTeam.dead(world, FOE)
+				assert.are.same({ -ids.armmex, THIRD.x, THIRD.z }, { orderOf(20) })
+				assert.are.same({ "mex", "expansion", -20 }, { builder.job, builder.need, buildingstm.SPOT_STATE[3] })
+				assert.equal("unit=20 spot=3 end=reclaimed why=- seconds=6", lineOf("mexreclaim"))
+			end)
+
+			it("found free: ours at once", function()
+				refused = false
+				turn(CMD.MOVE, 1000, 640)
+				assert.are.same({ -ids.armmex, THIRD.x, THIRD.z }, { orderOf(20) })
+				assert.equal("unit=20 spot=3 end=free why=- seconds=2", lineOf("mexreclaim"))
+			end)
+
+			it("found free with a breach near and the metal of a tower: the extractor first, then it", function()
+				statictm.byCost = function()
+					return { ids.armllt }
+				end
+				world.metal, world.metalStorage = 500, 1000
+				needsAt(world.frame)
+				world.breaches[1001] = { cell(4, 2) }
+				refused = false
+				turn(CMD.MOVE, 1000, 640)
+				assert.are.same({ -ids.armmex, THIRD.x, THIRD.z }, { orderOf(20) })
+				assert.are.same({ "mex", "tower", -20 }, { builder.job, builder.pairNext, buildingstm.SPOT_STATE[3] })
+			end)
+
+			it("still refused with no extractor of the enemy: the place failed, the next one", function()
+				turn(CMD.MOVE, 1000, 640)
+				assert.is_truthy(buildingstm.FAILED[-3])
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
+				assert.equal("unit=20 spot=3 end=nothing why=- seconds=2", lineOf("mexreclaim"))
+				assert.is_nil((buildingstm:TakeSpot(3, ids.armmex, 21, true))) -- failed: not gone to again
+			end)
+
+			it("the reclaim stopped: the place failed", function()
+				foeMex()
+				turn(CMD.MOVE, 1000, 640)
+				turn(nil)
+				assert.equal("reclaimmex", builder.job) -- its order may be on its way
+				SgoTeam.markerArrived(world, 20)
+				turn(nil)
+				assert.is_truthy(buildingstm.FAILED[-3])
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
+			end)
+
+			it("fled or dead: free again, on its way and while it reclaims", function()
+				foeMex()
+				turn(CMD.MOVE, 1000, 640)
+				assert.equal("reclaimmex", builder.job)
+				world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[ids.armwar], x = 1000, z = 660 }
+				builderstm:flee(world.frame)
+				assert.are.same({ true, 0 }, { world.ai.alliesam:Fled(20), buildingstm.SPOT_STATE[3] })
+				assert.equal("unit=20 spot=3 end=lost why=fled seconds=2", lineOf("mexreclaim"))
+				world.ai.enemyam.LIST[1], world.statics[FOE] = nil, nil
+				builderstm:flee(world.frame) -- back
+				builderstm:assign(builder)
+				assert.are.same({ "seemex", -20 }, { builder.job, buildingstm.SPOT_STATE[3] })
+				SgoTeam.dead(world, 20)
+				assert.equal(0, buildingstm.SPOT_STATE[3])
+				assert.equal("unit=20 spot=3 end=lost why=dead seconds=0", lineOf("mexreclaim"))
+			end)
+
+			it("lost to the enemy on its way: left, as every extractor", function()
+				world.units[20].x, world.units[20].z = 384, 384
+				world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[ids.armwar], x = 1000, z = 760 }
+				builderstm:flee(world.frame)
+				assert.are.same({ false, 0 }, { world.ai.alliesam:Fled(20), buildingstm.SPOT_STATE[3] })
+				assert.is_truthy(lineOf("mexreclaim"):find("end=lost why=left"))
+			end)
+
+			it("with an extractor of the enemy already seen is not chosen, as before", function()
+				assert.equal("seemex", builder.job) -- not seen yet
+				builderstm:release(builder)
+				foeMex()
+				builderstm:assign(builder)
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
+			end)
+		end)
+
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
 			buildingstm:TakeSpot(1, ids.armmex, 103)
 			buildingstm:TakeSpot(2, ids.armmex, 104)
