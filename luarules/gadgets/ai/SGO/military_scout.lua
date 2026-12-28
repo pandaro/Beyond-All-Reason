@@ -27,10 +27,10 @@
 --the enemy has finished its retreat, at a cell or back home (endDangers), or the enemy is dead (pandaro): never a
 --way back half way. In the circle of the danger, the enemy still known there (stillIn), the retreat is not finished. The
 --danger of scouts that make no more trips goes to the next one that picks (takeOver).
---Flight (order 134, pandaro), of a scout of the ground that explores: a mobile enemy in sight that can hit it is about to
+--Flight (order 134, pandaro), of a scout of the ground that explores, or is on a leak (scoutLeak): a mobile enemy in sight that can hit it is about to
 --have it in range (its range and DANGER_MARGIN): it runs away from all of them, from each the more the closer the scout is
 --to its fire, by the open way closest to that (flightTo), a new MOVE at every turn of the hunt; out of the range and
---the margin of all, it picks again. It starts from the event of the sight, and is looked at again only for a scout with an
+--the margin of all, it picks again, or goes back in front of its leak. It starts from the event of the sight, and is looked at again only for a scout with an
 --enemy close (isClose), asked at its turn: with none in sight nothing is looked at.
 --Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) only if it hits it and nobody hits the scout (hitsSafe: order 103, 6), the
@@ -249,6 +249,7 @@ function MilitaryTM:turnScouts(frame)
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
+		scout.close = scout.close or self:isClose(scout, x, z)
 		if scout.leak then --it sees a leak: it does not scout
 			if x then
 				self:scoutLeak(scout, x, z, frame)
@@ -278,7 +279,6 @@ function MilitaryTM:turnScouts(frame)
 					self:endDangers(scout, x, z, "trip")
 				end
 			end
-			scout.close = scout.close or self:isClose(scout, x, z)
 			if look and scout.armed and not (scout.aggress or scout.alarm or scout.pushTrip or scout.FLIGHT.on) then
 				self:preyFor(scout, x, z, frame)
 			end
@@ -1071,7 +1071,8 @@ function MilitaryTM:isClose(scout, x, z)
 end
 
 --the enemies in sight that have the scout at x, z within their reach (reachOf), in AWAY: the way out is the sum of the ways
---away from each, as long as the scout is within its reach. Each is a danger, where it is now. true if there is one
+--away from each, as long as the scout is within its reach. Each is a danger, where it is now, but on a leak. true if
+--there is one
 function MilitaryTM:lookFlight(scout, x, z, frame)
 	local enemyam, AWAY = self.ai.enemyam, self.AWAY
 	AWAY.x, AWAY.z, AWAY.id, AWAY.depth, AWAY.count = 0, 0, nil, 0, 0
@@ -1086,10 +1087,31 @@ function MilitaryTM:lookFlight(scout, x, z, frame)
 				AWAY.id, AWAY.name, AWAY.depth, AWAY.reach = SEEN.id, SEEN.UNIT.name, depth, reach
 				AWAY.enemyX, AWAY.enemyZ = SEEN.x, SEEN.z
 			end
-			self:addDanger(scout, SEEN.id, SEEN.x, SEEN.z, reach, frame)
+			if not scout.leak then
+				self:addDanger(scout, SEEN.id, SEEN.x, SEEN.z, reach, frame)
+			end
 		end
 	end
 	return AWAY.id ~= nil
+end
+
+--how far from x, z along the way wayX, wayZ, far or the first point after it that no enemy in sight has within its reach
+--(reachOf). Once it grows all are looked at again
+function MilitaryTM:pastReach(x, z, wayX, wayZ, far)
+	local enemyam, before = self.ai.enemyam, -1
+	while far > before do
+		before = far
+		for n = 1, enemyam:InSight() do
+			local SEEN = enemyam.SIGHT[n]
+			local reach, dx, dz = reachOf(SEEN) or 0, SEEN.x - x, SEEN.z - z
+			local ahead, aside = dx * wayX + dz * wayZ, dz * wayX - dx * wayZ
+			local half = mathSqrt(mathMax(0, reach * reach - aside * aside))
+			if far > ahead - half and far < ahead + half then
+				far = ahead + half
+			end
+		end
+	end
+	return far
 end
 
 --where the scout at x, z flees: a cell past the reach it is the deepest in (AWAY), by the first of FLIGHT_TURNS that is
@@ -1137,13 +1159,14 @@ function MilitaryTM:flightOpen(scout, x, z, toX, toZ)
 	return true
 end
 
---a scout with an enemy close, how: its alarm (nil: none). true if it flees, or its flight is just over, no way open any more too, and it picked again;
+--a scout with an enemy close, how: its alarm (nil: none). true if it flees, or its flight is just over, no way open any
+--more too: it picks again, or goes back in front of its leak;
 --else, with no way out, danger if the enemy is new to it: it picks again, as for one ahead on its road
 function MilitaryTM:scoutFlees(scout, how, frame)
 	local FLIGHT, x, z = scout.FLIGHT, scout:Position()
 	scout.close = self:isClose(scout, x, z)
-	if not x or scout.aggress or scout.pushTrip or scout.leak then
-		self:endFlight(scout, scout.pushTrip and "push" or "leak", frame)
+	if not x or scout.aggress or scout.pushTrip then
+		self:endFlight(scout, "push", frame)
 		return false, how
 	end
 	local AWAY, met, toX, toZ = self.AWAY, self:lookFlight(scout, x, z, frame), nil, nil
@@ -1154,7 +1177,12 @@ function MilitaryTM:scoutFlees(scout, how, frame)
 		local ENEMY = self.ai.enemyam.ENEMIES[FLIGHT.id]
 		local away = met and "shut" or ENEMY and ENEMY.set == "los" and "away" or "lost"
 		self:endFlight(scout, self.ai.enemyam:Alive(FLIGHT.id) and away or "killed", frame)
-		self:pickCell(scout, x, z)
+		if scout.leak then
+			scout.lineX = nil --a new MOVE (linePlace)
+			self:scoutLeak(scout, x, z, frame)
+		else
+			self:pickCell(scout, x, z)
+		end
 		return true
 	elseif not toX then
 		local known = not met or self:knownDanger(scout, AWAY.enemyX, AWAY.enemyZ)
@@ -1177,8 +1205,8 @@ function MilitaryTM:scoutFlees(scout, how, frame)
 end
 
 --the flight of the scout is over, if it is on; how: away (out of the reach of all), shut (no way is open any more), lost
---(its enemy is out of sight),
---killed (its enemy), dead (the scout), push, leak (it has another job). The line flight of the black box: how long it was,
+--(its enemy is out of sight), killed (its enemy), dead (the scout), push (it goes to look at the target of one). The line
+--flight of the black box: how long it was,
 --how far from where it began, how far the enemy is now (-1: not known), if on a leak
 function MilitaryTM:endFlight(scout, how, frame)
 	local FLIGHT = scout.FLIGHT

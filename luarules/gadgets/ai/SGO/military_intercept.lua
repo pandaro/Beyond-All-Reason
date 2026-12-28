@@ -8,14 +8,16 @@
 --group lost, they stand at the post of the leak (TacticTM:leakPost), in a row, and fight what comes as every line.
 --A scout of the ground that is armed (order 71: not a plane, a radar plane, one on the trip of a push) goes to every leak
 --in our section, whatever shoots there, but to see it (pandaro, 24 December: a scout does one job, it scouts): one a
---leak (interceptScout), that stays where it sees it from (scoutLeak) and scouts again when the leak is over. It is not of
---the group, in no line, and it attacks nobody.
+--leak (interceptScout), that stays in front of it, on the side where it goes, where it sees it from (scoutLeak; order 134,
+--pandaro), flees as every scout when one of them is about to have it in range (scoutFlees, military_scout.lua), and scouts
+--again when the leak is over. It is not of the group, in no line, and it attacks nobody.
 --The black box: a line leak event=go for every unit that goes (interceptGo; from=scout: the one that sees), event=meet
 --for every hunter at every turn of the army (huntPlaces), a line leakdead when one of the group dies on a leak (InterceptorDead, order 70)
 
 local GUARD_KEY = Toolbox.GUARD_KEY
 
 local HUGE = math.huge
+local EIGHTH = math.cos(math.pi / 4) --the cosine and the sine of an eighth of a turn
 
 local spGetGameFrame = Spring.GetGameFrame
 
@@ -306,17 +308,48 @@ function MilitaryTM:huntPlaces(LINE, BLOB, frame, say)
 	end
 end
 
---the scout at x, z on a leak, at every turn: a MOVE (linePlace: again only once the place moved more than LINE_MOVE) to
---where it sees the blob from, or where the blob was last if it is lost, and no closer: on its side of it, at its sight
---less LINE_MOVE, that the blob may move before the next MOVE; so it goes back in front of one that comes. It stops where
---no enemy tower may fire at it (outOfTowers)
+--the scout at x, z on a leak, at every turn, and as soon as it does not flee any more: a MOVE in front of the blob, or of
+--where it was last if it is lost (leakFront), at its sight less LINE_MOVE, that a blob that stands may move before the next
+--MOVE (linePlace); one that goes on comes closer by its road of a turn, and the MOVE is given again at every turn. Farther
+--where that is within the reach of an enemy in sight (pastReach). It stops where no enemy tower may fire at it (outOfTowers)
 function MilitaryTM:scoutLeak(scout, x, z, frame)
+	if scout.FLIGHT.on then
+		return
+	end
 	local blobX, blobZ = scout.leak.blobX, scout.leak.blobZ
-	local far = math.max(0, (scout.UNIT.sightDistance or 0) - MilitaryTM.LINE_MOVE)
-	local distance = Toolbox.Distance(x, z, blobX, blobZ)
-	local t = distance > 0 and far / distance or 0
-	local toX, toZ = self:outOfTowers(scout.UNIT, x, z, blobX + (x - blobX) * t, blobZ + (z - blobZ) * t)
-	self:linePlace(scout, toX, toZ, frame)
+	local wayX, wayZ, speed = self:leakFront(scout.leak, x, z)
+	local closer = math.min(MilitaryTM.LINE_MOVE, speed * Schedule.STEP / Toolbox.SECOND)
+	local far = math.max(0, (scout.UNIT.sightDistance or 0) - MilitaryTM.LINE_MOVE + closer)
+	far = self:pastReach(blobX, blobZ, wayX, wayZ, far)
+	local toX, toZ = self:outOfTowers(scout.UNIT, x, z, blobX + far * wayX, blobZ + far * wayZ)
+	self:linePlace(scout, toX, toZ, frame, speed > 0)
+end
+
+--the way from the middle of the leak to the place of its scout at x, z, of length 1: where its blob goes, or the closest of
+--its units if they are not all of the blob (inside); the side of the scout with one that stands or is lost. From another
+--side an eighth of a turn at a time: it goes around them, not through. And how fast they go, in elmos a second
+function MilitaryTM:leakFront(LEAK, x, z)
+	local enemyam, distance = self.ai.enemyam, Toolbox.Distance(x, z, LEAK.blobX, LEAK.blobZ)
+	local sideX, sideZ = 0, 0 ---@type number, number
+	if distance > 0 then
+		sideX, sideZ = (x - LEAK.blobX) / distance, (z - LEAK.blobZ) / distance
+	end
+	local GROUP = nil ---@type table?
+	if LEAK.inside then
+		GROUP = enemyam:ClosestOf(LEAK.IDS, LEAK.idCount, LEAK.blobX, LEAK.blobZ)
+	else
+		GROUP = enemyam:BlobByID(LEAK.blobId)
+	end
+	local speed = GROUP and Toolbox.Distance(GROUP.VELOCITY.x, GROUP.VELOCITY.z, 0, 0) or 0
+	if not GROUP or speed <= 0 then
+		return sideX, sideZ, 0
+	end
+	local wayX, wayZ = GROUP.VELOCITY.x / speed, GROUP.VELOCITY.z / speed
+	if distance <= 0 or sideX * wayX + sideZ * wayZ >= EIGHTH then
+		return wayX, wayZ, speed
+	end
+	local turn = sideX * wayZ >= sideZ * wayX and EIGHTH or -EIGHTH
+	return sideX * EIGHTH - sideZ * turn, sideX * turn + sideZ * EIGHTH, speed
 end
 
 --the last point of the straight way of a scout of type UNIT from x, z to toX, toZ before an enemy tower may fire at it

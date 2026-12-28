@@ -653,6 +653,102 @@ describe("SGO military_intercept", function()
 			assert.same({ 2, 1000, 384 }, { moves() })
 		end)
 
+		-- order 134, 3 (pandaro): in front of the group, in sight, out of its fire
+		describe("in front of the group", function()
+			local SIGHT, RANGE, SPEED = 600, 180, 132 -- of armflea, of armpw, of armflea in elmos a second
+			local BLOB, LEAK ---@type table, table
+
+			-- so many frames of the hunt and of the turn of the scouts: the group and the scout go on; the closest that the
+			-- scout was to the enemy
+			local function go(frames)
+				local flea, enemy, closest = world.units[scout.id], world.units[900], math.huge
+				for _ = 1, frames / 15 do
+					world.frame = world.frame + 15
+					for _, axis in ipairs({ "x", "z" }) do
+						BLOB.POS[axis] = BLOB.POS[axis] + BLOB.VELOCITY[axis] / 2
+						enemy[axis] = BLOB.POS[axis]
+					end
+					LEAK.blobX, LEAK.blobZ = BLOB.POS.x, BLOB.POS.z
+					local _, x, z = moves()
+					if x then
+						local dx, dz = x - flea.x, z - flea.z
+						local part = math.min(1, SPEED / 2 / math.max(1, math.sqrt(dx * dx + dz * dz)))
+						flea.x, flea.z = flea.x + dx * part, flea.z + dz * part
+					end
+					militarytm:scoutAlarms(world.frame)
+					if world.frame % 60 == 0 then
+						militarytm:turnScouts(world.frame)
+					end
+					closest = math.min(closest, math.sqrt((flea.x - enemy.x) ^ 2 + (flea.z - enemy.z) ^ 2))
+				end
+				return closest
+			end
+
+			-- of the scout from the group: how far, and how much of it is where the group goes (1: all)
+			local function place()
+				local flea, VELOCITY = world.units[scout.id], BLOB.VELOCITY
+				local dx, dz = flea.x - BLOB.POS.x, flea.z - BLOB.POS.z
+				local far = math.sqrt(dx * dx + dz * dz)
+				return far, (dx * VELOCITY.x + dz * VELOCITY.z) / far / math.sqrt(VELOCITY.x ^ 2 + VELOCITY.z ^ 2)
+			end
+
+			before_each(function()
+				world.frame, world.sideX, world.sideZ = 0, 32, 32
+				world.grid:Init()
+				world.env.Game.mapSizeX, world.env.Game.mapSizeZ = 8192, 8192
+				BLOB = M.newBlob(7, 3000, 3000, 54)
+				world.blobs.G = { BLOB }
+				SgoTeam.place(world, 900, "armpw", 1, 3000, 3000, SgoTeam.ENEMY_TEAM)
+				local UNIT = setmetatable({ RANGE = { G = RANGE } }, { __index = world.DEFS[world.ids.armpw] })
+				world.enemies[1] = { id = 900, set = "los", UNIT = UNIT }
+				world.enemyUnits[900] = world.enemies[1]
+				LEAK = { key = -3, blobId = 7, blobX = 3000, blobZ = 3000, IDS = { 900 }, idCount = 1, inside = false }
+				scout.leak, scout.TRIP.on = LEAK, false
+				world.units[scout.id].x, world.units[scout.id].z = 3000, 3500 -- at its side
+			end)
+
+			it(
+				"that goes on: in front, in sight, out of its range; its road changed or back, in front again",
+				function()
+					for _, WAY in ipairs({ { 60, 0 }, { 0, 60 }, { 0, -60 } }) do
+						BLOB.VELOCITY.x, BLOB.VELOCITY.z = WAY[1], WAY[2]
+						assert.is_true(go(900) > RANGE)
+						for _ = 1, 10 do
+							assert.is_true(go(60) > RANGE)
+							local far, front = place()
+							assert.is_true(far <= SIGHT and front > 0.9, far .. " " .. front)
+						end
+					end
+				end
+			)
+
+			it("where it would see it from is in its fire: farther, out of it", function()
+				world.enemies[1].UNIT = setmetatable({ RANGE = { G = 700 } }, { __index = world.DEFS[world.ids.armpw] })
+				world.units[scout.id].x, world.units[scout.id].z = 4000, 3000
+				BLOB.VELOCITY.x = 60
+				militarytm:turnScouts(60)
+				assert.same({ 1, 3000 + 900, 3000 }, { moves() })
+			end)
+
+			it("one that chases it: it flees, on a leak, and goes back in front", function()
+				BLOB.VELOCITY.z = 110
+				assert.is_true(go(900) > RANGE)
+				assert.is_true(#M.lines(" flight event=start scout=%d+ def=armflea enemy=900 .* leak=1$") > 0)
+				assert.is_true(#M.lines(" flight event=end scout=%d+ enemy=900 how=away .* leak=1$") > 0)
+				assert.same({ {}, nil, LEAK }, { militarytm.DANGERS, scout.targetCell, scout.leak })
+				assert.is_true(select(2, place()) > 0.9)
+			end)
+
+			it("some of its units only: where the closest of them goes, not the blob", function()
+				LEAK.inside = true
+				BLOB.VELOCITY.x = 60
+				world.units[900].vz = -2
+				world.units[scout.id].x, world.units[scout.id].z = 3000, 2500
+				militarytm:turnScouts(60)
+				assert.same({ 1, 3000, 3000 - 450 - 60 * 57 / 30 }, { moves() }) -- and its road of a turn
+			end)
+		end)
+
 		it("it stops out of the range of a tower; the dot of a building fires as far as a light one", function()
 			world.units[scout.id].x, world.units[scout.id].z = 1000, 128
 			blob(7, 1, 1, 100) -- 128, 128: it would stand at 578
