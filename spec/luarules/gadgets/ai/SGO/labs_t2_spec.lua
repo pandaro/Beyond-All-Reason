@@ -1299,13 +1299,35 @@ describe("SGO the level 2", function()
 			for k = 1, 10 do
 				nano(200 + 40 * k, 200)
 			end
+			local closest = nextID - 9
+			for k = 1, 3 do
+				building("armsolar", 300 + 40 * k, 300)
+			end
 			assert.are.same({ 1, 10, 100 }, { nanostm:chooseNanos() })
-			assert.is_true(nanostm.NANO_LIST[1].chosen)
-			assert.are.equal(nextID - 9, nanostm.NANO_LIST[1].id) -- the closest
+			assert.are.equal(closest, nanostm.NANO_LIST[1].id)
+			assert.is_truthy(nanostm.NANO_LIST[1].target)
 			for k = 1, 15 do
 				nano(200 + 40 * k, 400)
 			end
 			assert.are.same({ 3, 30, 250 }, { nanostm:chooseNanos() })
+		end)
+
+		it("are only the ones with a building in their reach, one building each, till the tenth is full", function()
+			local idle = nano(300, 300)
+			local NANOS = {}
+			for k = 1, 19 do
+				NANOS[k] = nano(1000 + 10 * k, 300)
+			end
+			local first, second = building("armsolar", 1200, 300), building("armsolar", 1250, 300)
+			building("armsolar", 1300, 300)
+			nanostm:Watch()
+			assert.is_nil(ORDERS[idle.id])
+			assert.are.same({ first, second }, { ORDERS[NANOS[1].id], ORDERS[NANOS[2].id] })
+			assert.is_nil(ORDERS[NANOS[3].id])
+			assert.are.equal(1, #lines("nanoreclaim event=start nanos=2 bp=20 total=200"))
+			ORDERS = {}
+			nanostm:Watch() -- they keep their buildings
+			assert.are.same({}, ORDERS)
 		end)
 
 		it("reclaim only the energy of level 1 in their reach, the closest first", function()
@@ -1348,7 +1370,8 @@ describe("SGO the level 2", function()
 			first:OwnerIdle()
 			assert.is_nil(first.reclaimID)
 			nanostm.chooseNanos = function() -- the other one is chosen now
-				first.chosen, other.chosen = false, true
+				first.target, other.target = nil, world.ai.alliesam:List(nanostm.teamId, "solar")[1]
+				nanostm.NANO_TAKEN[solar] = other.id
 				return 1, 10, 20
 			end
 			nanostm:Watch()

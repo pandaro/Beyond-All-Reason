@@ -6,9 +6,10 @@ shard_include("debug_gm")
 --finished, dead or idle (NanoAdd, NanoRemove, NanoFree).
 --Order 62 (pandaro): the nano turrets reclaim the old economy. After our second fusion finished (the advanced ones
 --too), with the metal stored under NANO_METAL of the storage and the energy stored over ENERGY_FULL, the nano
---turrets closest to AlliesAM:NanoCentre (the lab of the highest level), until their buildpower is a NANO_PART of the one of all
---of ours (one at least), reclaim the energy of level 1 in their reach: solar, advanced solar, wind, tidal (never
---extractors, storages, converters, towers, labs), one at a time each, the closest. Out of those conditions, or without
+--turrets with energy of level 1 in their reach (solar, advanced solar, wind, tidal; never extractors, storages,
+--converters, towers, labs) reclaim it, one building at a time each, the closest, never two on the same: from the closest
+--to AlliesAM:NanoCentre (the lab of the highest level), until their buildpower is a NANO_PART of the one of all of ours
+--(one at least). Out of those conditions, or without
 --a building, back to their patrol. Lines nanoreclaim of the black box: start, target, back
 NanosTM = class(Module)
 
@@ -73,14 +74,14 @@ function NanosTM:nanoReclaimOn() --the conditions (see the top)
 		and managementtm:Input("energyLevel") > ENERGY_FULL
 end
 
---the nano turrets that reclaim (see the top): chosen true on them, false on the others; how many and their
---buildpower, and the buildpower of all
+--the nano turrets that reclaim (see the top): target the card of their building, taken, nil on the others; how many and
+--their buildpower, and the buildpower of all
 function NanosTM:chooseNanos()
 	local LIST, DISTANCE, count, total = self.NANO_LIST, self.NANO_DISTANCE, 0, 0
 	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.alliesam:Base(self.teamId))
 	for id, nano in pairs(self.NANOS) do
 		local nanoX, _, nanoZ = spGetUnitPosition(id)
-		nano.chosen = false
+		nano.target = nil
 		if nanoX and x then
 			count = count + 1
 			LIST[count] = nano
@@ -92,10 +93,16 @@ function NanosTM:chooseNanos()
 	SORT_DISTANCE = DISTANCE
 	table.sort(LIST, closerNano)
 	local chosen, power = 0, 0
-	while chosen < count and (chosen == 0 or power < total * NANO_PART) do
-		chosen = chosen + 1
-		LIST[chosen].chosen = true
-		power = power + (LIST[chosen].UNIT.buildSpeed or 0)
+	for n = 1, count do
+		if chosen > 0 and power >= total * NANO_PART then
+			break
+		end
+		local nano = LIST[n]
+		local CARD = self:oldEnergy(nano)
+		if CARD then
+			nano.target, self.NANO_TAKEN[CARD.id] = CARD, nano.id
+			chosen, power = chosen + 1, power + (nano.UNIT.buildSpeed or 0)
+		end
 	end
 	return chosen, power, total
 end
@@ -130,17 +137,16 @@ function NanosTM:Watch()
 		DebugGM.BB(spGetGameFrame(), self.teamId, "nanoreclaim", text)
 	end
 	self.nanosOn = on
-	for id, nano in pairs(self.NANOS) do
-		local CARD = on and nano.chosen and self:oldEnergy(nano)
+	for _, nano in pairs(self.NANOS) do
+		local CARD = on and nano.target
 		if nano.reclaimID and (not CARD or CARD.id ~= nano.reclaimID) then
-			self.NANO_TAKEN[nano.reclaimID] = nil
+			self:NanoFree(nano)
 			if not CARD then
 				self:nanoLine(nano, "back", nil)
 				nano:Back()
 			end
 		end
 		if CARD and CARD.id ~= nano.reclaimID then
-			self.NANO_TAKEN[CARD.id] = id
 			self:nanoLine(nano, "target", CARD)
 			nano:Reclaim(CARD.id)
 		end
