@@ -668,8 +668,8 @@ end
 --static T2 at the front, if there is one; if there is none, strange!»): the one of the extractors with none of those
 --follows the static of level 2 that leads (follow, a guard), and looks at its own jobs again as every one that helps;
 --with no static that leads, or fled, it does as the others. Order 131 (pandaro): with no tower either, and nothing left to
---look at again (lastLook), the small plasma (gunJob), and only with no place for it the wait. True if taken; else false
---and a line t2idle (t2Idle)
+--look at again (lastLook), the small plasma (gunJob), with no place for it the one of long range, and only with no place
+--for that the wait. True if taken; else false and a line t2idle (t2Idle)
 function BuildersTM:t2Job(builder)
 	local post = builder.post
 	if self:tryT3(builder) then
@@ -692,7 +692,8 @@ function BuildersTM:t2Job(builder)
 		builder.idleWhy = builder.waiting and builder.idleWhy or nil --a new wait, for the line of the last look
 		return false
 	end
-	return self:gunJob(builder, "plasma2") or self:t2Idle(builder, "notower", "")
+	local gun = self:gunJob(builder, "plasma2") or self:gunJob(builder, "lrpc")
+	return gun or self:t2Idle(builder, "notower", "")
 end
 
 local ONE_UNDER_WAY = { pending = 1 } --of the advanced converter; the fusions by the big yard (order 89)

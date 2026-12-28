@@ -168,12 +168,14 @@ describe("SGO StaticTM", function()
 			assert.is_true(statictm:TowerRoom(ids.armllt, "G", 1000, 900 - 131))
 		end)
 
-		it("the guns are in no vote: of no class, of a side a gun of level 1 and one of level 2", function()
+		it("the guns are in no vote: of no class, of a side one of level 1 and two of level 2", function()
 			for name in pairs(world.env.LongGuns) do
 				assert.is_nil(world.env.TowerClasses[name], name)
 			end
 			for side, FACTION in pairs(world.env.FactionLists) do
-				assert.is_true(world.env.LongGuns[FACTION.plasma] and world.env.LongGuns[FACTION.plasma2], side)
+				for _, kind in ipairs({ "plasma", "plasma2", "lrpc" }) do
+					assert.is_true(world.env.LongGuns[FACTION[kind]], side .. " " .. kind)
+				end
 			end
 			assert.same({ ids.armpb }, statictm:byCost(world.DEFS[ids.armack], "G"))
 		end)

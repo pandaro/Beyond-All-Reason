@@ -59,7 +59,7 @@ local WIND_EARLY = 12 --@tune 6 24
 local FIRST_SOLARS = 2 --@tune 1 4
 local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one (the user: 2 to 4)
 --order 89 (pandaro): one big yard at a time a team. A big yard is a building of YARD_METAL of metal or more, by its cost,
---but the towers (category turret of ArmyGM): today the fusions and the lab of level 3. Open, of any kind: started and not
+--but the towers (category turret of ArmyGM) and the guns of LongGuns: today the fusions and the lab of level 3. Open, of any kind: started and not
 --finished, or a builder of ours goes to make it (pandaro, 23 December 2026: taken holds back as started does), until it
 --dies, flees or takes another job (lookYards). A second one with the metal stored over SECOND_METAL of the storage and the
 --energy over SECOND_ENERGY, never a third
@@ -728,7 +728,8 @@ end
 ---@field frame integer when it was opened
 
 function ManagementTM.IsYard(UNIT)
-	return UNIT.isImmobile and (UNIT.metalCost or 0) >= YARD_METAL and UNIT.category ~= "turret"
+	local big = UNIT.isImmobile and (UNIT.metalCost or 0) >= YARD_METAL
+	return big and UNIT.category ~= "turret" and not LongGuns[UNIT.name]
 end
 
 --the builder goes to make a big yard, not started: its UNIT; nil if not

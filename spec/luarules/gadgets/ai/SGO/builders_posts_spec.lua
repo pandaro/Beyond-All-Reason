@@ -334,6 +334,23 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			assert.is_nil(world.ai.statictm:classOf(world.ids.armamb)) -- not a heavy one
 		end)
 
+		it("with no place for the small one the one of long range, that is no big yard", function()
+			local AMB = world.DEFS[world.ids.armamb]
+			nothing()
+			foe()
+			AMB.RANGE.G = 100 -- no place behind the line has the enemy tower in it
+			world.ai.tactictm.BehindLine = function(_, x)
+				return x < 600
+			end
+			out(41, "armack")
+			AMB.RANGE.G = 1380
+			assert.same({ "defence", "armbrtha", "plasma" }, made(B[41]))
+			assert.equal(1, lines("plasma unit=41 level=2 def=armbrtha x="))
+			assert.equal(0, lines("why=notower"))
+			assert.is_true(managementtm:YardFree(world.ids.armfus, B[42]))
+			assert.equal(0, #managementtm.YARDS)
+		end)
+
 		it("with no enemy tower in range of any place it waits, a line t2idle", function()
 			nothing()
 			out(41, "armack")

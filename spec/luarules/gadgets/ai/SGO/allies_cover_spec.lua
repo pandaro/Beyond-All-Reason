@@ -249,6 +249,10 @@ describe("SGO AlliesAM, the cover", function()
 		for _, name in ipairs({ "armguard", "corpun", "legcluster", "armamb", "cortoast", "legacluster" }) do
 			assert.equal(0, stages(name), name)
 		end
+		world.DEFS[turret].category = "lrpc" -- as ArmyGM
+		for _, name in ipairs({ "armbrtha", "corint", "leglrpc" }) do
+			assert.equal(0, stages(name), name)
+		end
 	end)
 
 	it("RadarDistance: the radars of the alliance, there or promised by any team of it (order 128)", function()

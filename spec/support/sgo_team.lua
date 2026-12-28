@@ -192,7 +192,18 @@ local ADVANCED = {
 		energyCost = 6900,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab", "armpb", "armageo", "armamb" },
+		BUILDS = {
+			"armmoho",
+			"armfus",
+			"armafus",
+			"armmmkr",
+			"armlab",
+			"armalab",
+			"armpb",
+			"armageo",
+			"armamb",
+			"armbrtha",
+		},
 	},
 	{ name = "armmoho", category = "mex", isImmobile = true, metalCost = 620, xsize = 8, zsize = 8 },
 	{ name = "armfus", category = "fusion", isImmobile = true, metalCost = 3350, xsize = 12, zsize = 10 },
@@ -336,11 +347,11 @@ UNITS[#UNITS + 1] = {
 }
 
 -- the guns of Armada (FactionLists, LongGuns, order 131), last: the IDs before stay; name, metal, range, level
-for _, ROW in ipairs({ { "armguard", 1100, 1220, 1 }, { "armamb", 2500, 1380, 2 } }) do
+for _, ROW in ipairs({ { "armguard", 1100, 1220, 1 }, { "armamb", 2500, 1380, 2 }, { "armbrtha", 4500, 4650, 2 } }) do
 	local metal, range = ROW[2], ROW[3]
 	UNITS[#UNITS + 1] = {
 		name = ROW[1],
-		category = "turret",
+		category = ROW[1] == "armbrtha" and "lrpc" or "turret", -- as ArmyGM
 		isImmobile = true,
 		xsize = 4,
 		zsize = 4,

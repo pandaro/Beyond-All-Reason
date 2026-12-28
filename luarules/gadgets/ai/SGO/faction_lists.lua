@@ -24,6 +24,7 @@
 ---@field special string the special tower of the ground, that the vote allows where the balance leaves the big ones
 ---@field plasma string the plasma of level 1, of a static with nothing to do (BuildersTM:gunJob, order 131)
 ---@field plasma2 string the small plasma of level 2, of an advanced builder with nothing to do
+---@field lrpc string the plasma of long range (the Basilica), of the same one where the small one has no place
 
 ---@type table<string, FactionList>
 FactionLists = {
@@ -51,6 +52,7 @@ FactionLists = {
 		special = "armclaw",
 		plasma = "armguard",
 		plasma2 = "armamb",
+		lrpc = "armbrtha",
 	},
 	cor = {
 		commander = "corcom",
@@ -76,6 +78,7 @@ FactionLists = {
 		special = "cormaw",
 		plasma = "corpun",
 		plasma2 = "cortoast",
+		lrpc = "corint",
 	},
 	leg = {
 		commander = "legcom",
@@ -101,6 +104,7 @@ FactionLists = {
 		special = "legdtr",
 		plasma = "legcluster",
 		plasma2 = "legacluster",
+		lrpc = "leglrpc",
 	},
 }
 
@@ -119,7 +123,7 @@ end
 ---@type table<string, true?>
 LongGuns = {}
 for _, FACTION in pairs(FactionLists) do
-	LongGuns[FACTION.plasma], LongGuns[FACTION.plasma2] = true, true
+	LongGuns[FACTION.plasma], LongGuns[FACTION.plasma2], LongGuns[FACTION.lrpc] = true, true, true
 end
 
 --the towers that the builders make, by class (order 96, pandaro). Of the ground: light, medium, heavy of level 1; popup,
