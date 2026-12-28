@@ -415,6 +415,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
 				eco20()
+				world.ai.managementtm:Intents()
 				world.ai.managementtm.VALUES.energyWanted = 1 -- in the frame: the rule of the energy (order 52)
 				assert.is_true(world.ai.managementtm:RoleEnergy("eco"))
 				builder:OwnerBuilt()
@@ -2073,7 +2074,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			SgoTeam.dead(world, 10)
 			SgoTeam.place(world, 21, "armck", cell(2, 3)).beingBuilt = true
 			local first = SgoTeam.behaviour(world, 21)
-			world.ai.labstm.LABS[LAB] = world.ai.labstm.LABS[LAB] or {}
+			world.ai.labstm.LABS[LAB] = { id = LAB, UNIT = world.DEFS[ids.armlab] }
 			first:OwnerCreated(nil, nil, nil, LAB)
 			assert.are.same({ lab.x, lab.z }, { first.labX, first.labZ })
 			world.units[21].beingBuilt = nil
@@ -3805,6 +3806,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			armckLabs()
 			energyFine()
 			GOT = {}
+			world.ai.managementtm:Intents() -- of this frame: their questions are not of a job
+			world.ai.labstm:Intents()
 			spy(world.ai.placementtm, {
 				"Place",
 				"LabPlace",

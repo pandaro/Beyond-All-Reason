@@ -31,6 +31,8 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 		world.ai.economytm:Update()
 		managementtm:Update()
 		world.ai.tactictm:Update()
+		managementtm:Intents() -- somebody asks
+		labstm:Intents()
 	end
 
 	-- the options of both (order 89), by score, of two as high the one of ManagementTM first; and how many over 0
@@ -1214,6 +1216,46 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			labstm:refresh(false)
 			labstm:Input("baseThreat")
 			assert.equal(3, calls)
+		end)
+	end)
+
+	describe("the inputs in the turn (order 128)", function()
+		local LINES, INPUTS, calls, baseThreat, was ---@type table, table, integer, function, boolean
+
+		before_each(function()
+			LINES, calls = world.env.DebugGM.LINES, 0
+			INPUTS = world.env.LabsTM.INPUTS
+			baseThreat, was = INPUTS.baseThreat, LINES.tacticStats
+			INPUTS.baseThreat = function(self)
+				calls = calls + 1
+				return baseThreat(self)
+			end
+			world.frame = 57
+		end)
+
+		after_each(function()
+			INPUTS.baseThreat, LINES.tacticStats = baseThreat, was
+		end)
+
+		it("are not worked out with no line to write: who asks does it, in its frame", function()
+			LINES.tacticStats = false
+			labstm:look()
+			assert.equal(0, calls)
+			world.frame = 60
+			labstm:Intents()
+			assert.same({ 1, 60 }, { calls, labstm.valuesFrame })
+		end)
+
+		it("are worked out for the line", function()
+			LINES.tacticStats = true
+			labstm:look()
+			assert.same({ 1, 57 }, { calls, labstm.valuesFrame })
+		end)
+
+		it("are asked by the drawing, not read as they were", function()
+			LINES.tacticStats = false
+			world.ai.tactictm:stateText()
+			assert.same({ 1, 57, 57 }, { calls, labstm.valuesFrame, managementtm.valuesFrame })
 		end)
 	end)
 

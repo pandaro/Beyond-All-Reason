@@ -31,7 +31,7 @@ local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 
 function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
 	self.newLabId = nil ---@type integer? the other lab of the last choice
-	self.newLabKnown = false ---@type boolean it is chosen in this turn (ChoiceTurn)
+	self.newLabKnown = false ---@type boolean it is chosen since the last ChoiceTurn
 	self.newLabWritten = false ---@type boolean its line is written
 	self.openingScouts = math.random(Openings.SCOUTS) ---@type integer the scouts of ScoutBatch, one draw a team
 	self.scoutLab = nil ---@type table|false|nil the first lab of the team while it makes them; nil before, false after
@@ -185,7 +185,7 @@ end
 
 --the unit def ID of another T1 lab to build: the lab of planes (AirLab), first; when every lab of ours that is ready
 --has no army that reaches a target or hits the enemies (labs_composition.lua: the lines "none reaches" and "none hits"), the
---best of the other kinds that reaches; nil if none. Chosen once a turn (ChoiceTurn): the builders and the labs ask in any
+--best of the other kinds that reaches; nil if none. Chosen once a turn at most, at the first question after ChoiceTurn: the builders and the labs ask in any
 --frame, and ChooseLab looks for the place of every kind. Its line is written when the choice changes
 function LabsTM:NewLab()
 	local air = self:AirLab()

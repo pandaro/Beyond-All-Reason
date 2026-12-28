@@ -3,7 +3,7 @@ shard_include("debug_gm")
 
 --the state that ties the builders and the army of the team: the front line (tactic_line.lua), the push (tactic_push.lua),
 --the leaks (tactic_leak.lua). What is built and what the labs make is not here: the economy is of ManagementTM (order 89), the armed towers of StaticTM (order 91), the labs and their lots of
---LabsTM (order 94), that has its choices in this turn (ChoiceTurn)
+--LabsTM (order 94), called in this turn (ChoiceTurn)
 TacticTM = class(Module)
 
 local spGetGameFrame = Spring.GetGameFrame
@@ -37,7 +37,7 @@ end
 -- the turn
 
 function TacticTM:Update()
-	self:lineTurn() --before the inputs of LabsTM: some of them ask where one may work
+	self:lineTurn()
 	self.ai.labstm:ChoiceTurn()
 	self:DrawDebug()
 end
@@ -91,6 +91,8 @@ end
 --"opening missing tower+crew | build mex 0.80 | advantage 1.20"
 function TacticTM:stateText()
 	local managementtm, labstm = self.ai.managementtm, self.ai.labstm
+	managementtm:Intents() --worked out in this frame, for firstBuild
+	labstm:Intents()
 	local first, other = managementtm:firstBuild(), labstm:firstBuild()
 	if not first or other and other.score > first.score then
 		first = other
@@ -100,7 +102,7 @@ function TacticTM:stateText()
 		managementtm:StateText(),
 		first and first.name or "-",
 		first and first.score or 0,
-		labstm.VALUES.advantage or 0
+		labstm:Input("advantage")
 	)
 end
 

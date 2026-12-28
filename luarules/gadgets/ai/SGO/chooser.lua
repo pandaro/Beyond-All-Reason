@@ -75,13 +75,16 @@ end
 
 -- the turn
 
---in the turn: the inputs and the intents again; with DebugGM.LINES.tacticStats, a line when the first intent to build
---changes
+--in the turn, only with DebugGM.LINES.tacticStats: the inputs and the intents again, and a line when the first intent to
+--build changes. Who asks for them (Intents, Input) has them worked out in its frame
 function Chooser:look()
+	if not DebugGM.LINES.tacticStats then
+		return
+	end
 	local first = self:firstBuild()
 	self:refresh(true)
 	local now = self:firstBuild()
-	if DebugGM.LINES.tacticStats and now ~= first and now then
+	if now and now ~= first then
 		self:writeLine(self.BUILDERS, now, self.INTENTS, "build")
 	end
 end
@@ -127,7 +130,7 @@ function Chooser:Input(name)
 end
 
 --the datum of an input for a consideration (Utility.Consider): of the group or the lab CONTEXT for the inputs of a
---group, else the value of the turn; of the other decider for an input of it
+--group, else the value of the refresh; of the other decider for an input of it
 function Chooser.ReadInput(self, input, CONTEXT)
 	local INPUT = self.INPUTS[input]
 	if not INPUT then

@@ -170,12 +170,12 @@ end
 
 -- the turn
 
---the inputs, the intents and the gift, in the turn of TacticTM, that calls it once the front line is made: the builders
---read the intents of the same turn, and the turn of LabsTM comes after theirs
+--in the turn of TacticTM, that calls it once the front line is made: another lab may be chosen again, the gift, and the
+--lines. The inputs and the intents are worked out when a builder or a lab asks for them (Chooser)
 function LabsTM:ChoiceTurn()
-	self.newLabKnown = false --NewLab chooses again
+	self.newLabKnown = false --NewLab chooses again, when it is asked
 	self:look()
-	self:watchGift() --after the inputs and the intents: it gives a builder its work again
+	self:watchGift() --it gives a builder its work again
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextSummary then
 		self.nextSummary = self.nextSummary + Toolbox.MINUTE
 		self:writeSummary()

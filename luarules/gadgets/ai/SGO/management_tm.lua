@@ -212,7 +212,7 @@ function ManagementTM:Update() --the turn, right before the one of TacticTM
 	self:look()
 	self:lookYards()
 	self:watchOpening()
-	self.ai.nanostm:Watch() --last, as its conditions are inputs of look
+	self.ai.nanostm:Watch()
 end
 
 --the line [SGO economy], once when the history has new entries: asked here, as it says what the deciders do too, and
