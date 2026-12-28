@@ -1473,6 +1473,250 @@ describe("SGO military_scout", function()
 		end)
 	end)
 
+	-- order 134, 2 (pandaro): away from the mobile enemies that are about to have it in range, on a map of 16 x 12 cells
+	describe("the flight", function()
+		local RANGE, REACH = 300, 300 + 200 -- of the enemies here, and with DANGER_MARGIN
+		local X, Z = 2048, 1536 -- where the scout is
+
+		-- an armed enemy in sight, that moves, at dx, dz from the place of the scout
+		local function armed(id, dx, dz)
+			local ENEMY = enemy(id, "armpw", X + dx, Z + dz)
+			ranged(ENEMY, RANGE)
+			return ENEMY
+		end
+
+		local function to(id, dx, dz)
+			world.units[id].x, world.units[id].z = X + dx, Z + dz
+		end
+
+		local function hunt()
+			world.frame = world.frame + HUNT
+			militarytm:scoutAlarms(world.frame)
+		end
+
+		local function plan()
+			world.frame = world.frame + HUNT
+			militarytm:turnScouts(world.frame)
+		end
+
+		-- the way of the last MOVE of the scout, of length 1
+		local function way()
+			local order = world.orders[#world.orders]
+			local dx, dz = order.params[1][1] - X, order.params[1][3] - Z
+			local length = math.sqrt(dx * dx + dz * dz)
+			assert.same({ scout.id, CMD.MOVE, 1 }, { order.unit, order.commands[1], #order.commands })
+			return dx / length, dz / length
+		end
+
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			world.sideX, world.sideZ = 16, 12
+			world.grid:Init()
+			world.starts[SgoTeam.TEAM] = nil
+			for i = 1, world.grid.gridArea do
+				world.ages[i] = 0
+			end
+			world.ages[cell(14, 6)] = 5400
+			world.units[scout.id].x, world.units[scout.id].z = X, Z
+			pick()
+			assert.equal(cell(14, 6), scout.targetCell)
+		end)
+
+		it("an enemy in sight long since that comes closer: it flees once it is about to have it in range", function()
+			armed(900, 100, REACH + 500)
+			militarytm:ScoutSeen(900, world.enemies[1].UNIT, X + 100, Z + REACH + 500, world.frame)
+			plan()
+			hunt()
+			assert.same({ cell(14, 6), false }, { scout.targetCell, scout.FLIGHT.on })
+			to(900, 0, REACH + 1)
+			plan()
+			hunt()
+			assert.same({ cell(14, 6), false, 0 }, { scout.targetCell, scout.FLIGHT.on, #militarytm.DANGERS })
+			to(900, 0, REACH - 1)
+			hunt()
+			assert.same({ nil, true, 1 }, { scout.targetCell, scout.FLIGHT.on, militarytm.SCOUT_ENDS.danger })
+			local wayX, wayZ = way()
+			assert.near(0, wayX, 1e-6)
+			assert.near(-1, wayZ, 1e-6)
+			local text = " flight event=start scout=%d+ def=armflea enemy=900 by=armpw enemies=1 x=2048 z=1536"
+			assert.equal(1, #M.lines(text .. " distance=499 reach=500 leak=0$"))
+		end)
+
+		it("two enemies: away from both, more from the one closer to its fire", function()
+			armed(900, 0, RANGE + 20) -- 180 within its reach
+			armed(901, RANGE + 140, 0) -- 60 within
+			plan()
+			hunt()
+			local wayX, wayZ = way()
+			assert.near(3, wayZ / wayX, 1e-6)
+			assert.is_true(wayX < 0)
+			assert.same({ 900, 2 }, { scout.FLIGHT.id, #militarytm.DANGERS })
+		end)
+
+		it("one that shoots farther counts by its fire, not by where it is", function()
+			armed(900, 0, 400) -- 100 within its reach
+			ranged(armed(901, 600, 0), 600) -- 200 within
+			plan()
+			hunt()
+			local wayX, wayZ = way()
+			assert.near(2, wayX / wayZ, 1e-6)
+		end)
+
+		it("a tower, a wall or another enemy behind it: aside, not into it", function()
+			local behind = cell(8, 5)
+			local function aside(n)
+				local wayX, wayZ = way()
+				assert.is_true(math.abs(wayX) > 0.7 and wayZ < 0.1, n)
+				militarytm:endFlight(scout, "push", world.frame)
+			end
+			to(scout.id, 0, 0)
+			armed(900, 0, 400)
+			for i = 1, world.grid.gridArea do -- the three rows behind the scout
+				local column, row = world.grid:IndexToGrid(i)
+				world.threat[i] = (row < 6 and column > 7 and column < 10) and 1 or nil
+			end
+			assert.equal(1, world.threat[behind])
+			plan()
+			hunt()
+			aside("tower")
+			world.threat = {}
+			local reachable = world.ai.mapgm.Reachable
+			world.ai.mapgm.Reachable = function(_, _, _, _, _, z)
+				return z > Z - 60
+			end
+			hunt()
+			aside("wall")
+			world.ai.mapgm.Reachable = reachable
+			armed(901, 0, -REACH - 10) -- it has not the scout within its reach
+			hunt()
+			aside("enemy")
+		end)
+
+		it("no way out: it picks again, once, as for any danger", function()
+			armed(900, 0, 400)
+			world.ai.mapgm.Reachable = function(_, _, _, _, x, z)
+				return x > X + 2000 or math.abs(x - X) < 1 and math.abs(z - Z) < 1
+			end
+			local picks, pickCell = 0, militarytm.pickCell
+			militarytm.pickCell = function(...)
+				picks = picks + 1
+				return pickCell(...)
+			end
+			plan()
+			hunt()
+			hunt()
+			assert.same({ 1, false, 1 }, { picks, scout.FLIGHT.on, militarytm.SCOUT_ENDS.danger })
+		end)
+
+		it("no way open any more while it flees: the flight is over, and it picks again", function()
+			armed(900, 0, 400)
+			plan()
+			hunt()
+			assert.is_true(scout.FLIGHT.on)
+			local flightOpen = militarytm.flightOpen
+			militarytm.flightOpen = function()
+				return false
+			end
+			hunt()
+			assert.same({ false, frame = world.frame }, { scout.FLIGHT.on, frame = scout.TRIP.frame })
+			assert.equal(1, #M.lines(" flight event=end .* how=shut "))
+			hunt() -- the enemy is known: it goes on
+			assert.is_false(scout.FLIGHT.on)
+			militarytm.flightOpen = flightOpen
+			hunt()
+			assert.is_true(scout.FLIGHT.on)
+		end)
+
+		it("out of the reach of all: it picks again; the line of the end", function()
+			armed(900, 0, 400)
+			plan()
+			hunt()
+			local orders = #world.orders
+			plan() -- no cell and no prey while it flees
+			hunt()
+			assert.same({ true, nil, orders + 1 }, { scout.FLIGHT.on, scout.targetCell, #world.orders })
+			world.units[scout.id].z = Z - 101
+			hunt()
+			assert.same({ false, cell(14, 6) }, { scout.FLIGHT.on, scout.targetCell })
+			assert.equal(
+				1,
+				#M.lines(" flight event=end scout=%d+ enemy=900 how=away frames=45 far=101 distance=501 leak=0$")
+			)
+		end)
+
+		it("the end: its enemy out of sight, dead, or the scout dead", function()
+			for _, CASE in ipairs({
+				{
+					"lost",
+					function()
+						world.enemies[1].set = "radar"
+					end,
+				},
+				{
+					"killed",
+					function()
+						world.units[900], world.enemies[1] = nil, nil
+					end,
+				},
+				{
+					"dead",
+					function()
+						scout:OwnerDead()
+					end,
+				},
+			}) do
+				armed(900, 0, 400)
+				plan()
+				hunt()
+				assert.is_true(scout.FLIGHT.on)
+				CASE[2]()
+				hunt()
+				assert.is_false(scout.FLIGHT.on)
+				assert.equal(1, #M.lines(" flight event=end .* how=" .. CASE[1] .. " "))
+				world.enemies[1] = nil
+			end
+		end)
+
+		it("not in an attack, on the trip of a push, nor from one unarmed or a building; not a plane", function()
+			armed(900, 0, 400)
+			plan()
+			scout.aggress = 901
+			hunt()
+			assert.is_false(scout.FLIGHT.on)
+			scout.aggress, scout.pushTrip = false, true
+			hunt()
+			assert.is_false(scout.FLIGHT.on)
+			scout.pushTrip = false
+			local UNIT = world.enemies[1].UNIT
+			for _, OTHER in ipairs({ { THREAT = { G = 0 } }, { isImmobile = true } }) do
+				world.enemies[1].UNIT = setmetatable(OTHER, { __index = UNIT })
+				plan()
+				hunt()
+				assert.is_false(scout.FLIGHT.on)
+			end
+			world.enemies[1].UNIT = UNIT
+			assert.is_true(militarytm:isClose(scout, X, Z))
+			scout.UNIT = setmetatable({ mtype = "air" }, { __index = scout.UNIT })
+			assert.is_false(militarytm:isClose(scout, X, Z))
+		end)
+
+		it("with no enemy close the hunt does not look at the enemies", function()
+			armed(900, 0, REACH + SIGHT + 1)
+			plan()
+			local looks, InSight = 0, world.ai.enemyam.InSight
+			world.ai.enemyam.InSight = function(...)
+				looks = looks + 1
+				return InSight(...)
+			end
+			hunt()
+			assert.same({ 0, false }, { looks, scout.close })
+			to(900, 0, REACH + SIGHT - 1)
+			militarytm:ScoutSeen(900, world.enemies[1].UNIT, X, Z + REACH + SIGHT - 1, world.frame)
+			hunt()
+			assert.same({ 1, true }, { math.min(looks, 1), scout.close })
+		end)
+	end)
+
 	describe("the aggression", function()
 		it("preyFor: a prey within the sight of the scout times 1 + push, the prey before the closest", function()
 			sighted(true, true)
