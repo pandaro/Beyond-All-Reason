@@ -2161,7 +2161,7 @@ function BuildersTM:recheck(builder, frame)
 	else
 		took = self:openingJob(builder, nil) or self:roleJob(builder)
 	end
-	if took and not builder.helping then --still helping: the T2 of the extractors that goes on after the static (t2Job)
+	if took and not builder.helping then --still helping: the T2 that goes on after another one (t2Job, t2EcoJob)
 		self.counts.leftHelp = self.counts.leftHelp + 1
 		self:pairStart(builder)
 	end

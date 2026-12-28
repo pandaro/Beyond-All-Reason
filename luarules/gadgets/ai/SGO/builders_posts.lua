@@ -4,7 +4,8 @@
 --second eco, only with more than 5 builders in all (levels 1 and 2, the commander not counted); the others help. Level 2:
 --mex, eco, static (order 50, pandaro: one on mex); order 72
 --(pandaro: no helper of level 2; block 2: but the one of the extractors with no job, that follows the static of level 2:
---t2Job) then again mex, eco, static..., so that every builder of level 2 has one. A builder of a
+--t2Job; order 135: and the one of the eco with no job, that follows another eco of level 2: t2EcoJob)
+--then again mex, eco, static..., so that every builder of level 2 has one. A builder of a
 --post keeps it: it loses it dead, fled (AlliesAM:Fled), or given to an ally; an expander only dead or given (fled, it expands
 --again when back). An empty post is taken by the helper of its level closest to where the one that held it left it; an
 --expander by the helper closest to a free and safe spot (PlacementTM:SafeSpots); else by the first out. An expander with
@@ -697,13 +698,22 @@ local T2_ECO = {
 }
 
 --the eco of level 2 (order 72, pandaro): of the jobs that ManagementTM wants, in its order (T2EcoJobs), the first that
---the builder can do. None: an error, the thresholds are wrong (t2idle why=noeco)
+--the builder can do. None: it follows another eco of level 2 of the team that has a job (order 135, pandaro: the economy
+--of level 2 may assist the economy of level 2), and looks at its own jobs again as every one that helps; with nobody to
+--follow it waits (t2idle why=noeco)
 function BuildersTM:t2EcoJob(builder)
 	local JOBS, count, stored = self.ai.managementtm:T2EcoJobs()
 	for n = 1, count do
 		local JOB = T2_ECO[JOBS[n]] ---@type table
 		if self[JOB.try](self, builder, ONE_UNDER_WAY) then
 			builder.need = JOB.need
+			return true
+		end
+	end
+	for _, other in ipairs(self.LIST) do
+		if other ~= builder and other.post == "eco" and levelOf(other) == 2 and self:leads(other) then
+			self:follow(builder, other)
+			builder.need, builder.helping = "help:t2eco", true
 			return true
 		end
 	end

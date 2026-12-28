@@ -356,6 +356,72 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		assert.same({ true, true, "0,0" }, { B[41].waiting, B[43].waiting, follows(41, 43) })
 	end)
 
+	-- order 135, 133 item 1 (pandaro: «the economy T2 may assist the economy T2, if it has nothing else to do»)
+	describe("of level 2 on the eco with no job", function()
+		local CAN ---@type table<integer, boolean> who can make the fusion
+
+		before_each(function()
+			outMany(21, 26)
+			CAN = { [42] = true }
+			for _, name in ipairs({ "tryAconverter", "tryFusion", "tryAgeo", "tryMex2" }) do
+				builderstm[name] = function(_, unit)
+					if unit.post ~= "eco" or name ~= "tryFusion" or not CAN[unit.id] then
+						return false
+					end
+					unit:Clear()
+					unit.job = "fusion"
+					return true
+				end
+			end
+			builderstm.frontTower = function()
+				return false
+			end
+			managementtm.T2EcoJobs = function()
+				return { "fusion" }, 1, false
+			end
+			for unitID = 41, 45 do
+				out(unitID, "armack")
+			end
+			assert.equal("mex,eco,static,mex,eco", posts(41, 42, 43, 44, 45))
+		end)
+
+		it("follows another eco of level 2 that has one, and takes its own as soon as it can", function()
+			assert.same({ "fusion", "42", "help:t2eco", true }, { B[42].job, follows(45), B[45].need, B[45].helping })
+			assert.equal(0, lines("unit=45 post=eco why=noeco"))
+			assert.equal("0,0,0", follows(41, 43, 44)) -- the others not
+			local orders = #world.orders
+			world.frame = 151
+			builderstm:recheck(B[45], world.frame) -- still none of its own: no new order
+			assert.same({ "42", orders }, { follows(45), #world.orders })
+			CAN[45] = true
+			builderstm:recheck(B[45], world.frame)
+			assert.same({ "fusion", false }, { B[45].job, B[45].helping })
+		end)
+
+		it("follows nobody if the other has none either, and the two never follow each other", function()
+			CAN[42] = false
+			builderstm:Ready(B[42]) -- its fusion done: the one that follows it does not lead
+			assert.same({ true, "0,42" }, { B[42].waiting, follows(42, 45) })
+			builderstm:postsTurn(0)
+			builderstm:assign(B[42])
+			builderstm:assign(B[45])
+			assert.same({ true, true, "0,0" }, { B[42].waiting, B[45].waiting, follows(42, 45) })
+			assert.equal(1, lines("t2idle unit=45 post=eco why=noeco stored=false"))
+		end)
+
+		it("in flight follows nobody, and nobody follows one in flight", function()
+			assert.equal("42", follows(45))
+			SgoTeam.fled(world, 45, true)
+			builderstm:release(B[45])
+			builderstm:assign(B[45])
+			assert.same({ true, "0" }, { B[45].waiting, follows(45) })
+			SgoTeam.fled(world, 45, false)
+			SgoTeam.fled(world, 42, true)
+			builderstm:assign(B[45])
+			assert.same({ true, "0" }, { B[45].waiting, follows(45) })
+		end)
+	end)
+
 	-- orders 72 and 109 (pandaro): the eco of level 2
 	it("of level 2 on the eco: converters with the storage over 80%, else energy; then extractors", function()
 		outMany(21, 26)
