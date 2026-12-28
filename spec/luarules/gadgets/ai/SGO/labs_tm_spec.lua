@@ -715,6 +715,20 @@ describe("SGO LabsTM and LabsB", function()
 			assert.same({ 0, 0 }, { labstm:RaidersMade() })
 		end)
 
+		-- order 129 (A7-05): the group has it only after LabsTM, in the same event
+		it("the raider that comes out counts till the next batch is asked", function()
+			finishLab()
+			world.DEFS[ids.armpw].raider = true
+			local rec, seen = labstm.LABS[LAB_ID], {}
+			local batch = { type = "army", defId = ids.armpw, size = 2, entered = 2, out = 0, lab = rec }
+			rec.BATCHES = { batch }
+			labstm.ask = function()
+				seen[#seen + 1] = select(2, labstm:RaidersMade())
+			end
+			labstm:left(batch)
+			assert.same({ { 2 }, 1 }, { seen, (select(2, labstm:RaidersMade())) })
+		end)
+
 		it("one soldier before a builder, though the vote wants five", function()
 			local Choose = labstm.Choose
 			labstm.Choose = function(self, rec, purpose)

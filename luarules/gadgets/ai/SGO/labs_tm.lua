@@ -41,6 +41,7 @@ function LabsTM:Init()
 	self.LABS = {} ---@type table<integer, table?> lab unit ID -> its record
 	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
+	self.leaving = nil ---@type table? the batch of the unit that comes out in this event (left)
 	--the scouts ordered, not in a lab yet, by their kind (LotsGM.ScoutKind)
 	self.SCOUT_QUEUED = { ground = 0, air = 0, radar = 0 } ---@type table<string, number>
 	self.QUEUED = {} ---@type table<string, number> the units of each purpose ordered, not in a lab yet
@@ -318,14 +319,16 @@ function LabsTM:clear(rec) --no batch in the lab
 end
 
 --order 112: the raiders that our labs make, not out yet (batches of the army of the ground, for their group or not: the
---first ones out join it): their metal and their number
+--first ones out join it): their metal and their number. The one that comes out now too: it joins the group later in this
+--event (MilitaryTM:guardJoin), and the next batch is asked before
 function LabsTM:RaidersMade()
 	local DEFS, metal, count = self.ai.armygm.DEFS, 0, 0
 	for _, rec in pairs(self.LABS) do
 		for _, batch in ipairs(rec.BATCHES) do
 			local UNIT = batch.type == "army" and DEFS[batch.defId]
 			if UNIT and UNIT.raider and UNIT.mtype ~= "air" then
-				metal, count = metal + (batch.size - batch.out) * UNIT.metalCost, count + batch.size - batch.out
+				local made = batch.size - batch.out + (batch == self.leaving and 1 or 0)
+				metal, count = metal + made * UNIT.metalCost, count + made
 			end
 		end
 	end
@@ -573,7 +576,9 @@ function LabsTM:left(batch) --a unit of the batch is out of the lab
 	if rec.dead then
 		return
 	end
+	self.leaving = batch
 	self:chain(rec, batch)
+	self.leaving = nil
 	if batch.out >= batch.size then
 		self:scoutsOver(rec, batch.out)
 		local BATCHES = rec.BATCHES
