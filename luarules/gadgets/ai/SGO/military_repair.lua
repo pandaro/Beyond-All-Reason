@@ -92,12 +92,13 @@ end
 --the estimate decides). Where: on the way from the attacker to the unit, at its range + LINE_SPACING from it (nothing
 --if the unit is there or farther), out of the known towers from there (clearOfTowers). The attacker unknown: only with
 --the cell of the unit under the fire of known towers (EnemyAM:TowersAt), to the place of clearOfTowers;
---not close to the target of a push under towers (weighed).
+--not close to the target of a push under towers (weighed). Never one of the group of raiders (order 124, pandaro: hit, they
+--go on with what they do).
 --A MOVE, with its timeout (MilitaryB:TimeoutTo); until then (stepUntil) linePlace and arcPlaces give it no order and a
 --new hit no step; then it is back as before (its place and its arc given again). A line stepback in the black box
 function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	local LINE = behaviour.post and self.LINES[behaviour.post]
-	if not LINE or behaviour.wounded or frame < (behaviour.stepUntil or 0) then
+	if not LINE or behaviour.guard or behaviour.wounded or frame < (behaviour.stepUntil or 0) then
 		return
 	end
 	local x, z = behaviour:Position()

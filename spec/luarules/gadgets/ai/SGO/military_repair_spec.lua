@@ -403,6 +403,17 @@ describe("SGO military_repair", function()
 			assert.same({ unit.id, CMD.MOVE, BASE_X + 300, BASE_Z }, lastOrder())
 		end)
 
+		it("of the group of raiders: nothing, from a tower, a mobile or an attacker unknown", function()
+			unit.guard = true
+			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z))
+			militarytm:Damaged(unit, enemy("armrock", BASE_X, BASE_Z + 300))
+			world.threat[world.grid:RawPosToIndex(BASE_X, BASE_Z)] = 100
+			militarytm:Damaged(unit, nil)
+			assert.equal(0, moves())
+			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, world.frame) -- its next order at once
+			assert.same({ unit.id, CMD.MOVE, BASE_X + 300, BASE_Z }, lastOrder())
+		end)
+
 		it("not in a line, or wounded: nothing", function()
 			local TOWER = enemy("armhlt", BASE_X + 400, BASE_Z)
 			unit.post = nil
