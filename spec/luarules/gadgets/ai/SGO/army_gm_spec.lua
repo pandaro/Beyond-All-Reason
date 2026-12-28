@@ -608,6 +608,38 @@ describe("SGO ArmyGM", function()
 			assert.equal(2700, army.commanderMetal)
 		end)
 
+		it("has the layers of mines unarmed, so of purpose rez; the armed commando has none", function()
+			local NAMES = { "armmlv", "cormlv", "legmlv" }
+			local units = {
+				building("cormine1", { params = { mine = "1" } }),
+				unit("cormando", {
+					isBuilder = true,
+					params = { techlevel = "2" },
+					builds = { "cormine1" },
+					weapons = { gun() },
+				}),
+			}
+			for _, name in ipairs(NAMES) do -- their weapon only sweeps mines
+				units[#units + 1] =
+					unit(name, { isBuilder = true, builds = { "cormine1" }, weapons = { weapon("mine") } })
+			end
+			local army, env = newArmy(units)
+			env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
+			local function purpose(name)
+				return env.LotsGM.PurposeOfUnit(army.UNITS[name], army.UNITS)
+			end
+			for _, name in ipairs(NAMES) do
+				assert.same(
+					{ "engineer", false },
+					{ army.UNITS[name].category, env.LotsGM.Armed(army.UNITS[name]) },
+					name
+				)
+				assert.equal("rez", purpose(name), name)
+			end
+			assert.same({ "engineer", true }, { army.UNITS.cormando.category, env.LotsGM.Armed(army.UNITS.cormando) })
+			assert.is_nil(purpose("cormando"))
+		end)
+
 		it("tells factories, builders and the others apart", function()
 			local UNITS = builders()
 

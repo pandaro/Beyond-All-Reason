@@ -106,9 +106,10 @@ function LotsGM.Armed(UNIT) --a weapon that shoots by itself or by order (ArmyGM
 	return DPS ~= nil and (DPS.G > 0 or DPS.A > 0 or DPS.S > 0 or DPS.W > 0) or (UNIT.strikeRange or 0) > 0
 end
 
---a mobile builder of no lab (engineer of ArmyGM) that builds a mine: armmlv, cormlv, legmlv
+--a mobile builder of no lab (engineer of ArmyGM), without weapons (Armed: their own only sweeps mines), that builds a mine:
+--armmlv, cormlv, legmlv; not the commando, cormando
 function LotsGM.LaysMines(UNIT, UNITS)
-	if UNIT.category ~= "engineer" or not UNITS then
+	if UNIT.category ~= "engineer" or LotsGM.Armed(UNIT) or not UNITS then
 		return false
 	end
 	for _, name in ipairs(UNIT.BUILDS) do
