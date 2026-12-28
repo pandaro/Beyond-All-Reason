@@ -29,7 +29,6 @@ local HUGE = math.huge
 local function blobUnits(BLOB) --the units of the blob, seen and dots (as the line start)
 	return BLOB.KNOWN.count + BLOB.GUESS.count
 end
-TacticTM.BlobUnits = blobUnits
 
 function TacticTM:initLeaks()
 	self.LEAKS = {} ---@type table[] the leaks, in order of start

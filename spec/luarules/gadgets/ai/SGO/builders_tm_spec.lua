@@ -3348,29 +3348,23 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal("mex", builder.job)
 			end)
 
-			it(
-				"not of the eco, of the start, nor of the commander with the army; of the commander that expands",
-				function()
-					builder.post = "eco"
-					takes(builder, 2)
-					assert.equal("mex", builder.job)
-					builderstm:release(builder)
-					builder.post = "expansion"
-					takes(builder, 2, "startMex")
-					assert.equal("mex", builder.job)
-					builderstm:release(builder)
-					takes(commander, 2, "commander:mex")
-					assert.equal("mex", commander.job)
-					builderstm:release(commander)
-					takes(commander, 2)
-					assert.same({ "defence", "pairTower" }, { commander.job, commander.need })
-					assert.truthy(told():find("who=commander level=1", 1, true))
-					builderstm.Expands = function() -- it changed step meanwhile
-						return false
-					end
-					assert.is_false(builderstm:pairJob(commander))
+			it("not of the eco nor of the start; of the commander that expands", function()
+				builder.post = "eco"
+				takes(builder, 2)
+				assert.equal("mex", builder.job)
+				builderstm:release(builder)
+				builder.post = "expansion"
+				takes(builder, 2, "startMex")
+				assert.equal("mex", builder.job)
+				builderstm:release(builder)
+				takes(commander, 2)
+				assert.same({ "defence", "pairTower" }, { commander.job, commander.need })
+				assert.truthy(told():find("who=commander level=1", 1, true))
+				builderstm.Expands = function() -- it changed step meanwhile
+					return false
 				end
-			)
+				assert.is_false(builderstm:pairJob(commander))
+			end)
 		end)
 
 		-- order 53 (pandaro): the extractor and its tower together, the order by the metal stored

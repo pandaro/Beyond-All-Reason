@@ -235,7 +235,6 @@ Toolbox.COLOURS = {
 	yellow = { 1, 1, 0, 1 },
 	purple = { 1, 0, 1, 1 },
 	white = { 1, 1, 1, 1 },
-	black = { 0, 0, 0, 1 },
 
 	--transparent, to fill the cells
 	redGlass = { 1, 0, 0, 0.3 },

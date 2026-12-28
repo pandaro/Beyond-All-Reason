@@ -158,7 +158,7 @@ function Schedule.Install(TABLE, withMeasure)
 			byClass[class] = ENTRIES
 			classes[#classes + 1] = class
 		end
-		ENTRIES[#ENTRIES + 1] = { run = run, period = period, position = position }
+		ENTRIES[#ENTRIES + 1] = { run = run, period = period }
 	end
 	for i = 1, #classes do
 		wrap(classes[i], byClass[classes[i]])

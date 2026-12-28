@@ -150,7 +150,6 @@ function BuildersTM:Init()
 	self:initPosts() --builders_posts.lua
 	self:initVictory() --builders_victory.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
-	self.version = 0 ---@type integer another number when a builder comes out or dies (nobody reads it now)
 	self.nextStats = Toolbox.MINUTE ---@type integer the next lines [SGO builders]
 	self.turnFrame = 0 ---@type integer the frame of the last line buildms
 	--the sums of the turns since then, with the black box (turnLine): how many, the retries; the rest in milliseconds
@@ -261,7 +260,6 @@ function BuildersTM:isLab(defID) --a lab, of any kind
 end
 
 function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (builders_posts.lua)
-	self.version = self.version + 1
 	if builder.post then
 		self:leavePost(builder, "dead")
 	end
@@ -287,7 +285,7 @@ function BuildersTM:Ready(builder)
 	local built = not builder.ready
 	builder.ready = true
 	if built then
-		self.exits, self.version = self.exits + 1, self.version + 1
+		self.exits = self.exits + 1
 		builder.exit = builder.exit or self.exits
 	end
 	local extractor = builder.job == "mex" or builder.job == "geo"
@@ -804,7 +802,7 @@ end
 --do not leave without the mex and the tower»): of level 1 or 2 or the commander, in the opening too, only one that closes an
 --open breach or choke (order 96, pandaro: StaticTM:PairTower), and the two places are decided together. The metal stored says only which comes first: if it pays
 --the tower the tower, else the extractor. One try: with no place for the tower the extractor alone. Fled, it finishes
---what is left when it is back (pairJob). Not of the commander with the army, that does not expand
+--what is left when it is back (pairJob)
 function BuildersTM:pairStart(builder)
 	local kind = builder.job
 	if not PAIR_JOBS[kind] or builder.need == "startMex" or self:limitOf(builder) == "eco" then
@@ -812,7 +810,7 @@ function BuildersTM:pairStart(builder)
 	end
 	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = nil, builder.x, builder.z, builder.key
 	builder.pairDef, builder.pairJob, builder.pairID = builder.defID, kind, false
-	if builder.post ~= "eco" and builder.need ~= "commander:mex" then
+	if builder.post ~= "eco" then
 		self:expanderPair(builder)
 	end
 end
