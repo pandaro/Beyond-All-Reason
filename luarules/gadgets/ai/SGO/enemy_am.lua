@@ -129,8 +129,8 @@ function EnemyAM:sets()
 	self.ONRADAR = {} ---@type table<integer, boolean?> unit ID -> true, in the los too
 end
 
---in los, radar (its type is not known: no UNIT), ghost (seen in los, and on radar since) or hit (it hit us out of the los
---and the radar: where it hit from, HitAt); team: its team, kept from the first put
+--in los, radar (its type is not known: no UNIT), ghost (on the radar, its type known: seen in los, or it hit us)
+--or hit (it hit us out of the los and the radar: where it hit from, HitAt); team: its team, kept from the first put
 function EnemyAM:put(unitID, set, UNIT, team)
 	local ENEMY, GONE = self.ENEMIES[unitID], self.MEMORY[unitID]
 	self:unpile(unitID)
@@ -1084,9 +1084,9 @@ function EnemyAM:seePlayer(unitID, team, defId, UNIT) --in the los
 	end
 end
 
---a unit of ours hit by an enemy (DamageAM): one neither in the los nor on the radar is an enemy (HitAt). Of such an
---enemy, once for every type of unit of a team, the event unknownHit: its type says its level; hit, x, z: the team of
---the unit hit and where it is
+--a unit of ours hit by an enemy (DamageAM): one neither in the los nor on the radar is an enemy, and a dot of the radar
+--has its type (HitAt). Of the first, once for every type of unit of a team, the event unknownHit: its type says its
+--level; hit, x, z: the team of the unit hit and where it is
 function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	local CARD = self.PLAYERS[team] ---@type PlayerCard?
 	if not CARD or not defId then
@@ -1095,7 +1095,7 @@ function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
 	local ENEMY = self.ENEMIES[attackerID]
 	local unseen = not (ENEMY and ENEMY.set ~= "hit" or self.STATICS[attackerID] or self.ONRADAR[attackerID])
-	if unseen and UNIT then
+	if UNIT and (unseen or ENEMY and ENEMY.set == "radar") then
 		self:HitAt(attackerID, team, UNIT, hit)
 	end
 	if CARD.HITS[defId] or not unseen then
@@ -1157,9 +1157,10 @@ end
 --an enemy that hit us out of the los and the radar, of team and type UNIT: one with the same ID, where it is now. A
 --building is a building seen (addStatic), until it dies; a mobile unit is in the set hit, in that place, as
 --long as it hits again (hitNew): at the first turn without a hit it goes in the memory (countMobile). It moves to the
---place of a later hit. Once it is in the los or on the radar it is the same enemy. The black box has the line hitenemy
---of the team hit (hit) for an enemy not known, not even in the memory. A dead one is not put anywhere: its explosion and
---its last shots hit us after its UnitDead, and nothing would take it away again
+--place of a later hit. Once it is in the los or on the radar it is the same enemy. A dot of the radar that hits us is a
+--ghost of its type, or a building seen. The black box has the line hitenemy of the team hit (hit) for an enemy not
+--known, not even in the memory. A dead one is not put anywhere: its explosion and its last shots hit us after its
+--UnitDead, and nothing would take it away again
 function EnemyAM:HitAt(attackerID, team, UNIT, hit)
 	local x, _, z = spGetUnitPosition(attackerID)
 	if not x or UNIT.category == "object" or not self:Alive(attackerID) then
@@ -1168,7 +1169,11 @@ function EnemyAM:HitAt(attackerID, team, UNIT, hit)
 	local ENEMY = self.ENEMIES[attackerID]
 	local new = not ENEMY and not self.STATICS[attackerID] and not self.MEMORY[attackerID] --before put, that empties it
 	if UNIT.isImmobile then
+		self:drop(attackerID) --a dot
 		self:addStatic(attackerID, UNIT, team)
+	elseif ENEMY and ENEMY.set == "radar" then
+		self.MOVED[attackerID] = true
+		self:put(attackerID, "ghost", UNIT)
 	else
 		if not ENEMY then
 			self.MOVED[attackerID] = true

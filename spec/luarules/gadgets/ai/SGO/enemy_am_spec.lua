@@ -689,6 +689,33 @@ describe("SGO EnemyAM", function()
 			hitBy(42, "tank", 2)
 			assert.equal("los", setOf(42))
 		end)
+
+		-- order 125: a dot of the radar never seen
+		it("a dot that hits us is a ghost of its type, remembered off radar", function()
+			onRadar(40, "tank", LAND)
+			enemyam:Update()
+			hitBy(40, "tank", LAND)
+			assert.same({ "ghost", "tank", 1 }, { setOf(40), enemyam.ENEMIES[40].UNIT.name, #enemyam.LIST })
+			assert.same({ 0, 0, 0 }, mobile("UNKNOWN", LAND))
+			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
+			assert.is_nil(enemyam.PLAYERS[ENEMY].HITS[world.ids.tank]) -- unknownHit is of one off radar
+			see("UnitLeftRadar", 40)
+			assert.equal("tank", enemyam.MEMORY[40].UNIT.name)
+		end)
+
+		it("a dot that hits us and is a building goes from the mobile ones to the buildings, until it dies", function()
+			onRadar(41, "turret", LAND)
+			world.units[41].speed = 0
+			enemyam:Update()
+			assert.equal(1, #enemyam.UNKNOWN_STATIC)
+			hitBy(41, "turret", LAND)
+			assert.same({ nil, 0, 0 }, { setOf(41), #enemyam.LIST, #enemyam.UNKNOWN_STATIC })
+			assert.equal("turret", enemyam.STATICS[41].UNIT.name)
+			see("UnitLeftRadar", 41)
+			assert.equal(300, enemyam.ENEMY_STATIC:GetMarked(LAND).metal)
+			enemyam:UnitDead(world:engineUnit(41))
+			assert.is_nil(enemyam.STATICS[41])
+		end)
 	end)
 
 	describe("ENEMY_MOBILE", function()
