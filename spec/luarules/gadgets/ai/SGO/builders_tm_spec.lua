@@ -950,6 +950,92 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		end)
 
+		-- order 125
+		describe("back from a flight", function()
+			local assigned ---@type integer
+
+			before_each(function()
+				energyFine()
+				builder:OwnerBuilt()
+				world.units[20].x, world.units[20].z = 900, 600
+				builderstm:release(builder)
+				local key, x, z = buildingstm:TakeSpot(3, ids.armmex, 20)
+				builder:Build("mex", key, ids.armmex, x, z)
+				builder.need = "expansion"
+				create(502, "armmex", x, z, 20)
+				assigned = 0
+				builderstm.assign = function(_, unit) -- no other job
+					assigned = assigned + 1
+					unit:Wait()
+				end
+				builderstm:leave(builder, 1, world.frame, nil, nil, "enemy")
+				assert.is_nil(builder.buildingID)
+			end)
+
+			local function back()
+				builderstm:flee(world.frame)
+				assert.is_false(world.ai.alliesam:Fled(20))
+				return builder.job, builder.buildingID
+			end
+
+			it("it goes on with the building it had begun, with its job as it was", function()
+				assert.same({ "mex", 502 }, { back() })
+				assert.same({ CMD.GUARD, 502 }, { orderOf(20) })
+				assert.same({ "expansion", false }, { builder.need, builder.waiting })
+				builderstm:leave(builder, 1, world.frame, nil, nil, "enemy") -- it flees again
+				assert.same({ "mex", 502 }, { back() })
+				assigned = 0
+				SgoTeam.finished(world, 502)
+				assert.same({ 1, true }, { assigned, builder.waiting })
+			end)
+
+			it("not with one dead, finished, or where the place or the road is not safe", function()
+				local controlam = world.ai.controlam
+				local SafeAt, SafeRoad = controlam.SafeAt, controlam.SafeRoad
+				controlam.SafeAt = function()
+					return false
+				end
+				assert.is_nil(back())
+				assert.is_true(builder.waiting)
+				controlam.SafeAt = SafeAt
+				local function again() -- it flees from the same building once more
+					builder:Build("mex", -3, ids.armmex, 1000, 700)
+					builder:Bind(502)
+					builderstm:leave(builder, 1, world.frame, nil, nil, "enemy")
+				end
+				again()
+				controlam.SafeRoad = function()
+					return 2
+				end
+				assert.is_nil(back())
+				controlam.SafeRoad = SafeRoad
+				again()
+				world.units[502].beingBuilt = nil
+				assert.is_nil(back())
+				world.units[502].beingBuilt = true
+				again()
+				assert.same({ "mex", 502 }, { back() })
+				again()
+				SgoTeam.dead(world, 502)
+				assert.is_nil(back())
+			end)
+
+			it("the posts are given again at once: the empty one is taken", function()
+				SgoTeam.dead(world, 502)
+				world.ai.managementtm.OpeningOver = function()
+					return true
+				end
+				builder.post = "static"
+				builderstm:posts(nil)
+				builder.post = nil
+				SgoTeam.fled(world, 20, true)
+				builderstm:posts(nil)
+				assert.is_nil(builder.post)
+				back()
+				assert.is_string(builder.post)
+			end)
+		end)
+
 		it("says in the line bflee what fires where it leaves, and how far it goes (order 95)", function()
 			world.env.DebugGM.BLACKBOX = true
 			energyFine()

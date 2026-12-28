@@ -1968,7 +1968,8 @@ end
 --there: where it is, StayRatio, the count of its flight, is SAFE_ENTER of ControlAM or more; so are, at the place it
 --left, ours over the mobile enemies seen. The turns give it a job again. The enemy towers and the enemies remembered at
 --that place do not keep it away: a tower does not go away, and it would never come back. They do count for where its
---next job is (ControlAM:SafeAt), so it is not sent there.
+--next job is (ControlAM:SafeAt), so it is not sent there. The building it had begun first (takeUp), then the posts: it may
+--have lost its own.
 --The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd): who asks if a builder
 --fled asks AlliesAM:Fled.
 --One that does not flee, on its way to a place that is lost, leaves the job (dropLost).
@@ -2012,7 +2013,10 @@ function BuildersTM:flee(frame)
 					builder:FleeOver(frame)
 				end
 				self:release(builder)
-				builder:Wait()
+				if not self:takeUp(builder, x, z) then
+					builder:Wait()
+				end
+				self:posts(nil)
 			elseif builder.shelterID and frame - builder.orderFrame > ORDER_GRACE and not commandOf(builder.id) then
 				self:goHome(builder)
 			elseif not fled and x then
@@ -2020,6 +2024,23 @@ function BuildersTM:flee(frame)
 			end
 		end
 	end
+end
+
+--the builder back at x, z from a flight goes on with the building of its own that it left (SITE), if it is there, not
+--finished, the place is safe and so is the shortest road (it goes by a guard, straight): true if so
+function BuildersTM:takeUp(builder, x, z)
+	local SITE, controlam = builder.SITE, self.ai.controlam
+	local CARD = SITE and self.ai.alliesam:Unit(SITE.buildingID) ---@type table?
+	local left = CARD and CARD.team == self.teamId and CARD.defId == SITE.defID and not CARD.finished and not CARD.dead
+	if
+		left
+		and controlam:SafeAt(builder.UNIT, CARD.x, CARD.z, builder.id)
+		and controlam:SafeRoad(builder.UNIT, x, z, CARD.x, CARD.z, builder.id) == 0
+	then
+		builder:TakeUpSite()
+		return true
+	end
+	return false
 end
 
 --a builder at x, z on its way to a place of SAFE_JOBS, nothing begun there, leaves the job if ours over the enemies known
@@ -2068,7 +2089,10 @@ function BuildersTM:leave(builder, part, frame, ours, foes, why)
 		builder.pairID = builder.buildingID or false
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
-	builder.fleeJob = job
+	builder.fleeJob, builder.SITE = job, nil
+	if builder.buildingID and job ~= "assist" and job ~= "reclaim" then
+		builder:KeepSite()
+	end
 	self.ai.alliesam:SetFled(self.teamId, builder.id, builder.UNIT.defId, x, z, frame) --before the posts, that ask it
 	self.counts.home = self.counts.home + 1
 	self:release(builder)

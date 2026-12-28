@@ -8,6 +8,10 @@ local PRIORITY = 100 --of the behaviours of a builder, the one that has it
 local EXIT_REACH = 8 --@tune 4 16 squares around the middle of the corridor where a free square is looked for, to leave a block
 local ORDER_NEVER = 1000000 --frames: a builder that had no order had its last one this long before the start
 
+--the fields of the job of a builder with its building begun (KeepSite)
+local SITE_FIELDS =
+	{ "job", "need", "why", "opening", "key", "defID", "x", "z", "beyond", "buildingID", "atHome", "antiair" }
+
 local CMD_SHARE_UNIT = GameCMD and GameCMD.SHARE_UNIT
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGroundHeight = Spring.GetGroundHeight
@@ -37,6 +41,7 @@ function BuildersB:Init()
 	self.why = "lab" ---@type string? who gave its last order (order 88, military_over.lua)
 	self.fleeTo = nil ---@type string? where: nano, home; the commander army, call, home (CommanderTM:Flee)
 	self.fleeJob = nil ---@type string? the job it left
+	self.SITE = nil ---@type table? the job with the building begun that it left to flee (KeepSite)
 	self.post = nil ---@type string? its post: eco, expansion, static, of level 2 mex; nil a helper (builders_posts.lua)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.markFrame = -ORDER_NEVER ---@type integer the orderFrame of the last order with a marker behind it (Mark)
@@ -187,6 +192,21 @@ function BuildersB:GoOn() --its own building stopped: the order again, by a guar
 	local x, _, z = spGetUnitPosition(self.buildingID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
 	self.lastOrder = "go on " .. self.buildingID
+end
+
+function BuildersB:KeepSite() --its job, for when it is back (BuildersTM:leave)
+	self.SITE = {}
+	for _, field in ipairs(SITE_FIELDS) do
+		self.SITE[field] = self[field]
+	end
+end
+
+function BuildersB:TakeUpSite() --the job of SITE again, on its building, still there (BuildersTM:takeUp)
+	self:Clear()
+	for _, field in ipairs(SITE_FIELDS) do
+		self[field] = self.SITE[field]
+	end
+	self:GoOn()
 end
 
 --fled to the nano turret of ours unitID (BuildersTM:leave): it guards it, so it walks there and repairs it when damaged,
