@@ -42,13 +42,10 @@ describe("SGO the level 2", function()
 		SgoTeam.behaviour(world, 10)
 	end)
 
-	-- the economy after the short average of EconomyTM: the metal level over the last minutes (held), made over spent
+	-- the economy after the short average of EconomyTM: the part of the metal storage full (held), metal made over spent
 	-- (surplus), the incomes, and the levels now
 	local function economy(held, surplus, metalIncome, energyIncome)
 		local economytm = world.ai.economytm
-		economytm.LevelPart = function()
-			return held
-		end
 		economytm.MetalRatio = function()
 			return surplus
 		end

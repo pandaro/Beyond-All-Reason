@@ -9,8 +9,8 @@ shard_include("faction_lists")
 --as a utility AI (Chooser). The economy is split in three: EconomyTM measures, ManagementTM chooses what, BuildersTM decides who
 --and how (and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
 --turrets; the opening (Openings), all of it; which energy, and when a builder of level 1 makes it (RoleEnergy); the
---order of the economy of level 2 (T2EcoJobs), the advanced fusion, the big yards (YardFree); the T1 lab
---to reclaim (the old energy: NanosTM); and the economic part of the labs, that LabsTM decides (MetalSpare)
+--order of the economy of level 2 (T2EcoJobs), the advanced fusion, the big yards (YardFree); and the T1 lab
+--to reclaim (the old energy: NanosTM)
 ManagementTM = class(Chooser)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
@@ -57,11 +57,6 @@ local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
 local WIND_AVERAGE = 7.5 --@tune 3.75 15
 local WIND_EARLY = 12 --@tune 6 24
 local FIRST_SOLARS = 2 --@tune 1 4
-local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
---order 15: the metal is held (MetalSpare: another T1 lab, LabsTM:spareLab): metalHeld at SPARE_HELD or more and
---metalSurplus at SPARE_SURPLUS or more
-local SPARE_HELD = 0.6 --@tune 0.3 0.9
-local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
 local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one (the user: 2 to 4)
 --order 89 (pandaro): one big yard at a time a team. A big yard is a building of YARD_METAL of metal or more, by its cost,
 --but the towers (category turret of ArmyGM): today the fusions and the lab of level 3. Open, of any kind: started and not
@@ -188,8 +183,6 @@ local INPUT_ORDER = {
 	"energyOver",
 	"converterOver",
 	"storageDue",
-	"metalHeld",
-	"metalSurplus",
 } ---@type string[]
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
@@ -680,14 +673,6 @@ function INPUTS.fusions(self) --our fusions finished, the advanced ones too (ord
 	return finished(self, "fusion") + finished(self, "afusion")
 end
 
-function INPUTS.metalHeld(self) --the average part of the metal storage full over the last T2_MINUTES; 0 without
-	return self.ai.economytm:LevelPart("metal", T2_MINUTES) or 0
-end
-
-function INPUTS.metalSurplus(self) --the metal made over spent in the last T2_MINUTES; 0 without, 2 with nothing spent
-	return math.min(self.ai.economytm:MetalRatio(T2_MINUTES) or 0, 2)
-end
-
 ManagementTM.SPOTS_COUNTED = SPOTS_COUNTED
 ManagementTM.OPTIONS, ManagementTM.WEIGHTS = OPTIONS, WEIGHTS
 ManagementTM.INPUTS, ManagementTM.INPUT_ORDER = INPUTS, INPUT_ORDER
@@ -876,12 +861,6 @@ function ManagementTM:yardLine(event, UNIT, unitID, second, builder, more)
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "yard", text)
 	end
-end
-
--- the economic part of the labs (LabsTM decides them)
-
-function ManagementTM:MetalSpare() --the metal is held: another T1 lab would spend it (see SPARE_HELD)
-	return self:Input("metalHeld") >= SPARE_HELD and self:Input("metalSurplus") >= SPARE_SURPLUS
 end
 
 -- the T1 lab to reclaim

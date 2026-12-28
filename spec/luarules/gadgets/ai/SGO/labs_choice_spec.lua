@@ -254,20 +254,6 @@ describe("SGO LabsTM, the kind of lab", function()
 			assert.are.equal(0, newLab())
 		end)
 
-		-- order 60 (pandaro): SPARE_LABS 1, the second T1 lab put off
-		it("is never a spare lab while we have a T1 lab of the land, with the metal held too", function()
-			unreached(false) -- ours reaches: no other kind (order 15)
-			local HELD = { metalHeld = 0.7, metalSurplus = 1.4 }
-			world.ai.managementtm.Input = function(_, name)
-				return HELD[name]
-			end
-			assert.are.same({ 0, nil }, { newLab(), labstm:NewLab() })
-			world.ai.labstm.Labs = function()
-				return { [600] = LAB, [601] = { id = 601, ready = false, UNIT = world.DEFS[ids.armlab] } }
-			end
-			assert.are.equal(0, newLab())
-		end)
-
 		it("is built by a builder with the kind chosen", function()
 			unreached("reaches")
 			local builderstm = world.ai.builderstm

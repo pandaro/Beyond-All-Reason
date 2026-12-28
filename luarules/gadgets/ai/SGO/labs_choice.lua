@@ -18,12 +18,6 @@ local LAB_CONSIDERATIONS = {
 	{ input = "reach", curve = "linear", from = 0, to = 0.5 },
 }
 local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
---order 15: a lab spends at most what its units take to come out (Comet, with 34 nanos: a bot of 54 metal started every
---60-70 frames, built in 20). With the metal held (ManagementTM:MetalSpare) another lab of the kind of our first T1 lab
---of the land, while our T1 labs of the land, built, under way or taken by a builder, are fewer than SPARE_LABS
---(spareLab). Order 60 (pandaro): 1, the second T1 lab put off (the T2 first); the code stays, for maps with water or
---for the air
-local SPARE_LABS = 1 --@tune 1 4
 --order 77 (pandaro: the air works without what makes its lab be born; that is decided later): the switch of the lab of
 --planes, here only. On, once an advanced lab of ours is finished (T2Finished), the T1 lab of planes of the faction
 --(labOfKind), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
@@ -192,7 +186,7 @@ end
 --the unit def ID of another T1 lab to build: the lab of planes (AirLab), first; when every lab of ours that is ready
 --has no army that reaches a target or hits the enemies (labs_composition.lua: the lines "none reaches" and "none hits"), the
 --best of the other kinds that reaches; nil if none. Chosen once a turn (ChoiceTurn): the builders and the labs ask in any
---frame, and ChooseLab looks for the place of every kind. Its line is written when the choice changes. Else the spare lab
+--frame, and ChooseLab looks for the place of every kind. Its line is written when the choice changes
 function LabsTM:NewLab()
 	local air = self:AirLab()
 	if air then
@@ -201,7 +195,7 @@ function LabsTM:NewLab()
 	local HAVE = self:labsUnreached()
 	if not HAVE then
 		self.newLabId, self.newLabKnown, self.newLabWritten = nil, false, false
-		return self:spareLab()
+		return nil
 	end
 	if not self.newLabKnown then
 		self.newLabKnown = true
@@ -236,28 +230,6 @@ function LabsTM:labsUnreached()
 		HAVE[rec.UNIT.defId] = true
 	end
 	return ready and HAVE or nil
-end
-
---the unit def ID of our first T1 lab of the land ready, with the metal held and fewer such labs than SPARE_LABS; nil
-function LabsTM:spareLab()
-	if not self.ai.managementtm:MetalSpare() then
-		return nil
-	end
-	local DEFS, first, count = self.ai.armygm.DEFS, nil, 0 ---@type table, table?, integer
-	local function land(defId)
-		local UNIT = defId and DEFS[defId]
-		return UNIT ~= nil and UNIT.isFactory and (UNIT.techLevel or 1) < 2 and self:LabKind(defId) == "land"
-	end
-	for id, rec in pairs(self:Labs()) do
-		if land(rec.UNIT.defId) then
-			count = count + 1
-			first = rec.ready and (not first or id < first.id) and rec or first
-		end
-	end
-	for _, builder in ipairs(self.ai.builderstm.LIST) do
-		count = count + ((builder.job == "lab" and not builder.buildingID and land(builder.defID)) and 1 or 0)
-	end
-	return first and count < SPARE_LABS and first.UNIT.defId or nil
 end
 
 function INPUTS.newLab(self) --1 if another T1 lab is wanted (NewLab), else 0
