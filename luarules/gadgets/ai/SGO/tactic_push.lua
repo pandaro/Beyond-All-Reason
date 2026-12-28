@@ -28,7 +28,8 @@ shard_include("utility")
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
 --when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2).
 --Gathered, with another team of the alliance that gathers, it may wait for it (order 138, pandaro: mayStart): by chance,
---drawn once, the part of that army that is there over GATHER_SHARE; till that one goes or its gather falls, then it goes at
+--drawn once, the part of that army that is there over GATHER_SHARE; till that one goes, its gather falls or it comes no
+--closer to its places from a turn of it to the next (still: it may never be there), then it goes at
 --its next turn, to its own target. Who is waited for waits for nobody. While it waits it still gathers. After
 --the start, while it advances, only the cells that come in sight are voted against the target (order 104, marchVote):
 --one with a higher vote that the army wins takes its place at once (pushSwitch). Arrived, it chooses no other target: it
@@ -516,12 +517,28 @@ function TacticTM:gathered(LINE, x, z, rows) --GATHER_SHARE of the units of the 
 	return self:gatheredPart(LINE, x, z, rows) >= GATHER_SHARE
 end
 
---the gather of the other team of the alliance that is the farthest on, of the ones that wait for nobody; nil if none
+--elmos from the units of the line to their places of the gather, or to its point for one with no place yet, on average
+function TacticTM:gatherFar(LINE)
+	local MEMBERS, sum, count = LINE.MEMBERS, 0, 0
+	for n = 1, LINE.count do
+		local behaviour = MEMBERS[n]
+		local x, z = behaviour:Position()
+		if x then
+			local placed = behaviour.lineX ~= nil
+			local toX, toZ = placed and behaviour.lineX or self.gatherX, placed and behaviour.lineZ or self.gatherZ
+			sum, count = sum + Toolbox.Distance(x, z, toX, toZ), count + 1
+		end
+	end
+	return count > 0 and sum / count or 0
+end
+
+--the gather of the other team of the alliance that is the farthest on, of the ones that wait for nobody and come closer to
+--their places (still); nil if none
 function TacticTM:gatherAhead()
 	local best = nil ---@type table?
 	for _, team in ipairs(self.ai.alliesam.TEAMS) do
 		local OTHER = team ~= self.teamId and self.ai.signalsam.GATHERS[team]
-		if OTHER and not OTHER.waits and (not best or OTHER.part > best.part) then
+		if OTHER and not OTHER.waits and not OTHER.still and (not best or OTHER.part > best.part) then
 			best = OTHER
 		end
 	end
@@ -532,7 +549,7 @@ end
 --"[SGO bb] <frame> <team> gatherwait event=draw chance=0.67 waits=yes other=3 part=0.50" at the draw
 function TacticTM:mayStart(GATHER, frame)
 	if GATHER.waits then
-		return GATHER.waits.over ~= nil
+		return GATHER.waits.over ~= nil or GATHER.waits.still
 	end
 	for _, OTHER in pairs(self.ai.signalsam.GATHERS) do
 		if OTHER.waits == GATHER then
@@ -557,13 +574,19 @@ function TacticTM:mayStart(GATHER, frame)
 end
 
 --the gather ends: a line "gatherwait event=end other=3 how=start frames=400 goes=yes" if it waited: how the gather waited
---for ended (start, cancel, dead), own if this one fell before it
+--for ended (start, cancel, dead), still if it does not come closer, own if this one fell before it
 function TacticTM:waitEnds(goes, frame)
 	local GATHER = self.ai.signalsam.GATHERS[self.teamId]
 	local OTHER = GATHER and GATHER.waits
 	if OTHER and DebugGM.BLACKBOX then
 		local text = "event=end other=%d how=%s frames=%d goes=%s"
-		text = string.format(text, OTHER.team, OTHER.over or "own", frame - GATHER.waitFrame, goes and "yes" or "no")
+		text = string.format(
+			text,
+			OTHER.team,
+			OTHER.over or OTHER.still and "still" or "own",
+			frame - GATHER.waitFrame,
+			goes and "yes" or "no"
+		)
 		DebugGM.BB(frame, self.teamId, "gatherwait", text)
 	end
 end
@@ -607,7 +630,7 @@ function TacticTM:pushStart(frame)
 		return
 	end
 	local part = self:gatheredPart(LINE, self.gatherX, self.gatherZ, true, true)
-	local GATHER = self.ai.signalsam:GatherAt(self.teamId, part)
+	local GATHER = self.ai.signalsam:GatherAt(self.teamId, part, self:gatherFar(LINE))
 	if part < GATHER_SHARE or not self:mayStart(GATHER, frame) then
 		return
 	end
