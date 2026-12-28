@@ -141,6 +141,24 @@ describe("SGO military_escort", function()
 		assert.is_true(SQUAD.escorting)
 	end)
 
+	it("asks the position only of a unit that needs a post", function()
+		postTurn()
+		local asked = 0
+		for _, behaviour in ipairs(list) do
+			local Position = behaviour.Position
+			behaviour.Position = function(self)
+				asked = asked + 1
+				return Position(self)
+			end
+		end
+		assert.is_true(postTurn())
+		assert.equal(0, asked)
+		list[1].guard, list[2].post = true, nil
+		assert.is_true(postTurn())
+		assert.same({ -3, 0, 0, 0 }, posts())
+		assert.equal(1, asked)
+	end)
+
 	it(
 		"the side of the enemy is the closest start of an enemy team alive (EnemyAM.STARTS), nothing without (orders 90, 95)",
 		function()

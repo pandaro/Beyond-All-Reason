@@ -193,9 +193,9 @@ function MilitaryTM:frontBuilding()
 	return best
 end
 
---the post of a unit at x, z: of the group of raiders its own, if there is a line; else the one it has, if lookPosts kept
+--the post of a unit: of the group of raiders its own, if there is a line; else the one it has, if lookPosts kept
 --it, else the last, the front post (a spot only with the push), if it reaches it; nil if none
-function MilitaryTM:postOf(behaviour, x, z)
+function MilitaryTM:postOf(behaviour)
 	if behaviour.guard and self.POST_ORDER[GUARD_KEY] then
 		return GUARD_KEY
 	end
@@ -204,7 +204,8 @@ function MilitaryTM:postOf(behaviour, x, z)
 		return key
 	end
 	local post = self.POSTS[self.postCount]
-	if post and self.ai.mapgm:Reachable(behaviour.UNIT.mtype, x, z, self.POST_X[post], self.POST_Z[post]) then
+	local x, z = behaviour:Position()
+	if post and x and self.ai.mapgm:Reachable(behaviour.UNIT.mtype, x, z, self.POST_X[post], self.POST_Z[post]) then
 		return post
 	end
 end
@@ -235,11 +236,7 @@ end
 
 --the unit goes to its post (postOf); true if it has one
 function MilitaryTM:lineUnit(behaviour)
-	local x, z = behaviour:Position()
-	if not x then
-		return false
-	end
-	local post = self:postOf(behaviour, x, z)
+	local post = self:postOf(behaviour)
 	if post ~= behaviour.post then --in line it stays (order 54ter)
 		behaviour.post, behaviour.lineX = post, nil
 	end
