@@ -92,8 +92,8 @@ function TacticTM:initPush() --the state of the army, and its push
 	self.retreats = 0 ---@type integer the times it went back
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
 	self.gatherX, self.gatherZ = nil, nil ---@type number?, number? where the army gathers (order 42), in that phase
-	--the last count of the army, where it is, at the line, at a target and at an attack (readAt)
-	self.READS = { here = { at = "here" }, line = { at = "line" } } ---@type table<string, table>
+	--the last count of the army, where it is, at the line, at the line without the place won, at a target and at an attack (readAt)
+	self.READS = { here = { at = "here" }, line = { at = "line" }, home = { at = "home" } } ---@type table<string, table>
 	self.READS.target, self.READS.attack = { at = "target" }, { at = "attack" }
 end
 
@@ -198,8 +198,8 @@ end
 
 -- fight or go back
 
---the count of the army of LINE at x, z (see the top), kept in READS by at: here, line, target, attack; at a target no fight
---was: the exchange is 1
+--the count of the army of LINE at x, z (see the top), kept in READS by at: here, line, home, target, attack; at a target,
+--and at home for the army that is out, no fight was: the exchange is 1
 function TacticTM:readAt(at, LINE, x, z)
 	local READ = self.READS[at]
 	READ.x, READ.z = x, z
@@ -207,7 +207,7 @@ function TacticTM:readAt(at, LINE, x, z)
 		self.ai.controlam:LocalRatio(x, z, self.teamId, MilitaryTM.LineMetal(LINE))
 	READ.killed, READ.lost = LINE.foeKilled, LINE.foeLost
 	READ.exchange = 1
-	if at ~= "target" and READ.theirs > 0 then
+	if at ~= "target" and at ~= "home" and READ.theirs > 0 then
 		READ.exchange = (READ.theirs + READ.killed) / (READ.theirs + READ.lost)
 	end
 	READ.edge = READ.localRatio * READ.exchange
@@ -243,6 +243,12 @@ end
 function TacticTM:readLine(LINE) --at the cell of the section with the most enemy on it (linePressed); nil without
 	local x, z = self:linePressed(0, self:Line())
 	return x and self:readAt("line", LINE, x, z) or nil
+end
+
+--so of HomeLine, for the army at a place won: the line bent out to that place is not the one to defend
+function TacticTM:readHome(LINE)
+	local x, z = self:linePressed(0, self:HomeLine())
+	return x and self:readAt("home", LINE, x, z) or nil
 end
 
 --of the cells of a line (XS, ZS: Line, HomeLine) the one with the most enemy on it, with the one that may be there in

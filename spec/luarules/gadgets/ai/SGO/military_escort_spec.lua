@@ -1794,7 +1794,7 @@ describe("SGO military_escort", function()
 				turn(200)
 				turn(257)
 				local atX = 600
-				tactictm.readLine = function()
+				tactictm.readHome = function()
 					return { x = atX, z = 600, theirs = 100, edge = 1, holdRatio = 0.5 }
 				end
 				assert.is_true(turn(314))
@@ -1806,7 +1806,7 @@ describe("SGO military_escort", function()
 				fireAt = nil
 				assert.same({ nil, nil }, { pushed(), tactictm.WON })
 				assert.equal(1, #M.lines("event=hold units=3 .* end=hold$"))
-				tactictm.readLine = nil
+				tactictm.readHome = nil
 				tactictm:newPhase("line", LINE, 400)
 				frontLine(3)
 				tactictm:pushStart(400)

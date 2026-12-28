@@ -8,8 +8,9 @@
 --  the army waits there and chooses no other target.
 --The victory is over:
 --  done       any tower of the alliance finished covers the point of the target: the army is of the line, that passes there;
---  hold       the line is in a fight in another cell (theirs > 0 and edge <= 2 * holdRatio at readLine), and who is on it
---             would not win it alone (lineAlone, order 118): the army goes back to defend, the place is left;
+--  hold       the line without the place won (HomeLine) is in a fight in another cell (theirs > 0 and edge <= 2 * holdRatio at
+--             readHome, exchange 1: the army did not fight there), and who is on it would not win it alone (lineAlone, order
+--             118): the army goes back to defend, the place is left. The enemy on the way to the place won does not count;
 --  nobuilder  nobody may come: no builder of level 1 but the eco, no commander free (BuildersTM:VictoryBuilder);
 --             one with a building begun may come later: the army waits for it
 --  fight      again a fight there: the army fights, and goes back if it loses, as in every push (armyFight, pushKeep).
@@ -21,7 +22,7 @@ local FRONT_KEY, JOIN_KEY = Toolbox.FRONT_KEY, Toolbox.JOIN_KEY
 function TacticTM:initVictory()
 	--the place won: i its cell, x, z the point of the target, SPOTS and GEOS of its cell; waits: the army waits for the tower;
 	--held: its push is not over; alone: the ratio of who is on the line, at the last turn with the line attacked, avoided:
-	--it kept the army from going back (lineAlone).
+	--it kept the army from going back (lineAlone); lineX, lineZ: where alone was read.
 	--nil once the push ended without a tower. A new table for every place: BuildersTM keeps it
 	self.WON = nil ---@type table?
 	self.blows = nil ---@type number? the damage taken and given since the arrival, at the last turn; nil before the first
@@ -67,7 +68,7 @@ function TacticTM:victoryTurn(LINE, frame)
 	end
 	---@cast WON table
 	local _, any = self.ai.builderstm:VictoryBuilder(WON.x, WON.z)
-	local READ = self:readLine(LINE)
+	local READ = self:readHome(LINE)
 	local attacked = READ and READ.theirs > 0 and self.ai.gridgm:RawPosToIndex(READ.x, READ.z) ~= T.i
 	local alone = attacked and self:lineAlone(READ, WON)
 	local held = attacked and READ.edge <= 2 * READ.holdRatio
@@ -80,10 +81,12 @@ function TacticTM:victoryTurn(LINE, frame)
 	end
 end
 
---who is on the line now (JOIN_KEY) wins alone where READ was taken, with what fires there of ours: its ratio in WON.alone
+--who is on the line now (JOIN_KEY) wins alone where READ was taken, with what fires there of ours: its ratio in WON.alone,
+--the place in lineX, lineZ
 function TacticTM:lineAlone(READ, WON)
 	local WAITING = self.ai.militarytm.LINES[JOIN_KEY]
 	local force = WAITING and MilitaryTM.LineMetal(WAITING) or 0
+	WON.lineX, WON.lineZ = READ.x, READ.z
 	WON.alone = self.ai.controlam:LocalRatio(READ.x, READ.z, self.teamId, force)
 	return WON.alone > 2 * READ.holdRatio
 end
@@ -144,14 +147,16 @@ end
 --"[SGO bb] <frame> <team> victory event=won cell=812 x=3000 z=2500 why=mex frames=0 army=2400 line=600 alone=no alonecell=0":
 --the army has won its target, why what it has (KindOf); event=end, why it is over (see the top) and after how many frames.
 --army, line: the metal of the army there and of who waits on the line. With the line attacked while the army was there,
---event=end has " lineratio=1.40 avoided=yes": alone and avoided of WON (avoided no if it ends with hold). Its builder: BuildersTM:victoryLine
+--event=end has " lineratio=1.40 avoided=yes linex=700 linez=500": alone, avoided (no if it ends with hold), lineX and lineZ
+--of WON. Its builder: BuildersTM:victoryLine
 function TacticTM:victoryLine(event, frame, why, extra)
 	local WON, LINES = self.WON, self.ai.militarytm.LINES
 	if DebugGM.BLACKBOX and WON then
 		local ARMY, WAITING = LINES[FRONT_KEY], LINES[JOIN_KEY]
 		if event == "end" and WON.alone then
-			extra = " lineratio=%.2f avoided=%s"
-			extra = string.format(extra, math.min(WON.alone, 99), WON.avoided and why ~= "hold" and "yes" or "no")
+			local avoided = WON.avoided and why ~= "hold" and "yes" or "no"
+			extra = " lineratio=%.2f avoided=%s linex=%d linez=%d"
+			extra = string.format(extra, math.min(WON.alone, 99), avoided, WON.lineX, WON.lineZ)
 		end
 		local text = "event=%s cell=%d x=%d z=%d why=%s frames=%d army=%d line=%d%s"
 		local army, line = ARMY and ARMY.force or 0, WAITING and WAITING.force or 0

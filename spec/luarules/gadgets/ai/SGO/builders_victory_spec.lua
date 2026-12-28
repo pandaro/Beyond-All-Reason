@@ -239,7 +239,7 @@ describe("SGO builders_victory", function()
 			local second = builderAt(21, "armck", 500, 700, "static")
 			local LINE, ends = { PHASE = { hurt = 0, dealt = 0 } }, {}
 			tactictm.PUSH = { i = 1, x = 1000, z = 700 }
-			tactictm.readLine = function()
+			tactictm.readHome = function()
 				return nil
 			end
 			tactictm.pushEnd = function(_, _, why)

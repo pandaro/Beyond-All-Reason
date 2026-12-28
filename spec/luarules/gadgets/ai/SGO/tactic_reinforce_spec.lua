@@ -402,7 +402,10 @@ describe("SGO tactic_reinforce", function()
 			assert.is_not_nil(tactictm.PUSH)
 			holds = true
 			plan()
-			assert.equal(1, #M.lines("victory event=end .* why=done .* lineratio=1.43 avoided=yes$"))
+			assert.equal(
+				1,
+				#M.lines("victory event=end .* why=done .* lineratio=1.43 avoided=yes linex=700 linez=300$")
+			)
 		end)
 
 		it("a return that is not avoided at the end is not told as avoided", function()
@@ -412,7 +415,7 @@ describe("SGO tactic_reinforce", function()
 			onLine = 20 * PW
 			plan()
 			assert.is_nil(tactictm.PUSH)
-			assert.equal(1, #M.lines("victory event=end .* why=hold .* avoided=no$"))
+			assert.equal(1, #M.lines("victory event=end .* why=hold .* avoided=no linex=700 linez=300$"))
 		end)
 
 		it("if nobody wins there but all together", function()
@@ -420,7 +423,7 @@ describe("SGO tactic_reinforce", function()
 			onLine = 6 * PW
 			plan()
 			assert.is_nil(tactictm.PUSH)
-			assert.equal(1, #M.lines("victory event=end .* why=hold .* lineratio=0.33 avoided=no$"))
+			assert.equal(1, #M.lines("victory event=end .* why=hold .* lineratio=0.33 avoided=no linex=700 linez=300$"))
 		end)
 
 		it("not for a raider with the line empty", function()
@@ -430,7 +433,39 @@ describe("SGO tactic_reinforce", function()
 			assert.is_not_nil(tactictm.PUSH)
 			holds = true
 			plan()
-			assert.equal(1, #M.lines("victory event=end .* why=done .* lineratio=0.00 avoided=no$"))
+			assert.equal(1, #M.lines("victory event=end .* why=done .* lineratio=0.00 avoided=no linex=700 linez=300$"))
+		end)
+
+		it("not for the enemy on the way to the place won, only for the line without it", function()
+			local WAY_X = 1800
+			tactictm.Line = function() -- through the place won
+				return { LINE_X, WAY_X, ARMY_X }, { 500, 500, 500 }, 3
+			end
+			tactictm.HomeLine = function()
+				return { LINE_X }, { 500 }, 1
+			end
+			local home, way = 0, 20 * PW
+			world.ai.controlam.FoesAt = function(_, x)
+				return x == LINE_X and home or x == WAY_X and way or 0
+			end
+			win(6)
+			plan()
+			assert.is_not_nil(tactictm.PUSH)
+			home = 6 * PW -- less than on the way
+			plan()
+			assert.is_nil(tactictm.PUSH)
+			assert.equal(1, #M.lines("victory event=end .* why=hold .* linex=700 linez=500$"))
+		end)
+
+		it("the metal killed and lost in the push does not count on the line", function()
+			win(6)
+			local LINE = militarytm.LINES[FRONT]
+			LINE.foeKilled, LINE.foeLost = 0, 100 * PW
+			onLine = 3 * PW -- twice over it: the army holds the line large
+			militarytm.lineFoes = function() end
+			plan()
+			assert.equal(100 * PW, LINE.foeLost)
+			assert.is_not_nil(tactictm.PUSH)
 		end)
 	end)
 end)
