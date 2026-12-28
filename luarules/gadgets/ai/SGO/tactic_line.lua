@@ -6,7 +6,12 @@
 --square to it. The points are the extractors finished and the armed buildings of the ground finished (category turret, a range on the
 --ground) of every team of the alliance alive (AlliesAM), of SGO or not; and (order 49) the commander of the team if
 --it expands or is the static, ahead of the line made without it and before the middle (commanderPoints, order 75); and (order 53)
---the place won by the push of the team till its end (order 104, SignalsAM:PushAt), ahead of the line too. A point is on
+--the place won by the push of the team till its end (order 104, SignalsAM:PushAt), ahead of the line too. A point of the
+--line of the alliance that is destroyed stays one as long as the team that had it holds there (order 138, pandaro): the
+--metal of its army, as if it were there, with our towers and allies there, over the enemy that may fire there within the
+--seconds the army takes to come, not under holdRatio (fallenLook, once a turn). Under it the point is out for good. All
+--the teams read the same answer (SignalsAM.FALLEN). Not one reclaimed, given or upgraded, nor one of an ally not of SGO.
+--A point is on
 --the line if no other point is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a
 --ahead of it is at least a across. The line joins them in order across, and its two ends go on across to the edge of
 --the map. It is cut across, a section a team (order 43; order 88, makeCuts): a team on a side has the line up to the
@@ -35,6 +40,7 @@
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitHealth = Spring.GetUnitHealth
 
 function TacticTM:initLine()
 	self.lineDirty = true ---@type boolean an extractor or an armed building of the alliance came or went
@@ -42,6 +48,8 @@ function TacticTM:initLine()
 	self.lineCommanders = nil ---@type integer? the commanderVersion of SignalsAM the line was made at
 	self.POINT_X, self.POINT_Z = {}, {} ---@type number[], number[] the points, then the ones on the line
 	self.POINT_TEAM = {} ---@type (integer|false)[] the team of the point, if it is an extractor (makeCuts)
+	self.POINT_ID = {} ---@type (integer|false)[] its unit ID, false for one destroyed
+	self.ON_LINE = {} ---@type table<integer, boolean?> unit ID -> its point is on the line of the alliance
 	self.ON = {} ---@type integer[] the points on the line, by place in POINT_X, in order across
 	self.ACROSS = {} ---@type number[] point -> how far across
 	self.LINE_X, self.LINE_Z = {}, {} ---@type number[], number[] the line with its ends on the edge, in order across
@@ -282,6 +290,7 @@ end
 
 --the line at the turn of TacticTM, before the inputs of LabsTM
 function TacticTM:lineTurn()
+	self:fallenTurn()
 	self:lineCheck()
 	local frame = spGetGameFrame()
 	if frame >= self.areaFrame + Toolbox.MINUTE then
@@ -291,7 +300,7 @@ function TacticTM:lineTurn()
 end
 
 --an extractor or an armed building of the alliance finished or dead (BuildingsTM tells it): the line is made again at
---the next turn, or when someone asks for it
+--the next turn, or when someone asks for it; one of ours destroyed may still be a point (pointFalls)
 function TacticTM:LineEvent(unit)
 	if unit:AllyTeam() ~= self.ai.allyId then
 		return
@@ -299,6 +308,85 @@ function TacticTM:LineEvent(unit)
 	local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unit:ID()) or 0] ---@type table?
 	if UNIT and UNIT.isImmobile and (UNIT.category == "mex" or UNIT.category == "turret") then
 		self.lineDirty = true
+		self:pointFalls(unit:ID())
+	end
+end
+
+local function isPoint(CARD) --a building of the alliance is a point of the line
+	local UNIT = CARD.UNIT
+	return CARD.finished and CARD.x and (UNIT.category == "mex" or UNIT.category == "turret" and UNIT.RANGE.G > 0)
+end
+
+--a building of the team is dead, if it was a point on the line of the alliance and was destroyed: with no health left,
+--and whole (a reclaim takes its progress away; one given or upgraded has its health)
+function TacticTM:pointFalls(unitID)
+	local CARD = self.ON_LINE[unitID] and self.ai.alliesam:Unit(unitID) ---@type table?
+	if not CARD or CARD.team ~= self.teamId then
+		return
+	end
+	local health, _, _, _, progress = spGetUnitHealth(unitID)
+	if health and health <= 0 and progress >= 1 then
+		self.ai.signalsam:PointFalls({
+			team = self.teamId,
+			mex = CARD.UNIT.category == "mex",
+			x = CARD.x,
+			z = CARD.z,
+			halfX = CARD.halfX,
+			halfZ = CARD.halfZ,
+			frame = spGetGameFrame(),
+		})
+	end
+end
+
+function TacticTM:fallenTurn() --the points destroyed that the team had: it holds there still, or they are out
+	local FALLEN = self.ai.signalsam.FALLEN
+	for n = #FALLEN, 1, -1 do
+		if FALLEN[n].team == self.teamId then
+			self:fallenLook(FALLEN[n])
+		end
+	end
+end
+
+--POINT is out if the army does not hold there (see the top), or if there is a point again. "[SGO bb] <frame> <team>
+--pointfall event=hold why=holds kind=mex x=3000 z=2500 frames=40 ours=1200 theirs=900 ratio=1.33 holdRatio=0.80 secs=12.0":
+--at its first turn, if it stays; and event=out, why lost or rebuilt. frames: since it fell
+function TacticTM:fallenLook(POINT)
+	local militarytm = self.ai.militarytm
+	local ARMY = militarytm.LINES[Toolbox.FRONT_KEY]
+	local force, seconds = 0, 0
+	if ARMY and ARMY.count > 0 then
+		local speed = militarytm:slowestSpeed(ARMY)
+		force = MilitaryTM.LineMetal(ARMY)
+		seconds = speed > 0 and Toolbox.Distance(ARMY.x, ARMY.z, POINT.x, POINT.z) / speed or 0
+	end
+	local ratio, ours, theirs = self.ai.controlam:LocalRatio(POINT.x, POINT.z, self.teamId, force, seconds)
+	local holdRatio = self:holdAt(POINT.x, POINT.z)
+	local CARD = self.ai.alliesam:BuildingOn(POINT.x, POINT.z, POINT.halfX, POINT.halfZ) ---@type table?
+	local why = CARD and isPoint(CARD) and "rebuilt" or ratio < holdRatio and "lost" or "holds"
+	if why ~= "holds" then
+		self.ai.signalsam:PointOut(POINT)
+	elseif POINT.told then
+		return
+	end
+	POINT.told = true
+	if DebugGM.BLACKBOX then
+		local frame = spGetGameFrame()
+		local text = "event=%s why=%s kind=%s x=%d z=%d frames=%d ours=%d theirs=%d ratio=%.2f holdRatio=%.2f secs=%.1f"
+		text = string.format(
+			text,
+			why == "holds" and "hold" or "out",
+			why,
+			POINT.mex and "mex" or "tower",
+			POINT.x,
+			POINT.z,
+			frame - POINT.frame,
+			ours,
+			theirs,
+			math.min(ratio, 99),
+			holdRatio,
+			seconds
+		)
+		DebugGM.BB(frame, self.teamId, "pointfall", text)
 	end
 end
 
@@ -314,24 +402,31 @@ function TacticTM:lineWay()
 	return true
 end
 
---the points: the extractors finished and the armed buildings of the ground finished of the teams of the alliance alive
+--the points: the extractors finished and the armed buildings of the ground finished of the teams of the alliance alive, and
+--the ones destroyed that are still held (fallenLook)
 function TacticTM:linePoints()
 	local alliesam = self.ai.alliesam
-	local XS, ZS, TEAMS, count = self.POINT_X, self.POINT_Z, self.POINT_TEAM, 0
+	local XS, ZS, TEAMS, IDS, count = self.POINT_X, self.POINT_Z, self.POINT_TEAM, self.POINT_ID, 0
 	for _, team in ipairs(alliesam.TEAMS) do
 		if not alliesam.DEAD[team] then
 			for _, CARD in ipairs(alliesam:List(team, "mex")) do
-				if CARD.finished and CARD.x then
+				if isPoint(CARD) then
 					count = count + 1
-					XS[count], ZS[count], TEAMS[count] = CARD.x, CARD.z, team
+					XS[count], ZS[count], TEAMS[count], IDS[count] = CARD.x, CARD.z, team, CARD.id
 				end
 			end
 			for _, CARD in ipairs(alliesam:List(team, "turret")) do
-				if CARD.finished and CARD.x and CARD.UNIT.RANGE.G > 0 then
+				if isPoint(CARD) then
 					count = count + 1
-					XS[count], ZS[count], TEAMS[count] = CARD.x, CARD.z, false
+					XS[count], ZS[count], TEAMS[count], IDS[count] = CARD.x, CARD.z, false, CARD.id
 				end
 			end
+		end
+	end
+	for _, POINT in ipairs(self.ai.signalsam.FALLEN) do
+		if not alliesam.DEAD[POINT.team] then
+			count = count + 1
+			XS[count], ZS[count], TEAMS[count], IDS[count] = POINT.x, POINT.z, POINT.mex and POINT.team, false
 		end
 	end
 	Toolbox.ClearTail(XS, count)
@@ -406,6 +501,19 @@ function TacticTM:onLine(count)
 		return ACROSS[a] < ACROSS[b] or ACROSS[a] == ACROSS[b] and a < b
 	end)
 	return on
+end
+
+function TacticTM:markOnLine() --the buildings whose points are in ON now, in ON_LINE
+	local ON_LINE = self.ON_LINE
+	for id in pairs(ON_LINE) do
+		ON_LINE[id] = nil
+	end
+	for _, p in ipairs(self.ON) do
+		local id = self.POINT_ID[p]
+		if id then
+			ON_LINE[id] = true
+		end
+	end
 end
 
 --how far from x, z along dx, dz to the edge of the map (just inside it)
@@ -562,6 +670,7 @@ function TacticTM:makeLine()
 	if self:lineWay() then
 		self.pointCount = self:linePoints()
 		self.lineCount = self:joinLine(self:onLine(self.pointCount))
+		self:markOnLine()
 		local before, after = self:makeCuts() --without the points ahead: the same line for every team of the alliance
 		self:allyCuts()
 		if self:pushAhead(self.teamId) then

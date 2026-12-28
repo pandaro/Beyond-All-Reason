@@ -114,6 +114,142 @@ describe("SGO TacticTM", function()
 			assert.equal(changes + 1, tactictm.lineChanges)
 		end)
 
+		-- order 138, 2 (pandaro)
+		describe("a point destroyed", function()
+			local theirs, asked ---@type number, table
+			local BEFORE ---@type integer[]
+
+			-- the building dies: with this health and progress, told to the teams
+			local function falls(unitID, health, progress, TEAMS)
+				world.units[unitID].health, world.units[unitID].progress = health or -5, progress
+				for _, TACTIC in ipairs(TEAMS or { tactictm }) do
+					TACTIC:LineEvent(SgoTeam.engineUnit(world, unitID))
+				end
+				world.units[unitID] = nil
+			end
+
+			local function turn()
+				world.frame = world.frame + 57
+				tactictm:lineTurn()
+				return cellsOf()
+			end
+
+			local function lines(text)
+				local count = 0
+				for _, line in ipairs(world.echoes) do
+					count = count + (line:find(" pointfall " .. text) and 1 or 0)
+				end
+				return count
+			end
+
+			before_each(function()
+				for id = 101, 104 do
+					finish(id)
+				end
+				theirs, asked = 0, {}
+				world.ai.controlam.LocalRatio = function(_, x, z, team, force, ahead)
+					asked = { x, z, team, force, ahead }
+					return theirs > 0 and 1000 / theirs or math.huge, 1000, theirs
+				end
+				tactictm.holdAt = function()
+					return 0.5, 0.5, 0.5
+				end
+				BEFORE = cellsOf()
+			end)
+
+			it("stays on the line as long as the army holds there; under it, it is out for good", function()
+				theirs = 1900
+				falls(104)
+				assert.same(BEFORE, turn())
+				assert.same(BEFORE, turn())
+				assert.same({ 800, 500, TEAM, 0, 0 }, asked) -- no army
+				local text = "event=hold why=holds kind=tower x=800 z=500 frames=57 ours=1000 theirs=1900 ratio=0.53"
+				assert.equal(1, lines(text .. " holdRatio=0.50 secs=0.0$"))
+				theirs = 2100
+				local AFTER = turn()
+				assert.same({ cell(4, 1), cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, AFTER)
+				assert.equal(1, lines("event=out why=lost kind=tower .* frames=171 .* theirs=2100 ratio=0.48"))
+				theirs = 0 -- the enemy is gone: it does not come back
+				assert.same(AFTER, turn())
+				assert.equal(2, lines(""))
+			end)
+
+			it("counts the metal of the army, and the enemy there in the seconds of its way", function()
+				world.ai.militarytm.LINES = {
+					[world.env.Toolbox.FRONT_KEY] = { count = 1, x = 400, z = 200, MEMBERS = {} },
+				}
+				world.ai.militarytm.slowestSpeed = function()
+					return 50
+				end
+				world.env.MilitaryTM.LineMetal = function()
+					return 700
+				end
+				falls(104)
+				turn()
+				assert.same({ 800, 500, TEAM, 700, 10 }, asked)
+			end)
+
+			it("one reclaimed, upgraded or given, or not on the line, falls as it did", function()
+				falls(101) -- behind the tower
+				assert.same(BEFORE, turn())
+				falls(104, 0, 0) -- a reclaim takes its progress away
+				local AFTER = turn()
+				assert.is_not.same(BEFORE, AFTER)
+				falls(102, 100)
+				assert.is_not.same(AFTER, turn())
+				assert.same({}, world.ai.signalsam.FALLEN)
+				assert.equal(0, lines(""))
+			end)
+
+			it("built again it is the new one that counts", function()
+				falls(104)
+				turn()
+				SgoTeam.place(world, 105, "armllt", 1, 800, 500).beingBuilt = true
+				assert.same(BEFORE, turn())
+				assert.equal(1, #world.ai.signalsam.FALLEN)
+				finish(105)
+				assert.same(BEFORE, turn())
+				assert.same({}, world.ai.signalsam.FALLEN)
+				assert.equal(1, lines("event=out why=rebuilt "))
+				falls(105, 0, 0)
+				assert.is_not.same(BEFORE, turn())
+			end)
+
+			it("the teams see the same line: only the one that had it answers", function()
+				local ALLIED = TEAM + 1
+				world.starts[ALLIED] = { x = 384, z = 100 }
+				world.ai.alliesam.TEAMS = { TEAM, ALLIED }
+				world.ai.alliesam.STARTS[ALLIED] = world.starts[ALLIED]
+				local other = world.env.TacticTM()
+				other.ai = setmetatable({ id = ALLIED }, { __index = world.ai })
+				other.map, other.game = tactictm.map, tactictm.game
+				other:Init()
+				other.holdAt = function() -- it would not hold there
+					return 5, 0.5, 0.5
+				end
+				local function line(TACTIC)
+					TACTIC:lineTurn()
+					return { unpack(TACTIC.LINE_X, 1, TACTIC.lineCount) }
+				end
+				tactictm.lineDirty = true -- the way toward the enemy is of two bases
+				local LINE = line(tactictm)
+				assert.same(LINE, line(other))
+				falls(104, -5, 1, { other, tactictm })
+				theirs = 1000
+				assert.same(LINE, line(other)) -- before the team that had it looks
+				assert.same(LINE, line(tactictm))
+				assert.same(LINE, line(other))
+				theirs = 3000
+				assert.same(LINE, line(other))
+				local AFTER = line(tactictm)
+				assert.is_not.same(LINE, AFTER)
+				assert.same(AFTER, line(other))
+				tactictm:lineTurn()
+				theirs = 0
+				assert.same(AFTER, line(other))
+			end)
+		end)
+
 		-- order 94: the turn of TacticTM looks at it, BuildingsTM no more
 		it("is made again at the turn of TacticTM, before the inputs of LabsTM", function()
 			SgoTeam.finished(world, 101)

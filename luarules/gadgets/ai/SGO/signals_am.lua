@@ -34,7 +34,9 @@ function SignalsAM:Init()
 	self.COMMANDER_X, self.COMMANDER_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	--order 53: the place won by the push of every team of SGO, till its end, a point of its front line (PushAt)
 	self.PUSH_X, self.PUSH_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
-	self.commanderVersion = 0 ---@type integer one more at every change of a commander or of a push
+	--order 138: the points of the line of the alliance destroyed, that the team that had them still holds (PointFalls)
+	self.FALLEN = {} ---@type table[]
+	self.commanderVersion = 0 ---@type integer one more at every change of a commander, of a push or of FALLEN
 	--order 112: where the group of raiders of every team of SGO is, its middle; nil without one (GuardAt)
 	self.GUARD_X, self.GUARD_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	self.T2_LAB = {} ---@type table<integer, boolean?> team of SGO -> it has an advanced lab, or a builder took one
@@ -52,8 +54,8 @@ function SignalsAM:Owner(i) --the team that took the cell i, nil if none
 	return self.CLAIM[i]
 end
 
---dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its raiders and the
---cells of its scouts gone
+--dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its raiders, the
+--cells of its scouts and the points it held gone
 function SignalsAM:TeamGone(teamId)
 	local FREED = {} ---@type table
 	for k = #self.CLAIMED, 1, -1 do
@@ -67,6 +69,11 @@ function SignalsAM:TeamGone(teamId)
 	end
 	self.FREED[teamId] = FREED
 	self:GuardAt(teamId, nil, nil)
+	for n = #self.FALLEN, 1, -1 do
+		if self.FALLEN[n].team == teamId then
+			self:PointOut(self.FALLEN[n])
+		end
+	end
 	for i, team in pairs(self.SCOUT_CELLS) do
 		if team == teamId then
 			self.SCOUT_CELLS[i] = nil
@@ -122,6 +129,24 @@ function SignalsAM:PushAt(team, x, z)
 	if self.PUSH_X[team] ~= x or self.PUSH_Z[team] ~= z then
 		self.PUSH_X[team], self.PUSH_Z[team] = x, z
 		self.commanderVersion = self.commanderVersion + 1
+	end
+end
+
+--order 138 (pandaro): a point of the line of the alliance, an extractor or a tower of the team, was destroyed: it stays one,
+--the same for all, until the team tells that it does not hold it (PointOut). POINT: team, mex (an extractor), x, z, halfX,
+--halfZ (its footprint), frame
+function SignalsAM:PointFalls(POINT)
+	self.FALLEN[#self.FALLEN + 1] = POINT
+	self.commanderVersion = self.commanderVersion + 1
+end
+
+function SignalsAM:PointOut(POINT)
+	for n, OTHER in ipairs(self.FALLEN) do
+		if OTHER == POINT then
+			table.remove(self.FALLEN, n)
+			self.commanderVersion = self.commanderVersion + 1
+			return
+		end
 	end
 end
 

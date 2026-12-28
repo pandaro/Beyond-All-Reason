@@ -57,6 +57,22 @@ describe("SGO SignalsAM", function()
 		end)
 	end)
 
+	-- order 138, 2 (pandaro)
+	it("the points destroyed stay till their team lets them go or is gone; the lines are made again", function()
+		local MINE, YOURS, LAST = { team = OURS }, { team = ALLIED }, { team = ALLIED }
+		local version = signalsam.commanderVersion
+		signalsam:PointFalls(YOURS)
+		signalsam:PointFalls(MINE)
+		signalsam:PointFalls(LAST)
+		assert.equal(version + 3, signalsam.commanderVersion)
+		signalsam:PointOut(YOURS)
+		signalsam:PointOut(YOURS) -- once
+		assert.same({ version + 4, 2 }, { signalsam.commanderVersion, #signalsam.FALLEN })
+		signalsam:TeamGone(ALLIED)
+		assert.same({ version + 5, 1 }, { signalsam.commanderVersion, #signalsam.FALLEN })
+		assert.equal(MINE, signalsam.FALLEN[1])
+	end)
+
 	it("the cells of the scouts are free when they leave them or their team is gone, only its own", function()
 		signalsam:ScoutTo(3, ALLIED)
 		signalsam:ScoutTo(4, OURS)

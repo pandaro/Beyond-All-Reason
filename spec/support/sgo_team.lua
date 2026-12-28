@@ -432,6 +432,10 @@ local function cardOf(world, unitID)
 	CARD.x, CARD.z, CARD.finished, CARD.given = unit.x, unit.z, not unit.beingBuilt, unit.given == true
 	CARD.whole = unit.whole == true -- as AlliesAM:UnitCreated marks it
 	CARD.dead = unit.dead == true
+	CARD.halfX, CARD.halfZ = (UNIT.xsize or 0) * SQUARE / 2, (UNIT.zsize or 0) * SQUARE / 2
+	if (unit.facing or 0) % 2 == 1 then
+		CARD.halfX, CARD.halfZ = CARD.halfZ, CARD.halfX
+	end
 	world.cards[unitID] = CARD
 	return CARD
 end
@@ -702,7 +706,7 @@ local function newSpring(world)
 		GetUnitHealth = function(unitID)
 			local unit = world.units[unitID]
 			if unit then
-				return unit.health or 100, 100
+				return unit.health or 100, 100, 0, 0, unit.progress or unit.beingBuilt and 0.5 or 1
 			end
 		end,
 		GetUnitBuildFacing = function(unitID)
