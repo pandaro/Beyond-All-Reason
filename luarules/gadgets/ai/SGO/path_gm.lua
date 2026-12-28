@@ -66,7 +66,8 @@ end
 
 -- the searches
 
---no step is longer than ring - 1, and the buckets are empty: the ones of a search that stopped at its end are not
+--the circle of the next search is of ring buckets, no step is longer than ring - 1, and the buckets are empty: the ones
+--of a search that stopped at its end are not
 ---@param ring integer
 function PathGM:reset(ring)
 	self:FanOver()
@@ -75,14 +76,13 @@ function PathGM:reset(ring)
 		DISTANCE[TOUCHED[k]] = FAR
 	end
 	self.touched = 0
-	for slot = self.ring, ring - 1 do
-		self.BUCKETS[slot] = {}
-	end
-	if ring > self.ring then
-		self.ring = ring
-	end
-	for slot = 0, self.ring - 1 do
-		self.COUNTS[slot] = 0
+	self.ring = ring
+	local BUCKETS, COUNTS = self.BUCKETS, self.COUNTS
+	for slot = 0, ring - 1 do
+		COUNTS[slot] = 0
+		if not BUCKETS[slot] then
+			BUCKETS[slot] = {}
+		end
 	end
 end
 

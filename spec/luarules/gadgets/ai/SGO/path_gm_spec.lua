@@ -221,6 +221,30 @@ describe("SGO PathGM", function()
 		end)
 	end)
 
+	it("a search after one with high costs has the short circle of buckets of its own, and the same paths", function()
+		randomMap(3, 20, 15)
+		for i = 1, grid.gridArea do
+			LABELS[i] = math.min(LABELS[i], 1) -- the two components are one: 7 cells of 10
+		end
+		LABELS[1] = 1
+		local LINKS, from = links(1), 1
+		local function searched() -- the distances, the cells before and the order of Dijkstra, the cells before of A*
+			local FOUND = { n = path:Dijkstra(LINKS, { from }), rings = { path.ring } }
+			for i = 1, grid.gridArea do
+				FOUND[i] = { path.DISTANCE[i], path.DISTANCE[i] < FAR and path.FROM[i] }
+			end
+			FOUND.ORDER = { unpack(path.ORDER, 1, FOUND.n) }
+			FOUND.length = path:AStar(LINKS, from, path.ORDER[FOUND.n])
+			FOUND.CELLS, FOUND.rings[2] = cellsBack(from, path.ORDER[FOUND.n]), path.ring
+			return FOUND
+		end
+		local FRESH = searched()
+		assert.same({ DIAGONAL + 1, 2 * DIAGONAL + 1 }, FRESH.rings)
+		path:Dijkstra(LINKS, { from }, grid:NewDense(500))
+		path:AStar(LINKS, from, FRESH.ORDER[2], grid:NewDense(500)) -- it stops with nodes in its buckets
+		assert.same(FRESH, searched())
+	end)
+
 	it("makes no table in a search", function()
 		local nextValue = randomMap(3, 20, 15)
 		local COSTS = randomCosts(nextValue, 50)
