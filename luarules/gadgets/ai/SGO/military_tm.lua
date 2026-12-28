@@ -507,7 +507,7 @@ function MilitaryTM:writeSummary(frame)
 	DebugGM.Line(string.format("[SGO military] team=%d frame=%d summary %s", self.teamId, frame, self:summaryText()))
 end
 
---the squads, the scouts, the counts. The columns of the squads that went out (order 90) stay, at 0
+--the squads that form, the scouts, the counts
 function MilitaryTM:summaryText()
 	local parts = {}
 	for n, SQUAD in ipairs(self.SQUADS) do
@@ -515,9 +515,7 @@ function MilitaryTM:summaryText()
 	end
 	local killed, died = self.ai.economytm:UnitTotals()
 	return string.format(
-		"forming=%d active=0 engaged=0 retreating=0 squads=%s scouts=%d trips=-"
-			.. " ends=over:0,retreat:0,timeout:0,dead:0,repair:0,joined:0,left:0,gather:0,recall:0 lost=%d scouted=%d"
-			.. " team_killed=%d team_died=%d %s",
+		"forming=%d squads=%s scouts=%d lost=%d scouted=%d team_killed=%d team_died=%d %s",
 		#parts,
 		#parts > 0 and table.concat(parts, ",") or "-",
 		#self.SCOUTS,
@@ -529,19 +527,13 @@ function MilitaryTM:summaryText()
 	)
 end
 
---"attached=0 ... supports=1 ... form_fights=3 ... orders=40 same_orders=2 orders_turn_most=1 ...": the supports
---now, the squads that form that went to fight, the orders to whole squads and the most of them that a squad had in a
---turn, the places it gathered at (cover), for the summary and the black box; the columns of the squads that went out (order 90) stay, at 0
+--"supports=1 form_fights=3 orders=40 same_orders=2 orders_turn_most=1 retreats=cover:0": the supports now, the squads
+--that form that went to fight, the orders to whole squads and the most of them that a squad had in a turn, the places it
+--gathered at (cover), for the summary and the black box
 function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
-		"attached=0 aa_attack=0 aa_garrison=0"
-			.. " supports=%d"
-			.. " joined=0 avoided=0 waited=0 raids=0"
-			.. " gathered=0 form_fights=%d kites=0 kite_backs=0"
-			.. " orders=%d same_orders=%d orders_turn_most=%d engagements=0"
-			.. " engage_ends=quiet:0,retreat:0,dead:0,over:0,timeout:0,repair:0,joined:0,left:0,gather:0"
-			.. " retreats=turret:0,squad:0,road:0,rally:0,cover:%d",
+		"supports=%d form_fights=%d orders=%d same_orders=%d orders_turn_most=%d retreats=cover:%d",
 		#self.SUPPORTS,
 		C.formFights,
 		self.orders,

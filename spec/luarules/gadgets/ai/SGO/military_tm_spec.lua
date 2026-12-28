@@ -593,10 +593,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			unit("armflea")
 			world.frame = 1800
 			militarytm:writeSummary(1800)
-			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=1 active=0 engaged=0 retreating=0"
-				.. " squads=bot:3:forming scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,dead:0,repair:0,joined:0,left:0,gather:0,recall:0"
-				.. " lost=0 scouted=0 team_killed=0 team_died=0 attached=0"
-				.. " aa_attack=0 aa_garrison=0 supports=0 joined=0 avoided=0 waited=0 raids=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 same_orders=0 orders_turn_most=1"
+			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=1 squads=bot:3:forming scouts=1 lost=0"
+				.. " scouted=0 team_killed=0 team_died=0 supports=0 form_fights=0 orders=1 same_orders=0 orders_turn_most=1"
+				.. " retreats=cover:0$"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -606,9 +605,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.frame = 1800
 			militarytm:Update()
 
-			local pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
-				.. " scouts=0 trips=%- ends=over:0,.* aa_attack=0 aa_garrison=0 supports=0 joined=0 avoided=0 waited=0 raids=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=%d+"
-				.. " same_orders=%d+ orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
+			local pattern = "^%[SGO bb%] 1800 1 military forming=%d squads=bot:3:%a+ scouts=0 lost=0 .* supports=0"
+				.. " form_fights=0 orders=%d+ same_orders=%d+ orders_turn_most=1 retreats=cover:%d+$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 air fighters=0 bombers=0 gunships=0 air_metal=0 air_scouts=0 radar_planes=0"
 				.. " enemy_air=0 enemy_aa=0 go=1%.00 aa_want=0 aa_mobile=0 aa_towers=0 bombs=0 bombed=0$"
