@@ -44,7 +44,6 @@ function StaticTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes by metal cost (byCost)
 	self.BY_COST = {}
-	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
 	--cell -> a tower of the air had no place near its point, with which places given (BuildingsTM.choice), till pointsAgain
 	self.AA_FAILED = {} ---@type table<integer, integer?>
 	self.forgiven = 0 ---@type integer BuildingsTM.forgiven at the last look (airOpen)
@@ -57,6 +56,7 @@ end
 
 function StaticTM:UnitBuilt(unit)
 	self:buildingsChanged(unit)
+	self:antiairDone(unit:ID())
 end
 
 function StaticTM:UnitDead(unit)

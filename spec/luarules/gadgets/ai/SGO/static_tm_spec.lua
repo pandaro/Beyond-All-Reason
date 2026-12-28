@@ -241,6 +241,29 @@ describe("SGO StaticTM", function()
 		end)
 	end)
 
+	it("writes a line for a tower of the air of ours, in the frame it is finished", function()
+		local ALLY = 7
+		local world = SgoTeam.new({})
+		SgoTeam.load(world)
+		SgoTeam.loadLabs(world)
+		world.env.DebugGM.BLACKBOX = true
+		world.echoes, world.frame = {}, 1234
+		for n, name in ipairs({ "armrl", "armllt", "armsolar", "armck" }) do
+			SgoTeam.place(world, 80 + n, name, 1, 700, 384)
+			SgoTeam.finished(world, 80 + n)
+		end
+		SgoTeam.place(world, 90, "armrl", 1, 700, 384, ALLY)
+		SgoTeam.finished(world, 90)
+		local LINES = {}
+		for _, line in ipairs(world.echoes) do
+			LINES[#LINES + 1] = line:find("aatower event=finished", 1, true) and line or nil
+		end
+		assert.equal(1, #LINES)
+		local text = "aatower event=finished where=base name=armrl cell=%d"
+		assert.is_truthy(LINES[1]:find(string.format(text, world.grid:RawPosToIndex(700, 384)), 1, true))
+		assert.is_truthy(LINES[1]:find("1234", 1, true))
+	end)
+
 	describe("a point with no place for a tower of the air", function()
 		local ALLY = 7
 		local world, ids, statictm, builder ---@type table, table<string, integer>, table, table

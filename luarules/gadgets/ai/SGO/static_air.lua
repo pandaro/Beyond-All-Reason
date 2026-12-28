@@ -17,7 +17,6 @@ local spGetUnitPosition = Spring.GetUnitPosition
 --the antiair tower for the builder, with a threat of the air, by its post (see the top). Where (base, mex or line), the
 --key of the place promised, the tower and x, z; nil if none
 function StaticTM:Antiair(builder)
-	self:antiairDone()
 	local x, _, z = spGetUnitPosition(builder.id)
 	if not x or not self.ai.enemyam:AirThreat() then
 		return nil
@@ -175,20 +174,16 @@ function StaticTM:antiairNoPlace(builder, where, defID, cell, why)
 	end
 end
 
---a line aatower finished for every antiair tower of ours finished not told yet (base or line, name, cell)
-function StaticTM:antiairDone()
-	if not DebugGM.BLACKBOX then
+--a line aatower finished: a unit has just been finished, if it is an antiair tower of ours (base or line, name, cell)
+function StaticTM:antiairDone(unitID)
+	local CARD = DebugGM.BLACKBOX and self.ai.alliesam:Unit(unitID)
+	if not CARD or CARD.team ~= self.teamId or not CARD.x or not StaticTM.IsTower(CARD.UNIT) then
 		return
 	end
-	local DONE = self.AA_DONE
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
-		local air = CARD.finished and CARD.x and CARD.UNIT.RANGE.A > 0 and (CARD.UNIT.RANGE.G or 0) == 0
-		if air and not DONE[CARD.id] then
-			DONE[CARD.id] = true
-			local where = self.ai.alliesam:InBase(self.teamId, CARD.x, CARD.z) and "base" or "line"
-			local i = self.ai.gridgm:RawPosToIndex(CARD.x, CARD.z) or 0
-			local text = string.format("event=finished where=%s name=%s cell=%d", where, CARD.UNIT.name, i)
-			DebugGM.BB(spGetGameFrame(), self.teamId, "aatower", text)
-		end
+	if CARD.UNIT.RANGE.A > 0 and (CARD.UNIT.RANGE.G or 0) == 0 then
+		local where = self.ai.alliesam:InBase(self.teamId, CARD.x, CARD.z) and "base" or "line"
+		local i = self.ai.gridgm:RawPosToIndex(CARD.x, CARD.z) or 0
+		local text = string.format("event=finished where=%s name=%s cell=%d", where, CARD.UNIT.name, i)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "aatower", text)
 	end
 end
