@@ -1298,6 +1298,11 @@ local function extent(VALUES, count)
 	return VALUES[count - out] - VALUES[1 + out]
 end
 
+local function inPlace(behaviour, x, z) --a unit at x, z is within LINE_MOVE of the place it was given last (linePlace)
+	local placeX = behaviour.lineX
+	return placeX ~= nil and Toolbox.DistanceSquared(x, z, placeX, behaviour.lineZ) <= LINE_MOVE * LINE_MOVE
+end
+
 --"[SGO bb] <frame> <team> hold state=line units=20 inplace=17 low=-1200 high=900 cells=9 depth=0 wide=1800 deep=240"
 --(order 88, pandaro: is the line held?), every SPREAD_FRAMES, in every state (gather: on the line, at the gather point):
 --the units of the army, the ones within LINE_MOVE of their place; the section: its first and last cell across, how many,
@@ -1327,10 +1332,7 @@ function MilitaryTM:holdLine(frame)
 		if x then
 			count = count + 1
 			WIDE[count], DEEP[count] = z * wayX - x * wayZ, x * wayX + z * wayZ
-			local placeX = behaviour.lineX
-			if placeX and Toolbox.DistanceSquared(x, z, placeX, behaviour.lineZ) <= LINE_MOVE * LINE_MOVE then
-				inplace = inplace + 1
-			end
+			inplace = inplace + (inPlace(behaviour, x, z) and 1 or 0)
 		end
 	end
 	local text = string.format(
@@ -1430,12 +1432,16 @@ function MilitaryTM:armyLeaves(frame)
 	return ARMY
 end
 
---how many units of the line are within reach of x, z (order 42); with enough, it stops counting there
-function MilitaryTM:unitsNear(LINE, x, z, reach, enough)
+--how many units of the line are within reach of x, z (order 42) or, with placed, in their place (inPlace); with enough,
+--it stops counting there
+function MilitaryTM:unitsNear(LINE, x, z, reach, enough, placed)
 	local there, far = 0, reach * reach
 	for n = 1, LINE.count do
-		local unitX, unitZ = LINE.MEMBERS[n]:Position()
-		there = there + ((unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) <= far) and 1 or 0)
+		local behaviour = LINE.MEMBERS[n]
+		local unitX, unitZ = behaviour:Position()
+		local near = unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) <= far
+		near = near or unitX and placed and inPlace(behaviour, unitX, unitZ)
+		there = there + (near and 1 or 0)
 		if there == enough then
 			return there
 		end

@@ -18,7 +18,8 @@ shard_include("utility")
 --on the line (order 59: never from back), not where it holds (Holds), our advanced lab not being built (t2Building). It
 --asks nobody that builds (order 104, pandaro: the army chooses by itself). First it gathers at the cell
 --of the section closest to the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of
---it (gathered: farther for a big army in its rows), never before (order 88); it gathers only while GATHER_SHARE of the
+--it (gathered: farther for a big army in its rows) or in the place that they were given, however far that is (order 138:
+--the places are out of the fire of the enemy towers, the point may not be), never before (order 88); it gathers only while GATHER_SHARE of the
 --metal of
 --the army of the ground of the team is of
 --the army of the line (armySparse, why sparse: who comes out of the labs meanwhile waits on the line and does not count,
@@ -501,14 +502,14 @@ end
 
 --the part of the units of the line, from 0 to 1, that is near x, z (unitsNear, order 42), within GATHER_REACH; with rows
 --(the gather, order 95) as far as the places of GATHER_SHARE of them in the rows whose point is there
---(MilitaryTM.RowShape), if farther
-function TacticTM:gatheredPart(LINE, x, z, rows)
+--(MilitaryTM.RowShape), if farther; with placed, or in its place (order 138, pandaro)
+function TacticTM:gatheredPart(LINE, x, z, rows, placed)
 	local reach = MilitaryTM.GATHER_REACH
 	if rows then
 		local _, far = MilitaryTM.RowShape(LINE, GATHER_SHARE * LINE.count)
 		reach = math.max(reach, far + MilitaryTM.LINE_MOVE)
 	end
-	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z, reach) / LINE.count or 0
+	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z, reach, nil, placed) / LINE.count or 0
 end
 
 function TacticTM:gathered(LINE, x, z, rows) --GATHER_SHARE of the units of the line are there
@@ -598,14 +599,14 @@ function TacticTM:pushStart(frame)
 			local ratio = (self:raceAt(self.GATHER.i) or self.GATHER).targetRatio
 			self:pushText(self.GATHER, "cancel", frame, count, LINE and LINE.force or 0, 0, 0, ratio, why or "nocell")
 		elseif best.i ~= self.GATHER.i then
-			self:gatherAt(best)
+			self:gatherAt(best, LINE)
 			self:pushVoteLine("switch", frame)
 		end
 	end
 	if self.phase ~= "gather" and not self:gatherStart(LINE, count, frame) then
 		return
 	end
-	local part = self:gatheredPart(LINE, self.gatherX, self.gatherZ, true)
+	local part = self:gatheredPart(LINE, self.gatherX, self.gatherZ, true, true)
 	local GATHER = self.ai.signalsam:GatherAt(self.teamId, part)
 	if part < GATHER_SHARE or not self:mayStart(GATHER, frame) then
 		return
@@ -719,11 +720,15 @@ function TacticTM:armySparse()
 end
 
 --the gather goes to the cell T of the race: its target is kept in GATHER, its point at the cell of the section
---closest to the point of T (gatherX, gatherZ)
-function TacticTM:gatherAt(T)
+--closest to the point of T (gatherX, gatherZ); at another point the units take new places: nobody is in its place yet
+function TacticTM:gatherAt(T, LINE)
 	local G = self:targetOf(T, self.GATHER)
 	local x, z = self:ClosestFront(G.x, G.z)
-	self.gatherX, self.gatherZ = x or G.x, z or G.z
+	x, z = x or G.x, z or G.z
+	if x ~= self.gatherX or z ~= self.gatherZ then
+		self.gatherX, self.gatherZ = x, z
+		self.ai.militarytm:newPlaces(LINE)
+	end
 	return G
 end
 
@@ -745,7 +750,8 @@ function TacticTM:gatherStart(LINE, count, frame)
 	end
 	---@cast best table
 	self:newPhase("gather", LINE, frame)
-	local G = self:gatherAt(best)
+	self.gatherX, self.gatherZ = nil, nil --the places on the line are not of the gather
+	local G = self:gatherAt(best, LINE)
 	self.waitReason = nil
 	self.ai.militarytm:joinOpens()
 	self.ai.militarytm:sendPushScout(G.x, G.z, frame)

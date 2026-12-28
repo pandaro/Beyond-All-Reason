@@ -1924,6 +1924,50 @@ describe("SGO military_escort", function()
 			end
 		)
 
+		it("goes with 3 of 4 in their places, out of the fire of a tower and far from the point (order 138)", function()
+			postTurn()
+			local LINE = frontLine(4)
+			M.moveTo(list, 2000, 2000)
+			for _, behaviour in ipairs(list) do -- in their places on the line: not of the gather
+				behaviour.lineX, behaviour.lineZ = 2000, 2000
+			end
+			tactictm:pushStart(100)
+			assert.is_nil(pushed())
+			world.ai.alliesam.Base = function()
+				return 700, 1200
+			end
+			for i, CELL in ipairs(world.grid.CELLS) do -- the gather point and all as far as the base
+				world.threat[i] = CELL.POS.z < 1024 and 100 or nil
+			end
+			militarytm:linePlaces(LINE, 100)
+			for n, behaviour in ipairs(list) do
+				assert.is_true(behaviour.lineZ - 500 > 600)
+				M.moveTo(list, behaviour.lineX, behaviour.lineZ + (n > 2 and 151 or 150), n, n)
+			end
+			tactictm:pushStart(150)
+			assert.is_nil(pushed())
+			M.moveTo(list, list[3].lineX, list[3].lineZ, 3, 3)
+			tactictm:pushStart(200)
+			assert.equal(5, pushed())
+		end)
+
+		it("another gather point: the places of the one before do not count (order 138)", function()
+			postTurn()
+			frontLine(4)
+			M.moveTo(list, 2000, 2000)
+			tactictm:pushStart(100)
+			for _, behaviour in ipairs(list) do
+				behaviour.lineX, behaviour.lineZ = 2000, 2000
+			end
+			tactictm:gatherAt(tactictm.GATHER, militarytm.LINES[0])
+			assert.equal(2000, list[1].lineX) -- the same one
+			tactictm.ClosestFront = function()
+				return 700, 700
+			end
+			tactictm:gatherAt(tactictm.GATHER, militarytm.LINES[0])
+			assert.is_nil(list[1].lineX)
+		end)
+
 		it("writes at the start the estimate of now, not the one of the start of the gather", function()
 			postTurn()
 			frontLine(4)
