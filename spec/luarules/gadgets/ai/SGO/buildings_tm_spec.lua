@@ -84,6 +84,19 @@ describe("SGO BuildingsTM", function()
 			assert.are.same({ 8, 440, 440 }, { #FULL / 2, fullX, fullZ }) -- 9 solars fill it: the last one gives way
 		end)
 
+		it("lose two places at most where a nano turret never fits", function()
+			local buildgm, placesgm = world.ai.buildgm, world.ai.placesgm
+			local sitesIn = buildgm.SitesIn
+			function buildgm:SitesIn(defID, ...)
+				return defID == ids.armnanotc and 0 or sitesIn(self, defID, ...)
+			end
+			local all = placesgm.WEST + placesgm.EAST + placesgm.NORTH + placesgm.SOUTH
+			local PLACES, x = placesgm:Places("solar", ids.armsolar, cell(2, 2), all, true)
+			assert.are.equal(9, #placesgm:Places("solar", ids.armsolar, cell(2, 2), all) / 2)
+			assert.are.equal(7, #PLACES / 2)
+			assert.is_nil(x)
+		end)
+
 		it("of a lab start from the side of its door, that faces the middle of the map", function()
 			local placesgm = world.ai.placesgm
 			local PLACES = pairsOf(placesgm:Places("lab", ids.armlab, cell(2, 2)))

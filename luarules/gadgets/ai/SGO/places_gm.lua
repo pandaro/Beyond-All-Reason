@@ -251,7 +251,7 @@ function PlacesGM:nanoPlace(PLACES, defID, i, mask, halfX, halfZ)
 	local SITES = self.NANO_SITES
 	local count = self.ai.buildgm:SitesIn(nanoID, i, FACING, SITES)
 	local nanoX, nanoZ = self:HalfOf(nanoID, FACING)
-	for _ = 0, NANO_DROPS do
+	for drops = 0, NANO_DROPS do
 		for k = 1, count do
 			local x = SITES[2 * k - 1] --[[@as number]]
 			local z = SITES[2 * k] --[[@as number]]
@@ -259,7 +259,7 @@ function PlacesGM:nanoPlace(PLACES, defID, i, mask, halfX, halfZ)
 				return { x, z }
 			end
 		end
-		if #PLACES == 0 then
+		if #PLACES == 0 or drops == NANO_DROPS then
 			return
 		end
 		PLACES[#PLACES], PLACES[#PLACES - 1] = nil, nil
