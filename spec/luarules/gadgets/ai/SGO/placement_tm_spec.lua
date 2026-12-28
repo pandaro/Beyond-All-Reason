@@ -80,6 +80,25 @@ describe("SGO PlacementTM", function()
 				end
 			)
 		end
+
+		it("the closest cell full: the next one, opened if it is not, near the nano turret too (order 125)", function()
+			local OPEN, X, Z = buildingstm.OPEN, world.grid:IndexToGrid(first)
+			nano(701, X, Z)
+			local function mixed(defID) -- the cell of the place for defID, nil if none
+				local key = placementtm:EcoPlace("mix", defID, 98, UNIT)
+				return key and math.floor(key / 256)
+			end
+			local full = mixed(ids.armmakr) -- of the converters: a storage takes an extra place there
+			while placementtm:takeNearest({ full }, 1, ids.armmakr, 97, 0, 0) do
+			end
+			local opened = #OPEN.LIST
+			local other = mixed(ids.armmstor)
+			assert.is_truthy(other)
+			assert.are_not.equal(full, other)
+			assert.equal(opened + 1, #OPEN.LIST)
+			assert.equal(other, mixed(ids.armmstor)) -- open now: no other one opens
+			assert.equal(opened + 1, #OPEN.LIST)
+		end)
 	end)
 
 	-- S8 (pandaro, 24 December 2026): one rule for the labs of every level

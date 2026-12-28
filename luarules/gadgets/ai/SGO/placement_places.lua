@@ -57,12 +57,12 @@ end
 --order 73 (pandaro: the economy near the nano turrets): a place for defID (of an economy building: energy, converters,
 --storage, fusion) in a cell of the role, promised to builderID, the free one closest to a nano turret of ours finished
 --(the ones within its build distance first), of the cells of the role opened (with same: of the building defID) and of
---the cells that may open for it (BuildingsTM:candidates), the cell opened if it is that one. Its key, x, z; nil without a
---nano turret finished, or none, or none could be taken: the caller goes on as before
+--the cells that may open for it (BuildingsTM:candidates), the cell opened if it is that one, one at most. A cell that gives
+--none (full: FreePlaces gives the taken places of a cell of another building too) is left for the next one. Its key, x, z;
+--nil without a nano turret finished, or none, or none could be taken: the caller goes on as before
 function PlacementTM:EcoPlace(role, defID, builderID, UNIT, same)
-	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
-	local OPEN, CELLS, PLACES, VIRGIN = buildingstm.OPEN, self.NEAR_CELLS, self.FREE_PLACES, self.ECO_CELLS
-	local NANOS = self.ai.alliesam:List(self.teamId, "nano")
+	local buildingstm = self.ai.buildingstm
+	local OPEN, CELLS, VIRGIN = buildingstm.OPEN, self.NEAR_CELLS, self.ECO_CELLS
 	if buildingstm:firstCell() == nil then
 		return nil
 	end
@@ -86,9 +86,37 @@ function PlacementTM:EcoPlace(role, defID, builderID, UNIT, same)
 			VIRGIN[virgin] = i
 		end
 	end
+	local best, nanoX, nanoZ, isOpen = self:ecoCell(count, virgin, defID)
+	while best do
+		if not isOpen then
+			buildingstm:open(best, role, defID, (buildingstm:NearRole(best, role)))
+			count, virgin = count + 1, 0
+			CELLS[count] = best
+		end
+		local n = 1
+		while CELLS[n] ~= best do
+			n = n + 1
+		end
+		CELLS[n], CELLS[1] = CELLS[1], best
+		local key, x, z = self:takeNearest(CELLS, 1, defID, builderID, nanoX, nanoZ)
+		if key then
+			return key, x, z
+		end
+		CELLS[1] = CELLS[count]
+		count = count - 1
+		best, nanoX, nanoZ, isOpen = self:ecoCell(count, virgin, defID)
+	end
+end
+
+--of the first count cells opened of NEAR_CELLS (by their places of FreePlaces) and the first virgin ones that may open of
+--ECO_CELLS (by their middle), the one closest to a nano turret finished, the ones within its build distance first; x, z of
+--that nano turret, and true if the cell is opened; nil if none
+function PlacementTM:ecoCell(count, virgin, defID)
+	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
+	local CELLS, PLACES, VIRGIN = self.NEAR_CELLS, self.FREE_PLACES, self.ECO_CELLS
 	local best, bestX, bestZ, bestIn, bestScore = nil, nil, nil, false, math.huge ---@type integer?, number?, number?, boolean, number
 	local isOpen = false
-	for _, NANO in ipairs(NANOS) do
+	for _, NANO in ipairs(self.ai.alliesam:List(self.teamId, "nano")) do
 		local x, z = NANO.x, NANO.z
 		if NANO.finished and x and z then
 			local reach = NANO.UNIT.buildDistance or 0
@@ -110,14 +138,7 @@ function PlacementTM:EcoPlace(role, defID, builderID, UNIT, same)
 			end
 		end
 	end
-	if not best or not bestX then
-		return nil
-	end
-	if not isOpen then
-		buildingstm:open(best, role, defID, (buildingstm:NearRole(best, role)))
-	end
-	CELLS[1] = best
-	return self:takeNearest(CELLS, 1, defID, builderID, bestX, bestZ)
+	return best, bestX, bestZ, isOpen
 end
 
 --x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT whose door opens
