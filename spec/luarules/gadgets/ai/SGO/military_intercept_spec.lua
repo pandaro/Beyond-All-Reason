@@ -657,7 +657,8 @@ describe("SGO military_intercept", function()
 
 		it("weak: the post is the blob all the same, and nobody is called on an arc", function()
 			local LEAK = tactictm.LEAKS[1]
-			assert.same({ 384, 300, "attack" }, { LEAK.pointX, LEAK.pointZ, LEAK.control })
+			assert.equal("attack", LEAK.control)
+			assert.equal(1, #M.lines("leak event=post key=%-3 x=384 z=300 why=attack postx=384 postz=384"))
 			assert.same({ 384, 384 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
 			assert.equal(BLOB, tactictm:LeakPrey(-3))
 			local LINE = { anchor = -3, count = 4, force = 200, MEMBERS = list, SEEN = {}, called = 0, targets = 0 }
@@ -671,6 +672,23 @@ describe("SGO military_intercept", function()
 				assert.is_nil(behaviour.called)
 				assert.same({ 384, 384 }, { behaviour.lineX, behaviour.lineZ })
 			end
+		end)
+
+		it("the building is looked for only with the blob lost, or for the line of the black box", function()
+			local asked, leakPoint = 0, tactictm.leakPoint
+			tactictm.leakPoint = function(self, x, z)
+				asked = asked + 1
+				return leakPoint(self, x, z)
+			end
+			look(110) -- the post did not move: no line
+			assert.equal(0, asked)
+			world.env.DebugGM.BLACKBOX = false
+			BLOB.POS.x = 900
+			look(120)
+			assert.same({ 0, 900 }, { asked, tactictm.LEAKS[1].controlX })
+			world.blobs.G = {}
+			look(130)
+			assert.same({ 1, "lost" }, { asked, tactictm.LEAKS[1].control })
 		end)
 
 		it("the building of an ally too; none: nil", function()

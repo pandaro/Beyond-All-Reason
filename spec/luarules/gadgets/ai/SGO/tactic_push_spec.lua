@@ -221,9 +221,12 @@ describe("SGO tactic_push", function()
 		tactictm.leakPoint = function()
 			return 600, 800
 		end
-		local LEAK = { key = -3, frame = 0 }
+		local LEAK = { key = -3, frame = 0, IDS = {}, idCount = 0 }
 		tactictm:leakBlob(LEAK, BLOB)
 		tactictm:leakPost(LEAK, 100, BLOB)
-		assert.same({ 600, 500, 600, 500 }, { LEAK.pointX, LEAK.pointZ, LEAK.controlX, LEAK.controlZ })
+		assert.same({ 600, 500 }, { LEAK.controlX, LEAK.controlZ })
+		LEAK.controlX, LEAK.controlZ = nil, nil
+		tactictm:leakPost(LEAK, 130, nil)
+		assert.same({ 600, 500, "lost" }, { LEAK.controlX, LEAK.controlZ, LEAK.control })
 	end)
 end)

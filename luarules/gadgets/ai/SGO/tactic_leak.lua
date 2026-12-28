@@ -209,21 +209,23 @@ function TacticTM:leakPoint(x, z)
 	return bestX, bestZ
 end
 
+--the point of a lost leak: the building (leakPoint), where the blob was last with none; never beyond the line
+function TacticTM:leakStand(LEAK)
+	local x, z = self:leakPoint(LEAK.blobX, LEAK.blobZ)
+	return self:MayGo(nil, x or LEAK.blobX, z or LEAK.blobZ)
+end
+
 --the post of the leak, at every turn (see the top): LEAK.control attack, and the post the blob, or lost without BLOB, and
---the post the point (leakPoint); neither beyond the line (order 90). At a change of control its units take their new
+--the post the point (leakStand); neither beyond the line (order 90). At a change of control its units take their new
 --place at once (lineX); a line leak event=post then, or once the post moved (leakMoved)
 function TacticTM:leakPost(LEAK, frame, BLOB)
 	local militarytm = self.ai.militarytm
 	local why = BLOB and "attack" or "lost"
-	local x, z = self:leakPoint(LEAK.blobX, LEAK.blobZ)
-	x, z = self:MayGo(nil, x or LEAK.blobX, z or LEAK.blobZ)
-	LEAK.pointX, LEAK.pointZ = x, z
 	if BLOB then
-		x, z = self:MayGo(nil, LEAK.blobX, LEAK.blobZ)
-	end
-	LEAK.controlX, LEAK.controlZ = x, z
-	if why == "lost" then --at every turn (order 84): till it is made
-		self:leakRadar(LEAK, frame)
+		LEAK.controlX, LEAK.controlZ = self:MayGo(nil, LEAK.blobX, LEAK.blobZ)
+	else
+		LEAK.controlX, LEAK.controlZ = self:leakStand(LEAK)
+		self:leakRadar(LEAK, frame) --at every turn (order 84): till it is made
 	end
 	local changed = why ~= LEAK.control
 	if changed then
@@ -264,25 +266,16 @@ function TacticTM:leakMoved(LEAK)
 end
 
 --"[SGO bb] <frame> <team> leak event=post key=-3 x=292 z=242 why=attack postx=384 postz=384 bx=384
---bz=384": the point, why, the post and the place of the blob, the last one
+--bz=384": the point (leakStand), why, the post and the place of the blob, the last one
 --if it is lost; why=lost with leakLostText
 function TacticTM:leakPostLine(LEAK, why, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
 	LEAK.saidX, LEAK.saidZ = LEAK.controlX, LEAK.controlZ
+	local x, z = self:leakStand(LEAK)
 	local text = "event=post key=%d x=%d z=%d why=%s postx=%d postz=%d bx=%d bz=%d"
-	local line = string.format(
-		text,
-		LEAK.key,
-		LEAK.pointX,
-		LEAK.pointZ,
-		why,
-		LEAK.controlX,
-		LEAK.controlZ,
-		LEAK.blobX,
-		LEAK.blobZ
-	)
+	local line = string.format(text, LEAK.key, x, z, why, LEAK.controlX, LEAK.controlZ, LEAK.blobX, LEAK.blobZ)
 	line = why == "lost" and line .. self:leakLostText(LEAK) or line
 	DebugGM.BB(frame, self.teamId, "leak", line)
 end
@@ -294,7 +287,7 @@ end
 --the builder that goes, none if no builder is free (once until one goes); no line if a radar reaches it
 function TacticTM:leakRadar(LEAK, frame)
 	local x, z = LEAK.blobX, LEAK.blobZ
-	local builder, covered = self.ai.builderstm:LeakRadar(x, z, LEAK.pointX, LEAK.pointZ)
+	local builder, covered = self.ai.builderstm:LeakRadar(x, z, LEAK.controlX, LEAK.controlZ)
 	local none = not covered and not builder
 	if covered or none and LEAK.radarNone or not DebugGM.BLACKBOX then
 		LEAK.radarNone = none
