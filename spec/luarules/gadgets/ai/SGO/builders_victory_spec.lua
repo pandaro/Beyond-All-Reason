@@ -111,6 +111,47 @@ describe("SGO builders_victory", function()
 		assert.not_equal("victory", builder.need)
 	end)
 
+	-- order 125: the engine holds the spot busy in the frame of the death, EcoAM says it is ours till its next round
+	describe("its extractor dies under way", function()
+		local builder ---@type table
+
+		before_each(function()
+			builder = builderAt(20, "armck", 700, 700, "static")
+			held, tactictm.WON = true, WON
+			world.ai.alliesam.RadarDistance = function() -- a radar reaches it
+				return 0
+			end
+			builderstm:victoryTurn(100)
+			assert.same({ "mex", "victory" }, { builder.job, builder.need })
+			world.frame = 157
+			SgoTeam.place(world, 900, "armmex", 1, 1000, 700).beingBuilt = true
+			SgoTeam.created(world, 900, 20)
+			world.spotStates[buildingstm.SPOTS[2]] = "ours"
+			world.blocked = function(_, x)
+				return x == 1000
+			end
+			SgoTeam.dead(world, 900)
+			assert.same({ true, builder }, { builder.waiting, builderstm.wonBuilder })
+			builderstm:assign(builder) -- asked again in the same frame
+			assert.same({ true, builder }, { builder.waiting, builderstm.wonBuilder })
+			world.frame = 214
+		end)
+
+		it("it makes it again at the next turn", function()
+			world.blocked = function()
+				return false
+			end
+			builderstm:Update()
+			assert.same({ "mex", "victory", 1000 }, { builder.job, builder.need, builder.x })
+		end)
+
+		it("refused at the next turn too, it is done there", function()
+			builderstm:Update()
+			assert.same({ true }, { builderstm.wonDone, builderstm.wonBuilder })
+			assert.not_equal("victory", builder.need)
+		end)
+	end)
+
 	it("all done and the tower lost while the army waits: a builder again", function()
 		local builder = builderAt(20, "armck", 700, 700, "static")
 		held, WON.SPOTS, tactictm.WON = true, {}, WON

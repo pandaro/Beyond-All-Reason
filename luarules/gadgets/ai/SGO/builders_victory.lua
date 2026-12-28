@@ -4,7 +4,8 @@
 --(victoryJob), before any other job (assign), its need victory:
 --  first the light tower that covers the point of the target (mexTower), while the push is not over; one begun by who died
 --  or fled, finished; with no place for it now, the rest, then it waits there and asks again;
---  then the extractors and the geothermals of the cell still free;
+--  then the extractors and the geothermals of the cell still free; an extractor refused by the engine, that holds the spot
+--  busy in the frame when the one on it dies, asked again at the next turn, once a place (wonRefused);
 --  then the radar, if none of the alliance reaches the point;
 --then its own jobs again. The lane does not count. It flees as every builder (flee); on its way it does not leave the job for
 --the count at the place (dropLost) while the push is not over: the army is there. Dead or fled, the closest after it comes,
@@ -18,6 +19,7 @@ function BuildersTM:initVictory()
 	self.WON = nil ---@type table? the place its builder is for (TacticTM.WON)
 	self.wonBuilder = nil ---@type table? the builder of the victory
 	self.wonFrame, self.wonThere = 0, false ---@type integer, boolean when it was sent; it got there (victoryLine)
+	self.wonRefused = nil ---@type integer? the frame when the engine first refused an extractor there (victoryMex)
 	self.wonAsked, self.wonDone = false, false ---@type boolean, boolean a builder was looked for; nothing is left to do there
 end
 
@@ -57,6 +59,7 @@ function BuildersTM:victoryTurn(frame)
 	local WON, builder = self.ai.tactictm.WON, self.wonBuilder
 	if WON ~= self.WON then
 		self.WON, self.wonBuilder, self.wonAsked, self.wonDone = WON, nil, false, false
+		self.wonRefused = nil
 		if builder and builder.need == "victory" and not builder.buildingID and self.BUILDERS[builder.id] then
 			self:release(builder)
 			self:assign(builder)
@@ -105,7 +108,8 @@ function BuildersTM:victoryLost(builder)
 		or nil
 end
 
---the job of the builder of the victory (see the top): true if it has one, or waits there for the tower
+--the job of the builder of the victory (see the top): true if it has one, or waits there for the tower or for the next
+--turn, an extractor refused in this frame
 function BuildersTM:victoryJob(builder)
 	local WON = self.WON
 	if builder ~= self.wonBuilder or not WON or self:victoryLost(builder) then
@@ -114,7 +118,7 @@ function BuildersTM:victoryJob(builder)
 	local tower = not WON.held or self.ai.alliesam:HoldsPlace(WON.x, WON.z)
 	local took = not tower and self:victoryTower(builder, WON)
 	took = took or self:victoryMex(builder, WON.SPOTS, "mex") or self:victoryMex(builder, WON.GEOS, "geo")
-	if not took and not tower then
+	if not took and (not tower or self.wonRefused == Spring.GetGameFrame()) then
 		builder:Wait()
 		return true
 	elseif not took then
@@ -140,7 +144,8 @@ function BuildersTM:victoryTower(builder, WON) --the tower of ours under way tha
 end
 
 --the first place of LIST (spots, or geos with kind geo) still free where no order failed, or with a building of ours
---under way: true if taken. With the push over it is safe for the builder (ControlAM:SafeTo)
+--under way: true if taken. With the push over it is safe for the builder (ControlAM:SafeTo). An extractor of ours that has
+--just died is still on its spot for EcoAM, till its next round: the registers of the buildings are asked (TakenBy)
 function BuildersTM:victoryMex(builder, LIST, kind)
 	local buildingstm, defID, geo = self.ai.buildingstm, self:DefOf(builder, kind), kind == "geo"
 	if not defID then
@@ -150,7 +155,9 @@ function BuildersTM:victoryMex(builder, LIST, kind)
 		local spot = (geo and buildingstm.GEOS or buildingstm.SPOTS)[k]
 		local state = (geo and buildingstm.GEO_STATE or buildingstm.SPOT_STATE)[k]
 		local CARD = state > 0 and self.ai.alliesam:Unit(state) ---@type table?
-		local free = state == 0 and self.ai.ecoam:SpotState(spot) == "free" and not buildingstm:PlaceFailed(k, geo)
+		local whose = self.ai.ecoam:SpotState(spot)
+		local gone = whose == "ours" and not geo and not self.ai.ecoam:TakenBy(self.teamId, spot.x, spot.z)
+		local free = state == 0 and (whose == "free" or gone) and not buildingstm:PlaceFailed(k, geo)
 		if CARD and not CARD.finished and not CARD.dead then
 			builder:Assist(state, false)
 			return true
@@ -159,6 +166,8 @@ function BuildersTM:victoryMex(builder, LIST, kind)
 			if key then
 				builder:Build(kind, key, defID, x, z)
 				return true
+			elseif not geo then
+				self.wonRefused = self.wonRefused or Spring.GetGameFrame()
 			end
 		end
 	end
