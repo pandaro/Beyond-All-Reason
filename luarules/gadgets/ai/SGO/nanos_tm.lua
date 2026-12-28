@@ -17,7 +17,6 @@ local NANO_METAL = 0.5
 local NANO_PART = 0.1
 local ENERGY_FULL = ManagementTM.ENERGY_FULL
 local OLD_ENERGY = { "solar", "wind", "tidal" } ---@type string[] the categories of ArmyGM, of level 1
-local NONE = {} ---@type string[]
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -81,7 +80,7 @@ function NanosTM:chooseNanos()
 	local x, z = self.ai.alliesam:NanoCentre(self.teamId, self.ai.alliesam:Base(self.teamId))
 	for id, nano in pairs(self.NANOS) do
 		local nanoX, _, nanoZ = spGetUnitPosition(id)
-		nano.target = nil
+		nano.target, nano.x, nano.z = nil, nanoX, nanoZ
 		if nanoX and x then
 			count = count + 1
 			LIST[count] = nano
@@ -107,12 +106,13 @@ function NanosTM:chooseNanos()
 	return chosen, power, total
 end
 
---of our energy of level 1 finished in the reach of the nano turret, not reclaimed by another, the closest; nil if none
+--of our energy of level 1 finished in the reach of the nano turret (at x, z, read by chooseNanos), not reclaimed by
+--another, the closest; nil if none
 function NanosTM:oldEnergy(nano)
-	local x, _, z = spGetUnitPosition(nano.id)
+	local x, z = nano.x, nano.z
 	local reach = nano.UNIT.buildDistance or 0
 	local best, least = nil, reach * reach ---@type table?, number
-	for _, key in ipairs(x and OLD_ENERGY or NONE) do
+	for _, key in ipairs(OLD_ENERGY) do
 		for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, key)) do
 			local taken = self.NANO_TAKEN[CARD.id]
 			local free = CARD.finished and not CARD.dead and (not taken or taken == nano.id)

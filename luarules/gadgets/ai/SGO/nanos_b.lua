@@ -31,6 +31,7 @@ function NanosB:Init()
 	self.RECLAIM_PARAMS = { 0 } ---@type number[]
 	self.reclaimID = nil ---@type integer? the building it reclaims (order 62, NanosTM:Watch)
 	self.target = nil ---@type table? the card of the building it has to reclaim (NanosTM:chooseNanos)
+	self.x, self.z = nil, nil ---@type number?, number? where it is (NanosTM:chooseNanos)
 	self:SetPriority(PRIORITY)
 end
 
