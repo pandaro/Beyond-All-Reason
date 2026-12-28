@@ -4,7 +4,8 @@ shard_include("toolbox")
 --of ControlAM, on the balance of control_quota.lua: no tower of the enemy known covers the place nor the road to it
 --(order 43), and the units and the towers of the alliance that may fire there are worth SAFE_ENTER times the enemies
 --that may, the ones remembered too (EnemyAM.MEMORY: who goes there would find them); for the commander its own Strength
---in place of ours. The type of the builder, its unit ID and where it is are given by who asks. And if it holds where it
+--in place of ours. The type of the builder, its unit ID and where it is are given by who asks. For many places at once the
+--cells that it reaches in safety, by one search (SafeCells). And if it holds where it
 --is (StayRatio): who asks says under what it flees; if an enemy tower covers the base of a team (LookHome); and the
 --threat on what is ours (BaseThreat)
 
@@ -19,6 +20,8 @@ function ControlAM:initSafe()
 	self.CELL_FOES = {} ---@type table<integer, number> cell -> the metal of the enemies at its centre (cellUnsafe)
 	self.CELL_OURS = {} ---@type table<integer, number> cell -> and of ours
 	self.UNSAFE_FRAME = {} ---@type table<integer, integer> cell -> the frame it was asked
+	self.SHUT = nil ---@type table? a dense layer: 1 in a cell that SafeCells does not enter
+	self.SAFE_FROM = {} ---@type integer[] the cell where the search of SafeCells starts
 	self.HOME_FIRED = {} ---@type table<integer, boolean> team of SGO -> LookHome, as it was last looked at
 end
 
@@ -78,6 +81,37 @@ function ControlAM:SafeTo(UNIT, unitID, x, z)
 		return false, "road"
 	end
 	return safe, why
+end
+
+--the cells that the builder unitID of type UNIT reaches from x, z with no threat on the way (as roadThreat: no enemy tower
+--that covers them, not lost to the mobile enemies), in OUT, the closest by road first: how many. One search for all of
+--them; a cell is looked at with SafeAt before a building is made there
+function ControlAM:SafeCells(UNIT, unitID, x, z, OUT)
+	local grid, enemyam, pathgm = self.ai.gridgm, self.ai.enemyam, self.ai.pathgm
+	local GROUND, start = self:groundOf(UNIT.mtype), grid:RawPosToIndex(x, z) ---@type table?, integer?
+	if start and GROUND then
+		start = self:NearNetwork(GROUND, start)
+	elseif UNIT.mtype ~= "air" then
+		start = nil
+	end
+	local count = 0
+	if start then
+		local SHUT, COSTS = self.SHUT or grid:NewDense(0), enemyam:RoadCosts(UNIT)
+		local strength = self:Strength(UNIT, unitID)
+		self.SHUT = SHUT
+		for i = 1, SHUT.size do
+			local threat = i ~= start and COSTS:Get(i) > 0
+			threat = threat and (enemyam:ThreatParts(UNIT, i) > 0 or self:cellUnsafe(i, strength))
+			SHUT:Set(i, threat and 1 or 0)
+		end
+		self.SAFE_FROM[1] = start
+		count = pathgm:Dijkstra(GROUND and GROUND.LINKS or grid.NEIGHBOURS, self.SAFE_FROM, nil, SHUT)
+		for k = 1, count do
+			OUT[k] = pathgm.ORDER[k]
+		end
+	end
+	Toolbox.ClearTail(OUT, count)
+	return count
 end
 
 --the most threat on a point of the alliance or contested (Points), or on x, z, the middle of the base of who asks, for a

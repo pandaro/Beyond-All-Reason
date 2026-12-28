@@ -373,6 +373,49 @@ describe("SGO ControlAM", function()
 		assert.equal(3, searches)
 	end)
 
+	it("SafeCells: the cells a builder reaches with no threat on the way, by one search, the closest first", function()
+		map({ "......", "##.###", "......" })
+		make()
+		local pathgm, searches = SgoAlly.add(world, "path_gm", "PathGM"), 0
+		local Dijkstra = pathgm.Dijkstra
+		pathgm.Dijkstra = function(...)
+			searches = searches + 1
+			return Dijkstra(...)
+		end
+		local COSTS, TOWERS, LOST, OUT = world.grid:NewDense(0), {}, {}, { 1, 2, 3 }
+		enemyam.RoadCosts = function()
+			return COSTS
+		end
+		enemyam.ThreatParts = function(_, _, i)
+			return TOWERS[i] or 0, 0
+		end
+		control.cellUnsafe = function(_, i)
+			assert.is_true(COSTS:Get(i) > 0, "only a cell with a cost is looked at")
+			return LOST[i] == true
+		end
+		local function reached(mtype, X, Z)
+			local POS = position(X, Z)
+			local count = control:SafeCells({ mtype = mtype, category = "builder" }, 20, POS.x, POS.z, OUT)
+			assert.equal(count, #OUT)
+			return OUT
+		end
+		local ROW = { cell(1, 1), cell(2, 1), cell(3, 1), cell(3, 2), cell(4, 1), cell(3, 3) }
+		assert.same(ROW, { unpack(reached("bot", 1, 1), 1, 6) })
+		assert.equal(13, #OUT)
+		COSTS:Set(cell(3, 2), 100) -- a cost and no danger: our army is stronger there
+		assert.equal(13, #reached("bot", 1, 1))
+		TOWERS[cell(3, 2)] = 100 -- the way across
+		assert.equal(6, #reached("bot", 1, 1))
+		TOWERS[cell(3, 2)], LOST[cell(3, 2)] = nil, true
+		assert.equal(6, #reached("bot", 1, 1))
+		COSTS:Set(cell(1, 1), 100) -- the cell where it stands does not count
+		TOWERS[cell(1, 1)] = 100
+		assert.equal(6, #reached("bot", 1, 1))
+		assert.equal(5, searches)
+		assert.equal(17, #reached("air", 1, 1)) -- over the walls
+		assert.equal(0, #reached("none", 1, 1))
+	end)
+
 	it("Advance: 0 at us, 1 at them, on foot; in a straight line where one does not arrive", function()
 		map({ ".....", "###..", ".#..." }) -- 1, 3 is reached by nobody on foot
 		make()

@@ -1181,6 +1181,14 @@ function BuildingsTM:isFreeCell(i) --not opened, not of another team
 	return self.OPEN:IsMarked(i) ~= true and (self.ai.signalsam:Owner(i) or self.teamId) == self.teamId
 end
 
+function BuildingsTM:MayHold(i, role) --the cell i is opened for the role, or may be: free
+	local CELL = self.OPEN:GetMarked(i)
+	if CELL then
+		return CELL.role == role
+	end
+	return self:isFreeCell(i)
+end
+
 ---@return integer
 function BuildingsTM:freeAround(i) --the free cells next to the cell i
 	local count = 0

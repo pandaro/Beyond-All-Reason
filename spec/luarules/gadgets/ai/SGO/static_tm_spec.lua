@@ -91,10 +91,13 @@ describe("SGO StaticTM", function()
 		end)
 	end)
 
-	-- order 131 (pandaro): the plasma of a builder with nothing to do
+	-- orders 131 and 138 (pandaro): the plasma of a builder with nothing to do
 	describe("the place of a gun", function()
 		local world, ids, statictm, builder ---@type table, table<string, integer>, table, table
-		local unsafe ---@type integer? a cell that is not safe for the builder
+		local shut ---@type table<integer, boolean> the cells that the builder does not reach in safety
+		local lineX ---@type number our line, across the map
+		local outside ---@type integer? a cell out of the area of the team
+		local floods, roads ---@type integer, integer
 
 		before_each(function()
 			world = SgoTeam.new({ { x = 300, y = 10, z = 300 } })
@@ -105,12 +108,39 @@ describe("SGO StaticTM", function()
 			SgoTeam.place(world, 20, "armck", 1)
 			builder = SgoTeam.behaviour(world, 20)
 			world.DEFS[ids.armguard].RANGE.G = 500 -- the map is small
-			unsafe = nil
-			world.ai.controlam.SafeTo = function(_, _, _, x, z)
-				return world.grid:RawPosToIndex(x, z) ~= unsafe
+			shut, lineX, outside, floods, roads = {}, 1100, nil, 0, 0
+			local tactictm, controlam = world.ai.tactictm, world.ai.controlam
+			tactictm.Ahead = function(_, x)
+				return x - lineX
 			end
-			world.ai.controlam.SafeAt = function() -- the towers below are as close as the map is small
+			tactictm.BehindLine = function(_, x)
+				return x < lineX
+			end
+			tactictm.InArea = function(_, x, z)
+				return world.grid:RawPosToIndex(x, z) ~= outside
+			end
+			local SafeCells = controlam.SafeCells
+			controlam.SafeCells = function(self, UNIT, unitID, x, z, OUT)
+				floods = floods + 1
+				local count = 0
+				for _, i in ipairs({ unpack(OUT, 1, SafeCells(self, UNIT, unitID, x, z, OUT)) }) do
+					if not shut[i] then
+						count = count + 1
+						OUT[count] = i
+					end
+				end
+				world.env.Toolbox.ClearTail(OUT, count)
+				return count
+			end
+			controlam.SafeRoad = function()
+				roads = roads + 1
+				return 0
+			end
+			controlam.SafeAt = function() -- the towers below are as close as the map is small
 				return true
+			end
+			for i in ipairs(world.grid.CELLS) do
+				controlam.HELD[i] = true
 			end
 		end)
 
@@ -133,34 +163,108 @@ describe("SGO StaticTM", function()
 			return { key and world.grid:RawPosToIndex(x, z), metal }
 		end
 
+		local function cells() -- the ones it may go to
+			local x, z = world.units[20].x, world.units[20].z
+			local count = statictm:gunCells(builder.UNIT, 20, world.DEFS[ids.armguard].RANGE.G, x, z)
+			return { unpack(statictm.GUN_CELLS, 1, count) }
+		end
+
+		local function centre(i)
+			return world.grid.CELLS[i].POS
+		end
+
 		it(
-			"the most metal of known enemy towers in range, behind the line, out of their fire; refused, the next",
+			"behind the line by half its range at most, in the area of the team, with an enemy tower in range",
 			function()
-				assert.same({}, place()) -- no enemy tower known
-				foe(900, "armmex", 900, 640)
-				assert.same({}, place()) -- no tower
-				foe(901, "armllt", 1000, 384) -- 85
-				foe(902, "armhlt", 640, 740) -- 440
-				local ahead = 1100
-				world.ai.tactictm.BehindLine = function(_, x)
-					return x < ahead
+				assert.same({}, cells()) -- no enemy tower known
+				foe(900, "armmex", 1000, 640)
+				assert.same({}, cells()) -- no tower
+				foe(901, "armhlt", 1000, 640)
+				local CELLS = cells()
+				assert.is_true(#CELLS > 1)
+				for _, i in ipairs(CELLS) do
+					assert.is_true(centre(i).x < 1100 and centre(i).x >= 850)
 				end
-				local first = place()
-				local best = world.grid.CELLS[first[1]].POS
-				assert.equal(525, first[2])
-				assert.is_true((best.x - 1000) ^ 2 + (best.z - 384) ^ 2 <= 500 ^ 2)
-				ahead = 560 -- of the others only the heavy one is in range
-				local second = place()
-				assert.equal(440, second[2])
-				world.threat[second[1]] = 100 -- under the fire of an enemy tower
-				local third = place()
-				assert.equal(440, third[2])
-				assert.are_not.equal(second[1], third[1])
-				unsafe = third[1]
-				local fourth = place()
-				assert.is_true(fourth[1] ~= second[1] and fourth[1] ~= third[1])
-				ahead = 0
+				outside = CELLS[1]
+				local LESS = cells()
+				assert.equal(#CELLS - 1, #LESS)
+				for _, i in ipairs(LESS) do
+					assert.are_not.equal(outside, i)
+				end
+				world.threat[LESS[1]] = 100 -- under the fire of an enemy tower
+				assert.equal(#CELLS - 2, #cells())
+				lineX = -1
+				assert.same({}, cells())
+				world.ai.tactictm.Ahead = function() end -- no line
+				assert.same({}, cells())
+			end
+		)
+
+		it(
+			"of them the one with the most metal in range and the most cells of the enemy, each over the most",
+			function()
+				world.DEFS[ids.armguard].RANGE.G = 520
+				foe(901, "armllt", 1000, 40) -- 85
+				foe(902, "armhlt", 1000, 740) -- 440
+				local HELD = world.ai.controlam.HELD
+				for i, CELL in ipairs(world.grid.CELLS) do -- the enemy is on the side of the light one
+					HELD[i] = CELL.POS.z > 300
+				end
+				local METAL, AREA, most, wide = {}, {}, 0, 0
+				local CELLS = cells()
+				for _, i in ipairs(CELLS) do
+					METAL[i], AREA[i] = statictm:gunTarget(centre(i).x, centre(i).z, 520), 0
+					for j, CELL in ipairs(world.grid.CELLS) do
+						local near = (CELL.POS.x - centre(i).x) ^ 2 + (CELL.POS.z - centre(i).z) ^ 2 <= 520 ^ 2
+						AREA[i] = AREA[i] + (near and not HELD[j] and 1 or 0)
+					end
+					most, wide = math.max(most, METAL[i]), math.max(wide, AREA[i])
+				end
+				assert.is_true(#CELLS > 2 and wide > 0)
+				local last = math.huge
+				for _, i in ipairs(CELLS) do
+					local value = METAL[i] / most + AREA[i] / wide
+					assert.is_true(value <= last)
+					last = value
+				end
+				assert.equal(CELLS[1], place()[1])
+				for i in ipairs(world.grid.CELLS) do -- nothing of the enemy but its towers
+					HELD[i] = true
+				end
+				assert.equal(most, METAL[cells()[1]])
+			end
+		)
+
+		it(
+			"of two as good the closest by road; refused or not reached, the next; one search, no road of a cell",
+			function()
+				world.DEFS[ids.armguard].RANGE.G = 1200
+				foe(901, "armhlt", 1000, 400)
+				local CELLS = cells()
+				assert.is_true(#CELLS > 3)
+				assert.is_true(statictm.GUN_RANK[CELLS[1]] < statictm.GUN_RANK[CELLS[2]])
+				floods = 0
+				assert.equal(CELLS[1], place()[1])
+				shut[CELLS[1]] = true
+				assert.equal(CELLS[2], place()[1])
+				world.ai.controlam.SafeAt = function(_, _, x, z)
+					return world.grid:RawPosToIndex(x, z) ~= CELLS[2]
+				end
+				assert.equal(CELLS[3], place()[1])
+				world.ai.controlam.SafeAt = function()
+					return false
+				end
+				world.env.DebugGM.BLACKBOX = true
 				assert.same({}, place())
+				world.env.DebugGM.BLACKBOX = false
+				assert.same({ 4, 0 }, { floods, roads })
+				local text = "gunmiss unit=20 def=armguard reached=%d cells=%d ms="
+				text = string.format(text, #world.grid.CELLS - 1, #CELLS - 1)
+				local lines = 0
+				for _, line in ipairs(world.echoes or {}) do
+					lines = lines + (line:find(text, 1, true) and 1 or 0)
+				end
+				assert.equal(1, lines)
 			end
 		)
 

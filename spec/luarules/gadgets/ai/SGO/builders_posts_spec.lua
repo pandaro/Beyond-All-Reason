@@ -314,8 +314,21 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			return { builder.job, builder.defID and world.DEFS[builder.defID].name, builder.need }
 		end
 
+		local function line(atX) -- our line, and the area of the team behind it
+			world.ai.tactictm.Ahead = function(_, x)
+				return x - atX
+			end
+			world.ai.tactictm.BehindLine = function(_, x)
+				return x < atX
+			end
+			world.ai.tactictm.InArea = function()
+				return true
+			end
+		end
+
 		before_each(function()
 			outMany(21, 26)
+			line(700)
 		end)
 
 		it("the advanced builders the small one of level 2, with a line; the eco waits", function()
@@ -339,9 +352,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			nothing()
 			foe()
 			AMB.RANGE.G = 100 -- no place behind the line has the enemy tower in it
-			world.ai.tactictm.BehindLine = function(_, x)
-				return x < 600
-			end
+			line(600)
 			out(41, "armack")
 			AMB.RANGE.G = 1380
 			assert.same({ "defence", "armbrtha", "plasma" }, made(B[41]))

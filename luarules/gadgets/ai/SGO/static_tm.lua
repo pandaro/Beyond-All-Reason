@@ -24,7 +24,7 @@ local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in t
 local TOWER_KEYS = { TOWER_KEY, "gun" } ---@type string[] of all of ours: the guns of LongGuns have a key of their own
 StaticTM.TOWER_KEYS = TOWER_KEYS --for BuildersTM:resumeTower
 
-local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitPosition, spGetGameFrame = Spring.GetUnitPosition, Spring.GetGameFrame
 local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 
 function StaticTM.IsTower(UNIT) --the towers are the buildings of the category TOWER_KEY of ArmyGM
@@ -52,8 +52,11 @@ function StaticTM:Init()
 	self.forgiven = 0 ---@type integer BuildingsTM.forgiven at the last look (airOpen)
 	self.HEAVY = nil ---@type table? the heavy tower of ours started and not finished (static_big.lua): id, defID
 	self.roomRefused = 0 ---@type integer places refused by TowerRoom, with the black box (line towertry)
-	self.GUN_CELLS = {} ---@type integer[] the cells of gunCells, reused
-	self.GUN_METAL = {} ---@type table<integer, number?> cell -> the metal of enemy towers in the range of a gun there
+	--of gunCells, reused: the cells the builder reaches, the ones for the gun, the enemy cells in range of each; cell -> its
+	--value, its place in GUN_REACHED
+	self.GUN_REACHED, self.GUN_CELLS, self.GUN_AREA = {}, {}, {} ---@type integer[], integer[], integer[]
+	self.GUN_FOES = { [0] = 0 } ---@type table<integer, integer> cell -> the cells not held by us up to it, by index
+	self.GUN_VALUE, self.GUN_RANK = {}, {} ---@type table<integer, number>, table<integer, integer>
 	--gun -> builder ID -> the cell where it stood when no place was found for it, till gunMissing empties it
 	self.GUN_MISSING = {} ---@type table<integer, table<integer, integer>?>
 	self.gunChanges = 0 ---@type integer the changes at its last look (gunMissing)
@@ -356,93 +359,112 @@ function StaticTM:gunMissing(defID)
 	return BUILDERS
 end
 
---the place of the gun defID (LongGuns) of the builder: behind our line (TacticTM:BehindLine; anywhere without a line) and
---out of the fire of the known enemy towers, where it has the most metal of these towers in its range; of the cells from
---the best, the first that the builder may make (mayDefend) and that is safe for it (ControlAM:SafeTo), with a free place
---(PlaceInCell) that still has one in range: promised, its key, x, z and the metal in range there; nil if none, and then
---from the same cell it is not looked for again till something changes (gunMissing)
+--the place of the gun defID (LongGuns) of the builder (order 138, pandaro): of the cells of gunCells, the best first, the
+--first where the builder may make it (mayDefend) in safety (ControlAM:SafeAt), with a free place (PlaceInCell) behind the
+--line that still has a known enemy tower in range: promised, its key, x, z and the metal in range there; nil if none, and
+--then from the same cell it is not looked for again till something changes (gunMissing). With the black box a line
+--"[SGO bb] <frame> <team> gunmiss unit=12 def=corint reached=310 cells=24 ms=2.10" then: the cells that the builder
+--reaches, the ones of gunCells, the milliseconds of the search
 function StaticTM:GunPlace(builder, defID)
-	local builderX, _, builderZ = spGetUnitPosition(builder.id)
+	local UNIT, unitID = builder.UNIT, builder.id
+	local builderX, _, builderZ = spGetUnitPosition(unitID)
 	if not builderX then
 		return nil
 	end
 	local MISSING, cell = self:gunMissing(defID), self.ai.gridgm:RawPosToIndex(builderX, builderZ)
-	if cell and MISSING[builder.id] == cell then
+	if cell and MISSING[unitID] == cell then
 		return nil
 	end
+	local start = DebugGM.BLACKBOX and spGetTimerMicros()
 	local placementtm, controlam, builderstm = self.ai.placementtm, self.ai.controlam, self.ai.builderstm
 	local range, CELLS, tactictm = self.ai.armygm.DEFS[defID].RANGE.G, self.GUN_CELLS, self.ai.tactictm
-	for n = 1, self:gunCells(range, builderX, builderZ) do
+	local count, reached = self:gunCells(UNIT, unitID, range, builderX, builderZ)
+	for n = 1, count do
 		local i = CELLS[n]
 		local POS = self.ai.gridgm.CELLS[i].POS
 		local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
-		if may and controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z) then
-			local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
-			local metal = key and tactictm:BehindLine(x, z) ~= false and self:gunTarget(x, z, range) or 0
+		if may and controlam:SafeAt(UNIT, POS.x, POS.z, unitID) then
+			local key, x, z = placementtm:PlaceInCell("outpost", defID, unitID, UNIT, i, "G", true)
+			local metal = key and tactictm:BehindLine(x, z) and self:gunTarget(x, z, range) or 0
 			if metal > 0 then
 				return key, x, z, metal
 			elseif key then
-				self.ai.buildingstm:Release(key, builder.id)
+				self.ai.buildingstm:Release(key, unitID)
 			end
 		end
 	end
-	MISSING[builder.id] = cell
+	MISSING[unitID] = cell
+	if start then
+		local text = "unit=%d def=%s reached=%d cells=%d ms=%.2f"
+		local ms = spDiffTimers(spGetTimerMicros(), start, true, true)
+		text = string.format(text, unitID, self.ai.armygm.DEFS[defID].name, reached, count, ms)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "gunmiss", text)
+	end
 	return nil
 end
 
-local function addTarget(grid, METAL, BUILDING, range) --its metal to the cells whose centre is within range of it
-	local X, Z = grid:IndexToGrid(BUILDING.INDEX)
-	local x, z, metal, CELLS = BUILDING.POS.x, BUILDING.POS.z, BUILDING.UNIT.metalCost, grid.CELLS
-	local R = math.ceil(range / grid.gridSize)
-	local first, last = math.max(1, Z - R), math.min(grid.gridSideZ, Z + R)
-	for cellX = math.max(1, X - R), math.min(grid.gridSideX, X + R) do
-		local start = grid:GridToIndex(cellX, first) --the cells of a column follow one another
-		local left = range * range - (CELLS[start].POS.x - x) ^ 2
-		for i = start, start + last - first do
-			if (CELLS[i].POS.z - z) ^ 2 <= left then
-				METAL[i] = (METAL[i] or 0) + metal
+local sortValue, sortRank ---@type table<integer, number>, table<integer, integer> of gunCells, for betterGun
+
+local function betterGun(a, b) --of two cells the one with the higher value, then the closest by road
+	if sortValue[a] ~= sortValue[b] then
+		return sortValue[a] > sortValue[b]
+	end
+	return sortRank[a] < sortRank[b]
+end
+
+--the cells for a gun of range (GunPlace) in GUN_CELLS, the best first; how many, and how many the builder unitID of type
+--UNIT reaches in safety from x, z (ControlAM:SafeCells). Order 138 (pandaro): only the cells that it reaches, in the area
+--of the team (TacticTM:InArea), behind the line by half the range at most, out of the fire of the known enemy towers,
+--that may hold a tower, with one of these towers in range. The value: the metal of these towers in range over the most
+--of a cell, what it hits, and the cells held by the enemy in range over the most of a cell, what it covers
+function StaticTM:gunCells(UNIT, unitID, range, x, z)
+	local ai, CELLS, VALUE, RANK, AREA = self.ai, self.GUN_CELLS, self.GUN_VALUE, self.GUN_RANK, self.GUN_AREA
+	local grid, tactictm, REACHED = ai.gridgm, ai.tactictm, self.GUN_REACHED
+	local reached, count, mostMetal, mostArea = ai.controlam:SafeCells(UNIT, unitID, x, z, REACHED), 0, 0, 0
+	for k = 1, reached do
+		local i = REACHED[k]
+		local POS = grid.CELLS[i].POS
+		local ahead = tactictm:Ahead(POS.x, POS.z)
+		local fits = ahead and ahead < 0 and ahead >= -range / 2 and tactictm:InArea(POS.x, POS.z)
+		if fits and ai.enemyam:TowersAt(POS.x, POS.z) <= 0 and ai.buildingstm:MayHold(i, "outpost") then
+			local metal = self:gunTarget(POS.x, POS.z, range)
+			if metal > 0 then
+				count = count + 1
+				CELLS[count], VALUE[i], RANK[i] = i, metal, k
+				mostMetal = math.max(mostMetal, metal)
 			end
 		end
 	end
-end
-
-local sortMetal, sortGrid, sortX, sortZ ---@type table<integer, number?>, table[], number, number of gunCells, for closerGun
-
---of two cells the one with more metal in range, then the closest to the builder, then the lowest
-local function closerGun(a, b)
-	if sortMetal[a] ~= sortMetal[b] then
-		return sortMetal[a] > sortMetal[b]
-	end
-	local A, B = sortGrid[a].POS, sortGrid[b].POS
-	local toA = Toolbox.DistanceSquared(A.x, A.z, sortX, sortZ)
-	local toB = Toolbox.DistanceSquared(B.x, B.z, sortX, sortZ)
-	return toA < toB or toA == toB and a < b
-end
-
---the cells for a gun of range (GunPlace) in GUN_CELLS, the best first for a builder at x, z, their metal in GUN_METAL: how
---many. From every known enemy tower to the cells around it: they are fewer than the cells of the map. Sorted once by
---table.sort: they may be hundreds
-function StaticTM:gunCells(range, x, z)
-	local grid, METAL, CELLS, count = self.ai.gridgm, self.GUN_METAL, self.GUN_CELLS, 0
-	for i in pairs(METAL) do
-		METAL[i] = nil
-	end
-	for _, BUILDING in pairs(self.ai.enemyam.STATICS) do
-		if StaticTM.IsTower(BUILDING.UNIT) then
-			addTarget(grid, METAL, BUILDING, range)
-		end
-	end
-	for i in pairs(METAL) do
-		local POS = grid.CELLS[i].POS
-		if self.ai.enemyam:TowersAt(POS.x, POS.z) <= 0 and self.ai.tactictm:BehindLine(POS.x, POS.z) ~= false then
-			count = count + 1
-			CELLS[count] = i
-		end
-	end
 	Toolbox.ClearTail(CELLS, count)
-	sortMetal, sortGrid, sortX, sortZ = METAL, grid.CELLS, x, z
-	table.sort(CELLS, closerGun)
-	return count
+	local FOES, foes = self.GUN_FOES, 0
+	for i = 1, count > 0 and grid.gridArea or 0 do
+		foes = foes + (ai.controlam:Held(i) and 0 or 1)
+		FOES[i] = foes
+	end
+	for n = 1, count do
+		local area = self:gunArea(CELLS[n], range)
+		AREA[n], mostArea = area, math.max(mostArea, area)
+	end
+	for n = 1, count do
+		local i = CELLS[n]
+		VALUE[i] = VALUE[i] / mostMetal + (mostArea > 0 and AREA[n] / mostArea or 0)
+	end
+	sortValue, sortRank = VALUE, RANK
+	table.sort(CELLS, betterGun)
+	return count, reached
+end
+
+function StaticTM:gunArea(from, range) --the cells of the enemy (FOES) whose centre is within range of the cell from: how many
+	local grid, FOES, area = self.ai.gridgm, self.GUN_FOES, 0
+	local X, Z = grid:IndexToGrid(from)
+	local reach = range / grid.gridSize
+	for cellX = math.max(1, math.ceil(X - reach)), math.min(grid.gridSideX, math.floor(X + reach)) do
+		local half = math.sqrt(reach * reach - (cellX - X) ^ 2)
+		local first, last = math.max(1, math.ceil(Z - half)), math.min(grid.gridSideZ, math.floor(Z + half))
+		local start = grid:GridToIndex(cellX, first) --the cells of a column follow one another
+		area = area + FOES[start + last - first] - FOES[start - 1]
+	end
+	return area
 end
 
 --the metal of the known enemy towers within range of x, z

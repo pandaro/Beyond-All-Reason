@@ -851,6 +851,18 @@ local function withPlaces(world, ai, CONTROL)
 		world.env.ControlAM.BalanceUnits(ai, CONTROL.BALANCE)
 		return CONTROL.BALANCE
 	end
+	function CONTROL.SafeCells(_, _, _, x, z, OUT) -- every cell, the closest first: the real one is in control_am_spec.lua
+		local CELLS = world.grid.CELLS
+		for i in ipairs(CELLS) do
+			OUT[i] = i
+		end
+		table.sort(OUT, function(a, b)
+			local A, B = CELLS[a].POS, CELLS[b].POS
+			local toA, toB = (A.x - x) ^ 2 + (A.z - z) ^ 2, (B.x - x) ^ 2 + (B.z - z) ^ 2
+			return toA < toB or toA == toB and a < b
+		end)
+		return #CELLS
+	end
 	CONTROL.LANE_CODE, CONTROL.HELD = {}, {} -- the territory, not made: a spec writes its cells
 	return CONTROL
 end
