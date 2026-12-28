@@ -14,8 +14,11 @@ local FRONT_KEY, GUARD_KEY = Toolbox.FRONT_KEY, Toolbox.GUARD_KEY --the posts of
 
 --a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown):
 --the circle of the squad reaches the range of the attacker, and the squad is in contact (military_engage.lua). The unit
---stays in its squad, whatever its health
+--stays in its squad, whatever its health. A hit of our own side does nothing
 function MilitaryTM:Damaged(behaviour, attacker)
+	if attacker and attacker:AllyTeam() == self.ai.allyId then
+		return
+	end
 	local SQUAD, frame = behaviour.squad, spGetGameFrame()
 	local attackerID = attacker and attacker:ID()
 	local ATTACKER = attackerID and self.ai.armygm.DEFS[spGetUnitDefID(attackerID) or 0] ---@type table?

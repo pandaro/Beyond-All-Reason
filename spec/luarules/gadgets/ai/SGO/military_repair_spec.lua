@@ -47,12 +47,16 @@ describe("SGO military_repair", function()
 	describe("the step back (order 61)", function()
 		local LINE, unit ---@type table, table
 
-		local function enemy(name, x, z) -- an enemy unit at x, z: the attacker of the framework
+		-- a unit at x, z, of the enemy but with a team: the attacker of the framework
+		local function attackerOf(name, x, z, team)
 			local id = M.newID()
-			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+			SgoTeam.place(world, id, name, 1, x, z, team or SgoTeam.ENEMY_TEAM)
 			return {
 				ID = function()
 					return id
+				end,
+				AllyTeam = function()
+					return world.env.Spring.GetUnitAllyTeam(id)
 				end,
 			}
 		end
@@ -73,7 +77,7 @@ describe("SGO military_repair", function()
 		end)
 
 		it("hit by a tower of a longer range: on the way from it, at its range + LINE_SPACING", function()
-			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z)) -- 620
+			militarytm:Damaged(unit, attackerOf("armhlt", BASE_X + 400, BASE_Z)) -- 620
 			assert.same({ unit.id, CMD.MOVE, BASE_X + 400 - 680, BASE_Z }, lastOrder())
 			assert.equal(
 				1,
@@ -83,17 +87,22 @@ describe("SGO military_repair", function()
 			)
 		end)
 
+		it("hit by our own side: nothing, no contact nor who hit it", function()
+			militarytm:Damaged(unit, attackerOf("armhlt", BASE_X + 400, BASE_Z, SgoTeam.TEAM))
+			assert.same({ 0, false, false, nil }, { moves(), SQUAD.contact, SQUAD.hit, unit.hitBy })
+		end)
+
 		it("hit by a tower of a shorter range: nothing", function()
 			unit = M.unit("armrock") -- 475
 			M.moveTo({ unit }, BASE_X, BASE_Z)
 			LINE.MEMBERS[1], unit.post, world.orders = unit, 0, {}
-			militarytm:Damaged(unit, enemy("armllt", BASE_X + 400, BASE_Z)) -- 430
+			militarytm:Damaged(unit, attackerOf("armllt", BASE_X + 400, BASE_Z)) -- 430
 			assert.equal(0, moves())
 		end)
 
 		it("hit by a mobile of a longer range: out while not called, nothing while called in the fight", function()
 			LINE.fighting, LINE.fightId, unit.called = true, 7, 7
-			local ROCK = enemy("armrock", BASE_X, BASE_Z + 300) -- 475
+			local ROCK = attackerOf("armrock", BASE_X, BASE_Z + 300) -- 475
 			militarytm:Damaged(unit, ROCK)
 			assert.equal(0, moves())
 			unit.called = 6
@@ -143,7 +152,7 @@ describe("SGO military_repair", function()
 				SgoTeam.armyIs(tactictm, "advance")
 				LINE.hitRange = 0
 				tactictm.PUSH = { x = 900, z = 700 }
-				local TOWER = enemy("armhlt", x, BASE_Z)
+				local TOWER = attackerOf("armhlt", x, BASE_Z)
 				militarytm:Damaged(unit, TOWER) -- no tower over the target: as before
 				assert.equal(1, moves())
 				unit.stepUntil = nil
@@ -154,7 +163,7 @@ describe("SGO military_repair", function()
 				tactictm.PUSH.x, tactictm.PUSH.z = x + circle + 620, BASE_Z
 				militarytm:Damaged(unit, TOWER)
 				assert.equal(1, moves())
-				militarytm:Damaged(unit, enemy("armrock", BASE_X, BASE_Z + 300))
+				militarytm:Damaged(unit, attackerOf("armrock", BASE_X, BASE_Z + 300))
 				assert.equal(2, moves())
 				unit.stepUntil = nil
 				tactictm.PUSH.x = x + circle + 621
@@ -183,7 +192,7 @@ describe("SGO military_repair", function()
 		end)
 
 		it("a second hit while it steps back: no new order; after its timeout, a new step", function()
-			local TOWER = enemy("armhlt", BASE_X + 400, BASE_Z)
+			local TOWER = attackerOf("armhlt", BASE_X + 400, BASE_Z)
 			militarytm:Damaged(unit, TOWER)
 			M.moveTo({ unit }, BASE_X - 100, BASE_Z)
 			militarytm:Damaged(unit, TOWER)
@@ -195,7 +204,7 @@ describe("SGO military_repair", function()
 		end)
 
 		it("linePlaces gives it no order while it steps back, then its place again", function()
-			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z))
+			militarytm:Damaged(unit, attackerOf("armhlt", BASE_X + 400, BASE_Z))
 			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, world.frame)
 			assert.equal(1, moves())
 			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, unit.stepUntil)
@@ -204,8 +213,8 @@ describe("SGO military_repair", function()
 
 		it("of the group of raiders: nothing, from a tower, a mobile or an attacker unknown", function()
 			unit.guard = true
-			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z))
-			militarytm:Damaged(unit, enemy("armrock", BASE_X, BASE_Z + 300))
+			militarytm:Damaged(unit, attackerOf("armhlt", BASE_X + 400, BASE_Z))
+			militarytm:Damaged(unit, attackerOf("armrock", BASE_X, BASE_Z + 300))
 			world.threat[world.grid:RawPosToIndex(BASE_X, BASE_Z)] = 100
 			militarytm:Damaged(unit, nil)
 			assert.equal(0, moves())
@@ -214,7 +223,7 @@ describe("SGO military_repair", function()
 		end)
 
 		it("not in a line: nothing", function()
-			local TOWER = enemy("armhlt", BASE_X + 400, BASE_Z)
+			local TOWER = attackerOf("armhlt", BASE_X + 400, BASE_Z)
 			unit.post = nil
 			militarytm:Damaged(unit, TOWER)
 			assert.equal(0, moves())

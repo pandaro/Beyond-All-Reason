@@ -209,7 +209,7 @@ The files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_squads.lua` | the squads: members, a squad that forms and its rally point, its order, one to each unit |
 | `military_supports.lua` | the supports: which units, waiting at the rally point, the radar behind the army, the rez on the wounded of the line and on wrecks |
 | `military_escort.lua` | the lines: the posts, the places on the line, of the push, of the line that goes back, of who waits, of the block that goes to the army; who is called to a fight |
-| `military_repair.lua` | the wounded of the line that a rez heals where they stand; the step back out of a range (not of the group of raiders) |
+| `military_repair.lua` | the wounded of the line that a rez heals where they stand; the step back out of the range of an enemy (not of the group of raiders) |
 | `military_rez.lua` | the rez: how many, in which cell of wrecks, behind the army |
 | `military_over.lua` | the lines `beyond` of the black box: who is beyond the line, why |
 
@@ -252,7 +252,7 @@ Work done a little at a time keeps its own clock: `Schedule.Steps` gives the ste
 
 The front line is looked at in the turn of `TacticTM`, before the inputs of `LabsTM` (`lineTurn`), and before that by whoever asks for it (`Line`, `LineCells`, `Ahead` and what goes by them): made again only if what it is made from changed, so who asks never reads an old one. What is kept from the last time it was made and is read without asking (`enemyX`, `enemyZ`) may be up to a turn old. The lengths on foot under `Advance` are looked at in the turn of `ControlAM`, and so are the signals of the boldness of every team of SGO (`lookBold`): who reads it (`BoldNow`) makes nothing again.
 
-The army has two turns, and the raiders that hunt and the scouts in a new danger one more (`MilitaryTM:Hunt`). `MilitaryTM:Plan` does the army (the lines, supports, the hooks of the missions) and the turn of every squad not in contact. `MilitaryTM:React` turns only the squads in contact (`inContact`: hit since the last turn, or at it an enemy near or who hit it still there with one of its units in range, `lookContact`). One order a squad a turn. `MilitaryTM:OrderSquad` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
+The army has two turns, and the raiders that hunt and the scouts in a new danger one more (`MilitaryTM:Hunt`). `MilitaryTM:Plan` does the army (the lines, supports, the hooks of the missions) and the turn of every squad not in contact. `MilitaryTM:React` turns only the squads in contact (`inContact`: hit since the last turn, not by our own side, or at it an enemy near or who hit it still there with one of its units in range, `lookContact`). One order a squad a turn. `MilitaryTM:OrderSquad` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
 
 ## The register of the units
 
