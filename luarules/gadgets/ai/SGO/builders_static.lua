@@ -350,6 +350,7 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 	end
 	local key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, best.id, best.UNIT, pointX, pointZ)
 	if key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 >= reach * reach then
+		self.ai.buildingstm:Release(key, best.id)
 		key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, best.id, best.UNIT, x, z)
 	end
 	local beyond = key and self.ai.tactictm:Beyond(placeX, placeZ)

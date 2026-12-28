@@ -3125,6 +3125,20 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(world.promises[20])
 			end)
 
+			it("the first place does not reach the point: let go before the second one is asked", function()
+				local STEPS = {}
+				world.ai.placementtm.PlaceNear = function(_, _, _, _, _, x)
+					STEPS[#STEPS + 1] = "place " .. x
+					return #STEPS == 1 and 7 or 8, #STEPS == 1 and 9000 or 550, 300
+				end
+				buildingstm.Release = function(_, key, id)
+					STEPS[#STEPS + 1] = "release " .. key .. " " .. id
+				end
+				assert.same({ builder, false }, { builderstm:LeakRadar(550, 300, 560, 300) })
+				assert.same({ "place 560", "release 7 20", "place 550" }, STEPS)
+				assert.equal(8, builder.key)
+			end)
+
 			it("no builder free: nothing", function()
 				builder.waiting = false
 				builder.job = "mex"
