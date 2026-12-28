@@ -64,6 +64,22 @@ describe("SGO EnemyAM, the threat", function()
 		return SgoAlly.gasw({ G = THREAT.G:Get(i), A = THREAT.A:Get(i), S = THREAT.S:Get(i), W = THREAT.W:Get(i) })
 	end
 
+	it("tells apart the fire of the buildings under way in our sight (order 136)", function()
+		assert.is_nil(enemyam:YardFire())
+		seen(20, "turret", LAND)
+		assert.is_nil(enemyam:YardFire())
+		local before = enemyam.THREAT_STATIC.G:Get(LAND)
+		seen(21, "turret", LAND)
+		world.units[21].nanoframe = true
+		local whole = enemyam.THREAT_STATIC.G:Get(LAND)
+		assert.is_true(before > 0)
+		assert.equal(whole - before, enemyam:YardFire():Get(LAND))
+		assert.equal(whole - before, enemyam:YardFire():Get(LAND)) -- made again, not added
+		assert.equal(whole, enemyam.THREAT_STATIC.G:Get(LAND))
+		world.units[21].hidden = true
+		assert.is_nil(enemyam:YardFire())
+	end)
+
 	it("does a step every Schedule.STEP frames, whatever the period of its turns", function()
 		assert.equal(57, world.env.Schedule.STEP) -- a turn of the 8v8 before the calendar
 		local stepsAt = SgoAlly.stepsAt

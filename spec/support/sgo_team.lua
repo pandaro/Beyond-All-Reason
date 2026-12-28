@@ -1230,6 +1230,9 @@ local function newAI(world)
 		UnderWay = function(self, unitID)
 			return world.env.EnemyAM.UnderWay(self, unitID)
 		end,
+		YardFire = function(self)
+			return world.env.EnemyAM.YardFire(self)
+		end,
 		LIST = world.enemies,
 		MEMORY = {}, -- the enemies out of the sight and the radar: a spec puts there the ones it needs
 		STATICS = world.statics,

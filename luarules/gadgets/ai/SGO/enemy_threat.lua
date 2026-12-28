@@ -24,6 +24,7 @@ function EnemyAM:initThreat()
 	--of the buildings: the ones whose true range, from where they stand, holds the centre of the cell. Counts, by the events
 	self.TOWERS_REACH = Toolbox.NewThreat(self.ai.gridgm)
 	self.REACH_CELLS = {} ---@type integer[] of countReach, used again
+	self.YARD_FIRE = nil ---@type table? the dense layer of YardFire, used again
 	self.THREAT_CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
 	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
 	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
@@ -109,6 +110,24 @@ function EnemyAM:TowersAt(x, z, UNIT)
 		return 0
 	end
 	return UNIT and (self:ThreatParts(UNIT, i)) or self.THREAT_STATIC.G:Get(i)
+end
+
+--the part of THREAT_STATIC on the ground that the enemy buildings under way in our sight now make (UnderWay): a dense
+--layer, made again at every call; nil with none
+function EnemyAM:YardFire()
+	local grid, FIRE = self.ai.gridgm, nil ---@type table, table?
+	for _, BUILDING in pairs(self.STATICS) do
+		local threat = BUILDING.UNIT.THREAT.G
+		if threat > 0 and self:UnderWay(BUILDING.id) then
+			if not FIRE then
+				FIRE = self.YARD_FIRE or grid:NewDense()
+				self.YARD_FIRE = FIRE
+				FIRE:Clear()
+			end
+			grid:Spread(FIRE, BUILDING.INDEX, threat, grid:RangeInCells(BUILDING.UNIT.RANGE.G), Toolbox.THREAT_EDGE)
+		end
+	end
+	return FIRE
 end
 
 --an enemy tower may fire at a scout of type UNIT at x, z (pandaro, 24 December): one known (TowersReach), or a building of

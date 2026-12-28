@@ -294,6 +294,25 @@ describe("SGO tactic_target", function()
 			assert.same({ 0, 0, 0.1, 0 }, item("armed"))
 		end)
 
+		it("the fire of a tower under way in our sight takes nothing from safe (order 136)", function()
+			local id = building("armllt", 3, 3)
+			SgoTeam.place(world, id, "armllt", cell(3, 3), nil, nil, SgoTeam.ENEMY_TEAM).beingBuilt = true
+			local UNIT, FIRE = world.DEFS[world.ids.armllt], world.grid:NewDense()
+			world.grid:Spread(FIRE, cell(3, 3), UNIT.THREAT.G, world.grid:RangeInCells(UNIT.RANGE.G), 1)
+			for i = 1, world.grid.gridArea do
+				world.threat[i] = FIRE:Get(i)
+			end
+			assert.same({ 1, 1, 1, 1 }, item("safe"))
+			world.threat[cell(1, 3)] = world.threat[cell(1, 3)] + 50 -- of a finished one
+			assert.same({ 0, 1, 1, 1 }, item("safe"))
+			world.threat[cell(1, 3)] = world.threat[cell(1, 3)] - 50
+			world.units[id].hidden = true
+			local whole = item("safe")
+			assert.equal(0, whole[3])
+			world.units[id].hidden, world.units[id].beingBuilt = nil, nil
+			assert.same(whole, item("safe"))
+		end)
+
 		it("the vote is their sum, 14 items of weight 1", function()
 			spot(5, 640, 640)
 			vote(384, 640)

@@ -17,7 +17,8 @@
 --  nano     1 under a nano turret of ours (StaticTM:nanoItem)
 --  away     far from the closest blob of the enemy of the ground: the distance / the most; 1 with none known
 --  holds    1 with a spot of metal or a geothermal one not ours in it
---  safe     no fire of the enemy buildings known: 1 - THREAT_STATIC of the ground / the most
+--  safe     no fire of the enemy buildings known: 1 - THREAT_STATIC of the ground / the most; without the fire of the ones
+--           under way in our sight (EnemyAM:YardFire)
 --  armed    the metal of the armed enemies known in it (buildings, mobile, remembered; no planes) / the most, * the boldness, 1
 --           at most
 --  unarmed  the metal of the unarmed ones / the most; an armed building under way in our sight is one (EnemyAM:UnderWay)
@@ -161,6 +162,7 @@ function TacticTM:raceCells()
 	end
 	if count > 0 then
 		self:raceEnemies()
+		self:raceYards(count)
 		self:raceOpen()
 	end
 	local seen = 0
@@ -212,6 +214,15 @@ function TacticTM:raceEnemies()
 		if not GONE.out then
 			addEnemy(self, GONE.INDEX, GONE.UNIT)
 		end
+	end
+end
+
+function TacticTM:raceYards(count) --the fire of the enemy buildings under way in our sight is none yet (YardFire)
+	local FIRE = self.ai.enemyam:YardFire()
+	for n = 1, FIRE and count or 0 do
+		local T = self.RACE[n]
+		local fire = T.fire - FIRE:Get(T.i)
+		T.fire = fire >= Toolbox.MIN_THREAT and fire or 0
 	end
 end
 

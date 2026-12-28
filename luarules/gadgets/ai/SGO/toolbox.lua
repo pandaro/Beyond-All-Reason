@@ -186,6 +186,7 @@ end
 --the threat of a unit is full up to its range: the weight at the range, see GridGM:Spread
 Toolbox.THREAT_EDGE = 1 --@tune 0.5 1
 local MIN_THREAT = 0.5 --of a cell, in metal: less is what the floats leave when a threat is taken away
+Toolbox.MIN_THREAT = MIN_THREAT
 
 function Toolbox.NewChanged() --the lists of CHANGED, empty
 	local CHANGED = {} ---@type table<string, integer[]>
