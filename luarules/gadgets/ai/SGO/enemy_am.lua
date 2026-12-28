@@ -1143,10 +1143,11 @@ end
 --building is a building seen (addStatic), until it dies; a mobile unit is in the set hit, in that place, as
 --long as it hits again (hitNew): at the first turn without a hit it goes in the memory (countMobile). It moves to the
 --place of a later hit. Once it is in the los or on the radar it is the same enemy. The black box has the line hitenemy
---of the team hit (hit) for an enemy not known, not even in the memory
+--of the team hit (hit) for an enemy not known, not even in the memory. A dead one is not put anywhere: its explosion and
+--its last shots hit us after its UnitDead, and nothing would take it away again
 function EnemyAM:HitAt(attackerID, team, UNIT, hit)
 	local x, _, z = spGetUnitPosition(attackerID)
-	if not x or UNIT.category == "object" then
+	if not x or UNIT.category == "object" or not self:Alive(attackerID) then
 		return
 	end
 	local ENEMY = self.ENEMIES[attackerID]

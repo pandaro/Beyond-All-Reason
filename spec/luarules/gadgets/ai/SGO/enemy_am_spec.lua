@@ -569,6 +569,25 @@ describe("SGO EnemyAM", function()
 			assert.same({ nil, nil, 0 }, { setOf(43), enemyam.MEMORY[43], #enemyam.LIST })
 		end)
 
+		-- order 124: its explosion, or its last shot, comes after its UnitDead
+		for _, case in ipairs({ { "a mobile unit", "tank" }, { "a tower", "turret" } }) do
+			it("is not put among the enemies once dead: " .. case[1], function()
+				world.env.DebugGM.BLACKBOX = true
+				seen(40, case[2], LAND)
+				enemyam:UnitDead(world:engineUnit(40))
+				world.units[40].dead = true -- the engine has it still
+				enemyam:UnknownHit(40, ENEMY, world.ids[case[2]], 1, 0, 0)
+				enemyam:Update()
+				enemyam:Update()
+				assert.same({ nil, nil, nil }, { setOf(40), enemyam.STATICS[40], enemyam.MEMORY[40] })
+				assert.same({ 0, 0 }, { #enemyam.LIST, (enemyam:PileMetal()) })
+				assert.is_nil(enemyam.ENEMY_STATIC:GetMarked(LAND))
+				for _, line in ipairs(world.echoes) do
+					assert.is_nil(line:find(" hitenemy ", 1, true))
+				end
+			end)
+		end
+
 		it("has one line hitenemy, also when it hits again from the memory", function()
 			world.env.DebugGM.BLACKBOX = true
 			hitBy(40, "tank", LAND)
