@@ -182,7 +182,8 @@ function EcoAM:SpotTaken(teamId, UNIT, x, z, spot, frame)
 end
 
 --the unit unitID of the team, of type UNIT (a builder, a rez), at x, z stands still (no command) with work in its reach
---(order 59): wrecks in its cell (Wrecks), or another unit of the team wounded within its build distance
+--(order 59): wrecks in its cell (Wrecks), or another unit of the team wounded within its build distance; one
+--under construction only if the unit can assist (a rez cannot)
 function EcoAM:WorkNear(teamId, unitID, UNIT, x, z)
 	if spGetUnitCurrentCommand(unitID) then
 		return false
@@ -197,7 +198,8 @@ function EcoAM:WorkNear(teamId, unitID, UNIT, x, z)
 	end
 	for _, id in ipairs(spGetUnitsInCylinder(x, z, UNIT.buildDistance or 0, teamId)) do
 		local health, most = spGetUnitHealth(id)
-		if id ~= unitID and health and health < most then
+		local wounded = id ~= unitID and health and health < most
+		if wounded and (UNIT.canAssist or not spGetUnitIsBeingBuilt(id)) then
 			return true
 		end
 	end

@@ -428,6 +428,20 @@ describe("SGO EcoAM", function()
 		assert.is_false(near())
 	end)
 
+	it("the work near a unit: one of ours under way only for who can assist (order 125)", function()
+		local POS = world.grid.CELLS[cell(6, 6)].POS
+		world:place(40, "armck", OURS, cell(6, 6))
+		local site = world:place(41, "tank", OURS, cell(6, 6))
+		site.health, site.nanoframe = 40, true
+		load()
+		local function near(canAssist)
+			return ecoam:WorkNear(OURS, 40, { buildDistance = 100, canAssist = canAssist }, POS.x, POS.z)
+		end
+		assert.same({ true, false }, { near(true), near(false) })
+		site.nanoframe = nil -- finished, wounded
+		assert.is_true(near(false))
+	end)
+
 	it("looks at the teams and the spots once a round", function()
 		start(OURS, 10, 10)
 		world.ally.mapgm.SPOT_GROUPS = { { CELLS = { cell(2, 2) }, SPOTS = { { x = 384, z = 384 } } } }
