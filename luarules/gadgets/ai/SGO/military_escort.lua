@@ -1365,6 +1365,9 @@ function MilitaryTM:UnitDamaged(unit, attacker, damage)
 end
 
 function MilitaryTM:newPlaces(LINE) --its units, if any, take a new place, whatever the one they have (linePlace)
+	if LINE then
+		LINE.deepX, LINE.deepZ = 0, 0 --of the rows at the point before (linePush)
+	end
 	for n = 1, LINE and LINE.count or 0 do
 		LINE.MEMBERS[n].lineX = nil
 	end

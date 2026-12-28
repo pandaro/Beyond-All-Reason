@@ -515,6 +515,18 @@ describe("SGO military_escort", function()
 				end
 			)
 
+			it("the army that goes out does not arrive by the depth of the rows that it leaves", function()
+				rowsOf(mixed(28, 0, 0, 0))
+				for n, behaviour in ipairs(list) do
+					M.moveTo(list, behaviour.lineX - 300, behaviour.lineZ - 350, n, n) -- the point at 700, 650
+				end
+				tactictm.PUSH.i = world.grid:RawPosToIndex(700, 650)
+				militarytm:armyOut(LINE, 1700, 650)
+				militarytm:lineCentre(LINE)
+				militarytm:linePush(LINE, 200)
+				assert.equal("advance", tactictm.phase)
+			end)
+
 			it("the gather is ready with the units at their places, not with a quarter of them away", function()
 				rowsOf(mixed(60, 0, 0, 0))
 				for n, behaviour in ipairs(list) do
