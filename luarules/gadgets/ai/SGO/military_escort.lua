@@ -137,11 +137,7 @@ function MilitaryTM:makePosts()
 			count = self:addPost(count, JOIN_KEY, tactictm:ClosestHome(tactictm.enemyX, tactictm.enemyZ))
 		end
 	else
-		local building = self:frontBuilding()
-		local x, _, z = nil, nil, nil ---@type number?, number?, number?
-		if building then
-			x, _, z = spGetUnitPosition(building)
-		end
+		local x, z = self:frontBuilding()
 		if x then
 			count = self:addPost(count, BUILDING_KEY, x, z)
 		end
@@ -171,7 +167,7 @@ function MilitaryTM:lookPosts(frame)
 	end
 end
 
---our building closest to the enemy (its base closest to ours, EnemyAM:ClosestBase): the unit ID, nil if none
+--our building closest to the enemy (its base closest to ours, EnemyAM:ClosestBase): its x, z, nil if none
 function MilitaryTM:frontBuilding()
 	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	local enemyX, enemyZ = nil, nil ---@type number?, number?
@@ -181,16 +177,16 @@ function MilitaryTM:frontBuilding()
 	if not enemyX then
 		return nil
 	end
-	local best, closest = nil, math.huge ---@type integer?, number
+	local bestX, bestZ, closest = nil, nil, math.huge ---@type number?, number?, number
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "BUILDING")) do
 		if CARD.x then
 			local distance = Toolbox.DistanceSquared(CARD.x, CARD.z, enemyX, enemyZ)
 			if distance < closest then
-				best, closest = CARD.id, distance
+				bestX, bestZ, closest = CARD.x, CARD.z, distance
 			end
 		end
 	end
-	return best
+	return bestX, bestZ
 end
 
 --the post of a unit: of the group of raiders its own, if there is a line; else the one it has, if lookPosts kept

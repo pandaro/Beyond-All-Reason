@@ -228,7 +228,7 @@ describe("SGO military_intercept", function()
 				return {}, {}, 0
 			end
 			militarytm.frontBuilding = function()
-				return list[4].id
+				return list[4]:Position()
 			end
 			look()
 			assert.same({ -1, -1, -1, -1 }, posts())

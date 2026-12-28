@@ -178,13 +178,12 @@ describe("SGO military_escort", function()
 
 	it("with no line our building closest to the enemy", function()
 		fronts = 0
-		local id = M.newID()
-		SgoTeam.place(world, id, "armllt", 1, 800, 800)
-		militarytm.frontBuilding = function()
-			return id
+		world.ai.alliesam.List = function()
+			return { { id = 1, x = 400, z = 400 }, { id = 2, x = 800, z = 750 }, { id = 3 } }
 		end
 		postTurn()
 		assert.same({ -1 }, militarytm.POSTS)
+		assert.same({ 800, 750 }, { militarytm.POST_X[-1], militarytm.POST_Z[-1] })
 		assert.same({ -1, -1, -1, -1 }, posts())
 	end)
 
