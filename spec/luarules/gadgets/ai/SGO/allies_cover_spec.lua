@@ -192,6 +192,18 @@ describe("SGO AlliesAM, the cover", function()
 		assert.same({ 300, 300, 0 }, defence())
 	end)
 
+	it("CellDefence: a finished tower defends a cell only if its range gets to the centre (order 131)", function()
+		local turret = world.ids.turret -- its range is 500: 2 cells in COVER
+		world.DEFS[turret].category = "turret"
+		local inside, edge = world.grid:GridToIndex(2, 2), world.grid:GridToIndex(3, 1) -- 362 and 512 away
+		world:place(10, "turret", 2, LAND)
+		round()
+		round()
+		assert.same({ 300, 300 }, { alliesam.COVER.G:Get(inside), alliesam.COVER.G:Get(edge) })
+		assert.same({ 300, 0 }, { alliesam:CellDefence(1, inside), alliesam:CellDefence(1, edge) }) -- of an ally
+		assert.same({ 300, 0 }, { alliesam:CellDefence(2, inside), alliesam:CellDefence(2, edge) })
+	end)
+
 	it("RadarDistance: the radars of the alliance, there or promised by any team of it (order 128)", function()
 		local radar, POS = world.ids.mex, world.grid.CELLS[LAND].POS
 		world.DEFS[radar].category = "radar"

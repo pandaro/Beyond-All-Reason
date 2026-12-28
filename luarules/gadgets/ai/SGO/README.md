@@ -277,7 +277,7 @@ A team is dead (`DEAD`, `players.lua`) when it has no mobile unit, builder or ar
 | `InRadar(x, z)`, `Radars` | a radar of the alliance, built or under way, reaches the place (`LabsTM`, for the places out of radar; `MilitaryTM`, for a line of the black box); how many there are |
 | `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends, with the type of what it goes to make (`StaticAM`, for the cells that a tower closes) |
 | `TeamCovers`, `Planned`, `Covered` | a tower of a team, built or under way, reaches the point; one that a builder of the team goes to make will; one of the two, or a tower of an ally |
-| `CellDefence`, `RadarDistance` | the metal that defends a cell, with what the builders of the team go to make; how far the closest radar is, with the ones that the builders of the alliance go to make |
+| `CellDefence`, `RadarDistance` | the metal that defends a cell, of the towers whose range gets to its centre: the finished ones of the alliance, and of the team the ones under way and the ones its builders go to make; how far the closest radar is, with the ones that the builders of the alliance go to make |
 | `TowerDistance` | how far the closest tower of the ground of the alliance is, with what every builder goes to make, or only the finished ones |
 | `HasFinished`, `FusionAlive` | the team has a building of the kind finished; a fusion of the kind, of any side |
 | `Near`, `StripMetal` | our units near a point, and their metal in the strip of a shot of the dgun |

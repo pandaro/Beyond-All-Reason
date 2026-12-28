@@ -4503,6 +4503,12 @@ describe("SGO BuildersTM and BuildersB", function()
 				return { builder.defID, world.grid:RawPosToIndex(builder.x, builder.z), builder.need }
 			end
 
+			local function defended(METAL) -- the defence of every cell, 0 where it is not given
+				world.ai.alliesam.CellDefence = function(_, _, i)
+					return METAL[i] or 0
+				end
+			end
+
 			it(
 				"puts the cheapest in the hole of the builder, inside the cell; a hole covered is no more one",
 				function()
@@ -4512,7 +4518,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					-- the tower that the builder goes to make covers its cell: the next hole
 					assert.equal(85, world.ai.alliesam:CellDefence(SgoTeam.TEAM, cell(3, 3)))
 					builder:Clear()
-					world.cover[cell(3, 3)] = 100
+					defended({ [cell(3, 3)] = 100 })
 					builder.defID, builder.x = nil, nil
 					income = 18
 					assert.is_true(builderstm:frontTower(builder, true))
@@ -4532,7 +4538,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 
 			it("with no urgent pair none first; then the best vote: of two as voted the cheapest (order 96)", function()
-				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
+				defended({ [cell(3, 3)] = 300, [cell(3, 2)] = 100 })
 				assert.is_false(builderstm:frontTower(builder, true))
 				assert.is_true(builderstm:frontTower(builder, false))
 				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed())
@@ -4780,7 +4786,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it(
 				"the breach: the path of StaticAM to our base out of it, open while no tower covers it; urgent",
 				function()
-					world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 300 -- no cell of the section without defence
+					defended({ [cell(3, 3)] = 300, [cell(3, 2)] = 300 }) -- no cell of the section without defence
 					world.ai.controlam.groundOf = function() -- the ground of a bot linked, every cell on its network
 						return { mtype = "bot" }
 					end

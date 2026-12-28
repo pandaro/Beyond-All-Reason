@@ -55,21 +55,25 @@ function AlliesAM:HoldsPlace(x, z) --a tower of the alliance finished covers x, 
 end
 
 local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground at x, z if it reaches POS, else 0
-	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= "turret" then
+	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= TOWER_KEY then
 		return 0
 	end
 	local range = UNIT.RANGE.G
 	return range > 0 and (x - POS.x) ^ 2 + (z - POS.z) ^ 2 <= range * range and UNIT.metalCost or 0
 end
 
---the defence of the ground of the cell i for the team (order 39): the cover of the towers of the alliance (COVER), and
---the metal of the towers of the ground of the team under way, or that a builder of it goes to make (whatever its job),
---that reach its centre (so that two statics do not pick the same hole)
+--the defence of the ground of the cell i for the team (order 39): the metal of the towers of the ground that reach its
+--centre: the finished ones of the alliance (not COVER, that goes by whole cells), the ones of the team under way, or that
+--a builder of it goes to make (whatever its job), so that two statics do not pick the same hole
 function AlliesAM:CellDefence(teamId, i)
 	local POS = self.ai.gridgm.CELLS[i].POS
-	local defence = self.COVER.G:Get(i)
-	for _, CARD in ipairs(self:List(teamId, "UNFINISHED")) do
-		defence = defence + reaching(CARD.UNIT, CARD.x, CARD.z, POS)
+	local defence = 0
+	for _, team in ipairs(self.TEAMS) do
+		for _, CARD in ipairs(self:List(team, TOWER_KEY)) do
+			if CARD.finished or team == teamId then
+				defence = defence + reaching(CARD.UNIT, CARD.x, CARD.z, POS)
+			end
+		end
 	end
 	local DEFS = self.ai.armygm.DEFS
 	for _, PROMISE in pairs(self.PROMISE_OF) do

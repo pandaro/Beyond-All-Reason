@@ -85,11 +85,11 @@ describe("SGO TacticTM", function()
 				for _, line in ipairs(world.echoes) do
 					LINES[#LINES + 1] = string.find(line, " line points=", 1, true) and line or nil
 				end
-				-- one when the cells change: the extractor 103 came after them, behind
+				-- one when the cells change: the extractor 103 came after them, behind; the tower reaches the centre of 3 of the 4
 				assert.truthy(
 					string.find(
 						LINES[#LINES],
-						"line points=3 on=2 cells=4 uncovered=4 enemy=896,640 known=yes",
+						"line points=3 on=2 cells=4 uncovered=1 enemy=896,640 known=yes",
 						1,
 						true
 					)
