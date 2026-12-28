@@ -81,8 +81,9 @@ end
 
 -- the race
 
---where the roads to the cells start (order 124): our lab of the land ready closest to the middle of the base baseX, baseZ,
---on ground where UNIT walks; without one our start. The middle of the base is a mean: no unit may be able to stand there
+--where the roads to the cells and to the safe spots (PlacementTM:SafeSpots) start (order 124): our lab of the land ready
+--closest to the middle of the base baseX, baseZ, on ground where UNIT walks; without one our start. The middle of the
+--base is a mean: no unit may be able to stand there
 function TacticTM:roadStart(UNIT, baseX, baseZ)
 	local labstm, mapgm = self.ai.labstm, self.ai.mapgm
 	local START = self.ai.alliesam.STARTS[self.teamId]

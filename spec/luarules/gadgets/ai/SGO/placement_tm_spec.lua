@@ -101,6 +101,26 @@ describe("SGO PlacementTM", function()
 		end)
 	end)
 
+	it("the safe spots are reached from the lab, else the start, not from the base (order 125)", function()
+		world.ai.tactictm.roadStart = nil -- its own, not the fake
+		world.ai.alliesam.STARTS[SgoTeam.TEAM] = { x = 200, z = 200 }
+		world.ai.alliesam.Base = function()
+			return 310, 310
+		end
+		local from = nil ---@type number?
+		world.ai.mapgm.Reachable = function(_, _, x1, _, x2)
+			from = x2 ~= x1 and x1 or from
+			return x1 ~= 310
+		end
+		assert.same({ 3, 200 }, { placementtm:SafeSpots(), from })
+		SgoTeam.place(world, 704, "armlab", 1, 420, 300)
+		world.ai.labstm.Labs = function()
+			return { [704] = { id = 704, ready = true, UNIT = { defId = ids.armlab } } }
+		end
+		placementtm.safeFrame = -1
+		assert.same({ 3, 420 }, { placementtm:SafeSpots(), from })
+	end)
+
 	-- S8 (pandaro, 24 December 2026): one rule for the labs of every level
 	describe("the place of a lab (LabPlace),", function()
 		local builder, buildingstm ---@type table, table

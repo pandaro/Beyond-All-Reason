@@ -1605,6 +1605,9 @@ local function armyFakes(world)
 			end
 			return nil, false
 		end,
+		roadStart = function(_, _, baseX, baseZ) -- order 124: the roads start from the base
+			return baseX, baseZ
+		end,
 	}
 end
 

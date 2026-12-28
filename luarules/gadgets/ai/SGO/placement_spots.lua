@@ -229,8 +229,8 @@ function PlacementTM:takeSpot(builder, defID, x, z, count, take)
 end
 
 --order 36: the free and safe spots: free, reached and with no threat there for the builder of level 1 of the faction
---(BuildingsTM:Spots from the middle of the base), kept by keepArea and by behindLine (behind the line, or ahead of it
---as far as the boldness lets); in SAFE_LIST, how many. Once a frame
+--(BuildingsTM:Spots from TacticTM:roadStart: our lab, else the start), kept by keepArea and by behindLine (behind the
+--line, or ahead of it as far as the boldness lets); in SAFE_LIST, how many. Once a frame
 function PlacementTM:SafeSpots()
 	local frame = Spring.GetGameFrame()
 	if frame == self.safeFrame then
@@ -242,6 +242,7 @@ function PlacementTM:SafeSpots()
 	local x, z = self.ai.alliesam:Base(self.teamId)
 	local count = 0
 	if UNIT and x then
+		x, z = self.ai.tactictm:roadStart(UNIT, x, z)
 		count = self:keepArea(self.SAFE_LIST, self.ai.buildingstm:Spots(UNIT, x, z, self.SAFE_LIST))
 	end
 	count = self:behindLine(self.SAFE_LIST, count)
