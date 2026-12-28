@@ -701,7 +701,8 @@ end
 --the units and their metal, the metal of the enemies killed in its fights and of its units dead (order 53; 0 for a
 --gather or a cancel), the estimate (of a gather, a start, a cancel or an end: localRatio there times the trust, else 0),
 --the units that repair; a cancel ends with why=<reason> (gatherFalls, pushVote). Order 67: the cell and the kinds of
---the target, and at its end why (end: finished, exit, hold, nobuilder, t2, dead)
+--the target, and at its end why (end: finished, exit, hold, nobuilder, t2, dead): never in the line hold of every minute
+--(MilitaryTM:linePush), whose push goes on: it is still PUSH
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
 	local READ = event == "exit" and self.READS.target or event == "leave" and self.READS.here or nil
 	local extra = READ and self:readText(READ) or nil
@@ -734,7 +735,7 @@ function TacticTM:pushText(T, event, frame, units, metal, killed, lost, estimate
 	line = why and line .. " why=" .. why or line
 	line = extra and line .. extra or line
 	line = line .. string.format(" cell=%d kind=%s", T.i, T.kind)
-	line = END_OF[event] and line .. " end=" .. END_OF[event] or line
+	line = T ~= self.PUSH and END_OF[event] and line .. " end=" .. END_OF[event] or line
 	DebugGM.BB(frame, self.teamId, "push", line)
 end
 

@@ -2317,6 +2317,7 @@ describe("SGO military_escort", function()
 				1,
 				#M.lines("push spot=5 x=600 z=600 event=hold units=3 metal=300 killed=0 lost=0 estimate=0.00")
 			)
+			assert.equal(0, #M.lines("push .* end=")) -- it goes on
 		end)
 
 		-- order 59 (pandaro): one army, forward or back; order 102: under holdRatio where it is
