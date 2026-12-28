@@ -110,6 +110,26 @@ describe("SGO military_repair", function()
 			assert.same({ unit.id, CMD.MOVE, BASE_X, BASE_Z + 300 - 535 }, lastOrder())
 		end)
 
+		it("hit by a mobile of a longer range within its own: it stays; farther, or by a tower there: out", function()
+			unit.UNIT.maxRange = 400 -- on the air; on the ground 180
+			militarytm:Damaged(unit, attackerOf("armrock", BASE_X, BASE_Z + 180))
+			assert.equal(0, moves())
+			militarytm:Damaged(unit, attackerOf("armrock", BASE_X, BASE_Z + 181))
+			assert.same({ unit.id, CMD.MOVE, BASE_X, BASE_Z + 181 - 535 }, lastOrder())
+			unit.stepUntil = 0
+			militarytm:Damaged(unit, attackerOf("armhlt", BASE_X - 180, BASE_Z))
+			assert.same({ unit.id, CMD.MOVE, BASE_X - 180 + 680, BASE_Z }, lastOrder())
+		end)
+
+		it("hit by a plane, in range or not, under known towers too: it stays", function()
+			local ROCK = world.ai.armygm.UNITS.armrock
+			ROCK.mtype = "air"
+			world.threat[world.grid:RawPosToIndex(BASE_X, BASE_Z)] = 100
+			militarytm:Damaged(unit, attackerOf("armrock", BASE_X, BASE_Z + 100))
+			militarytm:Damaged(unit, attackerOf("armrock", BASE_X, BASE_Z + 300))
+			assert.equal(0, moves())
+		end)
+
 		it("an attacker unknown: under known towers to the place of clearOfTowers, else nothing", function()
 			M.moveTo({ unit }, 900, 600)
 			militarytm:Damaged(unit, nil)

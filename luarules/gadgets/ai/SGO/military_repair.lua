@@ -45,9 +45,10 @@ end
 
 --order 61 (pandaro): a unit of a line (post), in any state of the army, hit by who it cannot reach steps back out of
 --its range. Who it cannot reach: the attacker known (its unit and where it is) with its range on the ground longer than
---the range of the unit: a building but in a push that weighed it (order 95, weighed), a mobile only while the unit is not called in a fight of the line (there
---the estimate decides). Where: on the way from the attacker to the unit, at its range + LINE_SPACING from it (nothing
---if the unit is there or farther), out of the known towers from there (clearOfTowers). The attacker unknown: only with
+--the range of the unit: a building but in a push that weighed it (order 95, weighed), a mobile only while it is out of
+--the range on the ground of the unit, and the unit is not called in a fight of the line (there the estimate decides);
+--never a plane (order 136, pandaro). Where: on the way from the attacker to the unit, at its range + LINE_SPACING from
+--it (nothing if the unit is there or farther), out of the known towers from there (clearOfTowers). The attacker unknown: only with
 --the cell of the unit under the fire of known towers (EnemyAM:TowersAt), to the place of clearOfTowers;
 --not close to the target of a push under towers (weighed). Never one of the group of raiders (order 124, pandaro: hit, they
 --go on with what they do).
@@ -57,6 +58,9 @@ end
 function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	local LINE = behaviour.post and self.LINES[behaviour.post]
 	if not LINE or behaviour.guard or frame < (behaviour.stepUntil or 0) then
+		return
+	end
+	if ATTACKER and ATTACKER.mtype == "air" then
 		return
 	end
 	local range, reach, kind = behaviour.UNIT.maxRange or 0, 0, "unknown"
@@ -79,7 +83,7 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 		local far = reach + MilitaryTM.LINE_SPACING
 		before = mathSqrt(Toolbox.DistanceSquared(attackerX, attackerZ, x, z))
 		local called = LINE.fighting and behaviour.called == LINE.fightId
-		local stays = kind == "mobile" and called
+		local stays = kind == "mobile" and (called or before <= behaviour.UNIT.RANGE.G)
 			or kind == "building" and self:weighed(LINE, attackerX, attackerZ, reach)
 		if stays or before >= far or before <= 0 then
 			return
