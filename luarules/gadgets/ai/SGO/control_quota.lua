@@ -453,6 +453,7 @@ function ControlAM:initQuota()
 	self.territoryFrame = nil ---@type integer? the frame it was made
 	self.alliances = nil ---@type integer? at the start, once asked
 	self.footCells = nil ---@type integer? the cells a bot reaches, once asked
+	self.metalSpots = nil ---@type integer? the spots with metal, not the geothermals, once asked
 	self.spotIncome = nil ---@type number? the metal a second of all the spots with extractors of level 1, once asked
 	self.quotaLineFrame = -HUGE ---@type number of the last lines quota
 	self.allyMex, self.allyArea = 0, 0 ---@type number, number held by the alliance
@@ -680,10 +681,21 @@ function ControlAM:alive() --the teams of the alliance alive, at least 1
 	return math.max(count, 1)
 end
 
+function ControlAM:MetalSpots() --the spots with metal, not the geothermals, once asked; no SPOTS in some specs
+	if not self.metalSpots then
+		local count = 0
+		for _, SPOT in ipairs(self.ai.ecoam.SPOTS or {}) do
+			count = count + ((SPOT.spot.metal or 0) > 0 and 1 or 0)
+		end
+		self.metalSpots = count
+	end
+	return self.metalSpots
+end
+
 --the quotas due to the alliance: extractors and cells (see the top)
 function ControlAM:AllyDue()
 	local alliances = self:Alliances()
-	return #(self.ai.ecoam.SPOTS or {}) / alliances, self:FootCells() / alliances
+	return self:MetalSpots() / alliances, self:FootCells() / alliances
 end
 
 --the metal a second due to each of our teams alive: what the spots give with an extractor of level 1 on each (the same for

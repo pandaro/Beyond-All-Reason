@@ -31,11 +31,14 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		ally.alliesam = SgoAlly.register(world, { OURS, ALLIED })
 		ally.alliesam.STARTS, ally.alliesam.DEAD, ally.alliesam.ALL = {}, {}, {}
 		ally.ecoam = {
-			SPOTS = { {}, {}, {}, {}, {}, {}, {}, {} }, -- 8 spots: 4 due to the alliance, 2 to a team
+			SPOTS = {}, -- 8 of metal: 4 due to the alliance, 2 to a team; and 4 geothermals
 			isOurs = function(_, team)
 				return team == OURS
 			end,
 		}
+		for n = 1, 12 do
+			ally.ecoam.SPOTS[n] = { spot = { metal = n <= 8 and 2295 or nil } }
+		end
 		enemyam.UNKNOWN_RANGE = 500
 		world.env.VFS.Include("luarules/gadgets/ai/SGO/control_am.lua")
 		local game = {
@@ -157,7 +160,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		world:place(73, "mex", ALLIED, cell(1, 6)).nanoframe = true -- under way: not counted
 		look()
 		local mex, area, allyMex, allyArea = control:Quotas(OURS)
-		assert.is_near(3 / 2, mex, 1e-9) -- 8 spots, 2 alliances, 2 teams: 2 due
+		assert.is_near(3 / 2, mex, 1e-9) -- 8 spots of metal, 2 alliances, 2 teams: 2 due
 		assert.is_near(3 / 4, allyMex, 1e-9)
 		-- 48 cells, 24 due to the alliance, 12 to a team: no enemy known but its base, every cell held is 1
 		assert.is_true(area > 1)
