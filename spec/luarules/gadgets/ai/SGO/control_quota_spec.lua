@@ -710,6 +710,30 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.is_false(control:cellUnsafe(world.grid:RawPosToIndex(1000, 100)))
 		end)
 
+		it(
+			"who is in it, by its type: who fires at the ground, no bomber nor building but a tower (order 137)",
+			function()
+				local function weighs(mtype, category, range, isImmobile)
+					local DPS = { G = range > 0 and 10 or 0 }
+					return world.env.ControlAM.InBalance({
+						mtype = mtype,
+						category = category,
+						RANGE = { G = range },
+						DPS = DPS,
+						isImmobile = isImmobile,
+					})
+				end
+				assert.is_true(weighs("bot", "attack", 200))
+				assert.is_false(weighs("bot", "radar", 0))
+				assert.is_true(weighs("air", "gunship", 200))
+				assert.is_false(weighs("air", "bomber", 200))
+				assert.is_false(weighs("air", "fighter", 200))
+				assert.is_true(weighs(nil, "turret", 400, true))
+				assert.is_false(weighs(nil, "mex", 0, true))
+				assert.is_false(weighs(nil, "lab", 100, true))
+			end
+		)
+
 		it("the army of a team as if it were there, with the towers and the other teams there (order 102)", function()
 			army(31, OURS, 950, 240) -- not counted again
 			army(32, ALLIED, 950, 1000)

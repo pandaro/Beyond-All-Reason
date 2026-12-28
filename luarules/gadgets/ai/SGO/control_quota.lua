@@ -164,6 +164,16 @@ function ControlAM.BalanceUnits(ai, B)
 	B.oursCount, B.foesCount = ours, foes
 end
 
+--an enemy of the type UNIT, known, is in the balance (BalanceUnits), for its metalCost: it fires at the ground
+function ControlAM.InBalance(UNIT)
+	if (UNIT.RANGE.G or 0) <= 0 then
+		return false
+	elseif UNIT.isImmobile then
+		return UNIT.category == "turret"
+	end
+	return UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT) and UNIT.category ~= "bomber"
+end
+
 --the metal of the units first to last that may fire at x, z, with their range longer by margin and by where they may be
 --in ahead seconds; with WAY_X and WAY_Z (FOES_WAY_X, FOES_WAY_Z) that only if its way now brings it closer to x, z, or
 --is not known

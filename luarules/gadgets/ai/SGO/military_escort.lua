@@ -1566,12 +1566,15 @@ end
 
 --an enemy died at x, z: its metal killed by the lines with a unit that has it within the reach of the line (not from its
 --middle: a line is wider than its reach, and the ones lost count wherever they are); killed, killedAll: in a fight, but
---killedAll of the raiders always, they hunt without one (GuardFree)
+--killedAll of the raiders always, they hunt without one (GuardFree). The ones of the army are told to TacticTM (PushKills)
 function MilitaryTM:LineKill(UNIT, x, z)
 	for _, LINE in pairs(self.LINES) do
 		if self:unitsNear(LINE, x, z, LINE.reach, 1) > 0 then
 			LINE.foeKilled = LINE.foeKilled + UNIT.metalCost
 			LINE.PHASE.killed = LINE.PHASE.killed + UNIT.metalCost
+			if LINE.anchor == FRONT_KEY then
+				self.ai.tactictm:PushKills(UNIT)
+			end
 			if LINE.fighting then
 				LINE.killed = LINE.killed + UNIT.metalCost
 			end

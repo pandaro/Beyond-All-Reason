@@ -2193,6 +2193,155 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("frontline from=arrive to=line why=disadvantage"))
 		end)
 
+		-- order 137 (pandaro): the black box writes what a push guessed and what it found; no decision reads it
+		describe("what it finds", function()
+			local LINE ---@type table
+			local ENOUGH = 100000 -- the metal of our side that never leaves
+
+			before_each(function()
+				postTurn()
+				M.moveTo(list, 700, 500) -- at the gather point: it goes at once
+				LINE = frontLine(3)
+				LINE.reach, LINE.range = 300, 300
+			end)
+
+			local function start(theirs, ours) -- a push starts with theirs read at its target, ours the metal of our side
+				local support = (ours or ENOUGH) - militarytm.LineMetal(LINE)
+				fireAt = function()
+					return theirs, support
+				end
+				tactictm.phase = "line"
+				tactictm:pushStart(100)
+				assert.equal(5, pushed())
+			end
+
+			local function turn(theirs) -- a turn of the army with theirs on our unit with the most on it
+				fireAt = function()
+					return theirs, ENOUGH
+				end
+				assert.is_false(tactictm:armyFight(LINE, 200))
+			end
+
+			local function kill(name)
+				militarytm:LineKill(world.DEFS[world.ids[name]], list[1]:Position())
+			end
+
+			local function finds(theirs) -- a whole push that finds theirs
+				start(0)
+				turn(theirs)
+				tactictm:pushEnd(LINE, "exit", 300, 0)
+			end
+
+			it("the most enemy on it at a turn, not the last nor the sum", function()
+				start(0)
+				turn(200)
+				turn(900)
+				turn(400)
+				tactictm:pushEnd(LINE, "exit", 300, 0)
+				assert.equal(1, #M.lines("event=exit .* found=900 foundkill=900 memory=900 end=exit$"))
+			end)
+
+			it("with the ones killed till then: only who fires at the ground", function()
+				local PW = world.DEFS[world.ids.armpw]
+				start(0)
+				turn(900)
+				PW.metalCost = 600
+				kill("armmex")
+				turn(900)
+				kill("armpw")
+				turn(500)
+				PW.metalCost = 54
+				tactictm:pushEnd(LINE, "exit", 300, 0)
+				assert.equal(1, #M.lines("event=exit .* found=900 foundkill=1100 memory=1100 end=exit$"))
+			end)
+
+			it("another target: the line switch has the ones of the old, the new starts again; one memory", function()
+				start(0)
+				turn(900)
+				kill("armpw")
+				tactictm:pushVote(LINE)
+				local T = tactictm:raceAt(world.grid:RawPosToIndex(900, 600))
+				tactictm:targetWins(LINE, T)
+				tactictm:pushSwitch(LINE, T, 0, 250)
+				assert.equal(1, #M.lines("event=switch .* found=900 foundkill=900$"))
+				turn(300)
+				tactictm:pushEnd(LINE, "exit", 300, 0)
+				assert.equal(1, #M.lines("event=exit .* found=300 foundkill=300 memory=900 end=exit$"))
+			end)
+
+			it("the army dead: the most before its end, and the memory", function()
+				start(0)
+				turn(900)
+				for _, behaviour in ipairs(list) do
+					behaviour.post = nil
+				end
+				SQUAD.escorting = false
+				militarytm:turnLines(300)
+				assert.is_nil(pushed())
+				assert.equal(1, #M.lines("event=dead units=0 .* found=900 foundkill=900 memory=900 end=dead$"))
+			end)
+
+			it("the memory: the first found, then half and half; the guess with none read is all of it", function()
+				finds(300)
+				assert.equal(300, tactictm.memory)
+				finds(450)
+				assert.equal(375, tactictm.memory)
+				start(0)
+				assert.equal(1, #M.lines("event=start .* memory=375 guess=375 would=yes "))
+			end)
+
+			it("the guess is half of the enemy read and half of the memory", function()
+				finds(300)
+				start(1000)
+				assert.equal(1, #M.lines("event=start .* theirs=1000 .* memory=300 guess=650 would=yes "))
+			end)
+
+			it("with no memory the guess is the enemy read", function()
+				start(1000)
+				assert.equal(1, #M.lines("event=start .* theirs=1000 .* memory=%-1 guess=1000 would=yes "))
+			end)
+
+			it("against the guess it would not go, and it goes", function()
+				bold = 0.42 -- twice holdRatio 1.16
+				tactictm.memory = 640
+				start(0, 599)
+				assert.equal(1, #M.lines("event=start .* theirs=0 atOurs=599 .* memory=640 guess=640 would=no "))
+			end)
+
+			it("the trust weighs on the guess too", function()
+				bold, tactictm.memory = 0.5, 640
+				world.frame = 600 * 30
+				world.ages[9], world.ages[12] = 300 * 30, 300 * 30 -- the trust 0.5: 1000 / 640 * 0.5, not over 1
+				start(0, 1000)
+				assert.equal(1, #M.lines("event=start .* memory=640 guess=640 would=no "))
+			end)
+
+			it("one that never arrived and found nothing leaves the memory as it was; arrived it counts, 0", function()
+				finds(0)
+				assert.is_nil(tactictm.memory)
+				assert.equal(1, #M.lines("event=exit .* found=0 foundkill=0 memory=%-1 end=exit$"))
+				finds(300)
+				finds(0)
+				assert.equal(300, tactictm.memory)
+				start(0)
+				turn(0)
+				tactictm:pushArrives(LINE, 250)
+				tactictm:pushEnd(LINE, "done", 300, 0)
+				assert.equal(1, #M.lines("event=done .* found=0 foundkill=0 memory=150 end=finished$"))
+			end)
+
+			it("the line hold of every minute is not an end", function()
+				start(0)
+				turn(900)
+				tactictm:pushArrives(LINE, 250)
+				LINE.holdFrame = 250
+				militarytm:linePush(LINE, 250 + 1800)
+				assert.equal(1, #M.lines("event=hold"))
+				assert.equal(0, #M.lines("event=hold .*found="))
+				assert.same({ 900 }, { tactictm.FOUND.all, tactictm.memory })
+			end)
+		end)
+
 		-- order 104, 5 (pandaro): tactic_victory.lua
 		describe("the victory", function()
 			local LINE, held, any, PUSH_X ---@type table, boolean, boolean, table
@@ -2636,7 +2785,7 @@ describe("SGO military_escort", function()
 			LINE.range, LINE.reach = 300, 300
 			LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = true, 2000, 3, 0, 0, 0
 			M.moveTo(list, 300, 300)
-			militarytm:LineKill({ metalCost = 120 }, 300, 300) -- an enemy dead in its reach: killed by the push
+			militarytm:LineKill({ metalCost = 120, RANGE = {} }, 300, 300) -- an enemy dead in its reach: killed by the push
 			list[1].called = LINE.fightId
 			estimate = 0.95 -- between the two limits: it goes on
 			assert.is_false(tactictm:armyFight(LINE, 2000))
@@ -2824,7 +2973,7 @@ describe("SGO military_escort", function()
 					LINE.foeLost = 7 -- by who was not known yet
 					militarytm:turnLine(LINE, 2000)
 					assert.same({ true, 0, 7 }, { LINE.fighting, LINE.foeKilled, LINE.foeLost })
-					militarytm:LineKill({ metalCost = 10 }, 600, 520)
+					militarytm:LineKill({ metalCost = 10, RANGE = {} }, 600, 520)
 					world.blobs.G[2] = M.newBlob(41, 600, 520, 100) -- closer
 					militarytm:turnLine(LINE, 2030)
 					world.blobs.G[1], world.blobs.G[2] = nil, nil -- out of sight, the fight over
@@ -2845,11 +2994,11 @@ describe("SGO military_escort", function()
 			it("the killed are the ones near one of its units, however far from its middle", function()
 				LINE.reach = 100
 				M.moveTo(list, 600, 1500, 3, 3)
-				militarytm:LineKill({ metalCost = 7 }, 600, 1590) -- not in a fight
+				militarytm:LineKill({ metalCost = 7, RANGE = {} }, 600, 1590) -- not in a fight
 				fight(2000)
 				LINE.fallen = 0
-				militarytm:LineKill({ metalCost = 120 }, 600, 1590)
-				militarytm:LineKill({ metalCost = 50 }, 600, 1650)
+				militarytm:LineKill({ metalCost = 120, RANGE = {} }, 600, 1590)
+				militarytm:LineKill({ metalCost = 50, RANGE = {} }, 600, 1650)
 				assert.same({ 120, 120, 127 }, { LINE.killed, LINE.killedAll, LINE.foeKilled })
 				militarytm:LineDead(list[1])
 				assert.same({ 54, 54 }, { LINE.lost, LINE.foeLost })
@@ -3098,7 +3247,7 @@ describe("SGO military_escort", function()
 			militarytm:UnitDamaged(unit(list[2].id, SgoTeam.TEAM), FOE, hit(PW.hp / 2, 1)) -- on a leak
 			list[2].post = 0
 			assert.same({ PW.metalCost / 2, WAR.metalCost / 4 }, { LINE.PHASE.hurt, LINE.PHASE.dealt })
-			militarytm:LineKill({ metalCost = 120 }, list[1]:Position())
+			militarytm:LineKill({ metalCost = 120, RANGE = {} }, list[1]:Position())
 			militarytm:LineDead(list[1])
 			tactictm:fightAt(LINE, { theirs = 1, edge = 1, holdRatio = 0.5 })
 			tactictm:fightAt(LINE, { theirs = 1, edge = 1.01, holdRatio = 0.5 })
