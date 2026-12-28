@@ -118,7 +118,8 @@ function TacticTM:leakNext(LEAK)
 end
 
 --the enemy units of the ground in the cells of the blob, their IDs in LEAK.IDS (used again), LEAK.idCount of them:
---who the leak is, to see if the blob lost is its units dead (leakKilled, order 71), gone or only the blob made again
+--who the leak is, to see if the blob lost is its units dead (leakKilled, order 71), gone or only the blob made again. LEAK:
+--or the target of a line in a fight (MilitaryTM:aimLine)
 function TacticTM:leakMark(LEAK, BLOB)
 	local IDS, count, enemyam = LEAK.IDS, 0, self.ai.enemyam
 	for _, ENEMY in ipairs(enemyam.LIST) do

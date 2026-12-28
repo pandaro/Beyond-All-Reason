@@ -1254,6 +1254,150 @@ describe("SGO military_escort", function()
 			end)
 		end)
 
+		-- order 124 (G2-02): the target of the turn before is not the one of now, and why
+		describe("the line linetarget", function()
+			local A, B ---@type table, table
+
+			before_each(function() -- the line fights A, the closest; B is behind it
+				militarytm:endLineFight(LINE, "over", 105)
+				A, B = M.newBlob(11, 600, 600, 30), M.newBlob(12, 600, 650, 30)
+				world.blobs.G = { A, B }
+				militarytm:turnLine(LINE, 110)
+				militarytm:turnLine(LINE, 120)
+				assert.equal(0, #M.lines(" linetarget "))
+			end)
+
+			local function changed(text) -- one more turn: one line, with text
+				militarytm:turnLine(LINE, 130)
+				assert.equal(1, #M.lines(" linetarget "))
+				assert.equal(1, #M.lines("130 %d+ linetarget post=0 " .. text))
+			end
+
+			it("farther: another one is closer, nothing refused it", function()
+				A.POS.z = 690
+				changed("from=11 to=12 why=farther units=4 of=4 hits=0 army=line fromX=600 fromZ=690 toX=600 toZ=650$")
+			end)
+
+			local function closerTakes(places) -- B is closer and has these places, A none for the units left
+				local arcs = 0
+				A.POS.z = 690
+				tactictm.MayCallOut = function()
+					return false
+				end
+				tactictm.MayGo = function(_, _, x, z, OF) -- OF: a place of an arc
+					arcs = arcs + (OF and 1 or 0)
+					return x, z, not OF or arcs <= places
+				end
+			end
+
+			it("line, not farther: a closer one takes a part, the one before refuses more units than that", function()
+				closerTakes(1)
+				changed("from=11 to=12 why=line units=1 of=4 ")
+			end)
+
+			it("farther: a closer one takes more units than the one before refuses", function()
+				closerTakes(3)
+				changed("from=11 to=12 why=farther units=3 of=4 ")
+			end)
+
+			it("weak: the count of the forces refuses it; then back to it, farther the other", function()
+				local Answers = tactictm.Answers
+				tactictm.Answers = function(_, _, BLOB)
+					return BLOB ~= A
+				end
+				changed("from=11 to=12 why=weak ")
+				tactictm.Answers = Answers
+				militarytm:turnLine(LINE, 140)
+				assert.equal(1, #M.lines("140 %d+ linetarget post=0 from=12 to=11 why=farther "))
+			end)
+
+			it("weak, and no other takes the units: to 0; then the next target, from 0", function()
+				local Answers = tactictm.Answers
+				tactictm.Answers = function()
+					return false
+				end
+				changed("from=11 to=0 why=weak units=0 of=4 .* toX=0 toZ=0$")
+				militarytm:turnLine(LINE, 140)
+				assert.equal(1, #M.lines(" linetarget "))
+				tactictm.Answers = Answers
+				A.POS.z = 690
+				militarytm:turnLine(LINE, 150)
+				assert.equal(1, #M.lines("150 %d+ linetarget post=0 from=0 to=12 why=none units=4 "))
+			end)
+
+			it("line, tower: the place there is refused", function()
+				tactictm.MayGo = function(_, _, x, z, OF) -- OF: a place of an arc
+					return x, z, not OF
+				end
+				tactictm.MayCallOut = function()
+					return false
+				end
+				A.hitsOurs = true
+				changed("from=11 to=0 why=line units=0 of=4 hits=1 ")
+				tactictm.MayGo = nil
+				militarytm:turnLine(LINE, 140)
+				tactictm.MayGo = function(_, _, x, z, OF) -- OF: a place of an arc
+					return x, z, not OF
+				end
+				tactictm.MayCallOut = function()
+					return true
+				end
+				world.ai.controlam.MetalAt = function(_, _, _, which)
+					return which == "moving" and 5 or 15, 0
+				end
+				militarytm:turnLine(LINE, 150)
+				assert.equal(1, #M.lines("150 %d+ linetarget post=0 from=11 to=0 why=tower "))
+			end)
+
+			it("away: no contact and it does not come toward the line; lane: out of ours", function()
+				A.POS.z = 3000
+				changed("from=11 to=12 why=away ")
+				tactictm.InLane = function(_, _, z)
+					return z ~= B.POS.z
+				end
+				A.POS.z = 600
+				militarytm:turnLine(LINE, 140)
+				assert.equal(1, #M.lines("140 %d+ linetarget post=0 from=12 to=11 why=lane "))
+			end)
+
+			it("gone: no blob has its name; dead: its units are", function()
+				local enemyam = world.ai.enemyam
+				world.blobs.G = { B }
+				changed("from=11 to=12 why=gone .* fromX=600 fromZ=600 ")
+				local alive, i = true, world.grid:RawPosToIndex(B.POS.x, B.POS.z)
+				enemyam.LIST = { { id = 77, INDEX = i, layer = "G" } }
+				enemyam.Alive = function(_, id)
+					return alive or id ~= 77
+				end
+				world.ai.damageam = {
+					Destroyed = function()
+						return 0, 0
+					end,
+				}
+				militarytm:turnLine(LINE, 140)
+				alive, world.blobs.G = false, { A }
+				militarytm:turnLine(LINE, 150)
+				assert.equal(1, #M.lines("150 %d+ linetarget post=0 from=12 to=11 why=dead "))
+			end)
+
+			it("the end of the fight says nothing, and the next one starts with no target before", function()
+				world.blobs.G = {}
+				militarytm:turnLine(LINE, 130)
+				assert.is_false(LINE.fighting)
+				world.blobs.G = { B }
+				militarytm:turnLine(LINE, 140)
+				assert.equal(0, #M.lines(" linetarget "))
+			end)
+
+			it("the black box off: no line, nothing kept", function()
+				world.env.DebugGM.BLACKBOX, LINE.AIM = false, nil
+				A.POS.z = 690
+				militarytm:turnLine(LINE, 130)
+				assert.equal(0, #M.lines(" linetarget "))
+				assert.is_nil(LINE.AIM)
+			end)
+		end)
+
 		it("writes the orders in the line linefight", function()
 			world.blobs.G[1] = M.newBlob(10, 500, 650, 30)
 			militarytm:turnLine(LINE, 130)

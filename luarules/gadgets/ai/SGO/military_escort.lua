@@ -47,7 +47,8 @@
 --Order 43: only a blob in the lane of the team (TacticTM:InLane) or, order 88, across in its section of the line
 --(InPart); a blob of the fight out of both ends it at once (out); the army that is out sees every one (order 104). The black
 --box has a line linefight at the end of every fight of a line (post: the spot while the army pushes, its cell without
---one), a line spread every 30 seconds
+--one), a line spread every 30 seconds, a line linetarget when the target of a line in a fight changes, with why it left
+--the one before (aimLine)
 
 --TEMPORARY: the numbers of the lines
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
@@ -310,6 +311,7 @@ local function newLine(anchor)
 		fightFrame = 0,
 		units = 0, --at the start of the fight
 		fallen = 0, --its units dead in the fight
+		AIM = nil, --its target of the turn before, the black box only (lineAim)
 		killed = 0, --metal, the black box only
 		lost = 0, --metal, the black box only
 		FOES = {}, --blob ID -> true: the enemy it has now (lineFoes), and since then the metal killed near it and lost, in
@@ -570,6 +572,9 @@ function MilitaryTM:lineFight(LINE, frame)
 	local back = LINE.anchor == FRONT_KEY and tactictm.behind
 	local hunts = tactictm:LeakPrey(LINE.anchor) ~= nil or tactictm:GuardWaits(LINE.anchor)
 	hunts = hunts or LINE.anchor == BLOCK_KEY
+	if DebugGM.BLACKBOX then
+		self:lineAim(LINE)
+	end
 	for t = 1, (back or hunts) and 0 or self.lineTargetCount do
 		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
 	end
@@ -581,6 +586,9 @@ function MilitaryTM:lineFight(LINE, frame)
 	end
 	if back and self.lineTargetCount > 0 and DebugGM.BLACKBOX then
 		LINE.refusedBack = (LINE.refusedBack or 0) + LINE.count
+	end
+	if DebugGM.BLACKBOX then
+		self:aimLine(LINE, back and "back" or hunts and "raiders" or nil, frame)
 	end
 	for n = 1, LINE.count do
 		called = called + (MEMBERS[n].called == LINE.fightId and 1 or 0)
@@ -607,14 +615,101 @@ function MilitaryTM:fightTarget(LINE, BLOB, pass)
 	if free == 0 then
 		return 0
 	end
+	if DebugGM.BLACKBOX and LINE.AIM.id == BLOB.id then
+		LINE.AIM.free = free
+	end
 	if not LINE.SEEN[BLOB.id] then
 		LINE.targets, LINE.SEEN[BLOB.id] = LINE.targets + 1, true
 	end
 	if LINE.anchor == FRONT_KEY and not tactictm:Out() and not tactictm:Answers(LINE, BLOB) then
 		LINE.refusedWeak = (LINE.refusedWeak or 0) + (DebugGM.BLACKBOX and free or 0)
+		if DebugGM.BLACKBOX and LINE.AIM.id == BLOB.id then
+			LINE.AIM.why = "refusedWeak"
+		end
 		return 0
 	end
-	return self:arcPlaces(LINE, BLOB, tactictm:MayCallOut(LINE, BLOB))
+	local ordered = self:arcPlaces(LINE, BLOB, tactictm:MayCallOut(LINE, BLOB))
+	if DebugGM.BLACKBOX then
+		self:aimTook(LINE, BLOB, pass)
+	end
+	return ordered
+end
+
+-- the target of a line in a fight, turn by turn: the black box only
+
+local AIM_WHY = { refusedWeak = "weak", refusedLine = "line", refusedFar = "far", refusedTower = "tower" }
+
+--LINE.AIM at the start of a pass of lineFight. id, x, z: the target of the turn before and where it was, id 0 if none
+--took the units, nil at the first turn of a fight; IDS, idCount, HAD: its units (TacticTM:leakMark); free: the units
+--offered to it in this pass; why: what refused it, a count of the line linefight; NEXT: the target of this pass, that
+--gave a place to the most units, units of them
+function MilitaryTM:lineAim(LINE)
+	local AIM = LINE.AIM
+	if not AIM then
+		AIM = { x = 0, z = 0, IDS = {}, idCount = 0, HAD = {} }
+		LINE.AIM = AIM
+	end
+	AIM.why, AIM.NEXT, AIM.units, AIM.free = nil, nil, 0, 0
+end
+
+function MilitaryTM:aimTook(LINE, BLOB, pass) --the units that were free for BLOB (FIGHT_UNITS) and have a place there
+	local AIM, FREE, took = LINE.AIM, self.FIGHT_UNITS, 0
+	for n = 1, #FREE do
+		took = took + (FREE[n].placePass == pass and 1 or 0)
+	end
+	if took > AIM.units then
+		AIM.NEXT, AIM.units = BLOB, took
+	end
+end
+
+--why the target of the turn before is not the one of this pass: none (there was none); dead (all its units), gone (no
+--blob has its name: made again under another one, joined to another, lost); nobody: back (the army back calls nobody)
+--or raiders (the group hunts or waits); of the blobs of the line (LINE_TARGETS) farther (only that: a closer one took
+--as many units as were left for it, or more) or refused, weak (the count of the forces, TacticTM:Answers), line (the
+--place beyond the line, TacticTM:MayCallOut), far (in a push, too far from its target) or tower (the place under an
+--enemy tower); of the others lane (out of our lane and section) or away (not in contact, and it does not come toward
+--the line)
+function MilitaryTM:aimWhy(LINE, BLOB, nobody)
+	local AIM, TARGETS, closer = LINE.AIM, self.LINE_TARGETS, false
+	if AIM.id == 0 then
+		return "none"
+	elseif not BLOB then
+		return self.ai.tactictm:leakKilled(AIM) and "dead" or "gone"
+	elseif nobody then
+		return nobody
+	end
+	for t = 1, self.lineTargetCount do
+		if TARGETS[t] == BLOB then
+			return closer and AIM.free <= AIM.units and "farther" or AIM_WHY[AIM.why]
+		end
+		closer = closer or TARGETS[t] == AIM.NEXT
+	end
+	return self:lineOurs(LINE, BLOB) and "away" or "lane"
+end
+
+--"[SGO bb] <frame> <team> linetarget post=0 from=12 to=15 why=weak units=12 of=14 hits=0 army=line fromX=600 fromZ=800
+--toX=900 toZ=700": the target of the line in this turn of a fight is not the one of the turn before: the blob before and
+--the one of this turn (0: none takes them, they go back to their places), why (aimWhy), how many units have a place at the new one,
+--of how many; if the one before hits a building or a builder of ours (with why=line it may, and the army does not win
+--there to go out), the state of the army; where the one before is, or was last, and where the new one is. Nothing at
+--the first turn of a fight, nor at its end (the line linefight)
+function MilitaryTM:aimLine(LINE, nobody, frame)
+	local AIM, tactictm, enemyam = LINE.AIM, self.ai.tactictm, self.ai.enemyam
+	local NEXT = AIM.NEXT
+	local id, x, z = NEXT and NEXT.id or 0, NEXT and NEXT.POS.x or 0, NEXT and NEXT.POS.z or 0
+	if AIM.id and AIM.id ~= id then
+		local BLOB = enemyam:BlobByID(AIM.id)
+		local text = "post=%d from=%d to=%d why=%s units=%d of=%d hits=%d army=%s fromX=%d fromZ=%d toX=%d toZ=%d"
+		local why, hits = self:aimWhy(LINE, BLOB, nobody), BLOB and enemyam:HitsOurs(BLOB) and 1 or 0
+		local fromX, fromZ = BLOB and BLOB.POS.x or AIM.x, BLOB and BLOB.POS.z or AIM.z
+		local units, count, army = AIM.units, LINE.count, tactictm:State()
+		local line = string.format(text, LINE.anchor, AIM.id, id, why, units, count, hits, army, fromX, fromZ, x, z)
+		DebugGM.BB(frame, self.teamId, "linetarget", line)
+	end
+	AIM.id, AIM.x, AIM.z, AIM.NEXT = id, x, z, nil --the blobs are used again
+	if NEXT then
+		tactictm:leakMark(AIM, NEXT)
+	end
 end
 
 --the places of the units of FIGHT_UNITS (order 56): on an arc around the target, on
@@ -690,6 +785,9 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 			if not may and not over then --lineFight calls it no more, if no other target gives it a place
 				if DebugGM.BLACKBOX then
 					LINE[refused] = (LINE[refused] or 0) + 1
+					if LINE.AIM.id == BLOB.id then
+						LINE.AIM.why = refused
+					end
 				end
 			elseif unitX and not stepping and moved then
 				local command = leak and CMD.MOVE or CMD.FIGHT
@@ -1417,6 +1515,9 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 	LINE.fighting = false
 	if not DebugGM.BLACKBOX then
 		return
+	end
+	if LINE.AIM then
+		LINE.AIM.id = nil
 	end
 	local text = string.format(
 		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d orders=%d targets=%d gap=%d called=%d line=%d"
