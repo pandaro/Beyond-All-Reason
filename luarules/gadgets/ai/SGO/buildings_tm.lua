@@ -786,16 +786,17 @@ end
 
 --the free places for defID of the first count cells of CELLS that no order failed on (isFailed), with their distance from
 --x, z: in LIST from 1, each with i (the cell), n (its place), its x, z and score (minus the distance squared); how many.
---In a cell of another building, the places of PlacesGM for defID there are extra places: n is minus their place in that
---list
+--In a cell of defID, the ones that takePlace may give (isOwnKind). In a cell of another building, the places
+--of PlacesGM for defID there are extra places: n is minus their place in that list
 function BuildingsTM:FreePlaces(CELLS, count, defID, x, z, LIST)
 	local free = 0
 	for k = 1, count do
 		local i = CELLS[k] --[[@as integer]]
 		local CELL = self.OPEN:Get(i)
 		if CELL.defID == defID then
-			for n = 1, CELL.base do
-				if CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:isFailed(i * KEY_STEP + n) then
+			for n = 1, #CELL.STATE do
+				local isFree = CELL.STATE[n] == 0 and not CELL.DROPPED[n] and isOwnKind(CELL, n)
+				if isFree and not self:isFailed(i * KEY_STEP + n) then
 					local placeX, placeZ = placeAt(CELL, n)
 					free = addPlace(LIST, free, i, n, placeX, placeZ, x, z)
 				end

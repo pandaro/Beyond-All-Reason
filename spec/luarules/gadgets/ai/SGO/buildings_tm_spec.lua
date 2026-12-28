@@ -317,6 +317,21 @@ describe("SGO BuildingsTM", function()
 			end
 		)
 
+		it("of the energy joined to another give as free the places that they give to a builder", function()
+			local i = cell(2, 2)
+			world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
+			buildingstm:open(cell(1, 2), "solar", ids.armsolar)
+			local LIST, FREE, TAKEN = {}, {}, {}
+			for k = 1, buildingstm:FreePlaces({ i }, 1, ids.armsolar, 384, 384, LIST) do
+				FREE[k] = { i * 256 + LIST[k].n, LIST[k].x, LIST[k].z }
+			end
+			for n = 1, 4 do
+				TAKEN[n] = { buildingstm:takePlace(i, buildingstm.OPEN:Get(i), 101 + n) }
+			end
+			assert.are.equal(3, #FREE) -- the row that the new layout added, not the place of the nano turret
+			assert.are.same({ FREE[1], FREE[2], FREE[3], {} }, TAKEN)
+		end)
+
 		it("of the energy grow next to the first one, without nano turrets", function()
 			for n = 1, 4 do
 				world.ai.placementtm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
