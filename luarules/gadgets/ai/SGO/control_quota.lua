@@ -78,11 +78,13 @@ ControlAM.ReachPart = reachPart
 --a dot of the radar), OURS_TEAM (the team of a mobile unit, NONE of a tower), FOES_*, oursCount, foesCount; of the enemies the first
 --foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after. FOES_ID: their unit ID;
 --FOES_DOT_V: FOES_V, but of a dot its speed now, if the engine gives it: for the commander, and for FoesAt with ahead;
+--FOES_ARMY: FOES_M for the army, 0 of a tower under way in our sight (EnemyAM:UnderWay): it does not fire yet;
 --FOES_WAY_X, FOES_WAY_Z: where a mobile one goes now (0, 0: still), false if not known: for the commander
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	B.OURS_V, B.FOES_V, B.FOES_DOT_V = {}, {}, {} ---@type number[], number[], number[]
+	B.FOES_ARMY = {} ---@type number[]
 	B.FOES_WAY_X, B.FOES_WAY_Z = {}, {} ---@type (number|false)[], (number|false)[]
 	B.OURS_TEAM = {} ---@type integer[]
 	B.FOES_ID = {} ---@type integer[]
@@ -101,7 +103,7 @@ function ControlAM.BalanceUnits(ai, B)
 	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
 	local FX, FZ, FM, FR, foes = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, 0
 	local OV, FV, FD, FI = B.OURS_V, B.FOES_V, B.FOES_DOT_V, B.FOES_ID
-	local WX, WZ = B.FOES_WAY_X, B.FOES_WAY_Z
+	local WX, WZ, FA = B.FOES_WAY_X, B.FOES_WAY_Z, B.FOES_ARMY
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		local fires = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT) and UNIT.category ~= "bomber")
@@ -111,6 +113,7 @@ function ControlAM.BalanceUnits(ai, B)
 			foes = foes + 1
 			FX[foes], FZ[foes], FI[foes] = ENEMY.x, ENEMY.z, ENEMY.id
 			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
+			FA[foes] = FM[foes]
 			FR[foes] = UNIT and range or ai.enemyam.UNKNOWN_RANGE
 			FV[foes] = UNIT and UNIT.speed or 0
 			local wayX, _, wayZ, speed = spGetUnitVelocity(ENEMY.id) --elmos a frame
@@ -125,7 +128,7 @@ function ControlAM.BalanceUnits(ai, B)
 			foes = foes + 1
 			FX[foes], FZ[foes], FM[foes], FR[foes] = GONE.x, GONE.z, GONE.metal, range
 			FV[foes], FI[foes] = GONE.UNIT.speed or 0, unitID
-			FD[foes] = FV[foes]
+			FD[foes], FA[foes] = FV[foes], GONE.metal
 			WX[foes], WZ[foes] = false, false
 		end
 	end
@@ -136,6 +139,7 @@ function ControlAM.BalanceUnits(ai, B)
 			foes = foes + 1
 			FX[foes], FZ[foes], FM[foes], FR[foes] = POS.x, POS.z, UNIT.metalCost, UNIT.RANGE.G
 			FV[foes], FD[foes], FI[foes] = 0, 0, BUILDING.id
+			FA[foes] = enemyam:UnderWay(BUILDING.id) and 0 or UNIT.metalCost
 			WX[foes], WZ[foes] = false, false
 		end
 	end
@@ -184,13 +188,14 @@ function ControlAM:balance() --the units of the balance now, once a frame for al
 	return B
 end
 
---the metal of the enemies known that may fire at x, z (order 50); which: nil all of them; "seen" not the ones
---remembered; "moving" not the towers; "mobile" neither. SPEEDS: FOES_V, or FOES_DOT_V. With closer, ahead only for the
+--the metal of the enemies known that may fire at x, z (order 50); which: nil all of them; "army" all, as the army
+--counts them (FOES_ARMY); "seen" not the ones remembered; "moving" not the towers; "mobile" neither. SPEEDS: FOES_V, or FOES_DOT_V. With closer, ahead only for the
 --ones that come closer to x, z
 local function foesAt(B, x, z, which, margin, ahead, SPEEDS, closer)
 	local seen = which == "seen"
 	local last = (seen or which == "mobile") and B.foesMobile or which == "moving" and B.foesMoving or B.foesCount
-	local X, Z, M, R, V = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, SPEEDS or B.FOES_V
+	local X, Z, R, V = B.FOES_X, B.FOES_Z, B.FOES_R, SPEEDS or B.FOES_V
+	local M = which == "army" and B.FOES_ARMY or B.FOES_M
 	local WAY_X, WAY_Z = closer and B.FOES_WAY_X, B.FOES_WAY_Z
 	local metal = metalAt(X, Z, M, R, V, 1, last, x, z, margin, ahead, WAY_X, WAY_Z)
 	return metal + (seen and metalAt(X, Z, M, R, V, B.foesMoving + 1, B.foesCount, x, z, margin, ahead) or 0)
@@ -200,19 +205,19 @@ local function oursAt(B, x, z, ahead) --and of the alliance
 	return metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, B.OURS_V, 1, B.oursCount, x, z, 0, ahead)
 end
 
---who may fire at x, z: the metal of the enemies (which: see foesAt) and of ours; with no enemy there ours is not
---counted, 0: nobody weighs it alone
+--who may fire at x, z: the metal of the enemies (which: see foesAt; without, army) and of ours; with no enemy there
+--ours is not counted, 0: nobody weighs it alone
 function ControlAM:MetalAt(x, z, which)
 	local B = self:balance()
-	local foes = foesAt(B, x, z, which, 0, 0)
+	local foes = foesAt(B, x, z, which or "army", 0, 0)
 	return foes, foes > 0 and oursAt(B, x, z, 0) or 0
 end
 
---only the enemies of MetalAt, all of them; with ahead, the ones that may be there in so many seconds too, a dot of the
---radar at the speed it has now
+--only the enemies of MetalAt, as the army counts them; with ahead, the ones that may be there in so many seconds too,
+--a dot of the radar at the speed it has now
 function ControlAM:FoesAt(x, z, ahead)
 	local B = self:balance()
-	return foesAt(B, x, z, nil, 0, ahead or 0, B.FOES_DOT_V)
+	return foesAt(B, x, z, "army", 0, ahead or 0, B.FOES_DOT_V)
 end
 
 --an enemy known, but the unit ID but, may fire at x, z

@@ -313,7 +313,7 @@ local function newSpring(world)
 			return world.inRadar ~= nil and world.inRadar(x, z)
 		end,
 		IsUnitInLos = function(unitID)
-			return world.units[unitID].hidden ~= true
+			return world.units[unitID] ~= nil and world.units[unitID].hidden ~= true
 		end,
 		Echo = function(line)
 			world.echoes[#world.echoes + 1] = line

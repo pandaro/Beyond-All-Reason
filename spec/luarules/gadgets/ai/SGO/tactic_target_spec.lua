@@ -271,6 +271,29 @@ describe("SGO tactic_target", function()
 			end
 		)
 
+		it("a tower under way in our sight is unarmed: its cell over the same one empty (order 136)", function()
+			world.ai.controlam.BoldNow = function()
+				return 0.1
+			end
+			local function votes() -- of the cell 3
+				vote(384, 640)
+				return tactictm:raceAt(cell(3, 3)).vote
+			end
+			local empty = votes()
+			local id = building("armllt", 3, 3)
+			SgoTeam.place(world, id, "armllt", cell(3, 3)).beingBuilt = true
+			world.units[id].team = SgoTeam.ENEMY_TEAM
+			assert.same({ 0, 0, 1, 0 }, item("unarmed"))
+			assert.same({ 0, 0, 0, 0 }, item("armed"))
+			assert.near(empty + 1, votes(), 1e-9)
+			world.units[id].hidden = true
+			assert.same({ 0, 0, 0, 0 }, item("unarmed"))
+			assert.near(empty + 0.1, votes(), 1e-9)
+			world.units[id].hidden, world.units[id].beingBuilt = nil, nil
+			assert.same({ 0, 0, 0, 0 }, item("unarmed"))
+			assert.same({ 0, 0, 0.1, 0 }, item("armed"))
+		end)
+
 		it("the vote is their sum, 14 items of weight 1", function()
 			spot(5, 640, 640)
 			vote(384, 640)

@@ -413,6 +413,10 @@ function EnemyAM:Health(unitID)
 	return spIsUnitInLos(unitID, self.ai.allyId) and (spGetUnitHealth(unitID)) or nil
 end
 
+function EnemyAM:UnderWay(unitID) --in our sight at this frame, and not finished; out of sight nobody can tell: false
+	return spIsUnitInLos(unitID, self.ai.allyId) and (spGetUnitIsBeingBuilt(unitID)) or false
+end
+
 --the enemies in the los of the alliance with their unit, where they are at this frame, in SIGHT (id, x, z, UNIT; reused);
 --how many. Once a frame for all the teams, again after a change of the sets (put, drop)
 ---@return integer

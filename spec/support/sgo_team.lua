@@ -1227,6 +1227,9 @@ local function newAI(world)
 		Health = function(self, unitID)
 			return world.env.EnemyAM.Health(self, unitID)
 		end,
+		UnderWay = function(self, unitID)
+			return world.env.EnemyAM.UnderWay(self, unitID)
+		end,
 		LIST = world.enemies,
 		MEMORY = {}, -- the enemies out of the sight and the radar: a spec puts there the ones it needs
 		STATICS = world.statics,

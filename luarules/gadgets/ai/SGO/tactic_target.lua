@@ -20,7 +20,7 @@
 --  safe     no fire of the enemy buildings known: 1 - THREAT_STATIC of the ground / the most
 --  armed    the metal of the armed enemies known in it (buildings, mobile, remembered; no planes) / the most, * the boldness, 1
 --           at most
---  unarmed  the metal of the unarmed ones / the most
+--  unarmed  the metal of the unarmed ones / the most; an armed building under way in our sight is one (EnemyAM:UnderWay)
 --  home     near the middle of our base: 1 - the distance / the farthest
 --First the vote, then the look (pushVote): from the highest vote the first cell that the army wins (targetWins), not ours
 --already (isHeld, order 109), is the target (mayTake). The ones after it are not looked at; none: no push. A push
@@ -188,11 +188,11 @@ function TacticTM.IsFoe(UNIT)
 	return type(UNIT) == "table" and (UNIT.isImmobile or UNIT.mtype ~= "air")
 end
 
---an enemy known of type UNIT in the cell i: its metal, in the record of the cell
-local function addEnemy(self, i, UNIT)
+--an enemy known of type UNIT in the cell i: its metal, in the record of the cell; under way it does not shoot
+local function addEnemy(self, i, UNIT, underWay)
 	local T = self:raceAt(i)
 	if T and TacticTM.IsFoe(UNIT) then
-		local armed = (UNIT.maxRange or 0) > 0
+		local armed = (UNIT.maxRange or 0) > 0 and not underWay
 		T.armed = T.armed + (armed and UNIT.metalCost or 0)
 		T.unarmed = T.unarmed + (armed and 0 or UNIT.metalCost)
 		T.known, T.built = true, T.built or UNIT.isImmobile or false
@@ -203,7 +203,7 @@ end
 function TacticTM:raceEnemies()
 	local enemyam = self.ai.enemyam
 	for _, BUILDING in pairs(enemyam.STATICS) do
-		addEnemy(self, BUILDING.INDEX, BUILDING.UNIT)
+		addEnemy(self, BUILDING.INDEX, BUILDING.UNIT, enemyam:UnderWay(BUILDING.id))
 	end
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		addEnemy(self, ENEMY.INDEX, ENEMY.UNIT)

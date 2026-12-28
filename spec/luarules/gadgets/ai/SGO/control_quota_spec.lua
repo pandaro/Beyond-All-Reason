@@ -734,6 +734,34 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.equal(math.huge, (control:LocalRatio(1000, 100, OURS, 300)))
 		end)
 
+		it("a tower under way in our sight weighs nothing for the army, whole for the others (order 136)", function()
+			enemy(1000, 200, 300)
+			local TOWER = { category = "turret", metalCost = 600, RANGE = { G = 300 } }
+			enemyam.STATICS[900] = { id = 900, POS = { x = 1000, z = 100 }, UNIT = TOWER }
+			world:place(900, "turret", ENEMY, 1)
+			army(32, ALLIED, 950, 400)
+			local unit = world.units[900]
+			local function counted() -- the army: its ratio and the enemies there; then a builder and a commander worth 1800
+				world.frame = world.frame + 1
+				local foes = control:MetalAt(1000, 100)
+				return {
+					(control:LocalRatio(1000, 100, OURS, 400)),
+					control:FoesAt(1000, 100),
+					foes,
+					(control:RatioAt(1000, 100)),
+					(control:RatioAt(1000, 100, nil, nil, 1800)),
+				}
+			end
+			local WHOLE = { 1, 800, 800, 0.5, 2.25 }
+			unit.nanoframe = true
+			assert.same({ 4, 200, 200, 0.5, 2.25 }, counted())
+			unit.hidden = true
+			assert.same(WHOLE, counted())
+			unit.hidden, unit.nanoframe = nil, nil
+			assert.same(WHOLE, counted())
+			enemyam.STATICS[900] = nil
+		end)
+
 		it("tells the enemies apart: seen, remembered, towers", function()
 			enemy(1000, 1, 300)
 			enemyam.MEMORY[95] = { id = 95, metal = 10, UNIT = { RANGE = { G = 300 } }, layer = "G", x = 1000, z = 100 }
