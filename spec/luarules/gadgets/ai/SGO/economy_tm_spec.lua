@@ -178,9 +178,9 @@ describe("SGO EconomyTM", function()
 		it("are the slope a minute, over the last minute, 5, 10 and the whole game", function()
 			growing(60) -- 15 minutes
 			for _, minutes in ipairs({ 1, 5, 10, 0 }) do
-				assert.is_near(3, economytm:Trend("metal", "income", minutes), 1e-9)
-				assert.is_near(-40, economytm:Trend("energy", "level", minutes), 1e-9)
-				assert.is_near(0, economytm:Trend("metal", "expense", minutes), 1e-9)
+				assert.is_near(3, economytm:slope("metal", "income", minutes), 1e-9)
+				assert.is_near(-40, economytm:slope("energy", "level", minutes), 1e-9)
+				assert.is_near(0, economytm:slope("metal", "expense", minutes), 1e-9)
 			end
 		end)
 
@@ -192,15 +192,15 @@ describe("SGO EconomyTM", function()
 				sample(k * PERIOD, { metalProduced = produced })
 				turn(k * PERIOD + 10)
 			end
-			assert.is_near(0, economytm:Trend("metal", "income", 1), 1e-9)
-			assert.is_true(economytm:Trend("metal", "income", 10) > 3)
+			assert.is_near(0, economytm:slope("metal", "income", 1), 1e-9)
+			assert.is_true(economytm:slope("metal", "income", 10) > 3)
 		end)
 
 		it("are 0 with fewer than two entries", function()
 			sample(0)
 			sample(PERIOD, { metalProduced = 30 })
 			turn(PERIOD + 10)
-			assert.are.equal(0, economytm:Trend("metal", "income", 0))
+			assert.are.equal(0, economytm:slope("metal", "income", 0))
 		end)
 	end)
 

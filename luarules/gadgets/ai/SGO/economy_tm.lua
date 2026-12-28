@@ -1,7 +1,8 @@
 --how the economy of the team goes: now (a short average of what the engine says every second), the history (one entry
 --for every sample of the statistics of the engine, with the average level of the storage, that the engine does not
---keep) and the trends (the slope of the history over a few windows); the wind and the tides of the map; if
---it lets a lab of level 3 be made (T3Economy): facts, by thresholds. What to make of it is for ManagementTM and LabsTM
+--keep); the wind and the tides of the map; if it lets a lab of level 3 be made (T3Economy): facts, by thresholds. What
+--to make of it is for ManagementTM and LabsTM. The trends (the slope of the history over a few windows) are for the line
+--[SGO economy] alone, worked out when it is written (WriteStats)
 EconomyTM = class(Module)
 
 shard_include("toolbox")
@@ -26,7 +27,6 @@ local NOW_FIELDS = { "level", "pull", "income", "expense", "excess" } ---@type s
 --the fields of an entry of the history, and the ones of a sample of the engine they come from (after the resource)
 local HISTORY_FIELDS = { "income", "expense", "excess", "sent", "received" } ---@type string[]
 local SAMPLE_FIELDS = { income = "Produced", expense = "Used", excess = "Excess", sent = "Sent", received = "Received" }
-local TREND_FIELDS = { "income", "expense", "excess", "level" } ---@type string[]
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamResources = Spring.GetTeamResources
@@ -53,16 +53,11 @@ function EconomyTM:Init()
 	self.READINGS = {} ---@type table<string, table<string, number[]>> resource -> field -> slot -> value
 	self.NOW = {} ---@type table<string, table<string, number>> resource -> field -> its short average, and more
 	self.PERIOD = {} ---@type table<string, {sum: number, count: integer}> resource -> the levels read since the sample
-	self.TRENDS = {} ---@type table<string, table<string, number[]>> resource -> field -> window -> slope, a minute
-	self.WINDOW_OF = {} ---@type table<integer, integer> minutes -> the window
 	for slot = 1, self.slots do
 		self.FRAMES[slot] = -math.huge
 	end
 	for _, resource in ipairs(RESOURCES) do
 		self:initResource(resource)
-	end
-	for w, minutes in ipairs(TREND_MINUTES) do
-		self.WINDOW_OF[minutes] = w
 	end
 	self.HISTORY = {} ---@type table[] the entries, the oldest first: frame, seconds, metal and energy (field -> value)
 	self.read = 0 ---@type integer the samples of the engine read
@@ -73,20 +68,14 @@ function EconomyTM:Init()
 end
 
 function EconomyTM:initResource(resource)
-	local READINGS, NOW, TRENDS = {}, { storage = 0, levelMin = 0, levelMax = 0 }, {}
+	local READINGS, NOW = {}, { storage = 0, levelMin = 0, levelMax = 0 }
 	for _, field in ipairs(NOW_FIELDS) do
 		READINGS[field], NOW[field] = {}, 0
 		for slot = 1, self.slots do
 			READINGS[field][slot] = 0
 		end
 	end
-	for _, field in ipairs(TREND_FIELDS) do
-		TRENDS[field] = {}
-		for w = 1, #TREND_MINUTES do
-			TRENDS[field][w] = 0
-		end
-	end
-	self.READINGS[resource], self.NOW[resource], self.TRENDS[resource] = READINGS, NOW, TRENDS
+	self.READINGS[resource], self.NOW[resource] = READINGS, NOW
 	self.PERIOD[resource] = { sum = 0, count = 0 }
 end
 
@@ -103,12 +92,6 @@ end
 function EconomyTM:Part(resource, none)
 	local storage = self:Now(resource, "storage")
 	return storage > 0 and math.min(1, self:Now(resource, "level") / storage) or none
-end
-
---the slope of a field of the history (income, expense, excess, level) over the last minutes (one of TREND_MINUTES, 0
---the whole game): how much it grows in a minute; 0 with fewer than two entries
-function EconomyTM:Trend(resource, field, minutes)
-	return self.TRENDS[resource][field][self.WINDOW_OF[minutes]]
 end
 
 function EconomyTM:EnergyShort() --the average level of the energy is under ENERGY_SHORT of the storage
@@ -234,9 +217,6 @@ function EconomyTM:readHistory()
 		self.LAST = SAMPLE
 	end
 	self.read = done
-	if levelled then
-		self:trends()
-	end
 end
 
 function EconomyTM:addEntry(FROM, TO, levelled) --the values a second between two samples, and the level read meanwhile
@@ -260,19 +240,9 @@ end
 
 -- the trends
 
-function EconomyTM:trends()
-	for _, resource in ipairs(RESOURCES) do
-		for _, field in ipairs(TREND_FIELDS) do
-			local SLOPES = self.TRENDS[resource][field]
-			for w, minutes in ipairs(TREND_MINUTES) do
-				SLOPES[w] = self:slope(resource, field, minutes)
-			end
-		end
-	end
-end
-
---least squares over the entries of the last minutes (0 all) that have the field, x in minutes: the slope, 0 with fewer
---than two. Around the means: the numbers of the engine are single precision
+--how much a field of the history (income, expense, excess, level) grows in a minute: the slope of the least squares over
+--the entries of the last minutes (0 all) that have the field, 0 with fewer than two. Around the means: the numbers of
+--the engine are single precision
 function EconomyTM:slope(resource, field, minutes)
 	local HISTORY = self.HISTORY
 	local last = HISTORY[#HISTORY].frame
@@ -314,8 +284,8 @@ function EconomyTM:resourceStats(ENTRY, resource) --"metal=income:.. expense:.. 
 		parts[#parts + 1] = string.format(
 			"%d:%+.2f/%+.1f",
 			minutes,
-			self:Trend(resource, STATS_TREND, minutes),
-			self:Trend(resource, "level", minutes)
+			self:slope(resource, STATS_TREND, minutes),
+			self:slope(resource, "level", minutes)
 		)
 	end
 	return string.format(
