@@ -146,12 +146,51 @@ describe("SGO EnemyAM, the threat", function()
 			end)
 		end)
 
+		-- order 134, 1 (pandaro): the true range only for the scouts of the ground
+		describe("FireAt", function()
+			it("a scout is out of the fire where the tower does not reach the centre; a builder is not", function()
+				local grid, TANK = world.grid, unitOf("tank")
+				local EDGE = grid:GridToIndex(3, 1)
+				seen(20, "turret", LAND) -- 500: the centre is at 512
+				local POS = grid.CELLS[EDGE].POS
+				assert.same({ 0, false }, { enemyam:TowersReach(TANK, EDGE), enemyam:FireAt(TANK, EDGE) })
+				assert.same({ 300, 300, 300 }, {
+					enemyam:ThreatFor(TANK, EDGE),
+					enemyam:TowersAt(POS.x, POS.z, TANK),
+					enemyam:TowersAt(POS.x, POS.z),
+				})
+				assert.is_true(enemyam:FireAt(TANK, grid:GridToIndex(2, 1)))
+				seen(21, "flak", LAND)
+				assert.is_true(enemyam:FireAt({ mtype = "air", LAYER = "A" }, EDGE)) -- a plane, in whole cells
+			end)
+
+			it("measured from where the tower stands, till it dies", function()
+				local TANK, EDGE = unitOf("tank"), world.grid:GridToIndex(3, 1)
+				world:place(20, "turret", ENEMY, LAND)
+				world.units[20].x = world.units[20].x + 12
+				enemyam:UnitEnteredLos(20, ENEMY, ALLY, world.ids.turret)
+				assert.is_true(enemyam:FireAt(TANK, EDGE))
+				dead(20)
+				assert.is_false(enemyam:FireAt(TANK, LAND))
+			end)
+
+			it("a mobile enemy in whole cells, as ThreatFor", function()
+				local TANK = unitOf("tank")
+				seen(20, "tank", LAND) -- 300
+				round()
+				for i = 1, world.grid.gridArea do
+					assert.equal(enemyam:ThreatFor(TANK, i) > 0, enemyam:FireAt(TANK, i))
+				end
+				assert.is_true(enemyam:FireAt(TANK, world.grid:GridToIndex(3, 1)))
+			end)
+		end)
+
 		it("TowerMayCover: a tower known, or a dot that never moved within the range of the light tower", function()
 			world.ally.armygm.UNITS.armllt = { RANGE = { G = 430 } }
 			world.ally.armygm.UNITS.corllt = { RANGE = { G = 435 } }
 			local POS = world.grid.CELLS[LAND].POS
 			local function may(dx)
-				return enemyam:TowerMayCover(POS.x + dx, POS.z)
+				return enemyam:TowerMayCover(POS.x + dx, POS.z, unitOf("tank"))
 			end
 			assert.is_false(may(0))
 			world.frame = 1800
@@ -163,7 +202,7 @@ describe("SGO EnemyAM, the threat", function()
 			seen(10, "mex", LAND) -- it is no tower
 			assert.is_false(may(0))
 			seen(20, "turret", LAND) -- its own range
-			assert.same({ true, false }, { may(431), may(3 * 256) })
+			assert.same({ true, false }, { may(300), may(431) }) -- the centres at 256 and 512
 		end)
 
 		it("has the torpedoes in S and W, and the depth charges only in S", function()

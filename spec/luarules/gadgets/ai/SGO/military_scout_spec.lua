@@ -297,28 +297,39 @@ describe("SGO military_scout", function()
 			assert.is_true(militarytm:lineSafe(UNIT, 100, 300, 900, 300))
 		end)
 
-		it("ScoutCosts: ROUTE_COST in the dangers; again when a danger is added or after SCOUT_LOOK_FRAMES", function()
-			local frame = world.frame
-			assert.equal(0, militarytm:ScoutCosts(frame):Get(cell(3, 2)))
-			militarytm.DANGERS[1] = { x = 640, z = 384, reach = 10, frame = frame }
-			assert.equal(ROUTE_COST, militarytm:ScoutCosts(frame):Get(cell(3, 2)))
+		it("ScoutCosts: ROUTE_COST in the dangers; again when a danger is added or at another frame", function()
+			local frame, UNIT = world.frame, scout.UNIT
+			assert.equal(0, militarytm:ScoutCosts(frame, UNIT):Get(cell(3, 2)))
+			danger(640, 384, 10)
+			assert.equal(ROUTE_COST, militarytm:ScoutCosts(frame, UNIT):Get(cell(3, 2)))
 			militarytm.DANGERS[1].x = 128
-			assert.equal(ROUTE_COST, militarytm:ScoutCosts(frame + SCOUT_LOOK_FRAMES - 1):Get(cell(3, 2)))
-			assert.equal(0, militarytm:ScoutCosts(frame + SCOUT_LOOK_FRAMES):Get(cell(3, 2)))
+			assert.equal(ROUTE_COST, militarytm:ScoutCosts(frame, UNIT):Get(cell(3, 2)))
+			assert.equal(0, militarytm:ScoutCosts(frame + 1, UNIT):Get(cell(3, 2)))
 		end)
 
-		it(
-			"ScoutCosts: the cells near a blob that shoots on the ground (BlobCosts), after SCOUT_LOOK_FRAMES",
-			function()
-				local i = cell(3, 2)
-				assert.equal(0, militarytm:ScoutCosts(world.frame):Get(i))
-				world.blobs.G[1] = M.newBlob(1, 640, 384, 10)
-				assert.equal(0, militarytm:ScoutCosts(world.frame):Get(i))
-				assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame + SCOUT_LOOK_FRAMES):Get(i))
-				world.blobs.G[1].KNOWN.THREAT.G = 0
-				assert.equal(0, militarytm:ScoutCosts(world.frame + 2 * SCOUT_LOOK_FRAMES):Get(i))
+		it("ScoutCosts: under fire a cell costs as much as the whole map in a reach, for the type that asks", function()
+			local HOVER = { mtype = "hover" }
+			world.ai.enemyam.FireAt = function(_, UNIT, i)
+				return i == (UNIT == HOVER and cell(2, 2) or cell(3, 2))
 			end
-		)
+			local function costs(UNIT)
+				local COSTS = militarytm:ScoutCosts(world.frame, UNIT)
+				return { COSTS:Get(cell(2, 2)), COSTS:Get(cell(3, 2)) }
+			end
+			assert.same({ 2 * ROUTE_COST, 4 * ROUTE_COST }, costs(scout.UNIT)) -- next to it, twice the reach
+			assert.same({ 4 * ROUTE_COST, 2 * ROUTE_COST }, costs(HOVER))
+			assert.same({ 2 * ROUTE_COST, 4 * ROUTE_COST }, costs(scout.UNIT))
+		end)
+
+		it("ScoutCosts: the cells near a blob that shoots on the ground (BlobCosts), at the next frame", function()
+			local i, UNIT = cell(3, 2), scout.UNIT
+			assert.equal(0, militarytm:ScoutCosts(world.frame, UNIT):Get(i))
+			world.blobs.G[1] = M.newBlob(1, 640, 384, 10)
+			assert.equal(0, militarytm:ScoutCosts(world.frame, UNIT):Get(i))
+			assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame + 1, UNIT):Get(i))
+			world.blobs.G[1].KNOWN.THREAT.G = 0
+			assert.equal(0, militarytm:ScoutCosts(world.frame + 2, UNIT):Get(i))
+		end)
 	end)
 
 	-- order 95, 14: a cell whose road is in danger is not picked; with no other the scout goes back toward the base
@@ -627,11 +638,11 @@ describe("SGO military_scout", function()
 		end)
 
 		it("ScoutCosts: again with a new danger though an old one was forgotten, as many as before", function()
-			militarytm.DANGERS[1] = { x = 128, z = 128, reach = 10, frame = world.frame }
-			militarytm:ScoutCosts(world.frame)
-			militarytm.DANGERS = {}
+			danger(128, 128, 10)
+			militarytm:ScoutCosts(world.frame, scout.UNIT)
+			militarytm:EnemyDead(5000)
 			danger(640, 384, 10)
-			assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame):Get(cell(3, 2)))
+			assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame, scout.UNIT):Get(cell(3, 2)))
 		end)
 
 		-- the true PathGM, on a part for every cell, all open: the roads after the first of a pick come from one search
@@ -761,11 +772,11 @@ describe("SGO military_scout", function()
 			end)
 
 			it("costs written again leave nothing to read of a search with the ones of before", function()
-				pathgm:Fan("bot", 100, 100, militarytm:ScoutCosts(world.frame))
-				militarytm:ScoutCosts(world.frame)
+				pathgm:Fan("bot", 100, 100, militarytm:ScoutCosts(world.frame, scout.UNIT))
+				militarytm:ScoutCosts(world.frame, scout.UNIT)
 				assert.equal(1, pathgm.fanFrom)
 				danger(640, 384, 10)
-				militarytm:ScoutCosts(world.frame)
+				militarytm:ScoutCosts(world.frame, scout.UNIT)
 				assert.is_nil(pathgm.fanFrom)
 			end)
 
@@ -812,6 +823,212 @@ describe("SGO military_scout", function()
 				dangers(2)
 				assert.equal(0, picked(100, 100)[1])
 				assert.same({ 2, 0 }, { searches, fans })
+			end)
+
+			-- order 134, 1 (pandaro): the towers by their true range, on a map of 16 x 12 cells, with the true threat
+			describe("between the towers", function()
+				local LLT = 430 -- the range of a light tower
+
+				local function tower(id, x, z)
+					building(id, "armllt", x, z, "turret")
+					local BUILDING = world.statics[id]
+					BUILDING.UNIT.isImmobile, BUILDING.UNIT.maxRange = true, LLT
+					BUILDING.UNIT.THREAT = { G = 85, A = 0, S = 0, W = 85 }
+					BUILDING.UNIT.RANGE = { G = LLT, A = 0, S = 0, W = LLT }
+					world.ai.enemyam:AddStaticThreat(BUILDING)
+				end
+
+				-- a tower comes into sight
+				local function seen(id, x, z)
+					tower(id, x, z)
+					militarytm:ScoutSeen(id, world.statics[id].UNIT, x, z, world.frame)
+				end
+
+				local function centre(X, Z)
+					return 256 * X - 128, 256 * Z - 128
+				end
+
+				local function only(i) -- the cell i alone is worth a trip
+					for j = 1, world.grid.gridArea do
+						world.ages[j] = 0
+					end
+					world.ages[i] = 5400
+				end
+
+				-- how close to x, z the road of the scout passes
+				local function closest(x, z)
+					local fromX, fromZ = scout:Position()
+					local least, ROUTE = math.huge, scout.ROUTE
+					for k = 1, scout.routeCount do
+						local toX, toZ = ROUTE[2 * k - 1], ROUTE[2 * k]
+						for s = 0, 50 do
+							local px, pz = fromX + (toX - fromX) * s / 50, fromZ + (toZ - fromZ) * s / 50
+							least = math.min(least, math.sqrt((px - x) ^ 2 + (pz - z) ^ 2))
+						end
+						fromX, fromZ = toX, toZ
+					end
+					return least
+				end
+
+				before_each(function()
+					world.sideX, world.sideZ = 16, 12
+					world.grid:Init()
+					local enemyam, EnemyAM = world.ai.enemyam, world.env.EnemyAM
+					for _, name in ipairs({
+						"initThreat",
+						"makeThreatMobile",
+						"countReach",
+						"AddStaticThreat",
+						"ThreatFor",
+						"ThreatParts",
+						"TowersReach",
+						"FireAt",
+					}) do
+						enemyam[name] = EnemyAM[name]
+					end
+					world.ai.controlam.Changed = function() end
+					enemyam:initThreat()
+					world.starts[SgoTeam.TEAM] = nil
+					truePath(world)
+				end)
+
+				it("a gap wide between the true ranges, that the range in whole cells closes: it passes", function()
+					local x, z = centre(8, 6)
+					world.units[scout.id].x, world.units[scout.id].z = centre(2, 6)
+					tower(950, x, 256 * 4 - 70) -- its range ends at 954 + 430 = 1384
+					tower(951, x, 256 * 7 + 100) -- at 1892 - 430 = 1462
+					tower(952, x, 100) -- the rest of the column
+					tower(953, x, 2700)
+					for Z = 1, 12 do
+						assert.is_true(world.ai.enemyam:ThreatFor(scout.UNIT, cell(8, Z)) > 0)
+					end
+					only(cell(14, 6))
+					assert.equal(cell(14, 6), pick())
+					assert.is_true(closest(x, z) < 1)
+				end)
+
+				it("a way around within the margin: it takes it, and the cell is not closed", function()
+					local x, z = centre(8, 6)
+					world.units[scout.id].x, world.units[scout.id].z = centre(3, 6)
+					tower(950, x, z)
+					local BLOB = M.newBlob(1, x, z, 85) -- all the map is within its reach
+					BLOB.KNOWN.RANGE.G = 4000
+					world.blobs.STATIC[1] = BLOB
+					only(cell(13, 6))
+					assert.equal(cell(13, 6), pick())
+					assert.same({}, militarytm.REFUSED)
+					assert.is_true(closest(x, z) > 256)
+				end)
+
+				it("a tower new on its road: the same cell and the same trip, by another road, no danger", function()
+					local x, z = centre(8, 6)
+					world.units[scout.id].x, world.units[scout.id].z = centre(3, 6)
+					only(cell(13, 6))
+					assert.equal(cell(13, 6), pick())
+					assert.is_true(closest(x, z) < 1)
+					local orders = #world.orders
+					world.frame = world.frame + HUNT
+					seen(950, x, z)
+					assert.equal("tower", scout.alarm)
+					militarytm:scoutAlarms(world.frame)
+					assert.same({ cell(13, 6), true, orders + 1, {}, {}, {} }, {
+						scout.targetCell,
+						scout.TRIP.on,
+						#world.orders,
+						militarytm.DANGERS,
+						militarytm.REFUSED,
+						militarytm.SCOUT_ENDS,
+					})
+					assert.is_true(closest(x, z) > 256)
+					world.units[scout.id].x, world.units[scout.id].z = scout.ROUTE[1], scout.ROUTE[2]
+					militarytm:ScoutHit(scout, SgoTeam.engineUnit(world, 950)) -- its road is clear: it goes on
+					seen(951, centre(8, 11)) -- out of its road
+					assert.same({ nil, {} }, { scout.alarm, militarytm.DANGERS })
+				end)
+
+				it(
+					"by chance, among three towers: a cell that the fire does not cut off is hardly ever closed",
+					function()
+						local state = 7
+						local function chance(n) -- from 1 to n
+							state = (state * 1103515245 + 12345) % 2147483648
+							return math.floor(state / 65536) % n + 1
+						end
+						local open, cut = 0, 0
+						for round = 1, 150 do
+							world.ai.enemyam:initThreat()
+							for k = 1, 3 do
+								tower(1000 + 10 * round + k, chance(4095), chance(3071))
+							end
+							local x, z, i = chance(4095), chance(3071), chance(192)
+							if
+								militarytm:lookOpen(scout.UNIT, x, z)
+								and militarytm.OPEN_AT[i] == militarytm.openStamp
+							then
+								world.frame, open = world.frame + 1, open + 1
+								local POS = world.grid.CELLS[i].POS
+								militarytm:scoutPath(scout, x, z, POS.x, POS.z, world.frame)
+								cut = cut + (militarytm:roadSafe(scout, x, z) and 0 or 1)
+							end
+						end
+						assert.is_true(open > 80 and cut <= open / 20, open .. " " .. cut)
+					end
+				)
+
+				it(
+					"a tower found when it has the scout in its range already: the road leaves it, not by the tower",
+					function()
+						local x, z = centre(8, 6)
+						world.units[scout.id].x, world.units[scout.id].z = centre(5, 6)
+						only(cell(13, 6))
+						pick()
+						assert.is_true(closest(x, z) < 50)
+						world.frame = world.frame + HUNT
+						tower(950, x, z)
+						world.ai.enemyam:countReach(world.statics[950], -1)
+						world.statics[950].UNIT.RANGE.G = 800 -- the scout is at 768
+						world.ai.enemyam:countReach(world.statics[950], 1)
+						militarytm:ScoutSeen(950, world.statics[950].UNIT, x, z, world.frame)
+						militarytm:scoutAlarms(world.frame)
+						assert.equal(cell(13, 6), scout.targetCell)
+						assert.is_true(closest(x, z) > 700, closest(x, z))
+					end
+				)
+
+				it(
+					"in an attack: a tower new near it that hits the ground ends it, one that does not goes unseen",
+					function()
+						local x, z = scout:Position()
+						scout.aggress, scout.TRIP.prey = 901, "armmex"
+						tower(950, x + 100, z)
+						local UNIT = world.statics[950].UNIT
+						UNIT.THREAT.G, UNIT.RANGE.G = 0, 0
+						militarytm:ScoutSeen(950, UNIT, x + 100, z, world.frame)
+						assert.is_nil(scout.alarm)
+						UNIT.THREAT.G, UNIT.RANGE.G = 85, LLT
+						militarytm:ScoutSeen(950, UNIT, x + 100, z, world.frame)
+						assert.equal("danger", scout.alarm)
+					end
+				)
+
+				it("a tower new over its cell: another cell, as before", function()
+					world.units[scout.id].x, world.units[scout.id].z = centre(3, 6)
+					only(cell(13, 6))
+					pick()
+					world.ages[cell(3, 10)] = 100
+					seen(950, centre(13, 6))
+					militarytm:scoutAlarms(world.frame)
+					assert.same({ cell(3, 10), 1 }, { scout.targetCell, militarytm.SCOUT_ENDS.danger })
+				end)
+
+				it("scoutfire: the cells that the range in whole cells closes and the true one opens", function()
+					world.env.DebugGM.BLACKBOX = true
+					local x, z = centre(8, 6)
+					tower(950, x, z) -- in whole cells 13, within 430 of its middle 9
+					world.ai.enemyam.THREAT_MOBILE.G:Set(cell(8, 8), 50)
+					militarytm:turnScouts(world.frame)
+					assert.equal(1, #M.lines(" scoutfire def=armflea cells=192 grid=13 reach=9 open=4 mobile=1$"))
+				end)
 			end)
 
 			it("lookOpen: a way by a corner is a way; behind a wall nothing is reached", function()
@@ -1013,9 +1230,9 @@ describe("SGO military_scout", function()
 
 		it("ScoutCosts are made again when a danger ends", function()
 			danger(640, 384, 10)
-			assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame):Get(cell(3, 2)))
+			assert.equal(ROUTE_COST, militarytm:ScoutCosts(world.frame, scout.UNIT):Get(cell(3, 2)))
 			militarytm:EnemyDead(5000)
-			assert.equal(0, militarytm:ScoutCosts(world.frame):Get(cell(3, 2)))
+			assert.equal(0, militarytm:ScoutCosts(world.frame, scout.UNIT):Get(cell(3, 2)))
 		end)
 
 		describe("the end of the retreat", function()

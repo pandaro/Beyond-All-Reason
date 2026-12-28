@@ -1149,6 +1149,12 @@ local function newAI(world)
 		ThreatParts = function(_, _, i)
 			return world.threat[i] or 0, world.mobileThreat[i] or 0
 		end,
+		TowersReach = function(_, _, i)
+			return world.threat[i] or 0
+		end,
+		FireAt = function(self, UNIT, i)
+			return self:ThreatFor(UNIT, i) > 0
+		end,
 		-- world.threat as the metal of the turrets that cover the cell
 		RoadCosts = function()
 			local COSTS = world.grid:NewDense(0)
@@ -1246,8 +1252,8 @@ local function newAI(world)
 			return world.env.EnemyAM.TowersAt(self, ...)
 		end,
 		UNKNOWN_STATIC = {}, -- the buildings of which the radar gives only the place: a spec writes them
-		TowerMayCover = function(self, x, z)
-			return world.env.EnemyAM.TowerMayCover(self, x, z)
+		TowerMayCover = function(self, x, z, UNIT)
+			return world.env.EnemyAM.TowerMayCover(self, x, z, UNIT)
 		end,
 		TowerOver = function(self, x, z, farX, farZ)
 			return world.env.EnemyAM.TowerOver(self, x, z, farX, farZ)

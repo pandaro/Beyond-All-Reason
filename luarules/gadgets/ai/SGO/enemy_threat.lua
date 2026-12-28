@@ -4,7 +4,8 @@ shard_include("schedule")
 shard_include("faction_lists")
 
 --where the enemies shoot, in metal, by the layer they hit, methods of EnemyAM: the buildings by the events, the mobile
---enemies in the steps of UpdateThreat, a turn of its own in the calendar (ai.lua)
+--enemies in the steps of UpdateThreat, a turn of its own in the calendar (ai.lua). For the scouts of the ground only, the
+--towers by their true range (TOWERS_REACH, FireAt): in the threat it is rounded up to whole cells
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 --elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
@@ -20,6 +21,9 @@ EnemyAM.AVOID_COST = AVOID_COST
 
 function EnemyAM:initThreat()
 	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events
+	--of the buildings: the ones whose true range, from where they stand, holds the centre of the cell. Counts, by the events
+	self.TOWERS_REACH = Toolbox.NewThreat(self.ai.gridgm)
+	self.REACH_CELLS = {} ---@type integer[] of countReach, used again
 	self.THREAT_CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
 	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
 	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
@@ -53,6 +57,19 @@ end
 function EnemyAM:ThreatParts(UNIT, i) --the same, of the enemy turrets and of the mobile enemies apart
 	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	return self.THREAT_STATIC[layer]:Get(i), self.THREAT_MOBILE[layer]:Get(i)
+end
+
+--the enemy buildings known whose true range holds the centre of the cell i, for a unit of type UNIT: how many
+function EnemyAM:TowersReach(UNIT, i)
+	return self.TOWERS_REACH[Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))]:Get(i)
+end
+
+--a scout of type UNIT is under fire in the cell i (order 134, pandaro): on the ground, of a tower that truly reaches its
+--centre (TowersReach) or of a mobile enemy, as ThreatFor counts it; in the air, ThreatFor
+function EnemyAM:FireAt(UNIT, i)
+	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
+	local STATIC = layer == "A" and self.THREAT_STATIC or self.TOWERS_REACH
+	return STATIC[layer]:Get(i) > 0 or self.THREAT_MOBILE[layer]:Get(i) > 0
 end
 
 --the costs of a road of a unit of type UNIT (order 33, pandaro), for the second road of ControlAM:SafeRoad (PathGM:
@@ -94,10 +111,11 @@ function EnemyAM:TowersAt(x, z, UNIT)
 	return UNIT and (self:ThreatParts(UNIT, i)) or self.THREAT_STATIC.G:Get(i)
 end
 
---an enemy tower may fire at x, z on the ground (pandaro, 24 December): one known (TowersAt), or a building of which the
---radar gives only the place (UNKNOWN_STATIC), by the range of a light tower: the least of the ones of the factions
-function EnemyAM:TowerMayCover(x, z)
-	if self:TowersAt(x, z) > 0 then
+--an enemy tower may fire at a scout of type UNIT at x, z (pandaro, 24 December): one known (TowersReach), or a building of
+--which the radar gives only the place (UNKNOWN_STATIC), by the range of a light tower: the least of the ones of the factions
+function EnemyAM:TowerMayCover(x, z, UNIT)
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	if i and self:TowersReach(UNIT, i) > 0 then
 		return true
 	end
 	if not self.lightRange then
@@ -208,12 +226,31 @@ end
 
 -- THREAT_STATIC: only the events change it (addStatic, removeStatic)
 
+function EnemyAM:countReach(BUILDING, count) --count more in TOWERS_REACH, in the cells it truly reaches on the surface or under it
+	local grid, UNIT, POS = self.ai.gridgm, BUILDING.UNIT, BUILDING.POS
+	local X, Z = grid:IndexToGrid(BUILDING.INDEX)
+	for _, layer in ipairs(LAYERS) do
+		local range = layer ~= "A" and UNIT.THREAT[layer] > 0 and UNIT.RANGE[layer] or 0
+		local CELLS = range > 0 and grid:AreaCells(X, Z, grid:RangeInCells(range), self.REACH_CELLS) or 0
+		for n = 1, CELLS do
+			local i = self.REACH_CELLS[n]
+			local CENTRE = grid.CELLS[i].POS
+			if Toolbox.DistanceSquared(CENTRE.x, CENTRE.z, POS.x, POS.z) <= range * range then
+				self.TOWERS_REACH[layer]:Add(i, count)
+			end
+		end
+	end
+end
+
 function EnemyAM:AddStaticThreat(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
+	self:countReach(BUILDING, 1)
+	BUILDING.seen = self.game:Frame() ---@type integer when it was found (MilitaryTM:towerSeen)
 	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.THREAT_CHANGED)
 	self.ai.controlam:Changed(self.THREAT_CHANGED)
 end
 
 function EnemyAM:RemoveStaticThreat(BUILDING)
+	self:countReach(BUILDING, -1)
 	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.THREAT_CHANGED)
 	self.ai.controlam:Changed(self.THREAT_CHANGED)
 end

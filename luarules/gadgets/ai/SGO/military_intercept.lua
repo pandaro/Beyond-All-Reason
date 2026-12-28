@@ -315,19 +315,19 @@ function MilitaryTM:scoutLeak(scout, x, z, frame)
 	local far = math.max(0, (scout.UNIT.sightDistance or 0) - MilitaryTM.LINE_MOVE)
 	local distance = Toolbox.Distance(x, z, blobX, blobZ)
 	local t = distance > 0 and far / distance or 0
-	local toX, toZ = self:outOfTowers(x, z, blobX + (x - blobX) * t, blobZ + (z - blobZ) * t)
+	local toX, toZ = self:outOfTowers(scout.UNIT, x, z, blobX + (x - blobX) * t, blobZ + (z - blobZ) * t)
 	self:linePlace(scout, toX, toZ, frame)
 end
 
---the last point of the straight way from x, z to toX, toZ before an enemy tower may fire at it (EnemyAM:TowerMayCover),
---looked at every half cell. Who starts where one may leaves it, on its way or, if that never does, to clearOfTowers
-function MilitaryTM:outOfTowers(x, z, toX, toZ)
+--the last point of the straight way of a scout of type UNIT from x, z to toX, toZ before an enemy tower may fire at it
+--(EnemyAM:TowerMayCover), looked at every half cell. Who starts where one may leaves it, on its way or, if that never does, to clearOfTowers
+function MilitaryTM:outOfTowers(UNIT, x, z, toX, toZ)
 	local enemyam = self.ai.enemyam
 	local steps = math.max(1, math.ceil(Toolbox.Distance(x, z, toX, toZ) / self.ai.gridgm.gridSizeHalf))
 	local out, lastX, lastZ = false, nil, nil ---@type boolean, number?, number?
 	for s = 0, steps do
 		local px, pz = x + (toX - x) * s / steps, z + (toZ - z) * s / steps
-		if not enemyam:TowerMayCover(px, pz) then
+		if not enemyam:TowerMayCover(px, pz, UNIT) then
 			out, lastX, lastZ = true, px, pz
 		elseif out then
 			break

@@ -674,9 +674,9 @@ describe("SGO military_intercept", function()
 
 		it("under a tower already: it goes out, on its way or else toward the base", function()
 			world.threat[cell(4, 1)] = 85 -- it starts there: from 768 to 1024
-			assert.same({ 578, 128 }, { militarytm:outOfTowers(1000, 128, 578, 128) })
+			assert.same({ 578, 128 }, { militarytm:outOfTowers(scout.UNIT, 1000, 128, 578, 128) })
 			world.threat[cell(3, 1)] = 85
-			local x, z = militarytm:outOfTowers(1000, 128, 578, 128)
+			local x, z = militarytm:outOfTowers(scout.UNIT, 1000, 128, 578, 128)
 			assert.same({ militarytm:clearOfTowers(1000, 128) }, { x, z })
 			assert.equal(0, world.ai.enemyam:TowersAt(x, z))
 		end)
