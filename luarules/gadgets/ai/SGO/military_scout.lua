@@ -963,6 +963,7 @@ end
 --an enemy in sight (EnemyAM:InSight) within the reach of the armed scout that it hits with nobody hitting it (hitsSafe;
 --the prey first, then the closest) and that no scout gave up (PREY_LEFT): it attacks it; true if so
 function MilitaryTM:preyFor(scout, x, z, frame)
+	self:ScoutWant()
 	local reach = (scout.UNIT.sightDistance or 0) * (1 + self.scoutPush)
 	local best, bestPrey, closest = nil, false, math.huge ---@type integer?, boolean, number
 	local enemyam = self.ai.enemyam ---@type table

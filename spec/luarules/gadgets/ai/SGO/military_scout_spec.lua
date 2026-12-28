@@ -1258,6 +1258,8 @@ describe("SGO military_scout", function()
 
 	describe("the aggression", function()
 		it("preyFor: a prey within the sight of the scout times 1 + push, the prey before the closest", function()
+			sighted(true, true)
+			world.seen = 1 -- all is known: no push
 			ranged(enemy(900, "armpw", 300, 100, "raider"), 100) -- under the 140 of the flea
 			enemy(901, "armck", 600, 100, "con")
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
@@ -1269,9 +1271,15 @@ describe("SGO military_scout", function()
 			militarytm:endAggress(scout, "killed", world.frame)
 			world.units[900].x = 100 + SIGHT + 1
 			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
-			militarytm.scoutPush = 1
+			sighted(false, false)
+			world.seen = 0 -- nothing is known, and nobody else asks ScoutWant
+			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
+			world.frame = world.frame + SCOUT_LOOK_FRAMES
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
-			militarytm.scoutPush = 0
+			militarytm:endAggress(scout, "killed", world.frame)
+			sighted(true, true)
+			world.seen, world.frame = 1, world.frame + SCOUT_LOOK_FRAMES
+			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
 			scout.UNIT = setmetatable({ sightDistance = SIGHT + 10 }, { __index = scout.UNIT }) -- a scout that sees farther
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
 		end)
