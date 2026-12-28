@@ -120,37 +120,25 @@ end
 
 -- TERRAIN
 
-function MapGM:terrain() --heights, water and slope of every cell
+function MapGM:terrain() --the water of every cell
 	local grid = self.ai.gridgm
 	self.TERRAIN = {}
-	self.TERRAIN.LOWEST = grid:NewDense() --the lowest ground
-	self.TERRAIN.HIGHEST = grid:NewDense() --the highest ground
 	self.TERRAIN.DEPTH = grid:NewDense() --the deepest water, 0 on land
-	self.TERRAIN.SLOPE = grid:NewDense() --the steepest ground, 0 flat and 1 vertical
 	for i = 1, grid.gridArea do
-		local lowest, highest, slope = self:cellGround(grid.CELLS[i])
-		self.TERRAIN.LOWEST:Set(i, lowest)
-		self.TERRAIN.HIGHEST:Set(i, highest)
-		self.TERRAIN.DEPTH:Set(i, math.max(0, -lowest))
-		self.TERRAIN.SLOPE:Set(i, slope)
+		self.TERRAIN.DEPTH:Set(i, math.max(0, -self:lowestGround(grid.CELLS[i])))
 	end
 end
 
-function MapGM:cellGround(CELL) --the lowest and highest ground height and the steepest slope of a cell, every SAMPLE_STEP elmos
+function MapGM:lowestGround(CELL) --the lowest ground height of a cell, every SAMPLE_STEP elmos
 	local grid = self.ai.gridgm
 	local reach = grid.gridSizeHalf - SAMPLE_STEP / 2
-	local lowest, highest = math.huge, -math.huge
-	local steepest = 0 ---@type number
+	local lowest = math.huge
 	for x = CELL.POS.x - reach, CELL.POS.x + reach, SAMPLE_STEP do
 		for z = CELL.POS.z - reach, CELL.POS.z + reach, SAMPLE_STEP do
-			local y = self.map:GetGroundHeight(x, z)
-			local _, _, _, slope = Spring.GetGroundNormal(x, z) --the slope the engine checks against a unit's maxslope
-			lowest = math.min(lowest, y)
-			highest = math.max(highest, y)
-			steepest = math.max(steepest, slope)
+			lowest = math.min(lowest, self.map:GetGroundHeight(x, z))
 		end
 	end
-	return lowest, highest, steepest
+	return lowest
 end
 
 -- PASSABLE: the rule of the engine on its squares, and the components it makes for every mtype

@@ -71,7 +71,6 @@ describe("SGO ControlAM", function()
 		local ally = world.ally
 		local mapgm = ally.mapgm
 		mapgm.Linked = linked
-		mapgm.TERRAIN.LOWEST, mapgm.TERRAIN.HIGHEST = world.grid:NewDense(10), world.grid:NewDense(10)
 		mapgm.TERRAIN.PASSABLE, mapgm.NETWORKS = {}, {}
 		mapgm.EXAMPLES = EXAMPLES
 		mapgm.BUILDABLE = world.grid:NewDense(1)

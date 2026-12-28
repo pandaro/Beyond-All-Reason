@@ -571,35 +571,26 @@ end)
 
 describe("SGO MapGM", function()
 	describe("terrain", function()
-		it("measures heights, water and slope of every cell", function()
+		it("measures the water of every cell", function()
 			local mapgm, gridgm = boot(wallAndWater())
 			local land, wall, water = gridgm:GridToIndex(1, 1), gridgm:GridToIndex(3, 4), gridgm:GridToIndex(6, 2)
-			local TERRAIN = mapgm.TERRAIN
+			local DEPTH = mapgm.TERRAIN.DEPTH
 
-			assert.same({ 10, 10 }, { TERRAIN.LOWEST:Get(land), TERRAIN.HIGHEST:Get(land) })
-			assert.same({ -100, -100 }, { TERRAIN.LOWEST:Get(water), TERRAIN.HIGHEST:Get(water) })
-			assert.same({ 0, 0, 100 }, { TERRAIN.DEPTH:Get(land), TERRAIN.DEPTH:Get(wall), TERRAIN.DEPTH:Get(water) })
-			assert.same({ FLAT, STEEP }, { TERRAIN.SLOPE:Get(land), TERRAIN.SLOPE:Get(wall) })
+			assert.same({ 0, 0, 100 }, { DEPTH:Get(land), DEPTH:Get(wall), DEPTH:Get(water) })
 		end)
 
-		it("finds a hill under one sample of a cell, and the shore of a cell half in water", function()
+		it("finds a pond under one sample of a cell, and the shore of a cell half in water", function()
 			local mapgm, gridgm = boot({
 				height = function(x, z)
 					if x == 112 and z == 176 then
-						return 90
+						return -50
 					end
 					return x > 256 and x < 384 and -30 or 10
 				end,
 			})
-			local TERRAIN = mapgm.TERRAIN
-			local shore = gridgm:GridToIndex(2, 1)
+			local DEPTH = mapgm.TERRAIN.DEPTH
 
-			assert.same({ 10, 90 }, { TERRAIN.LOWEST:Get(1), TERRAIN.HIGHEST:Get(1) })
-			assert.same({ -30, 10, 30 }, {
-				TERRAIN.LOWEST:Get(shore),
-				TERRAIN.HIGHEST:Get(shore),
-				TERRAIN.DEPTH:Get(shore),
-			})
+			assert.same({ 50, 30 }, { DEPTH:Get(1), DEPTH:Get(gridgm:GridToIndex(2, 1)) })
 		end)
 	end)
 

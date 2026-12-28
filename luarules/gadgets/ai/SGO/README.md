@@ -71,7 +71,7 @@ The table is the place of every module. What does not follow the levels is in [W
 | --- | --- | --- | --- |
 | 0 | `GridGM` | global | the grid of 256 elmo cells and its tools: layers, flood fill, spread, distances |
 | 0 | `ArmyGM` | global | what every unit is: movement, weapons, economy, category, threat; the types that keep a team alive (`LIVING`) |
-| 0 | `MapGM` | global | heights, mobility networks, metal and geo spots, room to build |
+| 0 | `MapGM` | global | depth of the water, mobility networks, metal and geo spots, room to build |
 | 0 | `ZonesGM` | global | zones (open spaces), chokes between them |
 | 0 | `PathGM` | global | shortest paths on the cells; a path with no costs is kept until the room for them is full, one with costs is searched every time, but many from one place may share a search (`Fan`); who asks gives the labs that are in the way (`AlliesAM.LAB_LIST`) |
 | 0 | `BuildGM` | global | where the terrain lets every building stand, by the engine's rule |
@@ -393,7 +393,7 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 
 | Grid or list | Module | Scope | Content |
 | --- | --- | --- | --- |
-| `TERRAIN` | `MapGM` | global | heights, depth, passable part for each movement type |
+| `TERRAIN` | `MapGM` | global | depth, passable part for each movement type |
 | `NETWORKS` | `MapGM` | global | the connected network of each movement type |
 | `RESOURCES`, `SPOT_GROUPS` | `MapGM` | global | metal and geo spots, groups of spots |
 | `BUILDABLE`, `BUILDABLE_SUB` | `MapGM` | global | room for a large lab, on land and under water |
