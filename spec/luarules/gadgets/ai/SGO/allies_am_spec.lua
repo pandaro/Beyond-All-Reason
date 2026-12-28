@@ -148,16 +148,42 @@ describe("SGO AlliesAM", function()
 			return world.calls
 		end
 
-		it("tells the cover a turret of any team of the alliance once, when the round ends", function()
+		it("tells the cover a turret with no event once, at the count of its team, of any of the alliance", function()
 			world:place(10, "turret", 1, LAND)
 			world:place(11, "flak", 2, 5)
 			world:turn(alliesam)
-			assert.same({}, world.calls)
+			assert.same({ { "AddTurret", "turret", LAND } }, world.calls)
 
 			world:turn(alliesam)
-			assert.same({ { "AddTurret", "flak", 5 }, { "AddTurret", "turret", LAND } }, world.calls)
+			assert.same({ { "AddTurret", "turret", LAND }, { "AddTurret", "flak", 5 } }, world.calls)
 			assert.same({}, roundCalls())
 			assert.same({}, roundCalls())
+		end)
+
+		-- order 125
+		it("tells a turret at the event that finishes, gives, takes or kills it, once, and not at the count", function()
+			local turret = world.ids.turret
+			local function told(event, teamId) -- what the cover was told by the event, nothing by the round after it
+				world.calls = {}
+				alliesam[event](alliesam, world:engineUnit(10), turret, teamId)
+				local calls = world.calls
+				if event == "UnitDead" then -- taken by nobody yet, or dead: the engine does not count it
+					world.units[10] = nil
+				end
+				assert.same({}, roundCalls())
+				return calls
+			end
+			local ADDED, REMOVED = { { "AddTurret", "turret", LAND } }, { { "RemoveTurret", "turret", LAND } }
+			world:place(10, "turret", 1, LAND).nanoframe = true
+			assert.same({}, told("UnitCreated", 1))
+			world.units[10].nanoframe = nil
+			assert.same(ADDED, told("UnitBuilt", 1))
+			assert.same(REMOVED, told("UnitDead", 1))
+			world:place(10, "turret", 2, LAND)
+			assert.same(ADDED, told("UnitGiven", 2))
+			assert.same(REMOVED, told("UnitDead", 2))
+			world:place(10, "turret", 1, LAND)
+			assert.same(ADDED, told("UnitBuilt", 1)) -- its creation went unheard
 		end)
 
 		it("tells only the immobile armed ones that are built, in the map, and ours", function()
@@ -173,7 +199,7 @@ describe("SGO AlliesAM", function()
 			assert.same({ { "AddTurret", "turret", LAND } }, roundCalls())
 		end)
 
-		it("tells a turret that is gone at the end of the round, and forgets it", function()
+		it("tells a turret gone with no event at the end of the round, and forgets it", function()
 			for unitID = 10, 13 do
 				world:place(unitID, "turret", 1, unitID - 5)
 			end
@@ -202,12 +228,13 @@ describe("SGO AlliesAM", function()
 			world:place(10, "turret", 1, LAND)
 			round()
 			world:place(10, "flak", 1, LAND)
-			assert.same({ { "AddTurret", "flak", LAND }, { "RemoveTurret", "turret", LAND } }, roundCalls())
+			assert.same({ { "RemoveTurret", "turret", LAND }, { "AddTurret", "flak", LAND } }, roundCalls())
 
+			world.calls = {}
 			alliesam:UnitDead(world:engineUnit(10)) -- the same type in another place: the events tell it
 			world:place(10, "flak", 1, 5)
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.flak, 1)
-			assert.same({ { "AddTurret", "flak", 5 }, { "RemoveTurret", "flak", LAND } }, roundCalls())
+			assert.same({ { "RemoveTurret", "flak", LAND }, { "AddTurret", "flak", 5 } }, world.calls)
 			assert.equal("flak", alliesam:Unit(10).UNIT.name)
 			assert.same({}, roundCalls())
 		end)

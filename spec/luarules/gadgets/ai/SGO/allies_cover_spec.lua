@@ -106,6 +106,27 @@ describe("SGO AlliesAM, the cover", function()
 		)
 	end)
 
+	-- order 125
+	it(
+		"CellDefence: a tower counts once, under way, finished in the same frame and after the count; dead, no more",
+		function()
+			world.DEFS[world.ids.turret].category = "turret"
+			local unit = world:place(10, "turret", 1, LAND)
+			unit.nanoframe = true
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
+			assert.equal(300, alliesam:CellDefence(1, LAND))
+			unit.nanoframe = nil
+			alliesam:UnitBuilt(world:engineUnit(10), world.ids.turret, 1)
+			assert.equal(300, alliesam:CellDefence(1, LAND))
+			assert.equal(1, #world.changed)
+			round()
+			assert.equal(300, alliesam:CellDefence(1, LAND))
+			alliesam:UnitDead(world:engineUnit(10))
+			assert.equal(0, alliesam:CellDefence(1, LAND))
+			assert.equal(2, #world.changed)
+		end
+	)
+
 	it("Covered: a tower of the team there, under way or planned; with allied one there of any team", function()
 		local turret, x, z = world.ids.turret, world.grid.CELLS[LAND].POS.x, world.grid.CELLS[LAND].POS.z
 		world.DEFS[turret].category = "turret"

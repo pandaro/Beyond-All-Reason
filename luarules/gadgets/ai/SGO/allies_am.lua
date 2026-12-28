@@ -22,8 +22,8 @@ shard_include("faction_lists")
 --only. TeamCovers tells whether a place is in range of a tower of a team, InRadar in reach of a radar of the alliance; Near and
 --StripMetal our metal in the strip of a shot. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
---of the alliance that are finished and in the map, for the cover (AddTurret, told at the end of a round, as when
---it came from the counts), ControlAM and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that
+--of the alliance that are finished and in the map, the ones in the cover (finish, remove), for ControlAM and MilitaryTM;
+--LAB_LIST the labs of the alliance, built or under way, with their footprint, that
 --who asks PathGM for a road gives it, and that StaticAM defends. The units of a team of SGO by purpose are in
 --allies_purpose.lua; the flight of a builder of SGO is on its card too (SetFled, told by BuildersTM)
 AlliesAM = class(Players)
@@ -104,7 +104,6 @@ function AlliesAM:step() --one team a step, ALLY is ready when all of them are c
 		self.turn = 1
 		self:swapAlly()
 		self:reconcile()
-		self:compareTurrets()
 		self:DrawDebug()
 	end
 end
@@ -192,7 +191,6 @@ function AlliesAM:register()
 	self.AT = {} ---@type table<integer, table[]?> cell -> the cards of the buildings in it
 	self.TURRET_LIST = {} ---@type table[] the armed buildings of the alliance, finished and in the map
 	self.LAB_LIST = {} ---@type table[] the labs of the alliance, built or under way
-	self.GONE = {} ---@type table[] the turrets that are in the cover and that are gone: told at the end of the round
 	self.DEAD_CARDS = {} ---@type table[] the cards of the units dead since the last turn (DEAD is of Players: the teams)
 	self.KEYS_OF = {} ---@type table<integer, string[]> unit def ID -> the keys of its lists
 	self.PROMISES = {} ---@type table<integer, table[]?> cell -> the places promised to builders there (Promise)
@@ -301,7 +299,7 @@ function AlliesAM:enter(unitID, defId, teamId, given)
 	return CARD
 end
 
-function AlliesAM:finish(CARD) --once
+function AlliesAM:finish(CARD) --once; a turret is in the cover (allies_cover.lua) from here on
 	if CARD.finished then
 		return
 	end
@@ -309,10 +307,12 @@ function AlliesAM:finish(CARD) --once
 	unlinkKey(self.LISTS[CARD.team], "UNFINISHED", CARD)
 	if CARD.UNIT.isImmobile and CARD.UNIT.maxRange > 0 and CARD.INDEX then
 		link(self.TURRET_LIST, CARD, "turretSlot")
+		CARD.covers = true
+		self:AddTurret(CARD)
 	end
 end
 
---out of every list; readable until the next turn. A turret that is in the cover is told at the end of the round
+--out of every list, and of the cover; readable until the next turn
 function AlliesAM:remove(CARD)
 	if CARD.dead then
 		return
@@ -327,7 +327,7 @@ function AlliesAM:remove(CARD)
 		unlink(self.AT[CARD.INDEX], CARD, "cellSlot")
 	end
 	if CARD.covers then
-		self.GONE[#self.GONE + 1] = CARD
+		self:RemoveTurret(CARD)
 	end
 	self.DEAD_CARDS[#self.DEAD_CARDS + 1] = CARD
 end
@@ -375,23 +375,6 @@ function AlliesAM:reconcile() --at the end of a round: the cards that no count o
 		end
 	end
 	self.round = self.round + 1
-end
-
---tell the cover (allies_cover.lua) the turrets that are new since the last round, then the ones that are gone
-function AlliesAM:compareTurrets()
-	local LIST = self.TURRET_LIST
-	for n = #LIST, 1, -1 do
-		local CARD = LIST[n]
-		if not CARD.covers then
-			CARD.covers = true
-			self:AddTurret(CARD)
-		end
-	end
-	local GONE = self.GONE
-	for n = 1, #GONE do
-		self:RemoveTurret(GONE[n])
-		GONE[n] = nil
-	end
 end
 
 --the card of a unit of the alliance (UNITS: id, team, defId, UNIT, finished, given; x, z, INDEX, halfX, halfZ of a

@@ -1,7 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
---what our turrets cover, of AIs and humans, methods of AlliesAM: compareTurrets tells which come and go; and whether a
+--what our turrets cover, of AIs and humans, methods of AlliesAM: finish and remove tell which come and go; and whether a
 --point is covered, or will be (Covered), or held by a tower finished (HoldsPlace), and the defence of a cell (CellDefence);
 --how far the closest radar is (RadarDistance), and the closest tower of the ground (TowerDistance)
 
