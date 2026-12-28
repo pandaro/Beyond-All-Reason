@@ -691,10 +691,10 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.equal(0, blobAt("G", 3).speed)
 		end)
 
-		-- the speed of the blob at X, and whether it is the one of the time before
+		-- the velocity and the speed of the blob at X
 		local function speedAt(X)
 			local BLOB = blobAt("G", X)
-			return { BLOB.VELOCITY.x, BLOB.speed, BLOB.keptVelocity }
+			return { BLOB.VELOCITY.x, BLOB.speed }
 		end
 
 		-- two blobs, 1 2 and 9 10, that go a cell a second towards each other
@@ -706,7 +706,7 @@ describe("SGO EnemyAM, the blobs", function()
 			tanks(10, 2, 3)
 			tanks(20, 8, 9)
 			round()
-			assert.same({ { 256, 256, false }, { -256, 256, false } }, { speedAt(2), speedAt(8) })
+			assert.same({ { 256, 256 }, { -256, 256 } }, { speedAt(2), speedAt(8) })
 			world.frame = 60
 		end
 
@@ -717,26 +717,26 @@ describe("SGO EnemyAM, the blobs", function()
 			local id = idAt("G", 2)
 			round()
 			assert.equal(1, #enemyam:Blobs("G"))
-			assert.same({ 256, 256, true }, speedAt(3))
+			assert.same({ 256, 256 }, speedAt(3))
 			assert.equal(id, idAt("G", 3))
 
 			world.frame = 90
 			tanks(10, 4, 5)
 			tanks(20, 7, 8)
 			round()
-			assert.same({ 256, 256, false }, speedAt(4))
+			assert.same({ 256, 256 }, speedAt(4))
 			world.frame = 120
 			tanks(10, 6, 7)
 			tanks(20, 9, 10)
 			round()
-			assert.same({ 512, 512, false }, speedAt(6))
+			assert.same({ 512, 512 }, speedAt(6))
 		end)
 
 		it("is the one before for a blob that takes one without cells in common", function()
 			twoBlobs()
 			tanks(20, 5, 6) -- all its cells are new
 			round()
-			assert.same({ 256, 256, true }, speedAt(2))
+			assert.same({ 256, 256 }, speedAt(2))
 		end)
 
 		it("is the one before for both pieces of a blob that splits", function()
@@ -750,13 +750,13 @@ describe("SGO EnemyAM, the blobs", function()
 			dead(13)
 			round()
 			assert.equal(2, #enemyam:Blobs("G"))
-			assert.same({ { 256, 256, true }, { 256, 256, true } }, { speedAt(2), speedAt(6) })
+			assert.same({ { 256, 256 }, { 256, 256 } }, { speedAt(2), speedAt(6) })
 			assert.is_true(idAt("G", 2) ~= idAt("G", 6))
 
 			world.frame = 90
 			tanks(10, 1, 2)
 			round()
-			assert.same({ { -256, 256, false }, { 0, 0, false } }, { speedAt(1), speedAt(6) })
+			assert.same({ { -256, 256 }, { 0, 0 } }, { speedAt(1), speedAt(6) })
 		end)
 
 		it("is the one before for a piece that split without cells in common", function()
@@ -767,12 +767,12 @@ describe("SGO EnemyAM, the blobs", function()
 			tanks(10, 3, 4)
 			tanks(20, 5)
 			round()
-			assert.same({ 256, 256, false }, speedAt(4))
+			assert.same({ 256, 256 }, speedAt(4))
 			world.frame = 60
 			tanks(20, 7)
 			round()
 			assert.equal(2, #enemyam:Blobs("G"))
-			assert.same({ { 256, 256, true }, { 256, 256, true } }, { speedAt(4), speedAt(7) })
+			assert.same({ { 256, 256 }, { 256, 256 } }, { speedAt(4), speedAt(7) })
 		end)
 
 		it("is the one before for two blobs that pass a piece from one to the other", function()
@@ -789,7 +789,7 @@ describe("SGO EnemyAM, the blobs", function()
 			dead(12)
 			dead(22)
 			round()
-			assert.same({ 2, true, true }, { #enemyam:Blobs("G"), speedAt(1)[3], speedAt(7)[3] })
+			assert.same({ 2, 0, 0 }, { #enemyam:Blobs("G"), speedAt(1)[1], speedAt(7)[1] })
 		end)
 
 		it("is the one before for a blob that takes a part of another one", function()
@@ -802,7 +802,7 @@ describe("SGO EnemyAM, the blobs", function()
 			tanks(20, 7, 10, 11, 12) -- 2 3 5 7 and 10 11 12
 			round()
 			assert.same(ids, { idAt("G", 2), idAt("G", 10) })
-			assert.same({ 2, true, true }, { #enemyam:Blobs("G"), speedAt(5)[3], speedAt(10)[3] })
+			assert.same({ 2, 0, 0 }, { #enemyam:Blobs("G"), speedAt(5)[1], speedAt(10)[1] })
 		end)
 
 		it("is the one before for a blob that joins, whichever of its cells is seen last", function()
@@ -812,7 +812,7 @@ describe("SGO EnemyAM, the blobs", function()
 			world.frame = 30
 			tanks(22, 4)
 			round()
-			assert.same({ 1, true }, { #enemyam:Blobs("G"), speedAt(4)[3] })
+			assert.same({ 1, 0 }, { #enemyam:Blobs("G"), speedAt(4)[1] })
 		end)
 
 		it("is measured in the same cell, and from the old blob that gave the id", function()
@@ -822,7 +822,7 @@ describe("SGO EnemyAM, the blobs", function()
 			world.frame = 30
 			world.units[10].x = 158
 			round()
-			assert.same({ 30, 30, false }, speedAt(1))
+			assert.same({ 30, 30 }, speedAt(1))
 
 			world.frame = 60
 			for _, unitID in ipairs({ 10, 11, 12, 34 }) do
@@ -830,7 +830,7 @@ describe("SGO EnemyAM, the blobs", function()
 			end
 			tanks(40, 3)
 			round()
-			assert.same({ 640 - 158, 640 - 158, false }, speedAt(3))
+			assert.same({ 640 - 158, 640 - 158 }, speedAt(3))
 		end)
 
 		it("is measured for the blobs that stay apart", function()
@@ -844,9 +844,9 @@ describe("SGO EnemyAM, the blobs", function()
 			dead(30)
 			tanks(40, 16) -- from nowhere
 			round()
-			assert.same({ 256, 256, false }, speedAt(2))
-			assert.same({ 256, 256, false }, speedAt(6))
-			assert.same({ 0, 0, false }, speedAt(16))
+			assert.same({ 256, 256 }, speedAt(2))
+			assert.same({ 256, 256 }, speedAt(6))
+			assert.same({ 0, 0 }, speedAt(16))
 		end)
 
 		it("leaves nothing in the blobs for the next time", function()
@@ -894,12 +894,7 @@ describe("SGO EnemyAM, the blobs", function()
 			local BLOB = enemyam:Blobs("STATIC")[1]
 
 			assert.equal(1, #enemyam:Blobs("STATIC"))
-			assert.same({ 4, 700, 750, true }, {
-				BLOB.KNOWN.count,
-				BLOB.KNOWN.armed,
-				BLOB.KNOWN.unarmed,
-				BLOB.KNOWN.factory,
-			})
+			assert.same({ 4, 700, 750 }, { BLOB.KNOWN.count, BLOB.KNOWN.armed, BLOB.KNOWN.unarmed })
 			assert.same({ 300, 400, 0, 300 }, SgoAlly.gasw(BLOB.KNOWN.THREAT))
 			assert.same({ 500, 900, 0, 500 }, SgoAlly.gasw(BLOB.KNOWN.RANGE))
 			assert.same({ 1, 120 }, { BLOB.GUESS.count, BLOB.GUESS.metal })
@@ -935,7 +930,7 @@ describe("SGO EnemyAM, the blobs", function()
 			round()
 			local KNOWN = blobAt("STATIC", 5).KNOWN
 
-			assert.same({ 1, 0, 50, false }, { KNOWN.count, KNOWN.armed, KNOWN.unarmed, KNOWN.factory })
+			assert.same({ 1, 0, 50 }, { KNOWN.count, KNOWN.armed, KNOWN.unarmed })
 			assert.same({ 0, 0, 0, 0 }, SgoAlly.gasw(KNOWN.RANGE))
 			assert.same({ 0, 0, 0, 0 }, SgoAlly.gasw(KNOWN.THREAT))
 		end)

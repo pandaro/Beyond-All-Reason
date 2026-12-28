@@ -271,7 +271,6 @@ describe("SGO EcoAM", function()
 			world:place(35, "turret", OURS, cell(10, 2))
 			look()
 			assert.same({ "ours", "ally", "enemy", "free", "ours" }, states(GROUP))
-			assert.same({ OURS, ALLIED }, { ecoam.SPOT_OF[GROUP.SPOTS[1]].team, ecoam.SPOT_OF[GROUP.SPOTS[2]].team })
 			assert.same({ "free" }, states(other))
 
 			world.units[30] = nil
@@ -281,7 +280,6 @@ describe("SGO EcoAM", function()
 			enemyam:UnitEnteredLos(36, ENEMY, ALLY, world.ids.turret)
 			round()
 			assert.same({ "free", "ally", "free", "free", "free" }, states(GROUP))
-			assert.is_nil(ecoam.SPOT_OF[GROUP.SPOTS[1]].team)
 		end)
 
 		it("take a geothermal of the enemy too, and the extractors of every team of SGO are ours", function()

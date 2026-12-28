@@ -1193,7 +1193,6 @@ local function newAI(world)
 		MEMORY = {}, -- the enemies out of the sight and the radar: a spec puts there the ones it needs
 		STATICS = world.statics,
 		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
-		leastArmed = math.huge, -- the cheapest armed enemy of the ground seen
 		ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true },
 		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },
 		STARTS = {}, -- the starts of the enemy teams and the dead ones (Players)

@@ -6,7 +6,6 @@ shard_include("players")
 EnemyAM = class(Players) --what we know of the enemies, from the events of the los and of the radar
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
-local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local KINDS = { "ARMED", "UNARMED", "UNKNOWN" } --of the mobile enemies
 local FLYING = 50 --@tune 25 100 elmos over the ground or the water: a dot of the radar this high flies
 local UNDER = 15 --@tune 8 30 elmos under the water: a dot this low is submerged, subs go no shallower
@@ -72,7 +71,6 @@ function EnemyAM:Init()
 	self.gunshipMetal = 0 ---@type number of the gunships seen at the last turn (GunshipMetal)
 	self.armyLevel = 0 ---@type integer the highest level of the armed mobile enemies seen at the last turn (ArmyLevel)
 	self.t3Seen = false ---@type boolean one of level 3 or more was seen, for the rest of the match (T3Seen)
-	self.leastArmed = math.huge ---@type number the metal of the cheapest armed mobile enemy of the ground seen so far
 	self:memory()
 	self:players()
 	--team of SGO of ours -> unit ID of an enemy that was an intruder of it -> the frame it was (its line intruder in
@@ -208,12 +206,8 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 			self:airSeen("lab")
 		end
 	else
-		if UNIT.mtype == "air" then
-			if isPlane(UNIT) then
-				self:airSeen("plane")
-			end
-		elseif UNIT.category ~= "object" and (UNIT.maxRange or 0) > 0 and UNIT.metalCost > 0 then
-			self.leastArmed = math.min(self.leastArmed, UNIT.metalCost)
+		if isPlane(UNIT) then
+			self:airSeen("plane")
 		end
 		self.MOVED[unitID] = not UNIT.isImmobile or nil
 		self:put(unitID, "los", UNIT, unitTeam) --an object too, so that it is not taken for an unknown dot
@@ -709,23 +703,10 @@ end
 
 -- ENEMY_STATIC
 
-local function clearStatic(CELL) --the numbers of a cell, not its list
-	CELL.metal = 0
-	CELL.factory = false --a factory is there
-	for _, layer in ipairs(LAYERS) do
-		CELL.METAL[layer] = 0 --by the layer of the buildings
-	end
-	for _, layer in ipairs(THREAT_LAYERS) do
-		CELL.RANGE[layer] = 0 --the longest of their weapons, by the layer they shoot at
-	end
-end
-
 local function resetStatic(CELL)
 	CELL.BUILDINGS = CELL.BUILDINGS or {}
-	CELL.METAL = CELL.METAL or {}
-	CELL.RANGE = CELL.RANGE or {}
 	Toolbox.ClearTail(CELL.BUILDINGS, 0)
-	clearStatic(CELL)
+	CELL.metal = 0
 end
 
 function EnemyAM:static() --the buildings seen, until they die: only the events change it
@@ -751,12 +732,12 @@ function EnemyAM:addStatic(unitID, UNIT, team) --once
 	local CELL = self.ENEMY_STATIC:Get(i)
 	self.ENEMY_STATIC:Mark(i)
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
-	self:countStatic(CELL, BUILDING)
+	CELL.metal = CELL.metal + UNIT.metalCost
 	self:staticChanged()
 	self:AddStaticThreat(BUILDING)
 end
 
-function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest range can be another
+function EnemyAM:removeStatic(unitID)
 	local BUILDING = self.STATICS[unitID]
 	if not BUILDING then
 		return
@@ -777,20 +758,7 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 		self.ENEMY_STATIC:Unmark(BUILDING.INDEX)
 		return
 	end
-	clearStatic(CELL)
-	for _, OTHER in ipairs(CELL.BUILDINGS) do
-		self:countStatic(CELL, OTHER)
-	end
-end
-
-function EnemyAM:countStatic(CELL, BUILDING) --add a building to the numbers of its cell
-	local UNIT = BUILDING.UNIT
-	CELL.metal = CELL.metal + UNIT.metalCost
-	CELL.METAL[BUILDING.layer] = CELL.METAL[BUILDING.layer] + UNIT.metalCost
-	CELL.factory = CELL.factory or UNIT.isFactory
-	for _, layer in ipairs(THREAT_LAYERS) do
-		CELL.RANGE[layer] = math.max(CELL.RANGE[layer], UNIT.RANGE[layer])
-	end
+	CELL.metal = CELL.metal - BUILDING.UNIT.metalCost
 end
 
 local MAX_VERSION = Toolbox.MAX_VERSION

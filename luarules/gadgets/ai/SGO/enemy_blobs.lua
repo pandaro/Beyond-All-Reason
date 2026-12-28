@@ -208,12 +208,10 @@ local function resetBlob(BLOB)
 	BLOB.VELOCITY.x, BLOB.VELOCITY.z = 0, 0 --elmos a second, 0 for a new blob and for the immobile ones
 	BLOB.speed = 0
 	BLOB.struck = false --one of its units hit a building or a builder of ours, and is still there (HitsOurs)
-	BLOB.keptVelocity = false --it joined or split: VELOCITY is the one of the time before
 	BLOB.OLD, BLOB.parent, BLOB.joined = nil, nil, nil --only while the blobs are made: see link
 	BLOB.child, BLOB.split = nil, nil
 	local KNOWN, GUESS = BLOB.KNOWN, BLOB.GUESS
 	KNOWN.count, KNOWN.armed, KNOWN.unarmed = 0, 0, 0 --units or buildings seen in los, and their metal
-	KNOWN.factory = false
 	zeroLayers(KNOWN.THREAT) --metal, by the layer they hit: whole in each
 	zeroLayers(KNOWN.RANGE) --the longest, of the buildings only
 	GUESS.count, GUESS.metal = 0, 0 --dots of the radar, and units of the memory
@@ -388,7 +386,6 @@ function EnemyAM:addBuildings(BLOB, BUILDINGS) --of a cell
 	for _, BUILDING in ipairs(BUILDINGS) do
 		local UNIT = BUILDING.UNIT
 		self:addKnown(BLOB, UNIT, BUILDING.POS.x, BUILDING.POS.z)
-		KNOWN.factory = KNOWN.factory or UNIT.isFactory
 		for _, layer in ipairs(THREAT_LAYERS) do
 			KNOWN.RANGE[layer] = math.max(KNOWN.RANGE[layer], UNIT.RANGE[layer])
 		end
@@ -517,7 +514,6 @@ function EnemyAM:velocities(KIND, frames)
 			self:measureVelocity(BLOB, OLD, frames)
 		elseif OLD then --made again in the same frame: the velocity of the time before, as it was
 			BLOB.VELOCITY.x, BLOB.VELOCITY.z, BLOB.speed = OLD.VELOCITY.x, OLD.VELOCITY.z, OLD.speed
-			BLOB.keptVelocity = OLD.keptVelocity
 		end
 	end
 	for _, BLOB in ipairs(KIND.BLOBS) do --its tables will be of other blobs
@@ -569,7 +565,6 @@ function EnemyAM:linkNear(KIND) --what is left has changed cells: the closest wi
 end
 
 function EnemyAM:keepVelocity(BLOB, OLD)
-	BLOB.keptVelocity = true
 	BLOB.VELOCITY.x, BLOB.VELOCITY.z = OLD.VELOCITY.x, OLD.VELOCITY.z
 	BLOB.speed = OLD.speed
 end

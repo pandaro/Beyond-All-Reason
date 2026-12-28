@@ -334,7 +334,7 @@ function EcoAM:spots() --every spot of the groups of MapGM (on a metal map: a ce
 	self.SPOT_OF = {} ---@type table<table, table?> spot of MapGM -> SPOT
 	for _, GROUP in ipairs(self.ai.mapgm.SPOT_GROUPS) do
 		for _, spot in ipairs(GROUP.SPOTS) do
-			local SPOT = { spot = spot, state = "free", team = nil } --free, ours (a team of SGO), ally or enemy
+			local SPOT = { spot = spot, state = "free" } --free, ours (a team of SGO), ally or enemy
 			self.SPOTS[#self.SPOTS + 1] = SPOT
 			self.SPOT_OF[spot] = SPOT
 		end
@@ -348,33 +348,33 @@ function EcoAM:lookSpots()
 		return
 	end
 	for _, SPOT in ipairs(self.SPOTS) do
-		SPOT.state, SPOT.team = "free", nil
+		SPOT.state = "free"
 	end
 	local ENEMY_STATIC = self.ai.enemyam.ENEMY_STATIC
 	for _, i in ipairs(ENEMY_STATIC.LIST) do
 		for _, BUILDING in ipairs(ENEMY_STATIC:Get(i).BUILDINGS) do
 			if BUILDING.UNIT.category == "mex" or BUILDING.UNIT.category == "geo" then
-				self:takeSpot(BUILDING.POS.x, BUILDING.POS.z, "enemy", nil)
+				self:takeSpot(BUILDING.POS.x, BUILDING.POS.z, "enemy")
 			end
 		end
 	end
 	local alliesam = self.ai.alliesam
 	for _, teamId in ipairs(alliesam.TEAMS) do
 		local state = self:isOurs(teamId) and "ours" or "ally"
-		self:takeSpots(alliesam:List(teamId, "mex"), state, teamId)
-		self:takeSpots(alliesam:List(teamId, "geo"), state, teamId)
+		self:takeSpots(alliesam:List(teamId, "mex"), state)
+		self:takeSpots(alliesam:List(teamId, "geo"), state)
 	end
 end
 
-function EcoAM:takeSpots(CARDS, state, teamId) --the extractors of the cards of the register take their spots
+function EcoAM:takeSpots(CARDS, state) --the extractors of the cards of the register take their spots
 	for _, CARD in ipairs(CARDS) do
 		if CARD.x then
-			self:takeSpot(CARD.x, CARD.z, state, teamId)
+			self:takeSpot(CARD.x, CARD.z, state)
 		end
 	end
 end
 
-function EcoAM:takeSpot(x, z, state, teamId) --the extractor at x, z takes the closest spot, if it is close enough
+function EcoAM:takeSpot(x, z, state) --the extractor at x, z takes the closest spot, if it is close enough
 	local grid = self.ai.gridgm
 	local i = grid:RawPosToIndex(x, z)
 	if not i then
@@ -386,7 +386,7 @@ function EcoAM:takeSpot(x, z, state, teamId) --the extractor at x, z takes the c
 	end
 	local SPOT = spot and self.SPOT_OF[spot]
 	if SPOT then
-		SPOT.state, SPOT.team = state, teamId
+		SPOT.state = state
 	end
 end
 

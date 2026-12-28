@@ -3,7 +3,6 @@
 local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
 
 local ALLY, ENEMY, GAIA, LAND, DEEP = SgoAlly.ALLY, SgoAlly.ENEMY_TEAM, SgoAlly.GAIA_TEAM, SgoAlly.LAND, SgoAlly.DEEP
-local gas, gasw = SgoAlly.gas, SgoAlly.gasw
 
 describe("SGO EnemyAM", function()
 	local enemyam ---@type table
@@ -250,15 +249,13 @@ describe("SGO EnemyAM", function()
 	end)
 
 	describe("ENEMY_STATIC", function()
-		it("keeps a building with its place, metal, ranges and factory", function()
+		it("keeps a building with its place and metal", function()
 			seen(20, "turret", LAND)
 			seen(22, "lab", LAND)
 			seen(21, "flak", LAND)
 			local CELL = enemyam.ENEMY_STATIC:GetMarked(LAND)
 
-			assert.same({ 1400, 1400, 0, 0 }, { CELL.metal, unpack(gas(CELL.METAL)) })
-			assert.same({ 500, 900, 0, 500 }, gasw(CELL.RANGE))
-			assert.is_true(CELL.factory)
+			assert.equal(1400, CELL.metal)
 			assert.same({ x = 128, y = 10, z = 128 }, CELL.BUILDINGS[1].POS)
 			assert.equal(CELL.BUILDINGS[1], enemyam.STATICS[20])
 			assert.same({}, enemyam.LIST)
@@ -298,19 +295,17 @@ describe("SGO EnemyAM", function()
 			assert.same({ LAND }, enemyam.ENEMY_STATIC.LIST)
 		end)
 
-		it("drops a dead building, and counts again the ranges of the others", function()
+		it("drops a dead building, and its metal", function()
 			seen(20, "turret", LAND)
 			seen(21, "flak", LAND)
 			seen(22, "lab", LAND)
 			enemyam:UnitDead(world:engineUnit(21))
 			local CELL = enemyam.ENEMY_STATIC:GetMarked(LAND)
 
-			assert.same({ 1000, 1000, 0, 0 }, { CELL.metal, unpack(gas(CELL.METAL)) })
-			assert.same({ 500, 0, 0, 500 }, gasw(CELL.RANGE))
-			assert.equal(2, #CELL.BUILDINGS)
+			assert.same({ 1000, 2 }, { CELL.metal, #CELL.BUILDINGS })
 
 			enemyam:UnitDead(world:engineUnit(22))
-			assert.is_false(CELL.factory)
+			assert.same({ 300, 1 }, { CELL.metal, #CELL.BUILDINGS })
 
 			enemyam:UnitDead(world:engineUnit(20))
 			assert.is_nil(enemyam.ENEMY_STATIC:GetMarked(LAND))
@@ -319,14 +314,13 @@ describe("SGO EnemyAM", function()
 			assert.same({ 50, 1 }, { CELL.metal, #CELL.BUILDINGS })
 		end)
 
-		it("counts a building of layer X by the water of its cell", function()
+		it("has a building of layer X by the water of its cell", function()
 			seen(20, "mex", LAND)
 			seen(21, "mex", DEEP)
 			seen(22, "mex", SgoAlly.SHALLOW)
 
-			assert.same({ 50, 0, 0 }, gas(enemyam.ENEMY_STATIC:GetMarked(LAND).METAL))
-			assert.same({ 0, 0, 50 }, gas(enemyam.ENEMY_STATIC:GetMarked(DEEP).METAL))
-			assert.same({ 50, 0, 0 }, gas(enemyam.ENEMY_STATIC:GetMarked(SgoAlly.SHALLOW).METAL))
+			local STATICS = enemyam.STATICS
+			assert.same({ "G", "S", "G" }, { STATICS[20].layer, STATICS[21].layer, STATICS[22].layer })
 		end)
 
 		it("tells the threat every building once when it comes, and when it dies", function()
@@ -1011,13 +1005,12 @@ describe("SGO EnemyAM", function()
 			assert.same({ 900, "lab" }, { enemyam:AirThreat() })
 		end)
 
-		-- order 95: nor is the drone the cheapest armed enemy of the ground. D95-35: it counts for the mobile antiair
+		-- order 95, D95-35: the drone counts for the mobile antiair
 		it("is not seen with a drone, a plane after it is", function()
-			local least = enemyam.leastArmed
 			seen(10, "drone", LAND)
 			enemyam:Update()
 			assert.is_nil(enemyam:AirThreat())
-			assert.same({ 20, least }, { enemyam:GunshipMetal(), enemyam.leastArmed })
+			assert.equal(20, enemyam:GunshipMetal())
 			world.frame = 300
 			seen(11, "fighter", LAND)
 			assert.same({ 300, "plane" }, { enemyam:AirThreat() })
