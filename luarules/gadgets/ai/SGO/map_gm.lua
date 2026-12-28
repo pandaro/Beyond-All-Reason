@@ -6,8 +6,8 @@ MapGM = class(Module)
 local SAMPLE_STEP = 32 --@tune 16 64 elmos between two samples of the ground of a cell: about the narrowest building
 local PASSABLE_FRACTION = 0.5 --@tune 0.25 1 a cell is in the network of its main component where more than this part of it passes
 local MAX_METALS = 1024 --@tune 512 2048 with more metal spots the map is a metal map, to simplify
---the extractor whose footprint is the step of the places of the extractors on a metal map where the spot finder gives
---no spots (fillMetals)
+--the extractor that says where the engine puts one, for what a spot yields (metalUnder), and whose footprint is the step
+--of the places on a metal map where the spot finder gives no spots (fillMetals)
 local MEX_EXAMPLE = "armmex"
 --elmos: two spots no farther than this are in the same group, and so are the spots linked by a chain of them.
 --CAUTION: not under the diagonal of a cell (363), or the spots of one cell could fall in two groups
@@ -1247,9 +1247,10 @@ function MapGM:resources() --the cells with metal or geo spots
 end
 
 function MapGM:metalSpots() --a new list of the metal spots, with the metal of each one
-	local SPOTS = {}
+	local SPOTS, defID = {}, self:exampleID(MEX_EXAMPLE)
 	for n, spot in ipairs(self.map:GetMetalSpots()) do
-		local metal = Spring.GetGameRulesParam("mex_metal" .. n) or 0 --written by api_resource_spot_finder in the same order
+		--not mex_metal of the spot finder: that is the whole patch, also where it is wider than the reach of an extractor
+		local metal = defID and self:metalUnder(defID, spot.x, spot.z) or 0
 		SPOTS[n] = { x = spot.x, y = spot.y, z = spot.z, metal = metal }
 	end
 	return SPOTS
@@ -1317,7 +1318,7 @@ function MapGM:simplifyMetals(SPOTS)
 	return kept
 end
 
---a metal map with no spots: the cells chosen among those with metal under the places of an extractor (chooseCells),
+--a metal map with no spots: the cells chosen among those with metal in reach of the places of an extractor (chooseCells),
 --filled with those places where there is metal and the extractor can be built. A new list of spots as metalSpots
 function MapGM:fillMetals()
 	self.metalMap = true
@@ -1328,14 +1329,12 @@ function MapGM:fillMetals()
 	local step = UnitDefs[defID].xsize * Game.squareSize --elmos: its footprint
 	local count = math.floor(grid.gridSize / step) --places on a side of a cell
 	local first = (step - count * step) / 2 --from the centre of the cell (POS) to the centre of the first place
-	local HAS = {} ---@type table<integer, true> the cells with metal under a place
+	local HAS = {} ---@type table<integer, true> the cells with metal in reach of a place
 	for i = 1, grid.gridArea do
 		local POS = grid.CELLS[i].POS
 		for k = 0, count * count - 1 do
-			if
-				self:metalUnder(POS.x + first + k % count * step, POS.z + first + math.floor(k / count) * step, step)
-				> 0
-			then
+			local x, z = POS.x + first + k % count * step, POS.z + first + math.floor(k / count) * step
+			if self:metalUnder(defID, x, z) > 0 then
 				HAS[i] = true
 				break
 			end
@@ -1348,7 +1347,7 @@ function MapGM:fillMetals()
 			local POS = grid.CELLS[i].POS
 			for k = 0, count * count - 1 do
 				local x, z = POS.x + first + k % count * step, POS.z + first + math.floor(k / count) * step
-				local metal, y = self:metalUnder(x, z, step), self.map:GetGroundHeight(x, z)
+				local metal, y = self:metalUnder(defID, x, z), self.map:GetGroundHeight(x, z)
 				if metal > 0 and canBuild(defID, x, y, z) then
 					SPOTS[#SPOTS + 1] = { x = x, y = y, z = z, metal = metal }
 				end
@@ -1359,15 +1358,22 @@ function MapGM:fillMetals()
 	return SPOTS
 end
 
-function MapGM:metalUnder(x, z, size) --the metal of the squares of the metal map under a square of size elmos at x, z
-	local grid, square = self.ai.gridgm, Game.metalMapSquareSize
-	local half = math.floor(size / square / 2) --squares of the metal map on each side of the one at the centre
-	local cx, cz = math.floor(x / square), math.floor(z / square)
+--the metal that the extractor defID built at x, z has in reach, as CExtractorBuilding::SetExtractionRangeAndDepth: the
+--squares of the metal map with their centre closer than Game.extractorRadius to where the engine puts it
+function MapGM:metalUnder(defID, x, z)
+	local grid, square, radius = self.ai.gridgm, Game.metalMapSquareSize, Game.extractorRadius
+	local centreX, _, centreZ = Spring.Pos2BuildPos(defID, x, 0, z)
 	local lastX, lastZ = math.floor(grid.elmoMapSizeX / square) - 1, math.floor(grid.elmoMapSizeZ / square) - 1
+	local firstZ = math.max(math.floor((centreZ - radius) / square), 0)
+	lastZ = math.min(math.floor((centreZ + radius) / square), lastZ)
 	local metal = 0
-	for mx = math.max(cx - half, 0), math.min(cx + half, lastX) do
-		for mz = math.max(cz - half, 0), math.min(cz + half, lastZ) do
-			metal = metal + Spring.GetMetalAmount(mx, mz)
+	for mx = math.max(math.floor((centreX - radius) / square), 0), math.min(math.floor((centreX + radius) / square), lastX) do
+		local dx = (mx + 0.5) * square - centreX
+		for mz = firstZ, lastZ do
+			local dz = (mz + 0.5) * square - centreZ
+			if dx * dx + dz * dz < radius * radius then
+				metal = metal + Spring.GetMetalAmount(mx, mz)
+			end
 		end
 	end
 	return metal

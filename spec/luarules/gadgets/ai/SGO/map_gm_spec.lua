@@ -64,7 +64,7 @@ local function unitDefs()
 	local DEFS = {
 		[7] = { xsize = 24, zsize = 24 },
 		[8] = { xsize = 24, zsize = 24 },
-		[11] = { xsize = 6, zsize = 6 }, -- armmex: 48 elmos
+		[11] = { xsize = 8, zsize = 8 }, -- armmex: 64 elmos
 	}
 	for _, example in pairs(EXAMPLES) do
 		if example.moveDef then
@@ -89,7 +89,7 @@ end
 -- world = { height(x, z) at the corners of the squares, wall(x, z), slope(x, z) of a square of 16 elmos (STEEP on a
 -- wall, FLAT elsewhere if not given), terrain(x, z) its type, TYPES[type] = its speeds, metals, geos, missing = name
 -- of a unit the game does not have, blocked(x, z) true where a building stands, mexCount the mex_count of the spot
--- finder, metal(x, z) the metal of the square of the metal map of 16 elmos at x, z }
+-- finder, metal(x, z) the metal of the square of the metal map of 16 elmos at x, z, radius of an extractor (24) }
 local function speedsOf(world, terrainType)
 	return world.TYPES and world.TYPES[terrainType] or ALL_SPEEDS
 end
@@ -118,6 +118,10 @@ local function newSpring(world, recorded)
 			local n = string.match(name, "^mex_metal(%d+)$")
 			return n and tonumber(n) * 100
 		end,
+		Pos2BuildPos = function(defID, x, y, z) -- a footprint of 64 elmos has its centre on a step of 16
+			assert.equal(EXAMPLES.armmex.id, defID)
+			return math.floor((x + 8) / 16) * 16, y, math.floor((z + 8) / 16) * 16
+		end,
 		GetMetalAmount = function(mx, mz) -- of the square of the metal map, as the engine: by its index
 			assert.is_true(mx >= 0 and mz >= 0 and mx < ELMO_X / 16 and mz < ELMO_Z / 16)
 			return world.metal and world.metal(mx * 16 + 8, mz * 16 + 8) or 0
@@ -145,10 +149,10 @@ local function newSpring(world, recorded)
 			local SPEEDS = speedsOf(world, terrainType)
 			return terrainType, "type", 1, SPEEDS[1], SPEEDS[2], SPEEDS[3], SPEEDS[4]
 		end,
-		-- the corners of a footprint of 192 elmos (48 for armmex) must be in the map and off the walls: on land for
+		-- the corners of a footprint of 192 elmos (64 for armmex) must be in the map and off the walls: on land for
 		-- armshltx and armmex, at least 30 deep for armshltxuw
 		TestBuildOrder = function(defID, x, _, z)
-			local under, half = defID == EXAMPLES.armshltxuw.id, defID == EXAMPLES.armmex.id and 24 or 96
+			local under, half = defID == EXAMPLES.armshltxuw.id, defID == EXAMPLES.armmex.id and 32 or 96
 			assert.is_true(under or defID == EXAMPLES.armshltx.id or defID == EXAMPLES.armmex.id)
 			recorded.buildCalls[#recorded.buildCalls + 1] = { defID, x, z }
 			for _, dx in ipairs({ -half, half }) do
@@ -209,10 +213,14 @@ end
 -- environment; the null map and game of shard_null get what SGO calls on them.
 local function newEnv(world, recorded)
 	local env = SpecEnv.new({
-		Game = setmetatable(
-			{ squareSize = 8, metalMapSquareSize = 16, windMin = 0, windMax = 3, gameID = world.gameID },
-			{ __index = Game }
-		),
+		Game = setmetatable({
+			squareSize = 8,
+			metalMapSquareSize = 16,
+			extractorRadius = world.radius or 24,
+			windMin = 0,
+			windMax = 3,
+			gameID = world.gameID,
+		}, { __index = Game }),
 		Spring = newSpring(world, recorded),
 		UnitDefs = unitDefs(),
 		FeatureDefs = {},
@@ -1335,6 +1343,18 @@ describe("SGO MapGM", function()
 	end)
 
 	describe("resources", function()
+		-- a metal map with n times 100 on the square under the spot n, 0 elsewhere
+		local function metalOf(metals)
+			return function(x, z)
+				for n, spot in ipairs(metals) do
+					if math.floor(spot.x / 16) * 16 + 8 == x and math.floor(spot.z / 16) * 16 + 8 == z then
+						return n * 100
+					end
+				end
+				return 0
+			end
+		end
+
 		-- cells 1, 1 (two metal spots) and 2, 2 (one) touch by a corner, the geo of 6, 4 is alone, one spot is out
 		local function spots()
 			return {
@@ -1349,7 +1369,9 @@ describe("SGO MapGM", function()
 		end
 
 		it("puts the spots and their metal in their cells, and skips only the spot out of the map", function()
-			local mapgm, gridgm = boot(spots())
+			local world = spots()
+			world.metal = metalOf(world.metals)
+			local mapgm, gridgm = boot(world)
 			local CELL = mapgm.RESOURCES:GetMarked(1)
 
 			assert.same({ 1, gridgm:GridToIndex(2, 2), gridgm:GridToIndex(6, 4) }, mapgm.RESOURCES.LIST)
@@ -1368,8 +1390,33 @@ describe("SGO MapGM", function()
 			assert.same(spots().geos, world.geos)
 		end)
 
+		it("counts for a spot only the metal in reach of its extractor, not the whole patch", function()
+			-- a patch of 10 x 10 squares of 1 from 400, 400; the spot in its middle
+			local function patch(x, z)
+				return x > 400 and x < 560 and z > 400 and z < 560 and 1 or 0
+			end
+			for radius, squares in pairs({ [24] = 4, [30] = 12 }) do
+				local mapgm = boot({ metals = { { x = 480, y = 10, z = 480 } }, metal = patch, radius = radius })
+				assert.equal(squares, mapgm.METALS[1].metal)
+				assert.equal(squares, mapgm.SPOT_GROUPS[1].metal)
+			end
+		end)
+
+		it("measures the reach from where the engine puts the extractor, and leaves the spot where it is", function()
+			-- the spot at 488 is built at 496: in reach the columns from 472, not the one of 456
+			local world = { metals = { { x = 488, y = 10, z = 480 } } }
+			world.metal = function(x)
+				return x == 456 and 1000 or x == 472 and 100 or x == 520 and 1 or 0
+			end
+			world.radius = 30
+			local spot = boot(world).METALS[1]
+			assert.same({ 488, 480, 2 * 100 + 2 * 1 }, { spot.x, spot.z, spot.metal })
+		end)
+
 		it("groups the spots within 512 elmos, with their cells, their metal and their middle", function()
-			local mapgm, gridgm = boot(spots())
+			local world = spots()
+			world.metal = metalOf(world.metals)
+			local mapgm, gridgm = boot(world)
 			local GROUPS = mapgm.SPOT_GROUPS
 			local METALS = mapgm.METALS
 
@@ -1415,6 +1462,7 @@ describe("SGO MapGM", function()
 				},
 				geos = { { x = 150, y = 10, z = 100 } },
 			}
+			world.metal = metalOf(world.metals)
 			local mapgm, gridgm = boot(world)
 			local GROUPS, METALS = mapgm.SPOT_GROUPS, mapgm.METALS
 
@@ -1534,7 +1582,7 @@ describe("SGO MapGM", function()
 			for i, count in pairs(keptCells(mapgm, gridgm)) do
 				local X, Z = gridgm:IndexToGrid(i)
 				assert.is_true(X <= 4) -- metal under it
-				assert.equal(25, count) -- 5 x 5 places of 48 elmos
+				assert.equal(16, count) -- 4 x 4 places of 64 elmos
 				local square = math.floor((X - 1) / 2) .. " " .. math.floor((Z - 1) / 2)
 				assert.is_nil(SQUARES[square])
 				SQUARES[square] = i
@@ -1542,28 +1590,39 @@ describe("SGO MapGM", function()
 			end
 			assert.equal(4, #mapgm.SPOT_GROUPS)
 			local spot = mapgm.METALS[1]
-			assert.same({ 32, 32, 9 }, { spot.x % 256, spot.z % 256, spot.metal }) -- 3 x 3 squares of metal under it
-			assert.same({ 32, 80, 128, 176, 224 }, {
+			assert.same({ 32, 32, 4 }, { spot.x % 256, spot.z % 256, spot.metal }) -- 4 squares of metal within 24
+			assert.same({ 32, 96, 160, 224 }, {
 				mapgm.METALS[1].x % 256,
 				mapgm.METALS[2].x % 256,
 				mapgm.METALS[3].x % 256,
 				mapgm.METALS[4].x % 256,
-				mapgm.METALS[5].x % 256,
 			})
+
+			local wide = noSpots("a1b2")
+			wide.radius = 30
+			assert.equal(12, boot(wide).METALS[1].metal)
 		end)
 
-		it("puts no place of an extractor without metal under it or where it cannot be built", function()
+		it("fills no cell whose metal is out of reach of every place of an extractor", function()
+			local world = noSpots("a1b2")
+			world.metal = function(x, z) -- 34 elmos from the closest place
+				return x < 16 and z < 16 and 1 or 0
+			end
+			assert.same({}, boot(world).METALS)
+		end)
+
+		it("puts no place of an extractor without metal in reach or where it cannot be built", function()
 			local world = noSpots("a1b2")
 			world.metal = function(x, z) -- the first cell only, up to x 100
 				return x < 100 and z < 256 and 1 or 0
 			end
 			world.wall = function(_, z) -- under the last row of places
-				return z > 230 and z < 250
+				return z > 250 and z < 260
 			end
 			local mapgm, gridgm = boot(world)
-			assert.same({ [gridgm:GridToIndex(1, 1)] = 8 }, keptCells(mapgm, gridgm)) -- 2 columns, 4 rows
+			assert.same({ [gridgm:GridToIndex(1, 1)] = 6 }, keptCells(mapgm, gridgm)) -- 2 columns, 3 rows
 			for _, spot in ipairs(mapgm.METALS) do
-				assert.is_true(spot.x <= 80 and spot.z <= 176)
+				assert.is_true(spot.x <= 96 and spot.z <= 160)
 			end
 		end)
 
