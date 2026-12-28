@@ -10,7 +10,8 @@
 --(leakPoint; order 84, pandaro: in a cone of shadow the group stands on the point of their base closest to the last
 --sight), and they fight what comes as every line. It ends
 --(order 84, pandaro: only with the enemy dead or out of our territory) when all the units marked of the group are dead
---(killed: leakMark), or it is no more past the line, nor hitting our things (home, leakIs); the reviewer: lost, when
+--(killed: leakMark), or none of them is still past the line, nor its blob hits our things (home, leakBlob); a blob that
+--joins the ones at the front has its centre there: who came in is still the leak (leakInside); the reviewer: lost, when
 --where it was last is in our sight or on our radar and empty (gone; it is one again if it comes back), a fact, not a
 --time; or lost with nobody on the leak (unseen: no radar is made for it). A blob gone with another one on the cell where
 --it was last, not a leak yet, is the same group under another name (order 54ter): the leak follows it. Order 68: the
@@ -35,16 +36,47 @@ function TacticTM:initLeaks()
 	self.nextLeak = FIRST_KEY ---@type integer the key of the next leak
 end
 
---the blob is a leak: past our line, or already a leak (LEAK, nil: not) and still hitting our
---things (EnemyAM:HitsOurs): the line that falls back behind it, with what it destroyed, does not send it home
-function TacticTM:leakIs(BLOB, LEAK)
-	return self:BehindLine(BLOB.POS.x, BLOB.POS.z) or LEAK ~= nil and self.ai.enemyam:HitsOurs(BLOB)
+--the leak is BLOB (its own, or the one with a new name, leakNext): its place, and its units marked. passed: its centre is
+--past our line, or, with the centre out of it, some of its units still are (inside: they are the leak, not the whole
+--blob), or it still hits our things (EnemyAM:HitsOurs): the line that falls back behind it, with what it destroyed, does
+--not send it home
+function TacticTM:leakBlob(LEAK, BLOB)
+	local x, z, IN, inX, inZ = BLOB.POS.x, BLOB.POS.z, nil, nil, nil
+	LEAK.passed = self:BehindLine(x, z)
+	if not LEAK.passed then
+		IN, inX, inZ = self:leakInside(LEAK, BLOB)
+		BLOB, x, z = IN or BLOB, inX or x, inZ or z
+		LEAK.passed = IN ~= nil or self.ai.enemyam:HitsOurs(BLOB)
+	end
+	LEAK.inside = IN ~= nil
+	LEAK.blobId, LEAK.blobX, LEAK.blobZ = BLOB.id, x, z
+	LEAK.hits = DebugGM.BLACKBOX and self.ai.enemyam:HitsOurs(BLOB) --for the line event=end only
+	if LEAK.passed and not IN then
+		self:leakMark(LEAK, BLOB)
+	end
 end
 
-function TacticTM:leakBlob(LEAK, BLOB) --the leak is BLOB (its own, or the one with a new name, leakNext): its place
-	LEAK.blobId, LEAK.blobX, LEAK.blobZ = BLOB.id, BLOB.POS.x, BLOB.POS.z
-	LEAK.passed = self:leakIs(BLOB, LEAK)
-	LEAK.hits = DebugGM.BLACKBOX and self.ai.enemyam:HitsOurs(BLOB) --for the line event=end only
+--the units marked of the leak that are still past our line, seen or remembered, and not in the blob of another leak: from
+--now on only they are marked. Their blob (BLOB if one is in it) and their middle; nil if none
+function TacticTM:leakInside(LEAK, BLOB)
+	local enemyam, IDS = self.ai.enemyam, LEAK.IDS
+	local IN, count, sumX, sumZ = nil, 0, 0, 0 ---@type table?, integer, number, number
+	for n = 1, LEAK.idCount do
+		local id = IDS[n]
+		local ENEMY = enemyam:Alive(id) and (enemyam.ENEMIES[id] or enemyam.MEMORY[id])
+		local OWN = ENEMY and ENEMY.INDEX and not ENEMY.out and enemyam:BlobAt("G", ENEMY.INDEX)
+		local OTHER = OWN and self:leakOf(OWN.id)
+		if OWN and (not OTHER or OTHER == LEAK) and self:BehindLine(ENEMY.x, ENEMY.z) then
+			count, sumX, sumZ = count + 1, sumX + ENEMY.x, sumZ + ENEMY.z
+			IDS[count] = id
+			IN = IN == BLOB and BLOB or OWN
+		end
+	end
+	if not IN then
+		return nil
+	end
+	LEAK.idCount = count
+	return IN, sumX / count, sumZ / count
 end
 
 --the leaks are looked at (they end, or their post moves), then a leak for every blob past the line, of every section of
@@ -58,10 +90,9 @@ function TacticTM:leakLook(frame)
 		local BLOB = enemyam:BlobByID(LEAK.blobId) or self:leakNext(LEAK)
 		if BLOB then
 			self:leakBlob(LEAK, BLOB)
-			self:leakMark(LEAK, BLOB)
 		end
 		local how = (fronts == 0 and "noline")
-			or (not BLOB and self:leakKilled(LEAK) and "killed")
+			or (not (BLOB and LEAK.passed) and self:leakKilled(LEAK) and "killed")
 			or (not BLOB and self:leakEmpty(LEAK) and "gone")
 			or (BLOB and not LEAK.passed and "home")
 			or (not BLOB and (LEAK ~= self.guardTarget or guards == 0) and "unseen")
@@ -73,7 +104,7 @@ function TacticTM:leakLook(frame)
 	end
 	if fronts > 0 then
 		for _, BLOB in ipairs(enemyam:Blobs("G")) do
-			if not self:leakOf(BLOB.id) and self:leakIs(BLOB) then
+			if not self:leakOf(BLOB.id) and self:BehindLine(BLOB.POS.x, BLOB.POS.z) then
 				self:leakNew(BLOB, frame)
 			end
 		end
@@ -85,7 +116,6 @@ function TacticTM:leakNew(BLOB, frame) --a leak starts
 	local LEAK = { key = self.nextLeak, frame = frame, units = 0, killed = 0, lost = 0, dead = 0 }
 	LEAK.IDS, LEAK.idCount, LEAK.HAD = {}, 0, {}
 	self:leakBlob(LEAK, BLOB)
-	self:leakMark(LEAK, BLOB)
 	self.nextLeak = self.nextLeak - 1
 	self.LEAKS[#self.LEAKS + 1] = LEAK
 	self:leakStart(LEAK, BLOB, frame)

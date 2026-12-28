@@ -340,6 +340,72 @@ describe("SGO military_intercept", function()
 			assert.equal(0, #tactictm.LEAKS)
 		end)
 
+		describe("its units joined with the ones at the front (order 128)", function()
+			local BLOB ---@type table the blob of the leak, its centre back over the line at the second look
+			local OWNER ---@type table<integer, table> cell -> its blob
+
+			local function enemy(id, X, Z)
+				local x, z = centre(X, Z)
+				local ENEMY = { id = id, INDEX = cell(X, Z), layer = "G", set = "los", x = x, z = z }
+				ENEMY.UNIT = world.ai.armygm.UNITS.armpw
+				world.enemies[#world.enemies + 1], world.enemyUnits[id] = ENEMY, ENEMY
+				world.units[id] = { dying = false, x = x, z = z }
+				return world.enemyUnits[id]
+			end
+
+			before_each(function()
+				BLOB = blob(7, 2, 2, 20)
+				OWNER = { [cell(2, 2)] = BLOB, [cell(3, 3)] = BLOB }
+				world.ai.enemyam.BlobAt = function(_, _, i)
+					return OWNER[i]
+				end
+				enemy(11, 2, 2)
+				look()
+				BLOB.POS.x, BLOB.POS.z = centre(3, 3)
+				enemy(12, 3, 3) -- one at the front
+				look(110)
+			end)
+
+			it("one still past the line: the leak goes on, with that one and where it is", function()
+				local LEAK, x, z = tactictm.LEAKS[1], centre(2, 2)
+				assert.same({ 1, 7, true, x, z }, { #tactictm.LEAKS, LEAK.blobId, LEAK.passed, LEAK.blobX, LEAK.blobZ })
+				assert.same({ 1, 11 }, { LEAK.idCount, LEAK.IDS[1] })
+				assert.equal(LEAK, tactictm.guardTarget)
+			end)
+
+			it("home once it is out too, whoever of the front comes back over the line", function()
+				local ONE, OTHER = world.enemyUnits[11], world.enemyUnits[12]
+				ONE.INDEX, ONE.x, ONE.z = OTHER.INDEX, OTHER.x, OTHER.z
+				look(120)
+				assert.same({ 0, 1 }, { #tactictm.LEAKS, #M.lines("event=end key=%-3 how=home") })
+			end)
+
+			it("killed once it is dead, the others at the front", function()
+				world.units[11], world.enemyUnits[11] = nil, nil
+				look(120)
+				assert.same({ 0, 1 }, { #tactictm.LEAKS, #M.lines("event=end key=%-3 how=killed") })
+			end)
+
+			it("in the blob of another leak it is of that one: home", function()
+				local OTHER = blob(8, 1, 2, 20)
+				OWNER[cell(1, 2)], OWNER[cell(2, 2)] = OTHER, OTHER
+				look(120) -- the blob 8 is a leak from this turn
+				look(130)
+				assert.same({ 1, 8 }, { #tactictm.LEAKS, tactictm.LEAKS[1].blobId })
+			end)
+
+			it("out of sight: the group goes where it was, not to the middle of the blob", function()
+				world.ai.enemyam.MEMORY[11], world.enemyUnits[11] = world.enemyUnits[11], nil
+				look(120)
+				militarytm:huntPlaces({ count = 2, MEMBERS = list }, BLOB, 120, false)
+				local x, z = centre(2, 2)
+				assert.same({ x, z, x, z }, { list[1].lineX, list[1].lineZ, list[2].lineX, list[2].lineZ })
+				world.ai.enemyam.MEMORY[11].out = true -- its place seen empty
+				look(130)
+				assert.equal(0, #tactictm.LEAKS)
+			end)
+		end)
+
 		-- order 93: MilitaryTM says what the line killed and lost, TacticTM keeps it on the leak
 		it("counts once what its lines killed and lost: one with no unit left, then the one at the end", function()
 			local BLOB = blob(7, 2, 2, 20)

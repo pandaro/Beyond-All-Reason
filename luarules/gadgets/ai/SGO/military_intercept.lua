@@ -263,7 +263,8 @@ end
 
 --order 107 (pandaro: go, and that is all): each unit of the group hunts BLOB on its own: to where it meets, from where it
 --is and at its speed (EnemyAM:MeetPoint), the enemy of BLOB closest to it, as fast as that one goes now (order 115:
---EnemyAM:ClosestOf); with none of them in the los or on the radar the middle of BLOB. Whoever else is there, out of the
+--EnemyAM:ClosestOf); with none of them in the los or on the radar the middle of BLOB, or of who is left inside our line
+--(TacticTM:leakInside). Whoever else is there, out of the
 --fire of the enemy towers (clearOfTowers) and not beyond our line (linePlace); a new MOVE every time. With say the black
 --box, a line for each: "[SGO bb] <frame> <team> leak event=meet key=-3 blob=12 unit=4021 enemy=9120 speed=87 bx=384
 --bz=384 meetx=500 meetz=384 secs=2.3 x=500 z=384": the enemy (0: the middle of BLOB), its speed in elmos a second and
@@ -277,6 +278,9 @@ function MilitaryTM:huntPlaces(LINE, BLOB, frame, say)
 			local ENEMY = enemyam:ClosestOf(LEAK.IDS, LEAK.idCount, unitX, unitZ)
 			local PREY = ENEMY or BLOB
 			local meetX, meetZ, secs = enemyam:MeetPoint(PREY, unitX, unitZ, behaviour.UNIT.speed or 0)
+			if not ENEMY and LEAK.inside then
+				meetX, meetZ, secs = LEAK.blobX, LEAK.blobZ, nil
+			end
 			local x, z = self:clearOfTowers(meetX, meetZ)
 			if self:linePlace(behaviour, x, z, frame, true) and say and DebugGM.BLACKBOX then
 				local text =
