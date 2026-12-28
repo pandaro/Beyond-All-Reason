@@ -958,6 +958,114 @@ describe("SGO BuildingsTM", function()
 		end)
 	end)
 
+	-- order 122: the free spots asked one by one (SpotFree), against the full list of before, kept here
+	describe("the free spots, against the full list by insertion: cases by chance", function()
+		local CON, LIST ---@type table, table[]
+		local OUT ---@type integer[]
+
+		-- the free spots by the questions one after the other, each at its place in the list by insertion
+		local function oldSpots(UNIT, x, z, cx, cz, reach, unitID)
+			local ecoam, mapgm, controlam = world.ai.ecoam, world.ai.mapgm, world.ai.controlam
+			local WANTED, DISTANCES = {}, {}
+			for k, spot in ipairs(buildingstm.SPOTS) do
+				local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
+				local free = near and buildingstm.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free"
+				local safe = free and not buildingstm:isFailed(-k) and controlam:SafeAt(UNIT, spot.x, spot.z, unitID)
+				if safe and not ecoam:SpotTaken(TEAM, UNIT, x, z, spot, world.frame) then
+					if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+						local distance, n = (spot.x - x) ^ 2 + (spot.z - z) ^ 2, #WANTED + 1
+						while n > 1 and DISTANCES[n - 1] > distance do
+							WANTED[n], DISTANCES[n] = WANTED[n - 1], DISTANCES[n - 1]
+							n = n - 1
+						end
+						WANTED[n], DISTANCES[n] = k, distance
+					end
+				end
+			end
+			return WANTED
+		end
+
+		-- count spots on a coarse grid: many as far as others, some on the same place
+		local function loadSpots(count)
+			LIST = {}
+			for n = 1, count do
+				LIST[n] = { x = 64 * math.random(1, 15), y = 10, z = 64 * math.random(1, 11) }
+			end
+			load(LIST)
+			CON, OUT = world.ai.armygm.UNITS.armck, {}
+		end
+
+		local function change(part) -- who has the spots, by chance: a part of them is not free, for each reason
+			world.threat, world.unreachable = {}, {}
+			for k, spot in ipairs(LIST) do
+				world.spotStates[spot] = math.random() < part and "enemy" or nil
+				buildingstm.SPOT_STATE[k] = math.random() < part and -900 or 0
+				buildingstm.FAILED[-k] = math.random() < part and { builder = 900, x = spot.x, z = spot.z } or nil
+				if math.random() < part / 4 then
+					world.unreachable[spot.x .. " " .. spot.z] = true
+				end
+				if math.random() < part / 4 then
+					world.threat[world.grid:RawPosToIndex(spot.x, spot.z)] = 1
+				end
+			end
+			world.ai.alliesam:Promise(TEAM + 1, 50, 64 * math.random(1, 15), 64 * math.random(1, 11), 16, 16, 0)
+		end
+
+		before_each(function()
+			math.randomseed(122)
+		end)
+
+		it("are the same, in the same order, within a reach or not", function()
+			local some, none = 0, 0
+			for case = 1, 300 do
+				if case % 20 == 1 then
+					loadSpots(case == 1 and 0 or math.random(1, 60))
+				end
+				change(case % 5 / 5)
+				local x, z = 32 * math.random(1, 31), 32 * math.random(1, 23)
+				local cx = case % 3 == 0 and 64 * math.random(1, 15) or nil
+				local cz, reach = cx and 64 * math.random(1, 11), cx and 64 * math.random(0, 6)
+				local WANTED = oldSpots(CON, x, z, cx, cz, reach)
+				assert.equal(#WANTED, buildingstm:Spots(CON, x, z, OUT, cx, cz, reach), "case " .. case)
+				assert.same(WANTED, OUT, "case " .. case)
+				some, none = some + (#WANTED > 1 and 1 or 0), none + (#WANTED == 0 and 1 or 0)
+			end
+			assert.is_true(some >= 100 and none >= 20)
+		end)
+
+		it("from the start are the count of the list up to the most asked", function()
+			local BY_COUNT = { less = 0, same = 0, more = 0, zero = 0 }
+			for case = 1, 400 do
+				if case % 20 == 1 then
+					loadSpots(case == 1 and 0 or math.random(1, 24))
+				end
+				change(case % 5 / 5)
+				local x, _, z = world.env.Spring.GetTeamStartPosition(TEAM)
+				local count, most = #oldSpots(CON, x, z), math.random(1, 6)
+				assert.equal(math.min(count, most), buildingstm:StartSpots(CON, most), "case " .. case)
+				local kind = count == 0 and "zero" or count < most and "less" or count == most and "same" or "more"
+				BY_COUNT[kind] = BY_COUNT[kind] + 1
+			end
+			for kind, cases in pairs(BY_COUNT) do
+				assert.is_true(cases >= 20, kind)
+			end
+		end)
+
+		it("from the start are asked only until there are enough", function()
+			loadSpots(200)
+			SgoTeam.loadLabs(world)
+			local managementtm = world.ai.managementtm
+			world.ai.builderstm.FACTION = { builder = "armck" }
+			local asked, spotState = 0, world.ai.ecoam.SpotState
+			world.ai.ecoam.SpotState = function(...)
+				asked = asked + 1
+				return spotState(...)
+			end
+			assert.equal(6, managementtm.INPUTS.spots(managementtm))
+			assert.equal(6, asked)
+		end)
+	end)
+
 	describe("the places chosen, one ask after the other", function()
 		local WHO = "placementtm" -- the module that chooses them
 		local GOT ---@type table[]

@@ -118,6 +118,24 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 		assert.equal(labstm.WEIGHTS["batch:rez"], score)
 	end)
 
+	-- order 122: the free spots are counted up to a number, over which no curve changes
+	it("reads the free spots with curves that end where their count stops", function()
+		local curves = 0
+		for _, module in ipairs({ managementtm, labstm }) do
+			for _, OPTION in ipairs(module.OPTIONS) do
+				for _, C in ipairs(OPTION.CONSIDERATIONS) do
+					for _, SUB in ipairs(C.any or C.all or { C }) do
+						if SUB.input == "spots" then
+							curves = curves + 1
+							assert.is_true(SUB.to <= managementtm.SPOTS_COUNTED, OPTION.name)
+						end
+					end
+				end
+			end
+		end
+		assert.is_true(curves > 0)
+	end)
+
 	describe("the score", function()
 		it("is the product of the considerations by the weight of the profile", function()
 			-- three spots free, the energy full, the metal low: the considerations of mex at 1; no army on either side,

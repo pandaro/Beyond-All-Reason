@@ -357,10 +357,33 @@ function BuildingsTM:countIn(CELL, defID)
 	return total, pending, started
 end
 
---the spots free for a builder of type UNIT at the start position of the team, as Spots; 0 without one
-function BuildingsTM:StartSpots(UNIT, OUT)
+--how many spots are free (SpotFree) for a builder of type UNIT at the start position of the team, counted up to most; 0
+--without one
+function BuildingsTM:StartSpots(UNIT, most)
 	local x, _, z = spGetTeamStartPosition(self.teamId)
-	return x and self:Spots(UNIT, x, z, OUT) or 0
+	local count = 0
+	for k = 1, x and #self.SPOTS or 0 do
+		if count >= most then
+			break
+		elseif self:SpotFree(k, UNIT, x, z) then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+--the spot k is free for the builder unitID (nil: any one) of type UNIT at x, z: free for EcoAM and for us, safe for it
+--(ControlAM:SafeAt), with no building of another team on it nor promised to a builder of another team that arrives first
+--(EcoAM:SpotTaken), where it arrives. The cheap questions first: the registers of the buildings are asked only for a safe
+--spot
+function BuildingsTM:SpotFree(k, UNIT, x, z, unitID)
+	local spot, ecoam = self.SPOTS[k], self.ai.ecoam ---@type table, table
+	return self.SPOT_STATE[k] == 0
+		and ecoam:SpotState(spot) == "free"
+		and not self:isFailed(-k)
+		and self.ai.controlam:SafeAt(UNIT, spot.x, spot.z, unitID)
+		and not ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, spGetGameFrame())
+		and self.ai.mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
 end
 
 --the spot k after the count ones in OUT, kept by their distance in DISTANCES, the closest first: by insertion, the list
@@ -375,23 +398,14 @@ local function insertByDistance(OUT, DISTANCES, count, k, distance)
 	return count + 1
 end
 
---the spots free for the builder unitID (nil: any one) of type UNIT at x, z: free for EcoAM and for us, safe for it (ControlAM:SafeAt), with no
---building of another team on them nor promised to a builder of another team that arrives first (EcoAM:SpotTaken), where it
---arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
---The cheap questions first: the registers of the buildings are asked only for a safe spot
+--the spots free (SpotFree) for the builder unitID (nil: any one) of type UNIT at x, z, within reach elmos of cx, cz when
+--given. In OUT by their distance from x, z, the closest first; how many
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, unitID)
-	local ecoam = self.ai.ecoam ---@type table
-	local mapgm = self.ai.mapgm ---@type table
-	local controlam = self.ai.controlam ---@type table
-	local DISTANCES, count, frame = self.SPOT_DISTANCES, 0, spGetGameFrame()
+	local DISTANCES, count = self.SPOT_DISTANCES, 0
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
-		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:isFailed(-k)
-		local safe = free and controlam:SafeAt(UNIT, spot.x, spot.z, unitID)
-		if safe and not ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, frame) then
-			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
-				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
-			end
+		if near and self:SpotFree(k, UNIT, x, z, unitID) then
+			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
 		end
 	end
 	Toolbox.ClearTail(OUT, count)

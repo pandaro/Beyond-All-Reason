@@ -72,6 +72,7 @@ local YARD_METAL = 3000 --@tune 2500 5000
 local SECOND_METAL = 0.9 --@tune 0.8 0.95
 local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
 local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short: a T1 lab may be reclaimed (LabToReclaim)
+local SPOTS_COUNTED = 6 --where the last curve of the input spots ends (batch:builder, labs_score.lua): more is the same
 local OPTIONS = {
 	{
 		name = "mex",
@@ -208,7 +209,6 @@ end
 
 function ManagementTM:Init()
 	self:initChoices()
-	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	self.T2_JOBS = {} ---@type string[] what T2EcoJobs gives
 	self.YARDS = {} ---@type SgoYard[] the big yards open (lookYards), the first opened first
 	self.YARD_BLOCKED = {} ---@type table<string, boolean?> unit name -> its line blocked is written, since the last change
@@ -477,10 +477,11 @@ end
 
 local INPUTS = {} ---@type table<string, fun(self: table): number>
 
-function INPUTS.spots(self) --the spots free and safe for the T1 builder of the team from the start
+--the spots free and safe for the T1 builder of the team from the start, SPOTS_COUNTED at most
+function INPUTS.spots(self)
 	local FACTION = self.ai.builderstm.FACTION
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder]
-	return UNIT and self.ai.buildingstm:StartSpots(UNIT, self.SPOTS) or 0
+	return UNIT and self.ai.buildingstm:StartSpots(UNIT, SPOTS_COUNTED) or 0
 end
 
 function INPUTS.energyLevel(self) --the part of the storage that is full; 1 before the storage is known
@@ -687,6 +688,7 @@ function INPUTS.metalSurplus(self) --the metal made over spent in the last T2_MI
 	return math.min(self.ai.economytm:MetalRatio(T2_MINUTES) or 0, 2)
 end
 
+ManagementTM.SPOTS_COUNTED = SPOTS_COUNTED
 ManagementTM.OPTIONS, ManagementTM.WEIGHTS = OPTIONS, WEIGHTS
 ManagementTM.INPUTS, ManagementTM.INPUT_ORDER = INPUTS, INPUT_ORDER
 ManagementTM.OTHER = "labstm" --the decider asked for the inputs that are not here (advantage)
