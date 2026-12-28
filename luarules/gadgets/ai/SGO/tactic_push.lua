@@ -489,7 +489,7 @@ end
 function TacticTM:gathered(LINE, x, z, rows)
 	local share, reach = GATHER_SHARE * LINE.count, MilitaryTM.GATHER_REACH
 	if rows then
-		local _, far = MilitaryTM.RowShape(LINE.count, LINE.range, share)
+		local _, far = MilitaryTM.RowShape(LINE, share)
 		reach = math.max(reach, far + MilitaryTM.LINE_MOVE)
 	end
 	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z, reach) >= share

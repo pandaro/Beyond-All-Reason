@@ -211,7 +211,6 @@ describe("SGO military_escort", function()
 			SEEN = {},
 			orderFrame = 0,
 			gap = 0,
-			range = 180, -- of armpw
 			deepX = 0,
 			deepZ = 0,
 			held = 0,
@@ -255,7 +254,6 @@ describe("SGO military_escort", function()
 			SEEN = {},
 			orderFrame = 0,
 			gap = 0,
-			range = 180, -- of armpw
 			deepX = 0,
 			deepZ = 0,
 			called = 0,
@@ -436,10 +434,43 @@ describe("SGO military_escort", function()
 				end
 			end)
 
+			local function widest() -- the most units of a row
+				local IN, most = {}, 0
+				for _, behaviour in ipairs(list) do
+					local r = row(behaviour)
+					IN[r] = (IN[r] or 0) + 1
+					most = math.max(most, IN[r])
+				end
+				return most
+			end
+
+			it("one antiair or a few long ranges do not widen the rows of the short ones", function()
+				for _, UNITS in ipairs({ mixed(20, 0, 0, 0), mixed(20, 0, 1, 0), mixed(20, 5, 2, 1) }) do
+					rowsOf(UNITS)
+					assert.equal(4, widest())
+				end
+				rowsOf(mixed(5, 14, 1, 0)) -- the median is of armrock
+				assert.equal(math.floor(list[2].UNIT.RANGE.G / 60) + 1, widest())
+			end)
+
+			it("nobody fires at the ground but the artillery: two rows", function()
+				for _, UNITS in ipairs({ mixed(0, 0, 40, 0), mixed(0, 0, 0, 9), mixed(0, 0, 5, 4) }) do
+					rowsOf(UNITS)
+					assert.equal(math.ceil(#list / 2), widest())
+				end
+			end)
+
 			it("one dead, whoever it is: no other unit moves more than LINE_MOVE, no new order", function()
-				for _, count in ipairs({ 4, 9, 20, 33 }) do
+				for _, KINDS in ipairs({
+					{ 1, 0, 2, 1 },
+					{ 6, 0, 2, 1 },
+					{ 39, 0, 1, 0 },
+					{ 19, 1, 0, 0 },
+					{ 24, 6, 2, 1 },
+				}) do
+					local count = KINDS[1] + KINDS[2] + KINDS[3] + KINDS[4]
 					for dead = 1, count do
-						rowsOf(mixed(count - 3, 0, 2, 1))
+						rowsOf(mixed(unpack(KINDS)))
 						local FROM = {}
 						for n, behaviour in ipairs(list) do
 							FROM[n] = { behaviour.rowX, behaviour.rowZ }

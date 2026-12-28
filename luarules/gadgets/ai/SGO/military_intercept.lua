@@ -5,7 +5,7 @@
 --Waiting: a row parallel to our line, a bit as a fan (guardPlaces), and it fights nobody: who passes the line is a leak.
 --On a leak, order 107 (pandaro): each on its own, by MOVE (order 84: never FIGHT), to where it meets
 --the enemy of the group closest to it (huntPlaces), again and again, in a turn of its own (Hunt, order 115). The
---group lost, they stand at the post of the leak (TacticTM:leakPost), in a row, and fight what comes as every line.
+--group lost, they stand at the post of the leak (TacticTM:leakPost), in rows (linePlaces), and fight what comes as every line.
 --A scout of the ground that is armed (order 71: not a plane, a radar plane, one on the trip of a push) goes to every leak
 --in our section, whatever shoots there, but to see it (pandaro, 24 December: a scout does one job, it scouts): one a
 --leak (interceptScout), that stays in front of it, on the side where it goes, where it sees it from (scoutLeak; order 134,

@@ -30,7 +30,8 @@
 --(CommanderTM:stepTower). A line hold every 30 seconds (holdLine).
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a line with one point (the gather, the push, who waits, the
---block) in rows, two or more, the shortest range on the ground in front (rowsOrder, RowShape); a place under the fire of
+--block) in rows, two or more, as wide as the median range on the ground of its units, the shortest in front (rowsOrder,
+--RowShape); a place under the fire of
 --a known enemy tower steps back
 --(clearOfTowers), but in a push (order 95: under the towers it has to destroy it stays, underTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
 --closest blob of the ground if it is closer than the closest base of an enemy team, else that base (EnemyAM:Side).
@@ -1040,10 +1041,32 @@ function MilitaryTM:underTowers(LINE)
 	return T and self.ai.enemyam:TowersAt(T.x, T.z) > 0 and T or nil
 end
 
---the most units of a row, of count units of a line with one point: as many as stand within range (the longest ArmyRange of
---the line), at most half of them; and how far from the point the rows of the first units of them go
-function MilitaryTM.RowShape(count, range, units)
-	local most = mathMin(mathFloor(range / LINE_SPACING) + 1, mathMax(1, mathCeil(count / 2)))
+local MEDIAN = {} ---@type number[] the numbers of a median, used again
+
+local function medianOf(count) --of the first count of MEDIAN, the lower of the two in the middle; nil if none
+	Toolbox.ClearTail(MEDIAN, count)
+	table.sort(MEDIAN)
+	return MEDIAN[mathFloor((count + 1) / 2)]
+end
+
+--the range on the ground of a unit in the rows: 0 if it does not fire at the ground, or from behind (an artillery)
+local function rowRange(UNIT)
+	return UNIT.artillery and 0 or UNIT.RANGE.G
+end
+
+--the most units of a row of a line with one point: as many as stand within the median rowRange of the ones that have it
+--(two rows with none: no range to keep), at most half of them; and how far from the point the rows of its first units go
+function MilitaryTM.RowShape(LINE, units)
+	local fires = 0
+	for n = 1, LINE.count do
+		local ground = rowRange(LINE.MEMBERS[n].UNIT)
+		if ground > 0 then
+			fires = fires + 1
+			MEDIAN[fires] = ground
+		end
+	end
+	local half, range = mathMax(1, mathCeil(LINE.count / 2)), medianOf(fires)
+	local most = range and mathMin(mathFloor(range / LINE_SPACING) + 1, half) or half
 	local wide, deep = (most - 1) / 2, mathCeil(units / most) - 1
 	return most, mathSqrt(wide * wide + deep * deep) * LINE_SPACING
 end
@@ -1051,9 +1074,8 @@ end
 --from the front row to the last: the shortest range on the ground first, who has none and the artillery last
 local function rowsOrder(MEMBERS, count)
 	for n = 1, count do
-		local UNIT = MEMBERS[n].UNIT
-		local ground = UNIT.RANGE.G
-		MEMBERS[n].lineKey = ground > 0 and not UNIT.artillery and ground or HUGE
+		local ground = rowRange(MEMBERS[n].UNIT)
+		MEMBERS[n].lineKey = ground > 0 and ground or HUGE
 	end
 	table.sort(MEMBERS, byLineKey)
 end
@@ -1097,7 +1119,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	local most, back = count, 0 --the most units of a row, how far behind the point it is
 	if points == 1 then
-		most = MilitaryTM.RowShape(count, range, count)
+		most = MilitaryTM.RowShape(LINE, count)
 		rowsOrder(MEMBERS, count)
 	end
 	local pushing = Toolbox.GoesOut(LINE.anchor) and self.ai.tactictm:Out()
@@ -1483,8 +1505,6 @@ function MilitaryTM:armyMetal()
 	return metal
 end
 
-local MEDIAN = {} ---@type number[] medianAt, used again
-
 --the median of the units of the line along an axis (lineCentre: where they are this turn, by key)
 local function medianAt(LINE, key)
 	local count = 0
@@ -1495,9 +1515,7 @@ local function medianAt(LINE, key)
 			MEDIAN[count] = at
 		end
 	end
-	Toolbox.ClearTail(MEDIAN, count)
-	table.sort(MEDIAN)
-	return MEDIAN[mathFloor((count + 1) / 2)]
+	return medianOf(count)
 end
 
 --the army that pushes arrives, once for a target, when its median point is in the cell of the target (order 104, pandaro):
