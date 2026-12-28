@@ -258,7 +258,7 @@ The army has two turns, and the raiders that hunt and the scouts in a new danger
 
 `AlliesAM` is the one perceiver of the units of the alliance. It has a card for every unit of every team of the ally team, SGO or not:
 
-- `id`, `team`, `defId`, `UNIT` (of `ArmyGM`), `finished`, `given` (it came from another team), `dead`;
+- `id`, `team`, `defId`, `UNIT` (of `ArmyGM`), `finished`, `given` (it came from another team), `whole` (finished when it was created: resurrected, or the commander at the start), `dead`;
 - for a building, `x`, `z`, its cell `INDEX` and its footprint `halfX`, `halfZ`, read from the engine once, when it comes. A mobile unit has no place in its card: who wants it asks the engine;
 - for a unit that a lab of a team of SGO makes, `purpose` (what it was ordered for) and `purposeTeam`, told by `LabsTM` (`SetPurpose`, `PurposeGone`);
 - for a builder of a team of SGO in flight, `fled`, from where `fledX`, `fledZ` and since when `fledFrame`, told by `BuildersTM` (`SetFled`, `FledOver`; `BuildersB` calls `FledOver` too when it starts): the order is given, so it is a fact.

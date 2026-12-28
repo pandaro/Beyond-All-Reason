@@ -362,7 +362,7 @@ function AlliesAM:reconcile() --at the end of a round: the cards that no count o
 end
 
 --the card of a unit of the alliance (UNITS: id, team, defId, UNIT, finished, given; x, z, INDEX, halfX, halfZ of a
---building; purpose, purposeTeam: SetPurpose; fled, fledX, fledZ, fledFrame: SetFled), nil if none; a dead one until the
+--building; whole: UnitCreated; purpose, purposeTeam: SetPurpose; fled, fledX, fledZ, fledFrame: SetFled), nil if none; a dead one until the
 --next turn of the module (dead true). Read only
 function AlliesAM:Unit(unitID)
 	return self.UNITS[unitID]
@@ -640,7 +640,11 @@ end
 
 function AlliesAM:UnitCreated(unit, unitDefId, teamId)
 	local unitID = unit:ID()
-	self:playerUnit(unitID, unitDefId, teamId, self:entered(unitID, unitDefId, teamId, false))
+	local CARD = self:entered(unitID, unitDefId, teamId, false)
+	if CARD then
+		CARD.whole = CARD.finished --nobody built it: resurrected, or the commander at the start
+	end
+	self:playerUnit(unitID, unitDefId, teamId, CARD)
 end
 
 --a unit that changed team: dead for the old one (UnitDead, from UnitTaken), new for this one, built if finished

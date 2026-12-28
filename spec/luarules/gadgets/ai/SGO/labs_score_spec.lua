@@ -1025,6 +1025,14 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.same({ before[1] + 54, before[2] + 54 }, { labstm.spentAll, labstm.spentArmy })
 		end)
 
+		it("does not count a unit resurrected: there whole, no metal was spent on it (order 128)", function()
+			finished("armpw", 10)
+			SgoTeam.place(world, 3001, "armpw", 1).whole = true
+			SgoTeam.created(world, 3001)
+			SgoTeam.finished(world, 3001)
+			assert.same({ 54, 54 }, { labstm.spentAll, labstm.spentArmy })
+		end)
+
 		-- before the card said given: { 110 + 54 + 85, 54 } and 54 / 249, the tower given under way counted when it was
 		-- finished
 		it("on the same events: built, given finished, given under way then finished by us", function()

@@ -411,6 +411,18 @@ describe("SGO AlliesAM", function()
 			assert.is_false(alliesam:Unit(12).given)
 		end)
 
+		it("a unit there whole at its creation: resurrected, nobody built it (order 128)", function()
+			world:place(10, "lab", 1, LAND)
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.lab, 1)
+			alliesam:UnitBuilt(world:engineUnit(10), world.ids.lab, 1)
+			world:place(11, "nano", 1, 5).nanoframe = true
+			alliesam:UnitCreated(world:engineUnit(11), world.ids.nano, 1)
+			world.units[11].nanoframe = nil
+			alliesam:UnitBuilt(world:engineUnit(11), world.ids.nano, 1)
+			assert.same({ true, true }, { alliesam:Unit(10).finished, alliesam:Unit(11).finished })
+			assert.same({ true, false }, { alliesam:Unit(10).whole, alliesam:Unit(11).whole })
+		end)
+
 		it("a unit of a team without events: its card at the count of its team", function()
 			world:place(10, "turret", 2, LAND)
 			world:place(11, "tank", 2, LAND).nanoframe = true

@@ -45,7 +45,8 @@ end
 -- the events: the units finished
 
 --a unit of ours finished, built or given (AIBase:UnitGiven tells a unit given as created, and built if it is
---finished): it is there; what it cost is spent only if the team built it, as its card says (not given)
+--finished): it is there; what it cost is spent only if the team built it, as its card says: not given,
+--nor there whole (resurrected)
 function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	if teamId ~= self.teamId then
 		return
@@ -56,7 +57,7 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 		self:bbTower(unitID, UNIT)
 	end
 	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
-	if not (CARD and CARD.given) then
+	if not (CARD and (CARD.given or CARD.whole)) then
 		self.ai.labstm:CountSpent(unitDefId) --before BuildersTM hears the event (CountSpent)
 	end
 end

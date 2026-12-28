@@ -397,6 +397,7 @@ local function cardOf(world, unitID)
 	local CARD = world.cards[unitID] or { id = unitID }
 	CARD.team, CARD.defId, CARD.UNIT = unit.team, world.ids[unit.name], UNIT
 	CARD.x, CARD.z, CARD.finished, CARD.given = unit.x, unit.z, not unit.beingBuilt, unit.given == true
+	CARD.whole = unit.whole == true -- as AlliesAM:UnitCreated marks it
 	CARD.dead = unit.dead == true
 	world.cards[unitID] = CARD
 	return CARD
