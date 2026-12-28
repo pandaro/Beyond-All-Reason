@@ -451,11 +451,11 @@ describe("SGO tactic_target", function()
 				assert.equal(4, tactictm.checked)
 			end)
 
-			-- order 138, 1 (pandaro)
-			it("the start by the guess, half read and half memory; the march by the read alone", function()
+			-- orders 138, 1 and 139, 1 (pandaro)
+			it("the start by the guess, the memory of the army known now; the march by the read alone", function()
 				world.env.DebugGM.BLACKBOX = true
 				spot(5, 640, 640) -- the cell 3, the first of the vote
-				tactictm.memory = 500 -- with 100 read 300 are guessed
+				tactictm.memory, world.enemyArmy, world.enemyPile = 0.3, 600, 400 -- 100 read, 300 guessed
 				for X = 1, 4 do
 					ratio[cell(X, 3)] = 2.9 -- twice holdRatio is 1
 				end
@@ -463,13 +463,14 @@ describe("SGO tactic_target", function()
 				assert.same({ 4, nil, "guess" }, { tactictm:pushVote(LINE) })
 				tactictm:pushVote(LINE) -- a line once for a target and a memory
 				assert.equal(1, #M.lines("pushstop"))
-				local text = " pushstop cell=%d theirs=100 memory=500 guess=300 ours=290 trust=1.00 bar=1.00$"
+				local text =
+					" pushstop cell=%d theirs=100 memory=0.300 known=1000 guess=300 ours=290 trust=1.00 bar=1.00$"
 				assert.equal(1, #M.lines(string.format(text, cell(3, 3))))
 				ratio[cell(4, 3)] = 3.1 -- another one wins: there; the first is stopped all the same
-				tactictm.memory = 501
+				tactictm.memory = 0.301
 				local count, T, why = tactictm:pushVote(LINE)
 				assert.same({ 4, cell(4, 3), nil }, { count, T.i, why })
-				assert.equal(1, #M.lines("pushstop cell=" .. cell(3, 3) .. " theirs=100 memory=501"))
+				assert.equal(1, #M.lines("pushstop cell=" .. cell(3, 3) .. " theirs=100 memory=0.301 "))
 				assert.equal(2, #M.lines("pushstop"))
 				local LAST, FIRST = tactictm.RACE[4], tactictm:raceAt(cell(3, 3))
 				world.sight = {}
@@ -480,9 +481,21 @@ describe("SGO tactic_target", function()
 				for X = 1, 4 do
 					ratio[cell(X, 3)] = 1 -- not even against the one read
 				end
-				tactictm.memory, tactictm.PUSH = 5000, nil
+				tactictm.memory, tactictm.PUSH = 1, nil
 				assert.same({ 4, nil, "estimate" }, { tactictm:pushVote(LINE) })
 				assert.equal(2, #M.lines("pushstop"))
+			end)
+
+			it("the army known is read once for a vote, not for a cell", function()
+				local enemyam, reads = world.ai.enemyam, 0
+				local KnownMetal = enemyam.KnownMetal
+				enemyam.KnownMetal = function(self)
+					reads = reads + 1
+					return KnownMetal(self)
+				end
+				tactictm.memory, world.enemyArmy = 1, 1000 -- 200 of ours against 1000: no cell is won
+				assert.same({ 4, nil, "guess" }, { tactictm:pushVote(LINE) })
+				assert.equal(1, reads)
 			end)
 
 			-- order 111 (order 104, 1): the army asks nobody that builds

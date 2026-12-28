@@ -283,8 +283,8 @@ local function isArmy(UNIT) --a mobile unit that shoots, not a commander; an obj
 end
 
 --the armies of the two sides now (for the boldness, lookBold), counted again at every call: the advantage, the metal of
---ours (the armed mobile units of the alliance finished) over it and the army of the enemy known (ArmyMetal and PileMetal
---of EnemyAM), 0 with none; the tech, our level by metal less the one of the enemy known (LIST and MEMORY), 1 with none
+--ours (the armed mobile units of the alliance finished) over it and the army of the enemy known
+--(EnemyAM:KnownMetal), 0 with none; the tech, our level by metal less the one of the enemy known (LIST and MEMORY), 1 with none
 function ControlAM:Armies()
 	local alliesam, enemyam = self.ai.alliesam, self.ai.enemyam
 	local ours, oursLevel = 0, 0 ---@type number, number
@@ -305,7 +305,7 @@ function ControlAM:Armies()
 		local UNIT = GONE.UNIT
 		theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
 	end
-	local army = enemyam:ArmyMetal() + enemyam:PileMetal()
+	local army = enemyam:KnownMetal()
 	local oursTech = ours > 0 and oursLevel / ours or 1
 	return ours + army > 0 and ours / (ours + army) or 0, oursTech - (theirs > 0 and theirsLevel / theirs or 1)
 end

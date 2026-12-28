@@ -104,10 +104,11 @@ function TacticTM:initPush() --the state of the army, and its push
 	--the last count of the army, where it is, at the line, at the line without the place won, at a target and at an attack (readAt)
 	self.READS = { here = { at = "here" }, line = { at = "line" }, home = { at = "home" } } ---@type table<string, table>
 	self.READS.target, self.READS.attack = { at = "target" }, { at = "attack" }
-	--what the pushes find (pushFinds). The memory, nil before the first push that counts (pushLearns), that the start of
-	--the next ones reads (guessed). The rest only for it and for the black box: of the push that goes, for the target it has: the most enemy on our unit with the most on it
+	--what the pushes find (pushFinds). The memory, the part of the army of the enemy known that a push finds, from 0 to 1,
+	--nil before the first one that counts (pushLearns), that the start of the next ones reads (guessed); known, the
+	--metal of that army as last read (lookKnown). FOUND only for the memory and for the black box: of the push that goes, for the target it has: the most enemy on our unit with the most on it
 	--(theirs), the metal killed (killed), the most of the two together (all); and the highest all of its targets (most)
-	self.memory = nil ---@type number?
+	self.memory, self.known = nil, 0 ---@type number?, number
 	self.FOUND = { theirs = 0, killed = 0, all = 0, most = 0 } ---@type table<string, number>
 end
 
@@ -645,8 +646,7 @@ function TacticTM:pushStart(frame)
 		or militarytm.pushScoutState
 	local towers = self.ai.enemyam:TowersAt(T.x, T.z)
 	local extra = string.format(" scout=%s towers=%d", seen, towers) .. self:readText(self.READS.target)
-	extra = extra
-		.. string.format(" memory=%d guess=%d would=%s", self.memory or -1, T.guess, T.readWins and "yes" or "no")
+	extra = extra .. string.format(" %s guess=%d would=%s", self:memoryText(), T.guess, T.readWins and "yes" or "no")
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
 	self:foundStarts()
 	self.FOUND.most = 0
@@ -704,23 +704,29 @@ function TacticTM:PushKills(UNIT) --an enemy died near the army (MilitaryTM:Line
 	end
 end
 
---the push ends, its phase not changed yet: the memory is half of itself and half of what it found, all of it the first
---time; one that never arrived and found nothing does not count
+function TacticTM:lookKnown() --the army of the enemy known now, once for all the cells of a vote (guessed)
+	self.known = self.ai.enemyam:KnownMetal()
+	return self.known
+end
+
+--the push ends, its phase not changed yet: the memory is half of itself and half of the part of the army of the enemy
+--known that it found (1 at most; with none known, 1 if it found any), all of it the first time; one that never arrived
+--and found nothing does not count
 function TacticTM:pushLearns()
-	local most = self.FOUND.most
+	local most, known = self.FOUND.most, self:lookKnown()
 	if self.phase == "arrive" or most > 0 then
-		self.memory = self.memory and (self.memory + most) / 2 or most
+		local share = most < known and most / known or most > 0 and 1 or 0
+		self.memory = self.memory and (self.memory + share) / 2 or share
 	end
 end
 
---the enemy guessed at a target with theirs read there: half of it and half of the memory, all the memory with none read,
---the one read with no memory
+--the enemy guessed at a target with theirs read there: the memory of the army known now, never under the one read
 function TacticTM:guessed(theirs)
-	local memory = self.memory
-	if not memory then
-		return theirs
-	end
-	return theirs > 0 and (theirs + memory) / 2 or memory
+	return mathMax(theirs, (self.memory or 0) * self.known)
+end
+
+function TacticTM:memoryText() --"memory=0.450 known=2000", -1.000 with no memory: the black box
+	return string.format("memory=%.3f known=%d", self.memory or -1, self.known)
 end
 
 --what keeps the army from a push and from its gather (order 59), nil if nothing: behind the line (back), a fight on it
@@ -855,10 +861,10 @@ end
 --the units that repair; a cancel ends with why=<reason> (gatherFalls, pushVote). Order 67: the cell and the kinds of
 --the target, and at its end why (end: finished, exit, hold, nobuilder, t2, dead): never in the line hold of every minute
 --(MilitaryTM:linePush), whose push goes on: it is still PUSH. Order 137: a start with
---" memory=640 guess=820 would=yes", the memory (-1 with none), the enemy guessed at the target (guessed) and if the army
---would go against the one read alone; a
+--" memory=0.450 known=2000 guess=900 would=yes", the memory and the army known (memoryText), the enemy guessed at the
+--target (guessed) and if the army would go against the one read alone; a
 --switch, of the old target, and an end with " found=900 foundkill=1100", the most enemy that might fire at our unit with
---the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory too (-1: none)
+--the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory and the army known then too
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
 	local READ = event == "exit" and self.READS.target or event == "leave" and self.READS.here or nil
 	local extra = READ and self:readText(READ) or nil
@@ -895,7 +901,7 @@ function TacticTM:pushText(T, event, frame, units, metal, killed, lost, estimate
 	if ends or event == "switch" then
 		line = line .. string.format(" found=%d foundkill=%d", self.FOUND.theirs, self.FOUND.all)
 	end
-	line = ends and line .. string.format(" memory=%d end=%s", self.memory or -1, ends) or line
+	line = ends and line .. string.format(" %s end=%s", self:memoryText(), ends) or line
 	DebugGM.BB(frame, self.teamId, "push", line)
 end
 

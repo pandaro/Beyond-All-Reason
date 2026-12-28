@@ -123,6 +123,7 @@ function TacticTM:aloneTarget(won)
 	if not LINE or LINE.count == 0 then
 		return nil
 	end
+	self:lookKnown()
 	local count, VOTED = self:raceCells(), {}
 	for n = 1, count do
 		VOTED[n] = self.RACE[n]

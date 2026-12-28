@@ -30,9 +30,10 @@
 --target, and only among themselves: the first with a higher vote than the target that the army may take (mayTake) is the new target. A
 --cell is looked at once in a push, when it comes in sight; the ones in sight at the start are not
 --targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua). For a start,
---from the vote of the gather on, the enemy there is not the one read alone but the guess (order 138, pandaro): half of the
---one read and half of the memory of what the pushes found (guessed, tactic_push.lua), against all of ours that would be
---there, with none read too; on the march only the one read. A target that the read wins and the guess does not: a line
+--from the vote of the gather on, the enemy there is not the one read alone but the guess (order 139, pandaro): the
+--memory, the part of the army of the enemy known that the pushes found, of the one known now, never under the one read
+--(guessed, tactic_push.lua), against all of ours that would be there, with none read too; on the march only the one read.
+--So no push starts that the read stops. A target that the read wins and the guess does not: a line
 --pushstop. The trust in
 --what we know of the cell, from 0 to 1 (Trust): 1 - the age of it (ScoutedAM:SeenAge; 0 if its centre is in our sight or
 --radar now, as ScoutedAM:Known: order 68) over the time of the game, times arrival / (arrival + age) (order 73, pandaro;
@@ -372,6 +373,7 @@ function TacticTM:pushVote(LINE)
 	if count == 0 then
 		return 0, nil, nil
 	end
+	self:lookKnown()
 	local stopped = false
 	for n = 1, count do
 		local T = RACE[n]
@@ -388,8 +390,9 @@ function TacticTM:pushVote(LINE)
 	return count, nil, stopped and "guess" or "estimate"
 end
 
---"[SGO bb] <frame> <team> pushstop cell=812 theirs=0 memory=900 guess=900 ours=1200 trust=0.95 bar=1.40": the target the
---army would have by the enemy read alone, refused by the guess: ours is what it would have there, bar twice holdRatio.
+--"[SGO bb] <frame> <team> pushstop cell=812 theirs=0 memory=0.450 known=2000 guess=900 ours=1200 trust=0.95 bar=1.40": the
+--target the army would have by the enemy read alone, refused by the guess: the memory and the army known (memoryText),
+--ours is what it would have there, bar twice holdRatio.
 --Once a cell for each memory
 function TacticTM:stopLine(T, frame)
 	if T.stopped == self.memory then
@@ -398,8 +401,8 @@ function TacticTM:stopLine(T, frame)
 	T.stopped = self.memory
 	if DebugGM.BLACKBOX then
 		local READ = self.READS.target
-		local text = "cell=%d theirs=%d memory=%d guess=%d ours=%d trust=%.2f bar=%.2f"
-		text = string.format(text, T.i, READ.theirs, self.memory, T.guess, READ.ours, T.trust, 2 * READ.holdRatio)
+		local text, memory = "cell=%d theirs=%d %s guess=%d ours=%d trust=%.2f bar=%.2f", self:memoryText()
+		text = string.format(text, T.i, READ.theirs, memory, T.guess, READ.ours, T.trust, 2 * READ.holdRatio)
 		DebugGM.BB(frame, self.teamId, "pushstop", text)
 	end
 end

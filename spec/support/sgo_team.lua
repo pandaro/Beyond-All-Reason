@@ -1348,6 +1348,9 @@ local function newAI(world)
 		PileMetal = function()
 			return world.enemyPile or 0
 		end,
+		KnownMetal = function(self)
+			return self:ArmyMetal() + self:PileMetal()
+		end,
 		-- the army of an enemy team, on average, as EnemyAM:ArmyPerTeam: over the teams of ENEMY_LIST alive
 		ArmyPerTeam = function(self, pile)
 			local metal = (world.enemyArmy or 0) + (pile and world.enemyPile or 0)
