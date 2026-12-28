@@ -502,6 +502,20 @@ describe("SGO EnemyAM", function()
 		end)
 	end)
 
+	-- order 124 (pandaro)
+	it("an enemy of level 3 seen once is a fact for the rest of the match", function()
+		world.DEFS[world.ids.tank2].techLevel = 3
+		seen(10, "bot2", LAND)
+		enemyam:Update()
+		assert.same({ 2, false }, { enemyam:ArmyLevel(), enemyam:T3Seen() })
+		seen(11, "tank2", LAND)
+		enemyam:Update()
+		assert.same({ 3, true }, { enemyam:ArmyLevel(), enemyam:T3Seen() })
+		enemyam:UnitDead(world:engineUnit(11))
+		enemyam:Update()
+		assert.same({ 2, true }, { enemyam:ArmyLevel(), enemyam:T3Seen() })
+	end)
+
 	describe("an enemy that hit us out of the los and the radar", function()
 		local function hitBy(unitID, name, i, team) -- it is at i when it hits a unit of our team 1
 			world:place(unitID, name, team or ENEMY, i)

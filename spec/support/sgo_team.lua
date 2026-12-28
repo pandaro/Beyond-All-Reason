@@ -1214,6 +1214,9 @@ local function newAI(world)
 		ArmyLevel = function()
 			return world.armyLevel or 0
 		end,
+		T3Seen = function() -- order 124: an enemy of level 3 was seen, world.t3Seen
+			return world.t3Seen == true
+		end,
 		-- the threat of the air (order 63): the metal of the gunships of world.enemies, by the rule of EnemyAM.Gunship;
 		-- their middle 0, 0
 		GunshipMetal = function()

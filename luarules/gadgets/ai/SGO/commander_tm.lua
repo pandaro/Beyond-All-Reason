@@ -9,7 +9,7 @@ shard_include("toolbox")
 --where, as BuildersTM does with a builder. What each step does is told at the top of commander_b.lua
 CommanderTM = class(Module)
 
-local STEPS = { "expansion", "front", "t2mex", "home", "t2lab" } --the names of the steps, for the lines
+local STEPS = { "expansion", "front", "t2mex", "home", "t2lab", "t2eco" } --the names of the steps, for the lines
 --order 64 (pandaro): behind the row of the army and in from its flanks by this part of its build distance (ArmyPlace)
 local BEHIND_PART = 0.75
 --order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
@@ -84,16 +84,16 @@ function CommanderTM:Remove(id) --dead, or no longer ours; after BuildersTM:Remo
 	self.CARDS[id] = nil
 end
 
-function CommanderTM:Step(id) --1 to 5 (STEPS); nil for a unit that is no commander of ours
+function CommanderTM:Step(id) --1 to 6 (STEPS); nil for a unit that is no commander of ours
 	local CARD = self.CARDS[id]
 	return CARD and CARD.step
 end
 
---it helps the T2 (steps 3 and 5): with the advanced lab, or with the T2 of the extractors. No victory of the army calls it
+--it helps the T2 (steps 3, 5 and 6): with the advanced lab, or with the T2 of the extractors or of the economy. No victory of the army calls it
 --then (order 111, pandaro: it stays there; BuildersTM:VictoryBuilder)
 function CommanderTM:HelpsT2(id)
 	local step = self:Step(id)
-	return step == 3 or step == 5
+	return step == 3 or step == 5 or step == 6
 end
 
 function CommanderTM:StepName(id)
@@ -215,24 +215,23 @@ function CommanderTM:dgunNoLine(CARD, frame, id, TARGET, why, energy, near, x, z
 	DebugGM.BB(frame, self.teamId, "dgunno", text)
 end
 
---the step that can be now, and why it changes (see the top of commander_b.lua): t3 (home); t2mex; line (home no more:
---to the front), none (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from the
+--the step that can be now, and why it changes (see the top of commander_b.lua): t3 (order 124, pandaro: from the first
+--enemy of level 3 seen to the end of the match, the T2 of the economy, home while there is none); t2mex; none (no T2 of
+--the extractors to follow). Order 87 (pandaro): t3 and t2mex from the
 --expansion too, while that T2 leads (BuildersTM:leads: alive, not fled, with a job; block 2, pandaro: not beside one that
 --waits), whatever is open in the line (order 108, pandaro). t2lab (pandaro, 26 December 2026): with no T2 of the extractors, our advanced lab to help (t2LabWork),
 --from any step but t3; over with none, the step it had
 function CommanderTM:NextStep(id, frame)
 	local CARD = self.CARDS[id]
-	if self.ai.enemyam:ArmyLevel() >= 3 then
-		return 4, "t3"
+	if self.ai.enemyam:T3Seen() then
+		return self.ai.builderstm.t2Eco and 6 or 4, "t3"
 	end
 	if self.ai.builderstm:leads(self.ai.builderstm.t2Mex) then
 		return 3, "t2mex"
 	elseif self:t2LabWork() then
 		return 5, "t2lab"
 	end
-	if CARD.step == 4 then
-		return 2, "line"
-	elseif CARD.step == 5 then
+	if CARD.step == 5 then
 		return CARD.fieldStep, "none"
 	end
 	return CARD.step == 2 and 2 or 1, "none"
@@ -286,7 +285,7 @@ function CommanderTM:SetStep(id, frame, step, why)
 	local CARD = self.CARDS[id]
 	self:stepLine(CARD, frame, step, why)
 	if step == 5 then
-		CARD.fieldStep = (CARD.step == 2 or CARD.step == 4) and 2 or 1
+		CARD.fieldStep = CARD.step == 2 and 2 or 1
 	end
 	CARD.step, CARD.armyX = step, nil
 end
@@ -438,7 +437,7 @@ end
 --opening is open again and the commander plays it (S8, ManagementTM:LookOpening).
 --Expander its extractor (BuildersTM:expanderMex), else the towers of the line as before (order 44: frontNano,
 --frontTower); t2mex it follows the T2 of
---the extractors; t2lab it helps the advanced lab (t2LabJob); home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
+--the extractors, t2eco the T2 of the economy; t2lab it helps the advanced lab (t2LabJob); home its jobs there (homeJob); front its jobs with the army (armyJob); else to the cell of its section
 --of the line closest to it (TacticTM:ClosestFront) if it is not in it, where it waits; where it is if it is lost there
 --(mayGo). Block 2: free, the step is looked at first (NextStep), so no job is taken at a step that is over, to be left
 --at the next turn; the posts of the builders do not read its step, they stay
@@ -465,6 +464,10 @@ function CommanderTM:Job(id)
 	elseif step == 3 and builderstm.t2Mex then
 		builderstm:follow(B, builderstm.t2Mex)
 		B.need = "commander:t2mex"
+		return true
+	elseif step == 6 then
+		builderstm:follow(B, builderstm.t2Eco)
+		B.need = "commander:t2eco"
 		return true
 	elseif step == 4 then
 		return self:homeJob(CARD)

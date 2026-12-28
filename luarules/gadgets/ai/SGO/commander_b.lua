@@ -4,7 +4,7 @@ shard_include("builders_b")
 --it chooses is in CommanderTM (order 94).
 --Order 64 (pandaro): the commander is managed only here and in CommanderTM; the other modules give it no job, they answer
 --the questions of the two
---(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
+--(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel, T3Seen; the T2 of the extractors and of the economy: BuildersTM.t2Mex, t2Eco). Order 65 (pandaro): it never leaves a job half done: a change of
 --step, or of following the push, waits while a building of its own is under way (busy); only its flight leaves it.
 --Block 2 (pandaro): to follow the T2 of the extractors it does not leave a building it took either, not begun yet
 --(taken). Free, it looks at its step before its next job
@@ -13,10 +13,9 @@ shard_include("builders_b")
 --1 expander: the next extractor (BuildersTM:expanderMex, PlacementTM:frontMex: of the ones it
 --may take, by the rule drawn for the team: the closest, or toward the enemy). Order 87 (pandaro: «put the limits
 --back»): only before the middle (ControlAM:Advance of the spot under 0.5, as
---commanderPoints); with none it stays here: the towers of the line (frontNano, frontTower). It never goes
---to the front from here by itself: only after home. Order 87: for home (4) and for the T2 of the extractors (3) as from
---any other step
---2 front: its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there
+--commanderPoints); with none it stays here: the towers of the line (frontNano, frontTower). Order 87: for
+--home (4) and for the T2 of the extractors (3) as from any other step
+--2 front: no rule of NextStep leads here (order 124); its place with the army (CommanderTM:ArmyPlace), by FIGHT; its jobs only in the area of the army from there
 --(its radius), the first it can do (CommanderTM:armyJob): an LLT by the vote, only the cells of the area
 --(CommanderTM:armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlaces. Never past the
 --line (TacticTM:BehindLine) but when it follows a push: it follows one only by itself (pushTurn), with the army in
@@ -27,14 +26,16 @@ shard_include("builders_b")
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) while it leads (it has a job: BuildersTM:leads; block
 --2, pandaro: not beside one with no job), when that one makes an antiair tower too; a breach
 --of the line is of the other builders and of the army (order 108, pandaro); with none to follow any more back to 1 (order 87, the reviewer)
---4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
---3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
+--4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), from the first enemy unit of
+--level 3 seen (EnemyAM:T3Seen) to the end of the match, while there is no T2 of the economy to follow (6). Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back it makes an LLT on its line once a retreat (CommanderTM:stepTower, order 88), behind the army at
 --its place as always.
 --5 t2lab (pandaro, 26 December 2026): with no T2 of the extractors yet, from when a builder of ours takes the advanced
 --lab: it guards that builder, then the lab, till its first advanced builder is out, that is the T2 of the extractors (3);
 --it does nothing else, and leaves a building it took but has not begun (busy). The builder dead or gone before the yard,
 --back to the step it had (CommanderTM:t2LabWork)
+--6 t2eco (order 124, pandaro): from the first enemy unit of level 3 seen to the end of the match it follows the T2 of the
+--economy, the one in the base (BuildersTM.t2Eco), with a job or not; that one gone, the next one, or home (4)
 --With no lab of ours at all it leaves its steps only if no builder can make it: the opening is open again (S8).
 --A point of the front line of its team as expander (CommanderTM:LinePoint, TacticTM:makeLine).
 --It flees (CommanderTM:Flees; order 116, pandaro) when the enemies near are worth its strength or more (ControlAM:Strength:
@@ -131,7 +132,7 @@ function CommanderB:busy()
 end
 
 --block 2 (pandaro: it finishes the job it took): a building of its own taken, begun or not (its place promised). It
---holds it only from the step of the T2 of the extractors (stepTurn): for home and for the push it is as busy says
+--holds it only from the step of the T2 of the extractors (stepTurn): for home, for the T2 of the economy and for the push it is as busy says
 function CommanderB:taken()
 	return self.key ~= nil and self.job ~= "reclaim"
 end
@@ -148,6 +149,8 @@ function CommanderB:stepTurn(frame)
 	elseif step == 5 and step == self.CARD.step and not self:busy() and commandertm:T2LabNew(self.id) then
 		self.ai.builderstm:release(self)
 		self.ai.builderstm:assign(self)
+	elseif step == 6 and self.job == "follow" and self.leaderID ~= self.ai.builderstm.t2Eco.id then
+		self:Job() --another builder has that post
 	end
 end
 

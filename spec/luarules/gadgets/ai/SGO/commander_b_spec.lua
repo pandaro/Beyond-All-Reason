@@ -308,10 +308,8 @@ describe("SGO CommanderB (order 49)", function()
 			return commander.CARD.step, commander.job == "follow" and commander.leaderID or 0
 		end
 
-		local function toFront() -- the only way there: home for an enemy of level 3 seen, then seen no more
-			world.armyLevel = 3
-			turn()
-			world.armyLevel = 1
+		local function toFront() -- no rule leads there
+			world.ai.commandertm:SetStep(10, world.frame, 2, "line")
 			turn()
 		end
 
@@ -327,13 +325,13 @@ describe("SGO CommanderB (order 49)", function()
 		-- order 65 (pandaro): it never leaves a job half done
 		it("a tower not begun yet does not hold it", function()
 			out(21)
-			world.armyLevel = 3
+			world.t3Seen = true
 			commander.job, commander.need = "defence", "static:tower"
 			assert.same({ 4, 0 }, { turn() })
 		end)
 
 		it("walking to an extractor not begun yet it changes step; once begun it finishes it", function()
-			world.armyLevel = 3
+			world.t3Seen = true
 			commander.job, commander.need, commander.buildingID = "mex", "expansion", 950
 			assert.same({ 1, 0 }, { turn() })
 			assert.same({ "mex", 950 }, { commander.job, commander.buildingID })
@@ -344,9 +342,52 @@ describe("SGO CommanderB (order 49)", function()
 
 		-- order 87 (pandaro): home and the T2 of the extractors from the expansion too
 		it("an enemy of level 3 seen: from the expansion home", function()
-			world.armyLevel = 3
+			world.t3Seen = true
 			assert.same({ 4, 0 }, { turn() })
 			assert.equal(1, lines("commander unit=10 step=4 name=home from=1 why=t3"))
+		end)
+
+		-- order 124 (pandaro)
+		it(
+			"from the first enemy of level 3 seen: behind the T2 of the economy, not the one of the extractors",
+			function()
+				local mex, eco, other = out(41, "armack"), out(42, "armack"), out(43, "armack")
+				mex.waiting, mex.job, mex.post = false, "mex2", "mex"
+				eco.post, other.post = "eco", "static"
+				builderstm:leaders()
+				assert.same({ 3, 41 }, { turn() })
+				assert.is_true(world.ai.commandertm:HelpsT2(10))
+				world.t3Seen = true
+				assert.same({ 6, 42 }, { turn() })
+				assert.equal("commander:t2eco", commander.need)
+				assert.is_true(world.ai.commandertm:HelpsT2(10))
+				local orders = #world.orders
+				for n = 1, 6 do -- with a job or not, no order more
+					eco.waiting = n % 2 == 0
+					assert.same({ 6, 42 }, { turn() })
+				end
+				assert.equal(orders, #world.orders)
+				assert.equal(1, lines("why=t3"))
+				builderstm.t2Eco = other -- another one has the post
+				assert.same({ 6, 43 }, { turn() })
+				assert.equal(1, lines("why=t3"))
+			end
+		)
+
+		it("an enemy of level 3 seen: home while there is no T2 of the economy, behind it once out", function()
+			local mex = out(41, "armack")
+			mex.waiting, mex.job, mex.post = false, "mex2", "mex"
+			world.t3Seen = true
+			assert.same({ 4, 0 }, { turn() })
+			assert.same({ "intentJob", false }, { commander.job, world.ai.commandertm:HelpsT2(10) })
+			local eco = out(42, "armack")
+			eco.post = "eco"
+			builderstm:leaders()
+			assert.same({ 6, 42 }, { turn() })
+			assert.equal(1, lines("commander unit=10 step=6 name=t2eco from=4 why=t3"))
+			builderstm:Remove(eco) -- dead
+			assert.same({ 4, 0 }, { turn() })
+			assert.equal(1, lines("commander unit=10 step=4 name=home from=6 why=t3"))
 		end)
 
 		it(
@@ -472,7 +513,7 @@ describe("SGO CommanderB (order 49)", function()
 				commander:Build("mex", -9, world.ids.armmex, 500, 300)
 				t2.waiting = false
 				assert.same({ 1, "mex", -9 }, { turn(), commander.job, commander.key })
-				world.armyLevel = 3
+				world.t3Seen = true
 				assert.same({ 4, "intentJob" }, { (turn()), commander.job })
 				assert.equal(1, lines("commander unit=10 step="))
 			end)
@@ -495,7 +536,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("helping, it does not wait", function()
 			out(21)
-			world.armyLevel = 3
+			world.t3Seen = true
 			commander.job, commander.buildingID = "assist", 950
 			assert.same({ 4, 0 }, { turn() })
 		end)
@@ -1704,7 +1745,7 @@ describe("SGO CommanderB (order 49)", function()
 			end
 		end)
 
-		it("home with an enemy of level 3 seen; at the front again after", function()
+		it("home from the first enemy of level 3 seen, also with none in sight any more", function()
 			local jobs = 0
 			builderstm.intentJob = function(_, unit, noMex)
 				jobs = jobs + 1
@@ -1712,15 +1753,12 @@ describe("SGO CommanderB (order 49)", function()
 				unit.job = "intent"
 				return noMex
 			end
-			world.armyLevel = 3
+			world.t3Seen = true
 			assert.same({ 4, "intent", "home" }, { turn(), commander.job, builderstm:limitOf(commander) })
 			assert.equal(1, lines("commander unit=10 step=4 name=home from=2 why=t3 x=384 z=384 armyx=900 armyz=384"))
 			world.armyLevel = 2
-			assert.same({ 2, "commander:army" }, { turn(), commander.need })
-			assert.equal(1, lines("step=2 name=front from=4 why=line"))
-			world.armyLevel = 3
 			assert.equal(4, turn())
-			assert.equal(2, lines("step=4 name=home from=2 why=t3"))
+			assert.equal(1, lines("commander unit=10 step="))
 			builderstm.intentJob = function()
 				return false
 			end
@@ -1750,7 +1788,7 @@ describe("SGO CommanderB (order 49)", function()
 			SgoTeam.place(world, 21, "armck", 1, 200, 600)
 			local maker = SgoTeam.behaviour(world, 21)
 			maker.job, maker.buildingID = "lab", 40 -- it works on it
-			world.armyLevel = 3
+			world.t3Seen = true
 			assert.same({ 4, "assist", 30 }, { turn(), commander.job, commander.buildingID })
 		end)
 

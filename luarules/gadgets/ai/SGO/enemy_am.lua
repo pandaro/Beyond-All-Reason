@@ -71,6 +71,7 @@ function EnemyAM:Init()
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
 	self.gunshipMetal = 0 ---@type number of the gunships seen at the last turn (GunshipMetal)
 	self.armyLevel = 0 ---@type integer the highest level of the armed mobile enemies seen at the last turn (ArmyLevel)
+	self.t3Seen = false ---@type boolean one of level 3 or more was seen, for the rest of the match (T3Seen)
 	self.leastArmed = math.huge ---@type number the metal of the cheapest armed mobile enemy of the ground seen so far
 	self:memory()
 	self:players()
@@ -270,9 +271,15 @@ function EnemyAM:ArmyMetal()
 end
 
 --order 64: the highest level (1, 2, 3...) of the armed mobile enemies, not commanders, seen at the last turn (in the
---los or a ghost on the radar, alive): the enemy has units of level 2 or 3 in the field (CommanderTM); 0 without one
+--los or a ghost on the radar, alive): the enemy has units of level 2 or 3 in the field (CommanderTM:MayPush); 0 without one
 function EnemyAM:ArmyLevel()
 	return self.armyLevel
+end
+
+--order 124 (pandaro): an enemy of level 3 (as ArmyLevel counts them) was seen: true from the first one to the end of the
+--match, also with that one dead or out of sight (CommanderTM:NextStep)
+function EnemyAM:T3Seen()
+	return self.t3Seen
 end
 
 function EnemyAM:AirMetal() --the same of the ones in the air: the threat of the air seen
@@ -974,6 +981,7 @@ function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
 	if kind == "ARMED" and UNIT.category ~= "commander" then
 		self:countArmy(ENEMY, UNIT.metalCost)
 		self.armyLevel = math.max(self.armyLevel, levelOf(UNIT))
+		self.t3Seen = self.t3Seen or self.armyLevel >= 3
 	end
 	self.MOBILE_CELLS:Mark(i)
 end
