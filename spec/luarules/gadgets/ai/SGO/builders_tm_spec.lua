@@ -5323,6 +5323,36 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.is_true((x - 128) ^ 2 + (z - 400) ^ 2 <= 400 * 400)
 				end)
 
+				it("the cells of the best group refused: the other group, the places released (order 131)", function()
+					towers("armllt", 900, 400, 900, 460, 960, 400) -- 255
+					towers("armhlt", 128, 400) -- 440
+					local buildingstm, controlam, KEPT, refused = world.ai.buildingstm, world.ai.controlam, {}, 0
+					local PlaceNear, Release = world.ai.placementtm.PlaceNear, buildingstm.Release
+					world.ai.placementtm.PlaceNear = function(...)
+						local key, x, z = PlaceNear(...)
+						if key then
+							KEPT[key] = true
+						end
+						return key, x, z
+					end
+					buildingstm.Release = function(self, key, id)
+						KEPT[key] = nil
+						return Release(self, key, id)
+					end
+					controlam.SafeTo = function(_, _, _, x)
+						refused = refused + (x <= 528 and 1 or 0)
+						return x > 528
+					end
+					assert.is_true(builderstm:frontNano(builder))
+					local x, z = nanoAt()
+					assert.is_true((x - 900) ^ 2 + (z - 400) ^ 2 <= 400 * 400)
+					assert.is_true(refused > 0)
+					assert.same({ [builder.key] = true }, KEPT)
+					local line = world.echoes[#world.echoes]
+					assert.truthy(string.find(line, "frontnano towers=3 metal=255", 1, true))
+					assert.is_true(tonumber(string.match(line, " tried=(%d+)$")) > refused)
+				end)
+
 				it("under the fire of an enemy tower: none", function()
 					towers("armhlt", 640, 400)
 					for i = 1, world.grid.gridArea do
