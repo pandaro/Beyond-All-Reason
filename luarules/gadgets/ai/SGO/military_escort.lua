@@ -1264,17 +1264,22 @@ function MilitaryTM:unitsNear(LINE, x, z, reach) --how many units of the line ar
 end
 
 --the army goes out to x, z, the goal of a push that starts or changes its target: its post is there, its units take
---their new places, the metal killed and lost is of this push (the black box). Order 58: the post of who waits on the
---line is one at once, not only at the next lookPosts (React runs between)
+--their new places, the metal killed and lost is of this push (the black box)
 function MilitaryTM:armyOut(LINE, x, z)
 	LINE.killedAll, LINE.lostAll = 0, 0
-	local frontX, frontZ = self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY]
+	self:joinOpens()
 	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x, z
+	self:newPlaces(LINE)
+end
+
+--a gather or a push starts: the post of who waits on the line, at the front post, is one at once, not only at the next
+--lookPosts (order 58: React runs between; order 124: who comes out of the lab then is not called to the gather)
+function MilitaryTM:joinOpens()
+	local frontX, frontZ = self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY]
 	if frontX and not self.POST_ORDER[JOIN_KEY] then
 		self.postCount = self:addPost(self.postCount, JOIN_KEY, frontX, frontZ)
 		self.POST_ORDER[JOIN_KEY] = self.postCount
 	end
-	self:newPlaces(LINE)
 end
 
 --the units of the line, the closest to x, z first
@@ -1288,7 +1293,7 @@ function MilitaryTM:ClosestFirst(LINE, x, z)
 end
 
 --the units of UNITS leave the line that waits for the army that is out: a line of their own (BLOCK_KEY), on their way at
---once. Their post is one at once too, as in armyOut
+--once. Their post is one at once too, as in joinOpens
 function MilitaryTM:BlockGoes(UNITS, frame)
 	local ARMY, WAITING = self.LINES[FRONT_KEY], self.LINES[JOIN_KEY]
 	self.POST_X[BLOCK_KEY], self.POST_Z[BLOCK_KEY] = ARMY.x, ARMY.z
@@ -1310,16 +1315,20 @@ function MilitaryTM:BlockArrives() --the units of the block are of the army
 end
 
 --the metal of the army of the ground of the team alive (order 88): the units of the squads, on their way
---too, and the wounded; no scouts, no supports, nor the group of raiders (order 112: it never goes in a push)
+--too, and the wounded; no scouts, no supports, nor the group of raiders (order 112: it never goes in a push), nor who
+--waits on the line (JOIN_KEY; order 124, pandaro: a unit out of the lab does not make the gather fall)
 function MilitaryTM:armyMetal()
-	local metal = 0
+	--a wounded unit keeps its post when it is one no more
+	local metal, waiting = 0, self.POST_ORDER[JOIN_KEY] and JOIN_KEY or false
 	for _, SQUAD in ipairs(self.SQUADS) do
 		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or NO_BUILDERS) do
-			metal = metal + (behaviour.guard and 0 or behaviour.UNIT.metalCost)
+			local out = behaviour.guard or behaviour.post == waiting
+			metal = metal + (out and 0 or behaviour.UNIT.metalCost)
 		end
 	end
 	for _, behaviour in ipairs(self.WOUNDED) do --out of their squad
-		if behaviour.UNIT.mtype ~= "air" and not behaviour.support and not behaviour.guard then
+		local out = behaviour.support or behaviour.guard or behaviour.post == waiting
+		if behaviour.UNIT.mtype ~= "air" and not out then
 			metal = metal + behaviour.UNIT.metalCost
 		end
 	end

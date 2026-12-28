@@ -19,7 +19,8 @@ shard_include("utility")
 --of the section closest to the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of
 --it (gathered: farther for a wide row), never before (order 88); it gathers only while GATHER_SHARE of the metal of
 --the army of the ground of the team is of
---the army of the line (armySparse, why sparse); while it gathers the vote is made again at every turn and another target
+--the army of the line (armySparse, why sparse: who comes out of the labs meanwhile waits on the line and does not count,
+--order 124); while it gathers the vote is made again at every turn and another target
 --that wins takes its place, none and the gather falls (why=estimate, nocell); when the gather starts the scout
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
 --when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2). After
@@ -623,6 +624,7 @@ function TacticTM:gatherStart(LINE, count, frame)
 	self:newPhase("gather", LINE, frame)
 	local G = self:gatherAt(best)
 	self.waitReason = nil
+	self.ai.militarytm:joinOpens()
 	self.ai.militarytm:sendPushScout(G.x, G.z, frame)
 	self:pushText(G, "gather", frame, count, LINE.force, 0, 0, G.targetRatio)
 	self:pushVoteLine("gather", frame)

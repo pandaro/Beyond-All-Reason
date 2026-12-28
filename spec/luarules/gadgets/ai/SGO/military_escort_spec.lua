@@ -1610,6 +1610,46 @@ describe("SGO military_escort", function()
 			end
 		end)
 
+		it("who comes out of the lab waits on the line: the gather goes on, and goes without it (order 124)", function()
+			for n = 4, 2, -1 do
+				SQUAD.MEMBERS[n] = nil
+			end
+			postTurn()
+			local LINE = frontLine(1)
+			LINE.force = 54
+			M.moveTo(list, 2000, 2000)
+			tactictm:pushStart(100)
+			assert.equal("gather", tactictm.phase)
+			SQUAD.MEMBERS[2], SQUAD.MEMBERS[3] = list[2], list[3] -- three quarters of the metal is not of the line
+			postTurn()
+			assert.same({ 0, -2, -2 }, { list[1].post, list[2].post, list[3].post })
+			militarytm.WOUNDED = { { post = -2, UNIT = list[4].UNIT } } -- one of them hit there
+			tactictm:pushStart(200)
+			assert.equal("gather", tactictm.phase)
+			M.moveTo(list, 700, 500, 1, 1)
+			tactictm:pushStart(300)
+			assert.equal("advance", tactictm.phase)
+			assert.equal(0, #M.lines("event=cancel"))
+			assert.equal(1, #M.lines("event=start units=1 metal=54"))
+			militarytm.POST_ORDER[-2] = nil -- nobody waits: the wounded one is of the army
+			assert.equal(4 * 54, militarytm:armyMetal())
+		end)
+
+		it("who comes out of the lab before the next turn of the gather waits on the line too (order 124)", function()
+			SQUAD.MEMBERS[4] = nil
+			postTurn()
+			frontLine(3)
+			M.moveTo(list, 2000, 2000)
+			tactictm:pushStart(100)
+			assert.equal("gather", tactictm.phase)
+			list[4].post = nil
+			SQUAD.MEMBERS[4] = list[4]
+			militarytm:postSquad(SQUAD)
+			assert.same({ 0, 0, 0, -2 }, { list[1].post, list[2].post, list[3].post, list[4].post })
+			postTurn()
+			assert.equal(-2, list[4].post)
+		end)
+
 		it("writes why it does not start: when the reason changes, and every 15 seconds (order 40)", function()
 			tactictm:pushStart(100)
 			assert.equal(1, #M.lines("pushwait why=nofront units=0 fighting=no cells=0 estimate=0.00"))
