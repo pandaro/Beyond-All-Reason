@@ -22,18 +22,15 @@ end
 local PLAIN_UNIT = {
 	metalCost = 100,
 	energyCost = 1000,
-	buildTime = 2000,
 	health = 500,
 	xsize = 4,
 	zsize = 6,
 	isImmobile = false,
 	canCloak = false,
 	stealth = false,
-	sonarStealth = false,
 	isTransport = false,
 	speed = 60,
 	minWaterDepth = -10000000,
-	maxWaterDepth = 20,
 	canFly = false,
 	isBuilder = false,
 	isFactory = false,
@@ -49,7 +46,6 @@ local PLAIN_UNIT = {
 	energyStorage = 0,
 	metalStorage = 0,
 	sightDistance = 400,
-	airSightDistance = 600,
 	radarDistance = 0,
 	sonarDistance = 0,
 	radarDistanceJam = 0,
@@ -234,7 +230,7 @@ describe("SGO ArmyGM", function()
 	it("reads cost, footprint, tech level and group", function()
 		local UNIT = known(unit("armch", { params = { techlevel = "1.5", unitgroup = "builder" } }))
 
-		assert.same({ 100, 1000, 2000, 500 }, { UNIT.metalCost, UNIT.energyCost, UNIT.buildTime, UNIT.hp })
+		assert.same({ 100, 1000, 500 }, { UNIT.metalCost, UNIT.energyCost, UNIT.hp })
 		assert.same({ 4, 6 }, { UNIT.xsize, UNIT.zsize })
 		assert.same({ 1.5, "builder" }, { UNIT.techLevel, UNIT.unitGroup })
 		assert.equal(1, known(unit("armpw")).techLevel)
@@ -554,7 +550,7 @@ describe("SGO ArmyGM", function()
 		assert.equal(25, wind.windGenerator)
 		assert.same({ 70, 0 }, { maker.energyConv, wind.energyConv })
 		assert.same({ 2100, 5, 7 }, { radar.radarDistance, radar.sonarDistance, radar.radarDistanceJam })
-		assert.same({ 400, 600 }, { radar.sightDistance, radar.airSightDistance })
+		assert.equal(400, radar.sightDistance)
 	end)
 
 	describe("builders", function()
@@ -794,7 +790,6 @@ describe("SGO ArmyGM", function()
 				local data = VFS.Include(files[name])[name]
 				defs[n] = building(name, {
 					minWaterDepth = data.minwaterdepth, --nil leaves the value of the engine for a file without it
-					maxWaterDepth = data.maxwaterdepth,
 					class = data.movementclass,
 					categories = name ~= "armuwgeo" and "underwater" or nil,
 				})
@@ -802,10 +797,10 @@ describe("SGO ArmyGM", function()
 			local UNITS = newArmy(defs).UNITS
 			local function movement(name)
 				local UNIT = UNITS[name]
-				return { UNIT.mtype, UNIT.LAYER, UNIT.minWaterDepth, UNIT.maxWaterDepth, UNIT.needsWater }
+				return { UNIT.mtype, UNIT.LAYER, UNIT.minWaterDepth, UNIT.needsWater }
 			end
 
-			assert.same({ "sub", "S", 6, 99999, true }, movement("armuwgeo"))
+			assert.same({ "sub", "S", 6, true }, movement("armuwgeo"))
 			assert.same(movement("armuwgeo"), movement("coruwgeo"))
 			assert.same(movement("armuwgeo"), movement("leguwgeo"))
 		end)
@@ -818,10 +813,9 @@ describe("SGO ArmyGM", function()
 					name = "armpw_dead",
 					metal = 30,
 					energy = 0,
-					reclaimable = true,
 					blocking = true,
 				},
-				{ name = "rock", metal = 5, energy = 1, reclaimable = true, blocking = false },
+				{ name = "rock", metal = 5, energy = 1, blocking = false },
 			},
 		}).FEATURES
 
@@ -829,7 +823,6 @@ describe("SGO ArmyGM", function()
 			name = "armpw_dead",
 			metal = 30,
 			energy = 0,
-			reclaimable = true,
 			blocking = true,
 		}, FEATURES.armpw_dead)
 		assert.same({ 5, 1, false }, { FEATURES.rock.metal, FEATURES.rock.energy, FEATURES.rock.blocking })

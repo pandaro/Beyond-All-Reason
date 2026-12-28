@@ -69,7 +69,6 @@ local UNITS = {
 		speed = 40,
 		metalCost = 110,
 		energyCost = 1600,
-		buildTime = 3200,
 		xsize = 4,
 		zsize = 4,
 		BUILDS = {
@@ -142,7 +141,7 @@ for _, ROW in ipairs(ARMY) do
 	UNIT.DPS = { G = ROW[7], A = ROW[8], S = 0, W = ROW[7] }
 	UNIT.DPS_METAL = { G = ROW[7] / ROW[2], A = ROW[8] / ROW[2], S = 0, W = ROW[7] / ROW[2] }
 	UNIT.hpMetal = ROW[3] / ROW[2]
-	UNIT.energyCost, UNIT.buildTime = ROW[2] * 10, ROW[2] * 20
+	UNIT.energyCost = ROW[2] * 10
 	UNITS[#UNITS + 1] = UNIT
 end
 
@@ -190,7 +189,6 @@ local ADVANCED = {
 		speed = 40,
 		metalCost = 470,
 		energyCost = 6900,
-		buildTime = 9500,
 		xsize = 4,
 		zsize = 4,
 		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab", "armpb", "armageo" },
@@ -229,7 +227,6 @@ UNITS[#UNITS + 1] = {
 	DPS_METAL = { G = 230 / 330, A = 0, S = 0, W = 230 / 330 },
 	hpMetal = 2900 / 330,
 	energyCost = 3300,
-	buildTime = 6600,
 }
 -- a radar bot (support of the army) and a plane that hits the ground, near the game
 UNITS[#UNITS + 1] = {

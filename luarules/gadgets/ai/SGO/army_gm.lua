@@ -147,7 +147,6 @@ function ArmyGM:body(UNIT, unitDef, PARAMS)
 	UNIT.unitGroup = PARAMS.unitgroup --builder, weapon, aa, energy, metal... nil if BAR gives none
 	UNIT.metalCost = unitDef.metalCost
 	UNIT.energyCost = unitDef.energyCost
-	UNIT.buildTime = unitDef.buildTime
 	UNIT.hp = unitDef.health
 	UNIT.xsize = unitDef.xsize --the footprint, in squares of 8 elmos
 	UNIT.radius = unitDef.radius or (unitDef.xsize or 2) * 4 --elmos (the arc of a push, military_escort.lua)
@@ -155,7 +154,6 @@ function ArmyGM:body(UNIT, unitDef, PARAMS)
 	UNIT.isImmobile = unitDef.isImmobile --UnitDef.isImmobile of the engine, same meaning: nano turrets, mines and walls too
 	UNIT.canCloak = unitDef.canCloak
 	UNIT.stealth = unitDef.stealth --not seen by radars
-	UNIT.sonarStealth = unitDef.sonarStealth
 	UNIT.isTransport = unitDef.isTransport
 	UNIT.isLRPC = PARAMS.islrpc ~= nil --long range plasma cannon
 	UNIT.drone = PARAMS.drone ~= nil --it lives by its carrier; the assist drones by ArmyExceptions
@@ -165,7 +163,6 @@ function ArmyGM:movement(UNIT, unitDef)
 	UNIT.speed = unitDef.speed
 	UNIT.mclass = unitDef.moveDef.name --nil for buildings and aircraft
 	UNIT.minWaterDepth = unitDef.minWaterDepth --where it can be built, or can go
-	UNIT.maxWaterDepth = unitDef.maxWaterDepth
 	UNIT.needsWater = unitDef.minWaterDepth >= 0 --far below 0 if it can stay on land
 	UNIT.mtype = self:mtypeOf(UNIT, unitDef)
 	UNIT.floats = false --on the ground, and the weapons that hit the ships hit it in the water: only ArmyExceptions says
@@ -224,7 +221,6 @@ end
 
 function ArmyGM:sensors(UNIT, unitDef)
 	UNIT.sightDistance = unitDef.sightDistance
-	UNIT.airSightDistance = unitDef.airSightDistance
 	UNIT.radarDistance = unitDef.radarDistance
 	UNIT.sonarDistance = unitDef.sonarDistance
 	UNIT.radarDistanceJam = unitDef.radarDistanceJam
@@ -671,7 +667,6 @@ function ArmyGM:features() --the metal and the energy of every feature
 		FEATURE.name = featureDef.name
 		FEATURE.metal = featureDef.metal
 		FEATURE.energy = featureDef.energy
-		FEATURE.reclaimable = featureDef.reclaimable
 		FEATURE.blocking = featureDef.blocking
 		self.FEATURES[featureDef.name] = FEATURE
 	end
