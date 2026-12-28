@@ -296,7 +296,7 @@ describe("SGO military_intercept", function()
 			local before = #world.orders
 			M.turn()
 			M.turn()
-			assert.is_true(militarytm.LINES[-3].fighting)
+			assert.is_false(militarytm.LINES[-3].fighting)
 			for n = before + 1, #world.orders do
 				local order = world.orders[n]
 				if order.unit == list[1].id or order.unit == list[2].id then
@@ -727,13 +727,9 @@ describe("SGO military_intercept", function()
 			assert.equal(1, #M.lines("leak event=post key=%-3 x=384 z=300 why=attack postx=384 postz=384"))
 			assert.same({ 384, 384 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
 			assert.equal(BLOB, tactictm:LeakPrey(-3))
-			local LINE = { anchor = -3, count = 4, force = 200, MEMBERS = list, SEEN = {}, called = 0, targets = 0 }
-			LINE.x, LINE.z, LINE.range, LINE.reach, LINE.orders, LINE.fightId = 500, 400, 100, 300, 0, 99
-			LINE.fighting = true
-			militarytm.LINES[-3] = LINE
-			militarytm:lineCentre(LINE)
-			militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = BLOB, 1
-			militarytm:lineFight(LINE, 110)
+			M.turn()
+			local LINE = militarytm.LINES[-3]
+			assert.same({ 4, false }, { LINE.count, LINE.fighting })
 			for _, behaviour in ipairs(list) do
 				assert.is_nil(behaviour.called)
 				assert.same({ 384, 384 }, { behaviour.lineX, behaviour.lineZ })
@@ -936,20 +932,37 @@ describe("SGO military_intercept", function()
 			assert.equal(2, #M.lines("event=meet .* meetx=128 meetz=128 secs=never"))
 		end)
 
+		-- order 129 (G2-10): the line of the group fights only with its leak lost
+		it(
+			"a fight open when the prey is there is over; what it kills on the hunt is counted, without a fight",
+			function()
+				M.moveTo(list, 300, 128, 1, 2)
+				turn()
+				local LINE = militarytm.LINES[-3]
+				assert.is_false(LINE.fighting)
+				LINE.fighting, LINE.fightFrame, LINE.units, LINE.killed, LINE.lost = true, world.frame, 2, 0, 0
+				turn()
+				assert.is_false(LINE.fighting)
+				assert.equal(1, #M.lines(" linefight post=%-3 .* how=hunt "))
+				militarytm:LineKill({ metalCost = 120 }, 300, 128)
+				assert.same({ 0, 120 }, { LINE.killed, LINE.killedAll })
+				assert.equal(120, (militarytm:GuardFree()))
+			end
+		)
+
 		it("in contact too, on the target, no arc; the contact lost, on with it at every turn", function()
 			world.DEFS[world.ids.armpw].maxRange = 600
 			M.moveTo(list, 300, 128, 1, 1)
 			M.moveTo(list, 330, 200, 2, 2)
 			local MOVES = turn()
-			assert.is_true(militarytm.LINES[-3].fighting)
+			assert.is_false(militarytm.LINES[-3].fighting)
 			near(128, 128, MOVES[1])
 			near(128, 128, MOVES[2])
 			for n = 1, 2 do
 				M.moveTo(list, 1900, 128, n, n)
 			end
 			BLOB.VELOCITY.x = 50
-			MOVES = turn() -- the fight is over, the hunt is not
-			assert.is_false(militarytm.LINES[-3].fighting)
+			MOVES = turn()
 			assert.is_table(MOVES[1])
 			assert.is_true(MOVES[1][1] > 600)
 		end)

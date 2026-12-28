@@ -341,7 +341,7 @@ local function newLine(anchor)
 		hitRange = 0, --for Circle: a line keeps no hit
 		holdFrame = 0, --its last line push arrive or hold
 		lostAll = 0, --metal of its units dead, fight or not (the black box)
-		killedAll = 0, --metal of the enemies killed in its fights (the black box, order 53)
+		killedAll = 0, --metal of the enemies killed in its fights, by the raiders always (the black box, order 53)
 		PHASE = MilitaryTM.NewCounts(), --since the phase of the army started (TacticTM:newPhase)
 	}
 end
@@ -519,10 +519,19 @@ end
 
 --the line fights (lineFight at every turn with a target; it ends at the first turn without, and its units go back to
 --their places, but while one of them is on its way to an enemy: lineHeld, with no new order nor target; at once when
---its last target left the lane), or starts to fight a blob in contact or that comes, or keeps its places
+--its last target left the lane), or starts to fight a blob in contact or that comes, or keeps its places. The group of
+--raiders that hunts a leak (TacticTM:LeakPrey: each goes to it on its own, huntPlaces) or waits (GuardWaits: it goes only
+--to who passes the line) has its places and no fight; one with the leak lost fights
 function MilitaryTM:turnLine(LINE, frame)
 	local tactictm = self.ai.tactictm
 	if not self:lineCentre(LINE) then
+		return
+	end
+	if tactictm:LeakPrey(LINE.anchor) or tactictm:GuardWaits(LINE.anchor) then
+		if LINE.fighting then
+			self:endLineFight(LINE, "hunt", frame)
+		end
+		self:linePlaces(LINE, frame)
 		return
 	end
 	if LINE.anchor == FRONT_KEY then
@@ -579,21 +588,17 @@ end
 --the units for the targets of the line (LINE_TARGETS, the closest first; order 56, pandaro: the line turns toward who
 --attacks it). For each target that it answers (TacticTM:Answers, order 103: of the army on the line) all the units with
 --no place yet (order 102, pandaro: all go), so all to the closest, and to the next ones who may not go to the ones
---before: to arcPlaces. A unit called before and given no place now is back in its place (linePlaces). The army back calls nobody (order 88, the reviewer): all keep their places; nor the group of
---raiders that hunts a leak (TacticTM:LeakPrey): each goes to it on its own (huntPlaces); nor the one that waits
---(GuardWaits): it goes only to who passes the line; nor the block on its way to the army
+--before: to arcPlaces. A unit called before and given no place now is back in its place (linePlaces). The army back calls nobody (order 88, the reviewer): all keep their places; nor the
+--block on its way to the army
 function MilitaryTM:lineFight(LINE, frame)
 	local TARGETS, MEMBERS = self.LINE_TARGETS, LINE.MEMBERS
 	local pass, ordered, called = self.fightPass + 1, 0, 0
 	self.fightPass = pass
-	local tactictm = self.ai.tactictm
-	local back = LINE.anchor == FRONT_KEY and tactictm.behind
-	local hunts = tactictm:LeakPrey(LINE.anchor) ~= nil or tactictm:GuardWaits(LINE.anchor)
-	hunts = hunts or LINE.anchor == BLOCK_KEY
+	local back, block = LINE.anchor == FRONT_KEY and self.ai.tactictm.behind, LINE.anchor == BLOCK_KEY
 	if DebugGM.BLACKBOX then
 		self:lineAim(LINE)
 	end
-	for t = 1, (back or hunts) and 0 or self.lineTargetCount do
+	for t = 1, (back or block) and 0 or self.lineTargetCount do
 		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
 	end
 	for n = 1, LINE.count do --given no place: called no more
@@ -606,7 +611,7 @@ function MilitaryTM:lineFight(LINE, frame)
 		LINE.refusedBack = (LINE.refusedBack or 0) + LINE.count
 	end
 	if DebugGM.BLACKBOX then
-		self:aimLine(LINE, back and "back" or hunts and "raiders" or nil, frame)
+		self:aimLine(LINE, back and "back" or block and "block" or nil, frame)
 	end
 	for n = 1, LINE.count do
 		called = called + (MEMBERS[n].called == LINE.fightId and 1 or 0)
@@ -682,7 +687,7 @@ end
 
 --why the target of the turn before is not the one of this pass: none (there was none); dead (all its units), gone (no
 --blob has its name: made again under another one, joined to another, lost); nobody: back (the army back calls nobody)
---or raiders (the group hunts or waits); of the blobs of the line (LINE_TARGETS) farther (only that: a closer one took
+--or block (on its way to the army); of the blobs of the line (LINE_TARGETS) farther (only that: a closer one took
 --as many units as were left for it, or more) or refused, weak (the count of the forces, TacticTM:Answers), line (the
 --place beyond the line, TacticTM:MayCallOut), far (in a push, too far from its target) or tower (the place under an
 --enemy tower); of the others lane (out of our lane and section) or away (not in contact, and it does not come toward
@@ -1501,22 +1506,26 @@ function MilitaryTM:LineDead(behaviour)
 end
 
 --an enemy died at x, z: its metal killed by the lines with a unit that has it within the reach of the line (not from its
---middle: a line is wider than its reach, and the ones lost count wherever they are); killed, killedAll: in a fight
+--middle: a line is wider than its reach, and the ones lost count wherever they are); killed, killedAll: in a fight, but
+--killedAll of the raiders always, they hunt without one (GuardFree)
 function MilitaryTM:LineKill(UNIT, x, z)
 	for _, LINE in pairs(self.LINES) do
 		if self:unitsNear(LINE, x, z, LINE.reach, 1) > 0 then
 			LINE.foeKilled = LINE.foeKilled + UNIT.metalCost
 			LINE.PHASE.killed = LINE.PHASE.killed + UNIT.metalCost
 			if LINE.fighting then
-				LINE.killed, LINE.killedAll = LINE.killed + UNIT.metalCost, LINE.killedAll + UNIT.metalCost
+				LINE.killed = LINE.killed + UNIT.metalCost
+			end
+			if LINE.fighting or LINE.anchor == GUARD_KEY then
+				LINE.killedAll = LINE.killedAll + UNIT.metalCost
 			end
 		end
 	end
 end
 
 --the fight of the line is over (how: over, its blob still there; gone, its blob is not; dead, no unit left; left, its
---group retreated; back, the army went back; leave, it left the fight for its places): its line
---linefight in the black box, with at its end " asked=40 refused=line:4,far:0,step:2,back:0,weak:0,tower:0
+--group retreated; back, the army went back; leave, it left the fight for its places; hunt, the raiders hunt or wait):
+--its line linefight in the black box, with at its end " asked=40 refused=line:4,far:0,step:2,back:0,weak:0,tower:0
 --out=0": of the units chosen for its targets the ones with no order, by why, and the ones let beyond the line (newLine),
 --summed over the turns of the fight, not units apart; held=3: the turns that lineHeld kept it open
 function MilitaryTM:endLineFight(LINE, how, frame)
