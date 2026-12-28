@@ -86,7 +86,8 @@ end
 -- the answers to who builds
 
 --a tower of the ground on the line by the vote (order 44), of the classes of a static, or with who expands now
---(BuildersTM:Expands) only its own (expanderTower; order 96): the pairs from the best, only the urgent ones with urgent; of
+--(BuildersTM:Expands) only its own (expanderTower; order 96): the pairs from the best, only the ones that cover something
+--not covered (covers; with none, no tower: an answer as another), only the urgent ones with urgent; of
 --a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (ControlAM:SafeTo, order 43), the free
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
 --safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
@@ -110,7 +111,7 @@ function StaticTM:LineTower(builder, urgent)
 		local V = self.VOTES[n]
 		local i, defID = V.i, V.defID
 		local POS = grid.CELLS[i].POS
-		if not LEFT[i] and (not urgent or self:urgent(V)) then
+		if not LEFT[i] and self:covers(V) and (not urgent or self:urgent(V)) then
 			mark = self:lap("voteMs", mark)
 			local why, safe, cause = nil, nil, nil ---@type string?, boolean?, string?
 			local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
@@ -160,6 +161,12 @@ function StaticTM:lap(key, start)
 	local now, TRY = spGetTimerMicros(), self.TOWER_TRY
 	TRY[key] = TRY[key] + spDiffTimers(now, start, true, true)
 	return now
+end
+
+--a tower of the pair covers something not covered: the open breach, an open choke, a way of the enemy over the line or an
+--extractor (order 122, pandaro: else no tower, and the builder does another job)
+function StaticTM:covers(V)
+	return V.breach > 0 or V.choke > 0 or V.tread > 0 or V.mex > 0
 end
 
 --a pair urgent for the first tower of a static: it covers the open breach, or a cell of the section with no
@@ -247,7 +254,8 @@ function StaticTM:PairPlace(builder, defID, i)
 end
 
 --an LLT by the vote in the area of the commander (order 59): the pairs from the best (Vote, only the LLT) of the cells
---whose middle is within radius of x, z (order 60: the others never voted, addCell); as LineTower, a cell it may make
+--whose middle is within radius of x, z (order 60: the others never voted, addCell); as LineTower, only a pair that covers
+--something not covered (covers), a cell it may make
 --(mayDefend), safe (SafeTo), where it may work (CommanderTM:MayWork), with a free place (PlacementTM:PlaceInCell):
 --promised, its key, the tower and x, z; nil if none; a line towervote
 function StaticTM:AreaTower(builder, x, z, radius)
@@ -261,9 +269,11 @@ function StaticTM:AreaTower(builder, x, z, radius)
 	local count = self:Vote(builder, defID)
 	self.voteAreaR = nil
 	for n = 1, count do
-		local i = self.VOTES[n].i
+		local V = self.VOTES[n]
+		local i = V.i
 		local POS = grid.CELLS[i].POS
-		local may = commandertm:MayWork(builder.id, POS.x, POS.z) and builderstm:mayDefend(builder, defID, POS.x, POS.z)
+		local may = self:covers(V) and commandertm:MayWork(builder.id, POS.x, POS.z)
+		may = may and builderstm:mayDefend(builder, defID, POS.x, POS.z)
 		if may and self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z) then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 			if key then

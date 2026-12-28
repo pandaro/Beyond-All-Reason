@@ -152,7 +152,7 @@ describe("SGO StaticTM", function()
 				return false
 			end
 			statictm.Vote = function(self) -- one pair: the light laser tower in the cell
-				self.VOTES[1] = { i = cell, defID = ids.armllt }
+				self.VOTES[1] = { i = cell, defID = ids.armllt, breach = 1 }
 				return 1
 			end
 			builderstm.mayDefend = function()
@@ -379,6 +379,62 @@ describe("SGO StaticTM", function()
 		)
 	end)
 
+	-- order 122 (pandaro): no tower when none would cover something not covered
+	describe("the pairs that cover nothing (order 122)", function()
+		local world, statictm, builder ---@type table, table, table
+		local PAIRS ---@type table[] the pairs voted, the best first
+		local placed ---@type integer? the cell of the place given
+
+		before_each(function()
+			world = SgoTeam.new({ { x = 300, y = 10, z = 300 } })
+			SgoTeam.load(world)
+			SgoTeam.loadLabs(world)
+			statictm = world.ai.statictm
+			SgoTeam.place(world, 20, "armck", 1)
+			SgoTeam.behaviour(world, 20)
+			builder = world.ai.builderstm.BUILDERS[20]
+			local function yes()
+				return true
+			end
+			world.ai.builderstm.mayDefend, world.ai.controlam.SafeTo = yes, yes
+			world.ai.commandertm.MayWork = yes
+			world.ai.placementtm.PlaceInCell = function(_, _, _, _, _, i)
+				placed = i
+				return 5, 100, 100
+			end
+			placed, PAIRS = nil, {}
+			for i = 1, 3 do -- the best is ahead by the other items
+				PAIRS[i] = { i = i, defID = world.ids.armllt, breach = 0, choke = 0, tread = 0, mex = 0 }
+				PAIRS[i].line, PAIRS[i].fort, PAIRS[i].nano = 1, 1, 1
+			end
+			statictm.Vote = function(self)
+				self.VOTES = PAIRS
+				return #PAIRS
+			end
+			statictm.voteLine = function() end
+		end)
+
+		it("are never made: with no other pair, no tower, on the line and with the army", function()
+			assert.is_nil(statictm:LineTower(builder, false))
+			assert.is_nil(statictm:LineTower(builder, true))
+			assert.is_nil(statictm:AreaTower(builder, 100, 100, 500))
+			assert.is_nil(placed)
+		end)
+
+		it("are passed over for the first that covers a breach, a choke, a way of the enemy or an extractor", function()
+			for _, item in ipairs({ "breach", "choke", "tread", "mex" }) do
+				PAIRS[3][item] = 0.1
+				placed = nil
+				assert.equal(5, (statictm:LineTower(builder, false)), item)
+				assert.equal(3, placed, item)
+				placed = nil
+				assert.equal(5, (statictm:AreaTower(builder, 100, 100, 500)), item)
+				assert.equal(3, placed, item)
+				PAIRS[3][item] = 0
+			end
+		end)
+	end)
+
 	describe("the stopwatch of LineTower (order 95)", function()
 		local world, ids, statictm, builder, reads ---@type table, table<string, integer>, table, table, integer
 
@@ -404,7 +460,7 @@ describe("SGO StaticTM", function()
 			world.ai.controlam.SafeTo = world.ai.builderstm.mayDefend
 			statictm.Vote = function(self) -- the light laser tower in every cell
 				for i = 1, #world.ai.gridgm.CELLS do
-					self.VOTES[i] = { i = i, defID = ids.armllt }
+					self.VOTES[i] = { i = i, defID = ids.armllt, breach = 1 }
 				end
 				return #world.ai.gridgm.CELLS
 			end

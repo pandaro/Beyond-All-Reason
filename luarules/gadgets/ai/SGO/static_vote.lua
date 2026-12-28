@@ -8,7 +8,9 @@
 --from which it covers that place; for the commander with the army, only the ones of its area (voteAreaR).
 --A cell is left, for the balance (balanceAt: the metal of the enemies known that may fire there over ours), over
 --BALANCE_TOP; from BALANCE_BIG only the special tower of the side and the light ones (not big: towerNeed) are voted.
---The vote is the sum of eleven items, each from 0 to 1, all of weight 1 (order 96, pandaro), none a veto:
+--The vote is the sum of eleven items, each from 0 to 1, all of weight 1 (order 96, pandaro). Four say that a tower is
+--missing there: breach, choke, tread, mex; with all four at 0 the pair is voted but no tower is made of it (order 122,
+--pandaro: StaticTM:covers), so a vote may end with no tower. Not so the tower of the place won by the army (PushTower):
 --  line    near our section of the line: 1 - the distance / the one of the farthest place voted along the line
 --  middle  toward the middle of the way to the enemy, and past it by the boldness (MiddleBold)
 --  breach  1 if it covers a cell of the open breach (StaticAM:OpenBreach)

@@ -4060,6 +4060,23 @@ describe("SGO BuildersTM and BuildersB", function()
 				statictm.classOf = function(self, defID)
 					return defID == ids.armllt and "medium" or world.env.StaticTM.classOf(self, defID)
 				end
+				statictm.covers = function() -- the order of the vote, whatever a tower covers (below, the case with none)
+					return true
+				end
+			end)
+
+			-- order 122 (pandaro): a tower only where it covers something not covered
+			it("with nothing to cover none, urgent or not; with the breach open one that covers it", function()
+				statictm.covers = nil
+				assert.is_false(builderstm:frontTower(builder, true))
+				assert.is_false(builderstm:frontTower(builder, false))
+				assert.is_nil(builder.job)
+				assert.is_true(statictm.voteCount > 0) -- voted, and none made
+				world.breaches[1001] = { cell(2, 2) }
+				assert.is_true(builderstm:frontTower(builder, false))
+				local LINE = world.echoes[#world.echoes]
+				assert.truthy(string.find(LINE, "towervote", 1, true))
+				assert.truthy(string.find(LINE, " breach=1 ", 1, true))
 			end)
 
 			-- order 96 (pandaro): who votes which

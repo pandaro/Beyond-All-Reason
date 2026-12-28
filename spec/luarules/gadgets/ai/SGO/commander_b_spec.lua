@@ -1425,7 +1425,7 @@ describe("SGO CommanderB (order 49)", function()
 					local POS = world.grid.CELLS[i].POS
 					if (POS.x - self.voteAreaX) ^ 2 + (POS.z - self.voteAreaZ) ^ 2 <= self.voteAreaR ^ 2 then
 						count = count + 1
-						self.VOTES[count] = { i = i }
+						self.VOTES[count] = { i = i, breach = 1 }
 					end
 				end
 				return count
@@ -1484,7 +1484,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("on the line no job past it: neither a tower nor the radar", function()
 			statictm.Vote = function(self)
-				self.VOTES[1] = { i = world.grid:RawPosToIndex(750, 384) }
+				self.VOTES[1] = { i = world.grid:RawPosToIndex(750, 384), breach = 1 }
 				return 1
 			end
 			builderstm.mayDefend, world.ai.controlam.SafeTo =
