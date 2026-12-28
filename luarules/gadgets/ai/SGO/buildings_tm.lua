@@ -184,7 +184,6 @@ function BuildingsTM:spots() --the metal spots of MapGM: who has each one
 	for k = 1, #self.SPOTS do
 		self.SPOT_STATE[k] = 0
 	end
-	self.SPOT_DISTANCES = {} ---@type number[] of the spots that Spots gives, in the same order
 	self.GEOS = self.ai.mapgm.GEOS or {} ---@type table[] the geo spots of MapGM
 	self.GEO_STATE = {} ---@type integer[] geo spot -> 0 free, the ID of our geothermal, minus the builder that has it
 	for g = 1, #self.GEOS do
@@ -386,29 +385,30 @@ function BuildingsTM:SpotFree(k, UNIT, x, z, unitID)
 		and self.ai.mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
 end
 
---the spot k after the count ones in OUT, kept by their distance in DISTANCES, the closest first: by insertion, the list
---is short. The new count
-local function insertByDistance(OUT, DISTANCES, count, k, distance)
-	local n = count + 1
-	while n > 1 and DISTANCES[n - 1] > distance do
-		OUT[n], DISTANCES[n] = OUT[n - 1], DISTANCES[n - 1]
-		n = n - 1
-	end
-	OUT[n], DISTANCES[n] = k, distance
-	return count + 1
+local DISTANCES = {} ---@type table<integer, number> spot -> its distance squared, of the spots that sortSpots sorts
+
+local function closer(a, b) --of two spots as far, the first of SPOTS first
+	local first, second = DISTANCES[a], DISTANCES[b]
+	return first < second or first == second and a < b
+end
+
+local function sortSpots(OUT, count) --the first count spots of OUT by DISTANCES, the closest first; no others are left
+	Toolbox.ClearTail(OUT, count)
+	table.sort(OUT, closer)
 end
 
 --the spots free (SpotFree) for the builder unitID (nil: any one) of type UNIT at x, z, within reach elmos of cx, cz when
 --given. In OUT by their distance from x, z, the closest first; how many
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, unitID)
-	local DISTANCES, count = self.SPOT_DISTANCES, 0
+	local count = 0
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
 		if near and self:SpotFree(k, UNIT, x, z, unitID) then
-			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
+			count = count + 1
+			OUT[count], DISTANCES[k] = k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		end
 	end
-	Toolbox.ClearTail(OUT, count)
+	sortSpots(OUT, count)
 	return count
 end
 
@@ -572,17 +572,18 @@ end
 function BuildingsTM:Upgrades(defID, UNIT, x, z, OUT)
 	local DEFS, controlam, mapgm = self.ai.armygm.DEFS, self.ai.controlam, self.ai.mapgm ---@type table, table, table
 	local level = DEFS[defID].techLevel or 1
-	local DISTANCES, count = self.SPOT_DISTANCES, 0
+	local count = 0
 	for k, spot in ipairs(self.SPOTS) do
 		local state = self.SPOT_STATE[k] --[[@as integer]]
 		local BELOW = state > 0 and self.FINISHED[state] and DEFS[spGetUnitDefID(state) or 0] ---@type table?
 		local lower = BELOW and (BELOW.techLevel or 1) < level
 		local free = lower and not self.UPGRADING[k] and not self:isFailed(-k)
 		if free and controlam:SafeAt(UNIT, spot.x, spot.z) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
-			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
+			count = count + 1
+			OUT[count], DISTANCES[k] = k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		end
 	end
-	Toolbox.ClearTail(OUT, count)
+	sortSpots(OUT, count)
 	return count
 end
 

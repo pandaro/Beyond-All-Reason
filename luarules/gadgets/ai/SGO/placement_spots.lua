@@ -36,7 +36,6 @@ function PlacementTM:initSpots() --tables used again by every call
 	self.EMPTY_LIST = {} ---@type integer[] the empty spots of Mex2 (order 58)
 	self.OPEN_LIST = {} ---@type integer[] the spots not ours of nextMex (order 111)
 	self.MEX_VALUE = {} ---@type table<integer, number> their value, by spot
-	self.SPOT_DISTANCE = {} ---@type number[] the distance of the spots of SPOT_LIST in Mex2, by their place there
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
 	self.SAFE_LIST = {} ---@type integer[] the free and safe spots at the last SafeSpots
@@ -115,16 +114,9 @@ function PlacementTM:mayMex(builder, x, z, k)
 end
 
 --the spot k is free for EcoAM (no enemy extractor, no building of another team) and safe for the builder at x, z
---(BuildingsTM:Spots, only that spot looked at), and so is its road (safeSpot)
+--(BuildingsTM:SpotFree), and so is its road (safeSpot)
 function PlacementTM:freeSpot(builder, x, z, k)
-	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
-	local spotX, spotZ = buildingstm:SpotAt(k)
-	for n = 1, buildingstm:Spots(builder.UNIT, x, z, SPOTS, spotX, spotZ, 0) do
-		if SPOTS[n] == k then
-			return self:safeSpot(builder, x, z, k)
-		end
-	end
-	return false
+	return self.ai.buildingstm:SpotFree(k, builder.UNIT, x, z) and self:safeSpot(builder, x, z, k)
 end
 
 --"[SGO bb] <frame> <team> nextmex unit=20 spot=12 x=3000 z=2500 value=0.000912 advance=0.31 distance=760 side=behind
@@ -183,28 +175,33 @@ function PlacementTM:frontMex(builder, defID)
 	return buildingstm:TakeSpot(best, defID, builder.id)
 end
 
+local function spotDistance(buildingstm, k, x, z) --squared
+	local spotX, spotZ = buildingstm:SpotAt(k)
+	return (spotX - x) ^ 2 + (spotZ - z) ^ 2
+end
+
 --the spot for the advanced extractor defID of the builder at x, z (order 58, pandaro: the closest, no precedence): on an
 --extractor of ours (BuildingsTM:Upgrades), or empty by the permissions of the expander of level 1 (nextMex: free and safe,
 --BuildingsTM:Spots; where the team may work, keepArea; behind the line or as far ahead as the boldness lets,
 --behindLine), in one list by their distance; the closest by road of the closest ones in a straight line. Promised to
 --it: its key and x, z, and true if empty; nil if none
 function PlacementTM:Mex2(builder, defID, x, z)
-	local buildingstm, SPOTS, EMPTY, DISTANCE = self.ai.buildingstm, self.SPOT_LIST, self.EMPTY_LIST, self.SPOT_DISTANCE
+	local buildingstm, SPOTS, EMPTY = self.ai.buildingstm, self.SPOT_LIST, self.EMPTY_LIST
 	local empty = self:behindLine(EMPTY, self:keepArea(EMPTY, buildingstm:Spots(builder.UNIT, x, z, EMPTY)))
 	local count = buildingstm:Upgrades(defID, builder.UNIT, x, z, SPOTS)
-	for n = 1, count do
-		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-		DISTANCE[n] = (spotX - x) ^ 2 + (spotZ - z) ^ 2
-	end
-	for e = 1, empty do --by insertion: the lists are short
-		local spotX, spotZ = buildingstm:SpotAt(EMPTY[e])
-		local distance = (spotX - x) ^ 2 + (spotZ - z) ^ 2
-		local n = count + 1
-		while n > 1 and DISTANCE[n - 1] > distance do
-			SPOTS[n], DISTANCE[n] = SPOTS[n - 1], DISTANCE[n - 1]
-			n = n - 1
+	local ours = count
+	count = count + empty
+	for n = count, 1, -1 do --the two lists, each by distance, in one from its end; of two as far, ours first
+		if empty == 0 then
+			break
+		elseif
+			ours > 0
+			and spotDistance(buildingstm, SPOTS[ours], x, z) > spotDistance(buildingstm, EMPTY[empty], x, z)
+		then
+			SPOTS[n], ours = SPOTS[ours], ours - 1
+		else
+			SPOTS[n], empty = EMPTY[empty], empty - 1
 		end
-		SPOTS[n], DISTANCE[n], count = EMPTY[e], distance, count + 1
 	end
 	if count == 0 then
 		return nil

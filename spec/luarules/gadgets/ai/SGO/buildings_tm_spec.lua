@@ -1064,6 +1064,157 @@ describe("SGO BuildingsTM", function()
 			assert.equal(6, managementtm.INPUTS.spots(managementtm))
 			assert.equal(6, asked)
 		end)
+
+		-- a part of the spots has an extractor of ours, finished or not, one with an advanced one promised
+		local function extractors(part)
+			for k, spot in ipairs(LIST) do
+				local unitID = 2000 + k
+				world.units[unitID], buildingstm.UPGRADING[k], buildingstm.FINISHED[unitID] = nil, nil, nil
+				if math.random() < part then
+					SgoTeam.place(world, unitID, "armmex", 1, spot.x, spot.z)
+					buildingstm.SPOT_STATE[k] = unitID
+					buildingstm.FINISHED[unitID] = math.random() < 0.9 or nil
+					buildingstm.UPGRADING[k] = math.random() < 0.1 and 900 or nil
+				end
+			end
+		end
+
+		local function oldUpgrades(defID, UNIT, x, z)
+			local WANTED, DISTANCES, DEFS = {}, {}, world.ai.armygm.DEFS
+			for k, spot in ipairs(buildingstm.SPOTS) do
+				local state = buildingstm.SPOT_STATE[k]
+				local BELOW = state > 0 and buildingstm.FINISHED[state] and DEFS[ids.armmex]
+				local lower = BELOW and (BELOW.techLevel or 1) < DEFS[defID].techLevel
+				local free = lower and not buildingstm.UPGRADING[k] and not buildingstm:isFailed(-k)
+				local safe = free and world.ai.controlam:SafeAt(UNIT, spot.x, spot.z)
+				if safe and world.ai.mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+					local distance, n = (spot.x - x) ^ 2 + (spot.z - z) ^ 2, #WANTED + 1
+					while n > 1 and DISTANCES[n - 1] > distance do
+						WANTED[n], DISTANCES[n] = WANTED[n - 1], DISTANCES[n - 1]
+						n = n - 1
+					end
+					WANTED[n], DISTANCES[n] = k, distance
+				end
+			end
+			return WANTED
+		end
+
+		-- the empty spots put one by one in the list of the ones to upgrade, after the ones as far
+		local function oldMex2(defID, UNIT, x, z)
+			local WANTED, DISTANCES = oldUpgrades(defID, UNIT, x, z), {}
+			local function distanceOf(k)
+				return (LIST[k].x - x) ^ 2 + (LIST[k].z - z) ^ 2
+			end
+			for n, k in ipairs(WANTED) do
+				DISTANCES[n] = distanceOf(k)
+			end
+			for _, k in ipairs(oldSpots(UNIT, x, z)) do
+				local n = #WANTED + 1
+				while n > 1 and DISTANCES[n - 1] > distanceOf(k) do
+					WANTED[n], DISTANCES[n] = WANTED[n - 1], DISTANCES[n - 1]
+					n = n - 1
+				end
+				WANTED[n], DISTANCES[n] = k, distanceOf(k)
+			end
+			return WANTED
+		end
+
+		local GOT ---@type integer[]? the list that Mex2 gives to takeSpot
+		local function mex2(x, z)
+			local placementtm = world.ai.placementtm
+			GOT = nil
+			placementtm.takeSpot = function(_, _, _, _, _, count)
+				GOT = { unpack(placementtm.SPOT_LIST) }
+				assert.equal(#GOT, count)
+			end
+			placementtm:Mex2({ id = 60, UNIT = CON }, ids.armmoho, x, z)
+			return GOT or {}
+		end
+
+		it("and the ones to upgrade are the same, in the same order, alone and in the one list of Mex2", function()
+			local both, ties = 0, 0
+			for case = 1, 300 do
+				if case % 20 == 1 then
+					loadSpots(case == 1 and 0 or math.random(1, 60))
+				end
+				change(case % 4 / 8)
+				extractors(case % 6 / 5)
+				local x, z = 32 * math.random(1, 31), 32 * math.random(1, 23)
+				local UPGRADES, EMPTY = oldUpgrades(ids.armmoho, CON, x, z), oldSpots(CON, x, z)
+				assert.equal(#UPGRADES, buildingstm:Upgrades(ids.armmoho, CON, x, z, OUT), "case " .. case)
+				assert.same(UPGRADES, OUT, "case " .. case)
+				local WANTED = oldMex2(ids.armmoho, CON, x, z)
+				assert.same(WANTED, mex2(x, z), "case " .. case)
+				both = both + (#UPGRADES > 0 and #EMPTY > 0 and 1 or 0)
+				for n = 2, #WANTED do
+					local A, B = LIST[WANTED[n - 1]], LIST[WANTED[n]]
+					local as = (A.x - x) ^ 2 + (A.z - z) ^ 2 == (B.x - x) ^ 2 + (B.z - z) ^ 2
+					local ours = buildingstm.SPOT_STATE[WANTED[n - 1]] > 0
+					ties = ties + (as and ours and buildingstm.SPOT_STATE[WANTED[n]] == 0 and 1 or 0)
+				end
+			end
+			assert.is_true(both >= 100 and ties >= 100) -- one of ours before an empty one as far
+		end)
+
+		it("of freeSpot is the only one looked at", function()
+			loadSpots(40)
+			world.ai.placementtm.safeSpot = function()
+				return true
+			end
+			local looked = {}
+			for k, spot in ipairs(LIST) do
+				local x = spot.x
+				spot.x = nil
+				setmetatable(spot, {
+					__index = function(_, field)
+						looked[k] = true
+						return field == "x" and x or nil
+					end,
+				})
+			end
+			assert.is_true(world.ai.placementtm:freeSpot({ id = 60, UNIT = CON }, 384, 384, 7))
+			assert.same({ [7] = true }, looked)
+		end)
+
+		-- the steps of the Lua machine, in hundreds: the same at every run
+		local function stepsOf(run)
+			local steps = 0
+			debug.sethook(function()
+				steps = steps + 1
+			end, "", 100)
+			run()
+			debug.sethook()
+			return steps
+		end
+
+		it("cost less than three times as much with twice the spots, the farthest first", function()
+			local function costs(count)
+				loadSpots(count)
+				world.ai.ecoam.SpotTaken = function() -- the one of the spec looks at every unit
+					return false
+				end
+				for k, spot in ipairs(LIST) do -- on the diagonal, toward the corner of the builder
+					spot.x, spot.z = 700 - 600 * k / count, 700 - 600 * k / count
+				end
+				local all = stepsOf(function()
+					buildingstm:Spots(CON, 50, 50, OUT)
+				end)
+				assert.equal(count, #OUT)
+				for k = 1, count, 2 do
+					world.units[2000 + k] = { name = "armmex", team = TEAM, x = LIST[k].x, z = LIST[k].z }
+					buildingstm.SPOT_STATE[k], buildingstm.FINISHED[2000 + k] = 2000 + k, true
+				end
+				local merged = stepsOf(function()
+					mex2(50, 50)
+				end)
+				assert.equal(count, #GOT)
+				return all, merged
+			end
+			local all, merged = costs(500)
+			local allTwice, mergedTwice = costs(1000)
+			assert.is_true(allTwice < 3 * all, all .. " " .. allTwice)
+			assert.is_true(mergedTwice < 3 * merged, merged .. " " .. mergedTwice)
+		end)
 	end)
 
 	describe("the places chosen, one ask after the other", function()
