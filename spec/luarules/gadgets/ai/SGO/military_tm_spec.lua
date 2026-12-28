@@ -384,7 +384,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.ages[cell(3, 2)] = 5000
 			turn()
 			scout:OwnerDead()
-			assert.is_nil(militarytm.CLAIMED[cell(3, 2)])
+			assert.is_nil(world.ai.signalsam.SCOUT_CELLS[cell(3, 2)])
 			assert.equal(0, #militarytm.SCOUTS)
 		end)
 

@@ -18,6 +18,7 @@ local HUNT = 15 -- the period of MilitaryTM:Hunt
 local DANGER_AHEAD = 1500
 local SIGHT = 600 -- of armflea, the scout here: the reach of its aggression
 local ROUTE_COST = 60
+local ALLIED = SgoTeam.TEAM + 1 -- another team of the alliance
 local FLEA_PER_FRAME = 132 / 30 -- elmos a frame of armflea
 
 describe("SGO military_scout", function()
@@ -122,7 +123,7 @@ describe("SGO military_scout", function()
 				militarytm.SCOUT_DEATHS,
 				militarytm.SCOUT_ENDS.dead,
 				militarytm.SCOUTS,
-				militarytm.CLAIMED,
+				world.ai.signalsam.SCOUT_CELLS,
 			})
 		end)
 	end)
@@ -208,7 +209,7 @@ describe("SGO military_scout", function()
 			end
 		)
 
-		it("scoutTop: IMP_NEVER for a cell never seen; none claimed, with threat, in a danger, or of age 0", function()
+		it("scoutTop: IMP_NEVER for a cell never seen; none taken, with threat, in a danger, or of age 0", function()
 			world.meanAge = MEAN_AGE
 			world.ages[cell(3, 2)] = 3000
 			world.ages[cell(4, 3)] = world.frame -- never seen
@@ -217,7 +218,7 @@ describe("SGO military_scout", function()
 				{ cell(4, 3), IMP_NEVER * MEAN_AGE },
 				{ militarytm.SCOUT_TOP[1], militarytm.SCOUT_TOP_VALUE[1] }
 			)
-			militarytm.CLAIMED[cell(4, 3)] = 999
+			world.ai.signalsam:ScoutTo(cell(4, 3), ALLIED)
 			world.threat[cell(3, 2)] = 1
 			danger(384, 384, 10)
 			for i = 1, 12 do
@@ -228,12 +229,15 @@ describe("SGO military_scout", function()
 			assert.equal(cell(1, 2), militarytm.SCOUT_TOP[1])
 		end)
 
-		it("pickCell: the first of the top that it reaches; claimed, the trip on, the road in its queue", function()
+		it("pickCell: the first of the top that it reaches; taken, the trip on, the road in its queue", function()
 			world.ages[cell(3, 2)] = 5000
 			world.ages[cell(2, 2)] = 4000
 			world.unreachable["640 384"] = true
 			assert.equal(cell(2, 2), pick())
-			assert.same({ 384, 384, scout.id }, { scout.targetX, scout.targetZ, militarytm.CLAIMED[cell(2, 2)] })
+			assert.same(
+				{ 384, 384, SgoTeam.TEAM },
+				{ scout.targetX, scout.targetZ, world.ai.signalsam.SCOUT_CELLS[cell(2, 2)] }
+			)
 			local TRIP = scout.TRIP
 			assert.same({ true, world.frame, cell(2, 2), 4000 }, { TRIP.on, TRIP.frame, TRIP.cell, TRIP.value })
 			local order = world.orders[#world.orders]
@@ -243,6 +247,25 @@ describe("SGO military_scout", function()
 			)
 		end)
 
+		it("pickCell: not the cell where a scout of an ally goes, till it is free", function()
+			world.ages[cell(3, 2)], world.ages[cell(2, 2)] = 5000, 4000
+			world.ai.signalsam:ScoutTo(cell(3, 2), ALLIED)
+			assert.equal(cell(2, 2), pick())
+			world.ai.signalsam:TeamGone(ALLIED)
+			assert.equal(cell(3, 2), pick())
+			assert.same({ [cell(3, 2)] = SgoTeam.TEAM }, world.ai.signalsam.SCOUT_CELLS)
+		end)
+
+		it("release: the scout of a push does not free the cell that another scout of the team took", function()
+			world.ages[cell(3, 2)] = 5000
+			pick()
+			local other = M.unit("armflea", 700, 400)
+			militarytm:sendPushScout(640, 384, world.frame)
+			assert.same({ cell(3, 2), true }, { other.targetCell, other.pushTrip })
+			militarytm:release(other)
+			assert.same({ [cell(3, 2)] = SgoTeam.TEAM }, world.ai.signalsam.SCOUT_CELLS)
+		end)
+
 		it("pickCell: none when no cell is worth it; its cell is free again", function()
 			world.ages[cell(3, 2)] = 5000
 			pick()
@@ -250,7 +273,7 @@ describe("SGO military_scout", function()
 				world.ages[i] = 0
 			end
 			assert.is_false(militarytm:pickCell(scout, 100, 100))
-			assert.same({ nil, {} }, { scout.targetCell, militarytm.CLAIMED })
+			assert.same({ nil, {} }, { scout.targetCell, world.ai.signalsam.SCOUT_CELLS })
 		end)
 
 		it("lineSafe: the straight line has no threat and no danger, every LINE_STEP", function()
@@ -383,7 +406,7 @@ describe("SGO military_scout", function()
 			militarytm:scoutAlarms(world.frame)
 			assert.same(
 				{ nil, false, {}, 1 },
-				{ scout.targetCell, scout.TRIP.on, militarytm.CLAIMED, militarytm.SCOUT_ENDS.danger }
+				{ scout.targetCell, scout.TRIP.on, world.ai.signalsam.SCOUT_CELLS, militarytm.SCOUT_ENDS.danger }
 			)
 			assert.same({ scout.id, CMD.MOVE, BASE_X, BASE_Z }, last())
 			assert.equal(1, #M.lines(" scout scout=%d+ def=armflea kind=home x=100 z=100 roads=1$"))
@@ -854,10 +877,10 @@ describe("SGO military_scout", function()
 							function()
 								wall(2)
 								world.ages[cell(1, 3)] = 1
-								militarytm.CLAIMED[cell(1, 3)] = 999
+								world.ai.signalsam:ScoutTo(cell(1, 3), ALLIED)
 							end,
 							function()
-								militarytm.CLAIMED[cell(1, 3)] = nil
+								world.ai.signalsam:ScoutOff(cell(1, 3), ALLIED)
 							end,
 						},
 						{
@@ -871,7 +894,7 @@ describe("SGO military_scout", function()
 						},
 					}) do
 						later()
-						militarytm.DANGERS, militarytm.REFUSED, militarytm.CLAIMED = {}, {}, {}
+						militarytm.DANGERS, militarytm.REFUSED, world.ai.signalsam.SCOUT_CELLS = {}, {}, {}
 						world.threat, world.mobileThreat = {}, {}
 						world.units[scout.id].x, scout.targetCell = 100, nil
 						worth(cell(4, 1), cell(4, 2), cell(4, 3))
@@ -1408,7 +1431,10 @@ describe("SGO military_scout", function()
 				{ 901, world.frame, math.huge, math.huge },
 				{ scout.aggress, scout.aggressLook, scout.aggressFar, scout.aggressHealth }
 			)
-			assert.same({ 1, nil, {} }, { militarytm.SCOUT_ENDS.aggress, scout.targetCell, militarytm.CLAIMED })
+			assert.same(
+				{ 1, nil, {} },
+				{ militarytm.SCOUT_ENDS.aggress, scout.targetCell, world.ai.signalsam.SCOUT_CELLS }
+			)
 			local order = world.orders[#world.orders]
 			assert.same({ CMD.ATTACK, 901, "1-1" }, { order.commands[1], order.params[1][1], order.method })
 			assert.is_nil(order.timeout)

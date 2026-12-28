@@ -7,7 +7,7 @@
 --  (StaticAM:Entries); start: 1 + IMP_START for each of the commander and a lab of an enemy team alive not seen yet,
 --  within START_RADIUS of its start (the most of the starts there); never: IMP_NEVER for a cell never seen
 --  score = value / (frames to get there in a straight line at its speed + SCOUT_TIME)
---Of the SCOUT_CHOICES best cells that no other scout goes to, with no threat (EnemyAM), out of a danger, that a scout of
+--Of the SCOUT_CHOICES best cells that no other scout of the alliance goes to, with no threat (EnemyAM), out of a danger, that a scout of
 --the ground reaches and that no threat cuts off from it (lookOpen; pandaro: they take no place among the best), the first
 --that it reaches by a road with no threat and no danger (roadSafe) is its goal (a plane: the first whose straight line
 --crosses none; PathGM sends planes straight). A cell whose road is not safe is closed to all the scouts of the ground of
@@ -185,10 +185,10 @@ function MilitaryTM:addScout(scout) --it is there
 end
 
 function MilitaryTM:release(scout) --the cell of the scout is free for the others
-	if scout.targetCell and self.CLAIMED[scout.targetCell] == scout.id then
-		self.CLAIMED[scout.targetCell] = nil
+	if scout.takenCell then
+		self.ai.signalsam:ScoutOff(scout.takenCell, self.teamId)
 	end
-	scout.targetCell = nil
+	scout.targetCell, scout.takenCell = nil, nil
 end
 
 function MilitaryTM:removeScout(scout) --it is dead
@@ -412,7 +412,7 @@ end
 function MilitaryTM:scoutTop(scout, x, z, frame, open)
 	local gridgm, scoutedam, enemyam = self.ai.gridgm, self.ai.scoutedam, self.ai.enemyam ---@type table, table, table
 	local mapgm, OPEN_AT, stamp = self.ai.mapgm, self.OPEN_AT, self.openStamp
-	local UNIT, CLAIMED, IMP, ARRIVED = scout.UNIT, self.CLAIMED, self.SCOUT_IMP, self.ARRIVED
+	local UNIT, TAKEN, IMP, ARRIVED = scout.UNIT, self.ai.signalsam.SCOUT_CELLS, self.SCOUT_IMP, self.ARRIVED
 	local ground = UNIT.mtype ~= "air"
 
 	local TOP, SCORE = self.SCOUT_TOP, self.SCOUT_TOP_SCORE
@@ -421,7 +421,7 @@ function MilitaryTM:scoutTop(scout, x, z, frame, open)
 	local most = scoutedam:MeanAge() --an older cell is worth as much
 	local count = 0
 	for i = 1, gridgm.gridArea do
-		if not CLAIMED[i] and (not open or OPEN_AT[i] == stamp) then
+		if not TAKEN[i] and (not open or OPEN_AT[i] == stamp) then
 			local age = mathMin(scoutedam:Age(i), frame - (ARRIVED[i] or -math.huge))
 			local value = mathMin(age, most) * (IMP[i] or 1) * ((frame > 0 and age >= frame) and IMP_NEVER or 1)
 			if value > 0 and (count < SCOUT_CHOICES or value > (SCORE[count] or 0) * SCOUT_TIME) then
@@ -489,7 +489,8 @@ function MilitaryTM:pickCell(scout, x, z)
 		if fine then
 			pathgm:FanOver()
 			scout.targetCell, scout.targetX, scout.targetZ = i, POS.x, POS.z
-			self.CLAIMED[i] = scout.id
+			scout.takenCell = i
+			self.ai.signalsam:ScoutTo(i, self.teamId)
 			local road = self:scoutGo(scout, x, z)
 			local TRIP = scout.TRIP
 			TRIP.on, TRIP.frame, TRIP.cell, TRIP.road = true, frame, i, road

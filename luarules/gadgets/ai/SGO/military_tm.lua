@@ -112,7 +112,6 @@ function MilitaryTM:Init()
 	self.unitOrders = 0 ---@type integer the orders to the units so far (Ordered)
 	self.FORCE_OF = {} ---@type table<string, number> mtype -> the metal of its squads, for Force
 	self.SCOUTS = {} ---@type table[] the MilitaryB of the scouts
-	self.CLAIMED = {} ---@type table<integer, integer> cell -> the scout that goes there
 	self.REZ_WHY = {} ---@type table<string, integer> why of ALT -> the rez, for the line rez (military_rez.lua)
 	self.rezFightsLine = 0 ---@type integer the FIGHTs of the rez at the last line rez
 	self.reclaimsLine = 0 ---@type integer the RECLAIMs of the rez at the last line rez (order 59)

@@ -29,6 +29,7 @@ function SignalsAM:Init()
 	self.CLAIM_ROLE = {} ---@type table<integer, string?> index -> its role, for the drawing
 	self.CLAIMED = {} ---@type integer[] the cells taken, in order
 	self.FREED = {} ---@type table<integer, table?> team dead -> the cells freed at its death, each with its role after it
+	self.SCOUT_CELLS = {} ---@type table<integer, integer?> cell -> the team whose scout goes there (ScoutTo)
 	--order 49: the commander of every team of SGO that expands or is the static, a point of its front line (CommanderAt)
 	self.COMMANDER_X, self.COMMANDER_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	--order 53: the place won by the push of every team of SGO, till its end, a point of its front line (PushAt)
@@ -51,7 +52,8 @@ function SignalsAM:Owner(i) --the team that took the cell i, nil if none
 	return self.CLAIM[i]
 end
 
---dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its raiders gone
+--dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its raiders and the
+--cells of its scouts gone
 function SignalsAM:TeamGone(teamId)
 	local FREED = {} ---@type table
 	for k = #self.CLAIMED, 1, -1 do
@@ -65,6 +67,11 @@ function SignalsAM:TeamGone(teamId)
 	end
 	self.FREED[teamId] = FREED
 	self:GuardAt(teamId, nil, nil)
+	for i, team in pairs(self.SCOUT_CELLS) do
+		if team == teamId then
+			self.SCOUT_CELLS[i] = nil
+		end
+	end
 end
 
 --alive again (EcoAM:newTeam): the cells freed at its death are its own again, but the ones that another team took since
@@ -82,6 +89,18 @@ function SignalsAM:DrawClaims(map, channel) --the cells taken, with their role a
 	for _, i in ipairs(self.CLAIMED) do
 		local label = self.CLAIM_ROLE[i] .. " team " .. self.CLAIM[i]
 		self.ai.gridgm:DrawCell(map, i, Toolbox.COLOURS.aquaGlass, label, channel)
+	end
+end
+
+-- the cells where the scouts go (MilitaryTM:pickCell)
+
+function SignalsAM:ScoutTo(i, teamId) --a scout of the team goes to the cell i: no other of the alliance does
+	self.SCOUT_CELLS[i] = teamId
+end
+
+function SignalsAM:ScoutOff(i, teamId) --it no longer goes there; nothing if the cell is of another team since (TeamGone)
+	if self.SCOUT_CELLS[i] == teamId then
+		self.SCOUT_CELLS[i] = nil
 	end
 end
 

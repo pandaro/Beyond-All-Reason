@@ -50,6 +50,7 @@ function MilitaryB:Init()
 	self.repairAt = "" ---@type string of a wounded unit: "nano" or "rally"
 	self.repairX, self.repairZ, self.woundFrame = 0, 0, 0 ---@type number, number, integer where it goes, and when
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
+	self.takenCell = nil ---@type integer? of a scout: the cell it took (SignalsAM:ScoutTo), none in the trip of a push
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
 	self.post = nil ---@type integer? the post of its line: a key of Toolbox (FRONT_KEY...)

@@ -57,6 +57,17 @@ describe("SGO SignalsAM", function()
 		end)
 	end)
 
+	it("the cells of the scouts are free when they leave them or their team is gone, only its own", function()
+		signalsam:ScoutTo(3, ALLIED)
+		signalsam:ScoutTo(4, OURS)
+		signalsam:ScoutTo(5, ALLIED)
+		signalsam:ScoutOff(4, ALLIED)
+		signalsam:ScoutOff(5, ALLIED)
+		assert.same({ [3] = ALLIED, [4] = OURS }, signalsam.SCOUT_CELLS)
+		signalsam:TeamGone(ALLIED)
+		assert.same({ [4] = OURS }, signalsam.SCOUT_CELLS)
+	end)
+
 	describe("the points of the front line", function()
 		local function commander(team)
 			return { signalsam.COMMANDER_X[team], signalsam.COMMANDER_Z[team], signalsam.commanderVersion }
