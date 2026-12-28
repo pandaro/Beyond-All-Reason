@@ -5,8 +5,7 @@ shard_include("openings")
 --the one of the kind of our first lab (T2Lab); it makes one advanced builder first, that upgrades the closest safe
 --extractors of ours (Openings.T2_FIRST_MEX), then another one (Openings.T2_LAB_QUEUE), then the utility. The advanced
 --builders do their own jobs (BuildersTM:t2Job), in cells of their own next to the base (decision 79: no fixed
---layouts); a T1 lab is reclaimed only when its metal finishes the advanced lab under way
---(ManagementTM:LabToReclaim). A line "[SGO t2]" at every step (DebugGM.LINES.t2, on in the commit: they are few)
+--layouts). A line "[SGO t2]" at every step (DebugGM.LINES.t2, on in the commit: they are few)
 --TEMPORARY, all the numbers
 --the advanced lab (t2Due; order 82, pandaro, 21 December 2026): due with a sum of four values at least T2_SUM, each
 --linear from 0 to 1 between its limits, plus T2_BASE: the metal income over the metal due to the team
@@ -200,9 +199,8 @@ end
 --builders up to the legal number (BuildersTM:LegalBuilders), then light scouts while the team has fewer than
 --T1_SCOUTS_LEAST (alive, in a lab or ordered, of any lab), up to T1_SCOUTS_MOST, then the rez it lacks (RezLack); no
 --army (T1Batch). A T1 lab is made again (T1Again) when it is wanted (T1Want: the builders of level 1 under the legal
---number, or a fusion of ours finished) and none of ours, not of planes, is alive, under way or taken by a builder; while
---it is wanted no T1 lab is reclaimed (ManagementTM:LabToReclaim). Order 95: with no lab at all, before level 2 too, it is
---made again whether wanted or not, or the team makes no more units (S8: by a builder, BuildersTM:makeLab, or by the
+--number, or a fusion of ours finished) and none of ours, not of planes, is alive, under way or taken by a builder. Order 95:
+--with no lab at all, before level 2 too, it is made again whether wanted or not, or the team makes no more units (S8: by a builder, BuildersTM:makeLab, or by the
 --commander in the opening open again); an advanced one under way is waited for
 local T1_SCOUTS_LEAST = 2
 local T1_SCOUTS_MOST = 3

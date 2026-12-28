@@ -465,7 +465,7 @@ end
 
 --the place it has, if no building is there yet (of a reclaim, the panel keeps its place); it has no job
 function BuildersTM:release(builder)
-	if builder.job == "reclaim" and builder.key then
+	if builder.job == "reclaim" then
 		self.ai.buildingstm:ReclaimFailed(builder.key, builder.id, builder.buildingID)
 	elseif builder.key and not builder.buildingID then
 		self.ai.buildingstm:Release(builder.key, builder.id)
@@ -559,16 +559,14 @@ function BuildersTM:giveJob(builder)
 	end
 end
 
---the job of the post (builders_posts.lua), taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced
---builder its own jobs (advancedJob). In the opening, the first intent it can do; after it, a static its own jobs
+--the job of the post (builders_posts.lua), taken: true if so. An advanced builder its own jobs
+--(advancedJob). In the opening, the first intent it can do; after it, a static its own jobs
 --(staticJob); energy if its role wants it (ManagementTM:RoleEnergy); then an eco builder another T1 lab or the nano
 --turret if one is wanted (order 14, pandaro: no energy, no nano), before the storages, else the intents but the
 --extractors; an expander its own jobs (expansionJob); a helper helps (helpJob)
 function BuildersTM:roleJob(builder)
 	local managementtm = self.ai.managementtm
-	if self:tryReclaimLab(builder) then
-		return true
-	elseif LotsGM.IsAdvanced(builder.UNIT) then
+	if LotsGM.IsAdvanced(builder.UNIT) then
 		return self:advancedJob(builder)
 	elseif not managementtm:OpeningOver() then
 		return self:intentJob(builder, false)
@@ -741,31 +739,6 @@ function BuildersTM:advancedJob(builder)
 		return true
 	end
 	return self:t2Job(builder)
-end
-
---the T1 lab that ManagementTM wants reclaimed (LabToReclaim), if no other builder reclaims it and the builder reaches it;
---a lab of ours finished, by its card: not once it is dead, as LabsTM hears of it after this module
-function BuildersTM:tryReclaimLab(builder)
-	local labId = self.ai.managementtm:LabToReclaim()
-	local x, _, z = spGetUnitPosition(builder.id)
-	local LAB = labId and self.ai.alliesam:Unit(labId) ---@type table?
-	local ours = LAB ~= nil and not LAB.dead and LAB.team == self.teamId and LAB.finished and LAB.x ~= nil
-	if not labId or not LAB or not ours or not x then
-		return false
-	end
-	local labX, labZ = LAB.x, LAB.z
-	if not self:mayHelp(builder, x, z, labX, labZ, LAB.UNIT) then
-		return false
-	end
-	for _, other in ipairs(self.LIST) do
-		if other.job == "reclaim" and other.buildingID == labId then
-			return false
-		end
-	end
-	builder:Reclaim(labId, nil, nil, labX, labZ)
-	builder.need = "reclaimLab"
-	self.ai.managementtm:ReclaimStarted(builder, labId)
-	return true
 end
 
 --an expander (order 49): a geothermal or an extractor, else it keeps its post and helps (helpJob). The tower and
@@ -2371,7 +2344,7 @@ end
 --the builders that made or helped the building go on; one that reclaimed a panel builds the nano turret on its place
 function BuildersTM:freeBound(unitID)
 	for _, builder in ipairs(self.LIST) do
-		if builder.buildingID == unitID and builder.job == "reclaim" and builder.nanoID then
+		if builder.buildingID == unitID and builder.job == "reclaim" then
 			local key, defID, x, z = builder.key, builder.nanoID, builder.x, builder.z
 			builder:Build("nano", key, defID, x, z)
 			builder.need = "buildpower"

@@ -522,109 +522,26 @@ describe("SGO the level 2", function()
 		end)
 	end)
 
-	describe("the T1 lab", function()
-		local T1 ---@type table its LabsB
-		local T2 ---@type table
-
-		before_each(function()
-			labstm.Pick = function()
-				return nil
-			end
-			builderstm.LegalBuilders = function() -- order 60: the builders of level 1 at the legal number
-				return 5, 5
-			end
-			T1 = lab("armlab", cell(2, 2))
-			T2 = lab("armalab", cell(3, 2))
-			world.units[T2.id].building = 5000
-		end)
-
-		-- a second advanced lab under way, that lacks part of the cost of the T1 lab
-		local function advancedUnderWay(part)
-			local unit = SgoTeam.place(world, 900, "armalab", cell(4, 2))
-			unit.beingBuilt = true
-			SgoTeam.created(world, 900, 10)
-			SgoTeam.arrived(world, 900, "LabsB")
-			world.ai.armygm.DEFS[ids.armlab].metalCost = 650 -- of BAR; the fake has none
-			unit.progress = 1 - part * 650 / world.ai.armygm.DEFS[ids.armalab].metalCost
-			return unit
+	-- order 126 (pandaro)
+	it("the T1 lab is not reclaimed to finish the advanced lab, with the metal short", function()
+		builderstm.LegalBuilders = function() -- no T1 lab is wanted
+			return 5, 5
 		end
-
-		-- order 60 (pandaro)
-		it("is kept while the builders are under the legal number or with a fusion", function()
-			advancedUnderWay(0.9)
-			economy(0.01, 1, 34, 800)
-			assert.are.equal(T1.id, managementtm:LabToReclaim())
-			builderstm.LegalBuilders = function()
-				return 5, 4
-			end
-			assert.is_nil(managementtm:LabToReclaim())
-			builderstm.LegalBuilders = function()
-				return 5, 5
-			end
-			local input = managementtm.Input
-			managementtm.Input = function(self, name) -- a fusion of ours finished
-				return name == "fusions" and 1 or input(self, name)
-			end
-			assert.is_nil(managementtm:LabToReclaim())
-		end)
-
-		it("is not reclaimed because the metal is short while the advanced lab makes something (order 95)", function()
-			economy(0.01, 1, 34, 800)
-			assert.is_nil(managementtm:LabToReclaim())
-			local con = builder("armck", 400, 400)
-			assert.are_not.equal("reclaimLab", con.need)
-			assert.are.equal(0, #lines("event=reclaim"))
-		end)
-
-		it(
-			"is reclaimed when its metal finishes the advanced lab under way, with the metal stored short (order 34)",
-			function()
-				world.units[T2.id].building = nil -- the finished one makes nothing
-				local unit = advancedUnderWay(1.1) -- the T1 lab does not finish it
-				economy(0.01, 1, 34, 800)
-				assert.is_nil(managementtm:LabToReclaim())
-				unit.progress = 1 - 0.9 * 650 / world.ai.armygm.DEFS[ids.armalab].metalCost
-				assert.are.equal(T1.id, managementtm:LabToReclaim())
-				local maker = builderstm.BUILDERS[10]
-				maker.job, maker.buildingID = "lab", 900 -- it works on it (order 95, resumeLab)
-				local con = builder("armck", 400, 400)
-				assert.are.equal("reclaimLab", con.need)
-				assert.are.same({ CMD.RECLAIM, T1.id }, { orderOf(con.id) })
-				local other = builder("armck", 420, 400)
-				assert.are_not.equal("reclaimLab", other.need)
-				assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id .. ".* why=finish"))
-				economy(0.06, 1, 34, 800) -- over RECLAIM_LEVEL: no reclaim
-				assert.is_nil(managementtm:LabToReclaim())
-				SgoTeam.dead(world, T1.id)
-				assert.are_not.equal("reclaimLab", con.need)
-				assert.are.equal(1, #lines("event=reclaimed lab=" .. T1.id))
-			end
-		)
-
-		it("is never the lab of planes (order 77)", function()
-			local DEFS = world.DEFS
-			local labId = #DEFS + 1
-			DEFS[labId] = { defId = labId, name = "armap", isImmobile = true, isFactory = true, techLevel = 1 }
-			DEFS[labId].BUILDS, DEFS[labId].metalCost, DEFS[labId].side = { "armfig" }, 600, "arm"
-			DEFS[labId].xsize, DEFS[labId].zsize, DEFS[labId].buildSpeed = 12, 12, 100
-			world.ai.armygm.UNITS.armap, ids.armap = DEFS[labId], labId
-			advancedUnderWay(0.9) -- 585 of metal: the lab of planes would finish it
-			economy(0.01, 1, 34, 800)
-			assert.are.equal(T1.id, managementtm:LabToReclaim())
-			T1:OwnerDead() -- the T1 lab of the land is gone: the lab of planes is the only T1 lab
-			SgoTeam.dead(world, T1.id)
-			lab("armap", cell(4, 3))
-			economy(0.01, 1, 34, 800)
-			assert.is_nil(managementtm:LabToReclaim())
-		end)
-
-		it("is kept while the metal is not short", function()
-			advancedUnderWay(0.9)
-			economy(0.3, 1, 34, 800)
-			assert.is_nil(managementtm:LabToReclaim())
-			economy(0.01, 1, 34, 800)
-			assert.are.equal(T1.id, managementtm:LabToReclaim())
-		end)
+		lab("armlab", cell(2, 2))
+		world.ai.armygm.DEFS[ids.armlab].metalCost = 650 -- of BAR; the fake has none
+		local unit = SgoTeam.place(world, 900, "armalab", cell(4, 2))
+		unit.beingBuilt, unit.progress = true, 0.99 -- the metal of the T1 lab is enough for it
+		SgoTeam.created(world, 900, 10)
+		SgoTeam.arrived(world, 900, "LabsB")
+		local maker = builderstm.BUILDERS[10]
+		maker.job, maker.buildingID = "lab", 900
+		economy(0.01, 1, 34, 800)
+		local con = builder("armck", 400, 400)
+		assert.is_not_nil(con.job)
+		assert.are_not.equal("reclaim", con.job)
+		for _, order in ipairs(world.orders) do
+			assert.are_not.equal(CMD.RECLAIM, order.commands[1])
+		end
 	end)
 
 	-- order 60 (pandaro): the T1 lab made again

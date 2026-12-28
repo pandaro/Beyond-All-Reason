@@ -9,8 +9,8 @@ shard_include("faction_lists")
 --as a utility AI (Chooser). The economy is split in three: EconomyTM measures, ManagementTM chooses what, BuildersTM decides who
 --and how (and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
 --turrets; the opening (Openings), all of it; which energy, and when a builder of level 1 makes it (RoleEnergy); the
---order of the economy of level 2 (T2EcoJobs), the advanced fusion, the big yards (YardFree); and the T1 lab
---to reclaim (the old energy: NanosTM)
+--order of the economy of level 2 (T2EcoJobs), the advanced fusion and the big yards (YardFree). The old energy to
+--reclaim: NanosTM
 ManagementTM = class(Chooser)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
@@ -66,7 +66,6 @@ local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the ad
 local YARD_METAL = 3000 --@tune 2500 5000
 local SECOND_METAL = 0.9 --@tune 0.8 0.95
 local SECOND_ENERGY = 0.5 --@tune 0.4 0.8
-local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short: a T1 lab may be reclaimed (LabToReclaim)
 local SPOTS_COUNTED = 2 --where the curve of the input spots ends (mex): more is the same
 local OPTIONS = {
 	{
@@ -185,7 +184,6 @@ local INPUT_ORDER = {
 	"storageDue",
 } ---@type string[]
 local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetUnitResources = Spring.GetUnitResources
 
 function ManagementTM:Name()
@@ -205,7 +203,6 @@ function ManagementTM:Init()
 	self.T2_JOBS = {} ---@type string[] what T2EcoJobs gives
 	self.YARDS = {} ---@type SgoYard[] the big yards open (lookYards), the first opened first
 	self.YARD_BLOCKED = {} ---@type table<string, boolean?> unit name -> its line blocked is written, since the last change
-	self.reclaimId = nil ---@type integer? the T1 lab that a builder reclaims
 	self.economyEntries = 0 ---@type integer the entries of the history of EconomyTM at the last line [SGO economy]
 	self:initOpening()
 end
@@ -225,14 +222,6 @@ function ManagementTM:economyLine()
 	if DebugGM.LINES.economyStats and #economytm.HISTORY ~= self.economyEntries then
 		self.economyEntries = #economytm.HISTORY
 		economytm:WriteStats(builderstm:Waiting(), self:EnergyKind(), builderstm:NeedStats())
-	end
-end
-
-function ManagementTM:UnitDead(unit)
-	local unitID = unit:ID()
-	if unitID == self.reclaimId then --the T1 lab that a builder reclaimed is gone
-		self.reclaimId = nil
-		self.ai.labstm:t2Line("reclaimed", string.format("lab=%d", unitID))
 	end
 end
 
@@ -860,51 +849,6 @@ function ManagementTM:yardLine(event, UNIT, unitID, second, builder, more)
 			more
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "yard", text)
-	end
-end
-
--- the T1 lab to reclaim
-
---the unit ID of a lab of ours to reclaim: with the metal stored under RECLAIM_LEVEL, a ready T1 lab (not of planes:
---order 77) whose cost is enough to finish an advanced lab of ours under way (its cost x the part left; order 34,
---pandaro); of more, the lowest ID. nil if none: the metal short alone is no reason, or the lab is made again soon after.
---Order 60: none with an advanced lab of ours finished while a T1 lab is wanted (LabsTM:T1Want), else it is made again
---and reclaimed in a round
-function ManagementTM:LabToReclaim()
-	local labstm = self.ai.labstm
-	if labstm:T2Finished() and labstm:T1Want() then
-		return nil
-	end
-	self:refresh(false)
-	if self.VALUES.metalLevel >= RECLAIM_LEVEL then
-		return nil
-	end
-	local LABS, left = labstm:Labs(), 0 ---@type table, number
-	for _, rec in pairs(LABS) do
-		if LotsGM.IsAdvanced(rec.UNIT) and not rec.ready then
-			local _, progress = spGetUnitIsBeingBuilt(rec.id)
-			left = math.max(left, rec.UNIT.metalCost * (1 - (progress or 1)))
-		end
-	end
-	if left <= 0 then
-		return nil
-	end
-	local finish = nil ---@type integer?
-	local UNITS = self.ai.armygm.UNITS
-	for _, rec in pairs(LABS) do
-		local candidate = rec.ready and not LotsGM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS)
-		if candidate and rec.UNIT.metalCost >= left and (not finish or rec.id < finish) then
-			finish = rec.id
-		end
-	end
-	return finish
-end
-
-function ManagementTM:ReclaimStarted(builder, labId) --a builder goes to reclaim the T1 lab
-	if self.reclaimId ~= labId then
-		self.reclaimId = labId
-		local text = "lab=%d builder=%d metal_level=%.2f why=finish"
-		self.ai.labstm:t2Line("reclaim", string.format(text, labId, builder.id, self.VALUES.metalLevel))
 	end
 end
 
