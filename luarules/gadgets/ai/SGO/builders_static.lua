@@ -353,16 +353,15 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 		self.ai.buildingstm:Release(key, best.id)
 		key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, best.id, best.UNIT, x, z)
 	end
-	local beyond = key and self.ai.tactictm:Beyond(placeX, placeZ)
-	if beyond or key and not self.ai.controlam:SafeTo(best.UNIT, best.id, placeX, placeZ) then
-		self.ai.buildingstm:Release(key, best.id) --it goes on with what it does
+	if not key then --it goes on with what it does, as below
+		return nil, false
+	end
+	local beyond = self.ai.tactictm:Beyond(placeX, placeZ)
+	if beyond or not self.ai.controlam:SafeTo(best.UNIT, best.id, placeX, placeZ) then
+		self.ai.buildingstm:Release(key, best.id)
 		return nil, false
 	end
 	self:release(best)
-	if not key then
-		best:Wait()
-		return nil, false
-	end
 	best:Build("radar", key, defID, placeX, placeZ)
 	best.need = "radar"
 	self:radarLine(best, "leak", "leak", distance)

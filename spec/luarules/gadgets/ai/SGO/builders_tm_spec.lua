@@ -3125,6 +3125,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(world.promises[20])
 			end)
 
+			it("no place: nothing, the builder goes on helping with no new order", function()
+				builder.waiting, builder.helping, builder.job = false, true, "assist"
+				local orders = #world.orders
+				world.ai.placementtm.PlaceNear = function() end
+				assert.same({ nil, false }, { builderstm:LeakRadar(550, 300) })
+				assert.same({ true, "assist", false }, { builder.helping, builder.job, builder.waiting })
+				assert.equal(orders, #world.orders)
+			end)
+
 			it("the first place does not reach the point: let go before the second one is asked", function()
 				local STEPS = {}
 				world.ai.placementtm.PlaceNear = function(_, _, _, _, _, x)
