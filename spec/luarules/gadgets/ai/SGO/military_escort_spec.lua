@@ -1678,6 +1678,20 @@ describe("SGO military_escort", function()
 				assert.same({ 3000, 500 }, place(3000, 500))
 			end)
 
+			it("called to a fight while it waits: after it, it waits where it is, not back where it was", function()
+				setPush(5)
+				tactictm.PUSH.x, tactictm.PUSH.z = 3000, 500
+				SgoTeam.armyIs(tactictm, "advance")
+				middle(1000, 500)
+				M.moveTo(list, 1650, 500, 1, 1)
+				list[1].lineX = nil
+				assert.same({ 1650, 500 }, place(3000, 500))
+				militarytm.FIGHT_UNITS, list[1].lineAtX, list[1].lineAtZ = { list[1] }, 1650, 500
+				assert.equal(1, militarytm:arcPlaces(LINE, M.newBlob(9, 2100, 500, 100)))
+				M.moveTo(list, 1900, 500, 1, 1)
+				assert.same({ 1900, 500 }, place(3000, 500))
+			end)
+
 			it("on the way to the target, under a tower it does not stand still (order 95)", function()
 				setPush(5)
 				SgoTeam.armyIs(tactictm, "advance")

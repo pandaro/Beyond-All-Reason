@@ -786,7 +786,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 				behaviour.outX, behaviour.outZ = over and x or nil, over and z or nil --before the gate looks
 				behaviour:Order(command, x, z, timeout, leak and "leak" or "fight")
 				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
-				behaviour.lineX = nil --back to its place after the fight
+				behaviour.lineX, behaviour.waitX = nil, nil --back to its place after the fight, or it waits where it is then
 				ordered = ordered + 1
 			elseif unitX and moved and DebugGM.BLACKBOX then --it steps back
 				LINE.refusedStep = (LINE.refusedStep or 0) + 1
