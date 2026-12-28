@@ -22,6 +22,8 @@
 ---@field ageo string the advanced geothermal, that the eco of level 2 builds for the energy (order 72)
 ---@field aconverter string the advanced energy converter, that the advanced builders build
 ---@field special string the special tower of the ground, that the vote allows where the balance leaves the big ones
+---@field plasma string the plasma of level 1, of a static with nothing to do (BuildersTM:gunJob, order 131)
+---@field plasma2 string the small plasma of level 2, of an advanced builder with nothing to do
 
 ---@type table<string, FactionList>
 FactionLists = {
@@ -47,6 +49,8 @@ FactionLists = {
 		ageo = "armageo",
 		aconverter = "armmmkr",
 		special = "armclaw",
+		plasma = "armguard",
+		plasma2 = "armamb",
 	},
 	cor = {
 		commander = "corcom",
@@ -70,6 +74,8 @@ FactionLists = {
 		ageo = "corageo",
 		aconverter = "cormmkr",
 		special = "cormaw",
+		plasma = "corpun",
+		plasma2 = "cortoast",
 	},
 	leg = {
 		commander = "legcom",
@@ -93,6 +99,8 @@ FactionLists = {
 		ageo = "legageo",
 		aconverter = "legadveconv",
 		special = "legdtr",
+		plasma = "legcluster",
+		plasma2 = "legacluster",
 	},
 }
 
@@ -106,10 +114,18 @@ for _, FACTION in pairs(FactionLists) do
 	end
 end
 
+--the guns that a builder with nothing to do makes far from what they fire at (order 131, pandaro, till the plasma has a
+--rule of its own): they defend no place, so AlliesAM keeps them out of the cover and of the towers
+---@type table<string, true?>
+LongGuns = {}
+for _, FACTION in pairs(FactionLists) do
+	LongGuns[FACTION.plasma], LongGuns[FACTION.plasma2] = true, true
+end
+
 --the towers that the builders make, by class (order 96, pandaro). Of the ground: light, medium, heavy of level 1; popup,
 --that hides, and heavy of level 2. Of the air: airlight, airheavy of level 1; flak of level 2.
---A tower that is not here is never made: the plasma, the antiair of middle size (armferret, cormadsam, legrhapsis;
---pandaro) and the one of long range of level 2. Who makes which:
+--A tower that is not here is never voted: the plasma is a gun of LongGuns, the antiair of middle size (armferret,
+--cormadsam, legrhapsis; pandaro) and the one of long range of level 2 are never made. Who makes which:
 --StaticTM:Vote, static_air.lua
 ---@type table<string, string> name -> class
 TowerClasses = {

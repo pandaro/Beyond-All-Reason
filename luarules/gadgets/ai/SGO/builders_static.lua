@@ -13,6 +13,7 @@ local NANO_SEEN = {} ---@type table<integer, true?> the cells looked at by nanoC
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
+local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 
 --the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
 --the radar first (order 54: with the breach open almost always it would do nothing else); the radar, whatever the
@@ -213,6 +214,48 @@ function BuildersTM:frontTower(builder, urgent)
 	end
 	builder:Build("defence", key, defID, x, z)
 	builder.need = urgent and "static:hole" or "static:tower"
+	return true
+end
+
+--it is the last look for a job of assign: no place where an order failed is left to look at again, and with no job the
+--builder waits
+function BuildersTM:lastLook()
+	local buildingstm = self.ai.buildingstm
+	return buildingstm.choice == 2 or not buildingstm:HasFailed()
+end
+
+--the gun of the kind of FactionLists made by the builder in place of the wait (order 131, pandaro), at the place of
+--StaticTM:GunPlace: true if taken. Never on a place where an order failed: it would be the best one again.
+--"[SGO bb] <frame> <team> plasma unit=12 level=2 def=armamb x=1500 z=2300 metal=1220 ms=0.42": the metal of the known enemy
+--towers in range of the place, the milliseconds of the search
+function BuildersTM:gunJob(builder, kind)
+	local defID = self:DefOf(builder, kind)
+	if not defID then
+		return false
+	end
+	local start = self:clock()
+	self.ai.buildingstm:LastChoice(0)
+	local key, x, z, metal = self.ai.statictm:GunPlace(builder, defID)
+	if not key then
+		return false
+	end
+	builder:Build("defence", key, defID, x, z)
+	builder.need = "plasma"
+	if start then
+		local text = "unit=%d level=%d def=%s x=%d z=%d metal=%d ms=%.2f"
+		local level, name = LotsGM.IsAdvanced(builder.UNIT) and 2 or 1, self.ai.armygm.DEFS[defID].name
+		text = string.format(
+			text,
+			builder.id,
+			level,
+			name,
+			x,
+			z,
+			metal,
+			spDiffTimers(spGetTimerMicros(), start, true, true)
+		)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "plasma", text)
+	end
 	return true
 end
 

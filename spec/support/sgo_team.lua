@@ -87,6 +87,7 @@ local UNITS = {
 			"armrl",
 			"armalab",
 			"armgeo",
+			"armguard",
 		},
 	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
@@ -191,7 +192,7 @@ local ADVANCED = {
 		energyCost = 6900,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab", "armpb", "armageo" },
+		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab", "armpb", "armageo", "armamb" },
 	},
 	{ name = "armmoho", category = "mex", isImmobile = true, metalCost = 620, xsize = 8, zsize = 8 },
 	{ name = "armfus", category = "fusion", isImmobile = true, metalCost = 3350, xsize = 12, zsize = 10 },
@@ -334,6 +335,26 @@ UNITS[#UNITS + 1] = {
 	maxRange = 1400,
 }
 
+-- the guns of Armada (FactionLists, LongGuns, order 131), last: the IDs before stay; name, metal, range, level
+for _, ROW in ipairs({ { "armguard", 1100, 1220, 1 }, { "armamb", 2500, 1380, 2 } }) do
+	local metal, range = ROW[2], ROW[3]
+	UNITS[#UNITS + 1] = {
+		name = ROW[1],
+		category = "turret",
+		isImmobile = true,
+		xsize = 4,
+		zsize = 4,
+		metalCost = metal,
+		hp = 3500,
+		techLevel = ROW[4],
+		RANGE = { G = range, A = 0, S = 0, W = range },
+		DPS = { G = 150, A = 0, S = 0, W = 150 },
+		DPS_METAL = { G = 150 / metal, A = 0, S = 0, W = 150 / metal },
+		hpMetal = 3500 / metal,
+		maxRange = range,
+	}
+end
+
 local function newDefs()
 	local DEFS, ids = {}, {}
 	for defId, FIELDS in ipairs(UNITS) do
@@ -370,8 +391,9 @@ local function newDefs()
 	return DEFS, ids
 end
 
--- the keys of the register of AlliesAM that the unit has: its category, BUILDING, ARMED, RADAR, UNFINISHED
-local function hasKey(UNIT, unit, key)
+-- the keys of the register of AlliesAM that the unit has: its category, gun in its place for one of LongGuns, BUILDING,
+-- ARMED, RADAR, UNFINISHED
+local function hasKey(world, UNIT, unit, key)
 	if key == "UNFINISHED" then
 		return unit.beingBuilt == true
 	elseif key == "BUILDING" or key == "ARMED" or key == "RADAR" then
@@ -382,7 +404,7 @@ local function hasKey(UNIT, unit, key)
 				or key == "RADAR" and (UNIT.radarDistance or 0) > 0
 			)
 	end
-	return UNIT.category == key
+	return (world.env.LongGuns[UNIT.name] and "gun" or UNIT.category) == key
 end
 
 -- the card of the unit of world.units, kept for it (world.cards): given if world.units[unitID].given, dead while the
@@ -443,7 +465,7 @@ local function registerList(world, teamId, key)
 	local IDS, LIST = {}, {}
 	for unitID, unit in pairs(world.units) do
 		local UNIT = world.DEFS[world.ids[unit.name]]
-		if unit.team == teamId and UNIT and not unit.dead and hasKey(UNIT, unit, key) then
+		if unit.team == teamId and UNIT and not unit.dead and hasKey(world, UNIT, unit, key) then
 			IDS[#IDS + 1] = unitID
 		end
 	end
@@ -1085,7 +1107,8 @@ local function newAI(world)
 		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive, tower, defID)
 			world.promises[builderID] =
 				{ team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, arrive = arrive }
-			world.promises[builderID].tower, world.promises[builderID].defID = tower, defID
+			local gun = tower and world.env.LongGuns[world.DEFS[tower].name] -- as the real one
+			world.promises[builderID].tower, world.promises[builderID].defID = not gun and tower or nil, defID
 		end,
 		Unpromise = function(_, builderID)
 			world.promises[builderID] = nil

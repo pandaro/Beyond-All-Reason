@@ -21,7 +21,8 @@ shard_include("faction_lists")
 --The cards are read by unit (Unit), and by team and key (List); the lists are the register's own, read
 --only. TeamCovers tells whether a place is in range of a tower of a team, InRadar in reach of a radar of the alliance; Near and
 --StripMetal our metal in the strip of a shot. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
---(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
+--(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). A gun of LongGuns has the key
+--GUN_KEY in place of its category: it is no tower for who asks what is covered. TURRET_LIST is the armed buildings but the guns
 --of the alliance that are finished and in the map, the ones in the cover (finish, remove), for ControlAM and MilitaryTM;
 --LAB_LIST the labs of the alliance, built or under way, with their footprint, that
 --who asks PathGM for a road gives it, and that StaticAM defends. The units of a team of SGO by purpose are in
@@ -32,6 +33,7 @@ local LAYERS = Toolbox.LAYERS ---@type string[]
 local KINDS = { "ARMED", "UNARMED", "TURRETS", "BUILDINGS" } --mobile armed and unarmed, immobile armed and unarmed
 local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
 local SQUARE = 8 --elmos of a square of the footprint
+local GUN_KEY = "gun" --the key of the guns of LongGuns in the lists
 local EMPTY = {} --the list of a key that no unit has
 --TEMPORARY, to be measured
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of the alliance is a radar for the cover of the extractors
@@ -141,12 +143,12 @@ end
 
 -- the register
 
---the keys of the lists of a type of unit: its category, and BUILDING, ARMED, RADAR of a building
+--the keys of the lists of a type of unit: its category (GUN_KEY of a gun), and BUILDING, ARMED, RADAR of a building
 ---@return string[]
 function AlliesAM:keysOf(UNIT)
 	local KEYS = self.KEYS_OF[UNIT.defId] ---@type string[]?
 	if not KEYS then
-		KEYS = { UNIT.category }
+		KEYS = { LongGuns[UNIT.name] and GUN_KEY or UNIT.category }
 		if UNIT.isImmobile then
 			KEYS[#KEYS + 1] = "BUILDING"
 			if UNIT.maxRange > 0 then
@@ -169,7 +171,7 @@ function AlliesAM:register()
 		self.LISTS[teamId] = {}
 	end
 	self.AT = {} ---@type table<integer, table[]?> cell -> the cards of the buildings in it
-	self.TURRET_LIST = {} ---@type table[] the armed buildings of the alliance, finished and in the map
+	self.TURRET_LIST = {} ---@type table[] the armed buildings of the alliance, finished and in the map, but the guns
 	self.LAB_LIST = {} ---@type table[] the labs of the alliance, built or under way
 	self.DEAD_CARDS = {} ---@type table[] the cards of the units dead since the last turn (DEAD is of Players: the teams)
 	self.KEYS_OF = {} ---@type table<integer, string[]> unit def ID -> the keys of its lists
@@ -279,13 +281,13 @@ function AlliesAM:enter(unitID, defId, teamId, given)
 	return CARD
 end
 
-function AlliesAM:finish(CARD) --once; a turret is in the cover (allies_cover.lua) from here on
+function AlliesAM:finish(CARD) --once; a turret, but a gun, is in the cover (allies_cover.lua) from here on
 	if CARD.finished then
 		return
 	end
 	CARD.finished = true
 	unlinkKey(self.LISTS[CARD.team], "UNFINISHED", CARD)
-	if CARD.UNIT.isImmobile and CARD.UNIT.maxRange > 0 and CARD.INDEX then
+	if CARD.UNIT.isImmobile and CARD.UNIT.maxRange > 0 and CARD.INDEX and not LongGuns[CARD.UNIT.name] then
 		link(self.TURRET_LIST, CARD, "turretSlot")
 		CARD.covers = true
 		self:AddTurret(CARD)
@@ -368,7 +370,7 @@ function AlliesAM:Unit(unitID)
 	return self.UNITS[unitID]
 end
 
---the cards of the units of the team with the key (a category of ArmyGM, BUILDING, ARMED, RADAR, UNFINISHED). CAUTION:
+--the cards of the units of the team with the key (a category of ArmyGM, gun, BUILDING, ARMED, RADAR, UNFINISHED). CAUTION:
 --the list of the register, read only and not kept: it changes with the units
 function AlliesAM:List(teamId, key)
 	local TEAM_LISTS = self.LISTS[teamId]
@@ -540,8 +542,8 @@ end
 
 --a builder of the team goes to build at x, z, on a footprint of half sides halfX, halfZ, where it arrives at the frame
 --arrive: the place is promised to it until Unpromise (its job is over, or its building is there). One for a builder.
---tower: the def ID of the tower that shoots it goes to make (Toolbox.TowerPromised), nil if it is not one; defID: of
---what it goes to make, whatever it is
+--tower: the def ID of the tower that shoots it goes to make (Toolbox.TowerPromised), nil if it is not one, and kept nil
+--for a gun of LongGuns; defID: of what it goes to make, whatever it is
 function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ, arrive, tower, defID)
 	self:Unpromise(builderID)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
@@ -549,7 +551,8 @@ function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ, arrive, tower, 
 		return
 	end
 	local PROMISE = { team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, INDEX = i }
-	PROMISE.arrive, PROMISE.tower, PROMISE.defID = arrive, tower, defID
+	local gun = tower and LongGuns[self.ai.armygm.DEFS[tower].name]
+	PROMISE.arrive, PROMISE.tower, PROMISE.defID = arrive, not gun and tower or nil, defID
 	local LIST = self.PROMISES[i] or {}
 	self.PROMISES[i] = LIST
 	link(LIST, PROMISE, "cellSlot")

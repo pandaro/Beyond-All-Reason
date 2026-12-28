@@ -204,6 +204,53 @@ describe("SGO AlliesAM, the cover", function()
 		assert.same({ 300, 0 }, { alliesam:CellDefence(2, inside), alliesam:CellDefence(2, edge) })
 	end)
 
+	-- order 131: what the others read of our towers, with a gun of LongGuns and with a tower as good
+	it("a gun, promised, under way or finished, defends nothing: no territory, no breach, no choke, no cell", function()
+		local turret, POS = world.ids.turret, world.grid.CELLS[LAND].POS
+		world.DEFS[turret].category = "turret"
+		world.env.VFS.Include("luarules/gadgets/ai/SGO/static_am.lua")
+		local staticam = { SHUT = world.grid:NewDense(0), SHUT_LIST = {}, ai = world.ally }
+		setmetatable(staticam, { __index = world.env.StaticAM })
+		world.ally.alliesam = alliesam
+		local function defends() -- by cell: COVER (ControlAM:TerritoryAt), CellDefence, Covered (OpenBreach, OpenChokes)...
+			local SEEN = { version = alliesam.coverVersion, told = #world.changed, turrets = #alliesam.TURRET_LIST }
+			for i = 1, world.grid.gridArea do
+				local x, z = world.grid.CELLS[i].POS.x, world.grid.CELLS[i].POS.z
+				local covered, held = alliesam:Covered(1, "G", x, z, true), alliesam:HoldsPlace(x, z)
+				SEEN[i] = { cover(i), alliesam:CellDefence(1, i), covered, held, alliesam:TowerDistance(x, z) }
+			end
+			staticam:shutCells() -- the ways of the enemy that our towers close
+			SEEN.shut = #staticam.SHUT_LIST
+			return SEEN
+		end
+		local function stages(name) -- how many of the three stages change what is defended
+			world.DEFS[turret].name = name
+			alliesam.KEYS_OF = {}
+			local BEFORE, changed = defends(), 0
+			local function look()
+				changed = changed + (pcall(assert.same, BEFORE, defends()) and 0 or 1)
+			end
+			alliesam:Promise(1, 50, POS.x, POS.z, 16, 16, 300, turret, turret)
+			look()
+			alliesam:Unpromise(50)
+			world:place(10, "turret", 1, LAND).nanoframe = true
+			alliesam:UnitCreated(world:engineUnit(10), turret, 1)
+			look()
+			world.units[10].nanoframe = nil
+			alliesam:UnitBuilt(world:engineUnit(10), turret, 1)
+			round()
+			look()
+			assert.equal(10, alliesam:List(1, "BUILDING")[1].id) -- it is there
+			alliesam:UnitDead(world:engineUnit(10))
+			world.units[10] = nil
+			return changed
+		end
+		assert.equal(3, stages("turret"))
+		for _, name in ipairs({ "armguard", "corpun", "legcluster", "armamb", "cortoast", "legacluster" }) do
+			assert.equal(0, stages(name), name)
+		end
+	end)
+
 	it("RadarDistance: the radars of the alliance, there or promised by any team of it (order 128)", function()
 		local radar, POS = world.ids.mex, world.grid.CELLS[LAND].POS
 		world.DEFS[radar].category = "radar"

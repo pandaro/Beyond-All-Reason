@@ -1,9 +1,11 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("faction_lists")
 
 --what our turrets cover, of AIs and humans, methods of AlliesAM: finish and remove tell which come and go; and whether a
 --point is covered, or will be (Covered), or held by a tower finished (HoldsPlace), and the defence of a cell (CellDefence);
---how far the closest radar is (RadarDistance), and the closest tower of the ground (TowerDistance)
+--how far the closest radar is (RadarDistance), and the closest tower of the ground (TowerDistance). The guns of LongGuns
+--cover nothing
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
@@ -54,8 +56,8 @@ function AlliesAM:HoldsPlace(x, z) --a tower of the alliance finished covers x, 
 	return false
 end
 
-local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground at x, z if it reaches POS, else 0
-	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= TOWER_KEY then
+local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground, no gun, at x, z if it reaches POS, else 0
+	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= TOWER_KEY or LongGuns[UNIT.name] then
 		return 0
 	end
 	local range = UNIT.RANGE.G

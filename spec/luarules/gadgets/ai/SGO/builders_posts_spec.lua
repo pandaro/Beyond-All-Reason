@@ -292,6 +292,130 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		assert.is_true(B[43].waiting)
 	end)
 
+	-- order 131 (pandaro): in place of the wait a plasma, the last thing of all
+	describe("a plasma for who has nothing to do", function()
+		local function nothing() -- no job of their own left, for the static of level 1 and for the ones of level 2
+			local NO =
+				{ "frontTower", "tryMex2", "tryAconverter", "tryFusion", "tryAgeo", "staticJob", "helpJob", "tryHelp" }
+			for _, name in ipairs(NO) do
+				builderstm[name] = function()
+					return false
+				end
+			end
+		end
+
+		local function foe() -- a known enemy tower
+			local i = world.grid:RawPosToIndex(900, 640)
+			local UNIT = world.DEFS[world.ids.armhlt]
+			world.statics[900] = { id = 900, UNIT = UNIT, INDEX = i, POS = { x = 900, z = 640 } }
+		end
+
+		local function made(builder)
+			return { builder.job, builder.defID and world.DEFS[builder.defID].name, builder.need }
+		end
+
+		before_each(function()
+			outMany(21, 26)
+		end)
+
+		it("the advanced builders the small one of level 2, with a line; the eco waits", function()
+			nothing()
+			foe()
+			for unitID = 41, 43 do
+				out(unitID, "armack")
+			end
+			assert.equal("mex,eco,static", posts(41, 42, 43))
+			assert.same({ "defence", "armamb", "plasma" }, made(B[41]))
+			assert.same({ "defence", "armamb", "plasma" }, made(B[43]))
+			assert.is_true(B[42].waiting)
+			assert.equal(0, lines("why=notower"))
+			assert.equal(1, lines("plasma unit=43 level=2 def=armamb x="))
+			assert.equal(2, lines(" metal=440 ms="))
+			assert.is_nil(world.ai.statictm:classOf(world.ids.armamb)) -- not a heavy one
+		end)
+
+		it("with no enemy tower in range of any place it waits, a line t2idle", function()
+			nothing()
+			out(41, "armack")
+			assert.is_true(B[41].waiting)
+			assert.equal(1, lines("t2idle unit=41 post=mex why=notower"))
+			builderstm:assign(B[41])
+			assert.equal(1, lines("t2idle unit=41 post=mex why=notower"))
+		end)
+
+		it("who has a job makes that", function()
+			foe()
+			out(41, "armack")
+			out(42, "armack")
+			out(43, "armack")
+			assert.same({ "mex2", "defence" }, { B[41].job, B[43].job })
+			assert.is_nil(B[43].defID)
+			assert.equal(0, lines(" plasma unit="))
+		end)
+
+		it("the static of level 1 the one of level 1, with nobody to help; not fled, not the others", function()
+			foe()
+			assert.equal("static", posts(25))
+			builderstm:assign(B[25])
+			assert.equal("static:tower", B[25].need)
+			nothing()
+			local help = true
+			builderstm.tryHelp = function(_, unit)
+				if help then
+					unit:Clear()
+					unit.job = "assist"
+				end
+				return help
+			end
+			builderstm:assign(B[25])
+			assert.equal("assist", B[25].job)
+			help = false
+			SgoTeam.fled(world, 25, true)
+			builderstm.intentJob = function()
+				return false
+			end
+			builderstm:assign(B[25])
+			assert.is_true(B[25].waiting)
+			SgoTeam.fled(world, 25, false)
+			builderstm:assign(B[25])
+			assert.same({ "defence", "armguard", "plasma" }, made(B[25]))
+			assert.equal(1, lines("plasma unit=25 level=1 def=armguard x="))
+			builderstm:assign(B[21]) -- the eco
+			assert.is_true(B[21].waiting)
+		end)
+
+		it("comes after the places where an order failed, and never goes on one of them", function()
+			nothing()
+			foe()
+			local buildingstm = world.ai.buildingstm
+			out(41, "armack")
+			local key = B[41].key
+			local x, z = B[41].x, B[41].z
+			buildingstm:Failed(key, 41, x, z)
+			builderstm:release(B[41])
+			local CHOICES = {}
+			builderstm.frontTower = function()
+				CHOICES[#CHOICES + 1] = buildingstm.choice
+				return false
+			end
+			builderstm:assign(B[41])
+			assert.equal(2, CHOICES[#CHOICES])
+			assert.is_true(#CHOICES >= 2)
+			assert.equal("plasma", B[41].need)
+			assert.are_not.equal(key, B[41].key)
+			assert.equal(0, lines("why=notower"))
+		end)
+
+		it("one left under way is taken up again", function()
+			SgoTeam.place(world, 700, "armguard", 1, 500, 500).beingBuilt = true
+			world.ai.controlam.SafeRoad = function()
+				return 0
+			end
+			assert.is_true(builderstm:resumeTower(B[25]))
+			assert.same({ "assist", 700, "resumetower" }, { B[25].job, B[25].buildingID, B[25].need })
+		end)
+	end)
+
 	-- block 2 (pandaro: «it helps the front: the static T2 at the front, if there is one»)
 	it("of level 2 on the extractors with no job follows the static of level 2 that leads; its jobs again", function()
 		outMany(21, 26)

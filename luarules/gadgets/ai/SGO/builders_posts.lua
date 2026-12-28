@@ -600,26 +600,30 @@ end
 --list: the builder finishes it before it votes another (frontTower). Not a light one (order 96: as before, but it is no
 --more only the one that kept the others closed); only if it
 --may make that tower there (mayDefend), the place is safe (ControlAM:SafeAt) and so is the shortest road (it goes by a
---guard, straight). Not one fled. True if taken, a line bigtower resume
+--guard, straight). The guns of LongGuns too, after the towers (order 131). Not one fled. True if taken, a line bigtower
+--resume
 function BuildersTM:resumeTower(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	if self.ai.alliesam:Fled(builder.id) or not x then
 		return false
 	end
 	local statictm, controlam = self.ai.statictm, self.ai.controlam
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		local class = CARD.x and not CARD.finished and statictm:classOf(CARD.UNIT.defId)
-		local left = (class == "medium" or class == "heavy" or class == "popup") and not self:builderOf(CARD.id)
-		if
-			left
-			and self:mayDefend(builder, CARD.UNIT.defId, CARD.x, CARD.z)
-			and controlam:SafeAt(builder.UNIT, CARD.x, CARD.z, builder.id)
-			and controlam:SafeRoad(builder.UNIT, x, z, CARD.x, CARD.z, builder.id) == 0
-		then
-			builder:Assist(CARD.id, false)
-			builder.need = "resumetower"
-			statictm:bigLine("resume", CARD.id, "by=" .. builder.id)
-			return true
+	for _, towerKey in ipairs(statictm.TOWER_KEYS) do
+		for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, towerKey)) do
+			local class = statictm:classOf(CARD.UNIT.defId)
+			local kind = class == "medium" or class == "heavy" or class == "popup" or LongGuns[CARD.UNIT.name]
+			local left = kind and CARD.x and not CARD.finished and not self:builderOf(CARD.id)
+			if
+				left
+				and self:mayDefend(builder, CARD.UNIT.defId, CARD.x, CARD.z)
+				and controlam:SafeAt(builder.UNIT, CARD.x, CARD.z, builder.id)
+				and controlam:SafeRoad(builder.UNIT, x, z, CARD.x, CARD.z, builder.id) == 0
+			then
+				builder:Assist(CARD.id, false)
+				builder.need = "resumetower"
+				statictm:bigLine("resume", CARD.id, "by=" .. builder.id)
+				return true
+			end
 		end
 	end
 	return false
@@ -663,7 +667,9 @@ end
 --be there, none is an error (notower); eco the economy of level 2 (t2EcoJob). Block 2 (pandaro: «it helps the front: the
 --static T2 at the front, if there is one; if there is none, strange!»): the one of the extractors with none of those
 --follows the static of level 2 that leads (follow, a guard), and looks at its own jobs again as every one that helps;
---with no static that leads, or fled, it waits, as the others. True if taken; else false and a line t2idle (t2Idle)
+--with no static that leads, or fled, it does as the others. Order 131 (pandaro): with no tower either, and nothing left to
+--look at again (lastLook), the small plasma (gunJob), and only with no place for it the wait. True if taken; else false
+--and a line t2idle (t2Idle)
 function BuildersTM:t2Job(builder)
 	local post = builder.post
 	if self:tryT3(builder) then
@@ -682,8 +688,11 @@ function BuildersTM:t2Job(builder)
 		self:follow(builder, self.t2Static)
 		builder.need, builder.helping = "help:t2static", true --helping: its own jobs again every HELP_RECHECK (recheck)
 		return true
+	elseif not self:lastLook() then
+		builder.idleWhy = builder.waiting and builder.idleWhy or nil --a new wait, for the line of the last look
+		return false
 	end
-	return self:t2Idle(builder, "notower", "")
+	return self:gunJob(builder, "plasma2") or self:t2Idle(builder, "notower", "")
 end
 
 local ONE_UNDER_WAY = { pending = 1 } --of the advanced converter; the fusions by the big yard (order 89)

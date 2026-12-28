@@ -515,7 +515,8 @@ end
 --Block 2: who has just made an extractor first its radar there (expanderRadar), the commander too.
 --Order 64: the commander after the opening, out of home, only its own jobs (CommanderTM:Job). Order 72 (pandaro): a
 --builder of level 2 only the jobs of its post (roleJob: t2Job), no help, no job of the opening. With nothing, it waits: written once, and the turns look for
---a job again. Order 104: the one that comes to the place won by the army first that (victoryJob)
+--a job again. Order 104: the one that comes to the place won by the army first that (victoryJob). Order 131 (pandaro): a
+--static with nobody to help either, not fled, a plasma in place of the wait (gunJob)
 function BuildersTM:giveJob(builder)
 	if self:victoryJob(builder) then
 		return
@@ -552,6 +553,10 @@ function BuildersTM:giveJob(builder)
 		self:pairStart(builder)
 		return
 	elseif self.FACTION and self:tryHelp(builder) then
+		return
+	end
+	local static = self:BuilderRole(builder) == "static" and not self.ai.alliesam:Fled(builder.id)
+	if static and self:lastLook() and self:gunJob(builder, "plasma") then
 		return
 	end
 	local wasWaiting = builder.waiting

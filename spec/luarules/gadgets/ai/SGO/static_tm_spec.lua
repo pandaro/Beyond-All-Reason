@@ -91,6 +91,94 @@ describe("SGO StaticTM", function()
 		end)
 	end)
 
+	-- order 131 (pandaro): the plasma of a builder with nothing to do
+	describe("the place of a gun", function()
+		local world, ids, statictm, builder ---@type table, table<string, integer>, table, table
+		local unsafe ---@type integer? a cell that is not safe for the builder
+
+		before_each(function()
+			world = SgoTeam.new({ { x = 300, y = 10, z = 300 } })
+			ids = world.ids
+			SgoTeam.load(world)
+			SgoTeam.loadLabs(world)
+			statictm = world.ai.statictm
+			SgoTeam.place(world, 20, "armck", 1)
+			builder = SgoTeam.behaviour(world, 20)
+			world.DEFS[ids.armguard].RANGE.G = 500 -- the map is small
+			unsafe = nil
+			world.ai.controlam.SafeTo = function(_, _, _, x, z)
+				return world.grid:RawPosToIndex(x, z) ~= unsafe
+			end
+			world.ai.controlam.SafeAt = function() -- the towers below are as close as the map is small
+				return true
+			end
+		end)
+
+		after_each(function()
+			world.DEFS[ids.armguard].RANGE.G = 1220
+		end)
+
+		local function foe(unitID, name, x, z) -- a known building of the enemy
+			local i = world.grid:RawPosToIndex(x, z)
+			world.statics[unitID] = { id = unitID, UNIT = world.DEFS[ids[name]], INDEX = i, POS = { x = x, z = z } }
+		end
+
+		local function place() -- its cell and the metal in range, and the place free again
+			local key, x, z, metal = statictm:GunPlace(builder, ids.armguard)
+			if key then
+				world.ai.buildingstm:Release(key, 20)
+			end
+			return { key and world.grid:RawPosToIndex(x, z), metal }
+		end
+
+		it(
+			"the most metal of known enemy towers in range, behind the line, out of their fire; refused, the next",
+			function()
+				assert.same({}, place()) -- no enemy tower known
+				foe(900, "armmex", 900, 640)
+				assert.same({}, place()) -- no tower
+				foe(901, "armllt", 1000, 384) -- 85
+				foe(902, "armhlt", 640, 740) -- 440
+				local ahead = 1100
+				world.ai.tactictm.BehindLine = function(_, x)
+					return x < ahead
+				end
+				local first = place()
+				local best = world.grid.CELLS[first[1]].POS
+				assert.equal(525, first[2])
+				assert.is_true((best.x - 1000) ^ 2 + (best.z - 384) ^ 2 <= 500 ^ 2)
+				ahead = 560 -- of the others only the heavy one is in range
+				local second = place()
+				assert.equal(440, second[2])
+				world.threat[second[1]] = 100 -- under the fire of an enemy tower
+				local third = place()
+				assert.equal(440, third[2])
+				assert.are_not.equal(second[1], third[1])
+				unsafe = third[1]
+				local fourth = place()
+				assert.is_true(fourth[1] ~= second[1] and fourth[1] ~= third[1])
+				ahead = 0
+				assert.same({}, place())
+			end
+		)
+
+		it("has room from the towers and from the other guns", function()
+			SgoTeam.place(world, 910, "armguard", 1, 1000, 900)
+			assert.is_false(statictm:TowerRoom(ids.armllt, "G", 1000, 900 - 130))
+			assert.is_true(statictm:TowerRoom(ids.armllt, "G", 1000, 900 - 131))
+		end)
+
+		it("the guns are in no vote: of no class, of a side a gun of level 1 and one of level 2", function()
+			for name in pairs(world.env.LongGuns) do
+				assert.is_nil(world.env.TowerClasses[name], name)
+			end
+			for side, FACTION in pairs(world.env.FactionLists) do
+				assert.is_true(world.env.LongGuns[FACTION.plasma] and world.env.LongGuns[FACTION.plasma2], side)
+			end
+			assert.same({ ids.armpb }, statictm:byCost(world.DEFS[ids.armack], "G"))
+		end)
+	end)
+
 	describe("the room of a tower", function()
 		local world, ids, statictm ---@type table, table<string, integer>, table
 
