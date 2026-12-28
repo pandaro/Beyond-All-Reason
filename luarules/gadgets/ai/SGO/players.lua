@@ -63,8 +63,6 @@ local spGetTeamUnitDefCount = Spring.GetTeamUnitDefCount
 ---@field ECO table<string, integer> eco kind -> known and alive
 ---@field ECO_FIRST table<string, integer> eco kind -> the frame of the first
 ---@field energy number made by the buildings finished and alive: all of them of an ally, the ones seen of an enemy
----@field income number? of an ally, exact, at its last count (AlliesAM)
----@field metalHeld number? of an ally, the part of its metal storage full at its last count (AlliesAM)
 ---@field energyTier integer 0 under ENERGY_FIRST, then one more every time the energy doubles
 ---@field DEFS table<integer, boolean> the unit def IDs already counted
 ---@field HITS table<integer, boolean> unit def ID -> true, it hit us unknown (EnemyAM)

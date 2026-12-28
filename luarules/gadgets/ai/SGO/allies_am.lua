@@ -41,7 +41,6 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetUnitBuildFacing = Spring.GetUnitBuildFacing
-local spGetTeamResources = Spring.GetTeamResources
 
 function AlliesAM:Name()
 	return "AlliesAM"
@@ -124,11 +123,6 @@ function AlliesAM:countTeam(teamId)
 			self:countUnit(CARD, OWN)
 		end
 	end
-	local CARD = self.PLAYERS[teamId]
-	local _, _, _, income = spGetTeamResources(teamId, "energy")
-	CARD.income = income or 0
-	local metal, storage = spGetTeamResources(teamId, "metal")
-	CARD.metalHeld = metal and storage and storage > 0 and metal / storage or 0
 end
 
 function AlliesAM:countUnit(CARD, OWN) --a building where its card says, a mobile unit where it is now
