@@ -10,8 +10,8 @@ shard_include("schedule")
 --tactic_leak.lua: order 90), asked at its place in the turn; the units with no post (the opening, with
 --no front, and the gunships) stay at the rally point of the lab, and fight or gather there with an enemy in contact
 --(military_engage.lua). A squad gets at most one order a turn. The support (radar, jammer, shield, targeting, rez) makes no
---squad (military_supports.lua). A wounded unit goes to be repaired from the squad that forms at its rally point, and forms
---again once repaired (military_repair.lua). The missions, of units that go alone, are in their own files: the scouts, each
+--squad (military_supports.lua). A wounded unit stays in its squad: a rez heals the ones of the line
+--(military_repair.lua). The missions, of units that go alone, are in their own files: the scouts, each
 --to the cell of the best value (military_scout.lua), and the air (military_air.lua). Two turns (SCHEDULE of ai.lua): Plan,
 --the army and the squads not in contact; React, the squads with an enemy in contact (inContact).
 --Order 90: the attack, the raid and the defense, with the squads that went out for them, are gone (off since the orders
@@ -22,15 +22,10 @@ MilitaryTM = class(Module)
 local REACHED = 350 --@tune 175 700 elmos from the rally point where a squad, or a unit, is there
 local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 MilitaryTM.REACHED = REACHED
---the counts of the squads, for the summary and the black box: units lost, cells scouted, units wounded, back repaired
---and back unrepaired, wounded dead on the way
+--the counts of the squads, for the summary and the black box: units lost, cells scouted
 local COUNTS = {
 	"lost",
 	"scouted",
-	"wounded",
-	"repaired",
-	"unrepaired",
-	"woundedDead",
 	"bombs", --the strikes of the air, and their targets killed (order 77, military_bomb.lua)
 	"bombed",
 	"formFights", --squads that form that FIGHT to an enemy in contact
@@ -117,7 +112,6 @@ function MilitaryTM:Init()
 	self.reclaimsLine = 0 ---@type integer the RECLAIMs of the rez at the last line rez (order 59)
 	self.rezMetal = 0 ---@type number the metal of the units resurrected by our rez
 	self.AVOID_CELLS = {} ---@type integer[] the cells near a blob to avoid
-	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
 	self.LINE_WOUNDED = {} ---@type table[] the MilitaryB of the wounded of the line, for the rez (lookLineWounded)
 	self:initEscort()
 	self:initInterceptors()
@@ -218,10 +212,6 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 			return
 		end
 	end
-	if behaviour.wounded then
-		self:woundedDead(behaviour)
-		self:unwound(behaviour)
-	end
 	if behaviour.support then
 		self:removeSupport(behaviour)
 		return
@@ -251,12 +241,10 @@ function MilitaryTM:fallen(behaviour)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "fallen", text)
 end
 
---a unit has nothing more to do: a plane of the air, a wounded unit at the place of its repair, a rez in its cell
+--a unit has nothing more to do: a plane of the air, a rez in its cell
 function MilitaryTM:Idle(behaviour)
 	if behaviour.airKind then --a plane of the air (order 77, military_air.lua)
 		self:AirIdle(behaviour)
-	elseif behaviour.wounded then
-		self:repairIdle(behaviour)
 	elseif behaviour.rez then
 		self:rezIdle(behaviour)
 	end
@@ -425,10 +413,9 @@ function MilitaryTM:planStart(frame) --before the squads: the zone of the base, 
 	self:lookPosts(frame)
 end
 
-function MilitaryTM:planEnd(frame) --after the squads: the lines, the wounded, the supports, the scouts, drawings, traces, stats
+function MilitaryTM:planEnd(frame) --after the squads: the lines, the supports, the scouts, drawings, traces, stats
 	local MISSIONS = self.MISSION_LIST
 	self:turnLines(frame)
-	self:turnWounded()
 	self:turnSupports()
 	for n = 1, #MISSIONS do
 		local RoundEnd = MISSIONS[n].RoundEnd
@@ -467,7 +454,7 @@ function MilitaryTM:turnSquad(SQUAD)
 		return
 	end
 	self:lookContact(SQUAD)
-	if not self:mayOrder(SQUAD) or self:WoundedAtRally(SQUAD) then
+	if not self:mayOrder(SQUAD) then
 		return
 	end
 	if not SQUAD.escorting and self:turnForming(SQUAD) then --the lines fight on their own
@@ -542,26 +529,20 @@ function MilitaryTM:summaryText()
 	)
 end
 
---"wounded=2 repaired=1 unrepaired=0 ... supports=1 repairing=1 ... form_fights=3 ... orders=40 same_orders=2
---orders_turn_most=1 ...": the counts of the squads (COUNTS but lost and scouted), the supports and units being repaired
---now, the orders to whole squads and the most of them that a squad had in a turn, the places it gathered at (cover), for
---the summary and the black box; the columns of the squads that went out (order 90) stay, at 0
+--"attached=0 ... supports=1 ... form_fights=3 ... orders=40 same_orders=2 orders_turn_most=1 ...": the supports
+--now, the squads that form that went to fight, the orders to whole squads and the most of them that a squad had in a
+--turn, the places it gathered at (cover), for the summary and the black box; the columns of the squads that went out (order 90) stay, at 0
 function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
-		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d attached=0 aa_attack=0 aa_garrison=0"
+		"attached=0 aa_attack=0 aa_garrison=0"
 			.. " supports=%d"
-			.. " repairing=%d joined=0 avoided=0 waited=0 raids=0"
+			.. " joined=0 avoided=0 waited=0 raids=0"
 			.. " gathered=0 form_fights=%d kites=0 kite_backs=0"
 			.. " orders=%d same_orders=%d orders_turn_most=%d engagements=0"
 			.. " engage_ends=quiet:0,retreat:0,dead:0,over:0,timeout:0,repair:0,joined:0,left:0,gather:0"
 			.. " retreats=turret:0,squad:0,road:0,rally:0,cover:%d",
-		C.wounded,
-		C.repaired,
-		C.unrepaired,
-		C.woundedDead,
 		#self.SUPPORTS,
-		#self.WOUNDED,
 		C.formFights,
 		self.orders,
 		self.sameOrders,

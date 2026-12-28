@@ -209,7 +209,7 @@ function MilitaryTM:postOf(behaviour, x, z)
 	end
 end
 
---where a unit is, for the line fallen: scout, wounded, support; with no post forming (in a squad) or none; at its post
+--where a unit is, for the line fallen: scout, support; with no post forming (in a squad) or none; at its post
 --building, join (it waits on the line), reinforce (of the block that goes to the army),
 --guard (of the group of raiders, that waits) or leak; of the army its state (TacticTM:State), and on the line way (from the
 --lab, never in line yet)
@@ -217,8 +217,6 @@ function MilitaryTM:placeOf(behaviour)
 	local post, tactictm = behaviour.post, self.ai.tactictm
 	if behaviour.isScout then
 		return "scout"
-	elseif behaviour.wounded then
-		return "wounded"
 	elseif behaviour.support then
 		return "support"
 	elseif not post then
@@ -238,7 +236,7 @@ end
 --the unit goes to its post (postOf); true if it has one
 function MilitaryTM:lineUnit(behaviour)
 	local x, z = behaviour:Position()
-	if not x or behaviour.wounded then
+	if not x then
 		return false
 	end
 	local post = self:postOf(behaviour, x, z)
@@ -331,7 +329,7 @@ end
 --the unit in the line of its post, if it is one (turnLines); UNIT: the one of its squad
 function MilitaryTM:lineAdd(behaviour, UNIT, turn)
 	local anchor = behaviour.post
-	if anchor and self.POST_ORDER[anchor] and not behaviour.wounded then
+	if anchor and self.POST_ORDER[anchor] then
 		local LINE = self.LINES[anchor]
 		if not LINE then
 			LINE = newLine(anchor)
@@ -1413,21 +1411,14 @@ function MilitaryTM:BlockArrives() --the units of the block are of the army
 end
 
 --the metal of the army of the ground of the team alive (order 88): the units of the squads, on their way
---too, and the wounded; no scouts, no supports, nor the group of raiders (order 112: it never goes in a push), nor who
+--too; no scouts, no supports, nor the group of raiders (order 112: it never goes in a push), nor who
 --waits on the line (JOIN_KEY; order 124, pandaro: a unit out of the lab does not make the gather fall)
 function MilitaryTM:armyMetal()
-	--a wounded unit keeps its post when it is one no more
 	local metal, waiting = 0, self.POST_ORDER[JOIN_KEY] and JOIN_KEY or false
 	for _, SQUAD in ipairs(self.SQUADS) do
 		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or NO_BUILDERS) do
 			local out = behaviour.guard or behaviour.post == waiting
 			metal = metal + (out and 0 or behaviour.UNIT.metalCost)
-		end
-	end
-	for _, behaviour in ipairs(self.WOUNDED) do --out of their squad
-		local out = behaviour.support or behaviour.guard or behaviour.post == waiting
-		if behaviour.UNIT.mtype ~= "air" and not out then
-			metal = metal + behaviour.UNIT.metalCost
 		end
 	end
 	return metal

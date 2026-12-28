@@ -1,6 +1,6 @@
 --the group of raiders of MilitaryTM (order 112, pandaro; order 54): who is in it, and how it goes to a leak. When, to
 --which one, where it waits and how many it wants is for TacticTM (tactic_guard.lua). A raider that comes out of a lab while
---the group is under its quota joins it (guardJoin), for good: also wounded, and back repaired; nobody else ever does. In
+--the group is under its quota joins it (guardJoin), for good; nobody else ever does. In
 --the lines it is a post of its own (GUARD_KEY, military_escort.lua).
 --Waiting: a row parallel to our line, a bit as a fan (guardPlaces), and it fights nobody: who passes the line is a leak.
 --On a leak, order 107 (pandaro): each on its own, by MOVE (order 84: never FIGHT), to where it meets
@@ -20,7 +20,7 @@ local HUGE = math.huge
 local spGetGameFrame = Spring.GetGameFrame
 
 function MilitaryTM:initInterceptors()
-	self.GUARDS = {} ---@type table[] the MilitaryB of the group, the wounded too
+	self.GUARDS = {} ---@type table[] the MilitaryB of the group
 end
 
 -- the group
@@ -43,7 +43,7 @@ function MilitaryTM:guardDead(behaviour) --a unit is gone (Remove)
 	end
 end
 
-function MilitaryTM:GuardForce() --the metal and the number of the group, the wounded too
+function MilitaryTM:GuardForce() --the metal and the number of the group
 	local metal, GUARDS = 0, self.GUARDS
 	for n = 1, #GUARDS do
 		metal = metal + GUARDS[n].UNIT.metalCost
@@ -51,12 +51,12 @@ function MilitaryTM:GuardForce() --the metal and the number of the group, the wo
 	return metal, #GUARDS
 end
 
---the middle of the group, and how many units it is of; not the wounded, that are being repaired. nil, nil, 0 with none
+--the middle of the group, and how many units it is of; nil, nil, 0 with none
 function MilitaryTM:GuardMiddle()
 	local sumX, sumZ, count, GUARDS = 0, 0, 0, self.GUARDS
 	for n = 1, #GUARDS do
 		local x, z = GUARDS[n]:Position()
-		if x and not GUARDS[n].wounded then
+		if x then
 			sumX, sumZ, count = sumX + x, sumZ + z, count + 1
 		end
 	end
@@ -70,7 +70,7 @@ end
 function MilitaryTM:GuardGo(LEAK, why, frame)
 	for _, behaviour in ipairs(self.GUARDS) do
 		local x, z = behaviour:Position()
-		if x and not behaviour.wounded and behaviour.leakKey ~= LEAK.key then
+		if x and behaviour.leakKey ~= LEAK.key then
 			behaviour.leakKey, LEAK.units = LEAK.key, LEAK.units + 1
 			local distance = Toolbox.DistanceSquared(x, z, LEAK.blobX, LEAK.blobZ)
 			self:interceptGo(LEAK, behaviour, why, self:interceptTime(behaviour, distance), frame)
@@ -99,7 +99,7 @@ function MilitaryTM:GuardMeets(LEAK)
 	local BLOB, least = self.ai.enemyam:BlobByID(LEAK.blobId), nil ---@type table?, number?
 	for _, behaviour in ipairs(BLOB and self.GUARDS or {}) do
 		local x, z = behaviour:Position()
-		if x and not behaviour.wounded then
+		if x then
 			local _, _, secs = self.ai.enemyam:MeetPoint(BLOB, x, z, behaviour.UNIT.speed or 0)
 			least = secs and math.min(least or secs, secs) or least
 		end
@@ -269,7 +269,7 @@ function MilitaryTM:huntPlaces(LINE, BLOB, frame, say)
 	for n = 1, LINE.count do
 		local behaviour = LINE.MEMBERS[n]
 		local unitX, unitZ = behaviour:Position()
-		if unitX and behaviour.post == GUARD_KEY and not behaviour.wounded then
+		if unitX and behaviour.post == GUARD_KEY then
 			local ENEMY = enemyam:ClosestOf(LEAK.IDS, LEAK.idCount, unitX, unitZ)
 			local PREY = ENEMY or BLOB
 			local meetX, meetZ, secs = enemyam:MeetPoint(PREY, unitX, unitZ, behaviour.UNIT.speed or 0)

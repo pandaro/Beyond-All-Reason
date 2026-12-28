@@ -1714,16 +1714,6 @@ describe("SGO military_escort", function()
 				list[1].guard, list[2].guard = true, true
 				assert.is_false(tactictm:armySparse())
 			end)
-
-			it("the wounded are of the army too", function()
-				LINE = frontLine(4)
-				LINE.force = 216
-				assert.is_false(tactictm:armySparse())
-				militarytm.WOUNDED = { { UNIT = { mtype = "bot", metalCost = 5000 } } }
-				assert.is_true(tactictm:armySparse())
-				militarytm.WOUNDED[1].support = true
-				assert.is_false(tactictm:armySparse())
-			end)
 		end)
 
 		-- order 67: the vote again at every turn of the gather; order 59: T2
@@ -1767,7 +1757,6 @@ describe("SGO military_escort", function()
 			SQUAD.MEMBERS[2], SQUAD.MEMBERS[3] = list[2], list[3] -- three quarters of the metal is not of the line
 			postTurn()
 			assert.same({ 0, -2, -2 }, { list[1].post, list[2].post, list[3].post })
-			militarytm.WOUNDED = { { post = -2, UNIT = list[4].UNIT } } -- one of them hit there
 			tactictm:pushStart(200)
 			assert.equal("gather", tactictm.phase)
 			M.moveTo(list, 700, 500, 1, 1)
@@ -1775,8 +1764,8 @@ describe("SGO military_escort", function()
 			assert.equal("advance", tactictm.phase)
 			assert.equal(0, #M.lines("event=cancel"))
 			assert.equal(1, #M.lines("event=start units=1 metal=54"))
-			militarytm.POST_ORDER[-2] = nil -- nobody waits: the wounded one is of the army
-			assert.equal(4 * 54, militarytm:armyMetal())
+			militarytm.POST_ORDER[-2] = nil -- nobody waits: all are of the army
+			assert.equal(3 * 54, militarytm:armyMetal())
 		end)
 
 		it("who comes out of the lab before the next turn of the gather waits on the line too (order 124)", function()
@@ -2908,7 +2897,7 @@ describe("SGO military_escort", function()
 		it("says the place of the unit by its post and by what the army does", function()
 			local unit = list[1]
 			local function place(FIELDS, state)
-				unit.post, unit.inLine, unit.isScout, unit.wounded, unit.support = 0, true, false, false, false
+				unit.post, unit.inLine, unit.isScout, unit.support = 0, true, false, false
 				for key, value in pairs(FIELDS) do
 					unit[key] = value
 				end
@@ -2931,12 +2920,11 @@ describe("SGO military_escort", function()
 			})
 			tactictm.guardTarget = {}
 			assert.equal("leak", place({ post = -3 }))
-			assert.same({ "scout", "wounded", "support" }, {
+			assert.same({ "scout", "support" }, {
 				place({ isScout = true, post = -3 }),
-				place({ wounded = true }),
 				place({ support = true }),
 			})
-			unit.isScout, unit.wounded, unit.support, unit.post = false, false, false, nil
+			unit.isScout, unit.support, unit.post = false, false, nil
 			assert.equal("forming", militarytm:placeOf(unit))
 			unit.squad = nil
 			assert.equal("none", militarytm:placeOf(unit))

@@ -142,7 +142,7 @@ function MilitaryTM:Door(mtype, x, z) --the rally point of the network: the door
 	self.RALLY[mtype] = RALLY
 end
 
---the unit is out of its squad (dead, or to be repaired); the squad is gone with its last unit
+--the unit is out of its squad (dead); the squad is gone with its last unit
 function MilitaryTM:leave(behaviour)
 	local SQUAD = behaviour.squad
 	if not SQUAD then

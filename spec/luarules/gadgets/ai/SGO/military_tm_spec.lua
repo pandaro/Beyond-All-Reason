@@ -568,154 +568,19 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 	end)
 
-	describe("the wounded", function()
-		-- a nano turret of ours, built, at x, z
-		local function nano(x, z)
-			local id = M.newID()
-			SgoTeam.place(world, id, "armnanotc", 1, x, z)
-			return SgoTeam.arrived(world, id, "NanosB")
-		end
-
-		local function hit(behaviour, health)
-			world.units[behaviour.id].health = health
-			behaviour:OwnerDamaged(nil)
-		end
-
-		-- the last order given to the unit (the lines of the others come after it, order 23)
-		local function lastOf(behaviour)
-			for n = #world.orders, 1, -1 do
-				if world.orders[n].unit == behaviour.id then
-					return world.orders[n]
-				end
-			end
-		end
-
-		-- the unit is hit under RETREAT_HEALTH and goes to be repaired (as the rally point would send it)
-		local function wounded(behaviour)
-			world.units[behaviour.id].health = 40
-			militarytm:wound(behaviour)
-		end
-
-		it("stay in their squad when hit, and leave it where it forms with a nano turret near it", function()
-			local list = army(4) -- 216, forming at the rally point
-			local SQUAD = squadOf(list[1])
-			nano(600 + 1600, 100) -- out of reach of the rally point
-			hit(list[1], 40)
-			assert.same({ 0, 4 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
-			turn(301) -- the contact of the hit is over
-			assert.same({ 0, 4 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
-			world.units[list[2].id].health = 60 -- over
-			nano(600, 100)
-			turn()
-			assert.same({ 3, 162 }, { membersOf(SQUAD), SQUAD.force })
-			assert.same({ list[1] }, militarytm.WOUNDED)
-			local order = lastOf(list[1])
-			assert.same({ list[1].id, CMD.MOVE }, { order.unit, order.commands[1] })
-			assert.is_not_nil(order.timeout)
-			assert.equal(1, militarytm.counts.wounded)
-			hit(list[1], 30) -- once
-			turn()
-			assert.equal(1, #militarytm.WOUNDED)
-		end)
-
-		it("do not leave a squad in contact", function()
-			world.frame = 30 -- a contact at frame 0 is none
-			local list = army(4)
-			nano(600, 100)
-			hit(list[1], 40) -- a hit is a contact
-			turn()
-			assert.same({ 0, 4 }, { #militarytm.WOUNDED, membersOf(squadOf(list[1])) })
-		end)
-
-		it("stay in their squad without a nano turret within REPAIR_REACH; leave it at the rally point", function()
-			local list = army(2)
-			moveTo(list, 384, 384)
-			nano(384 + 1600, 384) -- out of reach
-			hit(list[1], 40)
-			local SQUAD = squadOf(list[1])
-			assert.same({ 0, 2 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
-			turn()
-			assert.same({ 0, 2 }, { #militarytm.WOUNDED, membersOf(SQUAD) }) -- not to the nano turret far away
-			-- at its rally point, a nano turret near: WoundedAtRally
-			nano(300, 100)
-			moveTo(list, 100, 100)
-			turn(301)
-			assert.same({ 1, 1 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
-		end)
-
-		it(
-			"go to the rally point without a nano turret (it was lost), and to one built since once idle there",
-			function()
-				local list = army(2)
-				moveTo(list, 384, 384)
-				hit(list[1], 40)
-				turn()
-				militarytm:wound(list[1])
-				local order = lastOf(list[1])
-				assert.same({ CMD.MOVE, 100, 100 }, { order.commands[1], order.params[1][1], order.params[1][3] })
-				nano(600, 100)
-				turn()
-				assert.equal(order, lastOf(list[1])) -- not before it is idle there
-				list[1]:OwnerIdle()
-				turn()
-				assert.same({ CMD.MOVE, "nano" }, { lastOf(list[1]).commands[1], list[1].repairAt })
-			end
-		)
-
-		it("are back in the squad that forms once over REPAIRED_HEALTH", function()
-			local list = army(2)
-			nano(600, 100)
-			wounded(list[1])
-			world.units[list[1].id].health = 85
-			turn()
-			assert.equal(1, #militarytm.WOUNDED)
-			world.units[list[1].id].health = 95
-			turn()
-			assert.equal(0, #militarytm.WOUNDED)
-			assert.equal(militarytm.FORMING.bot, squadOf(list[1]))
-			assert.same({ 1, 0 }, { militarytm.counts.repaired, militarytm.counts.unrepaired })
-		end)
-
-		it("stay by their nano turret whatever the time, and are back unrepaired once it is dead", function()
-			local list = army(2)
-			local NANO = nano(600, 100)
-			wounded(list[1])
-			turn(1000) -- on the way
-			assert.equal(1, #militarytm.WOUNDED)
-			moveTo({ list[1] }, 400, 100)
-			list[1]:OwnerIdle()
-			turn(10000)
-			assert.equal(1, #militarytm.WOUNDED)
-			SgoTeam.dead(world, NANO.id)
-			turn()
-			assert.equal(0, #militarytm.WOUNDED)
-			assert.equal(1, militarytm.counts.unrepaired)
-			nano(600, 100)
-			atBase(list)
-			turn() -- not again until it is hit again
-			assert.equal(0, #militarytm.WOUNDED)
-		end)
-
-		it("leave the list when they die; a squad is gone with its last unit", function()
-			local list = army(1)
-			nano(600, 100)
-			wounded(list[1])
-			assert.equal(0, #militarytm.SQUADS)
-			list[1]:OwnerDead()
-			assert.equal(0, #militarytm.WOUNDED)
-			assert.equal(1, militarytm.counts.woundedDead)
-		end)
-
-		it("that die on the way have a line wounded_dead", function()
-			world.env.DebugGM.BLACKBOX = true
-			local list = army(2)
-			nano(600, 100)
-			wounded(list[1])
-			world.frame = world.frame + 30
-			list[1]:OwnerDead()
-			local pattern = "^%[SGO bb%] %d+ 1 wounded_dead def=armpw at=nano frames=30 far=%d+ x=100 z=100$"
-			assert.equal(1, #lines(pattern))
-		end)
+	-- order 126
+	it("a wounded unit stays in its squad, at the rally point beside a nano turret too: no order", function()
+		local list = army(2)
+		atBase(list)
+		turn()
+		local SQUAD, id = squadOf(list[1]), M.newID()
+		SgoTeam.place(world, id, "armnanotc", 1, BASE_X + 200, BASE_Z)
+		SgoTeam.arrived(world, id, "NanosB")
+		SQUAD.rallyX, SQUAD.rallyZ = BASE_X, BASE_Z
+		world.units[list[1].id].health = 10
+		local mark = #world.orders
+		turn(301)
+		assert.same({ SQUAD, 2, mark }, { squadOf(list[1]), membersOf(SQUAD), #world.orders })
 	end)
 
 	describe("the stats", function()
@@ -727,9 +592,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:writeSummary(1800)
 			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=1 active=0 engaged=0 retreating=0"
 				.. " squads=bot:3:forming scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,dead:0,repair:0,joined:0,left:0,gather:0,recall:0"
-				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0"
-				.. " attached=0"
-				.. " aa_attack=0 aa_garrison=0 supports=0 repairing=0 joined=0 avoided=0 waited=0 raids=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 same_orders=0 orders_turn_most=1"
+				.. " lost=0 scouted=0 team_killed=0 team_died=0 attached=0"
+				.. " aa_attack=0 aa_garrison=0 supports=0 joined=0 avoided=0 waited=0 raids=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 same_orders=0 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -740,7 +604,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:Update()
 
 			local pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
-				.. " scouts=0 trips=%- ends=over:0,.* aa_attack=0 aa_garrison=0 supports=0 repairing=0 joined=0 avoided=0 waited=0 raids=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=%d+"
+				.. " scouts=0 trips=%- ends=over:0,.* aa_attack=0 aa_garrison=0 supports=0 joined=0 avoided=0 waited=0 raids=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=%d+"
 				.. " same_orders=%d+ orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 air fighters=0 bombers=0 gunships=0 air_metal=0 air_scouts=0 radar_planes=0"

@@ -40,15 +40,10 @@ function MilitaryB:Init()
 	self.rezWhy = nil ---@type string? why its last ALT (MilitaryTM:RezAlt)
 	self.heals = nil ---@type table? of a rez: the MilitaryB of the line that it goes to heal (MilitaryTM:rezHeal)
 	self.ready = false ---@type boolean built
-	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout, a support or a wounded unit
+	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout or a support
 	self.support = false ---@type boolean it makes no squad (MilitaryTM.IsSupport)
 	self.waiting = false ---@type boolean of a support: on its way to the rally point, or there
 	self.rallyTimeout = 0 ---@type integer of a support: the timeout of its last MOVE to the rally point, 0 if none
-	self.wounded = false ---@type boolean being repaired (military_repair.lua)
-	self.repairNano = nil ---@type integer? of a wounded unit: the nano turret where it goes, nil at the rally point
-	self.idleThere = false ---@type boolean of a wounded unit: idle where it is repaired
-	self.repairAt = "" ---@type string of a wounded unit: "nano" or "rally"
-	self.repairX, self.repairZ, self.woundFrame = 0, 0, 0 ---@type number, number, integer where it goes, and when
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
 	self.takenCell = nil ---@type integer? of a scout: the cell it took (SignalsAM:ScoutTo), none in the trip of a push
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped

@@ -186,7 +186,7 @@ end
 -- the lines of the black box
 
 --"[SGO bb] <frame> <team> guard event=minute income=14.5 want=218 metal=108 units=2 making=54 makingunits=1 x=900 z=1200
---cell=812 defence=0 leak=-5": the metal income a second and the quota in metal; the raiders there (the wounded too) and
+--cell=812 defence=0 leak=-5": the metal income a second and the quota in metal; the raiders there and
 --made by the labs, with their metal; where it waits, for which cell and with what defence there; the key of the leak it is
 --on, 0 if none
 function TacticTM:guardLine(frame)

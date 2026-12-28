@@ -212,20 +212,12 @@ describe("SGO military_intercept", function()
 			assert.same({ 162, 3 }, { militarytm:GuardForce() })
 		end)
 
-		it("never who is in the line; who is there stays, wounded too, till it is dead", function()
+		it("never who is in the line; who is there stays till it is dead", function()
 			look()
 			assert.same({ -3, -3, 0, 0 }, posts())
 			LACKS = false
 			look(110)
 			assert.same({ -3, -3, 0, 0 }, posts())
-			militarytm:wound(list[1])
-			assert.same(
-				{ 108, 2, 1 },
-				{ militarytm:GuardForce(), select(2, militarytm:GuardForce()), select(3, militarytm:GuardMiddle()) }
-			)
-			look(120)
-			militarytm:healed(list[1], true, "repaired")
-			assert.same({ -3, true }, { list[1].post, list[1].guard })
 			militarytm:Remove(list[1])
 			assert.same({ 54, 1 }, { militarytm:GuardForce() })
 		end)
@@ -246,8 +238,6 @@ describe("SGO military_intercept", function()
 		end)
 
 		it("is not of the army: it stops no gather (sparse)", function()
-			assert.equal(108, militarytm:armyMetal())
-			militarytm:wound(list[1])
 			assert.equal(108, militarytm:armyMetal())
 		end)
 	end)
@@ -356,7 +346,7 @@ describe("SGO military_intercept", function()
 			look()
 			militarytm.LINES[-3] = { anchor = -3, count = 0, killedAll = 100, lostAll = 54, MEMBERS = {} }
 			for n = 1, 2 do -- nobody left at the post of the leak
-				list[n].wounded = true
+				list[n].post = nil
 			end
 			militarytm:turnLines(110)
 			local LEAK = tactictm.LEAKS[1]
@@ -940,7 +930,7 @@ describe("SGO military_intercept", function()
 			assert.same({ false, false, false, false }, turn(true)) -- not gone yet
 			turn()
 			local lines = #M.lines("event=meet")
-			list[2].wounded = true
+			list[2].post = nil
 			local MOVES = turn(true)
 			assert.is_table(MOVES[1])
 			assert.same({ false, false, false }, { MOVES[2], MOVES[3], MOVES[4] })

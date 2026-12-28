@@ -82,8 +82,6 @@ describe("SGO tactic_push", function()
 			SgoTeam.armyIs(tactictm, "advance") -- it waits on the line while the army pushes
 			unit.post = -2
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "place") })
-			unit.post, unit.wounded = 0, true
-			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "repair") })
 		end)
 
 		it("leaves an order on the line, or with no line", function()
@@ -120,8 +118,6 @@ describe("SGO tactic_push", function()
 			unit.post, unit.outX, unit.outZ = 0, 640, 900
 			assert.same({ 640, 900 }, { orderTo(unit, 640, 900, "fight") })
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 901, "fight") })
-			unit.wounded = true
-			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "fight") })
 		end)
 
 		it("coming back from a push nobody goes farther ahead than where it is", function()

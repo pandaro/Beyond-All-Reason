@@ -3,7 +3,7 @@
 --ours (the army, the builders, the rez, the commander; no scouts) is found beyond the line (TacticTM:Beyond), one
 --when it is back or dead. why: who gave its last order, written where the order is given (the field why of MilitaryB and
 --BuildersB): place, reinforce (of the block that goes to the army), guard (of the group of raiders, that waits), fight, leak, gather, push, return, mex, geo, tower, help, rez, flee, and what these do not cover: step
---(the step back out of a range, order 61), repair (a wounded unit), rally, lab (no order yet but the one of its lab), the
+--(the step back out of a range, order 61), rally, lab (no order yet but the one of its lab), the
 --job of a builder that makes something else. line: the place where it was at the look before is beyond the line now, so
 --the line went back over it
 ---@type table<string, string> the why of the jobs of a builder that are under another name
@@ -37,7 +37,6 @@ function MilitaryTM:overNear(behaviour, x, z) --the other units of the army with
 	for _, SQUAD in ipairs(self.SQUADS) do
 		count(SQUAD.MEMBERS)
 	end
-	count(self.WOUNDED)
 	return near
 end
 
@@ -97,11 +96,6 @@ function MilitaryTM:overLook(frame) --every unit, at every turn of the plan
 	end
 	for _, behaviour in ipairs(self.SUPPORTS) do
 		self:overUnit(behaviour, frame)
-	end
-	for _, behaviour in ipairs(self.WOUNDED) do
-		if not behaviour.support then
-			self:overUnit(behaviour, frame)
-		end
 	end
 	local builderstm = self.ai.builderstm
 	for _, builder in ipairs(builderstm and builderstm.LIST or {}) do
