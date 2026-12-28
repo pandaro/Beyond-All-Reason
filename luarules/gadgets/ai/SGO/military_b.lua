@@ -54,6 +54,8 @@ function MilitaryB:Init()
 	self.leakKey = nil ---@type integer? of the group of raiders: the key of the leak it went to (GuardGo)
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
+	---@type number?, number? its place in the row of its line, before the towers and the waits (linePlaces); old without lineX
+	self.rowX, self.rowZ = nil, nil
 	---@type number?, number? the place beyond the line of its last FIGHT, that the gate lets pass (TacticTM:MayCallOut)
 	self.outX, self.outZ = nil, nil
 	self.stepUntil = 0 ---@type integer the timeout of its step back out of the range of who hits it (order 61)

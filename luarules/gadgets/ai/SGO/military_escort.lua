@@ -78,7 +78,34 @@ local HUGE = math.huge
 local PI = math.pi
 
 local function byLineKey(a, b) --along the line, the first cell first (linePlaces)
-	return a.lineKey < b.lineKey
+	if a.lineKey ~= b.lineKey then
+		return a.lineKey < b.lineKey
+	end
+	return a.id < b.id --the same order at every turn
+end
+
+--the lineKey of the units of a line from the place first to last: how far along the way its place in the row is, else
+--where it is (linePlaces)
+local function keysAlong(MEMBERS, first, last, wayX, wayZ)
+	for n = first, last do
+		local behaviour = MEMBERS[n]
+		local x, z = behaviour.rowX, behaviour.rowZ
+		if not (behaviour.lineX and x) then
+			x, z = behaviour:Position()
+		end
+		behaviour.lineKey = x and x * wayX + z * wayZ or HUGE
+	end
+end
+
+local function sortPart(MEMBERS, first, last) --by lineKey, from the place first to last: almost in order already
+	for n = first + 1, last do
+		local behaviour, place = MEMBERS[n], n
+		while place > first and byLineKey(behaviour, MEMBERS[place - 1]) do
+			MEMBERS[place] = MEMBERS[place - 1]
+			place = place - 1
+		end
+		MEMBERS[place] = behaviour
+	end
 end
 
 function MilitaryTM:initEscort()
@@ -1002,8 +1029,8 @@ function MilitaryTM:underTowers(LINE)
 end
 
 --every unit of the line to its place (order 42; order 50, pandaro): the units in order along the line (from the first
---point of linePoints to the last: lineKey; by their place, else where they are), so they do not cross and keep their
---order; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
+--point of linePoints to the last: lineKey; by their place in the row, else where they are), and the ones of a point
+--along its row, so they do not cross and keep their order, also when the enemy is on the other side; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
 --of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
 --the enemy (EnemyAM:Side), a unit every LINE_SPACING; on a leak whose group is lost with
 --no way at all (the enemy is on the point) all on the point, no row; who hunts a leak has a place of its own
@@ -1025,16 +1052,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 		return
 	end
 	if points > 1 then
-		local ax, az = XS[1], ZS[1]
-		local wx, wz = XS[points] - ax, ZS[points] - az
-		for n = 1, count do
-			local behaviour = MEMBERS[n]
-			local x, z = behaviour.lineX, behaviour.lineZ
-			if not x then
-				x, z = behaviour:Position()
-			end
-			behaviour.lineKey = x and (x - ax) * wx + (z - az) * wz or HUGE
-		end
+		keysAlong(MEMBERS, 1, count, XS[points] - XS[1], ZS[points] - ZS[1])
 		table.sort(MEMBERS, byLineKey)
 	end
 	local range, metal = 0, 0
@@ -1067,12 +1085,15 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local length = mathSqrt(dx * dx + dz * dz)
 		if length > 0 then
 			dx, dz = dx / length, dz / length
+			keysAlong(MEMBERS, first, last, -dz, dx)
+			sortPart(MEMBERS, first, last)
 		end
 		if length > 0 or leak and enemyX then --on a leak with the enemy on the point: all there, dx and dz are 0
 			for n = first, last do
 				if not LINE.fighting or MEMBERS[n].called ~= LINE.fightId then --the called fight (order 56)
 					local side = (n - (first + last) / 2) * LINE_SPACING
 					local x, z = anchorX - dz * side, anchorZ + dx * side
+					MEMBERS[n].rowX, MEMBERS[n].rowZ = x, z
 					if not pushing then
 						x, z = self:clearOfTowers(x, z)
 					elseif not under and self.ai.enemyam:TowersAt(x, z) > 0 then --the target is out of their fire: there, not back toward the base

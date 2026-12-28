@@ -275,7 +275,7 @@ describe("SGO military_escort", function()
 			end
 			militarytm:linePlaces(LINE, 100)
 			-- the cells 500 and 700: two units each, across 60 apart, in the order 2, 3 | 4, 1
-			assert.same({ 670, 530, 470, 730 }, { list[1].lineX, list[2].lineX, list[3].lineX, list[4].lineX })
+			assert.same({ 730, 470, 530, 670 }, { list[1].lineX, list[2].lineX, list[3].lineX, list[4].lineX })
 			for n = 1, 4 do -- order 59: on the line, none ahead
 				assert.equal(500, list[n].lineZ)
 			end
@@ -295,6 +295,66 @@ describe("SGO military_escort", function()
 			M.moveTo(list, 300, 500, 1, 2)
 			militarytm:linePlaces(LINE, 100)
 			assert.same({ 500, 900 }, { list[1].lineX, list[2].lineX })
+		end)
+
+		describe("the row of the push, the enemy on the other side (order 128)", function()
+			local LINE, side ---@type table, integer
+
+			local function places()
+				militarytm:linePlaces(LINE, 100)
+				local XS = {}
+				for n, behaviour in ipairs(list) do
+					XS[n] = behaviour.lineX
+				end
+				return XS
+			end
+
+			before_each(function()
+				list = M.army(8)
+				LINE, side = frontLine(8), 1
+				setPush(5)
+				militarytm.POST_X[0], militarytm.POST_Z[0] = 1000, 1000
+				world.ai.enemyam.Side = function(_, x, z)
+					return x, z + 1000 * side
+				end
+				for n = 1, 8 do
+					list[n].lineX = nil
+				end
+			end)
+
+			it("every unit keeps its place", function()
+				for n = 1, 8 do
+					M.moveTo(list, 200 * n, 900, n, n)
+				end
+				local BEFORE = places()
+				assert.same({ 790, 850, 910, 970, 1030, 1090, 1150, 1210 }, BEFORE)
+				side = -1
+				assert.same(BEFORE, places())
+				side = 1
+				assert.same(BEFORE, places())
+			end)
+
+			it("units on the same point have the same order at every turn, whatever the order they come in", function()
+				M.moveTo(list, 900, 900)
+				local BEFORE = places()
+				for n = 1, 8 do
+					list[n].lineX, LINE.MEMBERS[n] = nil, list[9 - n]
+				end
+				assert.same(BEFORE, places())
+			end)
+
+			it("who waits on its way keeps its place in the row", function()
+				for n = 1, 8 do
+					M.moveTo(list, 200 * n, 900, n, n)
+				end
+				places()
+				list[1].lineX, list[1].lineZ = 1600, 200 -- where it waits, past the others
+				militarytm.linePlace = function(_, behaviour, x)
+					behaviour.lineX = x
+				end
+				side = -1
+				assert.same({ 790, 850, 910, 970, 1030, 1090, 1150, 1210 }, places())
+			end)
 		end)
 
 		it("moves only who has a place changed more than LINE_MOVE", function()
@@ -498,7 +558,7 @@ describe("SGO military_escort", function()
 
 		it("a blob on one side: more metal there, by the pressure; no point naked", function()
 			world.blobs.G[1] = M.newBlob(9, 900, 200, 500)
-			assert.same({ 150, 650, 900 + 30, 900 - 30 }, spread(frontLine(4))) -- across, as before
+			assert.same({ 150, 650, 900 - 30, 900 + 30 }, spread(frontLine(4))) -- across, they do not cross
 			local W = weights()
 			local E = { gauss(750), gauss(500), gauss(250), 1 }
 			local all = E[1] + E[2] + E[3] + E[4]
@@ -567,13 +627,13 @@ describe("SGO military_escort", function()
 			list[1].UNIT = setmetatable({ metalCost = 1000 }, { __index = UNIT })
 			local XS = spread(frontLine(4)) -- 1000 of 1162: its half at 0.43, the others at 0.88 to 0.98
 			list[1].UNIT = UNIT
-			assert.same({ 400, 960, 900, 840 }, XS)
+			assert.same({ 400, 840, 900, 960 }, XS)
 		end)
 
 		it("one unit, at the middle of the metal; one cell, every unit on it", function()
 			assert.same({ 650 }, spread(frontLine(1)))
 			fronts = 1
-			assert.same({ 240, 180, 120, 60 }, spread(frontLine(4)))
+			assert.same({ 60, 120, 180, 240 }, spread(frontLine(4)))
 		end)
 
 		-- order 59 (pandaro): the places on the point of the line, no LINE_AHEAD
