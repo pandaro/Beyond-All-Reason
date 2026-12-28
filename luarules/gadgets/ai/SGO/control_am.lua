@@ -370,6 +370,9 @@ function ControlAM:lookBases() --the anchors of the teams of the alliance, if th
 end
 
 function ControlAM:NearNetwork(GROUND, i) --the cell of the networks closest to i, within BASE_REACH; nil if none
+	if GROUND.NETWORKS:Get(i) > 0 then
+		return i
+	end
 	local grid, area = self.ai.gridgm, self.area
 	local X, Z = grid:IndexToGrid(i)
 	local best ---@type integer?
@@ -415,7 +418,7 @@ function ControlAM:FootFrom(PLAYERS, GROUND)
 	local SOURCES = {}
 	for team in pairs(PLAYERS.STARTS) do
 		local i = not PLAYERS.DEAD[team] and grid:RawPosToIndex(PLAYERS:Base(team))
-		i = i and (GROUND.NETWORKS:Get(i) > 0 and i or self:NearNetwork(GROUND, i))
+		i = i and self:NearNetwork(GROUND, i)
 		if i then
 			SOURCES[#SOURCES + 1] = i
 		end
