@@ -59,7 +59,7 @@ function TacticTM:reinforceTurn(frame)
 		end
 	elseif not LINE then
 		self:blockEnds("dead", frame)
-	elseif self:gathered(LINE, ARMY.x, ARMY.z, true) then
+	elseif self:gathered(LINE, ARMY.x, ARMY.z) then
 		self:blockEnds("arrive", frame)
 		militarytm:BlockArrives()
 	else

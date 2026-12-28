@@ -16,20 +16,21 @@ shard_include("utility")
 --black box.
 --A push (order 53), one at a time, to the target of the vote (order 104, pushVote: tactic_target.lua), only with the army
 --on the line (order 59: never from back), not where it holds (Holds), our advanced lab not being built (t2Building). It
---asks nobody that builds (order 104, pandaro: the army chooses by itself). First it gathers at the cell
---of the section closest to the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of
---it (gathered: farther for a big army in its rows) or in the place that they were given, however far that is (order 138:
---the places are out of the fire of the enemy towers, the point may not be), never before (order 88); it gathers only while GATHER_SHARE of the
+--asks nobody that builds (order 104, pandaro: the army chooses by itself). First it gathers around
+--its middle (order 139, pandaro), and goes, from where it is, once GATHER_SHARE of its units are within GATHER_REACH of
+--it (gatherReach: farther for a big army in its rows), never before (order 88). Its places are around the middle it had
+--when the gather started, out of the fire of the enemy towers, and stay there; the part is taken from the middle of now,
+--so it is gathered wherever its units come together, and one that is together already goes at once. It gathers only while GATHER_SHARE of the
 --metal of
 --the army of the ground of the team is of
 --the army of the line (armySparse, why sparse: who comes out of the labs meanwhile waits on the line and does not count,
 --order 124); while it gathers the vote is made again at every turn and another target
---that wins takes its place, none and the gather falls (why=estimate, guess, nocell); when the gather starts the scout
+--that wins takes its place, and moves nobody, none and the gather falls (why=estimate, guess, nocell); when the gather starts the scout
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
 --when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2).
 --Gathered, with another team of the alliance that gathers, it may wait for it (order 138, pandaro: mayStart): by chance,
 --drawn once, the part of that army that is there over GATHER_SHARE; till that one goes, its gather falls or it comes no
---closer to its places from a turn of it to the next (still: it may never be there), then it goes at
+--closer to its middle from a turn of it to the next (still: it may never be there), then it goes at
 --its next turn, to its own target. Who is waited for waits for nobody. While it waits it still gathers. After
 --the start, while it advances, only the cells that come in sight are voted against the target (order 104, marchVote):
 --one with a higher vote that the army wins takes its place at once (pushSwitch). Arrived, it chooses no other target: it
@@ -65,7 +66,7 @@ shard_include("utility")
 --target and what it has, and end= at its end); a line pushvote at every choice of the target, a line boldness once a minute
 
 --TEMPORARY: the numbers of the push
-local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42); of the metal of the army on the line for a gather (order 88)
+local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line near its middle before a push goes (orders 42, 139); of the metal of the army on the line for a gather (order 88)
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it stays
 local START_ESTIMATE = 1 --the estimate at the target over which the army that pushes is in advantage, for the commander (PushAdvantage)
 local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
@@ -100,7 +101,7 @@ function TacticTM:initPush() --the state of the army, and its push
 	self.COUNTS = MilitaryTM.NewCounts() ---@type table<string, number> the LINE.PHASE of the last army: for the line phase of one gone
 	self.retreats = 0 ---@type integer the times it went back
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
-	self.gatherX, self.gatherZ = nil, nil ---@type number?, number? where the army gathers (order 42), in that phase
+	self.gatherX, self.gatherZ = nil, nil ---@type number?, number? in the gather its middle when it started: its places are there
 	--the last count of the army, where it is, at the line, at the line without the place won, at a target and at an attack (readAt)
 	self.READS = { here = { at = "here" }, line = { at = "line" }, home = { at = "home" } } ---@type table<string, table>
 	self.READS.target, self.READS.attack = { at = "target" }, { at = "attack" }
@@ -502,39 +503,43 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	end
 end
 
---the part of the units of the line, from 0 to 1, that is near x, z (unitsNear, order 42), within GATHER_REACH; with rows
---(the gather, order 95) as far as the places of GATHER_SHARE of them in the rows whose point is there
---(MilitaryTM.RowShape), if farther; with placed, or in its place (order 138, pandaro)
-function TacticTM:gatheredPart(LINE, x, z, rows, placed)
-	local reach = MilitaryTM.GATHER_REACH
-	if rows then
-		local _, far = MilitaryTM.RowShape(LINE, GATHER_SHARE * LINE.count)
-		reach = math.max(reach, far + MilitaryTM.LINE_MOVE)
-	end
-	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z, reach, nil, placed) / LINE.count or 0
+--how far a unit of the line may be to be there: GATHER_REACH (order 42), or the places of GATHER_SHARE of them in its rows
+--(MilitaryTM.RowShape, order 95) with LINE_MOVE, if farther
+local function gatherReach(LINE)
+	local _, far = MilitaryTM.RowShape(LINE, GATHER_SHARE * LINE.count)
+	return mathMax(MilitaryTM.GATHER_REACH, far + MilitaryTM.LINE_MOVE)
 end
 
-function TacticTM:gathered(LINE, x, z, rows) --GATHER_SHARE of the units of the line are there
-	return self:gatheredPart(LINE, x, z, rows) >= GATHER_SHARE
+function TacticTM:gathered(LINE, x, z) --GATHER_SHARE of the units of the line are at x, z (unitsNear)
+	return self.ai.militarytm:unitsNear(LINE, x, z, gatherReach(LINE)) >= GATHER_SHARE * LINE.count
 end
 
---elmos from the units of the line to their places of the gather, or to its point for one with no place yet, on average
-function TacticTM:gatherFar(LINE)
-	local MEMBERS, sum, count = LINE.MEMBERS, 0, 0
+local FAR = {} ---@type number[] elmos from the middle of the army to each of its units, used again
+
+--how the army stands around its middle of now (order 139, pandaro): the part of its units, from 0 to 1, within
+--gatherReach of it, and how far they are on average. How far each one is, in FAR
+function TacticTM:gatherLook(LINE)
+	local reach, near, sum, count = gatherReach(LINE), 0, 0, 0
 	for n = 1, LINE.count do
-		local behaviour = MEMBERS[n]
-		local x, z = behaviour:Position()
+		local x, z = LINE.MEMBERS[n]:Position()
 		if x then
-			local placed = behaviour.lineX ~= nil
-			local toX, toZ = placed and behaviour.lineX or self.gatherX, placed and behaviour.lineZ or self.gatherZ
-			sum, count = sum + Toolbox.Distance(x, z, toX, toZ), count + 1
+			local far = Toolbox.Distance(x, z, LINE.x, LINE.z)
+			near, sum, count = near + (far <= reach and 1 or 0), sum + far, count + 1
+			FAR[count] = far
 		end
 	end
-	return count > 0 and sum / count or 0
+	Toolbox.ClearTail(FAR, count)
+	return near / LINE.count, count > 0 and sum / count or 0
+end
+
+--how wide the army is, for the black box: elmos from its middle within which GATHER_SHARE of its units are (FAR)
+local function gatherWide(LINE)
+	table.sort(FAR)
+	return FAR[math.ceil(GATHER_SHARE * LINE.count)] or 0
 end
 
 --the gather of the other team of the alliance that is the farthest on, of the ones that wait for nobody and come closer to
---their places (still); nil if none
+--their middle (still); nil if none
 function TacticTM:gatherAhead()
 	local best = nil ---@type table?
 	for _, team in ipairs(self.ai.alliesam.TEAMS) do
@@ -593,10 +598,10 @@ function TacticTM:waitEnds(goes, frame)
 end
 
 --the army starts a push (order 53): no push going, units in the army (one is enough), nothing that blocks it
---(pushBlock), a target by the vote (pushVote, order 67). First it gathers (order 42) at the cell of the section closest
---to the point of the target (gatherX, gatherZ; a line push gather), and goes once GATHER_SHARE of its units are within
---GATHER_REACH of it, if it does not wait for another team (mayStart). While it gathers the vote is made again at every turn: another target
---that wins takes its place, with its gather point; none, or what gatherFalls says, and
+--(pushBlock), a target by the vote (pushVote, order 67). First it gathers around its middle
+--(order 139; a line push gather), and goes once GATHER_SHARE of its units are near the middle of now (gatherLook), if it
+--does not wait for another team (mayStart). While it gathers the vote is made again at every turn: another target
+--that wins takes its place, the units keep theirs; none, or what gatherFalls says, and
 --the gather falls (a line push cancel). After the start the target changes only on the march (marchVote). The army goes there whole
 --(push); the units out after it wait on the line (JOIN_KEY, order 88) or go to it in a block
 --(tactic_reinforce.lua). While none goes nor gathers, a line pushwait with the
@@ -623,20 +628,21 @@ function TacticTM:pushStart(frame)
 			local ratio = (self:raceAt(self.GATHER.i) or self.GATHER).targetRatio
 			self:pushText(self.GATHER, "cancel", frame, count, LINE and LINE.force or 0, 0, 0, ratio, why or "nocell")
 		elseif best.i ~= self.GATHER.i then
-			self:gatherAt(best, LINE)
+			self:targetOf(best, self.GATHER)
 			self:pushVoteLine("switch", frame)
 		end
 	end
 	if self.phase ~= "gather" and not self:gatherStart(LINE, count, frame) then
 		return
 	end
-	local part = self:gatheredPart(LINE, self.gatherX, self.gatherZ, true, true)
-	local GATHER = self.ai.signalsam:GatherAt(self.teamId, part, self:gatherFar(LINE))
+	---@cast LINE table
+	local part, far = self:gatherLook(LINE)
+	local GATHER = self.ai.signalsam:GatherAt(self.teamId, part, far)
 	if part < GATHER_SHARE or not self:mayStart(GATHER, frame) then
 		return
 	end
 	local T = self:targetOf(self:raceAt(self.GATHER.i), self.PUSH_TARGET) --as it is in the vote of now
-	self:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, T.x, T.z) --TO DELETE
+	self:DrawPush(LINE.x, LINE.z, T.x, T.z) --TO DELETE
 	self.PUSH = T
 	militarytm:armyOut(LINE, self:pushPoint(T))
 	self:targetWins(LINE, T, true) --its count, for the lines
@@ -647,6 +653,7 @@ function TacticTM:pushStart(frame)
 	local towers = self.ai.enemyam:TowersAt(T.x, T.z)
 	local extra = string.format(" scout=%s towers=%d", seen, towers) .. self:readText(self.READS.target)
 	extra = extra .. string.format(" %s guess=%d would=%s", self:memoryText(), T.guess, T.readWins and "yes" or "no")
+	extra = extra .. string.format(" wide=%d", gatherWide(LINE))
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
 	self:foundStarts()
 	self.FOUND.most = 0
@@ -748,20 +755,7 @@ function TacticTM:armySparse()
 	return (LINE and LINE.force or 0) < GATHER_SHARE * militarytm:armyMetal()
 end
 
---the gather goes to the cell T of the race: its target is kept in GATHER, its point at the cell of the section
---closest to the point of T (gatherX, gatherZ); at another point the units take new places: nobody is in its place yet
-function TacticTM:gatherAt(T, LINE)
-	local G = self:targetOf(T, self.GATHER)
-	local x, z = self:ClosestFront(G.x, G.z)
-	x, z = x or G.x, z or G.z
-	if x ~= self.gatherX or z ~= self.gatherZ then
-		self.gatherX, self.gatherZ = x, z
-		self.ai.militarytm:newPlaces(LINE)
-	end
-	return G
-end
-
---a gather starts, if nothing stops it: true if so; else a line pushwait with the first reason (nofront, back, hold,
+--a gather starts, if nothing stops it, its target in GATHER, its places around the middle of the army: true if so; else a line pushwait with the first reason (nofront, back, hold,
 --t2, returning, sparse, nocell: no cell in the race, estimate: the army wins none, guess: it wins one by the enemy read
 --alone)
 function TacticTM:gatherStart(LINE, count, frame)
@@ -779,12 +773,13 @@ function TacticTM:gatherStart(LINE, count, frame)
 	end
 	---@cast best table
 	self:newPhase("gather", LINE, frame)
-	self.gatherX, self.gatherZ = nil, nil --the places on the line are not of the gather
-	local G = self:gatherAt(best, LINE)
+	self.gatherX, self.gatherZ = LINE.x, LINE.z
+	local G = self:targetOf(best, self.GATHER)
 	self.waitReason = nil
 	self.ai.militarytm:joinOpens()
 	self.ai.militarytm:sendPushScout(G.x, G.z, frame)
-	self:pushText(G, "gather", frame, count, LINE.force, 0, 0, G.targetRatio)
+	local extra = string.format(" centreX=%d centreZ=%d", LINE.x, LINE.z)
+	self:pushText(G, "gather", frame, count, LINE.force, 0, 0, G.targetRatio, nil, extra)
 	self:pushVoteLine("gather", frame)
 	return true
 end
@@ -862,7 +857,8 @@ end
 --the target, and at its end why (end: finished, exit, hold, nobuilder, t2, dead): never in the line hold of every minute
 --(MilitaryTM:linePush), whose push goes on: it is still PUSH. Order 137: a start with
 --" memory=0.450 known=2000 guess=900 would=yes", the memory and the army known (memoryText), the enemy guessed at the
---target (guessed) and if the army would go against the one read alone; a
+--target (guessed) and if the army would go against the one read alone, then
+--" wide=420" (gatherWide). Order 139: a gather with " centreX=2800 centreZ=2300", the middle of the army; a
 --switch, of the old target, and an end with " found=900 foundkill=1100", the most enemy that might fire at our unit with
 --the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory and the army known then too
 function TacticTM:pushLine(LINE, T, event, frame, estimate)

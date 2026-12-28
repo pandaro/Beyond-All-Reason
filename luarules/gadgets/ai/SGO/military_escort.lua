@@ -5,7 +5,7 @@
 --What the army does, its state and its push, is for TacticTM (order 90, tactic_push.lua); here, where its units stand:
 --line, on the cells of the section by their weights (order 50, linePlaces), by MOVE; push, the whole army by FIGHT to the
 --goal (TacticTM:pushPoint of its target); back, by MOVE on the same line moved back (order 88, backPoints); while it
---gathers, at the gather point.
+--gathers, around the middle it had when the gather started (order 139).
 --Order 88 (the reviewer), in place of order 85: the units out
 --of the lab while the army gathers or pushes do not go to it, they wait on the line (JOIN_KEY, a line of its own at the
 --cell of the section closest to the enemy), and go with the next push, or in a block to the army that is out (order 118,
@@ -60,7 +60,7 @@ local ARC_RANGE = 0.8 --@tune 0.6 1 of the shortest range of the called: the rad
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
 MilitaryTM.LINE_MOVE = LINE_MOVE --the repair of the push too (PushRepair)
 MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
-local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
+local GATHER_REACH = 600 --@tune 300 1200 elmos from the middle of the army within which a unit is there (orders 42, 139)
 MilitaryTM.GATHER_REACH = GATHER_REACH --who is near a unit beyond the line (military_over.lua)
 
 local FRONT_KEY, BUILDING_KEY = Toolbox.FRONT_KEY, Toolbox.BUILDING_KEY
@@ -1010,7 +1010,7 @@ function MilitaryTM:backPoints()
 end
 
 --the points of the places of a line: the cells of the section for the army on the line (order 42), moved back for the
---army back (order 88), else its one point: the post (the goal of the push), the gather point while the army gathers;
+--army back (order 88), else its one point: the post (the goal of the push), its middle at the start of the gather while it gathers;
 --XS, ZS, how many
 function MilitaryTM:linePoints(LINE)
 	local tactictm = self.ai.tactictm
@@ -1304,7 +1304,7 @@ local function inPlace(behaviour, x, z) --a unit at x, z is within LINE_MOVE of 
 end
 
 --"[SGO bb] <frame> <team> hold state=line units=20 inplace=17 low=-1200 high=900 cells=9 depth=0 wide=1800 deep=240"
---(order 88, pandaro: is the line held?), every SPREAD_FRAMES, in every state (gather: on the line, at the gather point):
+--(order 88, pandaro: is the line held?), every SPREAD_FRAMES, in every state (gather: on the line, at its places):
 --the units of the army, the ones within LINE_MOVE of their place; the section: its first and last cell across, how many,
 --by how much it went back; how wide the army is across and how deep along the way of the line, without the tenth of its
 --units farthest on each side
@@ -1432,16 +1432,15 @@ function MilitaryTM:armyLeaves(frame)
 	return ARMY
 end
 
---how many units of the line are within reach of x, z (order 42) or, with placed, in their place (inPlace); with enough,
---it stops counting there
-function MilitaryTM:unitsNear(LINE, x, z, reach, enough, placed)
+--how many units of the line are within reach of x, z (order 42); with enough, it stops counting there
+function MilitaryTM:unitsNear(LINE, x, z, reach, enough)
 	local there, far = 0, reach * reach
 	for n = 1, LINE.count do
 		local behaviour = LINE.MEMBERS[n]
 		local unitX, unitZ = behaviour:Position()
-		local near = unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) <= far
-		near = near or unitX and placed and inPlace(behaviour, unitX, unitZ)
-		there = there + (near and 1 or 0)
+		if unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) <= far then
+			there = there + 1
+		end
 		if there == enough then
 			return there
 		end

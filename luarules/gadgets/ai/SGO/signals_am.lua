@@ -155,8 +155,8 @@ end
 
 -- the gathers for a push (TacticTM:pushStart)
 
---order 138 (pandaro): the army of the team gathers, and part of it, from 0 to 1, is there, its units far elmos from
---their places on average. Its GATHER, a new one for every gather: team, part, far, still (it came no closer since its turn before), over
+--order 138 (pandaro): the army of the team gathers, and part of it, from 0 to 1, is together, its units far elmos
+--from its middle on average. Its GATHER, a new one for every gather: team, part, far, still (it came no closer since its turn before), over
 --(GatherEnds), nil till then; and of TacticTM:mayStart: waits, the GATHER of the team it waits for, and waitFrame
 function SignalsAM:GatherAt(team, part, far)
 	local GATHER = self.GATHERS[team]
