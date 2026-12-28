@@ -740,7 +740,8 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			army(33, OURS, 950, 7, { isImmobile = true, category = "turret" })
 			ours[3].x, ours[3].z = 950, 100
 			army(34, ALLIED, 5000, 500)
-			assert.equal(math.huge, (control:LocalRatio(1000, 100, OURS, 300)))
+			assert.same({ math.huge, 300, 0 }, { control:LocalRatio(1000, 100, OURS, 300) })
+			assert.same({ math.huge, 1307, 0 }, { control:LocalRatio(1000, 100, OURS, 300, 0, true) }) -- whole (order 138)
 			enemy(1000, 200, 300)
 			world.frame = world.frame + 1
 			assert.equal(200, control:FoesAt(1000, 100))

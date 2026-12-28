@@ -132,7 +132,7 @@ function TacticTM:aloneTarget(won)
 		table.sort(VOTED, TacticTM.ByVote)
 	end
 	for n = 1, count do
-		if VOTED[n].i ~= won and self:mayTake(LINE, VOTED[n]) then
+		if VOTED[n].i ~= won and self:mayTake(LINE, VOTED[n], true) then
 			return VOTED[n].i
 		end
 	end

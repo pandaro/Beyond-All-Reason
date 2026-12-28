@@ -375,7 +375,8 @@ describe("SGO tactic_target", function()
 					end,
 				})
 				world.ai.controlam.LocalRatio = function(_, x, z)
-					return ratio[world.grid:RawPosToIndex(x, z)], 300, 100
+					local there = ratio[world.grid:RawPosToIndex(x, z)]
+					return there, there * 100, 100
 				end
 				race()
 			end)
@@ -448,6 +449,40 @@ describe("SGO tactic_target", function()
 				end
 				assert.same({ 4, nil, "estimate" }, { tactictm:pushVote(LINE) })
 				assert.equal(4, tactictm.checked)
+			end)
+
+			-- order 138, 1 (pandaro)
+			it("the start by the guess, half read and half memory; the march by the read alone", function()
+				world.env.DebugGM.BLACKBOX = true
+				spot(5, 640, 640) -- the cell 3, the first of the vote
+				tactictm.memory = 500 -- with 100 read 300 are guessed
+				for X = 1, 4 do
+					ratio[cell(X, 3)] = 2.9 -- twice holdRatio is 1
+				end
+				world.frame = world.frame + 1
+				assert.same({ 4, nil, "guess" }, { tactictm:pushVote(LINE) })
+				tactictm:pushVote(LINE) -- a line once for a target and a memory
+				assert.equal(1, #M.lines("pushstop"))
+				local text = " pushstop cell=%d theirs=100 memory=500 guess=300 ours=290 trust=1.00 bar=1.00$"
+				assert.equal(1, #M.lines(string.format(text, cell(3, 3))))
+				ratio[cell(4, 3)] = 3.1 -- another one wins: there; the first is stopped all the same
+				tactictm.memory = 501
+				local count, T, why = tactictm:pushVote(LINE)
+				assert.same({ 4, cell(4, 3), nil }, { count, T.i, why })
+				assert.equal(1, #M.lines("pushstop cell=" .. cell(3, 3) .. " theirs=100 memory=501"))
+				assert.equal(2, #M.lines("pushstop"))
+				local LAST, FIRST = tactictm.RACE[4], tactictm:raceAt(cell(3, 3))
+				world.sight = {}
+				tactictm:marchStart()
+				tactictm.PUSH = LAST
+				world.sight[FIRST.i] = true
+				assert.equal(FIRST, (tactictm:marchVote(LINE)))
+				for X = 1, 4 do
+					ratio[cell(X, 3)] = 1 -- not even against the one read
+				end
+				tactictm.memory, tactictm.PUSH = 5000, nil
+				assert.same({ 4, nil, "estimate" }, { tactictm:pushVote(LINE) })
+				assert.equal(2, #M.lines("pushstop"))
 			end)
 
 			-- order 111 (order 104, 1): the army asks nobody that builds

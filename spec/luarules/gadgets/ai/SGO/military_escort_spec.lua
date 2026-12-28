@@ -120,14 +120,15 @@ describe("SGO military_escort", function()
 			end
 			return FoesAt(self, x, z)
 		end
-		controlam.LocalRatio = function(self, x, z, team, force)
+		controlam.LocalRatio = function(self, x, z, team, force, ahead, whole)
 			if fireAt then
 				local theirs, support = fireAt(x, z)
-				return theirs > 0 and (force + support) / theirs or math.huge, force + support, theirs
+				force = force + ((theirs > 0 or whole) and support or 0)
+				return theirs > 0 and force / theirs or math.huge, force, theirs
 			elseif rawget(militarytm, "Estimate") then
 				return militarytm:Estimate(nil, x, z), force, 0
 			end
-			return LocalRatio(self, x, z, team, force)
+			return LocalRatio(self, x, z, team, force, ahead, whole)
 		end
 		world.DEFS[world.ids.armmex].metalCost = 50 -- order 67: the material of a free spot
 		world.env.DebugGM.BLACKBOX = true
@@ -2193,7 +2194,7 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("frontline from=arrive to=line why=disadvantage"))
 		end)
 
-		-- order 137 (pandaro): the black box writes what a push guessed and what it found; no decision reads it
+		-- order 137 (pandaro): what a push found; order 138: the next one starts by what it guesses from it
 		describe("what it finds", function()
 			local LINE ---@type table
 			local ENOUGH = 100000 -- the metal of our side that never leaves
@@ -2205,14 +2206,15 @@ describe("SGO military_escort", function()
 				LINE.reach, LINE.range = 300, 300
 			end)
 
-			local function start(theirs, ours) -- a push starts with theirs read at its target, ours the metal of our side
+			-- a push starts with theirs read at its target, ours the metal of our side; with stays, none does
+			local function start(theirs, ours, stays)
 				local support = (ours or ENOUGH) - militarytm.LineMetal(LINE)
 				fireAt = function()
 					return theirs, support
 				end
 				tactictm.phase = "line"
 				tactictm:pushStart(100)
-				assert.equal(5, pushed())
+				assert.equal(not stays and 5 or nil, pushed())
 			end
 
 			local function turn(theirs) -- a turn of the army with theirs on our unit with the most on it
@@ -2301,19 +2303,53 @@ describe("SGO military_escort", function()
 				assert.equal(1, #M.lines("event=start .* theirs=1000 .* memory=%-1 guess=1000 would=yes "))
 			end)
 
-			it("against the guess it would not go, and it goes", function()
+			it("none read, a high memory: it does not go; with our towers there it does (order 138)", function()
 				bold = 0.42 -- twice holdRatio 1.16
 				tactictm.memory = 640
-				start(0, 599)
-				assert.equal(1, #M.lines("event=start .* theirs=0 atOurs=599 .* memory=640 guess=640 would=no "))
+				start(0, 599, true)
+				assert.equal(1, #M.lines("pushstop cell=9 theirs=0 memory=640 guess=640 ours=599 trust=1.00 bar=1.16$"))
+				assert.equal(1, #M.lines("pushwait why=guess"))
+				start(0, 800)
+				assert.equal(1, #M.lines("event=start .* theirs=0 atOurs=800 .* memory=640 guess=640 would=yes "))
+				assert.equal(1, #M.lines("pushstop"))
 			end)
+
+			it("a gather falls when the guess does not win any more (order 138)", function()
+				M.moveTo(list, 2000, 2000) -- far from the gather point
+				tactictm.memory = 640
+				start(0, 800, true)
+				assert.equal("gather", tactictm.phase)
+				fireAt = function()
+					return 0, 0
+				end
+				tactictm:pushStart(200)
+				assert.equal("line", tactictm.phase)
+				assert.equal(1, #M.lines("event=cancel .* why=guess"))
+			end)
+
+			it(
+				"many read, a low memory: it goes where the read alone would not; after it the read (order 138)",
+				function()
+					tactictm.memory = 300 -- twice holdRatio 1
+					start(1000, 800)
+					assert.equal(1, #M.lines("event=start .* theirs=1000 atOurs=800 .* memory=300 guess=650 would=no "))
+					tactictm.memory = 100000
+					assert.equal(5, tactictm:pushKeep().SPOTS[1]) -- 0.8, not under holdRatio
+					fireAt = function()
+						return 1000, 400 - militarytm.LineMetal(LINE)
+					end
+					tactictm.memory = 0
+					assert.is_nil(tactictm:pushKeep())
+					assert.equal(1, #M.lines("event=exit"))
+				end
+			)
 
 			it("the trust weighs on the guess too", function()
 				bold, tactictm.memory = 0.5, 640
 				world.frame = 600 * 30
 				world.ages[9], world.ages[12] = 300 * 30, 300 * 30 -- the trust 0.5: 1000 / 640 * 0.5, not over 1
-				start(0, 1000)
-				assert.equal(1, #M.lines("event=start .* memory=640 guess=640 would=no "))
+				start(0, 1000, true)
+				assert.equal(1, #M.lines("pushstop .* guess=640 ours=1000 trust=0.50 bar=1.00$"))
 			end)
 
 			it("one that never arrived and found nothing leaves the memory as it was; arrived it counts, 0", function()
@@ -3101,7 +3137,8 @@ describe("SGO military_escort", function()
 			end
 			local theirs = 100
 			world.ai.controlam.LocalRatio = function(_, x, z, _, force)
-				return militarytm:Estimate(nil, x, z), force, theirs
+				local ratio = militarytm:Estimate(nil, x, z)
+				return ratio, theirs > 0 and ratio * theirs or force, theirs
 			end
 			local function turn(frame) -- true: the army moved
 				local moved = tactictm:armyFight(LINE, frame)

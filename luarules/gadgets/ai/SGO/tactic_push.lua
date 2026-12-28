@@ -23,7 +23,7 @@ shard_include("utility")
 --the army of the ground of the team is of
 --the army of the line (armySparse, why sparse: who comes out of the labs meanwhile waits on the line and does not count,
 --order 124); while it gathers the vote is made again at every turn and another target
---that wins takes its place, none and the gather falls (why=estimate, nocell); when the gather starts the scout
+--that wins takes its place, none and the gather falls (why=estimate, guess, nocell); when the gather starts the scout
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
 --when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2). After
 --the start, while it advances, only the cells that come in sight are voted against the target (order 104, marchVote):
@@ -44,7 +44,8 @@ shard_include("utility")
 --  the line, its cell with the most enemy on it: edge under holdRatio, all behind it (back); back, edge over twice it, on
 --    the line again; or at once with no unit left (order 86, why empty: the new units have their post at the front
 --    again);
---  a push goes: localRatio at the target times the trust over twice holdRatio, and edge over it where the army is;
+--  a push goes: localRatio at the target, against the enemy guessed there (guessed), times the trust over twice holdRatio,
+--    and edge over it where the army is;
 --  a push ends: edge under holdRatio where it is (leave), or localRatio under it at the target (exit).
 --The commander (PushAdvantage) goes by the estimate, of the team alone. The units
 --with no post (the opening) gather or fight, by the squad alone: formLeaves.
@@ -98,8 +99,8 @@ function TacticTM:initPush() --the state of the army, and its push
 	--the last count of the army, where it is, at the line, at the line without the place won, at a target and at an attack (readAt)
 	self.READS = { here = { at = "here" }, line = { at = "line" }, home = { at = "home" } } ---@type table<string, table>
 	self.READS.target, self.READS.attack = { at = "target" }, { at = "attack" }
-	--what the pushes find (pushFinds), only for the black box: no decision reads it. The memory, nil before the first push
-	--that counts (pushLearns); of the push that goes, for the target it has: the most enemy on our unit with the most on it
+	--what the pushes find (pushFinds). The memory, nil before the first push that counts (pushLearns), that the start of
+	--the next ones reads (guessed). The rest only for it and for the black box: of the push that goes, for the target it has: the most enemy on our unit with the most on it
 	--(theirs), the metal killed (killed), the most of the two together (all); and the highest all of its targets (most)
 	self.memory = nil ---@type number?
 	self.FOUND = { theirs = 0, killed = 0, all = 0, most = 0 } ---@type table<string, number>
@@ -207,12 +208,12 @@ end
 -- fight or go back
 
 --the count of the army of LINE at x, z (see the top), kept in READS by at: here, line, home, target, attack; at a target,
---and at home for the army that is out, no fight was: the exchange is 1
-function TacticTM:readAt(at, LINE, x, z)
+--and at home for the army that is out, no fight was: the exchange is 1. whole: see LocalRatio
+function TacticTM:readAt(at, LINE, x, z, whole)
 	local READ = self.READS[at]
 	READ.x, READ.z = x, z
 	READ.localRatio, READ.ours, READ.theirs =
-		self.ai.controlam:LocalRatio(x, z, self.teamId, MilitaryTM.LineMetal(LINE))
+		self.ai.controlam:LocalRatio(x, z, self.teamId, MilitaryTM.LineMetal(LINE), 0, whole)
 	READ.killed, READ.lost = LINE.foeKilled, LINE.foeLost
 	READ.exchange = 1
 	if at ~= "target" and at ~= "home" and READ.theirs > 0 then
@@ -547,14 +548,15 @@ function TacticTM:pushStart(frame)
 	self:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, T.x, T.z) --TO DELETE
 	self.PUSH = T
 	militarytm:armyOut(LINE, self:pushPoint(T))
-	self:targetWins(LINE, T) --its count, for the lines
+	self:targetWins(LINE, T, true) --its count, for the lines
 	self:armyTo(LINE, "advance", false, "advantage", frame, T.targetRatio, self.READS.target)
 	local seen = militarytm.pushScoutState == "arrived" and "yes"
 		or militarytm.pushScoutState == "going" and "no"
 		or militarytm.pushScoutState
 	local towers = self.ai.enemyam:TowersAt(T.x, T.z)
 	local extra = string.format(" scout=%s towers=%d", seen, towers) .. self:readText(self.READS.target)
-	extra = extra .. self:guessText(T, self.READS.target)
+	extra = extra
+		.. string.format(" memory=%d guess=%d would=%s", self.memory or -1, T.guess, T.readWins and "yes" or "no")
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
 	self:foundStarts()
 	self.FOUND.most = 0
@@ -591,7 +593,7 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame)
 	self:pushVoteLine("switch", frame)
 end
 
--- what a push finds (order 137), only for the black box
+-- what a push finds (order 137), and what the next one guesses from it (order 138, pandaro)
 
 function TacticTM:foundStarts() --the push has a new target
 	local FOUND = self.FOUND
@@ -621,19 +623,14 @@ function TacticTM:pushLearns()
 	end
 end
 
---at the start of a push to T, " memory=640 guess=820 would=yes": the memory (-1 with none); the enemy guessed at the
---target, half of the one READ and half of the memory, all the memory with none read, the one read with no memory; and
---if the army would go against the guess (targetWins). With none read atOurs has not the towers nor the allies there
-function TacticTM:guessText(T, READ)
-	if not DebugGM.BLACKBOX then
-		return ""
+--the enemy guessed at a target with theirs read there: half of it and half of the memory, all the memory with none read,
+--the one read with no memory
+function TacticTM:guessed(theirs)
+	local memory = self.memory
+	if not memory then
+		return theirs
 	end
-	local memory, guess = self.memory, READ.theirs
-	if memory then
-		guess = guess > 0 and (guess + memory) / 2 or memory
-	end
-	local wins = guess > 0 and READ.ours / guess * T.trust > 2 * READ.holdRatio or guess <= 0 and T.trust > 0
-	return string.format(" memory=%d guess=%d would=%s", memory or -1, guess, wins and "yes" or "no")
+	return theirs > 0 and (theirs + memory) / 2 or memory
 end
 
 --what keeps the army from a push and from its gather (order 59), nil if nothing: behind the line (back), a fight on it
@@ -665,7 +662,8 @@ function TacticTM:gatherAt(T)
 end
 
 --a gather starts, if nothing stops it: true if so; else a line pushwait with the first reason (nofront, back, hold,
---t2, returning, sparse, nocell: no cell in the race, estimate: the army wins none)
+--t2, returning, sparse, nocell: no cell in the race, estimate: the army wins none, guess: it wins one by the enemy read
+--alone)
 function TacticTM:gatherStart(LINE, count, frame)
 	local reason = (count == 0 and "nofront") or self:pushBlock()
 	local cells, best, why = 0, nil, nil ---@type integer, table?, string?
@@ -761,7 +759,9 @@ end
 --gather or a cancel), the estimate (of a gather, a start, a cancel or an end: localRatio there times the trust, else 0),
 --the units that repair; a cancel ends with why=<reason> (gatherFalls, pushVote). Order 67: the cell and the kinds of
 --the target, and at its end why (end: finished, exit, hold, nobuilder, t2, dead): never in the line hold of every minute
---(MilitaryTM:linePush), whose push goes on: it is still PUSH. Order 137: a start with what it guesses (guessText); a
+--(MilitaryTM:linePush), whose push goes on: it is still PUSH. Order 137: a start with
+--" memory=640 guess=820 would=yes", the memory (-1 with none), the enemy guessed at the target (guessed) and if the army
+--would go against the one read alone; a
 --switch, of the old target, and an end with " found=900 foundkill=1100", the most enemy that might fire at our unit with
 --the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory too (-1: none)
 function TacticTM:pushLine(LINE, T, event, frame, estimate)

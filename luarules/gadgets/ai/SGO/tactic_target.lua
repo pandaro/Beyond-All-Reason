@@ -24,12 +24,16 @@
 --  unarmed  the metal of the unarmed ones / the most; an armed building under way in our sight is one (EnemyAM:UnderWay)
 --  home     near the middle of our base: 1 - the distance / the farthest
 --First the vote, then the look (pushVote): from the highest vote the first cell that the army wins (targetWins), not ours
---already (isHeld, order 109), is the target (mayTake). The ones after it are not looked at; none: no push. A push
+--already (isHeld, order 109), is the target. The ones after it are not looked at; none: no push. A push
 --arrived does not vote: it wins its target (tactic_victory.lua)
 --On the march (marchVote, order 104, 4) only the cells of the race that come in our sight now are voted, together with the
---target, and only among themselves: the first with a higher vote than the target that the army may take is the new target. A
+--target, and only among themselves: the first with a higher vote than the target that the army may take (mayTake) is the new target. A
 --cell is looked at once in a push, when it comes in sight; the ones in sight at the start are not
---targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua). The trust in
+--targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua). For a start,
+--from the vote of the gather on, the enemy there is not the one read alone but the guess (order 138, pandaro): half of the
+--one read and half of the memory of what the pushes found (guessed, tactic_push.lua), against all of ours that would be
+--there, with none read too; on the march only the one read. A target that the read wins and the guess does not: a line
+--pushstop. The trust in
 --what we know of the cell, from 0 to 1 (Trust): 1 - the age of it (ScoutedAM:SeenAge; 0 if its centre is in our sight or
 --radar now, as ScoutedAM:Known: order 68) over the time of the game, times arrival / (arrival + age) (order 73, pandaro;
 --arrival = the seconds the closest enemy army takes to come there: the closest blob of the ground that hits the ground, its
@@ -40,6 +44,7 @@
 local mathMax, mathMin, mathSqrt, mathAbs = math.max, math.min, math.sqrt, math.abs
 local HUGE = math.huge
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetGameFrame = Spring.GetGameFrame
 
 local ITEMS = {
 	"near",
@@ -355,25 +360,48 @@ function TacticTM:voteOn(LINE, LIST, count)
 	end
 end
 
-function TacticTM:mayTake(LINE, T) --the cell T of the race may be the target (see the top)
-	return self:targetWins(LINE, T) and not self:isHeld(T)
+function TacticTM:mayTake(LINE, T, start) --the cell T of the race may be the target (see the top; start: targetWins)
+	return self:targetWins(LINE, T, start) and not self:isHeld(T)
 end
 
---the target of the army of LINE (see the top): how many cells in the race, the target, nil if none, and why (estimate). RACE
---by the vote, the best first
+--the target of the army of LINE (see the top): how many cells in the race, the target, nil if none, and why: guess if it
+--wins one by the enemy read alone, else estimate. RACE by the vote, the best first
 function TacticTM:pushVote(LINE)
 	local count, RACE = self:raceCells(), self.RACE
 	self:voteOn(LINE, RACE, count)
 	if count == 0 then
 		return 0, nil, nil
 	end
+	local stopped = false
 	for n = 1, count do
+		local T = RACE[n]
 		self.checked = n
-		if self:mayTake(LINE, RACE[n]) then
-			return count, RACE[n], nil
+		if self:targetWins(LINE, T, true) then
+			if not self:isHeld(T) then
+				return count, T, nil
+			end
+		elseif T.readWins and not stopped and not self:isHeld(T) then
+			stopped = true
+			self:stopLine(T, spGetGameFrame())
 		end
 	end
-	return count, nil, "estimate"
+	return count, nil, stopped and "guess" or "estimate"
+end
+
+--"[SGO bb] <frame> <team> pushstop cell=812 theirs=0 memory=900 guess=900 ours=1200 trust=0.95 bar=1.40": the target the
+--army would have by the enemy read alone, refused by the guess: ours is what it would have there, bar twice holdRatio.
+--Once a cell for each memory
+function TacticTM:stopLine(T, frame)
+	if T.stopped == self.memory then
+		return
+	end
+	T.stopped = self.memory
+	if DebugGM.BLACKBOX then
+		local READ = self.READS.target
+		local text = "cell=%d theirs=%d memory=%d guess=%d ours=%d trust=%.2f bar=%.2f"
+		text = string.format(text, T.i, READ.theirs, self.memory, T.guess, READ.ours, T.trust, 2 * READ.holdRatio)
+		DebugGM.BB(frame, self.teamId, "pushstop", text)
+	end
 end
 
 --the cells of the race that come in our sight now, the first time in this push, in MARCH; how many
@@ -479,15 +507,21 @@ function TacticTM:enemyArrival(x, z)
 end
 
 --a push may go to T, a cell in the race or the target of a gather: localRatio there times the trust (targetRatio) over
---twice holdRatio
-function TacticTM:targetWins(LINE, T)
-	local scoutedam, READ = self.ai.scoutedam, self:readAt("target", LINE, T.centreX, T.centreZ)
+--twice holdRatio. For a start (see the top) against the guess (guess); readWins: it wins by the enemy read alone
+function TacticTM:targetWins(LINE, T, start)
+	local scoutedam = self.ai.scoutedam
+	local READ = self:readAt("target", LINE, T.centreX, T.centreZ, start and (self.memory or 0) > 0)
 	T.trust = 1
 	if not T.built then
 		local age = scoutedam:Known(T.i) and 0 or scoutedam:SeenAge(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
 		T.trust = TacticTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND, self:enemyArrival(T.centreX, T.centreZ))
 	end
 	T.targetRatio = T.trust > 0 and READ.localRatio * T.trust or 0
+	T.guess, T.readWins = READ.theirs, T.targetRatio > 2 * READ.holdRatio
+	if start then
+		T.guess = self:guessed(READ.theirs)
+		T.targetRatio = T.guess > 0 and READ.ours / T.guess * T.trust or T.targetRatio
+	end
 	return T.targetRatio > 2 * READ.holdRatio
 end
 

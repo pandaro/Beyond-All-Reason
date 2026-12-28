@@ -244,11 +244,11 @@ end
 
 --order 102: how the army of teamId would stand at x, z: its metal force, as if it were there, with our towers and the
 --armies of the other teams that may fire there, over the enemies known that may (ahead: see FoesAt); huge with none.
---Ours and theirs too
-function ControlAM:LocalRatio(x, z, teamId, force, ahead)
+--Ours and theirs too; with no enemy there ours is only force, but with whole
+function ControlAM:LocalRatio(x, z, teamId, force, ahead, whole)
 	local B = self:balance()
 	local ours, theirs = force, self:FoesAt(x, z, ahead)
-	for n = 1, theirs > 0 and B.oursCount or 0 do
+	for n = 1, (theirs > 0 or whole) and B.oursCount or 0 do
 		if B.OURS_TEAM[n] ~= teamId then
 			ours = ours + B.OURS_M[n] * reachPart(B.OURS_R[n], Toolbox.DistanceSquared(B.OURS_X[n], B.OURS_Z[n], x, z))
 		end
