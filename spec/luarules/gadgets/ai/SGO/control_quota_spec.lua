@@ -557,10 +557,71 @@ describe("SGO ControlAM, the territory and the quotas", function()
 				end
 				world.units[950].speed = 0
 				assert.same({ 0, 0 }, { metal(), metal(10) })
-				world.units[950].speed = 1 -- elmos a frame
+				world.units[950].speed, world.units[950].vx = 1, -1 -- elmos a frame
 				assert.same({ 0, 130 }, { metal(), metal(10) })
 				world.units[950] = nil -- the engine gives none
 				assert.same({ 0, 0 }, { metal(), metal(10) })
+			end)
+
+			-- order 132 (pandaro): the seconds ahead are only of who comes closer to the place asked
+			describe("the way of an enemy", function()
+				local foe ---@type table the enemy in the engine, at 1700, 100: 700 from the place, range 300
+
+				before_each(function()
+					world:place(950, "tank", ENEMY, 1)
+					foe = world.units[950]
+					enemy(1700, 400, 300)
+					enemyam.LIST[1].id, enemyam.LIST[1].UNIT.speed = 950, 40
+				end)
+
+				-- the metal counted at x, 100: for the commander, for another builder, for a push
+				local function counted(vx, vz, x)
+					foe.vx, foe.vz = vx, vz
+					foe.speed = math.sqrt(vx * vx + vz * vz)
+					world.frame = world.frame + 1
+					local com = select(3, control:StayRatio(COM, x or 1000, 100, OURS, 10))
+					local builder = select(3, control:RatioAt(x or 1000, 100, "mobile"))
+					return { com, builder, (control:FoesAt(x or 1000, 100, 10)) }
+				end
+
+				it("still or away it counts by its range alone, for the commander only", function()
+					assert.same({ 0, 0, 400 }, counted(0, 0))
+					assert.same({ 0, 0, 400 }, counted(1, 0))
+					assert.same({ 0, 0, 400 }, counted(0.1, 1))
+					assert.same({ 400, 0, 400 }, counted(-1, 0))
+					assert.same({ 400, 0, 400 }, counted(-0.1, 1)) -- askew: a little closer
+					assert.same({ 400, 400, 400 }, counted(0, 0, 1400)) -- it may fire there now
+					assert.same({ 400, 400, 400 }, counted(-1, 0, 1400))
+				end)
+
+				it("by the place asked, not by where the commander is", function()
+					foe.vx = 1 -- away from the commander and from 1000, to 2000: 500 from both, 480 with its range
+					enemyam.LIST[1].x, enemyam.LIST[1].UNIT.metalCost = 1500, 1800
+					assert.same({ true }, safeFor(10))
+					assert.same({ false, "mobile" }, { control:SafeAt(COM, 2000, 100, 10) })
+				end)
+
+				it("a dot that goes away counts by its range alone", function()
+					enemyam.LIST[1] = { id = 950, x = 1700, z = 100 } -- 500 of range
+					enemyam.DotMetal = function()
+						return 130
+					end
+					assert.same({ 0, 0, 130 }, counted(1, 0))
+					assert.same({ 130, 0, 130 }, counted(-1, 0))
+				end)
+
+				it("not known, or of one remembered, it counts as one that comes", function()
+					assert.same({ 0, 0, 400 }, counted(0, 0))
+					world.units[950] = nil
+					world.frame = world.frame + 1
+					assert.equal(400, (select(3, control:StayRatio(COM, 1000, 100, OURS, 10))))
+					enemyam.LIST[1] = nil
+					local GONE = { id = 95, metal = 70, UNIT = { RANGE = { G = 300 }, speed = 40 }, layer = "G" }
+					GONE.x, GONE.z = 1700, 100
+					enemyam.MEMORY[95] = GONE
+					world.frame = world.frame + 1
+					assert.equal(70, (select(3, control:RatioAt(1000, 100, nil, nil, 1800))))
+				end)
 			end)
 		end)
 

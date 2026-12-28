@@ -693,6 +693,31 @@ describe("SGO CommanderB (order 49)", function()
 				assert.is_true(flee(100))
 			end)
 
+			-- order 132 (pandaro): the 10 seconds are only of an enemy that comes closer
+			describe("and the way of an enemy", function()
+				local function meets(vx, vz, x) -- of range 325 and speed 50, at 700 from it, or at x
+					heavy(1e6, x or 384 + 700, 50)
+					world.ai.enemyam.LIST[1].id = 950
+					world.units[950].vx, world.units[950].vz = vx, vz
+					return flee(100)
+				end
+
+				before_each(function()
+					SgoTeam.place(world, 950, "armwar", 2, 384 + 700, 384)
+				end)
+
+				it("out of its range, still or going away it stays, coming askew it flees", function()
+					assert.is_false(meets(0, 0))
+					assert.is_false(meets(1, 0))
+					assert.is_true(meets(-0.2, 1))
+				end)
+
+				it("still it flees only from one that may fire at it already", function()
+					assert.is_false(meets(0, 0))
+					assert.is_true(meets(0, 0, 600))
+				end)
+			end)
+
 			it("goes on to its extractor with a raider there, leaves it to as much as its strength", function()
 				local LIST = world.ai.enemyam.LIST
 				commander.waiting = false
