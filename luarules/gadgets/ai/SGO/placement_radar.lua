@@ -12,7 +12,7 @@ end
 --its reach or more (block 2, pandaro: no radar closer than that to another), else nil
 function PlacementTM:RadarGap(defID, x, z)
 	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
-	local distance = self.ai.alliesam:RadarDistance(self.ai.id, x, z)
+	local distance = self.ai.alliesam:RadarDistance(x, z)
 	return reach > 0 and distance >= reach / 2 and distance or nil
 end
 
@@ -101,9 +101,9 @@ function PlacementTM:pushRadar(defID, reach)
 	return x, z
 end
 
---a radar of the alliance (order 43), built or under way, or one that a builder of ours goes to make, within reach of x, z
+--a radar of the alliance (order 43), built or under way, or one that a builder of it goes to make, within reach of x, z
 function PlacementTM:radarWithin(x, z, reach)
-	return self.ai.alliesam:RadarDistance(self.ai.id, x, z) < reach
+	return self.ai.alliesam:RadarDistance(x, z) < reach
 end
 
 --the reviewer (order 35): x, z is closer to the middle of our base than to the base of every enemy team alive

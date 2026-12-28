@@ -177,7 +177,7 @@ end
 --the radar near the point, if none of the alliance reaches it (tryOutpost): true if taken
 function BuildersTM:victoryRadar(builder, WON)
 	local defID = self:DefOf(builder, "radar")
-	local distance = defID and self.ai.alliesam:RadarDistance(self.teamId, WON.x, WON.z) or 0
+	local distance = defID and self.ai.alliesam:RadarDistance(WON.x, WON.z) or 0
 	if not defID or distance < (self.ai.armygm.DEFS[defID].radarDistance or 0) then
 		return false
 	end

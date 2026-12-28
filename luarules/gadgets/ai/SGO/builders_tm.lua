@@ -1050,7 +1050,7 @@ function BuildersTM:HomeHas(builder, kind) --a tower of the ground (llt) or a ra
 	if not x then
 		return false
 	end
-	return (kind == "radar" and alliesam:RadarDistance(self.teamId, x, z) or alliesam:TowerDistance(x, z)) <= range
+	return (kind == "radar" and alliesam:RadarDistance(x, z) or alliesam:TowerDistance(x, z)) <= range
 end
 
 --the light tower (llt) or the radar of the eco, in homeArea: true if taken

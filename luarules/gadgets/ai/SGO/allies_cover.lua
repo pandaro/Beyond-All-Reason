@@ -80,9 +80,9 @@ function AlliesAM:CellDefence(teamId, i)
 	return defence
 end
 
---elmos from x, z to the closest radar of the alliance (order 43), built or under way, or one that a builder of the team
---goes to make (not one of another team); huge if none (order 58)
-function AlliesAM:RadarDistance(teamId, x, z)
+--elmos from x, z to the closest radar of the alliance (order 43), built or under way, or one that a builder of an AI of
+--ours goes to make, as TowerDistance; huge if none (order 58)
+function AlliesAM:RadarDistance(x, z)
 	local least = math.huge
 	for _, team in ipairs(self.TEAMS) do
 		for _, CARD in ipairs(self:List(team, RADAR_KEY)) do
@@ -93,7 +93,7 @@ function AlliesAM:RadarDistance(teamId, x, z)
 	end
 	local DEFS = self.ai.armygm.DEFS
 	for _, PROMISE in pairs(self.PROMISE_OF) do
-		local UNIT = PROMISE.team == teamId and DEFS[PROMISE.defID]
+		local UNIT = DEFS[PROMISE.defID] ---@type table?
 		if UNIT and UNIT.category == RADAR_KEY then
 			least = math.min(least, (PROMISE.x - x) ^ 2 + (PROMISE.z - z) ^ 2)
 		end
