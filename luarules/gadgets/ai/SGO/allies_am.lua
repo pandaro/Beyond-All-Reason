@@ -40,6 +40,7 @@ local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
+local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetUnitBuildFacing = Spring.GetUnitBuildFacing
 
 function AlliesAM:Name()
@@ -338,7 +339,8 @@ function AlliesAM:forgetDead() --the cards of the dead units are not read any mo
 end
 
 --the card of a unit counted in the team: a new one if it has none, or if its ID is of a unit of another type now (the
---old one went with no event); seen in this round, finished if the engine says so; nil for an object
+--old one went with no event); seen in this round, finished if the engine says so; nil for an object, and for a unit just
+--dead that the engine still gives in its team
 function AlliesAM:counted(unitID, defId, teamId)
 	local CARD = self.UNITS[unitID]
 	if CARD and (CARD.dead or CARD.defId ~= defId) then
@@ -346,6 +348,9 @@ function AlliesAM:counted(unitID, defId, teamId)
 		CARD = nil
 	end
 	if not CARD then
+		if spGetUnitIsDead(unitID) then
+			return nil
+		end
 		return self:enter(unitID, defId, teamId, false)
 	end
 	if CARD.team ~= teamId then --it went to another team of the alliance, with no event

@@ -263,7 +263,7 @@ The army has two turns, and the raiders that hunt and the scouts in a new danger
 - for a unit that a lab of a team of SGO makes, `purpose` (what it was ordered for) and `purposeTeam`, told by `LabsTM` (`SetPurpose`, `PurposeGone`);
 - for a builder of a team of SGO in flight, `fled`, from where `fledX`, `fledZ` and since when `fledFrame`, told by `BuildersTM` (`SetFled`, `FledOver`; `BuildersB` calls `FledOver` too when it starts): the order is given, so it is a fact.
 
-The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `UnitDead`. An ally module hears the events of every unit of the game, of humans and other AIs too. The count of one team a step makes the register right without them: a unit counted with no card gets one, a card whose unit no count of the round found goes. The count also makes the metal of the allies by cell (`ALLY`, `OWN`). An ID that the engine gives again after a death gets a new card.
+The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `UnitDead`. An ally module hears the events of every unit of the game, of humans and other AIs too. The count of one team a step makes the register right without them: a unit alive counted with no card gets one, a card whose unit no count of the round found goes. The count also makes the metal of the allies by cell (`ALLY`, `OWN`). An ID that the engine gives again after a death gets a new card.
 
 The modules after `AlliesAM` in `modules.lua` (all the ones that hear these events but `EnemyAM`) hear an event after it, so the card is already right. A dead unit leaves the lists at once; its card stays readable, with `dead` true, until the next turn of `AlliesAM`.
 

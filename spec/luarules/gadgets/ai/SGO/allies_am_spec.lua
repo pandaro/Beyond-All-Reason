@@ -461,6 +461,22 @@ describe("SGO AlliesAM", function()
 			assert.same({}, ids(alliesam:List(2, "BUILDING")))
 		end)
 
+		it("a unit just dead that the engine still gives: no new card at the count, one for a live unit", function()
+			local unit = world:place(10, "turret", 1, LAND)
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
+			unit.dead = true
+			alliesam:UnitDead(world:engineUnit(10))
+			round()
+			assert.is_nil(alliesam:Unit(10))
+			assert.same({}, alliesam:List(1, "ARMED"))
+			assert.is_nil(own(1, LAND))
+
+			world.units[10] = nil
+			world:place(10, "turret", 1, LAND)
+			round()
+			assert.is_false(alliesam:Unit(10).dead)
+		end)
+
 		it("an ID that comes back for another unit with no event: a new card", function()
 			world:place(10, "turret", 1, LAND)
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
