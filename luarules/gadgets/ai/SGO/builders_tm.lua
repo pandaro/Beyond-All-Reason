@@ -2161,9 +2161,9 @@ function BuildersTM:recheck(builder, frame)
 end
 
 --its command is not there: the order failed (the engine drops a build order on a blocked place without a word, and one
---still on its way looks the same: dropped tells them apart), or a construction it was bound to stopped; or a building of
---another team stands now where it goes to build (placeTaken). A build order that the outbox refused never left: the
---place has no fault, it is given again, once
+--still on its way looks the same: dropped tells them apart), or a construction it was bound to stopped; or another team
+--has the place where it goes to build, or gets there first (placeTaken). A build order that the outbox refused never
+--left: the place has no fault, it is given again, once
 function BuildersTM:check(builder)
 	local cmdID = commandOf(builder.id)
 	local counts = self.counts
@@ -2288,10 +2288,20 @@ function BuildersTM:stuck(builder)
 end
 
 --a building of another team of the alliance, or of the enemy seen, stands now on the place where the builder goes to
---build (EcoAM:TakenBy): counted and written; its job is over
+--build (EcoAM:TakenBy), or it goes to a metal spot and a builder of an ally is there before it, from where it is now
+--(by=promise; not of the commander): counted and written; its job is over. As early as the other it stays, or both would
+--leave; and if the other is late, not there at the frame it was to arrive
 function BuildersTM:placeTaken(builder)
-	local facing = self.ai.buildingstm:FacingOf(builder.key)
-	local name, whose = self.ai.ecoam:TakenBy(self.teamId, builder.x, builder.z, builder.defID, facing)
+	local buildingstm, ecoam = self.ai.buildingstm, self.ai.ecoam
+	local facing = buildingstm:FacingOf(builder.key)
+	local name, whose = ecoam:TakenBy(self.teamId, builder.x, builder.z, builder.defID, facing)
+	local spot = not name and not builder.isCommander and buildingstm.SPOTS[-builder.key]
+	local x, _, z = spGetUnitPosition(builder.id)
+	local before = spGetGameFrame() - 1
+	if spot and x and ecoam:PromisedFirst(self.teamId, builder.UNIT, x, z, spot, before) then
+		local late = self.ai.alliesam:PromiseOn(spot.x, spot.z, 0, 0, self.teamId, before)
+		name, whose = not late and "promise" or nil, "ally"
+	end
 	if not name then
 		return false
 	end

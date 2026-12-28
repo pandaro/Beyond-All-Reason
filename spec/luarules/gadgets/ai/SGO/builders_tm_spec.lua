@@ -1576,6 +1576,51 @@ describe("SGO BuildersTM and BuildersB", function()
 			)
 		end)
 
+		-- order 129 (K6-05): the race for a metal spot, while they walk
+		describe("to a metal spot promised to a builder of an ally too", function()
+			local THIRD = SPOTS[3]
+			local mine ---@type integer the frame when the builder 20 arrives, from where it is
+
+			local function turn(arrive, who) -- the job of who is still there
+				world.promises[60] = { team = SgoTeam.TEAM + 1, x = THIRD.x, z = THIRD.z, halfX = 16, halfZ = 16 }
+				world.promises[60].arrive = arrive
+				builderstm.counts.taken = 0
+				builderstm:check(who)
+				return builderstm.counts.taken == 0
+			end
+
+			before_each(function()
+				world.frame = ORDER_GRACE + 1
+				for _, unitID in ipairs({ 10, 20 }) do
+					SgoTeam.place(world, unitID, world.units[unitID].name, 1, 700, 700)
+					world.units[unitID].cmd = -ids.armmex
+				end
+				mine = world.frame + 300 / builder.UNIT.speed * 30
+				buildingstm:TakeSpot(3, ids.armmex, 20)
+				builder:Build("mex", -3, ids.armmex, THIRD.x, THIRD.z)
+			end)
+
+			it("is dropped if the other one arrives first, and written", function()
+				assert.is_false(turn(mine - 2, builder))
+				assert.is_not.equal(THIRD.x, builder.x)
+				assert.matches("job mex dropped, the place is taken by=promise team=ally$", world.echoes[1])
+			end)
+
+			it("is kept if both arrive together, or the other one later, or if it is late", function()
+				assert.is_true(turn(mine, builder))
+				assert.is_true(turn(mine + 2, builder))
+				assert.is_true(turn(world.frame - 1, builder))
+				assert.equal(THIRD.x, builder.x)
+			end)
+
+			it("is kept by the commander, and on a place that is not a metal spot", function()
+				commander:Build("mex", -3, ids.armmex, THIRD.x, THIRD.z)
+				assert.is_true(turn(mine - 100, commander))
+				builder:Build("solar", 9, ids.armsolar, THIRD.x, THIRD.z)
+				assert.is_true(turn(mine - 2, builder))
+			end)
+		end)
+
 		-- T8a: how many build orders fail, where and why, in the black box
 		describe("that failed on its place writes a line buildfail", function()
 			local function failLines(why)

@@ -169,8 +169,8 @@ function EcoAM:TakenBy(teamId, x, z, defID, facing)
 end
 
 --a builder of another team of the alliance goes to build on the spot (AlliesAM:Promise) and arrives there no later than
---one of the team, of type UNIT, at x, z at frame. Only the spots: one that arrives later finds the place taken on its
---way, as a builder of the team would; who asks for a place in a cell is not known here
+--one of the team, of type UNIT, at x, z at frame. Only the spots: who asks for a place in a cell is not known here. Asked
+--when a spot is chosen (SpotTaken) and on the way to it (BuildersTM:placeTaken)
 function EcoAM:PromisedFirst(teamId, UNIT, x, z, spot, frame)
 	local seconds = UNIT.speed > 0 and Toolbox.Distance(spot.x, spot.z, x, z) / UNIT.speed or 0
 	return self.ai.alliesam:PromiseOn(spot.x, spot.z, 0, 0, teamId, frame + seconds * Toolbox.SECOND) ~= nil
