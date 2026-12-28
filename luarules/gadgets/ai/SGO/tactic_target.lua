@@ -529,11 +529,10 @@ function TacticTM:targetWins(LINE, T, start)
 end
 
 --the place of the cell T of the race is ours already (order 109, pandaro): a tower of the alliance finished covers the
---point it would have as a target, and no enemy but a plane is known in it: seen, or remembered and not found gone; or it is
---the place that this push has won, of its builder now, with a tower or not (order 140, pandaro)
+--point it would have as a target, and no enemy but a plane is known in it: seen, or remembered and not found gone; or this
+--push has won it, with a tower or not (order 140, pandaro)
 function TacticTM:isHeld(T)
-	local WON = self.WON
-	if WON and WON.held and WON.i == T.i then
+	if self.WON_CELLS[T.i] then
 		return true
 	elseif T.known then
 		return false

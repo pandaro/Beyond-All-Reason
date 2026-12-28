@@ -2939,10 +2939,15 @@ describe("SGO military_escort", function()
 					turn(300)
 					assert.equal(FIRST, tactictm.WON)
 					ours[600], PUSHABLE = 1000, { 5, 6 }
-					assert.is_false(turn(357)) -- 5 has no tower, and may be a target again
+					assert.is_true(turn(357)) -- 5 has no tower, but this push has won it: not back there
 					assert.equal(12, tactictm.WON.i)
-					assert.same({ 900, 5 }, { PUSH_X[SgoTeam.TEAM], pushed() })
+					assert.same({ 900, 6 }, { PUSH_X[SgoTeam.TEAM], pushed() })
+					local PLACE = { i = 9, x = 600, z = 600, known = true }
+					assert.is_true(tactictm:isHeld(PLACE))
+					assert.equal(memory, tactictm.memory) -- it learns when it goes
+					tactictm:pushEnd(LINE, "leave", 400, 0)
 					assert.near((memory + 1) / 2, tactictm.memory, 1e-9)
+					assert.is_false(tactictm:isHeld(PLACE)) -- the next push may
 				end)
 
 				it("the push over after it went on: the place stays won only with its tower", function()

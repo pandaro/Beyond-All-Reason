@@ -21,9 +21,10 @@
 --Onward: the count of a start (targetWins, with the guess) made at the place won is over its bar, and the vote (pushVote) gives
 --another target. With no memory of the pushes yet, or nothing guessed there, nothing is known: it waits. The change is
 --the one of the march (pushSwitch): from where it is, no gather, no step back. The push goes on, so the place won stays one:
---its point is of the line till the next place is won, it is not voted (isHeld), and its builder comes and does its jobs; dead or
+--its point is of the line till the next place is won, and its builder comes and does its jobs; dead or
 --fled, no other is called, for the army is not there. The next place won takes its place in WON, and the builder, but for what it has
---begun
+--begun. No place won by a push is voted again before its end (WON_CELLS, isHeld): with no tower yet the army would go back
+--and forth
 
 local FRONT_KEY, JOIN_KEY = Toolbox.FRONT_KEY, Toolbox.JOIN_KEY
 
@@ -34,6 +35,7 @@ function TacticTM:initVictory()
 	--tower; proof: the last count there, for the black box (onwardProof).
 	--nil once the push ended without a tower. A new table for every place: BuildersTM keeps it
 	self.WON = nil ---@type table?
+	self.WON_CELLS = {} ---@type table<integer, boolean?> the cells of the places won by this push
 	self.blows = nil ---@type number? the damage taken and given since the arrival, at the last turn; nil before the first
 end
 
@@ -147,6 +149,7 @@ function TacticTM:victoryStarts(T, frame) --the army has won T: WON, and the poi
 		self.WON = WON
 	end
 	WON.waits, WON.frame, WON.alone, WON.avoided = true, frame, nil, false
+	self.WON_CELLS[T.i] = true
 	self.ai.signalsam:PushAt(self.teamId, T.x, T.z)
 	return WON
 end
@@ -161,6 +164,9 @@ function TacticTM:victoryEnds(why, frame)
 		self:victoryLine("end", frame, why)
 	end
 	WON.waits, WON.held = false, false
+	for i in pairs(self.WON_CELLS) do
+		self.WON_CELLS[i] = nil
+	end
 	local tower = why == "done" or WON.onward and self.ai.alliesam:HoldsPlace(WON.x, WON.z)
 	self.WON = tower and WON or nil
 end
