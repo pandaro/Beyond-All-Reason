@@ -98,11 +98,11 @@ function EconomyTM:Now(resource, field)
 	return self.NOW[resource][field]
 end
 
---the part of its storage that is full: the short average of the level over the storage; none without a storage, or before
---the first reading
+--the part of its storage that is full, 1 at most: the short average of the level over the storage; none
+--without a storage, or before the first reading
 function EconomyTM:Part(resource, none)
 	local storage = self:Now(resource, "storage")
-	return storage > 0 and self:Now(resource, "level") / storage or none
+	return storage > 0 and math.min(1, self:Now(resource, "level") / storage) or none
 end
 
 --the slope of a field of the history (income, expense, excess, level) over the last minutes (one of TREND_MINUTES, 0

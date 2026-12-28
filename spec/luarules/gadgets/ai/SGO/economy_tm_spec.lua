@@ -83,6 +83,8 @@ describe("SGO EconomyTM", function()
 			world.energy = 250
 			turn(0)
 			assert.are.same({ 0.25, 0.25 }, { economytm:Part("energy", 0), economytm:Part("energy", 1) })
+			economytm.NOW.energy.storage = 100 -- storages just dead: the average level is over what is left
+			assert.are.equal(1, economytm:Part("energy", 0))
 			economytm.NOW.energy.storage = 0
 			assert.are.same({ 0, 1 }, { economytm:Part("energy", 0), economytm:Part("energy", 1) })
 		end)
