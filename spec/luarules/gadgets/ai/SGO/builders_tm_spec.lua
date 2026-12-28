@@ -4526,12 +4526,16 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			)
 
-			-- order 63: the gunships enter the balance of the flight of the builders
-			it("who may fire: a gunship by its range on the ground and its metal, not a fighter", function()
-				local LIST = world.ai.enemyam.LIST
-				LIST[1] = { UNIT = world.DEFS[ids.armthund], x = 640, z = 640 } -- 145, range 180 on the ground
+			-- order 63: the gunships enter the balance of the flight of the builders; order 126: the bombers do not
+			it("who may fire: a gunship and an armed drone by their metal, not a bomber nor a fighter", function()
+				local LIST, PLANE = world.ai.enemyam.LIST, world.DEFS[ids.armthund] -- 145, range 180 on the ground
+				LIST[1] = { UNIT = PLANE, x = 640, z = 640 }
 				LIST[2] = { UNIT = world.DEFS[ids.armfig], x = 640, z = 640 }
-				assert.equal(145, (world.ai.controlam:MetalAt(640, 640)))
+				for category, metal in pairs({ bomber = 0, gunship = 145, drone = 145 }) do
+					PLANE.category = category
+					world.frame = world.frame + 1
+					assert.equal(metal, (world.ai.controlam:MetalAt(640, 640)))
+				end
 			end)
 
 			it("fort: an advanced zone fortified wins over an empty wing, the rest the same", function()

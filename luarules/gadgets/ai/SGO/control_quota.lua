@@ -88,10 +88,10 @@ function ControlAM.NewBalance(B)
 end
 
 --the units of the balance in B (NewBalance), with the modules of the alliance of ai: the mobile enemies of the ground
---known with a weapon on the ground, and the gunships known (order 63, EnemyAM.Gunship: their range on the ground and
---their metal), or dots not of the air (range EnemyAM.UNKNOWN_RANGE); the ones remembered where they were last (order 95,
---EnemyAM.GoneRange); and the known enemy towers of the ground
---(order 50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
+--known with a weapon on the ground, and the gunships and armed drones known (order 63, EnemyAM.Gunship: their range on the
+--ground and their metal; not the bombers, that pass and hit only what is under them), or dots not of the air (range
+--EnemyAM.UNKNOWN_RANGE); the ones remembered where they were last (order 95, EnemyAM.GoneRange); and the known enemy
+--towers of the ground (order 50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
 --the ground finished
 function ControlAM.BalanceUnits(ai, B)
 	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
@@ -99,7 +99,8 @@ function ControlAM.BalanceUnits(ai, B)
 	local OV, FV, FD, FI = B.OURS_V, B.FOES_V, B.FOES_DOT_V, B.FOES_ID
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
-		local range = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT)) and UNIT.RANGE.G or 0
+		local fires = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT) and UNIT.category ~= "bomber")
+		local range = fires and UNIT.RANGE.G or 0
 		local ground = range > 0 and not UNIT.isImmobile
 		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
 			foes = foes + 1
