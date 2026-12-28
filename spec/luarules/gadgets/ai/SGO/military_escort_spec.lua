@@ -1747,6 +1747,7 @@ describe("SGO military_escort", function()
 				for n = 1, LINE and LINE.count or 0 do
 					local unitX, unitZ = LINE.MEMBERS[n]:Position()
 					x, z = x + unitX / LINE.count, z + unitZ / LINE.count
+					LINE.MEMBERS[n].lineAtX, LINE.MEMBERS[n].lineAtZ = unitX, unitZ
 				end
 				if x > 0 then
 					LINE.x, LINE.z = x, z
@@ -1903,21 +1904,21 @@ describe("SGO military_escort", function()
 				apart()
 				tactictm:pushStart(100)
 				assert.is_nil(pushed())
-				assert.same({ 375, 1050 }, { tactictm.gatherX, tactictm.gatherZ })
-				assert.equal(1, #M.lines("event=gather units=4 .* centreX=375 centreZ=1050 "))
+				assert.same({ 100, 100 }, { tactictm.gatherX, tactictm.gatherZ })
+				assert.equal(1, #M.lines("event=gather units=4 .* centreX=100 centreZ=100 "))
 				local XS, ZS, points = militarytm:linePoints(LINE)
-				assert.same({ 375, 1050, 1 }, { XS[1], ZS[1], points })
+				assert.same({ 100, 100, 1 }, { XS[1], ZS[1], points })
 				M.moveTo(list, 700, 1000, 1, 2)
 				tactictm:pushStart(150)
 				assert.is_nil(pushed())
 				XS, ZS = militarytm:linePoints(LINE)
-				assert.same({ 375, 1050 }, { XS[1], ZS[1] }) -- the places stay
-				M.moveTo(list, 700, 1000, 3, 3) -- the fourth at 100, 2000: the middle at 550, 1250
+				assert.same({ 100, 100 }, { XS[1], ZS[1] }) -- the places stay
+				M.moveTo(list, 700, 1000, 3, 3) -- the fourth at 100, 2000
 				tactictm:pushStart(200)
 				assert.equal(5, pushed())
 				assert.equal("advance", tactictm.phase)
 				assert.equal(1, #M.lines("event=gather units")) -- once
-				assert.equal(1, #M.lines("event=start units=4 .* would=yes wide=291 "))
+				assert.equal(1, #M.lines("event=start units=4 .* would=yes wide=0 "))
 				setPush(nil)
 				SgoTeam.armyIs(tactictm, "line") -- again, the units far: not after a minute either
 				frontLine(4)
@@ -1937,6 +1938,27 @@ describe("SGO military_escort", function()
 				assert.same({ 5, "advance" }, { pushed(), tactictm.phase })
 				assert.equal(1, #M.lines("event=start .* wide=0 "))
 				assert.equal(orders, #world.orders)
+			end)
+
+			-- order 140, 2 (pandaro): the median, not the mean
+			it("three close and one very far that never moves: the places around the three, and it goes", function()
+				postTurn()
+				local LINE = frontLine(4)
+				M.moveTo(list, 700, 500, 1, 1)
+				M.moveTo(list, 900, 600, 2, 2)
+				M.moveTo(list, 1500, 1300, 3, 3)
+				M.moveTo(list, 1900, 9000, 4, 4)
+				tactictm:pushStart(100)
+				assert.is_nil(pushed())
+				assert.same({ 900, 600 }, { tactictm.gatherX, tactictm.gatherZ })
+				assert.equal(1, #M.lines("event=gather units=4 .* centreX=900 centreZ=600 "))
+				local XS, ZS = militarytm:linePoints(LINE)
+				assert.same({ 900, 600 }, { XS[1], ZS[1] })
+				M.moveTo(list, 900, 700, 3, 3)
+				tactictm:pushStart(150)
+				assert.equal(5, pushed())
+				assert.equal(1, #M.lines("event=start units=4 .* wide=223 "))
+				assert.is_true(LINE.z > 2000) -- the mean, of the vote and the march
 			end)
 
 			it("one very far of nine does not hold it; four and four far from each other do", function()
@@ -1983,8 +2005,9 @@ describe("SGO military_escort", function()
 			it("a tower over the middle: its places out of the fire; it goes, though nobody is in its own", function()
 				postTurn()
 				local LINE = frontLine(4)
-				M.moveTo(list, 10, 10, 1, 2)
-				M.moveTo(list, 1000, 1000, 3, 4)
+				M.moveTo(list, 505, 505)
+				M.moveTo(list, 10, 1900, 1, 1)
+				M.moveTo(list, 1900, 10, 4, 4)
 				tactictm:pushStart(100)
 				assert.is_nil(pushed())
 				world.ai.alliesam.Base = function()
@@ -2388,9 +2411,9 @@ describe("SGO military_escort", function()
 				M.moveTo(list, 700, 100, 1, 1)
 				turn(100)
 				local GATHER = signalsam.GATHERS[TEAM]
-				assert.near(2400 / 3, GATHER.far, 0.01)
+				assert.near(1800 / 3, GATHER.far, 0.01)
 				assert.is_false(GATHER.still)
-				M.moveTo(list, 700, 1800, 2, 2)
+				M.moveTo(list, 700, 200, 1, 1)
 				turn(157)
 				assert.is_false(GATHER.still)
 				turn(214)

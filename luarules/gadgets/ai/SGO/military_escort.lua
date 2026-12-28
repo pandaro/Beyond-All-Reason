@@ -1010,7 +1010,7 @@ function MilitaryTM:backPoints()
 end
 
 --the points of the places of a line: the cells of the section for the army on the line (order 42), moved back for the
---army back (order 88), else its one point: the post (the goal of the push), its middle at the start of the gather while it gathers;
+--army back (order 88), else its one point: the post (the goal of the push), its median point at the start of the gather while it gathers;
 --XS, ZS, how many
 function MilitaryTM:linePoints(LINE)
 	local tactictm = self.ai.tactictm
@@ -1526,6 +1526,12 @@ local function medianAt(LINE, key)
 	return medianOf(count)
 end
 
+--the median point of the units of the line, one axis at a time (lineCentre: where they are this turn), that one far alone
+--does not move; its mean with no unit there
+function MilitaryTM.MedianOf(LINE)
+	return medianAt(LINE, "lineAtX") or LINE.x, medianAt(LINE, "lineAtZ") or LINE.z
+end
+
 --the army that pushes arrives, once for a target, when its median point is in the cell of the target (order 104, pandaro):
 --half of it is there on either axis, whatever the ones far behind; or as far behind it as its middle row (deepX, deepZ),
 --where that point is with all at their places. Then it holds it: a line push hold once a minute while there
@@ -1535,7 +1541,7 @@ function MilitaryTM:linePush(LINE, frame)
 	if LINE.anchor ~= FRONT_KEY or not T then
 		return
 	elseif tactictm.phase == "advance" then
-		local grid, x, z = self.ai.gridgm, medianAt(LINE, "lineAtX"), medianAt(LINE, "lineAtZ")
+		local grid, x, z = self.ai.gridgm, MilitaryTM.MedianOf(LINE)
 		if grid:RawPosToIndex(x, z) == T.i or grid:RawPosToIndex(x + LINE.deepX, z + LINE.deepZ) == T.i then
 			LINE.holdFrame = frame
 			tactictm:pushArrives(LINE, frame)

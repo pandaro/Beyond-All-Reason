@@ -218,7 +218,7 @@ The files of `TacticTM` beyond `tactic_tm.lua`:
 | File | What it holds |
 | --- | --- |
 | `tactic_line.lua` | the front line of the alliance, the section and the lane of each team, where the team may work; the points of a place won and of the commander move only the line of their own team; a point on the line that is destroyed stays, for all the teams, as long as the army of the team that had it holds there (`fallenLook`; order 138, pandaro): once out it does not come back, unless it is built again |
-| `tactic_push.lua` | the phase of the army and its counts (`newPhase`), whether there is a fight; the gather, the start, the change of target, the end; fight or go back; who may pass the line (`MayGo`) |
+| `tactic_push.lua` | the phase of the army and its counts (`newPhase`), whether there is a fight; the gather, around the median of the units on each axis, as for the arrival, so one far alone does not hold it (`MilitaryTM.MedianOf`; order 140, pandaro), the start, the change of target, the end; fight or go back; who may pass the line (`MayGo`) |
 | `tactic_reinforce.lua` | the block that goes from the line to the army that is out: whether it goes, who is in it, when it is over |
 | `tactic_target.lua` | the target of the army: the cells in the race (`raceCells`), their vote, 14 items (`voteCells`), the look at the first ones (`targetWins`), the trust in what is known, the vote on the march (`marchVote`) |
 | `tactic_leak.lua` | which enemy groups are a leak in our land, where the group of raiders stands with one lost, when a leak ends |

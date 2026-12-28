@@ -17,7 +17,8 @@ shard_include("utility")
 --A push (order 53), one at a time, to the target of the vote (order 104, pushVote: tactic_target.lua), only with the army
 --on the line (order 59: never from back), not where it holds (Holds), our advanced lab not being built (t2Building). It
 --asks nobody that builds (order 104, pandaro: the army chooses by itself). First it gathers around
---its middle (order 139, pandaro), and goes, from where it is, once GATHER_SHARE of its units are within GATHER_REACH of
+--its middle (order 139, pandaro), its median point (order 140, pandaro: MilitaryTM.MedianOf; one unit far alone does not
+--move it), and goes, from where it is, once GATHER_SHARE of its units are within GATHER_REACH of
 --it (gatherReach: farther for a big army in its rows), never before (order 88). Its places are around the middle it had
 --when the gather started, out of the fire of the enemy towers, and stay there; the part is taken from the middle of now,
 --so it is gathered wherever its units come together, and one that is together already goes at once. It gathers only while GATHER_SHARE of the
@@ -101,7 +102,7 @@ function TacticTM:initPush() --the state of the army, and its push
 	self.COUNTS = MilitaryTM.NewCounts() ---@type table<string, number> the LINE.PHASE of the last army: for the line phase of one gone
 	self.retreats = 0 ---@type integer the times it went back
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
-	self.gatherX, self.gatherZ = nil, nil ---@type number?, number? in the gather its middle when it started: its places are there
+	self.gatherX, self.gatherZ = nil, nil ---@type number?, number? in the gather its median point when it started: its places are there
 	--the last count of the army, where it is, at the line, at the line without the place won, at a target and at an attack (readAt)
 	self.READS = { here = { at = "here" }, line = { at = "line" }, home = { at = "home" } } ---@type table<string, table>
 	self.READS.target, self.READS.attack = { at = "target" }, { at = "attack" }
@@ -514,16 +515,16 @@ function TacticTM:gathered(LINE, x, z) --GATHER_SHARE of the units of the line a
 	return self.ai.militarytm:unitsNear(LINE, x, z, gatherReach(LINE)) >= GATHER_SHARE * LINE.count
 end
 
-local FAR = {} ---@type number[] elmos from the middle of the army to each of its units, used again
+local FAR = {} ---@type number[] elmos from the median point of the army to each of its units, used again
 
---how the army stands around its middle of now (order 139, pandaro): the part of its units, from 0 to 1, within
+--how the army stands around middleX, middleZ, its median point of now (order 140, pandaro): the part of its units, from 0 to 1, within
 --gatherReach of it, and how far they are on average. How far each one is, in FAR
-function TacticTM:gatherLook(LINE)
+function TacticTM:gatherLook(LINE, middleX, middleZ)
 	local reach, near, sum, count = gatherReach(LINE), 0, 0, 0
 	for n = 1, LINE.count do
 		local x, z = LINE.MEMBERS[n]:Position()
 		if x then
-			local far = Toolbox.Distance(x, z, LINE.x, LINE.z)
+			local far = Toolbox.Distance(x, z, middleX, middleZ)
 			near, sum, count = near + (far <= reach and 1 or 0), sum + far, count + 1
 			FAR[count] = far
 		end
@@ -532,7 +533,7 @@ function TacticTM:gatherLook(LINE)
 	return near / LINE.count, count > 0 and sum / count or 0
 end
 
---how wide the army is, for the black box: elmos from its middle within which GATHER_SHARE of its units are (FAR)
+--how wide the army is, for the black box: elmos from its median point within which GATHER_SHARE of its units are (FAR)
 local function gatherWide(LINE)
 	table.sort(FAR)
 	return FAR[math.ceil(GATHER_SHARE * LINE.count)] or 0
@@ -632,11 +633,16 @@ function TacticTM:pushStart(frame)
 			self:pushVoteLine("switch", frame)
 		end
 	end
-	if self.phase ~= "gather" and not self:gatherStart(LINE, count, frame) then
+	local starts = self.phase ~= "gather"
+	if starts and not self:gatherStart(LINE, count, frame) then
 		return
 	end
 	---@cast LINE table
-	local part, far = self:gatherLook(LINE)
+	local x, z = self.gatherX, self.gatherZ
+	if not starts then
+		x, z = MilitaryTM.MedianOf(LINE)
+	end
+	local part, far = self:gatherLook(LINE, x, z)
 	local GATHER = self.ai.signalsam:GatherAt(self.teamId, part, far)
 	if part < GATHER_SHARE or not self:mayStart(GATHER, frame) then
 		return
@@ -756,7 +762,7 @@ function TacticTM:armySparse()
 	return (LINE and LINE.force or 0) < GATHER_SHARE * militarytm:armyMetal()
 end
 
---a gather starts, if nothing stops it, its target in GATHER, its places around the middle of the army: true if so; else a line pushwait with the first reason (nofront, back, hold,
+--a gather starts, if nothing stops it, its target in GATHER, its places around the median point of the army: true if so; else a line pushwait with the first reason (nofront, back, hold,
 --t2, returning, sparse, nocell: no cell in the race, estimate: the army wins none, guess: it wins one by the enemy read
 --alone)
 function TacticTM:gatherStart(LINE, count, frame)
@@ -774,12 +780,12 @@ function TacticTM:gatherStart(LINE, count, frame)
 	end
 	---@cast best table
 	self:newPhase("gather", LINE, frame)
-	self.gatherX, self.gatherZ = LINE.x, LINE.z
+	self.gatherX, self.gatherZ = MilitaryTM.MedianOf(LINE)
 	local G = self:targetOf(best, self.GATHER)
 	self.waitReason = nil
 	self.ai.militarytm:joinOpens()
 	self.ai.militarytm:sendPushScout(G.x, G.z, frame)
-	local extra = string.format(" centreX=%d centreZ=%d", LINE.x, LINE.z)
+	local extra = string.format(" centreX=%d centreZ=%d", self.gatherX, self.gatherZ)
 	self:pushText(G, "gather", frame, count, LINE.force, 0, 0, G.targetRatio, nil, extra)
 	self:pushVoteLine("gather", frame)
 	return true
@@ -859,7 +865,7 @@ end
 --(MilitaryTM:linePush), whose push goes on: it is still PUSH. Order 137: a start with
 --" memory=0.450 known=2000 guess=900 would=yes", the memory and the army known (memoryText), the enemy guessed at the
 --target (guessed) and if the army would go against the one read alone, then
---" wide=420" (gatherWide). Order 139: a gather with " centreX=2800 centreZ=2300", the middle of the army; a
+--" wide=420" (gatherWide). Order 139: a gather with " centreX=2800 centreZ=2300", the median point of the army; a
 --switch, of the old target, and an end with " found=900 foundkill=1100", the most enemy that might fire at our unit with
 --the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory and the army known then too. Order 140: a switch from a place won with why=onward
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
