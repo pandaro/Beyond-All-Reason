@@ -787,6 +787,22 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.same({ 0, 0, 0, 0 }, SgoAlly.gasw(KNOWN.THREAT))
 		end)
 
+		it("tells the threat of the buildings under way in our sight now (order 136)", function()
+			seen(11, "turret", 1)
+			seen(12, "turret", 1)
+			world.units[12].nanoframe = true
+			round()
+			local BLOB = blobAt("STATIC", 1)
+			local own = enemyam.STATICS[12].UNIT.THREAT.G
+			assert.is_true(own > 0)
+			assert.equal(own, enemyam:YardThreat(BLOB, "G"))
+			assert.equal(2 * own, world.env.EnemyAM.BlobThreat(BLOB, "G"))
+			world.units[12].hidden = true
+			assert.equal(0, enemyam:YardThreat(BLOB, "G"))
+			world.units[12].hidden, world.units[12].nanoframe = nil, nil
+			assert.equal(0, enemyam:YardThreat(BLOB, "G"))
+		end)
+
 		it("is made again only when it changed, at the turn after", function()
 			local made = 0
 			local makeStatics = enemyam.makeStatics

@@ -107,7 +107,8 @@ function MilitaryTM.ArmyRange(UNIT)
 end
 
 --the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is), by ControlAM:Estimate, that knows no
---squad: its force but the antiair (FightMetal), its circle (Circle) and its layer there. In self.FIGHT, used again: read it before the next one
+--squad: its force but the antiair (FightMetal), its circle (Circle) and its layer there. In self.FIGHT, used again: read it before the next one.
+--A line (anchor) is asked for only for the commander (TacticTM:pushEstimate), that counts an enemy tower under way whole
 function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
 	local FIGHT = self.FIGHT or ControlAM.NewFight()
 	self.FIGHT = FIGHT
@@ -117,7 +118,7 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
 		force = force - ((UNIT.metalCost or 0) - MilitaryTM.FightMetal(UNIT))
 	end
 	local circle, layer = self:Circle(SQUAD), self:layerAt(SQUAD, x, z)
-	return self.ai.controlam:Estimate(FIGHT, force, circle, layer, x, z, TARGET)
+	return self.ai.controlam:Estimate(FIGHT, force, circle, layer, x, z, TARGET, not SQUAD.anchor)
 end
 
 -- the contact

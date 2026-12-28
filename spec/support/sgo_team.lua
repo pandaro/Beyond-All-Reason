@@ -1230,6 +1230,9 @@ local function newAI(world)
 		UnderWay = function(self, unitID)
 			return world.env.EnemyAM.UnderWay(self, unitID)
 		end,
+		YardThreat = function(self, ...)
+			return world.env.EnemyAM.YardThreat(self, ...)
+		end,
 		YardFire = function(self)
 			return world.env.EnemyAM.YardFire(self)
 		end,

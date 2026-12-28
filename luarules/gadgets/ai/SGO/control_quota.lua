@@ -424,8 +424,8 @@ function ControlAM:CloserEnemies(layer, radius, fromX, fromZ, x, z)
 end
 
 --the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer
---(EnemyAM.BlobThreat)
-local function addEnemies(enemyam, FIGHT, x, z, TARGET, layer)
+--(EnemyAM.BlobThreat); with army, without the towers under way in our sight (YardThreat)
+local function addEnemies(enemyam, FIGHT, x, z, TARGET, layer, army)
 	local circle, blobs, known, metal = FIGHT.radius, 0, 0, 0
 	for k = 1, #KINDS do
 		local BLOBS = enemyam:Blobs(KINDS[k])
@@ -434,7 +434,8 @@ local function addEnemies(enemyam, FIGHT, x, z, TARGET, layer)
 			if BLOB == TARGET or ControlAM.InFight(BLOB, x, z, circle, layer) then
 				blobs = blobs + 1
 				known = known + (BLOB.KNOWN.count > 0 and 1 or 0)
-				metal = metal + EnemyAM.BlobThreat(BLOB, layer)
+				local yards = army and enemyam:YardThreat(BLOB, layer) or 0
+				metal = metal + math.max(0, EnemyAM.BlobThreat(BLOB, layer) - yards)
 			end
 		end
 	end
@@ -443,11 +444,12 @@ end
 
 --the fight at x, z of a force of ours (metal) in layer, whose circle is radius, with TARGET, a blob of EnemyAM or nil,
 --counted wherever it is: the force and our turrets whose range on the layer covers x, z, over the metal of the enemy
---blobs within the circle that hits it; huge if none. In FIGHT too (NewFight), of who asks
-function ControlAM:Estimate(FIGHT, force, radius, layer, x, z, TARGET)
+--blobs within the circle that hits it; huge if none. With army, an enemy tower under way in our sight weighs nothing. In
+--FIGHT too (NewFight), of who asks
+function ControlAM:Estimate(FIGHT, force, radius, layer, x, z, TARGET, army)
 	FIGHT.radius, FIGHT.squad = radius, force
 	addTurrets(self.ai.alliesam, FIGHT, x, z, layer)
-	addEnemies(self.ai.enemyam, FIGHT, x, z, TARGET, layer)
+	addEnemies(self.ai.enemyam, FIGHT, x, z, TARGET, layer, army)
 	FIGHT.ours = FIGHT.squad + FIGHT.turrets
 	FIGHT.estimate = FIGHT.enemy > 0 and FIGHT.ours / FIGHT.enemy or HUGE
 	return FIGHT.estimate

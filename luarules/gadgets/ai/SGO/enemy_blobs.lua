@@ -8,6 +8,7 @@ shard_include("schedule")
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local STATIC = "STATIC" --the kind of the immobile ones: the others are the layers
+local NONE = {} ---@type table read only
 --the ground, where the squads fight, is made again at every turn (SGO 3, task 6: made once a round, its blobs were up
 --to 11 s old in a game of 8 SGO, and the estimate of a fight fell when they were made again, in 55 engagements out of
 --61 that fell); the other layers a kind a step, a step every Schedule.STEP frames, and then steps without them: slower
@@ -391,6 +392,20 @@ end
 --the metal of the blob that hits layer: of the units and the buildings seen, and of the dots and the memory
 function EnemyAM.BlobThreat(BLOB, layer)
 	return BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
+end
+
+--the part of BlobThreat of the buildings under way in our sight now (UnderWay): the immobile blobs are made again only
+--when a building comes or goes, not when one is finished
+function EnemyAM:YardThreat(BLOB, layer)
+	local threat = 0
+	for _, i in ipairs(BLOB.kind == STATIC and BLOB.CELLS or NONE) do
+		local CELL = self.ENEMY_STATIC:GetMarked(i)
+		for _, BUILDING in ipairs(CELL and CELL.BUILDINGS or NONE) do
+			local own = BUILDING.UNIT.THREAT[layer]
+			threat = threat + (own > 0 and self:UnderWay(BUILDING.id) and own or 0)
+		end
+	end
+	return threat
 end
 
 function EnemyAM:addBuildings(BLOB, BUILDINGS) --of a cell

@@ -118,6 +118,34 @@ describe("SGO military_engage", function()
 			assert.same({ 0, 648 }, { militarytm.FIGHT.squad, SQUAD.force })
 		end)
 
+		it("a tower under way in our sight weighs nothing for a squad, whole for the commander (order 136)", function()
+			local enemyam, i = world.ai.enemyam, world.grid:RawPosToIndex(400, 100)
+			local LLT = world.DEFS[world.ids.armllt]
+			local TOWER = { id = 900, UNIT = LLT, INDEX = i, POS = { x = 400, y = 0, z = 100 } }
+			SgoTeam.place(world, 900, "armllt", i, 400, 100, SgoTeam.ENEMY_TEAM)
+			local BLOB = M.newBlob(1, 400, 100, LLT.THREAT.G + 100) -- with a finished one of 100
+			BLOB.kind, BLOB.CELLS, world.blobs.STATIC[1] = "STATIC", { i }, BLOB
+			enemyam.ENEMY_STATIC.GetMarked = function(_, j)
+				return j == i and { BUILDINGS = { TOWER } } or nil
+			end
+			local tactictm, whole = world.ai.tactictm, 648 / (LLT.THREAT.G + 100)
+			tactictm.banzai = function()
+				return false
+			end
+			local LINE = setmetatable({ anchor = "front", x = 200, z = 100 }, { __index = SQUAD })
+			local function counted() -- the squad that forms, and if it leaves; the commander
+				local estimate = militarytm:Estimate(SQUAD, 200, 100, nil)
+				return { estimate, tactictm:formLeaves(SQUAD), tactictm:pushEstimate(LINE, 200, 100) }
+			end
+			SQUAD.force = 648
+			world.units[900].beingBuilt = true
+			assert.same({ 6.48, false, whole }, counted())
+			world.units[900].hidden = true
+			assert.same({ whole, whole < world.env.MilitaryTM.EXIT, whole }, counted())
+			world.units[900].hidden, world.units[900].beingBuilt = nil, nil
+			assert.same({ whole, whole < world.env.MilitaryTM.EXIT, whole }, counted())
+		end)
+
 		it("counts the target wherever it is, and the squad with it", function()
 			local TARGET = enemy(200 + 3 * CIRCLE, 100, 324)
 			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil))
