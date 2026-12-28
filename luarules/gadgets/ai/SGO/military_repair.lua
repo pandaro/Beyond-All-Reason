@@ -55,24 +55,29 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	if not LINE or behaviour.guard or frame < (behaviour.stepUntil or 0) then
 		return
 	end
-	local x, z = behaviour:Position()
-	if not x then
-		return
-	end
 	local range, reach, kind = behaviour.UNIT.maxRange or 0, 0, "unknown"
 	local attackerX, attackerZ, _ = nil, nil, nil ---@type number?, number?, number?
 	if ATTACKER then
 		attackerX, _, attackerZ = spGetUnitPosition(attackerID)
 	end
-	local toX, toZ, before = x, z, -1
 	if attackerX then
 		reach, kind = ATTACKER.RANGE.G, ATTACKER.isImmobile and "building" or "mobile"
+		if reach <= range then
+			return
+		end
+	end
+	local x, z = behaviour:Position()
+	if not x then
+		return
+	end
+	local toX, toZ, before = x, z, -1
+	if attackerX then
 		local far = reach + MilitaryTM.LINE_SPACING
 		before = mathSqrt(Toolbox.DistanceSquared(attackerX, attackerZ, x, z))
 		local called = LINE.fighting and behaviour.called == LINE.fightId
 		local stays = kind == "mobile" and called
 			or kind == "building" and self:weighed(LINE, attackerX, attackerZ, reach)
-		if reach <= range or stays or before >= far or before <= 0 then
+		if stays or before >= far or before <= 0 then
 			return
 		end
 		toX, toZ = attackerX + (x - attackerX) * far / before, attackerZ + (z - attackerZ) * far / before
