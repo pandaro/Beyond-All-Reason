@@ -101,11 +101,17 @@ describe("SGO TacticTM", function()
 			for id = 101, 104 do
 				finish(id)
 			end
+			tactictm:lineTurn()
+			local changes = tactictm.lineChanges
 			buildingstm:UnitDead(SgoTeam.engineUnit(world, 104))
 			world.units[104] = nil
 			tactictm:lineTurn()
 			-- 101 is on the line now: from the edge, 101, 102, the edge
 			assert.same({ cell(4, 1), cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
+			assert.equal(changes + 1, tactictm.lineChanges)
+			tactictm.lineDirty = true -- made again, the same
+			tactictm:lineTurn()
+			assert.equal(changes + 1, tactictm.lineChanges)
 		end)
 
 		-- order 94: the turn of TacticTM looks at it, BuildingsTM no more

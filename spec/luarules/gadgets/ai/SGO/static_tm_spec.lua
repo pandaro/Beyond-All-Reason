@@ -121,6 +121,8 @@ describe("SGO StaticTM", function()
 		local function foe(unitID, name, x, z) -- a known building of the enemy
 			local i = world.grid:RawPosToIndex(x, z)
 			world.statics[unitID] = { id = unitID, UNIT = world.DEFS[ids[name]], INDEX = i, POS = { x = x, z = z } }
+			local armed = world.DEFS[ids[name]].maxRange > 0
+			world.ai.enemyam.towerChanges = world.ai.enemyam.towerChanges + (armed and 1 or 0)
 		end
 
 		local function place() -- its cell and the metal in range, and the place free again
@@ -161,6 +163,52 @@ describe("SGO StaticTM", function()
 				assert.same({}, place())
 			end
 		)
+
+		describe("with no place (order 136)", function()
+			local searches ---@type integer
+
+			before_each(function()
+				searches = 0
+				local gunCells = statictm.gunCells
+				statictm.gunCells = function(...)
+					searches = searches + 1
+					return gunCells(...)
+				end
+				assert.same({}, place())
+			end)
+
+			it("is not looked for again, till an enemy tower comes in range of a good place", function()
+				assert.same({}, place())
+				assert.equal(1, searches)
+				foe(901, "armllt", 1000, 384)
+				assert.equal(85, place()[2])
+				assert.equal(2, searches)
+				assert.equal(85, place()[2]) -- a place found is looked for every time
+				assert.equal(3, searches)
+			end)
+
+			it("is looked for again after a building, the line, a place forgiven; by another; elsewhere", function()
+				local function again() -- one search more, then none
+					place()
+					local after = searches
+					place()
+					assert.equal(after, searches)
+					return after
+				end
+				SgoTeam.place(world, 910, "armllt", 1, 1000, 900)
+				statictm:UnitDead(SgoTeam.engineUnit(world, 910))
+				assert.equal(2, again())
+				world.ai.tactictm.lineChanges = world.ai.tactictm.lineChanges + 1
+				assert.equal(3, again())
+				world.ai.buildingstm.forgiven = world.ai.buildingstm.forgiven + 1
+				assert.equal(4, again())
+				SgoTeam.place(world, 21, "armck", 1)
+				statictm:GunPlace(SgoTeam.behaviour(world, 21), ids.armguard)
+				assert.equal(5, searches)
+				world.units[20].x = world.units[20].x + world.grid.gridSize
+				assert.equal(6, again())
+			end)
+		end)
 
 		it("has room from the towers and from the other guns", function()
 			SgoTeam.place(world, 910, "armguard", 1, 1000, 900)

@@ -1233,6 +1233,7 @@ local function newAI(world)
 		LIST = world.enemies,
 		MEMORY = {}, -- the enemies out of the sight and the radar: a spec puts there the ones it needs
 		STATICS = world.statics,
+		towerChanges = 0, -- the spec that puts a tower in world.statics adds 1
 		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
 		ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true },
 		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },

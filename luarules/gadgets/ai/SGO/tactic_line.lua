@@ -49,6 +49,7 @@ function TacticTM:initLine()
 	self.FRONT_X, self.FRONT_Z = {}, {} ---@type number[], number[] the centres of the cells of the section, in order
 	self.FRONT_CELLS = {} ---@type integer[] the cells of the section, in order
 	self.frontCount = 0 ---@type integer
+	self.lineChanges = 0 ---@type integer the times the section changed so far
 	--the same three of the line without the points ahead, while the place won by the push is one (HomeLine); else none
 	self.HOME_CELLS, self.HOME_X, self.HOME_Z = {}, {}, {} ---@type integer[], number[], number[]
 	self.homeCount = 0 ---@type integer
@@ -583,6 +584,7 @@ function TacticTM:makeLine()
 	end
 	self.frontCount = count
 	if changed or count ~= oldCount then
+		self.lineChanges = self.lineChanges + 1
 		self:lineLine()
 		self:drawFront() --TO DELETE
 		self:DrawDebug()

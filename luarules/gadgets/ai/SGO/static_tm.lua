@@ -54,6 +54,10 @@ function StaticTM:Init()
 	self.roomRefused = 0 ---@type integer places refused by TowerRoom, with the black box (line towertry)
 	self.GUN_CELLS = {} ---@type integer[] the cells of gunCells, reused
 	self.GUN_METAL = {} ---@type table<integer, number?> cell -> the metal of enemy towers in the range of a gun there
+	--gun -> builder ID -> the cell where it stood when no place was found for it, till gunMissing empties it
+	self.GUN_MISSING = {} ---@type table<integer, table<integer, integer>?>
+	self.gunChanges = 0 ---@type integer the changes at its last look (gunMissing)
+	self.buildingChanges = 0 ---@type integer the buildings of buildingsChanged so far
 	self:initVote() --static_vote.lua
 end
 
@@ -69,7 +73,7 @@ function StaticTM:UnitDead(unit)
 end
 
 --a building of ours, or one that makes the line (an extractor or an armed building of the alliance), finished or gone:
---the points with no place for a tower of the air are looked at again
+--the points with no place for a tower of the air are looked at again, and the places of the guns (gunMissing)
 function StaticTM:buildingsChanged(unit)
 	local CARD = self.ai.alliesam:Unit(unit:ID())
 	if not CARD or not CARD.UNIT.isImmobile then
@@ -79,6 +83,7 @@ function StaticTM:buildingsChanged(unit)
 	if CARD.team ~= self.teamId and category ~= "mex" and category ~= TOWER_KEY then
 		return
 	end
+	self.buildingChanges = self.buildingChanges + 1
 	self:pointsAgain()
 end
 
@@ -328,13 +333,35 @@ end
 
 -- the place of a gun (order 131, pandaro)
 
+--the builders that found no place for the gun defID, by the cell where they stood: nobody since the last change of what may
+--give one: a known enemy tower new or gone, a building (buildingsChanged), the line, a place where an order failed as the
+--others again. Not the mobile enemies on the way: they change at every frame
+function StaticTM:gunMissing(defID)
+	local ai, MISSING = self.ai, self.GUN_MISSING
+	local changes = ai.enemyam.towerChanges + ai.tactictm.lineChanges + ai.buildingstm.forgiven + self.buildingChanges
+	if changes ~= self.gunChanges then --each of them only grows
+		self.gunChanges = changes
+		for gun in pairs(MISSING) do
+			MISSING[gun] = nil
+		end
+	end
+	local BUILDERS = MISSING[defID] or {}
+	MISSING[defID] = BUILDERS
+	return BUILDERS
+end
+
 --the place of the gun defID (LongGuns) of the builder: behind our line (TacticTM:BehindLine; anywhere without a line) and
 --out of the fire of the known enemy towers, where it has the most metal of these towers in its range; of the cells from
 --the best, the first that the builder may make (mayDefend) and that is safe for it (ControlAM:SafeTo), with a free place
---(PlaceInCell) that still has one in range: promised, its key, x, z and the metal in range there; nil if none
+--(PlaceInCell) that still has one in range: promised, its key, x, z and the metal in range there; nil if none, and then
+--from the same cell it is not looked for again till something changes (gunMissing)
 function StaticTM:GunPlace(builder, defID)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not builderX then
+		return nil
+	end
+	local MISSING, cell = self:gunMissing(defID), self.ai.gridgm:RawPosToIndex(builderX, builderZ)
+	if cell and MISSING[builder.id] == cell then
 		return nil
 	end
 	local placementtm, controlam, builderstm = self.ai.placementtm, self.ai.controlam, self.ai.builderstm
@@ -353,6 +380,7 @@ function StaticTM:GunPlace(builder, defID)
 			end
 		end
 	end
+	MISSING[builder.id] = cell
 	return nil
 end
 
@@ -387,7 +415,7 @@ end
 
 --the cells for a gun of range (GunPlace) in GUN_CELLS, the best first for a builder at x, z, their metal in GUN_METAL: how
 --many. From every known enemy tower to the cells around it: they are fewer than the cells of the map. Sorted once by
---table.sort: they may be hundreds, and a builder with no place looks at all of them again at every turn
+--table.sort: they may be hundreds
 function StaticTM:gunCells(range, x, z)
 	local grid, METAL, CELLS, count = self.ai.gridgm, self.GUN_METAL, self.GUN_CELLS, 0
 	for i in pairs(METAL) do

@@ -716,7 +716,14 @@ end
 function EnemyAM:static() --the buildings seen, until they die: only the events change it
 	self.STATICS = {} ---@type table<integer, table?> unit ID -> BUILDING
 	self.staticVersion = 0 ---@type integer another number when ENEMY_STATIC or UNKNOWN_STATIC changes
+	self.towerChanges = 0 ---@type integer the armed buildings that came to STATICS or left it so far (towerChanged)
 	self.ENEMY_STATIC = self.ai.gridgm:NewLayer(resetStatic)
+end
+
+function EnemyAM:towerChanged(UNIT)
+	if (UNIT.maxRange or 0) > 0 then
+		self.towerChanges = self.towerChanges + 1
+	end
 end
 
 function EnemyAM:addStatic(unitID, UNIT, team) --once
@@ -732,6 +739,7 @@ function EnemyAM:addStatic(unitID, UNIT, team) --once
 	local BUILDING = { id = unitID, UNIT = UNIT, INDEX = i, POS = { x = x, y = y, z = z }, team = team }
 	BUILDING.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.STATICS[unitID] = BUILDING
+	self:towerChanged(UNIT)
 	self:toBase(team, unitID, UNIT, x, z)
 	local CELL = self.ENEMY_STATIC:Get(i)
 	self.ENEMY_STATIC:Mark(i)
@@ -748,6 +756,7 @@ function EnemyAM:removeStatic(unitID)
 	end
 	self.antiairFrame = -1 --Antiair is read again
 	self.STATICS[unitID] = nil
+	self:towerChanged(BUILDING.UNIT)
 	self:offBase(BUILDING.team, unitID)
 	self:staticChanged()
 	self:RemoveStaticThreat(BUILDING)
