@@ -70,6 +70,9 @@ end
 
 function StaticTM:UnitDead(unit)
 	self:buildingsChanged(unit)
+	for _, BUILDERS in pairs(self.GUN_MISSING) do
+		BUILDERS[unit:ID()] = nil
+	end
 end
 
 --a building of ours, or one that makes the line (an extractor or an armed building of the alliance), finished or gone:
@@ -335,14 +338,17 @@ end
 
 --the builders that found no place for the gun defID, by the cell where they stood: nobody since the last change of what may
 --give one: a known enemy tower new or gone, a building (buildingsChanged), the line, a place where an order failed as the
---others again. Not the mobile enemies on the way: they change at every frame
+--others again, a place let go by a builder. Not the mobile enemies on the way: they change at every frame
 function StaticTM:gunMissing(defID)
 	local ai, MISSING = self.ai, self.GUN_MISSING
-	local changes = ai.enemyam.towerChanges + ai.tactictm.lineChanges + ai.buildingstm.forgiven + self.buildingChanges
+	local changes = ai.enemyam.towerChanges + ai.tactictm.lineChanges + ai.buildingstm.forgiven
+	changes = changes + ai.builderstm.placesLeft + self.buildingChanges
 	if changes ~= self.gunChanges then --each of them only grows
 		self.gunChanges = changes
-		for gun in pairs(MISSING) do
-			MISSING[gun] = nil
+		for _, BUILDERS in pairs(MISSING) do
+			for unitID in pairs(BUILDERS) do
+				BUILDERS[unitID] = nil
+			end
 		end
 	end
 	local BUILDERS = MISSING[defID] or {}

@@ -143,6 +143,7 @@ function BuildersTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.BUILDERS = {} ---@type table<integer, table?> unit ID -> its BuildersB
 	self.LIST = {} ---@type table[] the same in a row, in the order they came
+	self.placesLeft = 0 ---@type integer the places that a builder let go with no building there, so far (release)
 	self.noPlace = false ---@type boolean the last search of a place (tryPlace, tryBuildpower, tryTower) found none
 	self.retryLast = 0 ---@type integer the place in LIST of the last builder that looked for a job again (Update)
 	self.FACTION = nil ---@type FactionList? of the team: the side of its first builder
@@ -477,6 +478,7 @@ function BuildersTM:release(builder)
 		self.ai.buildingstm:ReclaimFailed(builder.key, builder.id, builder.buildingID)
 	elseif builder.key and not builder.buildingID then
 		self.ai.buildingstm:Release(builder.key, builder.id)
+		self.placesLeft = self.placesLeft + 1
 	end
 	builder:Clear()
 end
