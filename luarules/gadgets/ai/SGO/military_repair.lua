@@ -51,8 +51,9 @@ end
 --the cell of the unit under the fire of known towers (EnemyAM:TowersAt), to the place of clearOfTowers;
 --not close to the target of a push under towers (weighed). Never one of the group of raiders (order 124, pandaro: hit, they
 --go on with what they do).
---A MOVE, with its timeout (MilitaryB:TimeoutTo); until then (stepUntil) linePlace and arcPlaces give it no order and a
---new hit no step; then it is back as before (its place and its arc given again). A line stepback in the black box
+--A MOVE, with its timeout (MilitaryB:TimeoutTo); until it arrives (stepArrived), or its timeout (stepUntil), linePlace
+--and arcPlaces give it no order and a new hit no step; then it is back as before (its place and its arc given again). A
+--line stepback in the black box
 function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	local LINE = behaviour.post and self.LINES[behaviour.post]
 	if not LINE or behaviour.guard or frame < (behaviour.stepUntil or 0) then
@@ -102,6 +103,15 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 		local by = attackerX and ATTACKER.name or "unknown"
 		local line = string.format(text, behaviour.UNIT.name, by, kind, range, reach, before, after, moved, x, z)
 		DebugGM.BB(frame, self.teamId, "stepback", line)
+	end
+end
+
+--idle within LINE_MOVE of the place of its last order: the step back is over. Idle elsewhere, it did not arrive
+function MilitaryTM:stepArrived(behaviour)
+	local x, z = behaviour:Position()
+	local TO, far = behaviour.PARAMS, MilitaryTM.LINE_MOVE
+	if x and Toolbox.DistanceSquared(x, z, TO[1], TO[3]) <= far * far then
+		behaviour.stepUntil = 0
 	end
 end
 

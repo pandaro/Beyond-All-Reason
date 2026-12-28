@@ -211,6 +211,19 @@ describe("SGO military_repair", function()
 			assert.same({ unit.id, CMD.MOVE, BASE_X + 300, BASE_Z }, lastOrder())
 		end)
 
+		it("arrived, it takes its place at the next turn; idle elsewhere, not yet", function()
+			militarytm:Damaged(unit, attackerOf("armhlt", BASE_X + 400, BASE_Z)) -- to BASE_X - 280
+			unit:OwnerIdle() -- still where it was hit
+			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, world.frame)
+			assert.equal(1, moves())
+			M.moveTo({ unit }, BASE_X - 280, BASE_Z)
+			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, world.frame) -- there, its idle not come
+			assert.equal(1, moves())
+			unit:OwnerIdle()
+			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, world.frame)
+			assert.same({ unit.id, CMD.MOVE, BASE_X + 300, BASE_Z }, lastOrder())
+		end)
+
 		it("of the group of raiders: nothing, from a tower, a mobile or an attacker unknown", function()
 			unit.guard = true
 			militarytm:Damaged(unit, attackerOf("armhlt", BASE_X + 400, BASE_Z))

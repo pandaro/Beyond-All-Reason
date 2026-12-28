@@ -241,12 +241,14 @@ function MilitaryTM:fallen(behaviour)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "fallen", text)
 end
 
---a unit has nothing more to do: a plane of the air, a rez in its cell
+--a unit has nothing more to do: a plane of the air, a rez in its cell, a unit of a line that stepped back
 function MilitaryTM:Idle(behaviour)
 	if behaviour.airKind then --a plane of the air (order 77, military_air.lua)
 		self:AirIdle(behaviour)
 	elseif behaviour.rez then
 		self:rezIdle(behaviour)
+	elseif behaviour.post then
+		self:stepArrived(behaviour)
 	end
 end
 
