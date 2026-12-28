@@ -246,6 +246,64 @@ describe("SGO Schedule", function()
 		end)
 	end)
 
+	-- the real UnitHandler and ShardAI of the framework, and one unit of ours whose behaviour writes what it is told
+	it("leaves the units out of the Update of every frame, and still tells them their events", function()
+		local world = VFS.Include("spec/support/sgo_team.lua").new()
+		local team, told = world.env, {}
+		for _, name in ipairs({ "unit", "unithandler", "shardai" }) do
+			team.VFS.Include("luarules/gadgets/ai/shard_runtime/" .. name .. ".lua")
+		end
+		team.shard_include("profile")
+		team.BehaviourFactory = team.class(team.AIBase)
+		team.BehaviourFactory.AddBehaviours = function(_, unit)
+			local behaviour = team.Behaviour()
+			for _, name in ipairs({ "OwnerCreated", "OwnerBuilt", "OwnerDamaged", "OwnerIdle", "OwnerDead", "GameEnd" }) do
+				behaviour[name] = function()
+					told[#told + 1] = name
+				end
+			end
+			unit:AddBehaviour(behaviour)
+		end
+
+		local MODULES = team.VFS.Include("luarules/gadgets/ai/SGO/modules.lua")
+		local sgo = team.ShardAI()
+		sgo.game, sgo.ownUnitIds = world.game, { [7] = true }
+		sgo.modules = { MODULES[#MODULES]() }
+		sgo.unithandler = sgo.modules[1]
+		assert.equal("unithandler", sgo.unithandler:internalName())
+		sgo.unithandler:SetAI(sgo)
+		sgo.unithandler:Init()
+		sgo:BuildHandlers()
+		assert.same({}, sgo.handlers.Update)
+
+		local unit = {
+			ID = function()
+				return 7
+			end,
+			IsBeingBuilt = function()
+				return false
+			end,
+		}
+		sgo:UnitCreated(unit)
+		sgo:UnitBuilt(unit)
+		sgo:UnitGiven(unit) -- created and built again, for its new team
+		sgo:UnitDamaged(unit)
+		sgo:UnitIdle(unit)
+		sgo:GameEnd()
+		sgo.gameend = false
+		sgo:UnitDead(unit)
+		assert.same({
+			"OwnerCreated",
+			"OwnerBuilt",
+			"OwnerCreated",
+			"OwnerBuilt",
+			"OwnerDamaged",
+			"OwnerIdle",
+			"GameEnd",
+			"OwnerDead",
+		}, told)
+	end)
+
 	describe("with the measure", function()
 		it("writes no line without it, and reads no clock", function()
 			local A = object(module("A", "Update"))

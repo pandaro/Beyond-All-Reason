@@ -29,6 +29,11 @@ shard_include("military_tm")
 shard_include("debug_gm")
 shard_include("schedule")
 
+--the units of the team: the behaviours of SGO act on events alone, so with the empty Update of AIBase the framework leaves
+--the units out of the round of every frame (ShardAI:BuildHandlers)
+local SgoUnitHandler = class(UnitHandler)
+SgoUnitHandler.Update = AIBase.Update
+
 Profile.Install() --nothing with the profile off
 --the calendar of the modules (ai.lua); without ai.lua, as in the specs of the modules, every module runs every frame
 Schedule.Install(SGO and SGO.SCHEDULE or {}, DebugGM.LINES.schedule)
@@ -62,5 +67,5 @@ return {
 	LabsTM,
 	MilitaryTM,
 	DebugGM,
-	UnitHandler,
+	SgoUnitHandler,
 }
