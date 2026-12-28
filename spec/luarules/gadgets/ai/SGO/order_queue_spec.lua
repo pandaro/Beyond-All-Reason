@@ -121,6 +121,24 @@ describe("SGO OrderQueue", function()
 			assert.equal(2, #queuesOf(unit.id))
 		end)
 
+		it("the rest keeps every parameter of its commands, and none of an older queue", function()
+			local build = -world.ids.armsolar
+			local CMDS, PARAMS, OPTS = {}, {}, {}
+			for k = 1, RECORDS + 1 do
+				CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, { 100 + 10 * k, 0, 300 }, k > 1 and CMD.OPT_SHIFT or 0
+			end
+			CMDS[RECORDS + 1], PARAMS[RECORDS + 1] = build, { 400, 0, 300, 2 }
+			M.moveTo({ unit }, 100 + 10 * RECORDS, 300)
+			unit:GiveQueue(CMDS, PARAMS, OPTS, TIMEOUT)
+			unit:OwnerIdle()
+			local ORDERS = queuesOf(unit.id)
+			assert.same({ build, { 400, 10, 300, 2 } }, { ORDERS[2].commands[1], ORDERS[2].params[1] })
+			road(RECORDS + 1)
+			unit:OwnerIdle()
+			ORDERS = queuesOf(unit.id)
+			assert.same({ 100 + 10 * (RECORDS + 1), 10, 300 }, ORDERS[4].params[1])
+		end)
+
 		it("a lot of a lab beyond a message: the rest when the lab is idle", function()
 			SgoTeam.place(world, 600, "armlab", M.cell(2, 2), 432, 432)
 			local labB = SgoTeam.arrived(world, 600, "LabsB")

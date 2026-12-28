@@ -43,7 +43,9 @@ local function keep(REST, CMDS, PARAMS, OPTS, count)
 		local FROM = PARAMS and PARAMS[k]
 		if FROM then
 			local POINT = KEPT_PARAMS[k] or {}
-			POINT[1], POINT[2], POINT[3] = FROM[1], FROM[2], FROM[3]
+			for n = 1, math.max(#FROM, #POINT) do
+				POINT[n] = FROM[n]
+			end
 			KEPT_PARAMS[k] = POINT
 		else
 			KEPT_PARAMS[k] = false
