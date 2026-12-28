@@ -559,8 +559,9 @@ function MilitaryTM:keyedText(COUNT, KEYS) --"a:1,b:0" of the keys in order
 	return table.concat(parts, ",")
 end
 
-function MilitaryTM:baseZoneAt(x, z) --the zone of the base, looked at again when the base centre moves
-	if x ~= self.baseX or z ~= self.baseZ then
+--the black box only (ControlAM:WhereFor): the zone of the base, looked at again when the base centre moves
+function MilitaryTM:baseZoneAt(x, z)
+	if DebugGM.BLACKBOX and (x ~= self.baseX or z ~= self.baseZ) then
 		self.baseX, self.baseZ = x, z
 		local zonesgm = self.ai.zonesgm ---@type table?
 		self.baseZone = zonesgm and zonesgm:BaseZone(x, z) or 0

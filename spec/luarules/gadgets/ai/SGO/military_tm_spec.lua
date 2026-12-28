@@ -158,7 +158,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 	end)
 
-	it("the zone of the base is looked at again when the base centre moves", function()
+	it("the zone of the base is looked at again when the base centre moves, with the black box only", function()
 		local asked = 0
 		world.ai.zonesgm = {
 			BaseZone = function()
@@ -166,6 +166,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				return 3
 			end,
 		}
+		militarytm:baseZoneAt(300, 300)
+		assert.equal(0, asked)
+		world.env.DebugGM.BLACKBOX = true
 		militarytm:baseZoneAt(300, 300)
 		militarytm:baseZoneAt(300, 300)
 		assert.same({ 1, 3 }, { asked, militarytm.baseZone })
