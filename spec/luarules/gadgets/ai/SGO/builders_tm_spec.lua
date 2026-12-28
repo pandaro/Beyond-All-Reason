@@ -879,6 +879,39 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		)
 
+		-- order 135, 132 item 2 (pandaro: it goes home and takes no job)
+		it("of level 2 goes home with no job, an advanced extractor free or not; back, it takes one", function()
+			energyFine()
+			world.ai.managementtm.OpeningOver = function()
+				return true
+			end
+			world.ai.alliesam.Base = function()
+				return 384, 384
+			end
+			SgoTeam.place(world, 40, "armack", cell(4, 3), 1000, 650)
+			local advanced = SgoTeam.behaviour(world, 40)
+			advanced:OwnerBuilt()
+			assert.same({ "mex", "mex2" }, { advanced.post, advanced.job })
+			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[ids.armwar], x = 1000, z = 760 }
+			world.orders = {}
+			builderstm:flee(world.frame)
+			assert.same({ true, "home" }, { world.ai.alliesam:Fled(40), advanced.fleeTo })
+			for frame = 60, 180, 60 do -- the turns look for a job again
+				world.frame = frame
+				builderstm:Update()
+			end
+			local count = 0
+			for _, order in ipairs(world.orders) do
+				count = count + (order.unit == 40 and 1 or 0)
+			end
+			assert.same({ 1, CMD.MOVE, 384, 384 }, { count, orderOf(40) })
+			assert.same({ nil, true }, { advanced.job, advanced.waiting })
+			world.ai.enemyam.LIST[1] = nil
+			world.frame = 240
+			builderstm:Update()
+			assert.same({ false, "mex2" }, { world.ai.alliesam:Fled(40), advanced.job })
+		end)
+
 		-- order 95: a tower does not go away, so it does not keep the builder in flight; it counts to flee
 		it("comes back with its health full to a place under an enemy tower, not under a mobile enemy", function()
 			local alliesam, enemyam = world.ai.alliesam, world.ai.enemyam
@@ -2784,6 +2817,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm:Update()
 			assert.are.same({ "wrecks", CMD.RECLAIM }, { engineer.job, (orderOf(50)) })
 			assert.is_nil(builderstm:counted(engineer) or nil) -- no post
+			SgoTeam.fled(world, 50, true) -- in flight no job, the wrecks still there (order 135)
+			builderstm:release(engineer)
+			builderstm:assign(engineer)
+			assert.are.same({ nil, true }, { engineer.job, engineer.waiting })
 		end)
 
 		-- order 60 (pandaro): the T2 first

@@ -694,8 +694,12 @@ end
 --order 60 (pandaro: treated as rez, only for the reclaim): an engineer of level 2 reclaims its cell of wrecks (as the
 --rez that reclaims, MilitaryTM:RezCell: safe, the closest to the base, one a cell for the rez and the engineers) by
 --RECLAIM on its area, a job wrecks. Order 72 (pandaro: a builder of level 2 never helps): else it waits, a line t2idle
---why=nowrecks, and the turns look at the wrecks again. True if it has a job
+--why=nowrecks, and the turns look at the wrecks again. In flight none, as every builder of level 2 (advancedJob). True if
+--it has a job
 function BuildersTM:engineerJob(builder)
+	if self.ai.alliesam:Fled(builder.id) then
+		return false
+	end
 	return self:engineerWrecks(builder) or self:t2Idle(builder, "nowrecks", "")
 end
 
@@ -728,9 +732,12 @@ function BuildersTM:nanoFirst(builder)
 end
 
 --the first advanced builder upgrades our extractors first (FirstT2Mex); then the job of its post
---(builders_posts.lua). Order 108: after one, an antiair tower
+--(builders_posts.lua). Order 108: after one, an antiair tower. In flight none of them (order 135, pandaro: it goes home
+--and takes no job)
 function BuildersTM:advancedJob(builder)
-	if self:AntiairJob(builder) then
+	if self.ai.alliesam:Fled(builder.id) then
+		return false
+	elseif self:AntiairJob(builder) then
 		return true
 	elseif self:FirstT2Mex(builder) and self:tryMex2(builder) then
 		builder.need = "t2first"
@@ -2112,7 +2119,7 @@ function BuildersTM:leave(builder, part, frame, ours, foes, why)
 	end
 end
 
-function BuildersTM:goHome(builder) --a job of the base, else to the middle of the base
+function BuildersTM:goHome(builder) --a job of the base (of level 2 none: advancedJob), else to the middle of the base
 	self:assign(builder)
 	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
 	if builder.waiting and baseX then
