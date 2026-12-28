@@ -66,8 +66,12 @@ function MilitaryTM:GuardMiddle()
 	return sumX / count, sumZ / count, count
 end
 
---the group is on the leak: the units that were not yet go now (LEAK.units counts them); why: see interceptGo
+--the black box only: the group is on the leak, the units that were not yet go now (LEAK.units counts them); why: see
+--interceptGo
 function MilitaryTM:GuardGo(LEAK, why, frame)
+	if not DebugGM.BLACKBOX then
+		return
+	end
 	for _, behaviour in ipairs(self.GUARDS) do
 		local x, z = behaviour:Position()
 		if x and behaviour.leakKey ~= LEAK.key then

@@ -1067,6 +1067,7 @@ describe("SGO military_intercept", function()
 			local before = #world.echoes
 			blob(7, 3, 2, 50)
 			look()
+			assert.same({ -3, 0 }, { tactictm.guardTarget.key, tactictm.LEAKS[1].units }) -- on it, no unit counted
 			world.blobs.G = {}
 			look()
 			world.covered = { [cell(3, 2)] = true }
