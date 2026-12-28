@@ -211,6 +211,44 @@ describe("SGO tactic_guard", function()
 			assert.equal(8, (look()))
 		end)
 
+		describe("that the group cannot get to (order 128)", function()
+			before_each(function()
+				world.ai.mapgm.Reachable = function(_, mtype, _, _, x)
+					return mtype == "amp" or x < 500 -- from x 500 on, water
+				end
+			end)
+
+			it("skipped, ours or of an ally; the farther one on land is taken", function()
+				blob(7, 600, 600)
+				assert.is_nil((look()))
+				blob(8, 1500, 400) -- of the ally, by its base
+				assert.is_nil((look()))
+				blob(9, 100, 1000)
+				assert.same({ 9, "mine" }, { look() })
+			end)
+
+			it("one unit that gets there is enough", function()
+				blob(7, 600, 600)
+				list[2].UNIT = setmetatable({ mtype = "amp" }, { __index = list[2].UNIT })
+				assert.same({ 7, "mine" }, { look() })
+			end)
+
+			it("the middle on a slope, one of its units where they get: taken", function()
+				blob(7, 600, 600)
+				world.enemies[1] =
+					{ id = 11, INDEX = world.grid:RawPosToIndex(600, 600), layer = "G", set = "los", x = 450, z = 600 }
+				world.enemyUnits[11] = world.enemies[1]
+				SgoTeam.place(world, 11, "armpw", 1, 450, 600, SgoTeam.ENEMY_TEAM)
+				assert.same({ 7, "mine" }, { look() })
+			end)
+
+			it("with nobody in the group the choice does not ask it", function()
+				militarytm.GUARDS = {}
+				blob(7, 600, 600)
+				assert.equal(7, (look()))
+			end)
+		end)
+
 		it("no unit in the group: its post is there all the same, for who comes; it helps nobody", function()
 			militarytm.GUARDS = {}
 			blob(7, 1500, 400) -- of the ally, by its base

@@ -9,7 +9,8 @@
 --One of ours: at once, always, the closest one, what is in sight before what is lost (the executor). None of ours: one of
 --an ally that is closer to the base of the ally than to the line, always; one closer to the line, only if our group is
 --closer to it than the group of the ally (SignalsAM: GUARD_X), from where they are. Once gone for an ally it is not
---weighed again: it leaves only when that leak is over, or for one of ours. Then back to where it waits.
+--weighed again: it leaves only when that leak is over, or for one of ours. Then back to where it waits. A leak that no unit
+--of the group can get to (ships, a land apart) is skipped (guardReaches).
 --Where it waits (guardWait): halfway between the middle of our base and the cell of our section with the least defence
 --(uncoveredCell). In a row: MilitaryTM:guardPlaces.
 --The black box: a line guard a minute (guardLine); a line leak event=hunt when the group
@@ -70,13 +71,32 @@ function TacticTM:helpWhy(LEAK, distance)
 	return closer and "closer" or nil
 end
 
+--a unit of the group can get to the leak: to its middle, that may be on a slope where nobody stands, or to one of its
+--units; true with no unit in the group
+function TacticTM:guardReaches(LEAK)
+	local mapgm, enemyam, GUARDS = self.ai.mapgm, self.ai.enemyam, self.ai.militarytm.GUARDS
+	for _, behaviour in ipairs(GUARDS) do
+		local mtype, x, z = behaviour.UNIT.mtype, behaviour:Position()
+		if x and mapgm:Reachable(mtype, x, z, LEAK.blobX, LEAK.blobZ) then
+			return true
+		end
+		for n = 1, x and LEAK.idCount or 0 do
+			local enemyX, enemyZ = enemyam:PlaceOf(LEAK.IDS[n])
+			if enemyX and mapgm:Reachable(mtype, x, z, enemyX, enemyZ) then
+				return true
+			end
+		end
+	end
+	return #GUARDS == 0
+end
+
 --the leak the group goes to and why (see the top), from x, z, the middle of its guards units; nil if none
 function TacticTM:guardChoose(x, z, guards)
 	local BEST, least, seen = nil, HUGE, false ---@type table?, number, boolean
 	for _, LEAK in ipairs(self.LEAKS) do
 		if self:InPart(LEAK.blobX, LEAK.blobZ) then
 			local distance, attack = Toolbox.DistanceSquared(x, z, LEAK.blobX, LEAK.blobZ), LEAK.control == "attack"
-			if attack and not seen or attack == seen and distance < least then
+			if (attack and not seen or attack == seen and distance < least) and self:guardReaches(LEAK) then
 				BEST, least, seen = LEAK, distance, attack
 			end
 		end
@@ -92,7 +112,7 @@ function TacticTM:guardChoose(x, z, guards)
 	for _, LEAK in ipairs(self.LEAKS) do
 		local distance = Toolbox.DistanceSquared(x, z, LEAK.blobX, LEAK.blobZ)
 		local why = LEAK.control == "attack" and distance < least and self:helpWhy(LEAK, distance)
-		if why then
+		if why and self:guardReaches(LEAK) then
 			BEST, least, bestWhy = LEAK, distance, why
 		end
 	end
