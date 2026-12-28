@@ -188,6 +188,22 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		end
 	)
 
+	it("no helper of level 1: the free and safe spots are not counted for an expander wanted", function()
+		local asked = 0
+		local SafeSpots = world.ai.placementtm.SafeSpots
+		world.ai.placementtm.SafeSpots = function(self)
+			asked = asked + 1
+			return SafeSpots(self)
+		end
+		assert.is_nil(builderstm:spotHelper())
+		assert.equal(0, asked)
+		outMany(21, 27)
+		assert.equal("helper", posts(27))
+		asked = 0
+		assert.equal(B[27], builderstm:spotHelper())
+		assert.equal(1, asked)
+	end)
+
 	it("an expander with no extractor keeps its post and helps; with one, it takes it when a job is done", function()
 		out(21)
 		out(22)

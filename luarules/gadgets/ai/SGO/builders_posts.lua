@@ -215,6 +215,9 @@ function BuildersTM:closestHelper(level, x, z) --the helper of the level closest
 end
 
 function BuildersTM:spotHelper() --the helper of level 1 closest to a free and safe spot, nil if none or no spot
+	if not self:firstHelper(1) then --before the spots, that are long to count
+		return nil
+	end
 	local placementtm, buildingstm = self.ai.placementtm, self.ai.buildingstm
 	local best, least = nil, math.huge ---@type table?, number
 	for n = 1, placementtm:SafeSpots() do
