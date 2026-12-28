@@ -183,6 +183,23 @@ describe("SGO military_rez", function()
 			end
 		)
 
+		it("behind the push it leaves its cell of wrecks to the others, and idle there it does not mark it", function()
+			local A, B = M.cell(3, 2), M.cell(4, 3)
+			world.wrecks = { [A] = { 100, 0 }, [B] = { 0, 50 } }
+			world.territory = { [A] = "ours", [B] = "ours" }
+			militarytm.Behind = function()
+				return 500, 300, 100, 150
+			end
+			local first, second = M.unit("armrectr"), M.unit("armrectr")
+			militarytm:turnSupports()
+			assert.same({ B, true }, { second.rezCell, militarytm:rezCellTaken(first, B) })
+			SgoTeam.armyIs(tactictm, "advance")
+			militarytm:turnSupports()
+			assert.is_false(militarytm:rezCellTaken(first, B))
+			militarytm:Idle(second)
+			assert.is_nil(second.rezLeft)
+		end)
+
 		it("leaves the cells of wrecks in the neutral territory (order 34)", function()
 			local A = M.cell(3, 2)
 			world.wrecks = { [A] = { 100, 0 } }

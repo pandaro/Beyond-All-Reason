@@ -135,7 +135,7 @@ function MilitaryTM:rezBehind(support, push)
 	end
 	support.heals = nil
 	local alt, why = self:RezAlt(support, x, z)
-	support.rezWhy = why
+	support.rezCell, support.rezWhy = nil, why --its cell of wrecks is free for another
 	local lastX, unitX, unitZ = support.rezX, support:Position()
 	local moved = not lastX or alt ~= support.rezAlt or Toolbox.DistanceSquared(x, z, lastX, support.rezZ) > move * move
 	if moved or unitX and self.ai.ecoam:WorkNear(self.teamId, support.id, support.UNIT, unitX, unitZ) then
