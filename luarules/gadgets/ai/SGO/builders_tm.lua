@@ -363,9 +363,9 @@ function BuildersTM:Idle(builder)
 end
 
 --what blocks the footprint of defID at x, z (facing 0, as the test of Idle), for the line: "cause=fixed by=<name>
---team=<whose>" for a building (whose: ours, ally or enemy) or a wreck (feature), "cause=mobile by=<name> team=<team>"
---for a unit that stands there, else "cause=terrain" with what BuildGM says of the place now (fits=true, false, or none
---without a class). Only a measure: nothing acts on it
+--whose=<whose>" for a building (ours, ally or enemy) or a wreck (feature), "cause=mobile by=<name> whose=<whose>" for a
+--unit that stands there, else what BuildGM says of the place now: "cause=terrain fits=false" if the ground does not take
+--the building, "cause=none" if it does (fits=true) or without a class (fits=none). Only a measure: nothing acts on it
 function BuildersTM:blockedCause(defID, x, z)
 	local UNIT = self.ai.armygm.DEFS[defID] ---@type table
 	local halfX, halfZ = UNIT.xsize * SQUARE / 2, UNIT.zsize * SQUARE / 2
@@ -373,23 +373,23 @@ function BuildersTM:blockedCause(defID, x, z)
 	for _, featureID in ipairs(spGetFeaturesInRectangle(x1, z1, x2, z2)) do
 		local FEATURE = self.ai.armygm.FEATURES[FeatureDefs[spGetFeatureDefID(featureID)].name]
 		if FEATURE.blocking then
-			return "cause=fixed by=" .. FEATURE.name .. " team=feature"
+			return "cause=fixed by=" .. FEATURE.name .. " whose=feature"
 		end
 	end
 	local mobile
 	for _, unitID in ipairs(spGetUnitsInRectangle(x1, z1, x2, z2)) do
 		local OTHER = self.ai.armygm.DEFS[spGetUnitDefID(unitID)]
 		if OTHER and OTHER.isImmobile then
-			return "cause=fixed by=" .. OTHER.name .. " team=" .. self:whose(unitID)
+			return "cause=fixed by=" .. OTHER.name .. " whose=" .. self:whose(unitID)
 		end
 		mobile = mobile or unitID
 	end
 	if mobile then
 		local OTHER = self.ai.armygm.DEFS[spGetUnitDefID(mobile)]
-		return "cause=mobile by=" .. (OTHER and OTHER.name or "?") .. " team=" .. tostring(spGetUnitTeam(mobile))
+		return "cause=mobile by=" .. (OTHER and OTHER.name or "?") .. " whose=" .. self:whose(mobile)
 	end
 	local fits = self.ai.buildgm:ClassOf(defID) and tostring(self.ai.buildgm:Fits(defID, x, z, 0)) or "none"
-	return "cause=terrain fits=" .. fits
+	return "cause=" .. (fits == "false" and "terrain" or "none") .. " fits=" .. fits
 end
 
 function BuildersTM:whose(unitID) --of a unit: ours, ally (another team of the alliance) or enemy
