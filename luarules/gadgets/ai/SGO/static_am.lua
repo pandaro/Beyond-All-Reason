@@ -2,7 +2,8 @@ shard_include("toolbox")
 shard_include("debug_gm")
 
 --where the defence of the alliance has holes: the cells where the armed enemies try to pass (traffic), the entries
---from there, and the cheapest paths of the land from the entries to what we have, with our turrets as weights. It
+--from there, and the free paths of the land from the entries to our bases. For the drawings and the line [SGO static]
+--alone, the cheapest paths to what we have too, with our turrets as weights (lookPaths, when they are asked). It
 --knows; it decides nothing. An enemy counts once when it enters a cell, in two grids: its metal, and its metal times
 --how close the cell was to our territory then. The traffic of a cell is read as its share of the cell with the most of
 --the second (the busiest cell is 1, the others in proportion), rounded to a tenth: at most 10 steps, and under 0.05 it
@@ -76,7 +77,7 @@ function StaticAM:Init()
 	--paths through it, at least 1, and cover. The most paths first, then the least cover. For the drawings and the stats
 	self.WEAK = {} ---@type table[]
 	self.coverVersion = -1 ---@type integer the one of AlliesAM at the last paths
-	self.stale = false ---@type boolean the paths are to make again
+	self.stale = false ---@type boolean the paths are to make again, when they are asked
 	self.dijkstras = 0 ---@type integer
 	self.nextStats = 1 ---@type integer the place in STATS_FRAMES
 	--the free paths (order 54): the closed cells now and the ones of the last paths, by cell and in a list
@@ -99,9 +100,6 @@ function StaticAM:Update()
 		self:reachFrom(GROUND)
 		if self:entriesDue() then
 			self:lookEntries(GROUND)
-		end
-		if self.stale or self.ai.alliesam.coverVersion ~= self.coverVersion then
-			self:penetrate(GROUND)
 		end
 		self:shutCells()
 		if self:closedChanged() or self.freeStale then
@@ -145,8 +143,10 @@ function StaticAM:Targets() --what the paths go to: kind (base, group or eco) an
 	return self.TARGETS
 end
 
---the cheapest path from the entries to the target in the cell i: its cost, and its cells from the entry; nil if none
+--the cheapest path from the entries to the target in the cell i: its cost, and its cells from the entry; nil if none.
+--For the drawings and the stats
 function StaticAM:Breach(i)
+	self:lookPaths()
 	local BREACH = self.BREACH[i]
 	if BREACH then
 		return BREACH.cost, BREACH.CELLS
@@ -482,8 +482,13 @@ end
 
 -- the paths: one Dijkstra from all the entries, the cover of the turrets on the steps
 
-function StaticAM:penetrate(GROUND)
-	self.stale, self.coverVersion = false, self.ai.alliesam.coverVersion
+function StaticAM:lookPaths() --BREACH, PATHS and WEAK again, if the entries, the targets or the cover changed since
+	local GROUND = self.ai.controlam.GROUNDS[MTYPE] ---@type table?
+	local coverVersion = self.ai.alliesam.coverVersion
+	if not (GROUND and GROUND.ready) or not self.stale and coverVersion == self.coverVersion then
+		return
+	end
+	self.stale, self.coverVersion = false, coverVersion
 	self.dijkstras = self.dijkstras + 1
 	self:costs()
 	local pathgm = self.ai.pathgm
@@ -615,6 +620,7 @@ function StaticAM:stats()
 		return
 	end
 	self.nextStats = self.nextStats + 1
+	self:lookPaths()
 	local base = FAR ---@type number the cheapest path to a base
 	for n, i in ipairs(self.TARGET_CELLS) do
 		local cost = self:Breach(i)
@@ -735,6 +741,7 @@ function StaticAM:drawBreach()
 end
 
 function StaticAM:drawWeak() --the chokes that paths go through
+	self:lookPaths()
 	for _, WEAK in ipairs(self.WEAK) do
 		if WEAK.kind == "choke" then
 			local label = string.format("weak %d paths cover %d", WEAK.paths, WEAK.cover)

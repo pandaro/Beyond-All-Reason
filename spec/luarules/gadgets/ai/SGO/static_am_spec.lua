@@ -538,24 +538,26 @@ describe("SGO StaticAM", function()
 			assert.equal(2 * 17 + 8 * 12 + 60, cost)
 		end)
 
-		it("are made again only when the cover, the entries or the targets change", function()
+		it("are made only when they are asked, again if the cover, the entries or the targets changed", function()
 			roads()
-			static:Update()
-			static:Update()
-			assert.equal(1, static.dijkstras)
+			local function asked() -- in the turn nothing asks: no drawing, no line
+				local before = static.dijkstras
+				static:Update()
+				assert.equal(before, static.dijkstras)
+				static:Breach(cell(9, 3))
+				return static.dijkstras
+			end
+			assert.same({ 1, 1 }, { asked(), asked() })
 			cover(5, 1, 300)
-			static:Update()
-			assert.equal(2, static.dijkstras)
+			assert.equal(2, asked())
 			seen(1, 3) -- the same entry
-			static:Update()
-			assert.equal(2, static.dijkstras)
+			assert.equal(2, asked())
 			seen(9, 1)
 			seen(9, 1) -- another, apart
 			turn()
-			assert.same({ 3, { cell(1, 3), cell(9, 1) } }, { static.dijkstras, static:Entries() })
+			assert.same({ 3, { cell(1, 3), cell(9, 1) } }, { asked(), static:Entries() })
 			points[1] = { kind = "group", COUNT = { ours = 1 }, ENTRY = { bot = cell(5, 1) } }
-			static:Update()
-			assert.equal(4, static.dijkstras)
+			assert.equal(4, asked())
 			assert.same({ "base", "group" }, { static:Targets()[1].kind, static:Targets()[2].kind })
 		end)
 
@@ -670,9 +672,9 @@ describe("SGO StaticAM", function()
 			static:Update()
 			static:Update()
 			assert.equal(2, static.freeSearches)
-			cover(9, 1, 300) -- AlliesAM alone: the paths, not the free ones
+			cover(9, 1, 300) -- AlliesAM alone: not the free paths
 			static:Update()
-			assert.same({ 2, 2 }, { static.freeSearches, static.dijkstras })
+			assert.equal(2, static.freeSearches)
 			seen(16, 3)
 			seen(16, 3) -- another entry
 			turn()
@@ -907,6 +909,7 @@ describe("SGO StaticAM", function()
 			territory[cell(8, 2)], territory[cell(9, 2)] = "ours", "ours"
 			seen(1, 2)
 			static:Update()
+			static:lookPaths()
 			local WEAK = static.WEAK
 			assert.same({ "choke", NECK, 2, 200 }, { WEAK[1].kind, WEAK[1].POINT, WEAK[1].paths, WEAK[1].cover })
 			assert.same({ "cell", cell(8, 2), 1 }, { WEAK[2].kind, WEAK[2].INDEX, WEAK[2].paths })
