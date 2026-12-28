@@ -486,7 +486,7 @@ end
 --in the turn: whether we have an advanced lab, or one is ordered, told to the allies (SignalsAM); a builder given that is still ours after GIFT_GRACE was not taken: it works for us
 function LabsTM:watchGift()
 	local GIFT = self.T2.GIFT
-	self.ai.signalsam:SetT2Lab(self.teamId, INPUTS.t2Labs(self) > 0)
+	self.ai.signalsam:SetT2Lab(self.teamId, self:Input("t2Labs") > 0)
 	if not GIFT.unitID or spGetGameFrame() - GIFT.frame <= GIFT_GRACE then
 		return
 	end
