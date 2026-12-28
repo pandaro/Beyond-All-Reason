@@ -159,24 +159,24 @@ describe("SGO tactic_guard", function()
 			return { tactictm.waitX, tactictm.waitZ }
 		end
 
-		it("halfway from the middle of the base to the only uncovered cell", function()
+		it("three quarters of the way from the middle of the base to the only uncovered cell", function()
 			DEFENCE = { 85, 85, 0, 85 }
-			assert.same({ (300 + 640) / 2, 470 }, wait())
+			assert.same({ 555, 555 }, wait())
 			assert.equal(world.grid:RawPosToIndex(640, 640), tactictm.waitCell)
 		end)
 
 		it("of two the farthest from the middle of the section, here x 512", function()
 			DEFENCE = { 85, 85, 0, 0 }
-			assert.same({ (300 + 896) / 2, 470 }, wait())
+			assert.same({ 747, 555 }, wait())
 			DEFENCE = { 0, 0, 0, 85 }
-			assert.same({ (300 + 128) / 2, 470 }, wait())
+			assert.same({ 171, 555 }, wait())
 		end)
 
 		it("all covered: the cell with the least defence; again when a tower is there", function()
 			DEFENCE = { 300, 85, 170, 300 }
-			assert.same({ (300 + 384) / 2, 470 }, wait())
+			assert.same({ 363, 555 }, wait())
 			DEFENCE[2] = 400
-			assert.same({ (300 + 640) / 2, 470 }, wait())
+			assert.same({ 555, 555 }, wait())
 			assert.equal(170, tactictm.waitDefence)
 		end)
 
@@ -347,7 +347,7 @@ describe("SGO tactic_guard", function()
 		look(1800)
 		look(2000)
 		local text = "guard event=minute income=14.5 want=218 metal=108 units=2 making=0"
-			.. " makingunits=0 x=214 z=470 cell=%d+ defence=0 leak=0$"
+			.. " makingunits=0 x=171 z=555 cell=%d+ defence=0 leak=0$"
 		assert.equal(1, #M.lines(text))
 		look(3600)
 		assert.equal(2, #M.lines("guard event=minute"))
