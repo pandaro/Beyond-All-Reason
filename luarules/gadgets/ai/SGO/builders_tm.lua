@@ -66,7 +66,7 @@ local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on bef
 BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander asks again for its LLT after it (CommanderTM)
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
-local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
+local ORDER_GRACE = 30 --@tune 15 60 frames before a builder is looked at after an order: a build order fails only if dropped
 BuildersTM.ORDER_GRACE = ORDER_GRACE --read by the dgun (CommanderB:Shooting)
 local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a step (every Schedule.STEP frames)
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
@@ -109,6 +109,13 @@ local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
 local spGetFeaturesInRectangle = Spring.GetFeaturesInRectangle
 local spGetFeatureDefID = Spring.GetFeatureDefID
 local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
+
+--the command that the builder carries out, nil if none: a WAIT is only the marker of BuildersB:Mark
+local function commandOf(unitID)
+	local cmdID = spGetUnitCurrentCommand(unitID)
+	return cmdID ~= CMD.WAIT and cmdID or nil
+end
+BuildersTM.CommandOf = commandOf --read by the flight (CommanderB:stopped)
 
 function BuildersTM:Name()
 	return "BuildersTM"
@@ -2006,11 +2013,7 @@ function BuildersTM:flee(frame)
 				end
 				self:release(builder)
 				builder:Wait()
-			elseif
-				builder.shelterID
-				and frame - builder.orderFrame > ORDER_GRACE
-				and not spGetUnitCurrentCommand(builder.id)
-			then
+			elseif builder.shelterID and frame - builder.orderFrame > ORDER_GRACE and not commandOf(builder.id) then
 				self:goHome(builder)
 			elseif not fled and x then
 				self:dropLost(builder, x, z, frame)
@@ -2162,11 +2165,12 @@ function BuildersTM:recheck(builder, frame)
 	end
 end
 
---its command is not there: the order failed (the engine drops a build order on a blocked place without a word), or a
---construction it was bound to stopped; or a building of another team stands now where it goes to build (placeTaken).
---A build order that the outbox refused never left: the place has no fault, it is given again, once
+--its command is not there: the order failed (the engine drops a build order on a blocked place without a word, and one
+--still on its way looks the same: dropped tells them apart), or a construction it was bound to stopped; or a building of
+--another team stands now where it goes to build (placeTaken). A build order that the outbox refused never left: the
+--place has no fault, it is given again, once
 function BuildersTM:check(builder)
-	local cmdID = spGetUnitCurrentCommand(builder.id)
+	local cmdID = commandOf(builder.id)
 	local counts = self.counts
 	if cmdID == CMD.MANUALFIRE then --the dgun in front of its order (CommanderB:Shoot, order 52): the order comes after
 		return
@@ -2203,10 +2207,27 @@ function BuildersTM:check(builder)
 	elseif cmdID == CMD.RECLAIM then --the engine reclaims the wreck on the place before it builds (order 53): it waits
 		return
 	elseif cmdID ~= -builder.defID and cmdID ~= CMD.MOVE then
-		self:buildFailed(builder, builder.refused >= 2 and "refused" or "dropped")
+		if builder.refused >= 2 then
+			self:buildFailed(builder, "refused")
+		elseif self:dropped(builder) then
+			self:buildFailed(builder, "dropped")
+		end
 	elseif builder.defID and self:stuck(builder) then
 		self:buildFailed(builder, "stuck")
 	end
+end
+
+--the engine dropped the build order: its marker (BuildersB:Mark) is the last command, and the build is not before it. The
+--orders of a team arrive in the order they are given, so with no marker yet the build may still be on its way: false, and
+--the marker is sent, once an order. Not while a rest of its queue waits for the end of the part before
+function BuildersTM:dropped(builder)
+	local lastID, _, _, orderFrame = spGetUnitCurrentCommand(builder.id, -1)
+	if lastID == CMD.WAIT and orderFrame == builder.orderFrame then
+		return spGetUnitCurrentCommand(builder.id, -2) ~= -builder.defID
+	elseif builder.markFrame ~= builder.orderFrame and not OrderQueue.Waits(builder) then
+		builder:Mark()
+	end
+	return false
 end
 
 --a build order failed on its place, why (dropped by the engine, refused by the outbox twice, stuck): counted, the place

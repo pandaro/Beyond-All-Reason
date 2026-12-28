@@ -39,6 +39,7 @@ function BuildersB:Init()
 	self.fleeJob = nil ---@type string? the job it left
 	self.post = nil ---@type string? its post: eco, expansion, static, of level 2 mex; nil a helper (builders_posts.lua)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
+	self.markFrame = -ORDER_NEVER ---@type integer the orderFrame of the last order with a marker behind it (Mark)
 	self.lastOrder = "none" ---@type string
 	self.checkFrame = 0 ---@type integer when a builder that helps last looked at the needs
 	--order 57: when it arrives at the place of its last build order, by the road it was given (order); where it was at
@@ -65,6 +66,8 @@ function BuildersB:Init()
 	self.MOVE_PARAMS = { 0, 0, 0 } ---@type number[]
 	self.AREA_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, radius (ReclaimArea)
 	self.COMMANDS, self.PARAMS, self.OPTIONS = {}, {}, {} ---@type integer[], table[], integer[] a queue (order)
+	self.MARK_COMMANDS = { CMD.REMOVE, CMD.WAIT } ---@type integer[] the queue of Mark
+	self.MARK_PARAMS, self.MARK_OPTIONS = { { CMD.WAIT }, { 0 } }, { CMD.OPT_ALT, CMD.OPT_SHIFT } ---@type number[][], integer[]
 	self.MOVES = {} ---@type number[][] the places of its MOVE commands (queueMove)
 	self:SetPriority(PRIORITY)
 	self.ai.builderstm:Add(self)
@@ -156,6 +159,15 @@ end
 --the build order of its job again, that the outbox refused (BuildersTM:check): the job and the place promised stay
 function BuildersB:BuildAgain()
 	self:order(-self.defID, self.BUILD_PARAMS, self.x, self.z)
+end
+
+--a marker behind its last order: a WAIT at the end of its queue, with the frame of that order, that the engine never
+--drops; the marker before it goes. Seen there, the order has arrived too (BuildersTM:dropped); the next order takes it away
+function BuildersB:Mark()
+	self.MARK_PARAMS[2][1] = self.orderFrame
+	if OrderQueue.Give(self, self.MARK_COMMANDS, self.MARK_PARAMS, self.MARK_OPTIONS, nil) then
+		self.markFrame = self.orderFrame
+	end
 end
 
 --guard the building: it helps while it is built, and the order does not end with it, so the builder is never idle

@@ -24,6 +24,7 @@ local SgoTeam = {
 		INSERT = 1,
 		MANUALFIRE = 105,
 		MOVE_STATE = 50,
+		REMOVE = 2,
 		OPT_SHIFT = 32,
 		OPT_ALT = 128,
 	},
@@ -691,8 +692,17 @@ local function newSpring(world)
 				return 2, unit.moveState or 0
 			end
 		end,
-		GetUnitCurrentCommand = function(unitID) -- and the first parameter: world.units[unitID].cmdParam
-			return world.units[unitID].cmd, nil, nil, world.units[unitID].cmdParam
+		-- the first command, or the last ones (index -1, -2), and the first parameter: world.units[unitID].cmd and
+		-- cmdParam, then lastCmd if there is another, then a WAIT with the parameter mark (SgoTeam.markerArrived)
+		GetUnitCurrentCommand = function(unitID, index)
+			local unit = world.units[unitID]
+			local last = (index or 1) < 0
+			if unit.mark and (index == -1 or not last and unit.cmd == nil) then
+				return SgoTeam.CMD.WAIT, nil, nil, unit.mark
+			elseif last and unit.lastCmd then
+				return unit.lastCmd
+			end
+			return unit.cmd, nil, nil, unit.cmdParam
 		end,
 		GetUnitWeaponState = function(unitID, weapon, state) -- world.units[unitID].RELOADS: weapon -> its reloadFrame
 			local RELOADS = state == "reloadFrame" and world.units[unitID].RELOADS
@@ -1899,6 +1909,18 @@ function SgoTeam.given(world, unitID, oldTeam)
 			end
 		end
 	end
+end
+
+-- the last marker given to the builder (BuildersB:Mark) reaches the end of its queue: true, false if none was given
+function SgoTeam.markerArrived(world, unitID)
+	for n = #world.orders, 1, -1 do
+		local order = world.orders[n]
+		if order.unit == unitID and order.commands[2] == SgoTeam.CMD.WAIT then
+			world.units[unitID].mark = order.params[2][1]
+			return true
+		end
+	end
+	return false
 end
 
 -- the death, as AlliesAM has it before the team modules: out of the lists, its card dead

@@ -863,6 +863,17 @@ describe("SGO CommanderB (order 49)", function()
 				assert.equal(1, lines("commander unit=10 event=uncloak why=income to=army income=900"))
 			end)
 
+			it("stopped it hides with the marker of its last order in its queue too (order 124)", function()
+				ARMY.x = 300
+				enemies(4)
+				world.ai.economytm.NOW.energy.income = 1000
+				flee(90)
+				world.units[10].cmd = nil
+				world.units[10].mark = commander.orderFrame
+				turns(3)
+				assert.same({ 1 }, given(37382))
+			end)
+
 			it("hidden with no energy for a second of the cloak: no more, and not again in that flight", function()
 				ARMY.x = 300
 				enemies(4)

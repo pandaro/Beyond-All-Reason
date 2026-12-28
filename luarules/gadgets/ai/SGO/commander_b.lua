@@ -206,7 +206,7 @@ end
 
 function CommanderB:stopped(frame) --with no job, and its last order over
 	local late = frame - self.orderFrame > BuildersTM.ORDER_GRACE
-	return late and not self.job and not spGetUnitCurrentCommand(self.id)
+	return late and not self.job and not BuildersTM.CommandOf(self.id)
 end
 
 --the cloak on or off, one order; "[SGO bb] <frame> <team> commander unit=10 event=cloak to=army income=1200 energy=900

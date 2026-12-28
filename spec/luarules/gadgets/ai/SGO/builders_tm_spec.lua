@@ -1327,15 +1327,93 @@ describe("SGO BuildersTM and BuildersB", function()
 			commander:OwnerBuilt()
 		end)
 
-		it("that is not in the queue of the builder after a while failed: another place, the next job", function()
+		-- the engine dropped the order of the commander: its marker arrives, the build is not there
+		local function dropped()
+			builderstm:Update()
+			assert.is_true(SgoTeam.markerArrived(world, 10))
+			builderstm:Update()
+		end
+
+		it("that the engine dropped failed: another place, the next job", function()
 			world.units[10].cmd = -ids.armmex
 			world.frame = ORDER_GRACE + 1
 			builderstm:Update()
 			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(10) })
 			world.units[10].cmd = nil
-			builderstm:Update()
+			dropped()
 			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
 			assert.are.equal(1, builderstm.counts.failed)
+		end)
+
+		-- order 124: the lag grows with the speed of the game, and an order not there yet looks like one dropped
+		describe("still on its way", function()
+			local orders
+
+			before_each(function()
+				orders = #world.orders
+				world.frame = ORDER_GRACE + 1
+				builderstm:Update()
+			end)
+
+			it("does not fail, however late: a marker behind it, once", function()
+				assert.are.equal(orders + 1, #world.orders)
+				local MARK = lastOrder()
+				assert.are.same({ CMD.REMOVE, CMD.WAIT }, MARK.commands)
+				assert.are.same({ { CMD.WAIT }, { commander.orderFrame } }, MARK.params)
+				assert.are.same({ CMD.OPT_ALT, CMD.OPT_SHIFT }, MARK.options)
+				world.frame = 100 * ORDER_GRACE
+				builderstm:Update()
+				assert.are.same({ orders + 1, 0 }, { #world.orders, builderstm.counts.failed })
+				assert.are.same({ "mex", 300, 300 }, { commander.job, commander.x, commander.z })
+			end)
+
+			it("goes on when it arrives, its marker behind it, another command in front too", function()
+				SgoTeam.markerArrived(world, 10)
+				world.units[10].cmd = -ids.armmex
+				builderstm:Update()
+				world.units[10].cmd, world.units[10].lastCmd = 40, -ids.armmex -- a REPAIR of the engine
+				builderstm:Update()
+				assert.are.same({ orders + 1, 0, "mex" }, { #world.orders, builderstm.counts.failed, commander.job })
+			end)
+
+			it("behind an order before it that goes on: failed only once its marker is there", function()
+				world.units[10].cmd = CMD.GUARD
+				builderstm:Update()
+				assert.are.equal(0, builderstm.counts.failed)
+				SgoTeam.markerArrived(world, 10)
+				builderstm:Update()
+				assert.are.equal(1, builderstm.counts.failed)
+			end)
+
+			it("the marker of an order before says nothing of it", function()
+				SgoTeam.markerArrived(world, 10)
+				commander:Build("mex", commander.key, ids.armmex, 300, 300)
+				world.frame = 2 * ORDER_GRACE + 2
+				builderstm:Update()
+				builderstm:Update()
+				assert.are.equal(0, builderstm.counts.failed)
+				SgoTeam.markerArrived(world, 10)
+				builderstm:Update()
+				assert.are.equal(1, builderstm.counts.failed)
+			end)
+
+			it("in a queue of more parts, no marker before the last part is sent", function()
+				commander:Build("mex", commander.key, ids.armmex, 300, 300)
+				commander.REST_QUEUE = { count = 21, next = 21 }
+				orders, world.frame = #world.orders, 2 * ORDER_GRACE + 2
+				builderstm:Update()
+				assert.are.same({ orders, 0 }, { #world.orders, builderstm.counts.failed })
+			end)
+
+			it("the marker refused by the outbox is given again", function()
+				commander:Build("mex", commander.key, ids.armmex, 300, 300)
+				orders, world.frame = #world.orders, 2 * ORDER_GRACE + 2
+				world.refuseOrders = true
+				builderstm:Update()
+				world.refuseOrders = false
+				builderstm:Update()
+				assert.are.same({ orders + 1, 0 }, { #world.orders, builderstm.counts.failed })
+			end)
 		end)
 
 		-- order 95, 6c: a refused order never left, the place has no fault
@@ -1364,7 +1442,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal(0, builderstm.counts.failed)
 				world.units[10].cmd = nil -- taken by the outbox, dropped by the engine: the place failed, as ever
 				world.frame = 2 * ORDER_GRACE + 2
-				builderstm:Update()
+				dropped()
 				assert.are.equal(1, builderstm.counts.failed)
 				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
 			end)
@@ -1389,12 +1467,12 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ "mex", 0 }, { commander.job, builderstm.counts.failed })
 			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(10) })
 			world.units[10].cmd = SgoTeam.CMD.GUARD -- another command
-			builderstm:Update()
+			dropped()
 			assert.are.equal(1, builderstm.counts.failed)
 			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
 			world.units[10].cmd = nil -- gone
 			world.frame = 2 * ORDER_GRACE + 2
-			builderstm:Update()
+			dropped()
 			assert.are.equal(2, builderstm.counts.failed)
 		end)
 
@@ -1436,7 +1514,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("dropped by the engine", function()
 				world.units[10].cmd = nil
 				world.frame = ORDER_GRACE + 1
-				builderstm:Update()
+				dropped()
 				assert.are.equal(1, failLines("dropped"))
 			end)
 
@@ -1463,7 +1541,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.env.DebugGM.BLACKBOX = false
 				world.units[10].cmd = nil
 				world.frame = ORDER_GRACE + 1
-				builderstm:Update()
+				dropped()
 				assert.are.same({ 1, 0 }, { builderstm.counts.failed, failLines("dropped") })
 			end)
 		end)
@@ -1494,7 +1572,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local function fail() -- the commander, on the spot 1
 				world.units[10].cmd = nil
 				world.frame = world.frame + ORDER_GRACE + 1
-				builderstm:Update()
+				dropped()
 			end
 
 			it("leaves the place to nobody while there is another", function()
@@ -1636,8 +1714,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 		end)
 
-		it("of a builder that stopped on its building goes on with it", function()
+		it("of a builder that stopped on its building goes on with it, the marker still there too", function()
 			create(500, "armmex", 300, 300, 10)
+			world.units[10].mark = commander.orderFrame
 			world.frame = ORDER_GRACE + 1
 			builderstm:Update()
 			assert.are.same({ CMD.GUARD, 500 }, { orderOf(10) })

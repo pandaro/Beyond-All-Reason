@@ -126,6 +126,11 @@ function OrderQueue.Give(behaviour, CMDS, PARAMS, OPTS, timeout)
 	return giveNext(behaviour, REST)
 end
 
+function OrderQueue.Waits(behaviour) --a rest of its queue is not sent yet
+	local REST = behaviour.REST_QUEUE
+	return REST ~= nil and REST.count > 0
+end
+
 --the unit of behaviour is idle: if a rest of its queue is waiting and the unit is where the last part ends (within a
 --cell of the grid), its next part; true if a part went, and the idle is not news for anyone else
 function OrderQueue.GiveRest(behaviour)
