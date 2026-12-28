@@ -92,6 +92,7 @@ describe("SGO tactic_target", function()
 		tactictm.ClosestFront = function(_, x, z)
 			return x, 512, (z - 512) ^ 2
 		end
+		world.ai.alliesam.STARTS[SgoTeam.TEAM] = { x = 200, z = 200 }
 		world.ai.alliesam.Base = function()
 			return 300, 300
 		end
@@ -142,6 +143,40 @@ describe("SGO tactic_target", function()
 			assert.same({ cell(1, 3), cell(3, 3) }, race())
 			building("armllt", 2, 3) -- known, so seen
 			assert.same({ cell(1, 3), cell(2, 3), cell(3, 3) }, race())
+		end)
+
+		it("the road starts from a lab where a bot walks, else from the start (order 124)", function()
+			local LABS, from = {}, nil ---@type table, table?
+			world.ai.labstm.Labs = function()
+				return LABS
+			end
+			world.ai.labstm.LabKind = function(_, defId)
+				return defId == world.ids.armap and "air" or "land"
+			end
+			world.ai.mapgm.Reachable = function(_, _, x1, z1, x2, z2) -- no bot at the base, nor at x 310
+				if x2 ~= x1 or z2 ~= z1 then
+					from = x1
+				end
+				return x1 ~= 300 and x1 ~= 310
+			end
+			local openFrom = nil ---@type number?
+			buildingstm.OpenSpots = function(_, _, x)
+				openFrom = x
+				return 0
+			end
+			local ALL = { cell(1, 3), cell(2, 3), cell(3, 3), cell(4, 3) }
+			assert.same({ ALL, 200, 200 }, { race(), from, openFrom })
+			local function lab(id, name, x, ready)
+				SgoTeam.place(world, id, name, cell(1, 1), x, 300)
+				LABS[id] = { id = id, ready = ready, UNIT = { defId = world.ids[name] } }
+			end
+			lab(701, "armlab", 310, true)
+			lab(702, "armap", 320, true)
+			lab(703, "armlab", 330, false)
+			assert.same({ ALL, 200, 200 }, { race(), from, openFrom })
+			lab(704, "armlab", 420, true)
+			lab(705, "armlab", 400, true)
+			assert.same({ ALL, 400, 400 }, { race(), from, openFrom })
 		end)
 
 		it("without the builder of the faction or a base: none", function()

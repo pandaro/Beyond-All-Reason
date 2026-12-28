@@ -1,6 +1,6 @@
 --the target of the army (order 104, pandaro: the army chooses by itself where to go), methods of TacticTM.
 --In the race (raceCells, once a frame): all the cells of the grid past our line (BehindLine false), empty ones too, that the
---builder of the faction reaches from the middle of our base (MapGM:Reachable: the centre, or a spot in it) and seen once
+--builder of the faction reaches from our lab (roadStart; MapGM:Reachable: the centre, or a spot in it) and seen once
 --at least (ScoutedAM:Seen; one with an enemy known always). The lane of the team does not count for the army: two teams may choose the same cell.
 --The vote (voteCells) is the sum of the items of ITEMS, each from 0 to 1, all of weight 1; the farthest and the highest are
 --always among the cells voted together:
@@ -38,6 +38,7 @@
 
 local mathMax, mathMin, mathSqrt, mathAbs = math.max, math.min, math.sqrt, math.abs
 local HUGE = math.huge
+local spGetUnitPosition = Spring.GetUnitPosition
 
 local ITEMS = {
 	"near",
@@ -80,15 +81,34 @@ end
 
 -- the race
 
---the cell i in the race, but for being seen: its record, what does not go by the army looked at; nil if it is not
-function TacticTM:raceCell(i, UNIT, baseX, baseZ)
+--where the roads to the cells start (order 124): our lab of the land ready closest to the middle of the base baseX, baseZ,
+--on ground where UNIT walks; without one our start. The middle of the base is a mean: no unit may be able to stand there
+function TacticTM:roadStart(UNIT, baseX, baseZ)
+	local labstm, mapgm = self.ai.labstm, self.ai.mapgm
+	local START = self.ai.alliesam.STARTS[self.teamId]
+	local startX, startZ, least = START.x, START.z, HUGE
+	for _, rec in pairs(labstm:Labs()) do
+		if rec.ready and labstm:LabKind(rec.UNIT.defId) == "land" then
+			local x, _, z = spGetUnitPosition(rec.id)
+			local far = x and distance(x, z, baseX, baseZ)
+			if far and far < least and mapgm:Reachable(UNIT.mtype, x, z, x, z) then
+				startX, startZ, least = x, z, far
+			end
+		end
+	end
+	return startX, startZ
+end
+
+--the cell i in the race, but for being seen: its record, what does not go by the army looked at; nil if it is not. The road
+--to it from roadX, roadZ (roadStart)
+function TacticTM:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
 	local ai = self.ai
 	local POS = ai.gridgm.CELLS[i].POS
 	local x, z = POS.x, POS.z
 	if self:BehindLine(x, z) ~= false then
 		return nil
 	end
-	local holds, open = self.HOLDS[i] == self.raceFrame, ai.mapgm:Reachable(UNIT.mtype, baseX, baseZ, x, z)
+	local holds, open = self.HOLDS[i] == self.raceFrame, ai.mapgm:Reachable(UNIT.mtype, roadX, roadZ, x, z)
 	if not holds and not open then
 		return nil
 	end
@@ -123,14 +143,16 @@ function TacticTM:raceCells()
 	local FACTION = ai.builderstm and ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and ai.armygm.UNITS[FACTION.builder] ---@type table?
 	local baseX, baseZ = ai.alliesam:Base(self.teamId)
+	local roadX, roadZ = nil, nil ---@type number?, number?
 	if UNIT and baseX then
-		self.openSpots = ai.buildingstm:OpenSpots(UNIT, baseX, baseZ, self.OPEN_SPOTS)
-		self.openGeos = ai.buildingstm:OpenGeos(UNIT, baseX, baseZ, self.OPEN_GEOS)
+		roadX, roadZ = self:roadStart(UNIT, baseX, baseZ)
+		self.openSpots = ai.buildingstm:OpenSpots(UNIT, roadX, roadZ, self.OPEN_SPOTS)
+		self.openGeos = ai.buildingstm:OpenGeos(UNIT, roadX, roadZ, self.OPEN_GEOS)
 		self:raceHolds(ai.buildingstm.SPOTS, self.OPEN_SPOTS, self.openSpots)
 		self:raceHolds(ai.buildingstm.GEOS, self.OPEN_GEOS, self.openGeos)
 	end
 	for i = 1, UNIT and baseX and ai.gridgm.gridArea or 0 do
-		local T = self:raceCell(i, UNIT, baseX, baseZ)
+		local T = self:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
 		if T then
 			T.raceFrame, count = frame, count + 1
 			RACE[count] = T
