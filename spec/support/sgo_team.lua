@@ -2059,6 +2059,10 @@ function SgoTeam.military()
 		MeanAge = function() -- world.meanAge
 			return world.meanAge or 5400
 		end,
+		ARRIVED = {}, -- cell -> the last frame a scout arrived there
+		Arrived = function(SCOUTED, i)
+			SCOUTED.ARRIVED[i] = world.frame
+		end,
 		Unscouted = function()
 			return 0
 		end,

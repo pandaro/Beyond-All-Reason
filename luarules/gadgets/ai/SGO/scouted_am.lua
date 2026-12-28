@@ -29,6 +29,9 @@ function ScoutedAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.SCOUTED = self.ai.gridgm:NewDense() --the last frame the centre of the cell was in los, 0 if never
 	self.SEEN = self.ai.gridgm:NewDense() --the same, never made older by Unscout (SeenAge)
+	--cell -> the last frame a scout of the alliance arrived there: seen then, before the sweep looks at it. Only the scouts
+	--read it (scoutTop)
+	self.ARRIVED = {} ---@type table<integer, integer>
 	self.COVERED = self.ai.gridgm:NewDense() --1: the centre of the cell was in our sight or radar at its last look
 	self.coveredCells = 0 ---@type integer the sum of COVERED
 	self.cursor = 0 ---@type integer the last cell looked at
@@ -110,6 +113,10 @@ function ScoutedAM:Unscout(i)
 	if seen > 0 then
 		self.SCOUTED:Set(i, math.max(1, math.min(seen, math.floor(self.meanSeen))))
 	end
+end
+
+function ScoutedAM:Arrived(i) --a scout of the alliance arrived at the cell i (MilitaryTM:turnScouts)
+	self.ARRIVED[i] = self.game:Frame()
 end
 
 function ScoutedAM:Seen(i) --the cell i was ever seen (order 67: a target never seen is no candidate)

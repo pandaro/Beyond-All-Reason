@@ -33,6 +33,12 @@ describe("SGO ScoutedAM", function()
 		)
 	end)
 
+	it("keeps when a scout arrived at a cell, the age by the sweep as it is", function()
+		world.frame = 1000
+		scoutedam:Arrived(3)
+		assert.same({ { [3] = 1000 }, 1000, false }, { scoutedam.ARRIVED, scoutedam:Age(3), scoutedam:Seen(3) })
+	end)
+
 	it("knows a cell in sight or in radar now, not one seen before", function()
 		world.visible = { [2] = true }
 		turnAt(40)

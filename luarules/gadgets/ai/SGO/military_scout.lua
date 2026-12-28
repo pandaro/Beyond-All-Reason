@@ -7,8 +7,8 @@
 --  (StaticAM:Entries); start: 1 + IMP_START for each of the commander and a lab of an enemy team alive not seen yet,
 --  within START_RADIUS of its start (the most of the starts there); never: IMP_NEVER for a cell never seen
 --  score = value / (frames to get there in a straight line at its speed + SCOUT_TIME)
---Of the SCOUT_CHOICES best cells that no other scout of the alliance goes to, with no threat (EnemyAM), out of a danger, that a scout of
---the ground reaches and that no threat cuts off from it (lookOpen; pandaro: they take no place among the best), the first
+--Of the SCOUT_CHOICES best cells that no other scout of the alliance goes to, not in our sight now, with no threat (EnemyAM),
+--out of a danger, that a scout of the ground reaches and that no threat cuts off from it (lookOpen; pandaro: they take no place among the best), the first
 --that it reaches by a road with no threat and no danger (roadSafe) is its goal (a plane: the first whose straight line
 --crosses none; PathGM sends planes straight). A cell whose road is not safe is closed to all the scouts of the ground of
 --the team (pandaro, 23 December), but if the danger is on the scout itself, as long as a threat or a danger is where it
@@ -156,9 +156,6 @@ function MilitaryTM:initScouts()
 	self.SCOUT_TOP, self.SCOUT_TOP_SCORE, self.SCOUT_TOP_VALUE = {}, {}, {}
 	self.ENEMY_ZONES = {} ---@type table<integer, boolean> zone -> a building of the enemy is seen there
 	self.SCOUT_ENDS = {} ---@type table<string, integer> how the trips of the scouts ended
-	--cell -> the last frame a scout of the team arrived there: seen then, before the sweep of ScoutedAM looks at it
-	--(its age is known within SWEEP_FRAMES): a cell just reached is worth 0 (scoutTop)
-	self.ARRIVED = {} ---@type table<integer, integer>
 	self.AGGRESS_ENDS = {} ---@type table<string, integer> how their attacks ended
 	--of the last ScoutWant: the push, what we know, the area and the sight, the scouts wanted, when
 	self.scoutPush, self.scoutKnown, self.scoutArea, self.scoutSight = 0, 0, 0, 0 ---@type number, number, number, number
@@ -249,7 +246,7 @@ function MilitaryTM:turnScouts(frame)
 				self:PushScoutOver(scout, arrived and "arrived" or "timeout")
 				if arrived then
 					self.counts.scouted = self.counts.scouted + 1
-					self.ARRIVED[scout.targetCell] = frame
+					self.ai.scoutedam:Arrived(scout.targetCell)
 					self:openPrey(scout)
 				end
 				self:release(scout)
@@ -412,7 +409,7 @@ end
 function MilitaryTM:scoutTop(scout, x, z, frame, open)
 	local gridgm, scoutedam, enemyam = self.ai.gridgm, self.ai.scoutedam, self.ai.enemyam ---@type table, table, table
 	local mapgm, OPEN_AT, stamp = self.ai.mapgm, self.OPEN_AT, self.openStamp
-	local UNIT, TAKEN, IMP, ARRIVED = scout.UNIT, self.ai.signalsam.SCOUT_CELLS, self.SCOUT_IMP, self.ARRIVED
+	local UNIT, TAKEN, IMP, ARRIVED = scout.UNIT, self.ai.signalsam.SCOUT_CELLS, self.SCOUT_IMP, scoutedam.ARRIVED
 	local ground = UNIT.mtype ~= "air"
 
 	local TOP, SCORE = self.SCOUT_TOP, self.SCOUT_TOP_SCORE
@@ -431,7 +428,7 @@ function MilitaryTM:scoutTop(scout, x, z, frame, open)
 				if (count < SCOUT_CHOICES or score > (SCORE[count] or 0)) and enemyam:ThreatFor(UNIT, i) <= 0 then
 					local fine = not ground
 						or mapgm:Reachable(UNIT.mtype, x, z, POS.x, POS.z) and not self:closed(i, UNIT)
-					if fine and not self:inDanger(POS.x, POS.z) then
+					if fine and not self:inDanger(POS.x, POS.z) and not scoutedam:InSight(i) then
 						count = topInsert(TOP, SCORE, self.SCOUT_TOP_VALUE, count, i, score, value)
 					end
 				end

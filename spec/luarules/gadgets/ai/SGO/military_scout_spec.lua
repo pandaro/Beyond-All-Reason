@@ -106,7 +106,7 @@ describe("SGO military_scout", function()
 			world.units[scout.id].x, world.units[scout.id].z = 640, 384
 			world.frame = world.frame + 30
 			militarytm:turnScouts(world.frame)
-			assert.same({ 1, world.frame }, { militarytm.SCOUT_ENDS.arrived, militarytm.ARRIVED[cell(3, 2)] })
+			assert.same({ 1, world.frame }, { militarytm.SCOUT_ENDS.arrived, world.ai.scoutedam.ARRIVED[cell(3, 2)] })
 			assert.equal(cell(2, 2), scout.targetCell) -- the age of cell(3, 2) for ScoutedAM is still 5000
 		end)
 
@@ -254,6 +254,16 @@ describe("SGO military_scout", function()
 			world.ai.signalsam:TeamGone(ALLIED)
 			assert.equal(cell(3, 2), pick())
 			assert.same({ [cell(3, 2)] = SgoTeam.TEAM }, world.ai.signalsam.SCOUT_CELLS)
+		end)
+
+		it("pickCell: not a cell in our sight now, nor one where the scout of an ally just arrived", function()
+			world.ages[cell(3, 2)], world.ages[cell(2, 2)], world.ages[cell(4, 2)] = 5000, 4900, 4000
+			world.sight = { [cell(3, 2)] = true }
+			assert.equal(cell(2, 2), pick())
+			world.ai.scoutedam:Arrived(cell(2, 2))
+			assert.equal(cell(4, 2), pick())
+			world.sight = nil
+			assert.equal(cell(3, 2), pick())
 		end)
 
 		it("release: the scout of a push does not free the cell that another scout of the team took", function()
@@ -1320,7 +1330,7 @@ describe("SGO military_scout", function()
 			-- by goes to a cell and gets there, its prey out of the look of the turn
 			local function trip(by)
 				world.ages[cell(3, 2)] = 5000
-				militarytm.ARRIVED = {}
+				world.ai.scoutedam.ARRIVED = {}
 				assert.is_true(militarytm:pickCell(by, by:Position()))
 				world.units[by.id].x, world.units[by.id].z = by.targetX, by.targetZ
 				world.frame = world.frame + 1
