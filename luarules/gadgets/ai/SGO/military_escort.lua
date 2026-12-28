@@ -29,15 +29,18 @@
 --keep their places and fire at who comes in their range. The commander makes an LLT at the line once a retreat
 --(CommanderTM:stepTower). A line hold every 30 seconds (holdLine).
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
---every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
+--every LINE_SPACING (order 59: on the point, no step ahead); a line with one point (the gather, the push, who waits, the
+--block) in rows, two or more, the shortest range on the ground in front (rowsOrder, RowShape); a place under the fire of
+--a known enemy tower steps back
 --(clearOfTowers), but in a push (order 95: under the towers it has to destroy it stays, underTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
 --closest blob of the ground if it is closer than the closest base of an enemy team, else that base (EnemyAM:Side).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
 --blobs in contact now, the closest to the line first: all the units go to it (order 102), who may not to the next; a
 --unit with a place at none keeps the one in the line. The called FIGHT to a place on an
---arc around their target, on our side, of the army that is out the side where its middle is (arcPlaces); an order is given again only to a unit whose place moved more
---than LINE_MOVE. Order 95 (pandaro): the ones of the army on the line go beyond it, up to their arc, on who hits a
+--arc around their target, on our side, for the army that is out the side where its middle is (arcPlaces); an order is
+--given again only to a unit whose place moved more than LINE_MOVE. Order 95 (pandaro): the ones of the army on the line
+--go beyond it, up to their arc, on who hits a
 --building or a builder of ours (TacticTM:MayCallOut); else, and once the
 --target is no more so, they take their place in the line. Order 103: the army on the line answers an attack only if it
 --wins there, and leaves it if it loses (TacticTM:Answers, armyFight): else all keep their places. Order 84 (pandaro: on a leak no FIGHT, never past our line):
@@ -73,11 +76,12 @@ local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
 local mathFloor = math.floor
+local mathCeil = math.ceil
 local mathExp = math.exp
 local HUGE = math.huge
 local PI = math.pi
 
-local function byLineKey(a, b) --along the line, the first cell first (linePlaces)
+local function byLineKey(a, b) --along the line, the first cell first, or from the front row to the last (linePlaces)
 	if a.lineKey ~= b.lineKey then
 		return a.lineKey < b.lineKey
 	end
@@ -336,6 +340,8 @@ local function newLine(anchor)
 		foeKilled = 0, --a fight or not (the exchange of TacticTM:readAt)
 		foeLost = 0,
 		range = 0, --the longest range of its units
+		deepX = 0, --from the row where the middle unit stands to the point (linePlaces, with one point)
+		deepZ = 0,
 		force = 0, --metal of its units, for Estimate (a line is a squad for it: MEMBERS, UNIT, force, hitRange)
 		UNIT = nil, --the UNIT of the squad of its first unit (its layer)
 		hitRange = 0, --for Circle: a line keeps no hit
@@ -1034,11 +1040,30 @@ function MilitaryTM:underTowers(LINE)
 	return T and self.ai.enemyam:TowersAt(T.x, T.z) > 0 and T or nil
 end
 
+--the most units of a row, of count units of a line with one point: as many as stand within range (the longest ArmyRange of
+--the line), at most half of them; and how far from the point the rows of the first units of them go
+function MilitaryTM.RowShape(count, range, units)
+	local most = mathMin(mathFloor(range / LINE_SPACING) + 1, mathMax(1, mathCeil(count / 2)))
+	local wide, deep = (most - 1) / 2, mathCeil(units / most) - 1
+	return most, mathSqrt(wide * wide + deep * deep) * LINE_SPACING
+end
+
+--from the front row to the last: the shortest range on the ground first, who has none and the artillery last
+local function rowsOrder(MEMBERS, count)
+	for n = 1, count do
+		local UNIT = MEMBERS[n].UNIT
+		local ground = UNIT.RANGE.G
+		MEMBERS[n].lineKey = ground > 0 and not UNIT.artillery and ground or HUGE
+	end
+	table.sort(MEMBERS, byLineKey)
+end
+
 --every unit of the line to its place (order 42; order 50, pandaro): the units in order along the line (from the first
 --point of linePoints to the last: lineKey; by their place in the row, else where they are), and the ones of a point
 --along its row, so they do not cross and keep their order, also when the enemy is on the other side; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
 --of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
---the enemy (EnemyAM:Side), a unit every LINE_SPACING; on a leak whose group is lost with
+--the enemy (EnemyAM:Side), a unit every LINE_SPACING; the units of a line with one point in rows (rowsOrder, RowShape),
+--the first on the point, each other one LINE_SPACING farther back from the enemy; on a leak whose group is lost with
 --no way at all (the enemy is on the point) all on the point, no row; who hunts a leak has a place of its own
 --(huntPlaces), and so the group of raiders that waits (guardPlaces); every place out of the
 --fire of the enemy towers (clearOfTowers,
@@ -1070,6 +1095,11 @@ function MilitaryTM:linePlaces(LINE, frame)
 	if points > 1 then
 		total = self:lineWeights(XS, ZS, points, range, LINE.anchor == FRONT_KEY)
 	end
+	local most, back = count, 0 --the most units of a row, how far behind the point it is
+	if points == 1 then
+		most = MilitaryTM.RowShape(count, range, count)
+		rowsOrder(MEMBERS, count)
+	end
 	local pushing = Toolbox.GoesOut(LINE.anchor) and self.ai.tactictm:Out()
 	local under = self:underTowers(LINE)
 	local leak = LINE.anchor == GUARD_KEY
@@ -1078,7 +1108,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
 		local point = points > 1 and self:weightPoint((before + after) / 2, metal, total, points) or 1
 		local last = first
-		while last < count do
+		while last < count and last - first + 1 < most do
 			local upTo = after + (MEMBERS[last + 1].UNIT.metalCost or 0)
 			if points > 1 and self:weightPoint((after + upTo) / 2, metal, total, points) ~= point then
 				break
@@ -1091,6 +1121,10 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local length = mathSqrt(dx * dx + dz * dz)
 		if length > 0 then
 			dx, dz = dx / length, dz / length
+			if points == 1 and back == 0 then
+				local deep = mathFloor((mathCeil(count / 2) - 1) / most) * LINE_SPACING
+				LINE.deepX, LINE.deepZ = dx * deep, dz * deep
+			end
 			keysAlong(MEMBERS, first, last, -dz, dx)
 			sortPart(MEMBERS, first, last)
 		end
@@ -1098,7 +1132,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 			for n = first, last do
 				if not LINE.fighting or MEMBERS[n].called ~= LINE.fightId then --the called fight (order 56)
 					local side = (n - (first + last) / 2) * LINE_SPACING
-					local x, z = anchorX - dz * side, anchorZ + dx * side
+					local x, z = anchorX - dz * side - dx * back, anchorZ + dx * side - dz * back
 					MEMBERS[n].rowX, MEMBERS[n].rowZ = x, z
 					if not pushing then
 						x, z = self:clearOfTowers(x, z)
@@ -1110,6 +1144,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 			end
 		end
 		first, before = last + 1, after
+		back = points == 1 and back + LINE_SPACING or 0
 	end
 end
 
@@ -1466,14 +1501,16 @@ local function medianAt(LINE, key)
 end
 
 --the army that pushes arrives, once for a target, when its median point is in the cell of the target (order 104, pandaro):
---half of it is there on either axis, whatever the ones far behind. Then it holds it: a line push hold once a minute while there
+--half of it is there on either axis, whatever the ones far behind; or as far behind it as its middle row (deepX, deepZ),
+--where that point is with all at their places. Then it holds it: a line push hold once a minute while there
 function MilitaryTM:linePush(LINE, frame)
 	local tactictm = self.ai.tactictm
 	local T = tactictm.PUSH
 	if LINE.anchor ~= FRONT_KEY or not T then
 		return
 	elseif tactictm.phase == "advance" then
-		if self.ai.gridgm:RawPosToIndex(medianAt(LINE, "lineAtX"), medianAt(LINE, "lineAtZ")) == T.i then
+		local grid, x, z = self.ai.gridgm, medianAt(LINE, "lineAtX"), medianAt(LINE, "lineAtZ")
+		if grid:RawPosToIndex(x, z) == T.i or grid:RawPosToIndex(x + LINE.deepX, z + LINE.deepZ) == T.i then
 			LINE.holdFrame = frame
 			tactictm:pushArrives(LINE, frame)
 			tactictm:pushLine(LINE, T, "arrive", frame, 0)

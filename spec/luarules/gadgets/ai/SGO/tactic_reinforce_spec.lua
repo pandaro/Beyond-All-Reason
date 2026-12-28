@@ -302,7 +302,7 @@ describe("SGO tactic_reinforce", function()
 			for _, ORDER in ipairs(world.orders) do
 				last = ORDER.unit == list[8].id and ORDER or last
 			end
-			assert.same({ SgoTeam.CMD.MOVE, ARMY_X }, { last.commands[1], last.params[1][1] })
+			assert.same({ SgoTeam.CMD.MOVE, ARMY_X - 60 }, { last.commands[1], last.params[1][1] }) -- in the second row
 			assert.equal("reinforce", list[8].why)
 			assert.equal("reinforce", militarytm:placeOf(list[8]))
 			assert.is_true(select(3, tactictm:MayGo(list[8], 2000, 500)))

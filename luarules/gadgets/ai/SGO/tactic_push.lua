@@ -18,7 +18,8 @@ shard_include("utility")
 --on the line (order 59: never from back), not where it holds (Holds), our advanced lab not being built (t2Building). It
 --asks nobody that builds (order 104, pandaro: the army chooses by itself). First it gathers at the cell
 --of the section closest to the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of
---it (gathered: farther for a wide row), never before (order 88); it gathers only while GATHER_SHARE of the metal of
+--it (gathered: farther for a big army in its rows), never before (order 88); it gathers only while GATHER_SHARE of the
+--metal of
 --the army of the ground of the team is of
 --the army of the line (armySparse, why sparse: who comes out of the labs meanwhile waits on the line and does not count,
 --order 124); while it gathers the vote is made again at every turn and another target
@@ -483,12 +484,13 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	end
 end
 
---GATHER_SHARE of the units of the line are near x, z (unitsNear, order 42), within GATHER_REACH; with row (the gather,
---order 95) as far as the places of that share in a row whose middle is there, if farther: over 20 units
-function TacticTM:gathered(LINE, x, z, row)
+--GATHER_SHARE of the units of the line are near x, z (unitsNear, order 42), within GATHER_REACH; with rows (the gather,
+--order 95) as far as the places of that share in the rows whose point is there (MilitaryTM.RowShape), if farther
+function TacticTM:gathered(LINE, x, z, rows)
 	local share, reach = GATHER_SHARE * LINE.count, MilitaryTM.GATHER_REACH
-	if row then
-		reach = math.max(reach, share * MilitaryTM.LINE_SPACING / 2 + MilitaryTM.LINE_MOVE)
+	if rows then
+		local _, far = MilitaryTM.RowShape(LINE.count, LINE.range, share)
+		reach = math.max(reach, far + MilitaryTM.LINE_MOVE)
 	end
 	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z, reach) >= share
 end

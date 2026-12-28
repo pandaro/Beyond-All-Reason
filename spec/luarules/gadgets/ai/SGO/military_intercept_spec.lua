@@ -857,7 +857,7 @@ describe("SGO military_intercept", function()
 			assert.same({}, { tactictm:leakPoint(384, 384) })
 		end)
 
-		it("the blob lost: the units of its line stand in a row at the building, LINE_SPACING apart, 60", function()
+		it("the blob lost: the units of its line stand in rows at the building, LINE_SPACING apart, 60", function()
 			world.blobs.G = {}
 			militarytm:lookPosts(110)
 			local LINE = { anchor = -3, count = 2, force = 100, MEMBERS = { list[1], list[2] }, x = 400, z = 400 }
@@ -866,8 +866,7 @@ describe("SGO military_intercept", function()
 			militarytm:linePlaces(LINE, 110)
 			local distance = math.sqrt((list[1].lineX - list[2].lineX) ^ 2 + (list[1].lineZ - list[2].lineZ) ^ 2)
 			assert.near(60, distance, 1e-6)
-			assert.near(384, (list[1].lineX + list[2].lineX) / 2, 1e-6)
-			assert.near(300, (list[1].lineZ + list[2].lineZ) / 2, 1e-6)
+			assert.same({ 384, 300 }, { list[1].lineX, list[1].lineZ })
 		end)
 
 		it("order 70: a unit on the leak dies: a line leakdead, with the metal of the line and the one near", function()
@@ -1145,8 +1144,9 @@ describe("SGO military_intercept", function()
 			assert.same({ false, false, false, false }, turn(true)) -- no hunt without it
 			local MOVES = turn()
 			assert.equal("lost", tactictm.LEAKS[1].control)
-			assert.near(200, (MOVES[1][1] + MOVES[2][1]) / 2, 1e-6)
-			assert.near(200, (MOVES[1][2] + MOVES[2][2]) / 2, 1e-6)
+			near(200, 200, MOVES[1])
+			local x, z = MOVES[2][1] - 200, MOVES[2][2] - 200 -- the second row
+			assert.near(60, math.sqrt(x * x + z * z), 1e-6)
 		end)
 	end)
 

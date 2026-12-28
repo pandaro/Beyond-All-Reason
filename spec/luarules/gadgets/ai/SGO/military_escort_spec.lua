@@ -211,6 +211,9 @@ describe("SGO military_escort", function()
 			SEEN = {},
 			orderFrame = 0,
 			gap = 0,
+			range = 180, -- of armpw
+			deepX = 0,
+			deepZ = 0,
 			held = 0,
 			called = 0,
 			MEMBERS = {},
@@ -252,6 +255,9 @@ describe("SGO military_escort", function()
 			SEEN = {},
 			orderFrame = 0,
 			gap = 0,
+			range = 180, -- of armpw
+			deepX = 0,
+			deepZ = 0,
 			called = 0,
 			MEMBERS = MEMBERS,
 		}
@@ -327,7 +333,7 @@ describe("SGO military_escort", function()
 					M.moveTo(list, 200 * n, 900, n, n)
 				end
 				local BEFORE = places()
-				assert.same({ 790, 850, 910, 970, 1030, 1090, 1150, 1210 }, BEFORE)
+				assert.same({ 910, 970, 1030, 1090, 910, 970, 1030, 1090 }, BEFORE)
 				side = -1
 				assert.same(BEFORE, places())
 				side = 1
@@ -353,7 +359,139 @@ describe("SGO military_escort", function()
 					behaviour.lineX = x
 				end
 				side = -1
-				assert.same({ 790, 850, 910, 970, 1030, 1090, 1150, 1210 }, places())
+				assert.same({ 910, 970, 1030, 1090, 910, 970, 1030, 1090 }, places())
+			end)
+		end)
+
+		describe("the rows of a line with one point (order 136)", function()
+			local LINE ---@type table
+
+			-- the army in the push at 1000, 1000, the enemy toward +z: the units of UNITS, each at x 5 more than the last
+			local function rowsOf(UNITS)
+				list = UNITS
+				LINE = frontLine(#list)
+				setPush(5)
+				militarytm.POST_X[0], militarytm.POST_Z[0] = 1000, 1000
+				for n = 1, #list do
+					M.moveTo(list, 800 + 5 * n, 700, n, n)
+					list[n].lineX = nil
+				end
+				militarytm:lineCentre(LINE)
+				militarytm:linePlaces(LINE, 100)
+			end
+
+			local function mixed(short, long, antiair, guns) -- the last ones first
+				local UNITS = {}
+				local function add(count, name, FIELDS)
+					for _ = 1, count do
+						local behaviour = M.unit(name)
+						if FIELDS then
+							FIELDS.maxRange = math.max(FIELDS.RANGE.G, FIELDS.RANGE.A)
+							behaviour.UNIT = setmetatable(FIELDS, { __index = behaviour.UNIT })
+						end
+						UNITS[#UNITS + 1] = behaviour
+					end
+				end
+				add(guns, "armham", { artillery = true, RANGE = { G = 900, A = 0 } })
+				add(antiair, "armjeth", { RANGE = { G = 0, A = 760 } })
+				add(long, "armrock")
+				add(short, "armpw")
+				return UNITS
+			end
+
+			local function row(behaviour) -- 0 the first
+				return (1000 - behaviour.lineZ) / 60
+			end
+
+			it("two units, two rows; one unit on the point", function()
+				rowsOf(M.army(2))
+				assert.same({ 1000, 1000 }, { list[1].lineX, list[1].lineZ })
+				assert.same({ 1000, 940 }, { list[2].lineX, list[2].lineZ })
+				rowsOf(M.army(1))
+				assert.same({ 1000, 1000 }, { list[1].lineX, list[1].lineZ })
+			end)
+
+			it("the shortest range on the ground in front, the antiair and the artillery last", function()
+				rowsOf(mixed(4, 2, 1, 1)) -- rows of 4
+				assert.same({ 1, 1, 1, 1 }, { row(list[1]), row(list[2]), row(list[3]), row(list[4]) })
+				assert.same({ 0, 0, 0, 0 }, { row(list[5]), row(list[6]), row(list[7]), row(list[8]) })
+			end)
+
+			it("no row wider than the range of the army, nor of more than half of it", function()
+				for _, count in ipairs({ 3, 7, 16, 41 }) do
+					for _, long in ipairs({ 0, 1 }) do
+						rowsOf(mixed(count - long, long, 0, 0))
+						local LOW, HIGH, IN = {}, {}, {}
+						for _, behaviour in ipairs(list) do
+							local r, x = row(behaviour), behaviour.lineX
+							LOW[r], HIGH[r] = math.min(LOW[r] or x, x), math.max(HIGH[r] or x, x)
+							IN[r] = (IN[r] or 0) + 1
+						end
+						for r, units in pairs(IN) do
+							assert.is_true(HIGH[r] - LOW[r] <= LINE.range and units <= math.ceil(count / 2))
+							assert.near((units - 1) * 60, HIGH[r] - LOW[r], 1e-6)
+						end
+						assert.is_not_nil(IN[1])
+					end
+				end
+			end)
+
+			it("one dead, whoever it is: no other unit moves more than LINE_MOVE, no new order", function()
+				for _, count in ipairs({ 4, 9, 20, 33 }) do
+					for dead = 1, count do
+						rowsOf(mixed(count - 3, 0, 2, 1))
+						local FROM = {}
+						for n, behaviour in ipairs(list) do
+							FROM[n] = { behaviour.rowX, behaviour.rowZ }
+						end
+						world.orders = {}
+						LINE.MEMBERS, LINE.count = {}, count - 1
+						for n, behaviour in ipairs(list) do
+							LINE.MEMBERS[#LINE.MEMBERS + 1] = n ~= dead and behaviour or nil
+						end
+						militarytm:linePlaces(LINE, 110)
+						assert.equal(0, #world.orders)
+						for n, behaviour in ipairs(list) do
+							local x, z = behaviour.rowX - FROM[n][1], behaviour.rowZ - FROM[n][2]
+							assert.is_true(math.sqrt(x * x + z * z) <= militarytm.LINE_MOVE)
+						end
+					end
+				end
+			end)
+
+			it(
+				"a deep army arrives with its units at their places, its middle row out of the cell of the target",
+				function()
+					rowsOf(mixed(28, 0, 0, 0)) -- 7 rows, the fourth 180 behind
+					militarytm.POST_X[0], militarytm.POST_Z[0] = 700, 650
+					militarytm:newPlaces(LINE)
+					militarytm:linePlaces(LINE, 100)
+					tactictm.PUSH.i = world.grid:RawPosToIndex(700, 650)
+					assert.not_equal(tactictm.PUSH.i, world.grid:RawPosToIndex(700, 650 - 180))
+					LINE.holdFrame = 0
+					for n, behaviour in ipairs(list) do
+						M.moveTo(list, behaviour.lineX, behaviour.lineZ - 300, n, n) -- on the way
+					end
+					militarytm:lineCentre(LINE)
+					militarytm:linePush(LINE, 200)
+					assert.equal("advance", tactictm.phase)
+					for n, behaviour in ipairs(list) do
+						M.moveTo(list, behaviour.lineX, behaviour.lineZ, n, n)
+					end
+					militarytm:lineCentre(LINE)
+					militarytm:linePush(LINE, 230)
+					assert.equal("arrive", tactictm.phase)
+				end
+			)
+
+			it("the gather is ready with the units at their places, not with a quarter of them away", function()
+				rowsOf(mixed(60, 0, 0, 0))
+				for n, behaviour in ipairs(list) do
+					M.moveTo(list, behaviour.lineX, behaviour.lineZ, n, n)
+				end
+				assert.is_true(tactictm:gathered(LINE, 1000, 1000, true))
+				M.moveTo(list, 1000, 2500, 1, 16)
+				assert.is_false(tactictm:gathered(LINE, 1000, 1000, true))
 			end)
 		end)
 
@@ -633,7 +771,7 @@ describe("SGO military_escort", function()
 		it("one unit, at the middle of the metal; one cell, every unit on it", function()
 			assert.same({ 650 }, spread(frontLine(1)))
 			fronts = 1
-			assert.same({ 60, 120, 180, 240 }, spread(frontLine(4)))
+			assert.same({ 120, 180, 120, 180 }, spread(frontLine(4))) -- two rows
 		end)
 
 		-- order 59 (pandaro): the places on the point of the line, no LINE_AHEAD
@@ -1718,26 +1856,29 @@ describe("SGO military_escort", function()
 			end
 		)
 
-		it("a big army at its places in the row of the gather, wider than GATHER_REACH: it goes (order 95)", function()
-			list = M.army(30)
-			postTurn()
-			local LINE = frontLine(30)
-			M.moveTo(list, 2000, 2000)
-			tactictm:pushStart(100)
-			assert.same({ 700, 500 }, { tactictm.gatherX, tactictm.gatherZ })
-			militarytm:linePlaces(LINE, 100)
-			for n, behaviour in ipairs(list) do
-				M.moveTo(list, behaviour.lineX + 1000, behaviour.lineZ + 1000, n, n) -- in its row, on the way
+		it(
+			"a big army at its places in the rows of the gather, beyond GATHER_REACH: it goes (orders 95, 136)",
+			function()
+				list = M.army(60) -- rows of 4
+				postTurn()
+				local LINE = frontLine(60)
+				M.moveTo(list, 2000, 2000)
+				tactictm:pushStart(100)
+				assert.same({ 700, 500 }, { tactictm.gatherX, tactictm.gatherZ })
+				militarytm:linePlaces(LINE, 100)
+				for n, behaviour in ipairs(list) do
+					M.moveTo(list, behaviour.lineX + 1000, behaviour.lineZ + 1000, n, n) -- in its rows, on the way
+				end
+				tactictm:pushStart(150)
+				assert.is_nil(pushed())
+				for n, behaviour in ipairs(list) do
+					M.moveTo(list, behaviour.lineX, behaviour.lineZ, n, n)
+				end
+				assert.is_false(tactictm:gathered(LINE, 700, 500)) -- fewer than 45 within 600
+				tactictm:pushStart(200)
+				assert.equal(5, pushed())
 			end
-			tactictm:pushStart(150)
-			assert.is_nil(pushed())
-			for n, behaviour in ipairs(list) do
-				M.moveTo(list, behaviour.lineX, behaviour.lineZ, n, n)
-			end
-			assert.is_false(tactictm:gathered(LINE, 700, 500)) -- fewer than 23 within 600
-			tactictm:pushStart(200)
-			assert.equal(5, pushed())
-		end)
+		)
 
 		it("writes at the start the estimate of now, not the one of the start of the gather", function()
 			postTurn()
@@ -2325,14 +2466,15 @@ describe("SGO military_escort", function()
 				return { math.floor(x + 0.5), math.floor(z + 0.5) }
 			end
 			SgoTeam.armyIs(tactictm, "advance")
-			assert.same({ 900, 700 }, places())
+			assert.same({ 902, 730 }, places()) -- the first of two rows on the point
 			SgoTeam.armyIs(tactictm, "line")
 			fronts = 0
 			assert.is_true(places()[1] < 800)
 		end)
 
 		it("a place under a tower that does not cover the target goes to the target (order 95)", function()
-			local LINE = frontLine(4)
+			list = M.army(8) -- two rows of 4
+			local LINE = frontLine(8)
 			setPush(5)
 			SgoTeam.armyIs(tactictm, "advance")
 			tactictm.PUSH.x, tactictm.PUSH.z = 640, 300
@@ -2344,12 +2486,12 @@ describe("SGO military_escort", function()
 			militarytm:newPlaces(LINE)
 			militarytm:linePlaces(LINE, 100)
 			local there = 0
-			for n = 1, 4 do
+			for n = 1, 8 do
 				local x, z = list[n].lineX, list[n].lineZ
 				assert.is_true((world.threat[world.grid:RawPosToIndex(x, z)] or 0) == 0)
 				there = there + (x == 640 and z == 300 and 1 or 0)
 			end
-			assert.is_true(there > 0 and there < 4)
+			assert.is_true(there > 0 and there < 8)
 		end)
 
 		-- order 56 (pandaro): a push is weighed with scouts, lost ones too, never blind
