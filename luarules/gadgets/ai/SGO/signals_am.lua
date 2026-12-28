@@ -36,6 +36,8 @@ function SignalsAM:Init()
 	self.PUSH_X, self.PUSH_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	--order 138: the points of the line of the alliance destroyed, that the team that had them still holds (PointFalls)
 	self.FALLEN = {} ---@type table[]
+	--order 138: the gather for a push of every team of SGO, till it goes or falls (GatherAt)
+	self.GATHERS = {} ---@type table<integer, table?>
 	self.commanderVersion = 0 ---@type integer one more at every change of a commander, of a push or of FALLEN
 	--order 112: where the group of raiders of every team of SGO is, its middle; nil without one (GuardAt)
 	self.GUARD_X, self.GUARD_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
@@ -54,7 +56,7 @@ function SignalsAM:Owner(i) --the team that took the cell i, nil if none
 	return self.CLAIM[i]
 end
 
---dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its raiders, the
+--dead, or no longer here (EcoAM:dropTeam): its cells are free, kept in mind for TeamBack; its raiders, its gather, the
 --cells of its scouts and the points it held gone
 function SignalsAM:TeamGone(teamId)
 	local FREED = {} ---@type table
@@ -69,6 +71,7 @@ function SignalsAM:TeamGone(teamId)
 	end
 	self.FREED[teamId] = FREED
 	self:GuardAt(teamId, nil, nil)
+	self:GatherEnds(teamId, "dead")
 	for n = #self.FALLEN, 1, -1 do
 		if self.FALLEN[n].team == teamId then
 			self:PointOut(self.FALLEN[n])
@@ -147,6 +150,29 @@ function SignalsAM:PointOut(POINT)
 			self.commanderVersion = self.commanderVersion + 1
 			return
 		end
+	end
+end
+
+-- the gathers for a push (TacticTM:pushStart)
+
+--order 138 (pandaro): the army of the team gathers, and part of it, from 0 to 1, is there. Its GATHER, a new one for every
+--gather: team, part, over (GatherEnds), nil till then; and of TacticTM:mayStart: waits, the GATHER of the team it waits
+--for, and waitFrame
+function SignalsAM:GatherAt(team, part)
+	local GATHER = self.GATHERS[team]
+	if not GATHER then
+		GATHER = { team = team }
+		self.GATHERS[team] = GATHER
+	end
+	GATHER.part = part
+	return GATHER
+end
+
+function SignalsAM:GatherEnds(team, how) --start, cancel or dead: who waits for it has its GATHER, and reads over
+	local GATHER = self.GATHERS[team]
+	if GATHER then
+		GATHER.over = how
+		self.GATHERS[team] = nil
 	end
 end
 

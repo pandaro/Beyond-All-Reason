@@ -2194,6 +2194,151 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("frontline from=arrive to=line why=disadvantage"))
 		end)
 
+		-- order 138, 3 (pandaro)
+		describe("gathered, with another team that gathers", function()
+			local TEAM, B, C = SgoTeam.TEAM, 11, 12
+			local signalsam ---@type table
+			local draw ---@type number
+
+			before_each(function()
+				postTurn()
+				frontLine(3)
+				M.moveTo(list, 700, 500) -- at the gather point
+				signalsam = world.ai.signalsam
+				world.ai.alliesam.TEAMS = { TEAM, B, C }
+				draw = 0
+				world.env.math.random = function()
+					return draw
+				end
+			end)
+
+			local function turn(frame)
+				tactictm:pushStart(frame)
+				return tactictm.phase
+			end
+
+			it(
+				"it waits by the part of the other over the one it needs, drawn once, and goes when that goes",
+				function()
+					signalsam:GatherAt(B, 0.5)
+					draw = 0.66
+					assert.equal("gather", turn(100))
+					assert.equal(1, #M.lines("gatherwait event=draw chance=0.67 waits=yes other=11 part=0.50$"))
+					draw = 0.99
+					signalsam:GatherAt(B, 0.1)
+					signalsam:GatherAt(C, 0.7)
+					assert.equal("gather", turn(200))
+					signalsam:GatherEnds(B, "start")
+					assert.equal("advance", turn(300))
+					assert.equal(5, pushed()) -- to its own target
+					assert.equal(1, #M.lines("event=draw"))
+					assert.equal(1, #M.lines("gatherwait event=end other=11 how=start frames=200 goes=yes$"))
+					assert.is_nil(signalsam.GATHERS[TEAM])
+				end
+			)
+
+			it("the draw against it: it goes at once", function()
+				signalsam:GatherAt(B, 0.5)
+				draw = 0.67
+				assert.equal("advance", turn(100))
+				assert.equal(1, #M.lines("event=draw chance=0.67 waits=no "))
+				assert.equal(0, #M.lines("event=end"))
+			end)
+
+			it("the gather waited for falls, or its team dies: it goes at its turn, with no other draw", function()
+				for _, how in ipairs({ "cancel", "dead" }) do
+					signalsam:GatherAt(B, 0.5)
+					assert.equal("gather", turn(100))
+					signalsam:GatherAt(C, 0.75)
+					if how == "dead" then
+						signalsam:TeamGone(B)
+					else
+						signalsam:GatherEnds(B, how)
+					end
+					assert.equal("advance", turn(157))
+					assert.equal(1, #M.lines("gatherwait event=end other=11 how=" .. how .. " frames=57 goes=yes$"))
+					tactictm:pushEnd(nil, "dead", 200, 0)
+					tactictm.phase = "line"
+					signalsam:GatherEnds(C, "start")
+				end
+				assert.equal(2, #M.lines("event=draw"))
+			end)
+
+			it("no other gathers, or only who waits: no draw. Of two, the one farther on", function()
+				assert.equal("advance", turn(100))
+				tactictm:pushEnd(nil, "dead", 150, 0)
+				tactictm.phase = "line"
+				signalsam:GatherAt(B, 0.75).waits = signalsam:GatherAt(C, 0.3)
+				turn(200)
+				assert.equal(0, #M.lines(" other=11 "))
+				assert.equal(1, #M.lines("event=draw chance=0.40 waits=yes other=12 "))
+				signalsam.GATHERS[B].waits = nil
+				assert.equal(signalsam.GATHERS[B], tactictm:gatherAhead())
+			end)
+
+			it("who is waited for waits for nobody", function()
+				M.moveTo(list, 2000, 2000)
+				signalsam:GatherAt(C, 0.7)
+				assert.equal("gather", turn(100))
+				signalsam:GatherAt(B, 1).waits = signalsam.GATHERS[TEAM]
+				M.moveTo(list, 700, 500)
+				assert.equal("advance", turn(200))
+				assert.equal(0, #M.lines("event=draw"))
+			end)
+
+			it("while it waits it still gathers, and its gather falls", function()
+				signalsam:GatherAt(B, 0.75)
+				turn(100)
+				t2 = 1
+				assert.equal("line", turn(200))
+				assert.equal(1, #M.lines("gatherwait event=end other=11 how=own frames=100 goes=no$"))
+				assert.is_nil(signalsam.GATHERS[TEAM])
+				t2 = 0
+				turn(300)
+				assert.equal(2, #M.lines("event=draw")) -- another gather, another draw
+			end)
+
+			it("tells the part of its army that is there", function()
+				M.moveTo(list, 2000, 2000)
+				M.moveTo(list, 700, 500, 1, 1)
+				turn(100)
+				assert.near(1 / 3, signalsam.GATHERS[TEAM].part, 1e-6)
+			end)
+
+			it("three teams, whatever the draws: nobody waits for one that waits, and all go", function()
+				local state = 7
+				local function chance()
+					state = (state * 1103515245 + 12345) % 2147483648
+					return math.floor(state / 65536) % 1000 / 1000
+				end
+				world.env.math.random = chance
+				local waited = 0
+				for _ = 1, 300 do
+					local LEFT = {}
+					for _, team in ipairs({ TEAM, B, C }) do
+						LEFT[team] = setmetatable({ teamId = team, ai = world.ai }, { __index = tactictm })
+						signalsam:GatherAt(team, chance())
+					end
+					for turns = 1, 40 do
+						for team, TACTIC in pairs(LEFT) do
+							local part = math.min(1, signalsam.GATHERS[team].part + chance() / 4)
+							local GATHER = signalsam:GatherAt(team, part)
+							if part >= 0.75 and TACTIC:mayStart(GATHER, turns) then
+								signalsam:GatherEnds(team, "start")
+								LEFT[team] = nil
+							end
+							if GATHER.waits then
+								waited = waited + 1
+								assert.is_nil(GATHER.waits.waits)
+							end
+						end
+					end
+					assert.is_nil(next(LEFT))
+				end
+				assert.is_true(waited > 100)
+			end)
+		end)
+
 		-- order 137 (pandaro): what a push found; order 138: the next one starts by what it guesses from it
 		describe("what it finds", function()
 			local LINE ---@type table

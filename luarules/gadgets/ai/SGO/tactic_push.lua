@@ -25,7 +25,10 @@ shard_include("utility")
 --order 124); while it gathers the vote is made again at every turn and another target
 --that wins takes its place, none and the gather falls (why=estimate, guess, nocell); when the gather starts the scout
 --closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
---when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2). After
+--when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2).
+--Gathered, with another team of the alliance that gathers, it may wait for it (order 138, pandaro: mayStart): by chance,
+--drawn once, the part of that army that is there over GATHER_SHARE; till that one goes or its gather falls, then it goes at
+--its next turn, to its own target. Who is waited for waits for nobody. While it waits it still gathers. After
 --the start, while it advances, only the cells that come in sight are voted against the target (order 104, marchVote):
 --one with a higher vote that the army wins takes its place at once (pushSwitch). Arrived, it chooses no other target: it
 --fights there, or has won and waits for a tower (tactic_victory.lua). The push goes on until its victory is over (done, hold,
@@ -145,6 +148,10 @@ function TacticTM:newPhase(phase, LINE, frame)
 			T and T.i or 0
 		)
 		DebugGM.BB(frame, self.teamId, "phase", text)
+	end
+	if self.phase == "gather" then
+		self:waitEnds(phase == "advance", frame)
+		self.ai.signalsam:GatherEnds(self.teamId, phase == "advance" and "start" or "cancel")
 	end
 	self.phase, self.phaseFrame = phase, frame
 	MilitaryTM.ClearCounts(COUNTS)
@@ -492,21 +499,78 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	end
 end
 
---GATHER_SHARE of the units of the line are near x, z (unitsNear, order 42), within GATHER_REACH; with rows (the gather,
---order 95) as far as the places of that share in the rows whose point is there (MilitaryTM.RowShape), if farther
-function TacticTM:gathered(LINE, x, z, rows)
-	local share, reach = GATHER_SHARE * LINE.count, MilitaryTM.GATHER_REACH
+--the part of the units of the line, from 0 to 1, that is near x, z (unitsNear, order 42), within GATHER_REACH; with rows
+--(the gather, order 95) as far as the places of GATHER_SHARE of them in the rows whose point is there
+--(MilitaryTM.RowShape), if farther
+function TacticTM:gatheredPart(LINE, x, z, rows)
+	local reach = MilitaryTM.GATHER_REACH
 	if rows then
-		local _, far = MilitaryTM.RowShape(LINE, share)
+		local _, far = MilitaryTM.RowShape(LINE, GATHER_SHARE * LINE.count)
 		reach = math.max(reach, far + MilitaryTM.LINE_MOVE)
 	end
-	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z, reach) >= share
+	return LINE.count > 0 and self.ai.militarytm:unitsNear(LINE, x, z, reach) / LINE.count or 0
+end
+
+function TacticTM:gathered(LINE, x, z, rows) --GATHER_SHARE of the units of the line are there
+	return self:gatheredPart(LINE, x, z, rows) >= GATHER_SHARE
+end
+
+--the gather of the other team of the alliance that is the farthest on, of the ones that wait for nobody; nil if none
+function TacticTM:gatherAhead()
+	local best = nil ---@type table?
+	for _, team in ipairs(self.ai.alliesam.TEAMS) do
+		local OTHER = team ~= self.teamId and self.ai.signalsam.GATHERS[team]
+		if OTHER and not OTHER.waits and (not best or OTHER.part > best.part) then
+			best = OTHER
+		end
+	end
+	return best
+end
+
+--the army has gathered (GATHER: SignalsAM:GatherAt): true if it goes, false if it waits for another team (see the top).
+--"[SGO bb] <frame> <team> gatherwait event=draw chance=0.67 waits=yes other=3 part=0.50" at the draw
+function TacticTM:mayStart(GATHER, frame)
+	if GATHER.waits then
+		return GATHER.waits.over ~= nil
+	end
+	for _, OTHER in pairs(self.ai.signalsam.GATHERS) do
+		if OTHER.waits == GATHER then
+			return true
+		end
+	end
+	local OTHER = self:gatherAhead()
+	if not OTHER then
+		return true
+	end
+	local chance = mathMin(1, OTHER.part / GATHER_SHARE)
+	local waits = math.random() < chance
+	if waits then
+		GATHER.waits, GATHER.waitFrame = OTHER, frame
+	end
+	if DebugGM.BLACKBOX then
+		local text = "event=draw chance=%.2f waits=%s other=%d part=%.2f"
+		text = string.format(text, chance, waits and "yes" or "no", OTHER.team, OTHER.part)
+		DebugGM.BB(frame, self.teamId, "gatherwait", text)
+	end
+	return not waits
+end
+
+--the gather ends: a line "gatherwait event=end other=3 how=start frames=400 goes=yes" if it waited: how the gather waited
+--for ended (start, cancel, dead), own if this one fell before it
+function TacticTM:waitEnds(goes, frame)
+	local GATHER = self.ai.signalsam.GATHERS[self.teamId]
+	local OTHER = GATHER and GATHER.waits
+	if OTHER and DebugGM.BLACKBOX then
+		local text = "event=end other=%d how=%s frames=%d goes=%s"
+		text = string.format(text, OTHER.team, OTHER.over or "own", frame - GATHER.waitFrame, goes and "yes" or "no")
+		DebugGM.BB(frame, self.teamId, "gatherwait", text)
+	end
 end
 
 --the army starts a push (order 53): no push going, units in the army (one is enough), nothing that blocks it
 --(pushBlock), a target by the vote (pushVote, order 67). First it gathers (order 42) at the cell of the section closest
 --to the point of the target (gatherX, gatherZ; a line push gather), and goes once GATHER_SHARE of its units are within
---GATHER_REACH of it. While it gathers the vote is made again at every turn: another target
+--GATHER_REACH of it, if it does not wait for another team (mayStart). While it gathers the vote is made again at every turn: another target
 --that wins takes its place, with its gather point; none, or what gatherFalls says, and
 --the gather falls (a line push cancel). After the start the target changes only on the march (marchVote). The army goes there whole
 --(push); the units out after it wait on the line (JOIN_KEY, order 88) or go to it in a block
@@ -541,7 +605,9 @@ function TacticTM:pushStart(frame)
 	if self.phase ~= "gather" and not self:gatherStart(LINE, count, frame) then
 		return
 	end
-	if not self:gathered(LINE, self.gatherX, self.gatherZ, true) then
+	local part = self:gatheredPart(LINE, self.gatherX, self.gatherZ, true)
+	local GATHER = self.ai.signalsam:GatherAt(self.teamId, part)
+	if part < GATHER_SHARE or not self:mayStart(GATHER, frame) then
 		return
 	end
 	local T = self:targetOf(self:raceAt(self.GATHER.i), self.PUSH_TARGET) --as it is in the vote of now
