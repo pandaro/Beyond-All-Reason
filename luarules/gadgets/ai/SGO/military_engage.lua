@@ -69,8 +69,8 @@ function MilitaryTM:hitterNear(SQUAD)
 	return false
 end
 
---the mobile blob comes toward x, z and is within circle of it (its radius too) in ARRIVE_FRAMES, at the velocity of its
---centre
+--the mobile blob comes toward x, z and is within circle of it (its radius too) in ARRIVE_FRAMES, at the mean
+--velocity of its units
 function MilitaryTM:arriving(BLOB, x, z, circle)
 	local VELOCITY = BLOB.VELOCITY
 	local vx, vz = VELOCITY and VELOCITY.x or 0, VELOCITY and VELOCITY.z or 0

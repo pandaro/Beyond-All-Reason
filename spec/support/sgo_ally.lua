@@ -286,7 +286,7 @@ local function newSpring(world)
 			local unit = world.units[unitID]
 			if unit then
 				local UNIT = world.DEFS[world.ids[unit.name]]
-				return 0, 0, 0, unit.speed or UNIT.isImmobile and 0 or 1
+				return unit.vx or 0, 0, unit.vz or 0, unit.speed or UNIT.isImmobile and 0 or 1
 			end
 		end,
 		GetUnitIsDead = function(unitID)

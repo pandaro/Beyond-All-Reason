@@ -646,221 +646,73 @@ describe("SGO EnemyAM, the blobs", function()
 	end)
 
 	describe("velocity", function()
-		it("is how far the centre went since the time before, in elmos a second", function()
-			tanks(10, 1, 2)
-			round()
-			local BLOB = blobAt("G", 1)
-			assert.same({ 0, 0, 0 }, { BLOB.VELOCITY.x, BLOB.VELOCITY.z, BLOB.speed })
+		local function moves(unitID, vx, vz) -- elmos a second
+			world.units[unitID].vx, world.units[unitID].vz = vx / 30, vz / 30
+		end
 
-			world.frame = 60
-			tanks(10, 2, 3)
-			world.units[10].z = 128 + 60
-			world.units[11].z = 128 + 60
-			round()
-			BLOB = blobAt("G", 3)
-			assert.same({ 128, 30 }, { BLOB.VELOCITY.x, BLOB.VELOCITY.z })
-			assert.is_true(math.abs(BLOB.speed - math.sqrt(128 * 128 + 30 * 30)) < 0.001)
-
-			world.frame = 90
-			tanks(10, 3, 4)
-			world.units[10].z = 128 + 60
-			world.units[11].z = 128 + 60
-			round()
-			assert.equal(256, blobAt("G", 3).speed)
-
-			dead(10)
-			dead(11)
-			world.frame = 120
-			onRadar(12, "tank", 9) -- the table of another blob
-			round()
-			assert.equal(0, blobAt("G", 9).speed)
-			assert.equal(0, blobAt("G", 9).VELOCITY.x)
-
-			dead(12)
-			round()
-			tanks(13, 16)
-			round()
-			assert.same({ 0, 0 }, { blobAt("G", 16).GUESS.count, blobAt("G", 16).GUESS.metal })
-		end)
-
-		it("is 0 in the same frame", function()
-			tanks(10, 1, 2)
-			round()
-			tanks(10, 2, 3)
-			round()
-			assert.equal(0, blobAt("G", 3).speed)
-		end)
-
-		-- the velocity and the speed of the blob at X
-		local function speedAt(X)
+		local function velocityAt(X)
 			local BLOB = blobAt("G", X)
-			return { BLOB.VELOCITY.x, BLOB.speed }
+			return { math.floor(BLOB.VELOCITY.x + 0.5), math.floor(BLOB.VELOCITY.z + 0.5), math.floor(BLOB.speed + 0.5) }
 		end
 
-		-- two blobs, 1 2 and 9 10, that go a cell a second towards each other
-		local function twoBlobs()
-			tanks(10, 1, 2)
-			tanks(20, 9, 10)
+		it("is the mean of the ones of its units, by their metal, in elmos a second", function()
+			seen(10, "tank", 1)
+			seen(11, "con", 2)
+			moves(10, 40, 0)
+			moves(11, 0, 120)
 			round()
-			world.frame = 30
-			tanks(10, 2, 3)
-			tanks(20, 8, 9)
-			round()
-			assert.same({ { 256, 256 }, { -256, 256 } }, { speedAt(2), speedAt(8) })
-			world.frame = 60
-		end
-
-		it("is the one before for two blobs that join, and measured again after", function()
-			twoBlobs()
-			tanks(10, 3, 4)
-			tanks(20, 6, 7)
-			local id = idAt("G", 2)
-			round()
-			assert.equal(1, #enemyam:Blobs("G"))
-			assert.same({ 256, 256 }, speedAt(3))
-			assert.equal(id, idAt("G", 3))
-
-			world.frame = 90
-			tanks(10, 4, 5)
-			tanks(20, 7, 8)
-			round()
-			assert.same({ 256, 256 }, speedAt(4))
-			world.frame = 120
-			tanks(10, 6, 7)
-			tanks(20, 9, 10)
-			round()
-			assert.same({ 512, 512 }, speedAt(6))
+			local tank, con = world.DEFS[world.ids.tank].metalCost, world.DEFS[world.ids.con].metalCost
+			local BLOB = blobAt("G", 1)
+			assert.near(40 * tank / (tank + con), BLOB.VELOCITY.x, 0.001)
+			assert.near(120 * con / (tank + con), BLOB.VELOCITY.z, 0.001)
+			assert.near(math.sqrt(BLOB.VELOCITY.x ^ 2 + BLOB.VELOCITY.z ^ 2), BLOB.speed, 0.001)
 		end)
 
-		it("is the one before for a blob that takes one without cells in common", function()
-			twoBlobs()
-			tanks(20, 5, 6) -- all its cells are new
-			round()
-			assert.same({ 256, 256 }, speedAt(2))
-		end)
-
-		it("is the one before for both pieces of a blob that splits", function()
-			tanks(10, 1, 2, 3, 4, 5)
-			round()
-			world.frame = 30
-			tanks(10, 2, 3, 4, 5, 6)
-			round()
-			world.frame = 60
-			dead(12)
-			dead(13)
-			round()
-			assert.equal(2, #enemyam:Blobs("G"))
-			assert.same({ { 256, 256 }, { 256, 256 } }, { speedAt(2), speedAt(6) })
-			assert.is_true(idAt("G", 2) ~= idAt("G", 6))
-
-			world.frame = 90
-			tanks(10, 1, 2)
-			round()
-			assert.same({ { -256, 256 }, { 0, 0 } }, { speedAt(1), speedAt(6) })
-		end)
-
-		it("is the one before for a piece that split without cells in common", function()
-			tanks(10, 2, 3)
-			tanks(20, 4)
-			round()
-			world.frame = 30
-			tanks(10, 3, 4)
-			tanks(20, 5)
-			round()
-			assert.same({ 256, 256 }, speedAt(4))
-			world.frame = 60
-			tanks(20, 7)
-			round()
-			assert.equal(2, #enemyam:Blobs("G"))
-			assert.same({ { 256, 256 }, { 256, 256 } }, { speedAt(4), speedAt(7) })
-		end)
-
-		it("is the one before for two blobs that pass a piece from one to the other", function()
-			tanks(10, 1, 2)
-			tanks(20, 6, 7)
-			round()
-			world.frame = 30
-			dead(20)
-			tanks(10, 1, 2, 4)
-			tanks(21, 7)
-			tanks(22, 6)
-			round() -- 1 2 4 6 7 are one
-			world.frame = 60
-			dead(12)
-			dead(22)
-			round()
-			assert.same({ 2, 0, 0 }, { #enemyam:Blobs("G"), speedAt(1)[1], speedAt(7)[1] })
-		end)
-
-		it("is the one before for a blob that takes a part of another one", function()
-			tanks(10, 1, 2, 3)
-			tanks(20, 7, 8, 9, 10)
-			round()
-			local ids = { idAt("G", 1), idAt("G", 7) }
-			world.frame = 30
-			tanks(10, 2, 3, 5)
-			tanks(20, 7, 10, 11, 12) -- 2 3 5 7 and 10 11 12
-			round()
-			assert.same(ids, { idAt("G", 2), idAt("G", 10) })
-			assert.same({ 2, 0, 0 }, { #enemyam:Blobs("G"), speedAt(5)[1], speedAt(10)[1] })
-		end)
-
-		it("is the one before for a blob that joins, whichever of its cells is seen last", function()
-			tanks(10, 6)
-			tanks(20, 1, 2)
-			round()
-			world.frame = 30
-			tanks(22, 4)
-			round()
-			assert.same({ 1, 0 }, { #enemyam:Blobs("G"), speedAt(4)[1] })
-		end)
-
-		it("is measured in the same cell, and from the old blob that gave the id", function()
-			tanks(10, 1, 4, 5, 6)
-			seen(34, "ship", 4)
-			round()
-			world.frame = 30
-			world.units[10].x = 158
-			round()
-			assert.same({ 30, 30 }, speedAt(1))
-
-			world.frame = 60
-			for _, unitID in ipairs({ 10, 11, 12, 34 }) do
-				dead(unitID)
-			end
-			tanks(40, 3)
-			round()
-			assert.same({ 640 - 158, 640 - 158 }, speedAt(3))
-		end)
-
-		it("is measured for the blobs that stay apart", function()
+		it("stays 0 when a unit that stands enters the count or leaves it (order 128)", function()
 			tanks(10, 1)
-			tanks(20, 5)
-			tanks(30, 12)
 			round()
-			world.frame = 30
-			tanks(10, 2)
-			tanks(20, 6)
-			dead(30)
-			tanks(40, 16) -- from nowhere
+			world.frame = 57
+			tanks(20, 3, 4) -- the centre jumps
 			round()
-			assert.same({ 256, 256 }, speedAt(2))
-			assert.same({ 256, 256 }, speedAt(6))
-			assert.same({ 0, 0 }, speedAt(16))
+			assert.same({ 0, 0, 0 }, velocityAt(1))
+			world.frame = 114
+			dead(20)
+			dead(21)
+			round()
+			assert.same({ 0, 0, 0 }, velocityAt(1))
 		end)
 
-		it("leaves nothing in the blobs for the next time", function()
-			twoBlobs()
-			tanks(10, 3, 4)
-			tanks(20, 6, 7)
+		it("is there from the first turn, of a dot of the radar too", function()
+			tanks(10, 1)
+			moves(10, 60, 0)
+			onRadar(11, "tank", 9)
+			moves(11, -30, 0)
 			round()
+			assert.same({ { 60, 0, 60 }, { -30, 0, 30 } }, { velocityAt(1), velocityAt(9) })
+		end)
+
+		it("of a unit remembered is 0, and so of one that hit us out of sight", function()
+			tanks(10, 1, 2)
+			moves(10, 60, 0)
+			moves(11, 60, 0)
 			round()
-			for _, list in ipairs({ enemyam:Blobs("G"), enemyam.SPARE }) do
-				for _, BLOB in ipairs(list) do
-					local left = { BLOB.OLD, BLOB.parent, BLOB.joined, BLOB.child, BLOB.split }
-					assert.same({}, left)
-				end
-			end
+			assert.same({ 60, 0, 60 }, velocityAt(1))
+			enemyam:UnitLeftLos(11, ENEMY)
+			enemyam:UnitLeftRadar(11, ENEMY)
+			round()
+			assert.is_table(enemyam.MEMORY[11])
+			assert.same({ 30, 0, 30 }, velocityAt(1))
+			enemyam.ENEMIES[10].set = "hit"
+			enemyam:makeMobiles("G")
+			assert.same({ 0, 0, 0 }, velocityAt(1))
+		end)
+
+		it("is 0 for units that cost no metal", function()
+			world.DEFS[world.ids.hover].metalCost = 0
+			seen(10, "hover", 4)
+			moves(10, 60, 0)
+			round()
+			assert.same({ 0, 0, 0 }, velocityAt(4))
 		end)
 
 		it("is 0 for the immobile ones", function()

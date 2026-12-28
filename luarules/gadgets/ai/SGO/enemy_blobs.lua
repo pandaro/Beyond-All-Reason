@@ -171,7 +171,6 @@ function EnemyAM:newKind(name, NEIGHBOURS)
 	KIND.CELLS = self.ai.gridgm:NewLayer() --the cells with enemies, no data
 	KIND.BLOBS, KIND.OLD = {}, {} --OLD: the blobs of the time before, only while the new ones are made
 	KIND.OWNER, KIND.OLD_OWNER = {}, {} --index -> the blob that holds the cell
-	KIND.frame = 0 --when BLOBS was made
 	function KIND.accept(i)
 		return KIND.CELLS:IsMarked(i)
 	end
@@ -205,11 +204,10 @@ local function resetBlob(BLOB)
 	BLOB.id = nil
 	BLOB.metal = 0 --known and guessed
 	BLOB.POS.x, BLOB.POS.z = 0, 0 --the centre by the metal
-	BLOB.VELOCITY.x, BLOB.VELOCITY.z = 0, 0 --elmos a second, 0 for a new blob and for the immobile ones
+	--elmos a second, 0 for the immobile ones: the velocities that the engine gives, by the metal (addVelocity)
+	BLOB.VELOCITY.x, BLOB.VELOCITY.z = 0, 0
 	BLOB.speed = 0
 	BLOB.struck = false --one of its units hit a building or a builder of ours, and is still there (HitsOurs)
-	BLOB.OLD, BLOB.parent, BLOB.joined = nil, nil, nil --only while the blobs are made: see link
-	BLOB.child, BLOB.split = nil, nil
 	local KNOWN, GUESS = BLOB.KNOWN, BLOB.GUESS
 	KNOWN.count, KNOWN.armed, KNOWN.unarmed = 0, 0, 0 --units or buildings seen in los, and their metal
 	zeroLayers(KNOWN.THREAT) --metal, by the layer they hit: whole in each
@@ -231,6 +229,17 @@ function EnemyAM:newID()
 end
 
 -- the two makers
+
+--an enemy in the los or on the radar: its velocity now, by its metal (VELOCITY is the sum until measure). None for the
+--ones remembered, nor for one that only hit us
+local function addVelocity(BLOB, ENEMY, metal)
+	local vx, _, vz = 0, 0, 0 ---@type number?, number?, number?
+	if ENEMY.set ~= "hit" then
+		vx, _, vz = spGetUnitVelocity(ENEMY.id) --elmos a frame
+	end
+	BLOB.VELOCITY.x = BLOB.VELOCITY.x + metal * (vx or 0) * Toolbox.SECOND
+	BLOB.VELOCITY.z = BLOB.VELOCITY.z + metal * (vz or 0) * Toolbox.SECOND
+end
 
 --where countMobiles found them. Order 85 (pandaro): the ground has the units of the memory (MEMORY) too, in the cell of
 --their last place, as guessed ones with their metal, everywhere (the reviewer: the leak starts only past the line, as
@@ -261,8 +270,11 @@ function EnemyAM:makeMobiles(layer)
 			self:addGuess(BLOB, ENEMY, ENEMY.metal)
 		elseif ENEMY.UNIT then
 			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z)
+			addVelocity(BLOB, ENEMY, ENEMY.UNIT.metalCost)
 		else
-			self:addGuess(BLOB, ENEMY, self:DotMetal(ENEMY))
+			local metal = self:DotMetal(ENEMY)
+			self:addGuess(BLOB, ENEMY, metal)
+			addVelocity(BLOB, ENEMY, metal)
 		end
 	end
 	self:finishKind(KIND)
@@ -402,7 +414,6 @@ local function isBigger(BLOB, OTHER) --more cells, or more metal; the first cell
 end
 
 function EnemyAM:finishKind(KIND) --the numbers that need the sums, the IDs, and the old blobs are spare
-	local frame = self.game:Frame()
 	for _, BLOB in ipairs(KIND.BLOBS) do
 		self:measure(BLOB)
 	end
@@ -417,17 +428,14 @@ function EnemyAM:finishKind(KIND) --the numbers that need the sums, the IDs, and
 		end
 		self.BY_ID[BLOB.id] = BLOB
 	end
-	if KIND.name ~= STATIC then
-		self:velocities(KIND, frame - KIND.frame)
-	end
 	self:dropOld(KIND)
-	KIND.frame = frame
 end
 
-function EnemyAM:measure(BLOB) --centre, reliability and radius
-	local CELLS, POS = self.ai.gridgm.CELLS, BLOB.POS
+function EnemyAM:measure(BLOB) --centre, velocity, reliability and radius
+	local CELLS, POS, VELOCITY = self.ai.gridgm.CELLS, BLOB.POS, BLOB.VELOCITY
 	if BLOB.metal > 0 then
 		POS.x, POS.z = POS.x / BLOB.metal, POS.z / BLOB.metal
+		VELOCITY.x, VELOCITY.z = VELOCITY.x / BLOB.metal, VELOCITY.z / BLOB.metal
 		BLOB.reliability = (BLOB.KNOWN.armed + BLOB.KNOWN.unarmed) / BLOB.metal
 	else --units that cost no metal
 		local CELL = CELLS[BLOB.CELLS[1]]
@@ -441,6 +449,7 @@ function EnemyAM:measure(BLOB) --centre, reliability and radius
 		farthest = math.max(farthest, dx * dx + dz * dz)
 	end
 	BLOB.radius = math.sqrt(farthest) + self.ai.gridgm.gridSizeHalf
+	BLOB.speed = math.sqrt(VELOCITY.x * VELOCITY.x + VELOCITY.z * VELOCITY.z)
 end
 
 local function isBetter(OLD, BEST) --more cells in common; of two with as many, the biggest
@@ -469,24 +478,20 @@ function EnemyAM:oldOf(KIND, BLOB) --the old blob, not taken yet, with more cell
 	return BEST
 end
 
-function EnemyAM:oldNear(KIND, BLOB) --a unit that changes cell has none in common: the old blob, not taken yet, with the closest centre within 2 cells
+--a unit that changes cell has none in common: the old blob, not taken yet, with the closest centre within 2 cells
+function EnemyAM:oldNear(KIND, BLOB)
 	if KIND.name == STATIC then
 		return
 	end
-	return self:nearest(KIND, BLOB, KIND.OLD_OWNER, true)
-end
-
-function EnemyAM:nearest(KIND, BLOB, OWNER, notTaken) --the blob of OWNER with the closest centre, within 2 cells of BLOB
 	local BEST ---@type table?
 	local least
 	for _, i in ipairs(BLOB.CELLS) do
 		for _, j in ipairs(KIND.NEIGHBOURS[i]) do
-			local OTHER = OWNER[j]
-			if OTHER and (OTHER.id or not notTaken) then
-				local dx, dz = OTHER.POS.x - BLOB.POS.x, OTHER.POS.z - BLOB.POS.z
-				local distance = dx * dx + dz * dz
+			local OLD = KIND.OLD_OWNER[j]
+			if OLD and OLD.id then
+				local distance = Toolbox.DistanceSquared(OLD.POS.x, OLD.POS.z, BLOB.POS.x, BLOB.POS.z)
 				if not BEST or distance < least then
-					BEST, least = OTHER, distance
+					BEST, least = OLD, distance
 				end
 			end
 		end
@@ -497,83 +502,7 @@ end
 function EnemyAM:follow(BLOB, OLD) --take the id of the old one, if any
 	if OLD then
 		BLOB.id, OLD.id = OLD.id, nil
-		BLOB.OLD = OLD
 	end
-end
-
--- the velocity: not measured when blobs join or split, the centre jumps
-
-function EnemyAM:velocities(KIND, frames)
-	self:linkSame(KIND)
-	self:linkNear(KIND)
-	for _, BLOB in ipairs(KIND.BLOBS) do
-		local OLD = BLOB.parent --nil for a blob that comes from nowhere
-		if BLOB.joined or OLD and OLD.split then
-			self:keepVelocity(BLOB, OLD)
-		elseif OLD and frames > 0 then
-			self:measureVelocity(BLOB, OLD, frames)
-		elseif OLD then --made again in the same frame: the velocity of the time before, as it was
-			BLOB.VELOCITY.x, BLOB.VELOCITY.z, BLOB.speed = OLD.VELOCITY.x, OLD.VELOCITY.z, OLD.speed
-		end
-	end
-	for _, BLOB in ipairs(KIND.BLOBS) do --its tables will be of other blobs
-		BLOB.OLD, BLOB.parent, BLOB.joined = nil, nil, nil
-	end
-	for _, OLD in ipairs(KIND.OLD) do
-		OLD.child, OLD.split = nil, nil
-	end
-end
-
-local function link(BLOB, OLD) --something of OLD is in BLOB
-	BLOB.parent = BLOB.parent or OLD
-	BLOB.joined = BLOB.joined or BLOB.parent ~= OLD
-	OLD.child = OLD.child or BLOB
-	OLD.split = OLD.split or OLD.child ~= BLOB
-end
-
-function EnemyAM:linkSame(KIND) --the blobs with the id of an old one, or with cells in common
-	for _, BLOB in ipairs(KIND.BLOBS) do
-		if BLOB.OLD then
-			link(BLOB, BLOB.OLD)
-		end
-		for _, i in ipairs(BLOB.CELLS) do
-			local OLD = KIND.OLD_OWNER[i]
-			if OLD then
-				link(BLOB, OLD)
-			end
-		end
-	end
-end
-
-function EnemyAM:linkNear(KIND) --what is left has changed cells: the closest within 2 cells, as for the ids
-	for _, BLOB in ipairs(KIND.BLOBS) do
-		if not BLOB.parent then
-			local OLD = self:nearest(KIND, BLOB, KIND.OLD_OWNER)
-			if OLD then
-				link(BLOB, OLD)
-			end
-		end
-	end
-	for _, OLD in ipairs(KIND.OLD) do
-		if not OLD.child then
-			local BLOB = self:nearest(KIND, OLD, KIND.OWNER)
-			if BLOB then
-				link(BLOB, OLD)
-			end
-		end
-	end
-end
-
-function EnemyAM:keepVelocity(BLOB, OLD)
-	BLOB.VELOCITY.x, BLOB.VELOCITY.z = OLD.VELOCITY.x, OLD.VELOCITY.z
-	BLOB.speed = OLD.speed
-end
-
-function EnemyAM:measureVelocity(BLOB, OLD, frames) --how far the centre went since the time before
-	local VELOCITY = BLOB.VELOCITY
-	VELOCITY.x = (BLOB.POS.x - OLD.POS.x) * Toolbox.SECOND / frames
-	VELOCITY.z = (BLOB.POS.z - OLD.POS.z) * Toolbox.SECOND / frames
-	BLOB.speed = math.sqrt(VELOCITY.x * VELOCITY.x + VELOCITY.z * VELOCITY.z)
 end
 
 function EnemyAM:dropOld(KIND)
