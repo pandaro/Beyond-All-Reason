@@ -401,6 +401,40 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			assert.is_true(B[21].waiting)
 		end)
 
+		-- orders 131 item 3 and 132 item 2 together (order 135)
+		it("an advanced builder that flees takes no extractor, no tower and no plasma; back, it does", function()
+			nothing()
+			foe()
+			for unitID = 41, 43 do
+				out(unitID, "armack")
+			end
+			assert.equal("mex,eco,static", posts(41, 42, 43))
+			assert.same({ "plasma", "plasma" }, { B[41].need, B[43].need })
+			local asked = 0
+			for _, name in ipairs({ "frontTower", "tryMex2", "tryFusion" }) do
+				builderstm[name] = function(_, unit)
+					asked = asked + 1
+					unit:Clear()
+					unit.job = name
+					return true
+				end
+			end
+			for unitID = 41, 43 do
+				builderstm:release(B[unitID])
+				SgoTeam.fled(world, unitID, true)
+				builderstm:assign(B[unitID])
+				assert.same({ nil, true }, { B[unitID].job, B[unitID].need ~= "plasma" })
+			end
+			assert.equal(0, asked)
+			builderstm.frontTower = function()
+				return false
+			end
+			builderstm.tryMex2 = builderstm.frontTower
+			SgoTeam.fled(world, 41, false)
+			builderstm:assign(B[41])
+			assert.same({ "defence", "armamb", "plasma" }, made(B[41]))
+		end)
+
 		it("comes after the places where an order failed, and never goes on one of them", function()
 			nothing()
 			foe()

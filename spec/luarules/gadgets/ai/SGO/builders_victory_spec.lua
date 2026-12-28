@@ -116,6 +116,16 @@ describe("SGO builders_victory", function()
 		assert.same({ "assist", "victory", 902 }, { builder.job, builder.need, builder.buildingID })
 	end)
 
+	-- orders 131 item 3 and 132 item 1 together (order 135): a plasma has the place in range from far away
+	it("a plasma under way that covers the place is not helped: it makes the light tower", function()
+		local builder = builderAt(20, "armck", 700, 700, "static")
+		SgoTeam.place(world, 901, "armguard", 1, 600, 700).beingBuilt = true
+		SgoTeam.created(world, 901, 99)
+		tactictm.WON = WON
+		builderstm:victoryTurn(100)
+		assert.same({ "defence", "victory", ids.armllt }, { builder.job, builder.need, builder.defID })
+	end)
+
 	it("an extractor that failed there is not asked again", function()
 		local builder = builderAt(20, "armck", 700, 700, "static")
 		held, tactictm.WON = true, WON
