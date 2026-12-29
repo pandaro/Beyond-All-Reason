@@ -11,14 +11,14 @@
 --closer to it than the group of the ally (SignalsAM: GUARD_X), from where they are. Once gone for an ally it is not
 --weighed again: it leaves only when that leak is over, or for one of ours. Then back to where it waits. A leak that no unit
 --of the group can get to (ships, a land apart) is skipped (guardReaches).
---Where it waits (guardWait): three quarters of the way (order 138, pandaro) from the middle of our base to the cell of our
+--Where it waits (guardWait): half of the way (order 141, pandaro: they work better there than at three quarters) from the middle of our base to the cell of our
 --section with the least defence (uncoveredCell). In a row: MilitaryTM:guardPlaces.
 --The black box: a line guard a minute (guardLine); a line leak event=hunt when the group
 --goes to a leak, event=left when it leaves the one of an ally for one of ours
 
 local GUARD_KEY = Toolbox.GUARD_KEY
 local QUOTA_SECONDS = 15 --of the metal income, the quota: a quarter of what comes in in a minute (pandaro)
-local WAIT_PART = 0.75 --of the way from the base to the front, where it waits (pandaro)
+local WAIT_PART = 0.5 --of the way from the base to the front, where it waits (pandaro)
 
 local HUGE = math.huge
 
