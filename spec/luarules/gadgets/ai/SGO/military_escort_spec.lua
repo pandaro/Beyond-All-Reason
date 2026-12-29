@@ -2579,8 +2579,8 @@ describe("SGO military_escort", function()
 				tactictm:pushVote(LINE)
 				local T = tactictm:raceAt(world.grid:RawPosToIndex(900, 600))
 				tactictm:targetWins(LINE, T)
-				tactictm:pushSwitch(LINE, T, 0, 250)
-				assert.equal(1, #M.lines("event=switch .* found=900 foundkill=900$"))
+				tactictm:pushSwitch(LINE, T, 250, "stack")
+				assert.equal(1, #M.lines("event=switch .* why=stack .* found=900 foundkill=900$"))
 				turn(300)
 				tactictm:pushEnd(LINE, "exit", 300, 0)
 				assert.equal(1, #M.lines("event=exit .* found=300 foundkill=300 memory=0.500 known=1800 end=exit$"))
@@ -2843,7 +2843,7 @@ describe("SGO military_escort", function()
 				turn(371)
 				fireAt = nil
 				assert.same({ nil, nil }, { pushed(), tactictm.WON })
-				assert.equal(1, #M.lines("event=hold units=3 .* end=hold$"))
+				assert.equal(1, #M.lines("push .* event=hold units=3 .* end=hold$"))
 				tactictm.readHome = nil
 				tactictm:newPhase("line", LINE, 400)
 				frontLine(3)
@@ -2853,7 +2853,7 @@ describe("SGO military_escort", function()
 				any = false
 				turn(457)
 				assert.is_nil(pushed())
-				assert.equal(1, #M.lines("end=nobuilder$"))
+				assert.equal(1, #M.lines("push .* end=nobuilder$"))
 			end)
 
 			it("a fight there: the army fights on, and has won again after it", function()
@@ -3037,49 +3037,257 @@ describe("SGO military_escort", function()
 			assert.equal(0, #M.lines("event=switch"))
 		end)
 
-		-- order 104, 4: 5 in the cell 9, 6 in the cell 12
-		it("on the march a cell that comes in sight, won and with a higher vote, is the target; lost, no", function()
-			postTurn()
-			M.moveTo(list, 700, 500) -- together: it goes at once
-			local LINE = frontLine(3)
-			local ratios = { [600] = 1.5, [900] = 1.5 }
-			militarytm.Estimate = function(_, _, x)
-				return ratios[x]
-			end
-			local function march(five, six) -- it pushes to 5, then 6 comes in sight, closer: its vote higher
-				world.sight = {}
-				M.moveTo(list, 700, 500)
-				LINE = frontLine(3)
-				ratios[600], ratios[900] = 1.5, 1.5
-				LINE.x, LINE.z = SPOTS[5][1], SPOTS[5][2]
+		-- order 141, 3 (pandaro): tactic_stack.lua. The army leaves from 300, 300 for a target; the spot 7 in the cell 8, 354 from
+		-- there, 5 in the cell 9, 424, 6 in the cell 12, 671. Twice holdRatio is 1
+		describe("the stack of the targets", function()
+			local LINE, ratios ---@type table, table<integer, number> x of a spot -> the ratio there
+			local CELL = { [5] = 9, [6] = 12, [7] = 8 }
+
+			local function leaves(k) -- a push for the spot k
+				PUSHABLE, world.sight = { k }, {}
 				tactictm:pushStart(100)
-				assert.equal(5, pushed())
-				LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2]
-				ratios[600], ratios[900] = five, six
-				world.sight = { [12] = true }
-				postTurn()
-				local now = pushed()
-				if now then
-					tactictm:pushEnd(LINE, "leave", 100, 0)
+				assert.equal(k, pushed())
+			end
+
+			local function seen(k) -- the cell of the spot k comes in sight on the march: where the army goes then
+				PUSHABLE[#PUSHABLE + 1] = k
+				world.sight[CELL[k]], world.frame = true, world.frame + 30
+				tactictm:pushKeep()
+				return pushed()
+			end
+
+			local function stack() -- the cells, T1 first
+				local OUT = {}
+				for n, IN in ipairs(tactictm.STACK) do
+					OUT[n] = IN.i
 				end
+				return OUT
+			end
+
+			before_each(function()
+				postTurn()
+				M.moveTo(list, 300, 300) -- together: it goes at once
+				LINE = frontLine(3)
+				SPOTS[7] = { 640, 400 }
+				buildingstm.SPOTS[7], buildingstm.SPOT_STATE[7] = { x = 640, z = 400 }, 0
+				ratios = { [600] = 1.5, [640] = 1.5, [900] = 1.2 }
+				militarytm.Estimate = function(_, _, x)
+					return ratios[x] or 1.5
+				end
+				world.frame = world.frame or 0
+				world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+			end)
+
+			it("better and closer: it goes on top, with no vote; the black box says both", function()
+				leaves(6)
+				local votes = #M.lines("pushvote")
+				assert.equal(6, seen(6)) -- the target itself is not looked at
+				assert.equal(5, seen(5))
+				assert.same({ 12, 9 }, stack())
+				assert.equal(votes, #M.lines("pushvote"))
+				local BASE = "stack event=base why=start cell=12 kind=mex estimate=1.20 x=300 z=300 depth=1$"
+				assert.equal(1, #M.lines(BASE))
+				local IN = "stack event=in cell=9 kind=mex top=12 topkind=mex estimate=1.50 topestimate=1.20"
+					.. " p0=424 topp0=670 army=424 toparmy=670 depth=2$"
+				assert.equal(1, #M.lines(IN))
+				assert.equal(1, #M.lines("push spot=5 .* event=switch .* why=stack from=12 to=9 "))
+			end)
+
+			it("closer but no better, or better but farther, or neither: it does not", function()
+				leaves(6)
+				ratios[600] = 1.1
+				assert.equal(6, seen(5))
+				tactictm:marchStart() -- looked at again: one line in a push
+				world.sight[9] = nil
+				tactictm:marchStart()
+				assert.equal(6, seen(5))
+				assert.equal(1, #M.lines("stack event=no "))
+				assert.equal(1, #M.lines("stack event=no why=estimate cell=9 .* depth=1$"))
+				tactictm:pushEnd(LINE, "leave", 150, 0)
+				for estimate_, why in pairs({ [1.8] = "start", [1.1] = "estimate" }) do
+					tactictm.phase = "line"
+					ratios[600], ratios[900] = 1.5, estimate_
+					leaves(5)
+					assert.equal(5, seen(6))
+					assert.equal(1, #M.lines("stack event=no why=" .. why .. " cell=12 "))
+					tactictm:pushEnd(LINE, "leave", 150, 0)
+				end
+			end)
+
+			it("farther from the army of now; empty; ours; not won; alike: it does not", function()
+				local held = false
+				world.ai.alliesam.TeamCovers = function(_, _, _, x)
+					return held and x == 600
+				end
+				local function refused(why)
+					assert.equal(6, seen(5))
+					assert.equal(1, #M.lines("stack event=no why=" .. why .. " cell=9 "))
+					tactictm:pushEnd(LINE, "leave", 150, 0)
+					tactictm.phase = "line"
+				end
+				leaves(6)
+				LINE.x, LINE.z = 850, 600
+				refused("army")
+				leaves(6)
+				buildingstm.SPOTS[5] = { x = 100, z = 100 }
+				refused("empty")
+				buildingstm.SPOTS[5] = { x = 600, z = 600 }
+				leaves(6)
+				held = true
+				refused("held")
+				held = false
+				leaves(6)
+				ratios[600], ratios[900] = 1, 0.9
+				refused("loses")
+				ratios[600], ratios[900] = math.huge, math.huge -- nobody known: 99 both
+				leaves(6)
+				refused("estimate")
+			end)
+
+			it("a third one has to be better than all of them, not only than the one on top", function()
+				leaves(6)
+				assert.equal(5, seen(5))
+				ratios[600], ratios[640], ratios[900] = 1.5, 1.8, 2
+				assert.equal(5, seen(7))
+				assert.equal(1, #M.lines("stack event=no why=estimate cell=8 .* top=9 .* depth=2$"))
+				world.sight[8] = nil
+				tactictm:marchStart()
+				ratios[640] = 2.1
+				assert.equal(7, seen(7))
+				assert.same({ 12, 9, 8 }, stack())
+				assert.equal(1, #M.lines("stack event=in cell=8 .* top=9 .* depth=3$")) -- refused before: its line all the same
+			end)
+
+			it("two in the same turn: the closest to the army", function()
+				leaves(6)
+				PUSHABLE, world.sight = { 5, 6, 7 }, { [9] = true, [8] = true }
+				tactictm:pushKeep()
+				assert.same({ 7, { 12, 8 } }, { pushed(), stack() })
+				assert.equal(1, #M.lines("stack event=no why=estimate cell=9 .* top=8 "))
+			end)
+
+			it("the black box off: the same choices, and no estimate for a cell too far", function()
+				world.env.DebugGM.BLACKBOX = false
+				leaves(5)
+				local asked = 0
+				militarytm.Estimate = function(_, _, x)
+					asked = asked + (x == 900 and 1 or 0)
+					return ratios[x] or 1.5
+				end
+				ratios[900] = 1.8
+				assert.same({ 5, 0 }, { seen(6), asked })
+				ratios[640] = 1.6
+				assert.equal(7, seen(7))
+				assert.equal(0, #M.lines("stack "))
+			end)
+
+			it(
+				"lost on the march: back to the one under it that it wins; the lost one does not come in again",
+				function()
+					leaves(6)
+					assert.equal(5, seen(5))
+					ratios[600] = 0.4
+					world.frame = world.frame + 300
+					tactictm:pushKeep()
+					assert.same({ 6, "advance", { 12 } }, { pushed(), tactictm.phase, stack() })
+					assert.equal(1, #M.lines("stack event=out why=lost cell=9 kind=mex depth=1$"))
+					assert.equal(1, #M.lines("stack event=next from=9 to=12 estimate=1.20 seconds=10 depth=1$"))
+					assert.equal(1, #M.lines("push spot=6 .* event=switch .* why=next from=9 to=12 "))
+					ratios[600], world.sight = 1.9, {}
+					tactictm:marchStart()
+					assert.equal(6, seen(5))
+					assert.is_true(tactictm:isHeld({ i = 9, known = true })) -- nor by a vote
+				end
+			)
+
+			it("lost on the march, and none under it won: the push ends, its line is of the one lost", function()
+				leaves(6)
+				assert.equal(5, seen(5))
+				ratios[600], ratios[900] = 0.4, 1
+				tactictm:pushKeep()
+				assert.is_nil(pushed())
+				assert.equal(1, #M.lines("event=exit .* estimate=0.40 .* localRatio=0.40 .* atX=600 "))
+				assert.same({}, stack())
+				assert.equal(2, #M.lines("stack event=out why=end cell=%d+ kind=mex depth=%d end=exit$"))
+			end)
+
+			it("the push over: the stack is empty, and the cells may come in the next one", function()
+				leaves(6)
+				assert.equal(5, seen(5))
+				tactictm:pushEnd(LINE, "leave", 150, 0)
+				assert.same({ {}, {}, {} }, { stack(), tactictm.STACK_OUT, tactictm.STACK_NO })
 				tactictm.phase = "line"
-				return now or "back"
-			end
-			assert.equal(6, march(1.5, 1.5))
-			assert.equal(1, #M.lines("push spot=6 .* event=switch .* from=9 to=12 "))
-			assert.equal(0, #M.lines("event=switch .* why="))
-			assert.equal(5, march(1.5, 1)) -- twice holdRatio: not over
-			assert.equal(1, #M.lines("pushvote event=march cells=2 checked=1 winner=9"))
-			assert.equal(6, march(0.4, 1.5))
-			assert.equal("back", march(0.4, 1))
-			for _, row in ipairs({
-				"to=12 row=win%-win",
-				"to=9 row=win%-lose",
-				"to=12 row=lose%-win",
-				"to=9 row=lose%-lose",
-			}) do
-				assert.equal(1, #M.lines(" march new=1 from=9 " .. row .. " units=3 vote=")) -- order 110
-			end
+				leaves(6)
+				assert.equal(5, seen(5))
+			end)
+
+			describe("the one on top won", function()
+				local ours, votes ---@type table<integer, number>, integer x of a place -> our metal there, of the army too
+
+				before_each(function()
+					leaves(6)
+					assert.equal(5, seen(5))
+					world.ai.builderstm.VictoryBuilder = function()
+						return nil, true
+					end
+					ours = { [600] = 1000, [640] = 1000, [900] = 1000 }
+					fireAt = function(x)
+						return 0, (ours[x] or 0) - militarytm.LineMetal(LINE)
+					end
+					tactictm.memory, world.enemyArmy = 0.5, 1000 -- 500 guessed
+					votes = 0
+					local pushVote = tactictm.pushVote
+					tactictm.pushVote = function(...)
+						votes = votes + 1
+						return pushVote(...)
+					end
+					tactictm:pushArrives(LINE, 200)
+					tactictm:pushStart(200)
+				end)
+
+				it("back to the one under it in the same turn: no vote, no gather; its builder stays there", function()
+					tactictm:pushStart(257)
+					assert.same({ 6, "advance", 0, { 12 } }, { pushed(), tactictm.phase, votes, stack() })
+					assert.same({ 9, true, true }, { tactictm.WON.i, tactictm.WON.held, tactictm.WON.onward })
+					assert.equal(1, #M.lines("event=gather units")) -- the one of its start
+					assert.equal(1, #M.lines("stack event=out why=won cell=9 kind=mex depth=1$"))
+					assert.equal(1, #M.lines("stack event=next from=9 to=12 estimate=2.00 "))
+				end)
+
+				it(
+					"the one under it would not be won: it waits for the tower, and looks again at every turn",
+					function()
+						ours[900] = 499
+						tactictm:pushStart(257)
+						assert.same({ 5, true, 0, { 12, 9 } }, { pushed(), tactictm.WON.waits, votes, stack() })
+						ours[900] = 501
+						tactictm:pushStart(314)
+						assert.same({ 6, 0 }, { pushed(), votes })
+					end
+				)
+
+				it("the one under it is of an ally now: it leaves, and the vote gives another", function()
+					world.ai.alliesam.TeamCovers = function(_, _, _, x)
+						return x == 900
+					end
+					PUSHABLE = { 5, 6, 7 }
+					LINE.x, LINE.z = 600, 600
+					tactictm:pushStart(257)
+					assert.same({ 7, 1, { 8 } }, { pushed(), votes, stack() })
+					assert.equal(1, #M.lines("stack event=out why=gone cell=12 kind=mex depth=1$"))
+					assert.equal(1, #M.lines("stack event=base why=vote cell=8 "))
+					assert.equal(1, #M.lines("event=switch .* why=onward from=9 to=8 voteFrom="))
+				end)
+
+				it("T1 won too: the vote", function()
+					tactictm:pushStart(257)
+					PUSHABLE = { 5, 6, 7 }
+					tactictm:pushArrives(LINE, 300)
+					tactictm:pushStart(300)
+					tactictm:pushStart(357)
+					assert.same({ 7, 1, { 8 } }, { pushed(), votes, stack() })
+				end)
+			end)
 		end)
 
 		-- order 56 (pandaro): a tower is no longer a ban, only when it is worth too much for us

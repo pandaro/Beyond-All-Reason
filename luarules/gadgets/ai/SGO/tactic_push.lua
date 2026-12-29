@@ -33,8 +33,8 @@ shard_include("utility")
 --drawn once, the part of that army that is there over GATHER_SHARE; till that one goes, its gather falls or it comes no
 --closer to its middle from a turn of it to the next (still: it may never be there), then it goes at
 --its next turn, to its own target. Who is waited for waits for nobody. While it waits it still gathers. After
---the start, while it advances, only the cells that come in sight are voted against the target (order 104, marchVote):
---one with a higher vote that the army wins takes its place at once (pushSwitch). Arrived, it fights there; it has won, and
+--the start, while it advances, a cell that comes in sight takes the place of the target at once (pushSwitch), and that one waits
+--under it, if it is better, closer to where the push left from and closer to the army (order 141, pandaro: tactic_stack.lua). Arrived, it fights there; it has won, and
 --goes on to the next target if it wins there large, else waits for a tower (order 140, pandaro: tactic_victory.lua). The push goes on until its victory is over (done, hold,
 --nobuilder), the army would lose there (exit) or loses where it is (leave: the count below), or the army is gone. No
 --gather while the army comes back from a push (retreat, why returning).
@@ -424,8 +424,8 @@ end
 
 --the target of the push if it still is one, else nil (order 67): it ends when the army
 --would lose there (targetLost: exit, order 102) or our advanced lab starts (t2, order 59). Our lab of level 3 under way
---ends it no more (pandaro, 24 December; it did from order 72). While it advances a cell that comes in sight may take the
---place of the target, that one lost or not (marchVote). Its other end is the one of its victory (victoryTurn)
+--ends it no more (pandaro, 24 December; it did from order 72). While it advances a cell that comes in sight may go on
+--top of the target, that one lost or not (stackMarch), and with the target lost the army goes to one under it (stackLost). Its other end is the one of its victory (victoryTurn)
 function TacticTM:pushKeep()
 	local T = self.PUSH
 	if not T then
@@ -433,14 +433,17 @@ function TacticTM:pushKeep()
 	end
 	local LINE = self.ai.militarytm.LINES[FRONT_KEY]
 	local here, t2 = LINE ~= nil and LINE.count > 0, self.ai.labstm:Input("t2Building") > 0
-	if here and not t2 and self.phase == "advance" then
-		local best, vote = self:marchVote(LINE)
-		if best then
-			self:pushSwitch(LINE, best, vote, (spGetGameFrame())) --only the first of its two values
-			return T
-		end
+	local march, frame = here and not t2 and self.phase == "advance", spGetGameFrame()
+	local best = march and self:stackMarch(LINE, frame)
+	if best then
+		self:pushSwitch(LINE, best, frame, "stack")
+		return T
 	end
-	local event = here and self:targetLost(LINE, T) and "exit" or t2 and "t2"
+	local lost = here and self:targetLost(LINE, T)
+	if lost and march and self:stackLost(LINE, frame) then
+		return T
+	end
+	local event = lost and "exit" or t2 and "t2"
 	if event then
 		self:pushEnd(LINE, event, spGetGameFrame(), T.targetRatio or 0)
 		return nil
@@ -487,6 +490,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	end
 	self:pushLearns()
 	self:victoryEnds(event, frame)
+	self:stackEnds(event, frame)
 	self:blockEnds("late", frame)
 	self.ai.signalsam:PushAt(self.teamId, nil, nil) --before Beyond: the line without it
 	local ARMY = self.ai.militarytm:armyLeaves(frame)
@@ -603,7 +607,7 @@ end
 --(order 139; a line push gather), and goes once GATHER_SHARE of its units are near the middle of now (gatherLook), if it
 --does not wait for another team (mayStart). While it gathers the vote is made again at every turn: another target
 --that wins takes its place, the units keep theirs; none, or what gatherFalls says, and
---the gather falls (a line push cancel). After the start the target changes only on the march (marchVote) and at a place won (victoryOnward). The army goes there whole
+--the gather falls (a line push cancel). After the start the target changes only on the march (tactic_stack.lua) and at a place won (victoryOnward). The army goes there whole
 --(push); the units out after it wait on the line (JOIN_KEY, order 88) or go to it in a block
 --(tactic_reinforce.lua). While none goes nor gathers, a line pushwait with the
 --first reason that stops it (pushWait); a line pushvote at every choice of the target (pushVoteLine)
@@ -664,21 +668,24 @@ function TacticTM:pushStart(frame)
 	self:foundStarts()
 	self.FOUND.most = 0
 	self:pushVoteLine("start", frame)
+	self:stackBase(LINE, "start", frame)
 	self:marchStart()
 end
 
 --the push goes to the target best from where the army is (order 72): no gather, no step back to the line; its
---units take their new places. why: onward from a place won (victoryOnward), nil on the march. A line push
---event=switch of the new target, with " from=812 to=845 voteFrom=0.62 voteTo=0.80" (the cells and the votes) and
---the metal killed and lost of the old one, " why=onward" with the new memory; a line pushvote event=switch, or onward
-function TacticTM:pushSwitch(LINE, best, voteFrom, frame, why)
+--units take their new places. why (order 141): stack, best goes on top of the target; next, back to the one under it;
+--onward, the vote from a place won (victoryOnward). A line push event=switch of the new target, with " from=812 to=845"
+--(the cells), the memory and the metal killed and lost of the old one; onward with " voteFrom=0.62 voteTo=0.80" (the votes) and
+--a line pushvote
+function TacticTM:pushSwitch(LINE, best, frame, why)
 	local T = self.PUSH ---@type table
-	local from = T.i
+	local from, vote, voted = T.i, T.vote or 0, why == "onward"
 	self:targetOf(best, T)
 	self:DrawPush(LINE.x, LINE.z, T.x, T.z) --TO DELETE
 	if DebugGM.BLACKBOX then
-		local extra = string.format(" from=%d to=%d voteFrom=%.2f voteTo=%.2f", from, T.i, voteFrom, T.vote)
-		extra = why and extra .. " " .. self:memoryText() or extra
+		local extra = string.format(" from=%d to=%d", from, T.i)
+		extra = voted and extra .. string.format(" voteFrom=%.2f voteTo=%.2f", vote, T.vote) or extra
+		extra = extra .. " " .. self:memoryText()
 		self:pushText(
 			T,
 			"switch",
@@ -694,7 +701,9 @@ function TacticTM:pushSwitch(LINE, best, voteFrom, frame, why)
 	end
 	self:foundStarts() --after its line, as armyOut: the metal is of the old target
 	self.ai.militarytm:armyOut(LINE, self:pushPoint(T))
-	self:pushVoteLine(why or "switch", frame)
+	if voted then
+		self:pushVoteLine(why, frame)
+	end
 end
 
 -- what a push finds (order 137), and what the next one guesses from it (order 138, pandaro)
@@ -867,7 +876,7 @@ end
 --target (guessed) and if the army would go against the one read alone, then
 --" wide=420" (gatherWide). Order 139: a gather with " centreX=2800 centreZ=2300", the median point of the army; a
 --switch, of the old target, and an end with " found=900 foundkill=1100", the most enemy that might fire at our unit with
---the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory and the army known then too. Order 140: a switch from a place won with why=onward
+--the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory and the army known then too. Orders 140, 141: a switch with why=stack, next or onward (pushSwitch)
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
 	local READ = event == "exit" and self.READS.target or event == "leave" and self.READS.here or nil
 	local extra = READ and self:readText(READ) or nil

@@ -18,8 +18,8 @@
 --             The push goes on: with no fight any more it has won again. The point of the front and the builder stay
 --  onward     the army goes on (victoryOnward).
 --The first three end the push. t2, leave, exit and dead too, as at every other time of it.
---Onward: the count of a start (targetWins, with the guess) made at the place won is over its bar, and the vote (pushVote) gives
---another target. With no memory of the pushes yet, or nothing guessed there, nothing is known: it waits. The change is
+--Onward: the count of a start (targetWins, with the guess) made at the place won is over its bar, and there is another target:
+--the one under it in the stack, if the army would start for it (order 141, pandaro: tactic_stack.lua), with none there the vote (pushVote). With no memory of the pushes yet, or nothing guessed there, nothing is known: it waits. The change is
 --the one of the march (pushSwitch): from where it is, no gather, no step back. The push goes on, so the place won stays one:
 --its point is of the line till the next place is won, and its builder comes and does its jobs; dead or
 --fled, no other is called, for the army is not there. A push that ends then leaves it that place, its tower made or not (order 141,
@@ -95,9 +95,15 @@ function TacticTM:victoryTurn(LINE, frame)
 	if why then
 		self:pushEnd(LINE, why, frame, READ and READ.edge or 0)
 	elseif onward then
-		local _, best = self:pushVote(LINE)
-		if best then
-			self:victoryOnward(LINE, best, frame)
+		local best, wins = self:stackUnder(LINE, frame)
+		local under = best ~= nil
+		if not under then
+			local _
+			_, best = self:pushVote(LINE)
+			wins = best ~= nil
+		end
+		if wins then
+			self:victoryOnward(LINE, best, frame, under)
 		end
 	end
 end
@@ -121,14 +127,21 @@ function TacticTM:onwardProof(T)
 	return string.format(text, READ.ours, T.guess, T.trust, 2 * READ.holdRatio, self:memoryText())
 end
 
---the army goes on to best without the tower: what it found there is learnt (pushLearns), and it finds again from zero
-function TacticTM:victoryOnward(LINE, best, frame)
+--the army goes on to best, the one under in the stack or the one of the vote, without the tower: what it found there is learnt
+--(pushLearns), and it finds again from zero
+function TacticTM:victoryOnward(LINE, best, frame, under)
 	local WON = self.WON ---@type table
 	WON.waits, WON.onward = false, true
 	self:victoryLine("end", frame, "onward", " to=" .. best.i)
 	self:pushLearns()
 	self:newPhase("advance", LINE, frame)
-	self:pushSwitch(LINE, best, self.PUSH.vote, frame, "onward")
+	self:stackOut(#self.STACK, "won", frame)
+	if under then
+		self:stackNext(LINE, best, frame)
+	else
+		self:pushSwitch(LINE, best, frame, "onward")
+		self:stackBase(LINE, "vote", frame)
+	end
 	self.FOUND.most = 0
 	self:marchStart()
 end

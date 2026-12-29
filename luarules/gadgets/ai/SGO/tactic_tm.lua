@@ -28,6 +28,7 @@ function TacticTM:Init()
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
 	self:initPush()
 	self:initTargets()
+	self:initStack()
 	self:initVictory()
 	self:initReinforce()
 	self:initLeaks()
@@ -109,6 +110,7 @@ end
 
 shard_include("tactic_push")
 shard_include("tactic_target")
+shard_include("tactic_stack")
 shard_include("tactic_victory")
 shard_include("tactic_reinforce")
 shard_include("tactic_leak")

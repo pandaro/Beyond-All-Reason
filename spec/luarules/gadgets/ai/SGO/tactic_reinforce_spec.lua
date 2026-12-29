@@ -64,7 +64,7 @@ describe("SGO tactic_reinforce", function()
 		tactictm.InLane = function()
 			return true
 		end
-		tactictm.marchVote = function() end
+		tactictm.stackMarch = function() end
 		tactictm.targetLost = function()
 			return false
 		end

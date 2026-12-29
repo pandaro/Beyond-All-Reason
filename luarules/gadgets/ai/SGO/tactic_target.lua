@@ -25,9 +25,9 @@
 --First the vote, then the look (pushVote): from the highest vote the first cell that the army wins (targetWins), not ours
 --already (isHeld, order 109), is the target. The ones after it are not looked at; none: no push. A push
 --arrived votes so only at the place that it has won, if it wins there large (tactic_victory.lua)
---On the march (marchVote, order 104, 4) only the cells of the race that come in our sight now are voted, together with the
---target, and only among themselves: the first with a higher vote than the target that the army may take (mayTake) is the new target. A
---cell is looked at once in a march, when it comes in sight; the ones in sight at its start are not
+--On the march there is no vote (order 141, pandaro): the cells of the race that come in our sight now (comeInSight) may go on the
+--stack of the targets (tactic_stack.lua). A cell is looked at once in a march, when it comes in sight; the ones in sight at
+--its start are not
 --targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua). For a start,
 --from the vote of the gather on, the enemy there is not the one read alone but the guess (order 139, pandaro): the
 --memory, the part of the army of the enemy known that the pushes found, of the one known now, never under the one read
@@ -72,7 +72,7 @@ function TacticTM:initTargets()
 	self.votePass = 0 ---@type integer the voteCells so far
 	self.checked = 0 ---@type integer the cells looked at by the last vote (targetWins)
 	self.VOTED, self.votedCount = self.RACE, 0 ---@type table[], integer the cells of the last vote, by it, and how many
-	self.MARCH, self.march = {}, 0 ---@type table[], integer the cells of marchVote; the marches so far
+	self.MARCH, self.march = {}, 0 ---@type table[], integer the cells of comeInSight; the marches so far
 	--the spots and the geos not ours (BuildingsTM:OpenSpots, OpenGeos) of the last raceCells
 	self.OPEN_SPOTS, self.OPEN_GEOS = {}, {} ---@type integer[], integer[]
 	self.openSpots, self.openGeos = 0, 0 ---@type integer, integer
@@ -399,59 +399,9 @@ function TacticTM:comeInSight()
 	return count
 end
 
-function TacticTM:marchStart() --a push starts, or goes on from a place won: the cells in our sight are looked at already
+function TacticTM:marchStart() --a push starts, or goes on from a place won, or back to a target left: the cells in our sight are looked at already
 	self.march = self.march + 1
 	self:comeInSight()
-end
-
---the vote on the march (see the top): the new target, nil if it stays the one of the push, and the vote of that one. None
---with no cell that comes in sight, or with the target no more past the line
-function TacticTM:marchVote(LINE)
-	local count, MARCH, CURRENT = self:comeInSight(), self.MARCH, self:raceAt(self.PUSH.i)
-	if count == 0 or not CURRENT or count == 1 and MARCH[1] == CURRENT then
-		return nil, 0
-	end
-	local with, fresh = false, count
-	for n = 1, count do
-		with = with or MARCH[n] == CURRENT
-	end
-	if with then
-		fresh = fresh - 1
-	else
-		count = count + 1
-		MARCH[count] = CURRENT
-	end
-	self:voteOn(LINE, MARCH, count)
-	local best = nil ---@type table?
-	for n = 1, count do
-		if best or MARCH[n].vote <= CURRENT.vote then
-			break
-		end
-		self.checked = n
-		best = self:mayTake(LINE, MARCH[n]) and MARCH[n] or nil
-	end
-	self:marchLine(LINE, fresh, best)
-	if not best then
-		self:pushVoteLine("march", Spring.GetGameFrame())
-	end
-	return best, CURRENT.vote
-end
-
---"[SGO bb] <frame> <team> march new=3 from=812 to=845 row=lose-win units=6 vote=7.10 best=8.02" at every vote on the march
---(order 110): the cells that came in sight, the target and the one after the vote (the same if it stays), the row of the
---table (the target won or lost: targetLost; the cells with a higher vote: win if one may be taken, lose if none, lower
---with none), the units of the army, the vote of the target and the highest one
-function TacticTM:marchLine(LINE, fresh, best)
-	if not DebugGM.BLACKBOX then
-		return
-	end
-	local T = self.PUSH ---@type table
-	local vote, most = self:raceAt(T.i).vote, self.VOTED[1].vote
-	local row = self:targetLost(LINE, T) and "lose-" or "win-"
-	row = row .. (best and "win" or most > vote and "lose" or "lower")
-	local text = "new=%d from=%d to=%d row=%s units=%d vote=%.2f best=%.2f"
-	text = string.format(text, fresh, T.i, best and best.i or T.i, row, LINE.count, vote, most)
-	DebugGM.BB(Spring.GetGameFrame(), self.teamId, "march", text)
 end
 
 -- the look
@@ -508,9 +458,9 @@ end
 
 --the place of the cell T of the race is ours already (order 109, pandaro): a tower of the alliance finished covers the
 --point it would have as a target, and no enemy but a plane is known in it: seen, or remembered and not found gone; or this
---push has won it, with a tower or not (order 140, pandaro)
+--push has won it, with a tower or not (order 140, pandaro), or has left it (STACK_OUT, order 141)
 function TacticTM:isHeld(T)
-	if self.WON_CELLS[T.i] then
+	if self.WON_CELLS[T.i] or self.STACK_OUT[T.i] then
 		return true
 	elseif T.known then
 		return false
@@ -568,9 +518,8 @@ function TacticTM.KindOf(T, FROM)
 end
 
 --"[SGO bb] <frame> <team> pushvote event=gather cells=412 checked=2 winner=812 kind=mex+enemy ratio=1.60 first=813 vote=8.21
---near=0.80 line=0.90 ..." at every choice of the target (event: gather, switch, start, march, onward): the cells in the race, the ones
---looked at, the target, what it has and its targetRatio; the first of the vote, its vote and its items (ITEMS). On the
---march the cells voted: switch, or march if the target stays
+--near=0.80 line=0.90 ..." at every choice of the target (event: gather, switch, start, onward): the cells in the race, the ones
+--looked at, the target, what it has and its targetRatio; the first of the vote, its vote and its items (ITEMS)
 function TacticTM:pushVoteLine(event, frame)
 	local T, FIRST = self.PUSH or self.GATHER, self.VOTED[1]
 	if not DebugGM.BLACKBOX or not FIRST then

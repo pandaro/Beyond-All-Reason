@@ -502,12 +502,11 @@ describe("SGO tactic_target", function()
 				assert.same({ 4, cell(4, 3), nil }, { count, T.i, why })
 				assert.equal(1, #M.lines("pushstop cell=" .. cell(3, 3) .. " theirs=100 memory=0.301 "))
 				assert.equal(2, #M.lines("pushstop"))
-				local LAST, FIRST = tactictm.RACE[4], tactictm:raceAt(cell(3, 3))
-				world.sight = {}
-				tactictm:marchStart()
-				tactictm.PUSH = LAST
-				world.sight[FIRST.i] = true
-				assert.equal(FIRST, (tactictm:marchVote(LINE)))
+				local FIRST = tactictm:raceAt(cell(3, 3))
+				assert.same(
+					{ false, true },
+					{ tactictm:targetWins(LINE, FIRST, true), tactictm:targetWins(LINE, FIRST) }
+				)
 				for X = 1, 4 do
 					ratio[cell(X, 3)] = 1 -- not even against the one read
 				end
@@ -570,72 +569,17 @@ describe("SGO tactic_target", function()
 				assert.is_true(chosen())
 			end)
 
-			-- order 104, 4: on the march the cells that come in sight, against the target
-			it("the vote on the march: only the cells that come in sight, once, with the target", function()
-				world.frame = world.frame + 1
-				local count, T = tactictm:pushVote(LINE)
-				assert.equal(4, count)
-				local best, worst = tactictm.RACE[1], tactictm.RACE[4]
-				assert.equal(best, T)
-				world.sight = { [worst.i] = true }
+			-- order 141, 3 (order 104, 4): on the march the cells that come in sight; what is done with them: tactic_stack.lua
+			it("on the march only the cells that come in sight are looked at, once each", function()
+				local A, B = tactictm.RACE[1], tactictm.RACE[4]
+				world.sight = { [B.i] = true }
 				tactictm:marchStart()
-				tactictm.PUSH = worst
-				assert.is_nil(tactictm:marchVote(LINE)) -- the target: in sight at the start
-				world.sight[best.i] = true
-				ratio[best.i] = 1 -- twice holdRatio: not over
-				assert.is_nil(tactictm:marchVote(LINE))
-				assert.same({ 2, 1 }, { tactictm.votedCount, tactictm.checked })
-				ratio[best.i] = 2
-				assert.is_nil(tactictm:marchVote(LINE)) -- looked at already
+				assert.equal(0, tactictm:comeInSight()) -- in sight at the start
+				world.sight[A.i] = true
+				assert.same({ 1, A }, { tactictm:comeInSight(), tactictm.MARCH[1] })
+				assert.equal(0, tactictm:comeInSight()) -- looked at already
 				tactictm:marchStart() -- another push: in sight at its start
-				assert.is_nil(tactictm:marchVote(LINE))
-				world.sight = {}
-				tactictm:marchStart()
-				world.sight[best.i] = true
-				local NEW, vote = tactictm:marchVote(LINE)
-				assert.equal(best, NEW)
-				assert.equal(worst.vote, vote)
-				assert.is_true(NEW.vote > vote)
-			end)
-
-			it("the vote on the march: a lower vote does not count, whatever is at the target", function()
-				world.frame = world.frame + 1
-				local _, T = tactictm:pushVote(LINE)
-				tactictm:marchStart()
-				tactictm.PUSH = tactictm:targetOf(T, {})
-				ratio[T.i] = 0.1
-				world.sight = { [tactictm.RACE[4].i] = true }
-				assert.is_nil(tactictm:marchVote(LINE))
-				assert.same({ 2, 0 }, { tactictm.votedCount, tactictm.checked })
-				world.env.DebugGM.BLACKBOX = true
-				tactictm:marchStart()
-				world.sight = {}
-				tactictm:marchStart()
-				world.sight[tactictm.RACE[4].i] = true
-				assert.is_nil(tactictm:marchVote(LINE))
-				assert.equal(1, #M.lines(" march new=1 from=" .. T.i .. " to=" .. T.i .. " row=lose%-lower units=0 "))
-			end)
-
-			-- order 110: what holds at the choice holds on the march
-			it("the vote on the march: not a place already ours", function()
-				spot(5, 640, 640) -- the first of the vote
-				world.frame = world.frame + 1
-				tactictm:pushVote(LINE)
-				local best, worst = tactictm.RACE[1], tactictm.RACE[4]
-				local function march()
-					world.frame, world.sight = world.frame + 1, {}
-					tactictm:marchStart()
-					tactictm.PUSH, world.sight[best.i] = worst, true
-					return (tactictm:marchVote(LINE))
-				end
-				assert.equal(best, march())
-				local TeamCovers = world.ai.alliesam.TeamCovers
-				world.ai.alliesam.TeamCovers = function()
-					return true
-				end
-				assert.is_nil(march())
-				world.ai.alliesam.TeamCovers = TeamCovers
-				assert.equal(best, march())
+				assert.equal(0, tactictm:comeInSight())
 			end)
 
 			it("the target: its point the spot, else the neck of its choke, else its centre; what it has", function()
