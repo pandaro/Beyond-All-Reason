@@ -963,4 +963,13 @@ describe("SGO ArmyGM", function()
 		local army = newArmy(units)
 		assert.is_true(army.UNITS.armfastboat.raider and army.UNITS.armquick2.raider)
 	end)
+
+	it("takes the raiders from the roles, whatever their data, for a scavenger copy too", function()
+		local function bot(name, speed)
+			return unit(name, { class = "bot2", speed = speed, metalCost = 100, weapons = { gun() } })
+		end
+		local UNITS = newArmy({ bot("armpw", 40), bot("armpw_scav", 40), bot("armham", 90), bot("armrock", 40) }).UNITS
+		assert.is_true(UNITS.armpw.raider and UNITS.armpw_scav.raider)
+		assert.is_false(UNITS.armham.raider or UNITS.armrock.raider)
+	end)
 end)

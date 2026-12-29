@@ -1,3 +1,5 @@
+shard_include("unit_roles")
+
 --the units of each team of SGO by purpose (LotsGM.PURPOSES), methods of AlliesAM: what each was ordered for, alive or in
 --a lab, on its card, and the counts of each team. The purpose is decided when the unit is ordered (a unit of the army
 --made for a lot of scouts is a scout), so it is a fact: LabsTM of its team tells it when the unit goes in a lab and when
@@ -132,12 +134,12 @@ function AlliesAM:ArmyByUnit(teamId)
 	return self.PURPOSES[teamId].ARMY_METAL
 end
 
---the metal of the mobile antiair of the army of the team (category antiair of ArmyGM), alive or in a lab, and of all
+--the metal of the mobile antiair of the army of the team (category antiair of ArmyGM, or role aa of UnitRoles), alive or in a lab, and of all
 --the army
 function AlliesAM:AntiairMetal(teamId)
 	local COUNTS, DEFS, metal = self.PURPOSES[teamId], self.ai.armygm.DEFS, 0 ---@type table, table, number
 	for defId, part in pairs(COUNTS.ARMY_METAL) do
-		if DEFS[defId].category == "antiair" then
+		if DEFS[defId].category == "antiair" or UnitRoles.Sign(DEFS[defId], "aa") then
 			metal = metal + part
 		end
 	end

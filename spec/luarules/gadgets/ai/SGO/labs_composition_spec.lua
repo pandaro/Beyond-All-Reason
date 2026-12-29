@@ -24,7 +24,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		labstm = SgoTeam.loadLabs(world)
 		SgoTeam.place(world, LAB_ID, "armlab", world.grid:GridToIndex(2, 2))
 		rec = { id = LAB_ID, UNIT = world.DEFS[ids.armlab] }
-		world.env.ArmyList.ON = false -- the vote; the list of order 53 below
+		world.env.UnitRoles.ON = false -- the vote; the roles below
 	end)
 
 	local function income(metal)
@@ -406,91 +406,148 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end)
 	end)
 
-	-- order 53 (pandaro, a test): armpw, armham, armrock and armwar of the list, armjeth not
-	describe("the list", function()
-		local METAL ---@type table<string, number>
+	-- in the table of the roles: armpw raider, armham battle, armwar its dearer one, armrock ranged, armjeth aa
+	describe("the roles", function()
+		local METAL ---@type table<integer, number> the metal of the army by unit
+
+		local function signs(LIST) -- the roles of some units, for this test only
+			local UNITS = world.env.UnitRoles.UNITS
+			for name, ROLES in pairs(LIST) do
+				local before = UNITS[name]
+				finally(function()
+					UNITS[name] = before
+				end)
+				UNITS[name] = ROLES
+			end
+		end
 
 		before_each(function()
-			world.env.ArmyList.ON = true
-			METAL = {}
-			world.ai.alliesam.ArmyMetal = function(_, _, defId)
-				return METAL[world.DEFS[defId].name] or 0, 0
-			end
+			world.env.UnitRoles.ON = true
+			METAL = world.ai.alliesam.PURPOSES[SgoTeam.TEAM].ARMY_METAL
 			income(20) -- 11 seconds: 220 of metal, armwar (270) out
 		end)
 
-		it("gives the listed unit admitted the army has the least metal of; of two the cheapest", function()
-			assert.same({ "armpw", 5 }, { choose() }) -- 300 / 54, at most 5
-			assert.equal(0, labstm.recordCount) -- no vote
-			METAL.armpw = 300
-			assert.same({ "armrock", 3 }, { choose() })
-			METAL.armrock = 300
-			assert.equal("armham", (choose()))
-			METAL.armham = 300
-			assert.equal("armpw", (choose())) -- armwar not admitted
-			income(30) -- 330
-			assert.equal("armwar", (choose()))
+		it("give the role the army has the least metal of, its first unit, and no vote", function()
+			assert.same({ "armpw", 5 }, { choose() })
+			assert.equal(0, labstm.recordCount)
+			METAL[ids.armpw] = 100
+			assert.same({ "armham", 2 }, { choose() })
+			METAL[ids.armwar] = 270 -- of the battle too
+			assert.equal("armrock", (choose()))
+			METAL[ids.armrock] = 120
+			assert.equal("armpw", (choose()))
 		end)
 
-		it("gives the cheapest base with none admitted, and the antiair while it lacks", function()
+		it("give the dearer unit with the metal over 0.75 of the storage, if the income allows it", function()
+			local NOW = world.ai.economytm.NOW
+			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
+			NOW.metal.level, NOW.metal.storage = 751, 1000
+			assert.equal("armham", (choose())) -- 270 over 220
+			income(30)
+			assert.equal("armwar", (choose()))
+			NOW.metal.level = 750
+			assert.equal("armham", (choose()))
+		end)
+
+		it("give the cheapest with none admitted, and the antiair while it lacks", function()
 			income(1)
 			assert.equal("armpw", (choose()))
-			income(20)
-			world.DEFS[ids.armjeth].category = "antiair"
 			world.ai.militarytm.AAWant = function()
-				return 0.2
+				return 200
 			end
 			assert.equal("armjeth", (choose()))
+			METAL[ids.armjeth] = 200 -- the role counts, whatever its category
+			assert.equal("armpw", (choose()))
 		end)
 
-		it("leaves the vote with none of the list that reaches, and when it is off", function()
+		it("give the movers only when no main role has a unit admitted", function()
+			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
+			signs({ armham = { crosses_water = "first" }, armwar = { tanky = "first" } })
+			METAL[ids.armpw] = 101
+			assert.equal("armrock", (choose()))
+			signs({ armpw = { raider = "out" }, armrock = { ranged = "out" } })
+			assert.equal("armham", (choose()))
+		end)
+
+		it("give the submerged only with something of the enemy known under the water", function()
+			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
+			signs({ armham = { submerged = "first" } })
+			assert.equal("armpw", (choose()))
+			enemy("S", 100)
+			assert.equal("armham", (choose()))
+		end)
+
+		it("give an occasional unit by a chance of one over the army of the lab, never one that is out", function()
+			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
+			signs({ armwar = { battle = "occasional" } })
+			income(30)
+			assert.equal("armwar", (choose())) -- the draw is 0
+			world.env.math.random = function()
+				return 0.2 -- of five units
+			end
+			assert.equal("armham", (choose()))
+			signs({ armham = { battle = "out" } })
+			assert.equal("armpw", (choose()))
+		end)
+
+		it("follow the order of the signs", function()
+			signs({ armpw = { battle = "standin" }, armrock = { battle = "double" }, armham = { battle = "returns" } })
+			local CANDIDATES = { ids.armpw, ids.armrock, ids.armham }
+			choose() -- it looks around
+			assert.equal(ids.armham, labstm:roleUnit(CANDIDATES, "battle", 1000))
+			assert.equal(ids.armrock, labstm:roleUnit(CANDIDATES, "battle", 125))
+			assert.equal(ids.armpw, labstm:roleUnit(CANDIDATES, "battle", 100))
+			assert.is_nil(labstm:roleUnit(CANDIDATES, "battle", 10))
+		end)
+
+		it("leave the vote with none that reaches", function()
 			world.unreachable[ENEMY_START] = true
 			assert.is_nil(choose())
-			world.unreachable[ENEMY_START] = nil
-			world.env.ArmyList.ON = false
-			choose()
 			assert.equal(5, labstm.recordCount)
 		end)
 
-		it("admits a long range unit only with enough of short range (order 74)", function()
-			ids.armfido, ids.armfboy = 9001, 9002 -- not in the world
-			world.DEFS[9001] = { name = "armfido", defId = 9001, metalCost = 650 }
-			world.DEFS[9002] = { name = "armfboy", defId = 9002, metalCost = 700 }
-			local UNITS = world.ai.armygm.UNITS
-			UNITS.armfido, UNITS.armfboy = world.DEFS[9001], world.DEFS[9002]
-			local function cost(name)
-				return world.DEFS[ids[name]].metalCost
-			end
-			METAL.armfido = 3 * cost("armfido")
-			assert.is_false(labstm:listAdmits(ids.armfboy, "base")) -- 3 < 4 * 1
-			METAL.armfido = 4 * cost("armfido")
-			assert.is_true(labstm:listAdmits(ids.armfboy, "base"))
-			METAL.armfboy = cost("armfboy") -- one made: 4 < 4 * 2
-			assert.is_false(labstm:listAdmits(ids.armfboy, "base"))
+		it("admit a sniper with the energy over 0.75 of the storage, one every 10 units", function()
+			local NOW, SNIPERS = world.ai.economytm.NOW, world.env.UnitRoles.SNIPERS
+			finally(function()
+				SNIPERS.armwar = nil
+			end)
+			SNIPERS.armwar = true
+			local WAR = world.DEFS[ids.armwar]
+			NOW.energy.level, NOW.energy.storage = 760, 1000
+			METAL[ids.armpw] = 54 * 9
+			assert.is_false(labstm:admits(WAR))
+			METAL[ids.armpw] = 54 * 10
+			assert.is_true(labstm:admits(WAR))
+			METAL[ids.armpw], METAL[ids.armwar] = 54 * 18, 270 -- one of 19
+			assert.is_false(labstm:admits(WAR))
+			METAL[ids.armpw] = 54 * 19
+			assert.is_true(labstm:admits(WAR))
+			NOW.energy.level = 750
+			assert.is_false(labstm:admits(WAR))
 		end)
 
-		it("admits one only with none, metal and energy over 0.75 of the storage, a sniper every 10 units", function()
-			local NOW, COUNTS = world.ai.economytm.NOW, world.ai.alliesam.PURPOSES[SgoTeam.TEAM]
-			assert.is_true(labstm:listAdmits(ids.armwar, "one"))
-			METAL.armwar = 270 -- alive or in a lab
-			assert.is_false(labstm:listAdmits(ids.armwar, "one"))
-			METAL.armwar = 0 -- dead: made again
-			assert.is_true(labstm:listAdmits(ids.armwar, "one"))
-			NOW.metal.level, NOW.metal.storage = 750, 1000
-			assert.is_false(labstm:listAdmits(ids.armzeus, "metal"))
-			NOW.metal.level = 751
-			assert.is_true(labstm:listAdmits(ids.armzeus, "metal"))
-			NOW.energy.level, NOW.energy.storage = 760, 1000 -- under the 0.8 of the converters (order 109)
-			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 9 }
-			assert.is_false(labstm:listAdmits(ids.armwar, "energy")) -- 9 units
-			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 10 }
-			assert.is_true(labstm:listAdmits(ids.armwar, "energy"))
-			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 18, [ids.armwar] = 270 } -- one of 19
-			assert.is_false(labstm:listAdmits(ids.armwar, "energy"))
-			COUNTS.ARMY_METAL = { [ids.armpw] = 54 * 19, [ids.armwar] = 270 } -- one of 20
-			assert.is_true(labstm:listAdmits(ids.armwar, "energy"))
-			NOW.energy.level = 700
-			assert.is_false(labstm:listAdmits(ids.armwar, "energy"))
+		it("give the scout of a lab without scouts, whatever it costs", function()
+			signs({ armrock = { scout = "standin" } })
+			assert.equal(ids.armrock, labstm:standScout({ ids.armpw, ids.armrock }))
+			assert.equal(ids.armpw, labstm:standScout({ ids.armham, ids.armpw }))
+		end)
+
+		it("have only names that exist: roles, signs", function()
+			local ROLES, SIGNS = {}, { dearer = true, occasional = true, out = true, itself = true }
+			for _, sign in ipairs(world.env.UnitRoles.SIGNS) do
+				SIGNS[sign] = true
+			end
+			for _, UNIT in pairs(world.env.UnitRoles.UNITS) do
+				for role, sign in pairs(UNIT) do
+					ROLES[role] = true
+					assert.is_true(SIGNS[sign])
+				end
+			end
+			for _, LIST in ipairs({ world.env.UnitRoles.MAIN, world.env.UnitRoles.MOVERS, { "aa", "scout" } }) do
+				for _, role in ipairs(LIST) do
+					assert.is_true(ROLES[role])
+				end
+			end
 		end)
 	end)
 
@@ -504,7 +561,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end
 
 		before_each(function()
-			world.env.ArmyList.ON = true
+			world.env.UnitRoles.ON = true
 			world.DEFS[ids.armrock].artillery = true
 			COUNTS = world.ai.alliesam.PURPOSES[SgoTeam.TEAM]
 			HELD = COUNTS.ARMY_METAL
@@ -512,11 +569,11 @@ describe("SGO LabsTM, the composition of a lot", function()
 			choose() -- it looks around: the targets of the reach
 		end)
 
-		it("is made, one, up to 0.15 of the metal of the army with it, by the list and by the vote", function()
+		it("is made, one, up to 0.15 of the metal of the army with it, by the roles and by the vote", function()
 			army(679, 0) -- 120 of 799: over 0.15
 			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
 			for _, on in ipairs({ true, false }) do
-				world.env.ArmyList.ON = on
+				world.env.UnitRoles.ON = on
 				army(681, 0)
 				assert.same({ "armrock", 1 }, { choose() })
 				army(1479, 120) -- 240 of 1599
@@ -543,33 +600,24 @@ describe("SGO LabsTM, the composition of a lot", function()
 			assert.equal("armjeth", (choose()))
 		end)
 
-		it("needs no place in the list, nor the metal full; one of kind energy asks the energy as before", function()
-			local UNITS = world.env.ArmyList.UNITS
-			local kind = UNITS.armrock
+		it("is never one that is out", function()
+			local UNITS = world.env.UnitRoles.UNITS
+			local before = UNITS.armrock
 			finally(function()
-				UNITS.armrock = kind
+				UNITS.armrock = before
 			end)
 			army(2000, 0)
-			HELD[ids.armrock], HELD[ids.armham] = 1, 0 -- not the one the list would give
-			UNITS.armrock = nil
-			assert.equal("armrock", (choose()))
-			UNITS.armrock = "metal"
-			assert.equal("armrock", (choose()))
-			UNITS.armrock = "energy"
-			local NOW = world.ai.economytm.NOW
-			NOW.energy.level, NOW.energy.storage = 700, 1000
-			assert.not_equal("armrock", (choose()))
-			NOW.energy.level = 800
-			assert.equal("armrock", (choose()))
+			UNITS.armrock = { ranged = "out" }
+			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
 		end)
 
 		it("is not in a lot of the group of raiders, nor among the scouts", function()
 			army(2000, 0)
-			world.DEFS[ids.armham].raider = true
+			world.DEFS[ids.armpw].raider = true
 			world.ai.tactictm.GuardLacks = function()
 				return 1
 			end
-			assert.equal("armham", (choose()))
+			assert.equal("armpw", (choose()))
 			assert.equal("armflea", (choose("scout")))
 		end)
 	end)

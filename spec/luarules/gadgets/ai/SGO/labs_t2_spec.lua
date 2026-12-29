@@ -1142,19 +1142,27 @@ describe("SGO the level 2", function()
 			end)
 		end)
 
-		it("makes the unit of its list the army has the least metal of, no giant", function()
+		it("makes by the roles: the battle, then the ranged, the giant only when the income allows it", function()
 			world.env.DebugGM.BLACKBOX = true
-			local METAL = { [T3 + 1] = 0, [T3 + 2] = 0, [T3 + 3] = 0 }
-			world.ai.alliesam.ArmyMetal = function(_, _, defId)
-				return METAL[defId] or 0, 0
+			local METAL = world.ai.alliesam.PURPOSES[SgoTeam.TEAM].ARMY_METAL
+			for k, metal in ipairs({ 3300, 3000, 13500 }) do -- armvang, armraz, armbanth
+				world.DEFS[T3 + k].metalCost = metal
 			end
-			local REC = { id = 77, UNIT = world.DEFS[T3] }
-			assert.are.equal(T3 + 1, labstm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 })) -- armvang, the lower ID
-			METAL[T3 + 1] = 2500
-			assert.are.equal(T3 + 2, labstm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 })) -- armraz
-			METAL[T3 + 2] = 5000
-			assert.are.equal(T3 + 1, labstm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 }))
-			assert.are.equal(1, #lines("t3 event=unit lab=77 name=armraz held=0"))
+			labstm.reachOf = function()
+				return 1
+			end
+			local NOW, REC = world.ai.economytm.NOW.metal, { id = 77, UNIT = world.DEFS[T3] }
+			local LIST = { T3 + 1, T3 + 2, T3 + 3 }
+			world.ai.economytm.Now = function()
+				return NOW.income
+			end
+			NOW.income = 100 -- 40 seconds: 4000
+			assert.are.equal(T3 + 2, labstm:fromRoles(REC, LIST, true))
+			assert.are.equal(1, #lines("role lab=77 role=battle unit=armraz sign=first held=0"))
+			METAL[T3 + 2] = 3000
+			assert.are.equal(T3 + 1, labstm:fromRoles(REC, LIST, true))
+			NOW.income = 10 -- none admitted: the cheapest
+			assert.are.equal(T3 + 2, labstm:fromRoles(REC, LIST, true))
 		end)
 	end)
 

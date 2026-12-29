@@ -1,5 +1,6 @@
 shard_include("toolbox")
 shard_include("army_exceptions")
+shard_include("unit_roles")
 
 local WeaponInfo = VFS.Include("common/weapons.lua")
 
@@ -36,7 +37,7 @@ local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local SURFACE_TARGETS = { "surface", "notsub", "notair", "notship", "empable" } --a weapon for one of these hits the surface
 local AFLOAT_TARGETS = { "surface", "notsub", "notair", "nothover", "empable" } --and for one of these what floats
 local MIN_DAMAGE = 1 --the weapons that only spawn, aim or scan do 1 or less
---TEMPORARY: a raider is fast and cheap among the army of its level and network (the user: from the data, not from lists)
+--of the units that UnitRoles does not know: a raider is fast and cheap among the army of its level and network
 local RAIDER_SPEED = 1.2 --@tune 1 1.5 speed over the median of the army of its level and mtype from which a unit is fast
 local RAIDER_COST = 1 --@tune 0.6 1.5 metal over the median of the army of its level and mtype up to which a unit is cheap
 --TEMPORARY (order 110, pandaro): over the range of the popup towers of level 2 (730); the artillery of level 1 has 710
@@ -633,7 +634,8 @@ end
 
 --the raiders (UNIT.raider): the units of the army of the ground (category attack, not of the air, official) that hit the
 --ground, with speed RAIDER_SPEED times the median of the army of their level (1, 1.5 with 1, 2...) and mtype or more,
---and metal RAIDER_COST times its median or less. The scavenger copies are not in the medians
+--and metal RAIDER_COST times its median or less. The scavenger copies are not in the medians. For a unit of UnitRoles
+--its role says it, not the data
 function ArmyGM:raiders()
 	local SPEEDS, COSTS = {}, {} ---@type table<string, number[]>, table<string, number[]>
 	for _, UNIT in ipairs(self.DEFS) do
@@ -654,6 +656,10 @@ function ArmyGM:raiders()
 		local group = armyGroup(UNIT)
 		if group and SPEED[group] and UNIT.DPS.G > 0 then
 			UNIT.raider = UNIT.speed >= RAIDER_SPEED * SPEED[group] and UNIT.metalCost <= RAIDER_COST * COST[group]
+		end
+		local ROLES = UnitRoles.UNITS[copiedName(UNIT.name)]
+		if ROLES then
+			UNIT.raider = ROLES.raider ~= nil
 		end
 	end
 end

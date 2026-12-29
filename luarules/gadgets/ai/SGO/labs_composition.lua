@@ -1,13 +1,15 @@
 shard_include("toolbox")
 shard_include("utility")
 shard_include("debug_gm")
+shard_include("unit_roles")
 
 --which unit a lab makes for a lot of the army or of the scouts, and how many, methods of LabsTM: a utility on the data
 --of the units of the purpose that the lab builds (LotsGM, ArmyGM), against what is known of the enemy (EnemyAM) and of the map
 --(MapGM, ControlAM). labs_score.lua decides why a lot is made, labs_tm.lua orders it. Every consideration is a datum of the
 --candidate passed through a curve of Utility; the score is their product, a consideration at 0 is a veto. The unit is
---drawn among the best TOP, each with a chance that grows with its score: not always the best one. Order 53 (a test): the
---army of the ground of the labs of bots from the fixed list of ArmyList (fromList)
+--drawn among the best TOP, each with a chance that grows with its score: not always the best one. The army
+--of the ground and of the water is not voted: it comes from the roles of UnitRoles (fromRoles), and the vote is for when
+--they give nobody
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. dps, hp, speed and sight are over the best of the
 --candidates of the lab (1 for the best); cost is the seconds of metal income that a unit costs; outrange is the range on
@@ -49,9 +51,9 @@ for n, C in ipairs(CONSIDERATIONS.army) do
 		or { input = "cost", curve = "inverse", from = T2_COST_FROM, to = T2_COST_TO, floor = C.floor }
 end
 LabsTM.CONSIDERATIONS = CONSIDERATIONS
-local LIST_SECONDS = 0 --the to of the cost of the army (11 seconds): the dearest unit of the list of level 1 (fromList)
+local T1_SECONDS = 0 --the to of the cost of the army (11 seconds): the dearest unit of a lab of level 1 (mostCost)
 for _, C in ipairs(CONSIDERATIONS.army) do
-	LIST_SECONDS = C.input == "cost" and C.to or LIST_SECONDS
+	T1_SECONDS = C.input == "cost" and C.to or T1_SECONDS
 end
 local TOP = 3 --@tune 2 6 the candidates among which the unit is drawn
 local DRAW_POWER = 1 --@tune 0.5 2 the chance of a candidate is its score to this power
@@ -91,7 +93,7 @@ end
 -- what labs_tm.lua asks
 
 --the candidates of the purpose that the lab makes, and true if they are the army for a lab without scouts (corlab and
---leglab): then the scout is the cheapest of its army (the user), one a lot
+--leglab): then the scout is the one of its army with that role, else the cheapest (standScout), one a lot
 function LabsTM:Candidates(labDefId, purpose)
 	local lotsgm = self.ai.lotsgm
 	local CANDIDATES = lotsgm:Candidates(labDefId, purpose)
@@ -117,12 +119,8 @@ function LabsTM:Choose(rec, purpose)
 	local CONSIDER = CONSIDERATIONS[advanced and "army2" or purpose]
 	if not CANDIDATES or #CANDIDATES == 0 or not CONSIDER then
 		return nil
-	end
-	local t3 = purpose == "army" and (rec.UNIT.techLevel or 1) >= 3 and self:T3Unit(rec, CANDIDATES)
-	if t3 then
-		return t3, 1
 	elseif stand then
-		return self:cheapest(CANDIDATES), 1
+		return self:standScout(CANDIDATES), 1
 	end
 	local air = purpose == "army" and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS)
 	local bombers = false
@@ -146,10 +144,10 @@ function LabsTM:Choose(rec, purpose)
 		self:unreached(rec, purpose, false)
 		return artillery, 1
 	end
-	local listed = purpose == "army" and not air and ArmyList.ON and self:fromList(CANDIDATES, advanced)
-	if listed then
+	local chosen = purpose == "army" and not air and UnitRoles.ON and self:fromRoles(rec, CANDIDATES, advanced)
+	if chosen then
 		self:unreached(rec, purpose, false)
-		return listed, self:CountOf(self.ai.armygm.DEFS[listed])
+		return chosen, self:CountOf(self.ai.armygm.DEFS[chosen])
 	end
 	self:heavyOf(CANDIDATES)
 	self:scoreUnits(CANDIDATES, CONSIDER)
@@ -175,7 +173,8 @@ end
 
 --order 112 (pandaro): while the group of raiders is under its quota, with the ones made already (TacticTM:GuardLacks), the
 --lot is of the raiders of the candidates only (UNIT.raider of ArmyGM), scored and drawn as every lot: as many as it takes
---to fill the metal it lacks, a lot at most (CountOf). A line "[SGO bb] <frame> <team> guard event=lab lacks=150
+--to fill the metal it lacks, a lot at most (CountOf). With the roles on, only the unit that the role gives now
+--(roleUnit), whatever it costs. A line "[SGO bb] <frame> <team> guard event=lab lacks=150
 --unit=armflash count=2"; nil if it lacks none, or with no raider scored (unit=none count=0): the lot of before
 function LabsTM:guardLot(rec, CANDIDATES, CONSIDER)
 	local lacks = self.ai.tactictm:GuardLacks()
@@ -183,8 +182,9 @@ function LabsTM:guardLot(rec, CANDIDATES, CONSIDER)
 		return nil
 	end
 	local RAIDERS, DEFS, count = self.RAIDERS, self.ai.armygm.DEFS, 0
+	local only = UnitRoles.ON and self:roleUnit(CANDIDATES, "raider", math.huge)
 	for _, defId in ipairs(CANDIDATES) do
-		if DEFS[defId].raider then
+		if DEFS[defId].raider and (not only or defId == only) then
 			count = count + 1
 			RAIDERS[count] = defId
 		end
@@ -246,33 +246,15 @@ function LabsTM:fighterPlanes(labDefId, CANDIDATES)
 	return LIST
 end
 
---order 62: the army of a lab of level 3, of its candidates in ArmyList.T3, the one the army has the least metal of,
---alive or in a lab (ArmyMetal), of two the lowest ID; a line t3 of the black box; nil if none listed
-function LabsTM:T3Unit(rec, CANDIDATES)
-	local DEFS = self.ai.armygm.DEFS
-	local best, held = nil, math.huge ---@type integer?, number
-	for _, defId in ipairs(CANDIDATES) do
-		local metal = self.ai.alliesam:ArmyMetal(self.teamId, defId)
-		if ArmyList.T3[DEFS[defId].name] and (metal < held or metal == held and defId < best) then
-			best, held = defId, metal
-		end
-	end
-	if best and DebugGM.BLACKBOX then
-		local text = string.format("event=unit lab=%d name=%s held=%d", rec.id, DEFS[best].name, held)
-		DebugGM.BB(Spring.GetGameFrame(), self.teamId, "t3", text)
-	end
-	return best
-end
-
 --the metal a unit of the army may cost: the seconds of metal income where the cost of the vote ends (to of cost: 11 at
 --level 1, T2_COST_TO at 2)
 function LabsTM:mostCost(advanced)
-	local seconds = advanced and T2_COST_TO or LIST_SECONDS
+	local seconds = advanced and T2_COST_TO or T1_SECONDS
 	return seconds * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST)
 end
 
---order 95: the mobile artillery (UNIT.artillery of ArmyGM) that the lab makes now, whether the lab votes or has the
---list; nil if none. One that reaches a target, of a cost admitted (mostCost), with which the artillery is at most
+--order 95: the mobile artillery (UNIT.artillery of ArmyGM) that the lab makes now, whether the lab votes or goes
+--by the roles; nil if none. One that reaches a target, of a cost admitted (mostCost), with which the artillery is at most
 --ARTILLERY_SHARE of the metal of the army: so never before the army it stands with. Not while the mobile antiair
 --lacks (aaLack), nor while the group of raiders lacks some (guardLot). Of more, the one the army has the least metal of (leastHeld)
 function LabsTM:artilleryUnit(CANDIDATES, advanced)
@@ -281,54 +263,111 @@ function LabsTM:artilleryUnit(CANDIDATES, advanced)
 	if room <= 0 or self.aaLackPart > 0 then
 		return nil
 	end
-	return self:leastHeld(CANDIDATES, "artillery", math.min(room, self:mostCost(advanced)))
+	return self:leastHeld(CANDIDATES, math.min(room, self:mostCost(advanced)), LabsTM.isArtillery)
 end
 
---order 53 (pandaro, a test): the unit of the army of a lab of bots from the list (ArmyList.UNITS), nil if none
---of its candidates is listed and reaches a target (reachOf): the vote. With the mobile antiair lacking (aaLack), the
---antiair of the lab that reaches, as before by its share. Else of the listed ones admitted the one the army has the
---least metal of, alive or in a lab (ArmyMetal), of two the cheapest: admitted when it costs at most mostCost and, of its
---kind, one (none of the team alive or in a lab), metal (the metal stored over ManagementTM.ENERGY_FULL of the storage),
---energy (so the energy, and at most one every ArmyList.SNIPE units of the army). None admitted: the cheapest base
-function LabsTM:fromList(CANDIDATES, advanced)
-	local LIST, DEFS = ArmyList.UNITS, self.ai.armygm.DEFS
-	local antiair = self.aaLackPart > 0 and self:leastHeld(CANDIDATES, "antiair", 0)
+-- the roles (UnitRoles)
+
+--the unit of the army of a lab of the ground or of the water by the roles, nil if none of its candidates with a role
+--reaches a target (reachOf): the vote. With the mobile antiair lacking (aaLack) the one of the role aa, whatever it
+--costs. Else, of the main roles with a unit admitted, the one the army has the least metal of, alive or in a lab: so the
+--roles share the metal of the army in equal parts, whatever the number of their units. With none, the same among the
+--movers; with none, the cheapest of them all. A line "[SGO bb] <frame> <team> role lab=600 role=battle unit=armham
+--sign=first held=260", held the metal of the role
+function LabsTM:fromRoles(rec, CANDIDATES, advanced)
+	local antiair = self.aaLackPart > 0 and self:roleUnit(CANDIDATES, "aa", math.huge)
 	if antiair then
-		return antiair
+		return self:pickLine(rec, antiair, "aa")
 	end
-	local best = self:leastHeld(CANDIDATES, "list", self:mostCost(advanced))
-	if best then
-		return best
-	end
-	local cheapest, least = nil, math.huge ---@type integer?, number
-	for _, defId in ipairs(CANDIDATES) do
-		local UNIT = DEFS[defId]
-		if LIST[UNIT.name] == "base" and self:reachOf(UNIT) > 0 and UNIT.metalCost < least then
-			cheapest, least = defId, UNIT.metalCost
+	local most = self:mostCost(advanced)
+	for _, ROLES in ipairs({ UnitRoles.MAIN, UnitRoles.MOVERS }) do
+		local defId, role = self:neediest(CANDIDATES, ROLES, most)
+		if defId then
+			return self:pickLine(rec, defId, role)
 		end
 	end
-	return cheapest
+	local cheapest, itsRole, least = nil, nil, math.huge ---@type integer?, string?, number
+	for _, ROLES in ipairs({ UnitRoles.MAIN, UnitRoles.MOVERS }) do
+		for _, role in ipairs(ROLES) do
+			local defId = self:roleOpen(role) and self:roleUnit(CANDIDATES, role, math.huge)
+			local metal = defId and self.ai.armygm.DEFS[defId].metalCost or math.huge
+			if metal < least then
+				cheapest, itsRole, least = defId, role, metal
+			end
+		end
+	end
+	return cheapest and self:pickLine(rec, cheapest, itsRole)
 end
 
---of the candidates that reach a target (reachOf), the ones wanted: antiair, of the category; list, listed (ArmyList) and
---admitted (listAdmits); artillery, listed or not, if admitted, but with no wait for the metal full (kind metal), as its
---share is its limit; the last two of a cost of metal at most most. The one the army has the least metal of, of two the
---cheapest, then the lowest ID; nil if none
-function LabsTM:leastHeld(CANDIDATES, want, most)
-	local DEFS, LIST = self.ai.armygm.DEFS, ArmyList.UNITS
+function LabsTM:roleOpen(role) --submerged only with something of the enemy known there
+	return role ~= "submerged" or self.LAYER_PARTS.S > 0
+end
+
+--of the ROLES with a unit of the candidates admitted (roleUnit), the one the army has the least metal of, of two the
+--first of the list: its unit and its name; nil if none
+function LabsTM:neediest(CANDIDATES, ROLES, most)
+	local best, itsRole, least = nil, nil, math.huge ---@type integer?, string?, number
+	for _, role in ipairs(ROLES) do
+		local held = self:roleMetal(role)
+		if held < least and self:roleOpen(role) then
+			local defId = self:roleUnit(CANDIDATES, role, most)
+			if defId then
+				best, itsRole, least = defId, role, held
+			end
+		end
+	end
+	return best, itsRole
+end
+
+function LabsTM:roleMetal(role) --the metal of the army of the team of the role; a unit of two roles is in both
+	local DEFS, metal = self.ai.armygm.DEFS, 0 ---@type table, number
+	for defId, part in pairs(self.ai.alliesam:ArmyByUnit(self.teamId)) do
+		metal = metal + (UnitRoles.Sign(DEFS[defId], role) and part or 0)
+	end
+	return metal
+end
+
+--the unit of the role that the lab makes now, of a cost of metal at most most; nil if none. An occasional one with a
+--chance of one over the units of the army that the lab makes; the dearer one with the metal stored over
+--ManagementTM.ENERGY_FULL of the storage (pandaro: to empty it); else by the order of UnitRoles.SIGNS, and the dearer
+--one last
+function LabsTM:roleUnit(CANDIDATES, role, most)
+	local occasional = self:signUnit(CANDIDATES, role, "occasional", most)
+	if occasional and math.random() * #CANDIDATES < 1 then
+		return occasional
+	end
+	local dearer = self:signUnit(CANDIDATES, role, "dearer", most)
+	if dearer and self.ai.economytm:Part("metal", 0) > ManagementTM.ENERGY_FULL then
+		return dearer
+	end
+	for _, sign in ipairs(UnitRoles.SIGNS) do
+		local defId = self:signUnit(CANDIDATES, role, sign, most)
+		if defId then
+			return defId
+		end
+	end
+	return dearer
+end
+
+function LabsTM:signUnit(CANDIDATES, role, sign, most) --the one of the role with that sign (leastHeld)
+	return self:leastHeld(CANDIDATES, most, function(UNIT)
+		return UnitRoles.Sign(UNIT, role) == sign
+	end)
+end
+
+function LabsTM.isArtillery(UNIT) --of ArmyGM, but one that is never made
+	return UNIT.artillery and UnitRoles.Sign(UNIT, "ranged") ~= "out"
+end
+
+--of the candidates that fit(UNIT) takes, of a cost of metal at most most, admitted (admits) and that reach a target
+--(reachOf), the one the army has the least metal of, alive or in a lab (ArmyMetal), of two the cheapest, then the lowest
+--ID; nil if none
+function LabsTM:leastHeld(CANDIDATES, most, fit)
+	local DEFS = self.ai.armygm.DEFS
 	local best, held, cost = nil, math.huge, math.huge ---@type integer?, number, number
 	for _, defId in ipairs(CANDIDATES) do
 		local UNIT = DEFS[defId]
-		local kind = LIST[UNIT.name]
-		local fit = false
-		if want == "antiair" then
-			fit = UNIT.category == "antiair"
-		elseif UNIT.metalCost <= most and want == "artillery" then
-			fit = UNIT.artillery and (not kind or kind == "metal" or self:listAdmits(defId, kind))
-		elseif UNIT.metalCost <= most then
-			fit = kind and self:listAdmits(defId, kind)
-		end
-		if fit and self:reachOf(UNIT) > 0 then
+		if fit(UNIT) and UNIT.metalCost <= most and self:admits(UNIT) and self:reachOf(UNIT) > 0 then
 			local metal = self.ai.alliesam:ArmyMetal(self.teamId, defId)
 			if metal < held or metal == held and (UNIT.metalCost < cost or UNIT.metalCost == cost and defId < best) then
 				best, held, cost = defId, metal, UNIT.metalCost
@@ -338,41 +377,39 @@ function LabsTM:leastHeld(CANDIDATES, want, most)
 	return best
 end
 
---the unit of the list of this kind may be made now (fromList)
-function LabsTM:listAdmits(defId, kind)
-	local RULE = ArmyList.RATIO[self.ai.armygm.DEFS[defId].name]
-	if RULE and self:unitCount(RULE.short) < RULE.ratio * (self:unitCount(RULE.long) + 1) then
-		return false --order 74: too few units of short range for one more of long
-	end
-	if kind == "base" then
+function LabsTM:admits(UNIT) --false for a sniper (UnitRoles.SNIPERS) without the energy, or with too few units for one more
+	if not UnitRoles.SNIPERS[UNIT.name] then
 		return true
-	elseif kind == "one" then
-		return self.ai.alliesam:ArmyMetal(self.teamId, defId) <= 0
-	end
-	local resource = kind == "metal" and "metal" or "energy"
-	if self.ai.economytm:Part(resource, 0) <= ManagementTM.ENERGY_FULL then
+	elseif self.ai.economytm:Part("energy", 0) <= ManagementTM.ENERGY_FULL then
 		return false
-	elseif kind == "metal" then
-		return true
 	end
 	local DEFS, units, own = self.ai.armygm.DEFS, 0, 0
-	for armyDefId, metal in pairs(self.ai.alliesam:ArmyByUnit(self.teamId)) do
-		local count = metal / math.max(DEFS[armyDefId].metalCost, 1)
-		units, own = units + count, own + (armyDefId == defId and count or 0)
+	for defId, metal in pairs(self.ai.alliesam:ArmyByUnit(self.teamId)) do
+		local count = metal / math.max(DEFS[defId].metalCost, 1)
+		units, own = units + count, own + (defId == UNIT.defId and count or 0)
 	end
-	return own + 1 <= units / ArmyList.SNIPE
+	return own + 1 <= units / UnitRoles.SNIPE
 end
 
---the units of these names, alive or in a lab (ArmyMetal over the cost)
-function LabsTM:unitCount(NAMES)
-	local UNITS, count = self.ai.armygm.UNITS, 0 ---@type table<string, table?>, number
-	for _, name in ipairs(NAMES) do
-		local UNIT = UNITS[name]
-		if UNIT then
-			count = count + self.ai.alliesam:ArmyMetal(self.teamId, UNIT.defId) / math.max(UNIT.metalCost, 1)
+function LabsTM:pickLine(rec, defId, role) --the line of the black box (fromRoles); it gives back defId
+	if DebugGM.BLACKBOX then
+		local UNIT = self.ai.armygm.DEFS[defId]
+		local text = "lab=%d role=%s unit=%s sign=%s held=%.0f"
+		text = string.format(text, rec.id, role, UNIT.name, UnitRoles.Sign(UNIT, role), self:roleMetal(role))
+		DebugGM.BB(spGetGameFrame(), self.teamId, "role", text)
+	end
+	return defId
+end
+
+--the scout of a lab without scouts: of its army the one of that role, else the cheapest
+function LabsTM:standScout(CANDIDATES)
+	local DEFS = self.ai.armygm.DEFS
+	for _, defId in ipairs(CANDIDATES) do
+		if UnitRoles.ON and UnitRoles.Sign(DEFS[defId], "scout") then
+			return defId
 		end
 	end
-	return count
+	return self:cheapest(CANDIDATES)
 end
 
 function LabsTM:cheapest(CANDIDATES) --the unit def ID of the one with the least metal; of two, the lowest ID

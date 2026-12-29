@@ -546,7 +546,7 @@ end
 -- the place of every lab (PlacementTM:LabPlace). Order 68 (pandaro): it has LabsB
 -- (behaviours.lua), so it is among our labs, built and finished (T3Labs: one a team). Under way it stops no push
 -- (pandaro, 24 December; it did in order 62 and from order 72), only the labs of level 2 (T2LabsHeld). Its
--- army: T3Unit. Lines t3 of the black box: due, start, finished
+-- army: the roles (fromRoles). Lines t3 of the black box: due, start, finished
 
 --the unit def ID of the lab of level 3 that the builder builds: the cheapest of level 3 or more that makes no planes;
 --nil if none
