@@ -302,7 +302,7 @@ UnitRoles.UNITS = {
 	legspradarsonarplane = { airscout = "first" },
 	legspsurfacegunship = { gunship = "first" },
 	legsptorpgunship = { torpedoer = "first" },
-	legsrail = { all_terrain = "first" },
+	legsrail = { ranged = "double", all_terrain = "first" },
 	legstr = { raider = "first" },
 	legstronghold = { gunship = "first", transport = "double" },
 	legvcarry = { special = "first" },
