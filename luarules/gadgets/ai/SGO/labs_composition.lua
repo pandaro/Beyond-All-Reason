@@ -268,11 +268,20 @@ end
 
 -- the roles (UnitRoles)
 
+local APART = { UnitRoles.MAIN, UnitRoles.MOVERS } ---@type string[][] the main roles first, the movers with none admitted
+local TOGETHER = { {} } ---@type string[][] all of them at once
+for _, ROLES in ipairs(APART) do
+	for _, role in ipairs(ROLES) do
+		table.insert(TOGETHER[1], role)
+	end
+end
+
 --the unit of the army of a lab of the ground or of the water by the roles, nil if none of its candidates with a role
 --reaches a target (reachOf): the vote. With the mobile antiair lacking (aaLack) the one of the role aa, whatever it
 --costs. Else, of the main roles with a unit admitted, the one the army has the least metal of, alive or in a lab: so the
 --roles share the metal of the army in equal parts, whatever the number of their units. With none, the same among the
---movers; with none, the cheapest of them all. A line "[SGO bb] <frame> <team> role lab=600 role=battle unit=armham
+--movers; with none, the cheapest of them all. Where no first unit of a main role gets there (firstArrives), the main roles
+--and the movers are chosen together (order 141, pandaro): a double that gets there would keep the movers out for good. A line "[SGO bb] <frame> <team> role lab=600 role=battle unit=armham
 --sign=first held=260", held the metal of the role
 function LabsTM:fromRoles(rec, CANDIDATES, advanced)
 	local antiair = self.aaLackPart > 0 and self:roleUnit(CANDIDATES, "aa", math.huge)
@@ -280,23 +289,34 @@ function LabsTM:fromRoles(rec, CANDIDATES, advanced)
 		return self:pickLine(rec, antiair, "aa")
 	end
 	local most = self:mostCost(advanced)
-	for _, ROLES in ipairs({ UnitRoles.MAIN, UnitRoles.MOVERS }) do
+	for _, ROLES in ipairs(self:firstArrives(CANDIDATES) and APART or TOGETHER) do
 		local defId, role = self:neediest(CANDIDATES, ROLES, most)
 		if defId then
 			return self:pickLine(rec, defId, role)
 		end
 	end
 	local cheapest, itsRole, least = nil, nil, math.huge ---@type integer?, string?, number
-	for _, ROLES in ipairs({ UnitRoles.MAIN, UnitRoles.MOVERS }) do
-		for _, role in ipairs(ROLES) do
-			local defId = self:roleOpen(role) and self:roleUnit(CANDIDATES, role, math.huge)
-			local metal = defId and self.ai.armygm.DEFS[defId].metalCost or math.huge
-			if metal < least then
-				cheapest, itsRole, least = defId, role, metal
-			end
+	for _, role in ipairs(TOGETHER[1]) do
+		local defId = self:roleOpen(role) and self:roleUnit(CANDIDATES, role, math.huge)
+		local metal = defId and self.ai.armygm.DEFS[defId].metalCost or math.huge
+		if metal < least then
+			cheapest, itsRole, least = defId, role, metal
 		end
 	end
 	return cheapest and self:pickLine(rec, cheapest, itsRole)
+end
+
+--a unit that is first in a main role gets to a target (reachOf), whatever it costs
+function LabsTM:firstArrives(CANDIDATES)
+	local DEFS = self.ai.armygm.DEFS
+	for _, role in ipairs(UnitRoles.MAIN) do
+		for _, defId in ipairs(self:roleOpen(role) and CANDIDATES or {}) do
+			if UnitRoles.Sign(DEFS[defId], role) == "first" and self:reachOf(DEFS[defId]) > 0 then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 function LabsTM:roleOpen(role) --submerged only with something of the enemy known there

@@ -469,6 +469,31 @@ describe("SGO LabsTM, the composition of a lot", function()
 			assert.equal("armham", (choose()))
 		end)
 
+		-- order 141, 6 (pandaro): as the advanced lab of the bots of the Legion where bots do not get, armrock its Arquebus
+		-- (ranged double, all_terrain), armham its Telchine (crosses_water)
+		it("give the main roles and the movers together where no first of a main role gets there", function()
+			signs({
+				armrock = { ranged = "double", all_terrain = "first" },
+				armham = { crosses_water = "first" },
+				armwar = { battle = "first" },
+			})
+			local ARRIVES = { armrock = true, armham = true }
+			labstm.reachOf = function(_, UNIT)
+				return ARRIVES[UNIT.name] and 1 or 0
+			end
+			assert.equal("armrock", (choose()))
+			METAL[ids.armrock] = 120
+			assert.equal("armham", (choose()))
+			METAL[ids.armham] = 130
+			assert.equal("armrock", (choose()))
+			ARRIVES.armwar, ARRIVES.armpw = true, false -- a first gets there, too dear now (270 over 220): as before
+			assert.equal("armrock", (choose()))
+			METAL[ids.armrock] = 1000
+			assert.equal("armrock", (choose()))
+			income(30) -- not too dear
+			assert.equal("armwar", (choose()))
+		end)
+
 		it("give the submerged only with something of the enemy known under the water", function()
 			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
 			signs({ armham = { submerged = "first" } })
