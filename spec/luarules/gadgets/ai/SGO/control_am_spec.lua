@@ -323,14 +323,14 @@ describe("SGO ControlAM", function()
 		fixed(enemyam, {})
 		assert.same({}, way()) -- nobody of ours
 		fixed(alliesam, { [1] = { x = 1024, z = 200 } })
-		assert.same({ 0, 1, 1024, 1848, false }, way()) -- no enemy known: the mirror
+		assert.same({ 0, 1, 1024, 1848, false, 1648 }, way()) -- no enemy known: the mirror
 		fixed(alliesam, { [1] = { x = 100, z = 200 }, [2] = { x = 300, z = 200 } })
 		fixed(enemyam, { [3] = { x = 400, z = 600 }, [4] = { x = 600, z = 600 } })
-		assert.same({ 0.6, 0.8, 500, 600, true }, way())
+		assert.same({ 0.6, 0.8, 500, 600, true, 500 }, way())
 		alliesam.DEAD, enemyam.DEAD = { [2] = true }, { [4] = true }
-		assert.same({ 0.6, 0.8, 400, 600, true }, way())
+		assert.same({ 0.6, 0.8, 400, 600, true, 500 }, way())
 		fixed(alliesam, { [1] = enemyam.STARTS[3] })
-		assert.same({ 1, 0, 400, 600, true }, way()) -- one on the other
+		assert.same({ 1, 0, 400, 600, true, 1 }, way()) -- one on the other
 	end)
 
 	it("FootFrom: the lengths on foot from the bases alive, once while they are in the same cells", function()

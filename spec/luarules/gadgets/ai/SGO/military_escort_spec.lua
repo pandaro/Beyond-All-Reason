@@ -93,6 +93,16 @@ describe("SGO military_escort", function()
 			return 300, 300
 		end
 		tactictm.enemyX, tactictm.enemyZ = 1500, 1500
+		local controlam = world.ai.controlam
+		local EnemyWay = controlam.EnemyWay
+		controlam.EnemyWay = function(self) -- the bases as far as the farthest spot from the army: of two alike the closer
+			local wayX, wayZ, enemyX, enemyZ, known = EnemyWay(self)
+			local LINE, length = militarytm.LINES[0], 1
+			for _, k in ipairs(LINE and PUSHABLE or {}) do
+				length = math.max(length, math.sqrt((SPOTS[k][1] - LINE.x) ^ 2 + (SPOTS[k][2] - LINE.z) ^ 2))
+			end
+			return wayX, wayZ, enemyX, enemyZ, known, length
+		end
 		buildingstm.SPOTS = { [5] = { x = 600, z = 600 }, [6] = { x = 900, z = 600 } }
 		buildingstm.SPOT_STATE = { [5] = 0, [6] = 0 }
 		buildingstm.Extractor = function()

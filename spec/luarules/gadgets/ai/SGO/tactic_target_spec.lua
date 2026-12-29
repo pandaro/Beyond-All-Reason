@@ -10,6 +10,7 @@ describe("SGO tactic_target", function()
 	local BREACH, CHOKES ---@type table, table the open breach and the open chokes (StaticAM:OpenBreach, OpenChokes)
 	local SPOTS ---@type table<integer, number[]> spot key -> x, z
 	local OPEN ---@type integer[] the spots not ours (BuildingsTM:OpenSpots)
+	local bases ---@type number how far our bases are from theirs
 	local nextID = 500
 
 	local function cell(X, Z)
@@ -91,6 +92,10 @@ describe("SGO tactic_target", function()
 		tactictm.enemyX, tactictm.enemyZ = 900, 1500
 		tactictm.ClosestFront = function(_, x, z)
 			return x, 512, (z - 512) ^ 2
+		end
+		bases = 1024
+		world.ai.controlam.EnemyWay = function()
+			return 0, 1, 900, 1500, true, bases
 		end
 		world.ai.alliesam.STARTS[SgoTeam.TEAM] = { x = 200, z = 200 }
 		world.ai.alliesam.Base = function()
@@ -188,40 +193,65 @@ describe("SGO tactic_target", function()
 
 	describe("the items", function()
 		it("near the army, the line and the base; half way to the goal", function()
-			assert.same({ 0.5, 1, 0.5, 0 }, item("near"))
+			assert.same({ 0.75, 1, 0.75, 0.5 }, item("near"))
 			tactictm.ClosestFront = function(_, x)
 				return 128, 640, (x - 128) ^ 2
 			end
-			assert.same({ 1, 0.667, 0.333, 0 }, item("line"))
+			assert.same({ 1, 0.75, 0.5, 0.25 }, item("line"))
 			local HOME = item("home")
-			assert.is_true(HOME[4] == 0 and HOME[1] > HOME[3] and HOME[2] > HOME[1])
+			assert.is_true(HOME[4] > 0 and HOME[1] > HOME[3] and HOME[2] > HOME[1])
 			tactictm.enemyX, tactictm.enemyZ = 128, 640 -- the army at the cell 4: r = 1, 2 / 3, 1 / 3, 0
 			assert.same({ 0, 0.667, 0.667, 0 }, item("half", 896, 640))
 		end)
 
-		it("an open choke, an open breach: near the army over the farthest one, the only one 1", function()
+		-- order 141, 2 (pandaro)
+		it("the distances by how far the bases are: the same whatever is voted with it, 0 farther than that", function()
+			spot(5, 640, 640)
+			CHOKES.X[1], CHOKES.Z[1], CHOKES.W[1], CHOKES.count = 640, 640, 300, 1
+			BREACH.X[1], BREACH.Z[1], BREACH.count = 640, 640, 1
+			local function items(count) -- of the cell 3, voted with the first count - 1 others
+				race()
+				local T, LIST = tactictm:raceAt(cell(3, 3)), {}
+				LIST[1] = T
+				for _, OTHER in ipairs(tactictm.RACE) do
+					LIST[#LIST + 1] = OTHER ~= T and #LIST < count and OTHER or nil
+				end
+				assert.equal(count, #LIST)
+				tactictm:voteCells(LIST, count, 384, 640)
+				local V = T.ITEMS
+				return { V.near, V.line, V.choke, V.breach, V.cover, V.home }
+			end
+			local FEW = items(1)
+			assert.same({ 0.75, 0.875, 0.75, 0.75, 0.75 }, { unpack(FEW, 1, 5) })
+			assert.same(FEW, items(2))
+			assert.same(FEW, items(4))
+			bases = 256
+			assert.same({ 0, 0.5, 0, 0, 0, 0 }, items(4))
+		end)
+
+		it("an open choke, an open breach: near the army", function()
 			CHOKES.X[1], CHOKES.Z[1], CHOKES.W[1], CHOKES.count = 896, 640, 300, 1
-			assert.same({ 0, 0, 0, 1 }, item("choke"))
+			assert.same({ 0, 0, 0, 0.5 }, item("choke"))
 			CHOKES.X[2], CHOKES.Z[2], CHOKES.W[2], CHOKES.count = 640, 640, 300, 2
-			assert.same({ 0, 0, 0.5, 0 }, item("choke"))
+			assert.same({ 0, 0, 0.75, 0.5 }, item("choke"))
 			CHOKES.X[2] = 384
-			assert.same({ 0, 1, 0, 0 }, item("choke"))
+			assert.same({ 0, 1, 0, 0.5 }, item("choke"))
 			BREACH.X[1], BREACH.Z[1] = centre(1, 2) -- behind the line
 			BREACH.X[2], BREACH.Z[2] = centre(1, 3)
 			BREACH.count = 2
-			assert.same({ 1, 0, 0, 0 }, item("breach"))
+			assert.same({ 0.75, 0, 0, 0 }, item("breach"))
 			BREACH.X[3], BREACH.Z[3] = centre(4, 3)
 			BREACH.count = 3
-			assert.same({ 0.5, 0, 0, 0 }, item("breach"))
+			assert.same({ 0.75, 0, 0, 0.5 }, item("breach"))
 		end)
 
 		it("covers the spots not ours in it and next to it, not from a cell closer to them than to the goal", function()
 			spot(5, 640, 640) -- the cell 3; the goal at x 900: the cells 3 and 4 are not farther from it
-			assert.same({ 0, 0, 1, 1 }, item("cover"))
+			assert.same({ 0, 0, 0.75, 0.75 }, item("cover"))
 			assert.same({ 0, 0, 1, 0 }, item("holds"))
 			spot(6, 130, 300) -- behind the line, the cell 1, 2: from the cells 1 and 2 past it
 			tactictm.enemyX, tactictm.enemyZ = 128, 1500 -- now 1 and 2 cover both, 3 the first
-			assert.same({ 0.336, 0.336, 0, 0 }, item("cover", 128, 640)) -- 512 from the first spot, 340 from the other
+			assert.same({ 0.668, 0.668, 0.5, 0 }, item("cover", 128, 640)) -- 512 from the first spot, 340 from the other
 		end)
 
 		it("the traffic, our nano, the blob of the enemy, the towers known", function()
@@ -641,7 +671,7 @@ describe("SGO tactic_target", function()
 							.. T.i
 							.. " kind=empty ratio=2.00 first="
 							.. T.i
-							.. " vote=%d+%.%d%d near=1.00 line=.* home=%d"
+							.. " vote=%d+%.%d%d near=%d%.%d%d line=.* home=%d"
 					)
 				)
 			end)

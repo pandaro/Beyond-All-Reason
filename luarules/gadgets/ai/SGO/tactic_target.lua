@@ -2,17 +2,16 @@
 --In the race (raceCells, once a frame): all the cells of the grid past our line (BehindLine false), empty ones too, that the
 --builder of the faction reaches from our lab (roadStart; MapGM:Reachable: the centre, or a spot in it) and seen once
 --at least (ScoutedAM:Seen; one with an enemy known always). The lane of the team does not count for the army: two teams may choose the same cell.
---The vote (voteCells) is the sum of the items of ITEMS, each from 0 to 1, all of weight 1; the farthest and the highest are
---always among the cells voted together:
---  near     near the army: 1 - the distance / the farthest
---  line     near our section of the line: the same
+--The vote (voteCells) is the sum of the items of ITEMS, each from 0 to 1, all of weight 1. Near is 1 - the distance / how
+--far our bases are from theirs (order 141, pandaro: ControlAM:EnemyWay, read once a vote), 0 at least: a cell is as near
+--whatever is voted with it. The highest, and the farthest of away, are among the cells voted together:
+--  near     near the army
+--  line     near our section of the line
 --  half     half way from the army to the goal: 1 - |2r - 1|, r the distance from the army over it and the one from the
 --           goal. The goal: the enemy of the line (enemyX, enemyZ: their base)
---  choke    an open choke in it (StaticAM:OpenChokes, of all the teams of the alliance): near the army, over the farthest
---           open choke; 1 if it is the only one
---  breach   a cell of an open breach (OpenBreach, the same): near the army, over the farthest one; 1 if the only one
---  cover    it covers an extractor spot not ours: near the army, over the farthest one covered; 1 if the only one. It
---           covers the ones in it and in the cells next to it that are not closer than it to the goal
+--  choke    an open choke in it (StaticAM:OpenChokes, of all the teams of the alliance): near the army
+--  breach   a cell of an open breach (OpenBreach, the same): near the army
+--  cover    it covers an extractor spot not ours: near the army, the closest one. It covers the ones in it and in the cells next to it that are not closer than it to the goal
 --  traffic  where the enemy passes (StaticAM:Traffic)
 --  nano     1 under a nano turret of ours (StaticTM:nanoItem)
 --  away     far from the closest blob of the enemy of the ground: the distance / the most; 1 with none known
@@ -22,7 +21,7 @@
 --  armed    the metal of the armed enemies known in it (buildings, mobile, remembered; no planes) / the most, * the boldness, 1
 --           at most
 --  unarmed  the metal of the unarmed ones / the most; an armed building under way in our sight is one (EnemyAM:UnderWay)
---  home     near the middle of our base: 1 - the distance / the farthest
+--  home     near the middle of our base
 --First the vote, then the look (pushVote): from the highest vote the first cell that the army wins (targetWins), not ours
 --already (isHeld, order 109), is the target. The ones after it are not looked at; none: no push. A push
 --arrived votes so only at the place that it has won, if it wins there large (tactic_victory.lua)
@@ -261,77 +260,56 @@ end
 
 -- the vote
 
-local function near(far, most) --1 for the closest place there is, 0 for the farthest
-	return most > 0 and 1 - far / most or 1
+local function near(far, bases) --1 where it is taken from, 0 as far as the bases are from each other, or farther; far nil: 0
+	return far and mathMax(0, 1 - far / bases) or 0
 end
 
 local function part(value, most)
 	return most > 0 and value / most or 0
 end
 
---for a choke, a breach or a spot, far from the army, of count of them: 0 with none (far nil), 1 for the only one
-local function nearOf(far, most, count)
-	return far and (count == 1 and 1 or near(far, most)) or 0
-end
-
 --the spots not ours covered by the first count cells of LIST (see the top): coverD of every cell, how far from x, z the
---closest one it covers is; the farthest of them, and how many
+--closest one it covers is
 function TacticTM:coverCells(LIST, count, x, z)
 	local pass, grid, SPOTS = self.votePass + 1, self.ai.gridgm, self.ai.buildingstm.SPOTS
 	self.votePass = pass
 	for n = 1, count do
 		LIST[n].pass, LIST[n].coverD = pass, nil
 	end
-	local most, covered = 0, 0
 	for n = 1, self.openSpots do
 		local spot = SPOTS[self.OPEN_SPOTS[n]]
 		local i = grid:RawPosToIndex(spot.x, spot.z)
 		local POS, NEXT = grid.CELLS[i].POS, grid.NEIGHBOURS[i]
 		local goal, far = distance(POS.x, POS.z, self.enemyX, self.enemyZ), distance(x, z, spot.x, spot.z)
-		local any = false
 		for k = 0, #NEXT do
 			local T = self.CELL_TARGETS[k == 0 and i or NEXT[k]]
 			if T and T.pass == pass and T.goalD <= goal then
-				T.coverD, any = mathMin(T.coverD or HUGE, far), true
+				T.coverD = mathMin(T.coverD or HUGE, far)
 			end
 		end
-		if any then
-			most, covered = mathMax(most, far), covered + 1
-		end
 	end
-	return most, covered
 end
 
 --the vote of the first count cells of LIST, in the race, for an army at x, z: their items and vote (see the top)
 function TacticTM:voteCells(LIST, count, x, z)
 	local bold = mathMin(1, self.ai.controlam:BoldNow(self.teamId))
-	local armyMost, lineMost, homeMost, awayMost = 0, 0, 0, 0
-	local fireMost, armedMost, unarmedMost = 0, 0, 0
-	local chokeMost, chokes, breachMost, breaches = 0, 0, 0, 0
+	local bases = select(6, self.ai.controlam:EnemyWay()) or 1 ---@type number
+	local awayMost, fireMost, armedMost, unarmedMost = 0, 0, 0, 0
 	for n = 1, count do
 		local T = LIST[n]
 		T.armyD = distance(x, z, T.x, T.z)
-		armyMost, lineMost = mathMax(armyMost, T.armyD), mathMax(lineMost, T.lineD)
-		homeMost, awayMost = mathMax(homeMost, T.homeD), mathMax(awayMost, T.awayD or 0)
-		fireMost, armedMost = mathMax(fireMost, T.fire), mathMax(armedMost, T.armed)
-		unarmedMost = mathMax(unarmedMost, T.unarmed)
+		awayMost, fireMost = mathMax(awayMost, T.awayD or 0), mathMax(fireMost, T.fire)
+		armedMost, unarmedMost = mathMax(armedMost, T.armed), mathMax(unarmedMost, T.unarmed)
 		T.chokeD = T.choke and distance(x, z, T.chokeX, T.chokeZ) or nil
-		if T.choke then
-			chokeMost, chokes = mathMax(chokeMost, T.chokeD), chokes + 1
-		end
-		if T.breach then
-			breachMost, breaches = mathMax(breachMost, T.armyD), breaches + 1
-		end
 	end
-	local coverMost, covered = self:coverCells(LIST, count, x, z)
+	self:coverCells(LIST, count, x, z)
 	for n = 1, count do
 		local T = LIST[n]
 		local V, way = T.ITEMS, T.armyD + T.goalD
-		V.near, V.line, V.home = near(T.armyD, armyMost), near(T.lineD, lineMost), near(T.homeD, homeMost)
+		V.near, V.line, V.home = near(T.armyD, bases), near(T.lineD, bases), near(T.homeD, bases)
 		V.half = way > 0 and 1 - mathAbs(2 * T.armyD / way - 1) or 0
-		V.choke = nearOf(T.chokeD, chokeMost, chokes)
-		V.breach = nearOf(T.breach and T.armyD, breachMost, breaches)
-		V.cover = nearOf(T.coverD, coverMost, covered)
+		V.choke, V.breach = near(T.chokeD, bases), near(T.breach and T.armyD, bases)
+		V.cover = near(T.coverD, bases)
 		V.traffic, V.nano, V.holds = T.traffic, T.nano, T.holds
 		V.away = T.awayD and part(T.awayD, awayMost) or 1
 		V.safe = 1 - part(T.fire, fireMost)

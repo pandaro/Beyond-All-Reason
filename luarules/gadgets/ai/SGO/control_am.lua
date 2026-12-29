@@ -390,7 +390,7 @@ end
 
 --the way toward the enemy, for the alliance: from the middle of its bases alive to the one of the enemy
 --(Players:MiddleBase), of length 1; that middle of the enemy, and whether it is known (else the mirror of ours through
---the middle of the map): wayX, wayZ, enemyX, enemyZ, known; nil without allies alive
+--the middle of the map), and how far they are, 1 at least: wayX, wayZ, enemyX, enemyZ, known, length; nil without allies alive
 function ControlAM:EnemyWay()
 	local allyX, allyZ = self.ai.alliesam:MiddleBase()
 	if not allyX then
@@ -407,7 +407,7 @@ function ControlAM:EnemyWay()
 	if length < 1 then
 		wayX, wayZ, length = 1, 0, 1
 	end
-	return wayX / length, wayZ / length, enemyX, enemyZ, known
+	return wayX / length, wayZ / length, enemyX, enemyZ, known, length
 end
 
 --the length on foot from the bases alive of PLAYERS (AlliesAM, EnemyAM; order 102) to every cell, in elmos; false where
