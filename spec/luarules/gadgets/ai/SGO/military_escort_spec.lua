@@ -2950,7 +2950,7 @@ describe("SGO military_escort", function()
 					assert.is_false(tactictm:isHeld(PLACE)) -- the next push may
 				end)
 
-				it("the push over after it went on: the place stays won only with its tower", function()
+				it("the push over after it went on: the place stays won, its tower made or not (order 141)", function()
 					turn(257)
 					held = true
 					tactictm:pushEnd(LINE, "leave", 300, 0)
@@ -2964,6 +2964,13 @@ describe("SGO military_escort", function()
 					turn(457)
 					assert.is_true(tactictm.WON.onward)
 					tactictm:pushEnd(LINE, "leave", 500, 0)
+					assert.same({ 9, false, true }, { tactictm.WON.i, tactictm.WON.held, tactictm.WON.onward })
+				end)
+
+				it("the push over while it waits there: the place is left, as without a tower", function()
+					ours[600] = 499
+					assert.is_true(turn(257))
+					tactictm:pushEnd(LINE, "leave", 300, 0)
 					assert.is_nil(tactictm.WON)
 				end)
 			end)

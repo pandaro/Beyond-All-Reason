@@ -2,16 +2,17 @@
 --tactic_victory.lua) and waits there: the builder closest to it comes (VictoryBuilder), taken from what it does, but
 --not one with a building of its own begun (order 116, pandaro): with all of them busy it is asked again at every turn. There
 --(victoryJob), before any other job (assign), its need victory:
---  first the light tower that covers the point of the target (mexTower), while the push is not over; a light one begun by
+--  first the light tower that covers the point of the target (mexTower), while the push is not over, and after it if the
+--  army had gone on (order 141, pandaro); a light one begun by
 --  who died or fled, finished, never one of another class (order 135, pandaro: it does the job it is called for); with no
---  place for it now, the rest, then it waits there and asks again;
+--  place for it now, the rest, then it waits there and asks again, but with the push over it is done;
 --  then the extractors and the geothermals of the cell still free; an extractor refused by the engine, that holds the spot
 --  busy in the frame when the one on it dies, asked again at the next turn, once a place (wonRefused);
 --  then the radar, if none of the alliance reaches the point;
 --then its own jobs again. The lane does not count. It flees as every builder (flee); on its way it does not leave the job for
---the count at the place (dropLost) while the push is not over. The army that goes on without the tower (order 140, pandaro)
+--the count at the place (dropLost) while the push is not over, nor for its tower after it. The army that goes on without the tower (order 140, pandaro)
 --leaves it its jobs there. Dead or fled, the closest after it comes, only while the army waits; one is looked for once even if a tower holds the place already, for the rest. A push that ends
---without a tower, or the next place won: it leaves what it has not begun. The tower and the buildings are of its own side (DefOf). The commander that
+--with the army there and no tower, or the next place won: it leaves what it has not begun. The tower and the buildings are of its own side (DefOf). The commander that
 --helps the T2 (CommanderTM:HelpsT2) is not called, and one that begins to help it is of the victory no more
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -121,14 +122,15 @@ function BuildersTM:victoryJob(builder)
 	if builder ~= self.wonBuilder or not WON or self:victoryLost(builder) then
 		return false
 	end
-	local tower = not WON.held or self.ai.alliesam:HoldsPlace(WON.x, WON.z)
+	local over = not WON.held
+	local tower = over and not WON.onward or self.ai.alliesam:HoldsPlace(WON.x, WON.z)
 	if tower and not self.wonTower then
 		self.wonTower = true
 		self:victoryLine("tower", builder, Spring.GetGameFrame(), self.wonThere and "there" or "away")
 	end
 	local took = not tower and self:victoryTower(builder, WON)
 	took = took or self:victoryMex(builder, WON.SPOTS, "mex") or self:victoryMex(builder, WON.GEOS, "geo")
-	if not took and (not tower or self.wonRefused == Spring.GetGameFrame()) then
+	if not took and (not tower and not over or self.wonRefused == Spring.GetGameFrame()) then
 		builder:Wait()
 		return true
 	elseif not took then
@@ -204,9 +206,9 @@ function BuildersTM:victoryRadar(builder, WON)
 end
 
 --"[SGO bb] <frame> <team> victory event=go cell=812 unit=20 def=armck post=expansion why=expansion x=1500 z=2300 far=900
---frames=0 onward=no": the builder of the victory: go, sent, why its need till then; there, the place in its build distance; lost, why
+--frames=0 push=on onward=no": the builder of the victory: go, sent, why its need till then; there, the place in its build distance; lost, why
 --fled, dead or t2, or with the place no more the one won: begun, it finishes what it builds, or left; tower, the place has
---one finished, why there or away, where the builder is; done, its last job there, why radar or none. onward=yes: the army went on before. Its post, where it is, how far, the frames since it was sent;
+--one finished, why there or away, where the builder is; done, its last job there, why radar or none. onward=yes: the army went on before; push=over: the push has ended. Its post, where it is, how far, the frames since it was sent;
 --go also busy=1, the builders with a building begun when it was asked. "event=busy cell=812 busy=2": nobody to send at the
 --first asking, for those
 function BuildersTM:victoryLine(event, builder, frame, why, busyCount)
@@ -215,7 +217,7 @@ function BuildersTM:victoryLine(event, builder, frame, why, busyCount)
 	end
 	local WON = self.WON ---@type table
 	local x, _, z = spGetUnitPosition(builder.id)
-	local text = "event=%s cell=%d unit=%d def=%s post=%s why=%s x=%d z=%d far=%d frames=%d onward=%s"
+	local text = "event=%s cell=%d unit=%d def=%s post=%s why=%s x=%d z=%d far=%d frames=%d push=%s onward=%s"
 	text = string.format(
 		text,
 		event,
@@ -228,6 +230,7 @@ function BuildersTM:victoryLine(event, builder, frame, why, busyCount)
 		z or 0,
 		x and Toolbox.Distance(x, z, WON.x, WON.z) or -1,
 		frame - self.wonFrame,
+		WON.held and "on" or "over",
 		WON.onward and "yes" or "no"
 	)
 	if busyCount then

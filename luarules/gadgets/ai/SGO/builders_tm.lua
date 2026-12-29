@@ -2094,13 +2094,13 @@ end
 --strength, 1 or less, order 116; it was SAFE_ENTER by SafeAt when it took
 --it, and it is now not taken again; a tower was asked at the middle of its cell, StaticTM, and is here too): its place
 --is free, and it takes another job, or stops where it is. Not the antiair, that does not ask, nor the builder of the place
---won while the army is there (builders_victory.lua). The road is not looked at again: who meets the enemy on it
+--won while the push goes on, nor for its tower after it (builders_victory.lua). The road is not looked at again: who meets the enemy on it
 --flees. "[SGO bb] <frame> <team> bdrop unit=20 job=mex ratio=0.40", of the commander then ours and foes, as bflee
 function BuildersTM:dropLost(builder, x, z, frame)
 	local job = builder.job
 	if not SAFE_JOBS[job] or not builder.key or builder.buildingID or builder.antiair then
 		return
-	elseif builder == self.wonBuilder and self.WON.held then
+	elseif builder == self.wonBuilder and (self.WON.held or self.WON.onward and job == "defence") then
 		return
 	end
 	local askX, askZ, gridgm = builder.x, builder.z, self.ai.gridgm

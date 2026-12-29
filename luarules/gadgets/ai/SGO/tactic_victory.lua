@@ -22,7 +22,8 @@
 --another target. With no memory of the pushes yet, or nothing guessed there, nothing is known: it waits. The change is
 --the one of the march (pushSwitch): from where it is, no gather, no step back. The push goes on, so the place won stays one:
 --its point is of the line till the next place is won, and its builder comes and does its jobs; dead or
---fled, no other is called, for the army is not there. The next place won takes its place in WON, and the builder, but for what it has
+--fled, no other is called, for the army is not there. A push that ends then leaves it that place, its tower made or not (order 141,
+--pandaro). The next place won takes its place in WON, and the builder, but for what it has
 --begun. No place won by a push is voted again before its end (WON_CELLS, isHeld): with no tower yet the army would go back
 --and forth
 
@@ -33,7 +34,7 @@ function TacticTM:initVictory()
 	--held: its push is not over; alone: the ratio of who is on the line, at the last turn with the line attacked, avoided:
 	--it kept the army from going back (lineAlone); lineX, lineZ: where alone was read; onward: the army went on without the
 	--tower; proof: the last count there, for the black box (onwardProof).
-	--nil once the push ended without a tower. A new table for every place: BuildersTM keeps it
+	--nil once the push ended with the army there and no tower. A new table for every place: BuildersTM keeps it
 	self.WON = nil ---@type table?
 	self.WON_CELLS = {} ---@type table<integer, boolean?> the cells of the places won by this push
 	self.blows = nil ---@type number? the damage taken and given since the arrival, at the last turn; nil before the first
@@ -154,8 +155,8 @@ function TacticTM:victoryStarts(T, frame) --the army has won T: WON, and the poi
 	return WON
 end
 
---the push ends (pushEnd), why its event: the place won stays one only with its tower (done, or made with the army gone on),
---for what is left to its builder
+--the push ends (pushEnd), why its event: the place won stays one with its tower (done), or if the army had gone on, its
+--tower made or not (order 141, pandaro), for what is left to its builder
 function TacticTM:victoryEnds(why, frame)
 	local WON = self.WON
 	if not WON or not WON.held then
@@ -163,12 +164,12 @@ function TacticTM:victoryEnds(why, frame)
 	elseif WON.waits then
 		self:victoryLine("end", frame, why)
 	end
+	local stays = why == "done" or WON.onward and not WON.waits
 	WON.waits, WON.held = false, false
 	for i in pairs(self.WON_CELLS) do
 		self.WON_CELLS[i] = nil
 	end
-	local tower = why == "done" or WON.onward and self.ai.alliesam:HoldsPlace(WON.x, WON.z)
-	self.WON = tower and WON or nil
+	self.WON = stays and WON or nil
 end
 
 --if the units that wait on the line (JOIN_KEY) would have a target by themselves, but the cell won (order 111, 4, pandaro):

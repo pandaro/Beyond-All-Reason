@@ -274,6 +274,41 @@ describe("SGO builders_victory", function()
 			assert.equal(1, #lines("victory event=tower cell=1 unit=20 .* onward=yes$"))
 		end)
 
+		-- order 141, 1 (pandaro)
+		it("the push over: its builder makes the tower all the same, then the rest", function()
+			WON.held = false
+			assert.is_true(builderstm:victoryJob(builder))
+			assert.same({ builder, "defence", "victory" }, { builderstm.wonBuilder, builder.job, builder.need })
+			held = true
+			builderstm:Ready(builder)
+			assert.same({ "mex", "victory", 1000 }, { builder.job, builder.need, builder.x })
+			assert.equal(1, #lines("victory event=tower cell=1 unit=20 .* push=over onward=yes$"))
+		end)
+
+		it("the push over: on its way it does not leave the tower for the count there", function()
+			WON.held = false
+			world.ai.controlam.RatioAt = function()
+				return 0.4, 100, 250
+			end
+			builderstm:dropLost(builder, 700, 700, 300)
+			assert.same({ builder, "defence" }, { builderstm.wonBuilder, builder.job })
+		end)
+
+		it("the push over and no place for the tower: it does the rest and is done, it does not wait", function()
+			WON.held, WON.SPOTS = false, {}
+			builderstm.mexTower = function()
+				return false
+			end
+			world.ai.alliesam.RadarDistance = function() -- a radar reaches it
+				return 0
+			end
+			assert.is_false(builderstm:victoryJob(builder))
+			assert.is_nil(builderstm.wonBuilder)
+			builderAt(21, "armck", 500, 700, "static")
+			builderstm:victoryTurn(300)
+			assert.is_nil(builderstm.wonBuilder) -- nor another is called
+		end)
+
 		it("fled: no other is called", function()
 			builderAt(21, "armck", 500, 700, "static")
 			world.ai.alliesam:SetFled(SgoTeam.TEAM, 20, ids.armck, 700, 700, 1)
