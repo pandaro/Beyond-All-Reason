@@ -46,6 +46,33 @@ local MSTORAGE_ENERGY_INCOME = 200 --@tune 100 400
 local MSTORAGE_MOST = 1 --@tune 1 2
 --order 82 (pandaro): one nano turret of the base for every NANO_INCOME of metal income, the same for every side (nanoRoom)
 local NANO_INCOME = 10 --@tune 5 20
+--order 141 (pandaro): or, whatever comes in, one with the metal and the energy both stored over this part (nanoStored)
+local NANO_STORED = 0.25
+--the first of the two rules of the nano turrets, by what comes in. STAI _nano_: (E.full > 0.3 and M.full > 0.3 and
+--M.income > 10 and E.income > 100) or (no nano and M.income > 10 and E.income > 60); order 82 (pandaro): not the metal
+--stored, and one nano turret for every NANO_INCOME of metal income
+local NANO_BY_INCOME = {
+	all = {
+		{ input = "metalIncome", curve = "soft", from = 8, to = 12 },
+		{ input = "nanoRoom", curve = "linear", from = 0, to = 1 },
+		{
+			any = {
+				{
+					all = {
+						{ input = "energyLevel", curve = "linear", from = 0.25, to = 0.35 },
+						{ input = "energyIncome", curve = "soft", from = 90, to = 110 },
+					},
+				},
+				{
+					all = {
+						{ input = "nanos", curve = "inverse", from = 0, to = 1 },
+						{ input = "energyIncome", curve = "soft", from = 50, to = 70 },
+					},
+				},
+			},
+		},
+	},
+}
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how
 --many make it at once: every role by the rule of the energy (order 52, pandaro: energyWanted). And every role, the user
 --(decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL and the energy level
@@ -125,27 +152,8 @@ local OPTIONS = {
 		family = "build",
 		job = "buildpower",
 		pending = 2,
-		CONSIDERATIONS = { --STAI _nano_: (E.full > 0.3 and M.full > 0.3 and M.income > 10 and E.income > 100) or
-			--(no nano and M.income > 10 and E.income > 60); order 82 (pandaro): not the metal stored, and one nano
-			--turret for every NANO_INCOME of metal income
-			{ input = "metalIncome", curve = "soft", from = 8, to = 12 },
-			{ input = "nanoRoom", curve = "linear", from = 0, to = 1 },
-			{
-				any = {
-					{
-						all = {
-							{ input = "energyLevel", curve = "linear", from = 0.25, to = 0.35 },
-							{ input = "energyIncome", curve = "soft", from = 90, to = 110 },
-						},
-					},
-					{
-						all = {
-							{ input = "nanos", curve = "inverse", from = 0, to = 1 },
-							{ input = "energyIncome", curve = "soft", from = 50, to = 70 },
-						},
-					},
-				},
-			},
+		CONSIDERATIONS = {
+			{ any = { NANO_BY_INCOME, { input = "nanoStored", curve = "linear", from = 0, to = 1 } } },
 			{ input = "nanos", curve = "inverse", from = 0, to = 16, floor = 0.3 },
 			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5, floor = 0.7 },
 		},
@@ -176,6 +184,7 @@ local INPUT_ORDER = {
 	"converted",
 	"nanos",
 	"nanoRoom",
+	"nanoStored",
 	"energyAsk",
 	"fusions", --before energyWanted (order 58)
 	"energyWanted",
@@ -512,6 +521,15 @@ end
 
 function INPUTS.nanoRoom(self) --the nano turrets of the base that the metal income still wants (NANO_INCOME)
 	return self:Input("metalIncome") / NANO_INCOME - self:Input("nanos")
+end
+
+function INPUTS.nanoStored(self) --1 with the metal and the energy both stored over NANO_STORED, else 0
+	return self:Input("metalLevel") > NANO_STORED and self:Input("energyLevel") > NANO_STORED and 1 or 0
+end
+
+function ManagementTM:NanoWhy() --the rule that wants a nano turret now, income before stored: the black box
+	self:refresh(false)
+	return Utility.Consider(NANO_BY_INCOME, Chooser.ReadInput, self) > 0 and "income" or "stored"
 end
 
 --the inputs of the opening (Openings.OPTIONS), worked out at every question, not once a frame: two builders that choose in

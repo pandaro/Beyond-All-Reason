@@ -167,7 +167,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			turnAt(0)
 			assert.are.equal("energy", names()[1])
 			assert.is_true(intent("mex").score > 0)
-			world.energy = 1000
+			world.energy, world.metal = 1000, 200 -- the metal under a quarter: no nano turret by what is stored
 			world.flows.energy.income, world.flows.energy.pull = 100, 50
 			turnAt(16 * 30) -- the short average of EconomyTM has only the full readings
 			assert.are.equal("mex", names()[1])
@@ -281,14 +281,15 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 		end)
 	end)
 
-	-- order 82 (pandaro): one nano turret of the base for every 10 of metal income, the metal stored not asked
+	-- order 82 (pandaro): one nano turret of the base for every 10 of metal income; order 141, 4 (pandaro): or the metal and
+	-- the energy both stored over a quarter
 	describe("the nano turrets (buildpower)", function()
 		local frame = 0
-		local function wanted(metalIncome, nanos, metal)
+		local function wanted(metalIncome, nanos, metal, energy)
 			world.ai.buildingstm.CountOf = function(_, defID)
 				return defID == ids.armnanotc and nanos or 0, 0, 0
 			end
-			world.metal, world.energy = metal, 1000
+			world.metal, world.energy = metal, energy or 1000
 			world.flows.metal.income, world.flows.energy.income = metalIncome, 200
 			frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
 			turnAt(frame)
@@ -296,12 +297,27 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 		end
 
 		it("one is wanted with 25 of income and 2 nanos", function()
-			assert.is_true(wanted(25, 2, 500))
+			assert.is_true(wanted(25, 2, 0))
+			assert.equal("income", managementtm:NanoWhy())
+			assert.is_true(wanted(25, 2, 500)) -- both rules
+			assert.equal("income", managementtm:NanoWhy())
 		end)
 
 		it("none with 25 of income and 3 nanos", function()
-			assert.is_false(wanted(25, 3, 500))
+			assert.is_false(wanted(25, 3, 200))
 		end)
+
+		it(
+			"one over the limit of the income with the metal and the energy at 30%, whole; not with one of the two",
+			function()
+				assert.is_true(wanted(25, 3, 300, 300))
+				assert.equal("stored", managementtm:NanoWhy())
+				assert.equal(1, intent("buildpower").RESULTS[1])
+				assert.is_true(wanted(2, 3, 300, 300))
+				assert.is_false(wanted(25, 3, 300, 200))
+				assert.is_false(wanted(25, 3, 200, 300))
+			end
+		)
 
 		it("one is wanted with the metal storage empty and the energy full", function()
 			assert.is_true(wanted(25, 2, 0))

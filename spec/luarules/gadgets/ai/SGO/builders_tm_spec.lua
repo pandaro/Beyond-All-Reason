@@ -2852,7 +2852,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local cmdID, placeX, placeZ = orderOf(20)
 			assert.are.equal(-ids.armnanotc, cmdID)
 			assert.is_true((placeX - x) ^ 2 + (placeZ - z) ^ 2 <= REACH * REACH)
-			assert.matches("nanoplace unit=20 where=lab .* reaches=true", world.echoes[#world.echoes])
+			assert.matches("nanoplace unit=20 where=lab .* reaches=true why=%a+$", world.echoes[#world.echoes])
 		end)
 
 		it("out of reach of the lab: no cell of nano turrets, nor one near the middle of the base; none", function()
@@ -2868,7 +2868,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
 			assert.is_true(builderstm:tryBuildpower(builder, BUILDPOWER))
 			assert.are.equal(-ids.armnanotc, (orderOf(20)))
-			assert.matches("nanoplace unit=20 where=eco .* reaches=false", world.echoes[#world.echoes])
+			assert.matches("nanoplace unit=20 where=eco .* reaches=false why=%a+$", world.echoes[#world.echoes])
 		end)
 
 		it(

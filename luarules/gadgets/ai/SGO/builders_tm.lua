@@ -1539,13 +1539,14 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 	if DebugGM.BLACKBOX then
 		local distance = Toolbox.Distance(x, z, placeX, placeZ)
 		local text = string.format(
-			"unit=%d where=%s x=%d z=%d lab=%d reaches=%s",
+			"unit=%d where=%s x=%d z=%d lab=%d reaches=%s why=%s",
 			builder.id,
 			where,
 			placeX,
 			placeZ,
 			distance,
-			tostring(distance <= reach)
+			tostring(distance <= reach),
+			self.ai.managementtm:NanoWhy()
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "nanoplace", text)
 	end
