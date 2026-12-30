@@ -395,12 +395,11 @@ describe("SGO EnemyAM", function()
 			assert.same({ 0, 0, 0 }, mobile("UNKNOWN", LAND))
 			assert.same({}, enemyam.MOBILE_CELLS.LIST)
 			local data = enemyam.UNKNOWN_STATIC[2]
-			assert.same({ LAND, 120, 128, 128 }, { data.INDEX, data.metal, data.x, data.z })
+			assert.same({ LAND, 128, 128 }, { data.INDEX, data.x, data.z })
 			assert.equal(2, #enemyam.LIST) -- it stays an enemy on radar: the threat counts it
 
 			world.frame = 9000
 			assert.same({ 11, 10 }, unknown())
-			assert.equal(120, data.metal)
 		end)
 
 		it("makes a dot mobile as soon as it moves, for ever", function()
@@ -1421,7 +1420,7 @@ describe("SGO EnemyAM", function()
 			world:place(unitID, "tank", team, i, y)
 			see("UnitEnteredRadar", unitID)
 			enemyam:Update()
-			return enemyam:DotMetal(enemyam.ENEMIES[unitID])
+			return (enemyam:DotWorth(enemyam.ENEMIES[unitID]))
 		end
 
 		it("is worth DOT_METAL while no armed mobile unit of its team is known, at any frame", function()
@@ -1463,20 +1462,90 @@ describe("SGO EnemyAM", function()
 				assert.equal(250, dot(10, ENEMY, LAND))
 				enemyam:UnitDead(world:engineUnit(20))
 				enemyam:Update()
-				assert.equal(400, enemyam:DotMetal(enemyam.ENEMIES[10]))
+				assert.equal(400, (enemyam:DotWorth(enemyam.ENEMIES[10])))
 				see("UnitLeftLos", 21)
 				enemyam:UnitDead(world:engineUnit(21)) -- dead out of sight
 				enemyam:Update()
-				assert.equal(120, enemyam:DotMetal(enemyam.ENEMIES[10]))
+				assert.equal(120, (enemyam:DotWorth(enemyam.ENEMIES[10])))
 			end
 		)
 
-		it("stays at DOT_METAL never moving, whatever is known of its team", function()
-			seen(20, "tank2", LAND)
-			onRadar(10, "turret", LAND)
-			enemyam:Update()
-			assert.equal(10, enemyam.UNKNOWN_STATIC[1].id)
-			assert.same({ 120, 120 }, { enemyam.UNKNOWN_STATIC[1].metal, enemyam:DotMetal(enemyam.ENEMIES[10]) })
+		it(
+			"has the average of the longest ranges of the same units too; 600 while none is known (order 143)",
+			function()
+				dot(10, ENEMY, LAND)
+				assert.same({ 120, 600 }, { enemyam:DotWorth(enemyam.ENEMIES[10]) })
+				seen(20, "tank", LAND)
+				seen(21, "ship", SgoAlly.DEEP)
+				enemyam:Update()
+				assert.same({ 350, 500 }, { enemyam:DotWorth(enemyam.ENEMIES[10]) })
+			end
+		)
+
+		describe("that never moved (order 143)", function()
+			before_each(function()
+				local TURRET = world.DEFS[world.ids.turret]
+				TURRET.category, TURRET.metalCost, TURRET.RANGE = "turret", 90, { G = 500, A = 0, S = 0, W = 500 }
+				world.ally.armygm.UNITS.armllt = { metalCost = 85, RANGE = { G = 430 } }
+				world.ally.armygm.UNITS.corllt = { metalCost = 80, RANGE = { G = 435 } }
+				seen(20, "tank2", LAND) -- the list of the other ones
+				onRadar(10, "turret", LAND)
+				enemyam:Update()
+				assert.equal(10, enemyam.UNKNOWN_STATIC[1].id)
+			end)
+
+			local function worth()
+				return { enemyam:DotWorth(enemyam.ENEMIES[10]) }
+			end
+
+			it("is a light tower while no building of its team is seen", function()
+				assert.same({ 85, 430 }, worth())
+				seen(21, "turret", LAND, TEAM_B)
+				assert.same({ 85, 430 }, worth())
+			end)
+
+			it(
+				"is the average of the buildings: who does not fire has metal 0, the range is of the guns alone",
+				function()
+					seen(21, "mex", LAND)
+					seen(22, "fusion", LAND)
+					assert.same({ 0, 0 }, worth())
+					seen(23, "turret", LAND)
+					see("UnitEnteredLos", 23) -- once
+					assert.same({ 30, 500 }, worth())
+					enemyam:UnitDead(world:engineUnit(22))
+					assert.same({ 45, 500 }, worth())
+					enemyam:UnitDead(world:engineUnit(23))
+					assert.same({ 0, 0 }, worth())
+					enemyam:UnitDead(world:engineUnit(21))
+					assert.same({ 85, 430 }, worth())
+				end
+			)
+
+			it("is on the other list once it moves", function()
+				seen(21, "turret", LAND)
+				assert.same({ 90, 500 }, worth())
+				world.units[10].speed = 1
+				enemyam:Update()
+				assert.same({ 400, 300 }, worth())
+			end)
+
+			it("writes a line dotseen when it is seen first, with what it was worth and what it is", function()
+				world.env.DebugGM.BLACKBOX = true
+				seen(21, "mex", LAND)
+				seen(22, "turret", LAND)
+				world.echoes = {}
+				see("UnitEnteredLos", 10)
+				see("UnitEnteredLos", 10)
+				local LINES = {}
+				for _, line in ipairs(world.echoes) do
+					LINES[#LINES + 1] = line:match("dotseen.*")
+				end
+				assert.same({
+					"dotseen unit=10 def=turret cat=turret by=los metal=45 range=500 truemetal=90 truerange=500 fires=yes"
+						.. " buildings=2 guns=1",
+				}, LINES)
+			end)
 		end)
 
 		it("writes a line enemy every minute for the teams of SGO", function()

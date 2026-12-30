@@ -760,7 +760,7 @@ describe("SGO military_intercept", function()
 			assert.is_true(x >= 768 and x < 768 + 128, x)
 
 			world.threat[cell(3, 1)] = nil
-			world.ai.enemyam.UNKNOWN_STATIC[1] = { x = 500, z = 128 } -- 500 + 430
+			world.ai.enemyam.UNKNOWN_STATIC[1] = { x = 500, z = 128, unknownPlace = 1 } -- 500 + 430
 			scout.lineX = nil
 			militarytm:turnScouts(110)
 			count, x = moves()

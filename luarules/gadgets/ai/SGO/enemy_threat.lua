@@ -1,17 +1,14 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
-shard_include("faction_lists")
 
 --where the enemies shoot, in metal, by the layer they hit, methods of EnemyAM: the buildings by the events, the mobile
 --enemies in the steps of UpdateThreat, a turn of its own in the calendar (ai.lua). A building fires at a cell if the centre
 --is within its true range and TOWER_MARGIN of where it stands (order 138, pandaro); a mobile enemy by whole cells, rounded up
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
---elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
-local UNKNOWN_RANGE = 600 --@tune 300 1200
+local NONE = {} ---@type string[]
 local TOWER_MARGIN = 1.1 --times the range of a building (pandaro)
-EnemyAM.UNKNOWN_RANGE = UNKNOWN_RANGE --the range of a dot of the radar, read by ControlAM too
 --THREAT_MOBILE is made again a layer a step, a step every Schedule.STEP frames: with 1000 mobile enemies all over a
 --12288 x 12288 map, all of them in one step take 4.5 ms. S is the first, in the step of the grouping: the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
@@ -27,7 +24,6 @@ function EnemyAM:initThreat()
 	self.THREAT_CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
 	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
 	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
-	self.lightRange = nil ---@type number? the least range of the light towers (TowerMayCover)
 	self:makeThreatMobile()
 end
 
@@ -126,21 +122,15 @@ function EnemyAM:YardFire()
 end
 
 --an enemy tower may fire at a scout of type UNIT at x, z (pandaro, 24 December): one known (ThreatParts), or a building of
---which the radar gives only the place (UNKNOWN_STATIC), by the range of a light tower: the least of the ones of the factions
+--which the radar gives only the place (UNKNOWN_STATIC), by the range it is given (DotWorth)
 function EnemyAM:TowerMayCover(x, z, UNIT)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if i and self:ThreatParts(UNIT, i) > 0 then
 		return true
 	end
-	if not self.lightRange then
-		self.lightRange = UNKNOWN_RANGE
-		for _, FACTION in pairs(FactionLists) do
-			local UNIT = self.ai.armygm.UNITS[FACTION.llt] ---@type table?
-			self.lightRange = math.min(self.lightRange, UNIT and UNIT.RANGE.G or UNKNOWN_RANGE)
-		end
-	end
 	for _, ENEMY in ipairs(self.UNKNOWN_STATIC) do
-		if ENEMY.x and Toolbox.DistanceSquared(x, z, ENEMY.x, ENEMY.z) <= self.lightRange * self.lightRange then
+		local _, range = self:DotWorth(ENEMY)
+		if range > 0 and ENEMY.x and Toolbox.DistanceSquared(x, z, ENEMY.x, ENEMY.z) <= range * range then
 			return true
 		end
 	end
@@ -169,14 +159,14 @@ function EnemyAM:TowerOver(x, z, farX, farZ)
 	return best
 end
 
---the range on the ground of ENEMY, a known mobile enemy of the ground (a dot not of the air: UNKNOWN_RANGE); 0 if it is
+--the range on the ground of ENEMY, a known mobile enemy of the ground (a dot not of the air: DotWorth); 0 if it is
 --not one, or has none
-function EnemyAM.GroundRange(ENEMY)
+function EnemyAM:GroundRange(ENEMY)
 	local UNIT = ENEMY.UNIT
 	if not ENEMY.x then
 		return 0
 	elseif not UNIT then
-		return ENEMY.layer ~= "A" and UNKNOWN_RANGE or 0
+		return ENEMY.layer ~= "A" and select(2, self:DotWorth(ENEMY)) or 0
 	end
 	return not UNIT.isImmobile and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
 end
@@ -185,7 +175,7 @@ end
 --where it was last (GoneRange): who fires from out of the sight is in the one or in the other between two of its shots
 function EnemyAM:MobileMayFire(x, z)
 	for _, ENEMY in ipairs(self.LIST) do
-		local range = EnemyAM.GroundRange(ENEMY)
+		local range = self:GroundRange(ENEMY)
 		if range > 0 and Toolbox.DistanceSquared(ENEMY.x, ENEMY.z, x, z) <= range * range then
 			return true
 		end
@@ -221,7 +211,7 @@ function EnemyAM:BackDepth(XS, ZS, cells, wayX, wayZ)
 	while cells > 0 and depth > before do
 		before = depth
 		for _, ENEMY in ipairs(self.LIST) do
-			depth = depthOut(depth, ENEMY, EnemyAM.GroundRange(ENEMY), XS, ZS, cells, wayX, wayZ)
+			depth = depthOut(depth, ENEMY, self:GroundRange(ENEMY), XS, ZS, cells, wayX, wayZ)
 		end
 		for _, GONE in pairs(self.MEMORY) do
 			depth = depthOut(depth, GONE, EnemyAM.GoneRange(GONE), XS, ZS, cells, wayX, wayZ)
@@ -335,9 +325,9 @@ end
 
 function EnemyAM:groupMobile(ENEMY)
 	if not ENEMY.UNIT then --a dot of the radar
-		local guess = self:DotMetal(ENEMY)
-		for _, layer in ipairs(Toolbox.DotHits(ENEMY)) do
-			self:addToGroup(self:groupOf(layer, UNKNOWN_RANGE), ENEMY.INDEX, guess)
+		local guess, range = self:DotWorth(ENEMY)
+		for _, layer in ipairs(guess > 0 and Toolbox.DotHits(ENEMY) or NONE) do
+			self:addToGroup(self:groupOf(layer, range), ENEMY.INDEX, guess)
 		end
 		return
 	end

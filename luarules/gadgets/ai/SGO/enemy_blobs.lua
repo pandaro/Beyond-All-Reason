@@ -273,7 +273,7 @@ function EnemyAM:makeMobiles(layer)
 			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z)
 			addVelocity(BLOB, ENEMY, ENEMY.UNIT.metalCost)
 		else
-			local metal = self:DotMetal(ENEMY)
+			local metal = self:DotWorth(ENEMY)
 			self:addGuess(BLOB, ENEMY, metal)
 			addVelocity(BLOB, ENEMY, metal)
 		end
@@ -308,7 +308,7 @@ function EnemyAM:makeStatics() --the buildings seen, and the dots of the radar t
 		self:addBuildings(KIND.OWNER[i], self.ENEMY_STATIC:Get(i).BUILDINGS)
 	end
 	for _, ENEMY in ipairs(self.FOUND) do
-		self:addGuess(KIND.OWNER[ENEMY.INDEX], ENEMY, ENEMY.metal)
+		self:addGuess(KIND.OWNER[ENEMY.INDEX], ENEMY, (self:DotWorth(ENEMY)))
 	end
 	self:finishKind(KIND)
 end

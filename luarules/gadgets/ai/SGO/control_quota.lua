@@ -95,9 +95,9 @@ end
 
 --the units of the balance in B (NewBalance), with the modules of the alliance of ai: the mobile enemies of the ground
 --known with a weapon on the ground, and the gunships and armed drones known (order 63, EnemyAM.Gunship: their range on the
---ground and their metal; not the bombers, that pass and hit only what is under them), or dots not of the air (range
---EnemyAM.UNKNOWN_RANGE); the ones remembered where they were last (order 95, EnemyAM.GoneRange); and the known enemy
---towers of the ground (order 50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
+--ground and their metal; not the bombers, that pass and hit only what is under them), or dots not of the air (by
+--EnemyAM:DotWorth; one that never moved is a building, it goes nowhere: order 143, pandaro); the ones remembered where they
+--were last (order 95, EnemyAM.GoneRange); and the known enemy towers of the ground (order 50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
 --the ground finished
 function ControlAM.BalanceUnits(ai, B)
 	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
@@ -112,11 +112,16 @@ function ControlAM.BalanceUnits(ai, B)
 		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
 			foes = foes + 1
 			FX[foes], FZ[foes], FI[foes] = ENEMY.x, ENEMY.z, ENEMY.id
-			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
-			FA[foes] = FM[foes]
-			FR[foes] = UNIT and range or ai.enemyam.UNKNOWN_RANGE
+			local metal = UNIT and UNIT.metalCost
+			if not UNIT then
+				metal, range = enemyam:DotWorth(ENEMY)
+			end
+			FM[foes], FA[foes], FR[foes] = metal, metal, range
 			FV[foes] = UNIT and UNIT.speed or 0
-			local wayX, _, wayZ, speed = spGetUnitVelocity(ENEMY.id) --elmos a frame
+			local wayX, wayZ, speed, _ = 0, 0, 0, nil ---@type number?, number?, number?, number?
+			if not ENEMY.unknownPlace then
+				wayX, _, wayZ, speed = spGetUnitVelocity(ENEMY.id) --elmos a frame
+			end
 			FD[foes] = UNIT and FV[foes] or (speed or 0) * Toolbox.SECOND
 			WX[foes], WZ[foes] = wayX or false, wayZ or false
 		end

@@ -2,6 +2,7 @@ shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
 shard_include("players")
+shard_include("faction_lists")
 
 EnemyAM = class(Players) --what we know of the enemies, from the events of the los and of the radar
 
@@ -25,10 +26,11 @@ local INTRUDER_FRAMES = 30 --the mobile enemies are looked at for intruders this
 --a mobile antiair of the enemy out of sight counts half after so long (Antiair, the stop of the air of MilitaryTM)
 local AA_MEMORY_HALF = 5400 --@tune 2700 10800 frames
 local SQUARE = 8 --elmos of a square of the footprint
---the metal of a dot of the radar never seen in the los while no armed mobile unit of its team is known (DotMetal): the
---average cost of the armed units of level 1 of an army (90 to 140 in the games of the suite). One that never moved, a
---building of any kind, stays at it
+--a dot of the radar that moved, never seen in the los, while no armed mobile unit of its team is known (DotWorth): its
+--metal, the average cost of the armed units of level 1 of an army (90 to 140 in the games of the suite), and its range,
+--in elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
 local DOT_METAL = 120 --@tune 90 140
+local DOT_RANGE = 600 --@tune 300 1200
 --the longest road of a mobile enemy in a turn of EnemyAM (57 frames: up to 263 elmos a second), see MayBeNear
 local TURN_ROAD = 500 --@tune 400 700 elmos
 
@@ -197,6 +199,7 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 		return
 	end
 	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table
+	self:dotSeen(unitID, UNIT, "los")
 	self:seePlayer(unitID, unitTeam, unitDefID, UNIT)
 	if UNIT.category == "commander" then
 		self.COMMANDER_SEEN[unitTeam] = self.COMMANDER_SEEN[unitTeam] or self.game:Frame()
@@ -278,7 +281,7 @@ function EnemyAM:overlapIn(i, x, z, halfX, halfZ) --the first building of the ce
 end
 
 --the metal of the mobile enemies at the last turn that shoot, seen or a ghost, without the commanders, and of the dots of
---the radar that move (at DotMetal): the army of the enemy that is known
+--the radar that move (at DotWorth): the army of the enemy that is known
 function EnemyAM:ArmyMetal()
 	return self.armyMetal
 end
@@ -340,7 +343,7 @@ function EnemyAM:ArmyPerTeam(pile)
 end
 
 --the metal of the mobile enemies of the list with a place, by layer, as parts of the whole in PARTS (layer -> part): a
---unit seen only on the radar at DotMetal; all on G without any
+--unit seen only on the radar at DotWorth; all on G without any
 function EnemyAM:LayerParts(PARTS)
 	local total = 0
 	for _, layer in ipairs(LAYERS) do
@@ -349,7 +352,7 @@ function EnemyAM:LayerParts(PARTS)
 	for _, ENEMY in ipairs(self.LIST) do
 		local layer = ENEMY.layer
 		if ENEMY.INDEX and PARTS[layer] and not ENEMY.unknownPlace then
-			local metal = ENEMY.UNIT and ENEMY.UNIT.metalCost or self:DotMetal(ENEMY)
+			local metal = ENEMY.UNIT and ENEMY.UNIT.metalCost or self:DotWorth(ENEMY)
 			PARTS[layer] = PARTS[layer] + metal
 			total = total + metal
 		end
@@ -779,6 +782,7 @@ function EnemyAM:addStatic(unitID, UNIT, team) --once
 	BUILDING.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.STATICS[unitID] = BUILDING
 	self:towerChanged(UNIT)
+	self:countBuilding(team, UNIT, 1)
 	self:toBase(team, unitID, UNIT, x, z)
 	local CELL = self.ENEMY_STATIC:Get(i)
 	self.ENEMY_STATIC:Mark(i)
@@ -796,6 +800,7 @@ function EnemyAM:removeStatic(unitID)
 	self.antiairFrame = -1 --Antiair is read again
 	self.STATICS[unitID] = nil
 	self:towerChanged(BUILDING.UNIT)
+	self:countBuilding(BUILDING.team, BUILDING.UNIT, -1)
 	self:offBase(BUILDING.team, unitID)
 	self:staticChanged()
 	self:RemoveStaticThreat(BUILDING)
@@ -822,7 +827,7 @@ end
 -- UNKNOWN_STATIC: the dots of the radar that never moved. What moves once is mobile until it dies, even if the radar loses it
 
 function EnemyAM:unknownStatic()
-	self.UNKNOWN_STATIC = {} ---@type table[] the data of ENEMIES, in LIST too: INDEX, the cell, and metal, DOT_METAL
+	self.UNKNOWN_STATIC = {} ---@type table[] the data of ENEMIES, in LIST too: INDEX, the cell
 	self.MOVED = {} ---@type table<integer, boolean?> unit ID -> true, seen moving on radar or seen in los to be mobile
 end
 
@@ -834,12 +839,11 @@ function EnemyAM:isUnknownStatic(ENEMY) --a dot of the radar; one in the air is 
 	return not self.MOVED[ENEMY.id]
 end
 
-function EnemyAM:countUnknownStatic(ENEMY, i) --it is in the cell i; its metal is DOT_METAL
+function EnemyAM:countUnknownStatic(ENEMY, i) --it is in the cell i
 	local LIST = self.UNKNOWN_STATIC
 	if not ENEMY.unknownPlace then
 		ENEMY.unknownPlace = #LIST + 1
 		LIST[ENEMY.unknownPlace] = ENEMY
-		ENEMY.metal = DOT_METAL
 		self:staticChanged()
 	elseif ENEMY.INDEX ~= i then
 		self:staticChanged()
@@ -860,15 +864,21 @@ function EnemyAM:dropUnknownStatic(ENEMY) --if it is there; the last one takes i
 	self:staticChanged()
 end
 
--- the dots of the radar: what they may cost
+-- the dots of the radar: what they are worth
 
 local function levelOf(UNIT) --1, 2, 3... as Players.Facts, without its bounds
 	return math.floor(UNIT.techLevel or 1)
 end
 
 function EnemyAM:dots()
-	--enemy team -> its armed mobile units known at the last turn (lookKnown), without the commanders, and their metal
+	--enemy team -> its armed mobile units known at the last turn (lookKnown), without the commanders, their metal and the
+	--sum of their longest ranges
 	self.KNOWN_COUNT, self.KNOWN_METAL = {}, {} ---@type table<integer, integer>, table<integer, number>
+	self.KNOWN_RANGE = {} ---@type table<integer, number>
+	--enemy team -> its buildings seen and alive (countBuilding): how many, how many of them are guns (isGun), the metal and
+	--the sum of the ranges of the guns
+	self.BUILT = {} ---@type table<integer, table?>
+	self.lightMetal, self.lightRange = nil, nil ---@type number?, number? of the light tower (lightTower)
 	self.dotCount, self.dotMetal = 0, 0 ---@type integer, number the dots that moved at the last turn, and their metal
 	self.nextEnemyLine = Toolbox.MINUTE ---@type number the frame of the next lines enemy, one for every team of SGO
 end
@@ -878,6 +888,7 @@ function EnemyAM:addArmed(ENEMY) --one of LIST or of MEMORY, if it is of a known
 	if UNIT and isArmy(UNIT) then
 		self.KNOWN_COUNT[team] = self.KNOWN_COUNT[team] + 1
 		self.KNOWN_METAL[team] = self.KNOWN_METAL[team] + UNIT.metalCost
+		self.KNOWN_RANGE[team] = self.KNOWN_RANGE[team] + UNIT.maxRange
 	end
 end
 
@@ -885,7 +896,7 @@ end
 --seen empty too
 function EnemyAM:lookKnown()
 	for _, team in ipairs(self.ENEMY_LIST) do
-		self.KNOWN_COUNT[team], self.KNOWN_METAL[team] = 0, 0
+		self.KNOWN_COUNT[team], self.KNOWN_METAL[team], self.KNOWN_RANGE[team] = 0, 0, 0
 	end
 	for _, ENEMY in ipairs(self.LIST) do
 		self:addArmed(ENEMY)
@@ -895,14 +906,82 @@ function EnemyAM:lookKnown()
 	end
 end
 
---what a dot of the radar (ENEMY without UNIT) may cost: the average of the armed mobile units of its team alive and known
---(lookKnown); DOT_METAL while there is none, and for one that never moved
-function EnemyAM:DotMetal(ENEMY)
-	local metal = self.KNOWN_METAL[ENEMY.team] or 0
-	if ENEMY.unknownPlace or metal == 0 then
-		return DOT_METAL
+local function isGun(UNIT) --a building that fires at the ground, not one that reaches everywhere (as ControlAM.InBalance)
+	return UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0
+end
+
+function EnemyAM:countBuilding(team, UNIT, sign) --a building of the team comes to STATICS (sign 1) or leaves it (-1)
+	local SUM = self.BUILT[team] or { count = 0, guns = 0, metal = 0, range = 0 }
+	self.BUILT[team] = SUM
+	SUM.count = SUM.count + sign
+	if isGun(UNIT) then
+		SUM.guns = SUM.guns + sign
+		SUM.metal, SUM.range = SUM.metal + sign * UNIT.metalCost, SUM.range + sign * UNIT.RANGE.G
 	end
-	return metal / self.KNOWN_COUNT[ENEMY.team]
+end
+
+--the metal and the range of a light tower: of the ones of the factions (FactionLists) the one of the shortest range
+function EnemyAM:lightTower()
+	if not self.lightRange then
+		for _, FACTION in pairs(FactionLists) do
+			local UNIT = self.ai.armygm.UNITS[FACTION.llt] ---@type table?
+			if UNIT and UNIT.RANGE.G < (self.lightRange or math.huge) then
+				self.lightMetal, self.lightRange = UNIT.metalCost, UNIT.RANGE.G
+			end
+		end
+	end
+	return self.lightMetal or DOT_METAL, self.lightRange or DOT_RANGE
+end
+
+--what a dot of the radar (ENEMY without UNIT) is worth: its metal and its range, the averages of what we know of its team
+--that is alive (order 143, pandaro), on two lists.
+--One that moved: the armed mobile units (lookKnown); DOT_METAL and DOT_RANGE while there is none.
+--One that never moved (unknownPlace): the buildings seen (countBuilding). Who does not fire has metal 0 there: one fusion
+--seen must not make every dot strong. The range is of the guns alone, 0 with none. A light tower while no building is seen
+function EnemyAM:DotWorth(ENEMY)
+	local team = ENEMY.team
+	if ENEMY.unknownPlace then
+		local SUM = self.BUILT[team]
+		if not SUM or SUM.count == 0 then
+			return self:lightTower()
+		end
+		return SUM.metal / SUM.count, SUM.guns > 0 and SUM.range / SUM.guns or 0
+	end
+	local count, metal = self.KNOWN_COUNT[team], self.KNOWN_METAL[team] or 0
+	if metal == 0 then
+		return DOT_METAL, DOT_RANGE
+	end
+	return metal / count, self.KNOWN_RANGE[team] / count
+end
+
+--the black box: a dot that never moved has its type for the first time, seen (by=los) or by its hit on us (by=hit), what
+--it was worth till now against what it is: "[SGO bb] <frame> <team> dotseen unit=812 def=armllt cat=turret by=los metal=30
+--range=430 truemetal=85 truerange=430 fires=yes buildings=3 guns=1" (the last two: the list of that average). One line
+--for the alliance, of its first team of SGO
+function EnemyAM:dotSeen(unitID, UNIT, by)
+	local ENEMY, AI = self.ENEMIES[unitID], self.ai.AIs and self.ai.AIs[1]
+	if not DebugGM.BLACKBOX or not AI or not ENEMY or not ENEMY.unknownPlace then
+		return
+	end
+	local metal, range = self:DotWorth(ENEMY)
+	local SUM = self.BUILT[ENEMY.team]
+	local text =
+		"unit=%d def=%s cat=%s by=%s metal=%.0f range=%.0f truemetal=%d truerange=%d fires=%s buildings=%d guns=%d"
+	text = string.format(
+		text,
+		unitID,
+		UNIT.name,
+		UNIT.category,
+		by,
+		metal,
+		range,
+		UNIT.metalCost,
+		UNIT.RANGE.G or 0,
+		isGun(UNIT) and "yes" or "no",
+		SUM and SUM.count or 0,
+		SUM and SUM.guns or 0
+	)
+	DebugGM.BB(self.game:Frame(), AI.id, "dotseen", text)
 end
 
 --every minute, for every team of SGO of the alliance, the line enemy of the black box: the dots that moved and their
@@ -970,7 +1049,7 @@ function EnemyAM:mobileMetal() --ENEMY_MOBILE again, for the drawing: every enem
 		if i and ENEMY.layer and not ENEMY.unknownPlace then
 			local kind = not UNIT and "UNKNOWN" or UNIT.maxRange > 0 and "ARMED" or "UNARMED"
 			local METAL = MOBILE:Get(i)[kind]
-			METAL[ENEMY.layer] = METAL[ENEMY.layer] + (UNIT and UNIT.metalCost or self:DotMetal(ENEMY))
+			METAL[ENEMY.layer] = METAL[ENEMY.layer] + (UNIT and UNIT.metalCost or (self:DotWorth(ENEMY)))
 			MOBILE:Mark(i)
 		end
 	end
@@ -1030,7 +1109,7 @@ function EnemyAM:countUnknown(ENEMY, i, x, y, z) --a dot of the radar
 		return
 	end
 	self:dropUnknownStatic(ENEMY)
-	local metal = self:DotMetal(ENEMY)
+	local metal = self:DotWorth(ENEMY)
 	self.MOBILE_CELLS:Mark(i)
 	self:countArmy(ENEMY, metal)
 	self.dotCount, self.dotMetal = self.dotCount + 1, self.dotMetal + metal
@@ -1188,6 +1267,7 @@ function EnemyAM:HitAt(attackerID, team, UNIT, hit)
 	end
 	local ENEMY = self.ENEMIES[attackerID]
 	local new = not ENEMY and not self.STATICS[attackerID] and not self.MEMORY[attackerID] --before put, that empties it
+	self:dotSeen(attackerID, UNIT, "hit")
 	if UNIT.isImmobile then
 		self:drop(attackerID) --a dot
 		self:addStatic(attackerID, UNIT, team)

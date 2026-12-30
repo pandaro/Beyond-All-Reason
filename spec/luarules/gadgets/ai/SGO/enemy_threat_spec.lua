@@ -239,7 +239,7 @@ describe("SGO EnemyAM, the threat", function()
 			end)
 		end)
 
-		it("TowerMayCover: a tower known, or a dot that never moved within the range of the light tower", function()
+		it("TowerMayCover: a tower known, or a dot that never moved within the range it is given", function()
 			world.ally.armygm.UNITS.armllt = { RANGE = { G = 430 } }
 			world.ally.armygm.UNITS.corllt = { RANGE = { G = 435 } }
 			local POS = world.grid.CELLS[LAND].POS
@@ -252,7 +252,7 @@ describe("SGO EnemyAM, the threat", function()
 			enemyam:UnitEnteredRadar(10, ENEMY)
 			round()
 			assert.equal(10, enemyam.UNKNOWN_STATIC[1].id)
-			assert.same({ true, true, false }, { may(0), may(430), may(431) }) -- not UNKNOWN_RANGE, 600
+			assert.same({ true, true, false }, { may(0), may(430), may(431) }) -- the light tower, no building seen
 			seen(10, "mex", LAND) -- it is no tower
 			assert.is_false(may(0))
 			seen(20, "turret", LAND) -- its own range
@@ -580,7 +580,7 @@ describe("SGO EnemyAM, the threat", function()
 
 	describe("how far they fire on the ground (order 95)", function()
 		local function range(name)
-			return enemyam.GroundRange({ x = 0, z = 0, UNIT = unitOf(name) })
+			return enemyam:GroundRange({ x = 0, z = 0, UNIT = unitOf(name) })
 		end
 
 		it("GroundRange: of a mobile of the ground, or a dot of the radar", function()
@@ -588,13 +588,13 @@ describe("SGO EnemyAM, the threat", function()
 			assert.is_true(TANK.RANGE.G > 0)
 			assert.equal(TANK.RANGE.G, range("tank"))
 			assert.same({ 0, 0 }, { range("turret"), range("gunship") })
-			assert.equal(0, enemyam.GroundRange({ UNIT = TANK })) -- nowhere
-			assert.equal(enemyam.UNKNOWN_RANGE, enemyam.GroundRange({ x = 0, z = 0, layer = "G" }))
-			assert.equal(0, enemyam.GroundRange({ x = 0, z = 0, layer = "A" }))
+			assert.equal(0, enemyam:GroundRange({ UNIT = TANK })) -- nowhere
+			assert.equal(600, enemyam:GroundRange({ x = 0, z = 0, layer = "G" }))
+			assert.equal(0, enemyam:GroundRange({ x = 0, z = 0, layer = "A" }))
 		end)
 
 		it("BackDepth: the least at which none of them fires at a point, one behind the other too", function()
-			local RANGE = enemyam.UNKNOWN_RANGE
+			local RANGE = 600 -- of a dot with nothing known
 			local LIST, XS, ZS = {}, { 1000, 1000 }, { 0, 100 }
 			enemyam.LIST = LIST
 			local function depth(cells)
