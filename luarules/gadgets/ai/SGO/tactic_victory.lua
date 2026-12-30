@@ -1,7 +1,8 @@
 --the victory of the army (orders 104, 5, and 111, 2, pandaro: the army takes the place, the builder comes after and holds it with a
 --tower), methods of TacticTM, in the turn of the army (pushStart). An army arrived has won its target with no fight there
 --(fight: tactic_push.lua), no damage taken nor given since its last turn, and nothing of the enemy known in the
---cell, but a plane (seen, or remembered and not found gone: IsFoe). Then, whatever the target:
+--cell, but a plane (seen, or remembered and not found gone: IsFoe); a target that is an enemy commander is not won while he
+--lives (tactic_commander.lua). Then, whatever the target:
 --  the front passes there: its point is a point of our line, not of the allies' (SignalsAM:PushAt), till the push ends;
 --  who waits (JOIN_KEY) stays on the line without it (HomeLine);
 --  a builder comes (BuildersTM:victoryTurn, that reads WON);
@@ -57,6 +58,11 @@ function TacticTM:foesIn(i) --something of the enemy is known in the cell i (IsF
 			return true
 		end
 	end
+	for _, GONE in pairs(enemyam.COMMANDERS_GONE) do
+		if not GONE.out and self.ai.gridgm:RawPosToIndex(GONE.x, GONE.z) == i then
+			return true
+		end
+	end
 	return false
 end
 
@@ -73,7 +79,7 @@ function TacticTM:victoryTurn(LINE, frame)
 			self:victoryLine("end", frame, "fight")
 		end
 		return
-	elseif not waits and (not quiet or self:foesIn(T.i)) then
+	elseif not waits and (not quiet or T.com or self:foesIn(T.i)) then
 		return
 	elseif not waits then
 		WON = self:victoryStarts(T, frame)

@@ -34,9 +34,11 @@ shard_include("utility")
 --closer to its middle from a turn of it to the next (still: it may never be there), then it goes at
 --its next turn, to its own target. Who is waited for waits for nobody. While it waits it still gathers. After
 --the start, while it advances, a cell that comes in sight takes the place of the target at once (pushSwitch), and that one waits
---under it, if it is better, closer to where the push left from and closer to the army (order 141, pandaro: tactic_stack.lua). Arrived, it fights there; it has won, and
+--under it, if it is better, closer to where the push left from and closer to the army (order 141, pandaro: tactic_stack.lua). A target that is an enemy
+--commander is followed where he goes (order 142, pandaro: tactic_commander.lua). Arrived, it fights there; it has won, and
 --goes on to the next target if it wins there large, else waits for a tower (order 140, pandaro: tactic_victory.lua). The push goes on until its victory is over (done, hold,
---nobuilder), the army would lose there (exit) or loses where it is (leave: the count below), or the army is gone. No
+--nobuilder), the army would lose there (exit) or loses where it is (leave: the count below), the commander it was after is
+--not known any more and there is no other target (gone), or the army is gone. No
 --gather while the army comes back from a push (retreat, why returning).
 --One count for the army (order 102, pandaro), always of the whole army of the line, whoever fires. localRatio, at a
 --place: its metal as if it were there, with our towers and the allies that may fire there, over the enemies known that
@@ -181,6 +183,7 @@ function TacticTM:armyTurn(frame)
 	end
 	self:pushStart(frame)
 	self:reinforceTurn(frame)
+	self:fallenLines()
 	self:boldnessLine(frame)
 end
 
@@ -433,7 +436,11 @@ function TacticTM:pushKeep()
 	end
 	local LINE = self.ai.militarytm.LINES[FRONT_KEY]
 	local here, t2 = LINE ~= nil and LINE.count > 0, self.ai.labstm:Input("t2Building") > 0
-	local march, frame = here and not t2 and self.phase == "advance", spGetGameFrame()
+	local frame = spGetGameFrame()
+	if here and T.com and not self:chase(LINE, frame) then
+		return nil
+	end
+	local march = here and not t2 and self.phase == "advance"
 	local best = march and self:stackMarch(LINE, frame)
 	if best then
 		self:pushSwitch(LINE, best, frame, "stack")
@@ -452,7 +459,7 @@ function TacticTM:pushKeep()
 end
 
 function TacticTM:targetLost(LINE, T) --localRatio at the target of the push under holdRatio
-	local READ = self:readAt("target", LINE, T.centreX, T.centreZ)
+	local READ = self:readTarget(LINE, T)
 	T.targetRatio = READ.localRatio
 	return READ.localRatio < READ.holdRatio
 end
@@ -460,9 +467,12 @@ end
 --where the group of the push goes (order 56, pandaro: it destroys first the towers that cover its point): the enemy
 --tower known closest to x, z of those that cover it (EnemyAM:TowerOver), x, z with none, with one that cannot be reached
 --by land, or with only guns that cover our base too: the estimate, made at the target, says nothing of what is around
---those. With no tower the centre of the cell of the target T (goX, goZ: targetOf)
+--those. With no tower the centre of the cell of the target T (goX, goZ: targetOf). A commander: where he is, no tower first
 function TacticTM:pushPoint(T)
 	local x, z = T.x, T.z
+	if T.com then
+		return x, z
+	end
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
 	local TOWER = UNIT and self.ai.enemyam:TowerOver(x, z, self.ai.alliesam:Base(self.teamId))
@@ -491,6 +501,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	self:pushLearns()
 	self:victoryEnds(event, frame)
 	self:stackEnds(event, frame)
+	self:chaseEnds((event == "exit" or event == "leave") and event or "end", frame)
 	self:blockEnds("late", frame)
 	self.ai.signalsam:PushAt(self.teamId, nil, nil) --before Beyond: the line without it
 	local ARMY = self.ai.militarytm:armyLeaves(frame)
@@ -632,9 +643,11 @@ function TacticTM:pushStart(frame)
 			self:newPhase("line", LINE, frame)
 			local ratio = (self:raceAt(self.GATHER.i) or self.GATHER).targetRatio
 			self:pushText(self.GATHER, "cancel", frame, count, LINE and LINE.force or 0, 0, 0, ratio, why or "nocell")
-		elseif best.i ~= self.GATHER.i then
+		elseif not TacticTM.SameTarget(best, self.GATHER) then
 			self:targetOf(best, self.GATHER)
 			self:pushVoteLine("switch", frame)
+		elseif best.com then
+			self:targetOf(best, self.GATHER) --where he is now
 		end
 	end
 	local starts = self.phase ~= "gather"
@@ -669,6 +682,7 @@ function TacticTM:pushStart(frame)
 	self.FOUND.most = 0
 	self:pushVoteLine("start", frame)
 	self:stackBase(LINE, "start", frame)
+	self:chaseStarts("start", frame)
 	self:marchStart()
 end
 
@@ -680,7 +694,11 @@ end
 function TacticTM:pushSwitch(LINE, best, frame, why)
 	local T = self.PUSH ---@type table
 	local from, vote, voted = T.i, T.vote or 0, why == "onward"
+	if self.CHASE and self.CHASE.com ~= best.com then
+		self:chaseEnds("switch", frame)
+	end
 	self:targetOf(best, T)
+	self:chaseStarts(why, frame)
 	self:DrawPush(LINE.x, LINE.z, T.x, T.z) --TO DELETE
 	if DebugGM.BLACKBOX then
 		local extra = string.format(" from=%d to=%d", from, T.i)
@@ -884,7 +902,7 @@ function TacticTM:pushLine(LINE, T, event, frame, estimate)
 end
 
 local END_OF = { done = "finished", leave = "exit", exit = "exit", t2 = "t2", dead = "dead" }
-END_OF.hold, END_OF.nobuilder = "hold", "nobuilder"
+END_OF.hold, END_OF.nobuilder, END_OF.gone = "hold", "nobuilder", "gone"
 
 function TacticTM:pushText(T, event, frame, units, metal, killed, lost, estimate, why, extra)
 	if not DebugGM.BLACKBOX then

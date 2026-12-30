@@ -85,6 +85,7 @@ function EnemyAM:Init()
 end
 
 function EnemyAM:Update()
+	self:countStart()
 	self:lookDead(self.ENEMY_LIST)
 	self:lookStarts(self.ENEMY_LIST)
 	self:lookMemory()
@@ -173,6 +174,9 @@ function EnemyAM:drop(unitID, pile)
 	local UNIT = ENEMY.UNIT
 	if pile and UNIT and isArmy(UNIT) then
 		self:toMemory(ENEMY)
+	elseif pile and UNIT and UNIT.category == "commander" then
+		local x, z = self:lastPlace(ENEMY)
+		self.COMMANDERS_GONE[unitID] = x and { x = x, z = z, UNIT = UNIT } or nil
 	end
 	self:dropUnknownStatic(ENEMY)
 	local LIST = self.LIST
@@ -399,6 +403,23 @@ function EnemyAM:PlaceOf(unitID)
 	return nil
 end
 
+--where an enemy commander is as far as we know, as PlaceOf: x, z, and true if it is only remembered; nil if it was never
+--seen, or its last place was seen empty. A dot of the radar of no known type may be one: nobody can tell
+function EnemyAM:CommanderAt(unitID)
+	local GONE, ENEMY = self.COMMANDERS_GONE[unitID], self.ENEMIES[unitID]
+	if GONE and not GONE.out then
+		return GONE.x, GONE.z, true
+	elseif ENEMY and ENEMY.UNIT then
+		return self:PlaceOf(unitID)
+	end
+	return nil
+end
+
+function EnemyAM:InLos(unitID) --a mobile enemy in our sight
+	local ENEMY = self.ENEMIES[unitID]
+	return ENEMY ~= nil and ENEMY.set == "los"
+end
+
 --ENEMY may be within reach of x, z now: by its place at the last turn (or when it was put, after it) and the road it
 --can have made since (TURN_ROAD), with no call to the engine; true without a place, or if it hit us, whose place may be older. Where it is: Where
 function EnemyAM:MayBeNear(ENEMY, x, z, reach)
@@ -494,6 +515,9 @@ function EnemyAM:memory()
 	self.MEMORY = {} ---@type table<integer, table?>
 	self.MEMORY_CELLS = self.ai.gridgm:NewLayer(resetMemory) --IDS: the units of the memory last seen in the cell
 	self.pileCount, self.pileMetal = 0, 0 ---@type integer, number of the memory, as PileMetal gives them
+	--order 142: the commanders seen, out of the los and of the radar: unit ID -> x, z of the last place, UNIT, out (as in
+	--MEMORY). Apart: a commander is not of the army, nothing that reads the memory counts it
+	self.COMMANDERS_GONE = {} ---@type table<integer, table?>
 	--of the memory at the last turn: on the ground and not out (in the blobs of the ground), out (the black box)
 	self.memoryGround, self.memoryOut = 0, 0 ---@type integer, integer
 end
@@ -534,6 +558,11 @@ function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell i
 	self.ai.scoutedam:Unscout(i)
 end
 
+local function seenEmpty(x, z, allyId) --in our sight or on our radar now: true, else nil
+	local y = spGetGroundHeight(x, z)
+	return spIsPosInLos(x, y, z, allyId) or spIsPosInRadar(x, y, z, allyId) or nil
+end
+
 --order 85, the reviewer: a unit of the memory whose last place is in our sight or on our radar now is not there (there,
 --it would be seen, and out of the memory): out, it stays in the memory and leaves the blobs (findMemory), until found again.
 --Its last place, not the centre of its cell: one that left the los or hit us from out of it is often in a cell whose
@@ -541,14 +570,15 @@ end
 function EnemyAM:lookMemory()
 	local CELLS, MEMORY, allyId = self.MEMORY_CELLS, self.MEMORY, self.ai.allyId
 	local ground, out = 0, 0
+	for _, GONE in pairs(self.COMMANDERS_GONE) do
+		GONE.out = GONE.out or seenEmpty(GONE.x, GONE.z, allyId)
+	end
 	for _, i in ipairs(CELLS.LIST) do
 		local IDS = CELLS:Get(i).IDS
 		for n = 1, #IDS do
 			local GONE = MEMORY[IDS[n]]
 			if GONE and not GONE.out then
-				local x, z = GONE.x, GONE.z
-				local y = spGetGroundHeight(x, z)
-				GONE.out = spIsPosInLos(x, y, z, allyId) or spIsPosInRadar(x, y, z, allyId) or nil
+				GONE.out = seenEmpty(GONE.x, GONE.z, allyId)
 			end
 			if GONE and GONE.out then
 				out = out + 1
@@ -561,6 +591,7 @@ function EnemyAM:lookMemory()
 end
 
 function EnemyAM:unpile(unitID) --seen again, on the radar, hitting us, or dead: out of the memory if it is there
+	self.COMMANDERS_GONE[unitID] = nil
 	local GONE = self.MEMORY[unitID]
 	if not GONE then
 		return
@@ -601,7 +632,7 @@ function EnemyAM:UnitEnteredRadar(unitID, unitTeam)
 	end
 	self.ONRADAR[unitID] = true
 	local ENEMY = self.ENEMIES[unitID]
-	local GONE = self.MEMORY[unitID] --seen before: a ghost, of its type
+	local GONE = self.MEMORY[unitID] or self.COMMANDERS_GONE[unitID] --seen before: a ghost, of its type
 	if ENEMY and ENEMY.set == "hit" then
 		self:put(unitID, "ghost", ENEMY.UNIT)
 	elseif not ENEMY and GONE then
@@ -623,6 +654,7 @@ end
 function EnemyAM:UnitCreated(unit, unitDefId, teamId) --of any team, seen or not
 	if self.PLAYERS[teamId] then
 		self:unitArrived(unit:ID())
+		self:commanderBorn(unit:ID(), unitDefId, teamId)
 	end
 end
 
@@ -635,6 +667,7 @@ function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that
 	self:unpile(unitID)
 	self:removeStatic(unitID)
 	self:unitGone(unitID)
+	self:commanderDies(unitID)
 	for _, INTRUDED in pairs(self.INTRUDED) do
 		INTRUDED[unitID] = nil
 	end

@@ -948,6 +948,69 @@ describe("SGO EnemyAM", function()
 			assert.same({}, place(20))
 		end)
 
+		-- order 142 (pandaro)
+		it("CommanderAt: seen, a ghost, remembered out of the army; nil if never seen, seen empty or dead", function()
+			local HERE, THERE = world.grid.CELLS[LAND].POS, world.grid.CELLS[2].POS
+			local function place()
+				return { enemyam:CommanderAt(10) }
+			end
+			onRadar(10, "commander", LAND)
+			assert.same({}, place()) -- a dot
+			see("UnitEnteredLos", 10)
+			assert.same({ HERE.x, HERE.z, false }, place())
+			assert.is_true(enemyam:InLos(10))
+			see("UnitLeftLos", 10)
+			world:place(10, "commander", ENEMY, 2)
+			assert.same({ THERE.x, THERE.z, false }, place()) -- on the radar
+			assert.is_false(enemyam:InLos(10))
+			see("UnitLeftRadar", 10)
+			world:place(10, "commander", ENEMY, LAND)
+			assert.same({ THERE.x, THERE.z, true }, place())
+			assert.same({ 0, 0, nil }, { enemyam:PileMetal(), select(2, enemyam:PileMetal()), enemyam.MEMORY[10] })
+			assert.same({}, { enemyam:PlaceOf(10) })
+			see("UnitEnteredRadar", 10)
+			assert.same({ HERE.x, HERE.z, false }, place()) -- found again: a ghost, of its type
+			assert.is_nil(enemyam.COMMANDERS_GONE[10])
+			see("UnitLeftRadar", 10)
+			world.inLos = function()
+				return true
+			end
+			enemyam:Update()
+			assert.same({}, place())
+			world.inLos = function()
+				return false
+			end
+			enemyam:Update()
+			assert.same({}, place()) -- not back when that place is out of sight again
+			see("UnitEnteredLos", 10)
+			see("UnitLeftLos", 10)
+			see("UnitEnteredLos", 10)
+			enemyam:UnitDead(world:engineUnit(10))
+			assert.same({}, place())
+		end)
+
+		it("the commanders alive and at the start, by the events; a decoy, or one of ours, is not one", function()
+			local function born(unitID, name, team)
+				world:place(unitID, name, team, LAND)
+				enemyam:UnitCreated(world:engineUnit(unitID), world.ids[name], team)
+			end
+			world.DEFS[world.ids.fighter].category = "decoy"
+			born(10, "commander", ENEMY)
+			born(11, "commander", SgoAlly.ENEMY_TEAM2)
+			born(12, "commander", 1)
+			born(13, "fighter", ENEMY)
+			enemyam:Update()
+			assert.same({ 2, 2 }, { enemyam.commandersAlive, enemyam.commandersStart })
+			assert.same({ [10] = ENEMY, [11] = SgoAlly.ENEMY_TEAM2 }, enemyam.COMMANDERS)
+			world.frame = 500
+			enemyam:UnitDead(world:engineUnit(11))
+			enemyam:UnitDead(world:engineUnit(11))
+			enemyam:UnitDead(world:engineUnit(13))
+			enemyam:Update()
+			assert.same({ 1, 2 }, { enemyam.commandersAlive, enemyam.commandersStart })
+			assert.same({ { id = 11, team = SgoAlly.ENEMY_TEAM2, frame = 500 } }, enemyam.FALLEN)
+		end)
+
 		it("Health: of an enemy in our sight, nil out of it", function()
 			seen(10, "tank", LAND)
 			world.units[10].health = 40

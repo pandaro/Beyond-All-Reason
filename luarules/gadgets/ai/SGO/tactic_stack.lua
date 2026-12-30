@@ -12,14 +12,17 @@
 --the army would start for it (targetWins with start), else the army waits for the tower; one that is a target no more
 --(stackTarget) leaves the stack. With none under it, the vote: another T1, another P0. Lost on the march (targetLost): the first under it that
 --the army wins by the read (stackLost), else the push ends (exit).
---What leaves the stack does not come back in the same push, by the vote either (STACK_OUT, isHeld). The push over, it is
+--An enemy commander in it (order 142, pandaro: tactic_commander.lua) is he, not his cell: looked at when he comes in sight
+--himself, the distances from where he is now.
+--What leaves the stack does not come back in the same push, by the vote either (STACK_OUT, isHeld), but a commander. The push over, it is
 --empty (stackEnds)
 
 local MOST = 99 --an estimate, at most: huge with no enemy known
 
 function TacticTM:initStack()
 	--T1 first: i the cell, x, z its centre, kind what it had (KindOf), fromD how far it is from P0, left the frame when
-	--another came on top of it, estimate and lookFrame the last stackEstimate
+	--another came on top of it, estimate and lookFrame the last stackEstimate; com the commander, if the target is one: i, x,
+	--z and fromD are where he was last known (comPlace: at every look)
 	self.STACK = {} ---@type table[]
 	self.fromX, self.fromZ = 0, 0 ---@type number, number
 	self.STACK_OUT = {} ---@type table<integer, boolean?> the cells that left the stack in this push
@@ -33,16 +36,23 @@ local function byArmy(a, b)
 	return a.i < b.i
 end
 
-function TacticTM:stackAdd(i, x, z, kind) --on top
-	local STACK = self.STACK
-	STACK[#STACK + 1] = { i = i, x = x, z = z, kind = kind, fromD = Toolbox.Distance(self.fromX, self.fromZ, x, z) }
+function TacticTM:stackAdd(T, kind) --on top
+	local STACK, x, z = self.STACK, T.centreX, T.centreZ
+	STACK[#STACK + 1] = { i = T.i, x = x, z = z, kind = kind, com = T.com, centreX = x, centreZ = z }
+	STACK[#STACK].fromD = Toolbox.Distance(self.fromX, self.fromZ, x, z)
+end
+
+function TacticTM:stackIs(T) --the one on top is the target T now: its commander, or the cell with none
+	local TOP = self.STACK[#self.STACK]
+	TOP.i, TOP.com, TOP.x, TOP.z, TOP.centreX, TOP.centreZ = T.i, T.com, T.centreX, T.centreZ, T.centreX, T.centreZ
+	TOP.kind, TOP.fromD = self.PUSH.kind, Toolbox.Distance(self.fromX, self.fromZ, T.centreX, T.centreZ)
 end
 
 --the target of the push is a new T1, why: start, or vote after a place won
 function TacticTM:stackBase(LINE, why, frame)
 	local T = self.PUSH ---@type table
 	self.fromX, self.fromZ = LINE.x, LINE.z
-	self:stackAdd(T.i, T.centreX, T.centreZ, T.kind)
+	self:stackAdd(T, T.kind)
 	if DebugGM.BLACKBOX then
 		local text = "event=base why=%s cell=%d kind=%s estimate=%.2f x=%d z=%d depth=%d"
 		local estimate = math.min(T.targetRatio or 0, MOST)
@@ -57,7 +67,9 @@ function TacticTM:stackOut(n, why, frame, ends)
 	if not S then
 		return
 	end
-	self.STACK_OUT[S.i] = true
+	if not S.com then --order 142: the place where he was is no less a target
+		self.STACK_OUT[S.i] = true
+	end
 	if DebugGM.BLACKBOX then
 		local text = string.format("event=out why=%s cell=%d kind=%s depth=%d", why, S.i, S.kind, #self.STACK)
 		DebugGM.BB(frame, self.teamId, "stack", ends and text .. " end=" .. ends or text)
@@ -81,7 +93,7 @@ end
 --the estimate of now of S, of the stack, read once a turn; out of the race too
 function TacticTM:stackEstimate(LINE, S, frame)
 	if S.lookFrame ~= frame then
-		local T = self.CELL_TARGETS[S.i]
+		local T = S.com and S or self.CELL_TARGETS[S.i]
 		self:targetWins(LINE, T)
 		S.estimate, S.lookFrame = math.min(T.targetRatio, MOST), frame
 	end
@@ -98,7 +110,8 @@ function TacticTM:stackRefuses(LINE, T, frame)
 		start = start or T.fromD >= S.fromD
 		army = army or T.armyD >= Toolbox.Distance(LINE.x, LINE.z, S.x, S.z)
 	end
-	local line = DebugGM.BLACKBOX and not self.STACK_NO[T.i]
+	local key = T.com and -T.com or T.i --a commander apart from the cell
+	local line = DebugGM.BLACKBOX and not self.STACK_NO[key]
 	local why = start and "start" or army and "army" or nil
 	if why and not line then
 		return why
@@ -115,7 +128,7 @@ function TacticTM:stackRefuses(LINE, T, frame)
 	end
 	why = refused or not wins and "loses" or not better and "estimate" or why
 	if line or DebugGM.BLACKBOX and not why then
-		self.STACK_NO[T.i] = why ~= nil
+		self.STACK_NO[key] = why ~= nil
 		self:stackLookLine(LINE, T, kind, estimate, why, frame)
 	end
 	return why
@@ -133,14 +146,19 @@ function TacticTM:stackMarch(LINE, frame)
 		T.armyD = Toolbox.Distance(LINE.x, LINE.z, T.centreX, T.centreZ)
 	end
 	table.sort(MARCH, byArmy)
+	for _, S in ipairs(STACK) do
+		if S.com then
+			self:comPlace(S)
+		end
+	end
 	for n = 1, count do
 		local T, inside = MARCH[n], false
 		for _, S in ipairs(STACK) do
-			inside = inside or S.i == T.i
+			inside = inside or TacticTM.SameTarget(S, T)
 		end
 		if not inside and not self:stackRefuses(LINE, T, frame) then
 			STACK[#STACK].left, new = frame, T
-			self:stackAdd(T.i, T.centreX, T.centreZ, self:targetOf(T, self.LOOKED).kind)
+			self:stackAdd(T, self:targetOf(T, self.LOOKED).kind)
 		end
 	end
 	return new
@@ -148,8 +166,15 @@ end
 
 -- back to the one under
 
-function TacticTM:stackTarget(S) --its record in the race if S, of the stack, still is a target: not ours, not empty; else nil
+--its record in the race if S, of the stack, still is a target: not ours, not empty, of a commander where he is now; else nil
+function TacticTM:stackTarget(S)
+	if S.com and not self:comPlace(S) then
+		return nil
+	end
 	local T = self:raceAt(S.i)
+	if T and S.com then
+		self:comOn(T, S.com, S.x, S.z)
+	end
 	local is = T and not self:isHeld(T) and self:targetOf(T, self.LOOKED).kind ~= "empty"
 	return is and T or nil
 end
@@ -200,6 +225,7 @@ function TacticTM:stackNext(LINE, T, frame)
 		DebugGM.BB(frame, self.teamId, "stack", text)
 	end
 	self:pushSwitch(LINE, T, frame, "next")
+	self:stackIs(T)
 end
 
 --"[SGO bb] <frame> <team> stack event=in cell=845 kind=mex top=812 topkind=mex+enemy estimate=1.60 topestimate=1.20 p0=820

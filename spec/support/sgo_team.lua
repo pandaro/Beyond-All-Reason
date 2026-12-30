@@ -1213,6 +1213,19 @@ local function newAI(world)
 		PlaceOf = function(self, unitID) -- its own, on the tables below
 			return world.env.EnemyAM.PlaceOf(self, unitID)
 		end,
+		-- order 142: the commanders of the enemy (Players: ID -> team, how many are alive and were at the start, the dead
+		-- ones in order); where one is, its own on the tables of here: the ones seen in ENEMIES, else COMMANDERS_GONE
+		COMMANDERS = {},
+		COMMANDERS_GONE = {},
+		FALLEN = {},
+		commandersAlive = 0,
+		commandersStart = 0,
+		CommanderAt = function(self, unitID)
+			return world.env.EnemyAM.CommanderAt(self, unitID)
+		end,
+		InLos = function(self, unitID)
+			return world.env.EnemyAM.InLos(self, unitID)
+		end,
 		GroundRange = function(ENEMY) -- its own: EnemyAM is loaded after this table
 			return world.env.EnemyAM.GroundRange(ENEMY)
 		end,

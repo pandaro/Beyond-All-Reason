@@ -2,7 +2,7 @@ shard_include("toolbox")
 shard_include("debug_gm")
 
 --the part of EnemyAM and AlliesAM that knows the players (T63a, the user, 8-9 December 2026): a card for every team, its start,
---its base and its death (STARTS, Base, DEAD), and a line for every new thing (AddEvent). Not a module of its own:
+--its base and its death (STARTS, Base, DEAD), its commanders (COMMANDERS), and a line for every new thing (AddEvent). Not a module of its own:
 --EnemyAM and AlliesAM are made from it
 Players = class(Module)
 
@@ -212,6 +212,37 @@ function Players:initPlayers(TEAMS) --a card for every team
 	self.FACTS = {} ---@type table<integer, PlayerFacts|false> unit def ID -> its facts, once asked
 	self.TRACKED = {} ---@type table<integer, table?> unit ID -> { team, UNIT, FACTS, finished, x, z }
 	self.GIVEN = {} ---@type table<integer, true?> unit ID -> it came from another team (unitArrived)
+	self:initCommanders()
+end
+
+-- the commanders (order 142, pandaro): the ones of the teams of PLAYERS, by the events alone; a decoy is not one
+
+function Players:initCommanders()
+	self.COMMANDERS = {} ---@type table<integer, integer?> unit ID -> its team, alive
+	self.commandersAlive = 0 ---@type integer
+	self.commandersStart = 0 ---@type integer the ones at the start of the game (countStart)
+	self.FALLEN = {} ---@type table[] the ones dead, in order: id, team, frame
+end
+
+function Players:commanderBorn(unitID, unitDefId, team)
+	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
+	if UNIT and UNIT.category == "commander" and not self.COMMANDERS[unitID] then
+		self.COMMANDERS[unitID], self.commandersAlive = team, self.commandersAlive + 1
+	end
+end
+
+function Players:commanderDies(unitID)
+	local team = self.COMMANDERS[unitID]
+	if team then
+		self.COMMANDERS[unitID], self.commandersAlive = nil, self.commandersAlive - 1
+		self.FALLEN[#self.FALLEN + 1] = { id = unitID, team = team, frame = self.game:Frame() }
+	end
+end
+
+function Players:countStart() --at the first turn with one: they are there before it (GameStart)
+	if self.commandersStart == 0 then
+		self.commandersStart = self.commandersAlive
+	end
 end
 
 ---@return PlayerFacts|false

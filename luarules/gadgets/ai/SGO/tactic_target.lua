@@ -2,6 +2,8 @@
 --In the race (raceCells, once a frame): all the cells of the grid past our line (BehindLine false), empty ones too, that the
 --builder of the faction reaches from our lab (roadStart; MapGM:Reachable: the centre, or a spot in it) and seen once
 --at least (ScoutedAM:Seen; one with an enemy known always). The lane of the team does not count for the army: two teams may choose the same cell.
+--A cell where an enemy commander is known to be is in it whatever it has, reached if he is: the target is he, not the cell
+--(order 142, pandaro: tactic_commander.lua)
 --The vote (voteCells) is the sum of the items of ITEMS, each from 0 to 1, all of weight 1. Near is 1 - the distance / how
 --far our bases are from theirs (order 141, pandaro: ControlAM:EnemyWay, read once a vote), 0 at least: a cell is as near
 --whatever is voted with it. The highest, and the farthest of away, are among the cells voted together:
@@ -27,7 +29,7 @@
 --arrived votes so only at the place that it has won, if it wins there large (tactic_victory.lua)
 --On the march there is no vote (order 141, pandaro): the cells of the race that come in our sight now (comeInSight) may go on the
 --stack of the targets (tactic_stack.lua). A cell is looked at once in a march, when it comes in sight; the ones in sight at
---its start are not
+--its start are not; a commander when he comes in sight himself
 --targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua). For a start,
 --from the vote of the gather on, the enemy there is not the one read alone but the guess (order 139, pandaro): the
 --memory, the part of the army of the enemy known that the pushes found, of the one known now, never under the one read
@@ -112,14 +114,18 @@ function TacticTM:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
 	local ai = self.ai
 	local POS = ai.gridgm.CELLS[i].POS
 	local x, z = POS.x, POS.z
+	local T = self.CELL_TARGETS[i]
+	if T and T.com then
+		self:comOn(T, nil)
+	end
 	if self:BehindLine(x, z) ~= false then
 		return nil
 	end
 	local holds, open = self.HOLDS[i] == self.raceFrame, ai.mapgm:Reachable(UNIT.mtype, roadX, roadZ, x, z)
-	if not holds and not open then
+	local com = self.COM_IN[i]
+	if not holds and not open and not com then
 		return nil
 	end
-	local T = self.CELL_TARGETS[i]
 	if not T then
 		T = { i = i, x = x, z = z, centreX = x, centreZ = z, ITEMS = {} }
 		self.CELL_TARGETS[i] = T
@@ -133,6 +139,9 @@ function TacticTM:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
 	T.fire = ai.enemyam.THREAT_STATIC.G:Get(i)
 	T.armed, T.unarmed, T.holds, T.breach, T.choke = 0, 0, holds and 1 or 0, false, nil
 	T.built, T.known, T.open = false, false, open
+	if com then
+		self:comOn(T, com, self.COM_X[com], self.COM_Z[com])
+	end
 	return T
 end
 
@@ -157,6 +166,7 @@ function TacticTM:raceCells()
 		self.openGeos = ai.buildingstm:OpenGeos(UNIT, roadX, roadZ, self.OPEN_GEOS)
 		self:raceHolds(ai.buildingstm.SPOTS, self.OPEN_SPOTS, self.openSpots)
 		self:raceHolds(ai.buildingstm.GEOS, self.OPEN_GEOS, self.openGeos)
+		self:raceCommanders(UNIT, roadX, roadZ)
 	end
 	for i = 1, UNIT and baseX and ai.gridgm.gridArea or 0 do
 		local T = self:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
@@ -218,6 +228,11 @@ function TacticTM:raceEnemies()
 	for _, GONE in pairs(enemyam.MEMORY) do
 		if not GONE.out then
 			addEnemy(self, GONE.INDEX, GONE.UNIT)
+		end
+	end
+	for _, GONE in pairs(enemyam.COMMANDERS_GONE) do
+		if not GONE.out then
+			addEnemy(self, self.ai.gridgm:RawPosToIndex(GONE.x, GONE.z), GONE.UNIT)
 		end
 	end
 end
@@ -385,13 +400,20 @@ function TacticTM:stopLine(T, frame)
 	end
 end
 
---the cells of the race that come in our sight now, the first time in this march, in MARCH; how many
+--the cells of the race that come in our sight now, the first time in this march, in MARCH; how many. One with a commander
+--when he comes in sight himself, whatever the cell (order 142, pandaro)
 function TacticTM:comeInSight()
-	local MARCH, count = self.MARCH, 0
+	local MARCH, march, count = self.MARCH, self.march, 0
 	for n = 1, self:raceCells() do
 		local T = self.RACE[n]
-		if T.march ~= self.march and self.ai.scoutedam:InSight(T.i) then
-			T.march, count = self.march, count + 1
+		local comes = T.march ~= march and self.ai.scoutedam:InSight(T.i)
+		T.march = comes and march or T.march
+		if T.com then
+			comes = self.COM_MARCH[T.com] ~= march and self.ai.enemyam:InLos(T.com)
+			self.COM_MARCH[T.com] = comes and march or self.COM_MARCH[T.com]
+		end
+		if comes then
+			count = count + 1
 			MARCH[count] = T
 		end
 	end
@@ -441,7 +463,7 @@ end
 --twice holdRatio. For a start (see the top) against the guess (guess); readWins: it wins by the enemy read alone
 function TacticTM:targetWins(LINE, T, start)
 	local scoutedam = self.ai.scoutedam
-	local READ = self:readAt("target", LINE, T.centreX, T.centreZ, start and (self.memory or 0) > 0)
+	local READ = self:readTarget(LINE, T, start and (self.memory or 0) > 0)
 	T.trust = 1
 	if not T.built then
 		local age = scoutedam:Known(T.i) and 0 or scoutedam:SeenAge(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
@@ -458,9 +480,12 @@ end
 
 --the place of the cell T of the race is ours already (order 109, pandaro): a tower of the alliance finished covers the
 --point it would have as a target, and no enemy but a plane is known in it: seen, or remembered and not found gone; or this
---push has won it, with a tower or not (order 140, pandaro), or has left it (STACK_OUT, order 141)
+--push has won it, with a tower or not (order 140, pandaro), or has left it (STACK_OUT, order 141). Never a commander:
+--all that says of the place, not of him (order 142, pandaro)
 function TacticTM:isHeld(T)
-	if self.WON_CELLS[T.i] or self.STACK_OUT[T.i] then
+	if T.com then
+		return false
+	elseif self.WON_CELLS[T.i] or self.STACK_OUT[T.i] then
 		return true
 	elseif T.known then
 		return false
@@ -488,10 +513,10 @@ end
 --the cell FROM of the race as a target, in TO (a table of its own, kept while it is one), with its spots and geos not ours;
 --its point: its first spot, else its first geo, else the neck of its choke, else the centre of the cell. The army goes to
 --the centre (goX, goZ), to its point if that one is not reached: near an edge of the cell the army would never have
---its median point in it. TO
+--its median point in it. With a commander in it (com) the target is he: its point and where the army goes are where he is. TO
 function TacticTM:targetOf(FROM, TO)
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
-	TO.i, TO.centreX, TO.centreZ, TO.built = FROM.i, FROM.x, FROM.z, FROM.built
+	TO.i, TO.centreX, TO.centreZ, TO.built, TO.com = FROM.i, FROM.centreX, FROM.centreZ, FROM.built, FROM.com
 	TO.vote, TO.trust, TO.targetRatio = FROM.vote, FROM.trust, FROM.targetRatio
 	TO.breach, TO.choke = FROM.breach and 1 or 0, FROM.choke and 1 or 0
 	TO.SPOTS, TO.GEOS = TO.SPOTS or {}, TO.GEOS or {}
@@ -505,6 +530,9 @@ function TacticTM:targetOf(FROM, TO)
 		TO.x, TO.z = FROM.chokeX, FROM.chokeZ
 	end
 	TO.goX, TO.goZ = FROM.open and FROM.x or TO.x, FROM.open and FROM.z or TO.z
+	if FROM.com then
+		TO.x, TO.z, TO.goX, TO.goZ = FROM.centreX, FROM.centreZ, FROM.centreX, FROM.centreZ
+	end
 	TO.kind = TacticTM.KindOf(TO, FROM)
 	return TO
 end
@@ -532,4 +560,7 @@ function TacticTM:pushVoteLine(event, frame)
 		text = text .. string.format(" %s=%.2f", item, FIRST.ITEMS[item])
 	end
 	DebugGM.BB(frame, self.teamId, "pushvote", text)
+	if event ~= "switch" then
+		self:comVoteLines(event, frame)
+	end
 end
