@@ -133,7 +133,6 @@ function MilitaryTM:initEscort()
 	self.LINE_DISTANCES = {} ---@type number[] by place in LINE_TARGETS: its squared distance from the middle of the line
 	self.FIGHT_UNITS = {} ---@type table[] the units free for a target (lineFight)
 	self.fightSerial, self.fightPass = 0, 0 ---@type integer, integer a fight of a line, a pass of lineFight
-	self.pushScout, self.pushScoutState = nil, "none" ---@type table?, string the scout of the push (sendPushScout)
 end
 
 function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the count ones; the new count
@@ -238,15 +237,13 @@ function MilitaryTM:postOf(behaviour)
 	end
 end
 
---where a unit is, for the line fallen: scout, support; with no post forming (in a squad) or none; at its post
+--where a unit is, for the line fallen (MilitaryB:Place): support; with no post forming (in a squad) or none; at its post
 --building, join (it waits on the line), reinforce (of the block that goes to the army),
 --guard (of the group of raiders, that waits) or leak; of the army its state (TacticTM:State), and on the line way (from the
 --lab, never in line yet)
 function MilitaryTM:placeOf(behaviour)
 	local post, tactictm = behaviour.post, self.ai.tactictm
-	if behaviour.isScout then
-		return "scout"
-	elseif behaviour.support then
+	if behaviour.support then
 		return "support"
 	elseif not post then
 		return behaviour.squad and "forming" or "none"
@@ -1387,52 +1384,7 @@ function MilitaryTM:newPlaces(LINE) --its units, if any, take a new place, whate
 	end
 end
 
--- the army in a push: its scout, how it goes out and leaves (TacticTM: tactic_push.lua)
-
---the scout of the push (order 56, pandaro: a push is weighed with scouts, lost ones too, never blind): when a gather
---starts, the scout of the team closest to the spot (not a radar plane, nor one on a leak) leaves
---what it does and goes there by its road (scoutRoad), whatever the danger; arrived, dead or out of time, its trip is
---over (pushScoutState: arrived, going, dead, timeout, none). One a push: the scout of the push before, if still going,
---scouts again as the others
-function MilitaryTM:sendPushScout(x, z, frame)
-	if self.pushScout then
-		self.pushScout.pushTrip = false
-	end
-	self.pushScout, self.pushScoutState = nil, "none"
-	local best, closest = nil, HUGE ---@type table?, number
-	for _, scout in ipairs(self.SCOUTS) do
-		local scoutX, scoutZ = scout:Position()
-		if scoutX and not scout.radarPlane and not scout.leak then
-			local distance = Toolbox.DistanceSquared(x, z, scoutX, scoutZ)
-			if distance < closest then
-				best, closest = scout, distance
-			end
-		end
-	end
-	local i = best and self.ai.gridgm:RawPosToIndex(x, z)
-	if not best or not i then
-		return
-	end
-	if best.aggress then
-		self:endAggress(best, "push", frame)
-	end
-	self:endScoutTrip(best, "push", frame)
-	self:release(best)
-	local scoutX, scoutZ = best:Position()
-	best.targetCell, best.targetX, best.targetZ, best.pushTrip = i, x, z, true
-	local TRIP = best.TRIP
-	TRIP.on, TRIP.frame, TRIP.cell, TRIP.value, TRIP.roads = true, frame, i, 0, 0
-	TRIP.road = self:scoutRoad(best, scoutX, scoutZ, x, z, frame)
-	self.pushScout, self.pushScoutState = best, "going"
-end
-
---the trip of the scout of the push is over: how (arrived, timeout, dead)
-function MilitaryTM:PushScoutOver(scout, how)
-	if scout.pushTrip then
-		scout.pushTrip = false
-		self.pushScoutState = how
-	end
-end
+-- the army in a push: how it goes out and leaves (TacticTM: tactic_push.lua)
 
 --the army leaves the target of its push: its fight is over, it is no more there; its line, nil if none
 function MilitaryTM:armyLeaves(frame)

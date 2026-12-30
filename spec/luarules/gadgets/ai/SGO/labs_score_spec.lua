@@ -1315,7 +1315,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			labstm.ScoutKindOfLab = function()
 				return kind
 			end
-			world.ai.militarytm.ScoutWant = function()
+			world.ai.scouttm.ScoutWant = function()
 				return 4
 			end
 			local INPUTS, LAB = world.env.LabsTM.INPUTS, { BATCHES = {} } ---@type table, table

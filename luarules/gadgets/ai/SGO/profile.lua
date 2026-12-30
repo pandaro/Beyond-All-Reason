@@ -1,6 +1,6 @@
 --the cost of every function of SGO, for a game of measure: a tool out of the six levels, as DebugGM. On, it wraps
 --every function of the tables of SGO (the classes of the modules and of the behaviours, and the tables of helpers, two
---levels down too: MilitaryTM.MISSIONS.scout) and counts for each the calls, the time of its own (without the wrapped
+--levels down too: ArmyGM.UNITS, for one) and counts for each the calls, the time of its own (without the wrapped
 --functions it calls), the time in all and the longest call. The local functions of a file are not wrapped: their time
 --is the own time of the wrapped function that calls them.
 --
@@ -40,7 +40,7 @@ local WATCHED = {
 	"BuildingsTM.Spots",
 	"AlliesAM.Base",
 }
-local DEPTH = 3 --levels of tables from the environment: MilitaryTM, its MISSIONS, a mission
+local DEPTH = 3 --levels of tables from the environment: a module, a table of it, one in that
 local OUTSIDE = "-" --the name of the calls to the engine out of a wrapped function
 local STEP_READS = 1000000 --reads of the clock at most, to see its step
 --the numbers of the engine are floats, exact up to 2^24: every sum keeps its part from CARRY on in another table, by
@@ -211,7 +211,16 @@ function Profile.Install()
 		return
 	end
 	Profile.installed = true
-	for _, name in ipairs({ "behaviour", "builders_b", "commander_b", "labs_b", "nanos_b", "military_b", "air_b" }) do
+	for _, name in ipairs({
+		"behaviour",
+		"builders_b",
+		"commander_b",
+		"labs_b",
+		"nanos_b",
+		"military_b",
+		"air_b",
+		"scout_b",
+	}) do
 		shard_include(name)
 	end
 	local SEEN = { [Profile] = true, [Spring] = true }

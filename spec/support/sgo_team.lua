@@ -1444,11 +1444,12 @@ local function newAI(world)
 		Force = function()
 			return 0
 		end,
-		-- the scouts wanted, and what we know (0 to 1): the level before T79
 		-- the rez that a lab lacks (MilitaryTM:RezLack): world.rezLack
 		RezLack = function()
 			return world.rezLack or 0
 		end,
+	}
+	ai.scouttm = { -- the scouts wanted, and what we know (0 to 1): the level before T79
 		ScoutWant = function()
 			return 3
 		end,
@@ -1776,16 +1777,18 @@ function SgoTeam.loadLabs(world)
 	return world.ai.labstm
 end
 
--- LotsGM, MilitaryTM and AirTM, with their Init done on the world as it is (after load); the modules that MilitaryTM asks are the
+-- LotsGM, MilitaryTM, AirTM and ScoutTM, with their Init done on the world as it is (after load); the modules that MilitaryTM asks are the
 -- fakes the spec puts in world.ai
 function SgoTeam.loadMilitary(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/air_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/scout_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_b.lua")
 	env.VFS.Include(ROOT .. "SGO/air_b.lua")
-	env.MilitaryB.ROLES = { env.AirB } -- as behaviours.lua
+	env.VFS.Include(ROOT .. "SGO/scout_b.lua")
+	env.MilitaryB.ROLES = { env.AirB, env.ScoutB } -- as behaviours.lua
 	-- what the military reads of the enemies (SGO 3, task 3.4): the methods of EnemyAM on the fake, on the world
 	env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
 	local enemyam = world.ai.enemyam
@@ -1817,7 +1820,7 @@ function SgoTeam.loadMilitary(world)
 	for name in pairs(armyFakes(world)) do
 		world.ai.tactictm[name] = nil
 	end
-	for _, className in ipairs({ "LotsGM", "MilitaryTM", "AirTM" }) do
+	for _, className in ipairs({ "LotsGM", "MilitaryTM", "AirTM", "ScoutTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
@@ -2049,7 +2052,7 @@ function SgoTeam.armyIs(tactictm, state)
 end
 
 -- MilitaryTM on the fake world, with the modules of the ally team that it asks made up, and the helpers of its specs:
--- M.world, M.militarytm, M.airtm, and the functions below
+-- M.world, M.militarytm, M.airtm, M.scouttm, and the functions below
 function SgoTeam.military()
 	local M = {}
 	local world = SgoTeam.new({})
@@ -2185,7 +2188,7 @@ function SgoTeam.military()
 	}
 	SgoTeam.loadLabs(world)
 	local militarytm = SgoTeam.loadMilitary(world)
-	M.militarytm, M.airtm = militarytm, world.ai.airtm
+	M.militarytm, M.airtm, M.scouttm = militarytm, world.ai.airtm, world.ai.scouttm
 	world.DEFS[world.ids.armtank].metalCost = 80
 	for _, UNIT in ipairs(world.DEFS) do
 		UNIT.LAYER = "G"
@@ -2223,6 +2226,7 @@ function SgoTeam.military()
 		world.frame = world.frame + (frames or 11)
 		militarytm:Update()
 		M.airtm:Update()
+		M.scouttm:Update()
 	end
 
 	-- the FIGHT orders to x, z
@@ -2281,7 +2285,7 @@ function SgoTeam.military()
 	-- an enemy unit at x, z, that comes into the sight of the ally team
 	function M.seen(unitID, name, x, z, allyTeam)
 		SgoTeam.place(world, unitID, name, 1, x, z, SgoTeam.ENEMY_TEAM)
-		militarytm:UnitEnteredLos(unitID, SgoTeam.ENEMY_TEAM, allyTeam or SgoTeam.ALLY, world.ids[name])
+		M.scouttm:UnitEnteredLos(unitID, SgoTeam.ENEMY_TEAM, allyTeam or SgoTeam.ALLY, world.ids[name])
 	end
 
 	function M.nextTurn() -- the squads may have an order again

@@ -57,7 +57,7 @@ local OPTIONS = {
 		family = "batch",
 		type = "scout",
 		CONSIDERATIONS = {
-			--the scouts over the ones wanted (MilitaryTM:ScoutWant, T79: more while we know little); before T79, scouts from
+			--the scouts over the ones wanted (ScoutTM:ScoutWant, T79: more while we know little); before T79, scouts from
 			--0 to 3
 			{ input = "scoutRatio", curve = "inverse", from = 0, to = 1 },
 			{ input = "unscouted", curve = "linear", from = 0, to = 0.3, floor = 0.2 },
@@ -218,10 +218,10 @@ function INPUTS.scouts(self)
 	return units(self, "scout")
 end
 
---the scouts over the ones wanted (MilitaryTM:ScoutWant); of the lab that asks, of the kind it makes (T81,
+--the scouts over the ones wanted (ScoutTM:ScoutWant); of the lab that asks, of the kind it makes (T81,
 --ScoutKindOfLab): of the ground over the ones wanted, of the air over AIR_SCOUT_SHARE of them, radar planes over RADAR_PLANES
 function INPUTS.scoutRatio(self, rec)
-	local want = math.max(self.ai.militarytm:ScoutWant(), 1)
+	local want = math.max(self.ai.scouttm:ScoutWant(), 1)
 	if not (rec and rec.BATCHES) then
 		return self:Input("scouts") / want
 	end

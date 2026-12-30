@@ -342,7 +342,7 @@ function TacticTM:leakEnd(n, how, frame)
 		left = guards
 		self:guardLeave()
 	end
-	self.ai.militarytm:ScoutLeaves(LEAK)
+	self.ai.scouttm:ScoutLeaves(LEAK)
 	if DebugGM.BLACKBOX then
 		local text = "event=end key=%d how=%s x=%d z=%d passed=%s units=%d frames=%d killed=%d lost=%d"
 			.. " blob=%d left=%d dead=%d hits=%s inbase=%s destroyed=%d dmetal=%d"
@@ -410,5 +410,18 @@ function TacticTM:leakStart(LEAK, BLOB, frame)
 		BLOB.id,
 		#OWNERS > 0 and table.concat(OWNERS, ",") or "-"
 	)
+	DebugGM.BB(frame, self.teamId, "leak", line)
+end
+
+--the black box only: a unit that goes to the leak now: "[SGO bb] <frame> <team> leak event=go key=-3 blob=12 unit=4021
+--def=armpw from=mine secs=7.4": why the group goes (mine, closer, inbase: guardChoose), or
+--scout, one that goes to see it; the seconds to where the blob is, in a straight line (MilitaryB:SecondsFor)
+function TacticTM:leakGo(LEAK, behaviour, from, secs, frame)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local text = "event=go key=%d blob=%d unit=%d def=%s from=%s secs=%.1f"
+	local name = behaviour.UNIT.name or "?"
+	local line = string.format(text, LEAK.key, LEAK.blobId, behaviour.id, name, from, math.min(secs, 999))
 	DebugGM.BB(frame, self.teamId, "leak", line)
 end

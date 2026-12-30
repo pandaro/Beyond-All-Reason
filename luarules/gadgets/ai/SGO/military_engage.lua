@@ -7,7 +7,7 @@
 --(ArmyGM), and at least the range of
 --the enemy that hit it, while it is there (hitterNear): an attacker not seen is an enemy where it hit from (EnemyAM:HitAt), and
 --so in the fight. A squad for it is whoever has MEMBERS, UNIT, force and hitRange: a line of the army
---(military_escort.lua) and a scout alone too (military_scout.lua).
+--(military_escort.lua) and a scout alone too (scout_tm.lua).
 --The contact: only the units with no post in the lines (military_escort.lua: the opening, with no front, and the
 --gunships). A squad hit since its last turn, with an enemy blob within its reach, or with who hit it still there and in
 --range of it (lookContact, once in its turn): under EXIT it gathers (gather, decision

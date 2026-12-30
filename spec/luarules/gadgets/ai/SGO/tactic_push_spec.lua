@@ -27,7 +27,9 @@ describe("SGO tactic_push", function()
 			"military_over",
 			"military_repair",
 			"military_rez",
-			"military_scout",
+			"scout_tm",
+			"scout_leak",
+			"scout_b",
 			"military_squads",
 			"military_supports",
 		}) do

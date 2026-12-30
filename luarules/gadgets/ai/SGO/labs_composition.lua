@@ -488,8 +488,8 @@ function LabsTM:aaLack()
 end
 
 function LabsTM:heavyOf(CANDIDATES) --for heavy: what we know, and the metal of the dearest candidate
-	local militarytm, DEFS = self.ai.militarytm, self.ai.armygm.DEFS ---@type table, table
-	self.heavyWeight = HEAVY * (militarytm.Known and militarytm:Known() or 0)
+	local DEFS = self.ai.armygm.DEFS ---@type table
+	self.heavyWeight = HEAVY * self.ai.scouttm:Known()
 	self.mostMetal = 1
 	for _, defId in ipairs(CANDIDATES) do
 		self.mostMetal = math.max(self.mostMetal, DEFS[defId].metalCost)

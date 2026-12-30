@@ -32,3 +32,7 @@ function AirB:Idle()
 end
 
 function AirB:Hit() end
+
+function AirB:Place()
+	return self.isScout and "scout" or "none"
+end

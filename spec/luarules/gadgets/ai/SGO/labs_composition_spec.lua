@@ -203,7 +203,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			world.DEFS[ids.armpw].raider = true
 			choose()
 			assert.same({ 1, 1, 1 }, { result("armpw", "heavy"), result("armham", "heavy"), result("armwar", "heavy") })
-			world.ai.militarytm.Known = function()
+			world.ai.scouttm.Known = function()
 				return 1
 			end
 			choose()

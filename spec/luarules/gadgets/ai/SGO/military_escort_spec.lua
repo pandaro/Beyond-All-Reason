@@ -3977,7 +3977,6 @@ describe("SGO military_escort", function()
 
 			local function scout(x, z)
 				local behaviour = M.unit("armflea", x, z)
-				militarytm:addScout(behaviour)
 				return behaviour
 			end
 
@@ -3991,15 +3990,15 @@ describe("SGO military_escort", function()
 
 			it("the closest goes to the spot when the gather starts, and goes on in danger", function()
 				near, far = scout(700, 700), scout(1500, 200)
-				militarytm:addDanger(near, 900, 650, 650, 100, 100) -- on its road: only its own trips look at it (order 95)
+				M.scouttm:addDanger(near, 900, 650, 650, 100, 100) -- on its road: only its own trips look at it (order 95)
 				gather()
 				assert.same(
 					{ true, 600, 600, false },
 					{ near.pushTrip, near.targetX, near.targetZ, far.pushTrip == true }
 				)
-				militarytm:scoutDanger(near, "danger")
-				militarytm:scoutAlarms(150)
-				assert.same({ true, "going" }, { near.pushTrip, militarytm.pushScoutState })
+				M.scouttm:scoutDanger(near, "danger")
+				M.scouttm:scoutAlarms(150)
+				assert.same({ true, "going" }, { near.pushTrip, M.scouttm.pushScoutState })
 			end)
 
 			it(
@@ -4018,8 +4017,8 @@ describe("SGO military_escort", function()
 				near = scout(700, 700)
 				gather()
 				M.moveTo({ near }, 600, 600)
-				militarytm:turnScouts(200)
-				assert.same({ false, "arrived" }, { near.pushTrip == true, militarytm.pushScoutState })
+				M.scouttm:turnScouts(200)
+				assert.same({ false, "arrived" }, { near.pushTrip == true, M.scouttm.pushScoutState })
 				M.moveTo(list, 700, 500)
 				tactictm:pushStart(100 + 20 * 30)
 				assert.equal(1, #M.lines("event=start .* scout=yes towers=0"))
@@ -4028,7 +4027,7 @@ describe("SGO military_escort", function()
 			it("dead before it arrives", function()
 				near = scout(700, 700)
 				gather()
-				militarytm:removeScout(near)
+				near:OwnerDead()
 				M.moveTo(list, 700, 500)
 				tactictm:pushStart(100 + 20 * 30)
 				assert.equal(1, #M.lines("event=start .* scout=dead towers=0"))
@@ -4670,7 +4669,7 @@ describe("SGO military_escort", function()
 		it("says the place of the unit by its post and by what the army does", function()
 			local unit = list[1]
 			local function place(FIELDS, state)
-				unit.post, unit.inLine, unit.isScout, unit.support = 0, true, false, false
+				unit.post, unit.inLine, unit.support = 0, true, false
 				for key, value in pairs(FIELDS) do
 					unit[key] = value
 				end
@@ -4693,11 +4692,9 @@ describe("SGO military_escort", function()
 			})
 			tactictm.guardTarget = {}
 			assert.equal("leak", place({ post = -3 }))
-			assert.same({ "scout", "support" }, {
-				place({ isScout = true, post = -3 }),
-				place({ support = true }),
-			})
-			unit.isScout, unit.support, unit.post = false, false, nil
+			assert.equal("support", place({ support = true }))
+			assert.same({ "scout", "none" }, { M.unit("armflea"):Place(), M.unit("armfig"):Place() })
+			unit.support, unit.post = false, nil
 			assert.equal("forming", militarytm:placeOf(unit))
 			unit.squad = nil
 			assert.equal("none", militarytm:placeOf(unit))

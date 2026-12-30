@@ -150,11 +150,6 @@ function TacticTM:guardLook(fronts, frame)
 		end
 		militarytm:GuardGo(LEAK, why, frame)
 	end
-	for _, MINE in ipairs(self.LEAKS) do
-		if MINE.control == "attack" and self:InPart(MINE.blobX, MINE.blobZ) then
-			militarytm:interceptScout(MINE, frame)
-		end
-	end
 	if frame >= self.guardFrame + Toolbox.MINUTE then
 		self.guardFrame = frame
 		self:guardLine(frame)

@@ -6,7 +6,7 @@ shard_include("order_queue")
 --place of an order passes the gate first (Gate). Where to go is for its module.
 --Its role (order 146) is chosen once, when it is finished: the class of the first of ROLES that takes it (Takes), a class
 --of this one with only the fields and the events of its own; none of them: the army, of MilitaryTM (Enlist, Discharge,
---Idle, Hit)
+--Idle, Hit, Place)
 MilitaryB = class(Behaviour)
 MilitaryB.ROLES = {} ---@type table[] in the order that they are asked (behaviours.lua)
 
@@ -48,10 +48,6 @@ function MilitaryB:Init()
 	self.support = false ---@type boolean it makes no squad (MilitaryTM.IsSupport)
 	self.waiting = false ---@type boolean of a support: on its way to the rally point, or there
 	self.rallyTimeout = 0 ---@type integer of a support: the timeout of its last MOVE to the rally point, 0 if none
-	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
-	self.takenCell = nil ---@type integer? of a scout: the cell it took (SignalsAM:ScoutTo), none in the trip of a push
-	---@type number, number, integer of a scout: where it goes, and when its order is dropped
-	self.targetX, self.targetZ, self.timeout = 0, 0, 0
 	self.post = nil ---@type integer? the post of its line: a key of Toolbox (FRONT_KEY...)
 	self.inLine = false ---@type boolean it was at its place in the line since it took its post (order 54)
 	self.guard = false ---@type boolean of the group of raiders, for good (MilitaryTM:guardJoin)
@@ -157,6 +153,11 @@ function MilitaryB:Position() --x, z; nil if it is gone
 	return x, z
 end
 
+function MilitaryB:SecondsFor(distance) --the seconds to go a distance squared, in a straight line, at its speed
+	local speed = self.UNIT.speed or 0
+	return speed > 0 and mathSqrt(distance) / speed or math.huge
+end
+
 function MilitaryB:Health() --its health and its whole health; nil if it is gone
 	local health, maxHealth = spGetUnitHealth(self.id)
 	return health, maxHealth
@@ -217,15 +218,13 @@ function MilitaryB:Discharge() --it is dead
 end
 
 function MilitaryB:Idle()
-	if not self.isScout then
-		self.ai.militarytm:Idle(self)
-	end
+	self.ai.militarytm:Idle(self)
 end
 
 function MilitaryB:Hit(attacker)
-	if not self.isScout then
-		self.ai.militarytm:Damaged(self, attacker)
-	elseif self.TRIP then --a scout picks again (military_scout.lua)
-		self.ai.militarytm:ScoutHit(self, attacker)
-	end
+	self.ai.militarytm:Damaged(self, attacker)
+end
+
+function MilitaryB:Place() --where it is, for the black box
+	return self.ai.militarytm:placeOf(self)
 end

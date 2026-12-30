@@ -27,7 +27,7 @@ shard_include("utility")
 --the army of the line (armySparse, why sparse: who comes out of the labs meanwhile waits on the line and does not count,
 --order 124); while it gathers the vote is made again at every turn and another target
 --that wins takes its place, and moves nobody, none and the gather falls (why=estimate, guess, nocell); when the gather starts the scout
---closest to the point goes there (order 56, MilitaryTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
+--closest to the point goes there (order 56, ScoutTM:sendPushScout). The gather falls (a line push cancel, gatherFalls)
 --when the army is behind the line or holds; it and an open push (back on the line by MOVE) when the advanced lab starts (t2).
 --Gathered, with another team of the alliance that gathers, it may wait for it (order 138, pandaro: mayStart): by chance,
 --drawn once, the part of that army that is there over GATHER_SHARE; till that one goes, its gather falls or it comes no
@@ -743,9 +743,8 @@ function TacticTM:pushStart(frame)
 	militarytm:armyOut(LINE, self:pushPoint(T))
 	self:targetWins(LINE, T, true) --its count, for the lines
 	self:armyTo(LINE, "advance", false, "advantage", frame, T.targetRatio, self.READS.target)
-	local seen = militarytm.pushScoutState == "arrived" and "yes"
-		or militarytm.pushScoutState == "going" and "no"
-		or militarytm.pushScoutState
+	local seen = self.ai.scouttm.pushScoutState ---@type string
+	seen = seen == "arrived" and "yes" or seen == "going" and "no" or seen
 	local towers = self.ai.enemyam:TowersAt(T.x, T.z)
 	local extra = string.format(" scout=%s towers=%d", seen, towers) .. self:readText(self.READS.target)
 	extra = extra .. string.format(" %s guess=%d would=%s", self:memoryText(), T.guess, T.readWins and "yes" or "no")
@@ -889,7 +888,7 @@ function TacticTM:gatherStart(LINE, count, frame)
 	local G = self:targetOf(best, self.GATHER)
 	self.waitReason = nil
 	self.ai.militarytm:joinOpens()
-	self.ai.militarytm:sendPushScout(G.x, G.z, frame)
+	self.ai.scouttm:sendPushScout(G.x, G.z, frame)
 	local extra = string.format(" centreX=%d centreZ=%d", self.gatherX, self.gatherZ)
 	self:pushText(G, "gather", frame, count, LINE.force, 0, 0, G.targetRatio, nil, extra)
 	self:pushVoteLine("gather", frame)

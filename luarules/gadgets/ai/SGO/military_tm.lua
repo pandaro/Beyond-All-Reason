@@ -11,8 +11,8 @@ shard_include("schedule")
 --no front, and the gunships) stay at the rally point of the lab, and fight or gather there with an enemy in contact
 --(military_engage.lua). A squad gets at most one order a turn. The support (radar, jammer, shield, targeting, rez) makes no
 --squad (military_supports.lua). A wounded unit stays in its squad: a rez heals the ones of the line
---(military_repair.lua). The planes have a module of their own (order 146: AirTM, air_tm.lua), but the gunships. The scouts
---go alone, each to the cell of the best value (military_scout.lua). Two turns (SCHEDULE of ai.lua): Plan,
+--(military_repair.lua). The planes, but the gunships, and the scouts have modules of their own (order 146: AirTM, air_tm.lua;
+--ScoutTM, scout_tm.lua). Two turns (SCHEDULE of ai.lua): Plan,
 --the army and the squads not in contact; React, the squads with an enemy in contact (inContact).
 --Order 90: the attack, the raid and the defense, with the squads that went out for them, are gone (off since the orders
 --42 and 54 and the decision 83; the tag tolto/missioni): their columns of the black box stay, at 0
@@ -22,33 +22,15 @@ MilitaryTM = class(Module)
 local REACHED = 350 --@tune 175 700 elmos from the rally point where a squad, or a unit, is there
 local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 MilitaryTM.REACHED = REACHED
---the counts of the squads, for the summary and the black box: units lost, cells scouted
+--the counts of the squads, for the summary and the black box: units lost
 local COUNTS = {
 	"lost",
-	"scouted",
 	"formFights", --squads that form that FIGHT to an enemy in contact
 	"rezFights", --the FIGHTs and the RECLAIMs of the rez
 	"reclaims",
 	"rezHeals", --the wounded of the line taken by a rez (order 95)
 }
 MilitaryTM.COUNTS = COUNTS
-MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
---the core does not name the missions: it asks their fields and calls their hooks. alone: its units (Accepts) make no
---squad: AddUnit, RemoveUnit. Hooks of the team, in the order of the names of the missions: Init(tm), RoundEnd(tm, frame)
---(the end of the turn), Seen(tm, unitID, UNIT, x, z, frame) (an enemy came into sight)
-
---the missions in the order of their names: the core calls their hooks in this order
-function MilitaryTM.MissionList()
-	local NAMES, LIST = {}, {} ---@type string[], table[]
-	for name in pairs(MilitaryTM.MISSIONS) do
-		NAMES[#NAMES + 1] = name
-	end
-	table.sort(NAMES)
-	for n, name in ipairs(NAMES) do
-		LIST[n] = MilitaryTM.MISSIONS[name]
-	end
-	return LIST
-end
 local spGetGameFrame = Spring.GetGameFrame
 local mathFloor = math.floor
 local HUGE = math.huge
@@ -80,25 +62,15 @@ function MilitaryTM:Init()
 	self.sameOrders = 0 ---@type integer the orders to whole squads not given again: the squad had them (OrderSquad)
 	self.unitOrders = 0 ---@type integer the orders to the units so far (Ordered)
 	self.FORCE_OF = {} ---@type table<string, number> mtype -> the metal of its squads, for Force
-	self.SCOUTS = {} ---@type table[] the MilitaryB of the scouts
 	self.REZ_WHY = {} ---@type table<string, integer> why of ALT -> the rez, for the line rez (military_rez.lua)
 	self.rezFightsLine = 0 ---@type integer the FIGHTs of the rez at the last line rez
 	self.reclaimsLine = 0 ---@type integer the RECLAIMs of the rez at the last line rez (order 59)
 	self.rezMetal = 0 ---@type number the metal of the units resurrected by our rez
-	self.AVOID_CELLS = {} ---@type integer[] the cells near a blob to avoid
 	self.LINE_WOUNDED = {} ---@type table[] the MilitaryB of the wounded of the line, for the rez (lookLineWounded)
 	self:initEscort()
 	self:initInterceptors()
-	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
-	for _, MISSION in ipairs(self.MISSION_LIST) do
-		if MISSION.Init then
-			MISSION.Init(self)
-		end
-	end
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
-	---@type integer[], table[], integer[] a queue of commands that a mission makes: commands, params, options
-	self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS = {}, {}, {}
 	self.nextStats = Toolbox.MINUTE ---@type integer the next summary [SGO military] and line military of the black box
 	self.gathers = 0 ---@type integer the places that a squad that forms went to under a turret (military_engage.lua)
 	self.FIGHT = nil ---@type table? the last estimate (military_engage.lua), of ControlAM.NewFight
@@ -117,12 +89,6 @@ end
 
 function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 	self.BY_ID[behaviour.id] = behaviour
-	for _, MISSION in ipairs(self.MISSION_LIST) do
-		if MISSION.alone and MISSION.Accepts(behaviour) then --it goes alone (the scouts)
-			MISSION.AddUnit(self, behaviour)
-			return
-		end
-	end
 	local UNIT = behaviour.UNIT
 	local mtype = UNIT.mtype
 	local x, z = behaviour:Position()
@@ -172,12 +138,6 @@ end
 
 function MilitaryTM:Remove(behaviour) --a unit of its own is dead
 	self.BY_ID[behaviour.id] = nil
-	for _, MISSION in ipairs(self.MISSION_LIST) do
-		if MISSION.alone and MISSION.Accepts(behaviour) then
-			MISSION.RemoveUnit(self, behaviour)
-			return
-		end
-	end
 	if behaviour.support then
 		self:removeSupport(behaviour)
 		return
@@ -187,7 +147,7 @@ function MilitaryTM:Remove(behaviour) --a unit of its own is dead
 	self:guardDead(behaviour)
 end
 
---the line fallen of the black box: the unit, its metal, where it was (placeOf), the units of its squad, if its line was
+--the line fallen of the black box: the unit, its metal, where it was (Place), the units of its squad, if its line was
 --in a fight (engaged), how far from the base centre, its squad, and if it was called to that fight
 function MilitaryTM:fallen(behaviour)
 	local SQUAD, LINE = behaviour.squad, behaviour.post and self.LINES[behaviour.post]
@@ -197,7 +157,7 @@ function MilitaryTM:fallen(behaviour)
 		"def=%s metal=%d place=%s units=%d engaged=%d base=%d squad=%d called=%d",
 		behaviour.UNIT.name or "?",
 		behaviour.UNIT.metalCost,
-		self:placeOf(behaviour),
+		behaviour:Place(),
 		SQUAD and #SQUAD.MEMBERS or 0,
 		engaged and 1 or 0,
 		x and mathFloor(self:BaseDistance(x, z)) or -1,
@@ -235,34 +195,8 @@ end
 
 -- the events
 
---an enemy that comes into the sight of the ally team (not an object): every mission hears it (MISSION.Seen)
-function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
-	local enemyam = self.ai.enemyam ---@type table?
-	if allyTeam ~= self.ai.allyId or not (enemyam and enemyam.ENEMY_TEAMS[unitTeam]) then
-		return
-	end
-	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table?
-	if not UNIT or UNIT.category == "object" then
-		return
-	end
-	local x, z = enemyam:Where(unitID)
-	if not x then
-		return
-	end
-	local frame = spGetGameFrame()
-	local MISSIONS = self.MISSION_LIST
-	for n = 1, #MISSIONS do
-		local Seen = MISSIONS[n].Seen
-		if Seen then
-			Seen(self, unitID, UNIT, x, z, frame)
-		end
-	end
-end
-
---a unit dies, of any team: an enemy is killed for the lines near it (LineKill); the danger of a scout, or the prey given
---up, that it was ends (EnemyDead)
+--a unit dies, of any team: an enemy is killed for the lines near it (LineKill)
 function MilitaryTM:UnitDead(unit)
-	self:EnemyDead(unit:ID())
 	local UNIT, metal, x, z = self.ai.enemyam:DeadWorth(unit)
 	if UNIT then
 		self:LineKill(UNIT, metal, x, z)
@@ -276,7 +210,7 @@ function MilitaryTM:Update()
 	self:turn("all")
 end
 
-function MilitaryTM:Plan() --the lines, the scouts: all but the squads in contact
+function MilitaryTM:Plan() --the lines: all but the squads in contact
 	self:turn("plan")
 end
 
@@ -312,16 +246,9 @@ function MilitaryTM:planStart(frame) --before the squads: the zone of the base, 
 	self:lookPosts(frame)
 end
 
-function MilitaryTM:planEnd(frame) --after the squads: the lines, the supports, the scouts, drawings, stats
-	local MISSIONS = self.MISSION_LIST
+function MilitaryTM:planEnd(frame) --after the squads: the lines, the supports, drawings, stats
 	self:turnLines(frame)
 	self:turnSupports()
-	for n = 1, #MISSIONS do
-		local RoundEnd = MISSIONS[n].RoundEnd
-		if RoundEnd then
-			RoundEnd(self, frame)
-		end
-	end
 	if self.drawDebug and frame >= self.nextDraw then
 		self.nextDraw = frame + DRAW_FRAMES
 		self:DrawDebug()
@@ -364,7 +291,7 @@ function MilitaryTM:layerAt(SQUAD, x, z)
 	return Toolbox.ThreatLayerAt(SQUAD.UNIT, depth)
 end
 
--- debug drawing: the squads and their rally points, and the scouts
+-- debug drawing: the squads and their rally points
 
 local COLOURS = Toolbox.COLOURS ---@type table<string, number[]>
 local CHANNEL = DebugGM.CHANNELS.militarytm ---@type integer of the drawings
@@ -384,13 +311,6 @@ function MilitaryTM:DrawDebug()
 			self.map:DrawLine(FROM, TO, COLOURS.white, "forming", true, CHANNEL)
 		end
 	end
-	for _, scout in ipairs(self.SCOUTS) do
-		local x, z = scout:Position()
-		if x and scout.targetCell then
-			FROM.x, FROM.z, TO.x, TO.z = x, z, scout.targetX, scout.targetZ
-			self.map:DrawLine(FROM, TO, COLOURS.aqua, "scout", true, CHANNEL)
-		end
-	end
 end
 
 -- the stats
@@ -406,13 +326,14 @@ function MilitaryTM:summaryText()
 		parts[n] = string.format("%s:%d:forming", SQUAD.mtype, #SQUAD.MEMBERS)
 	end
 	local killed, died = self.ai.economytm:UnitTotals()
+	local scouttm = self.ai.scouttm
 	return string.format(
 		"forming=%d squads=%s scouts=%d lost=%d scouted=%d team_killed=%d team_died=%d %s",
 		#parts,
 		#parts > 0 and table.concat(parts, ",") or "-",
-		#self.SCOUTS,
+		#scouttm.SCOUTS,
 		self.counts.lost,
-		self.counts.scouted,
+		scouttm.scouted,
 		killed,
 		died,
 		self:CountsText()
@@ -435,14 +356,6 @@ function MilitaryTM:CountsText()
 	)
 end
 
-function MilitaryTM:keyedText(COUNT, KEYS) --"a:1,b:0" of the keys in order
-	local parts = {}
-	for n, key in ipairs(KEYS) do
-		parts[n] = key .. ":" .. (COUNT[key] or 0)
-	end
-	return table.concat(parts, ",")
-end
-
 --the black box only (ControlAM:WhereFor): the zone of the base, looked at again when the base centre moves
 function MilitaryTM:baseZoneAt(x, z)
 	if DebugGM.BLACKBOX and (x ~= self.baseX or z ~= self.baseZ) then
@@ -459,6 +372,5 @@ shard_include("military_supports")
 shard_include("military_repair")
 shard_include("military_escort")
 shard_include("military_intercept")
-shard_include("military_scout")
 shard_include("military_rez")
 shard_include("military_over")
