@@ -3528,7 +3528,7 @@ describe("SGO military_escort", function()
 			local LINE, FOES ---@type table, table[]
 
 			local function foe(x, z, range) -- a mobile enemy of the ground known
-				FOES[#FOES + 1] = { x = x, z = z, UNIT = { RANGE = { G = range }, mtype = "bot", metalCost = 50 } }
+				FOES[#FOES + 1] = { x = x, z = z, UNIT = { RANGE = { G = range }, mtype = "bot" } }
 			end
 
 			local function places() -- x and z of the points of the army, from the first cell to the last

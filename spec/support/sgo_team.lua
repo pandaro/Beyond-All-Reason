@@ -1180,6 +1180,7 @@ local function newAI(world)
 	})
 	-- the enemies seen: world.enemies (ENEMY: UNIT or metal, layer, INDEX) and world.statics (unit ID -> BUILDING)
 	ai.enemyam = withEnemies(world, ai, {
+		UNKNOWN_RANGE = 600,
 		Blobs = function(_, kind) -- world.blobs: kind -> the blobs
 			return world.blobs[kind] or {}
 		end,
@@ -1225,8 +1226,8 @@ local function newAI(world)
 		InLos = function(self, unitID)
 			return world.env.EnemyAM.InLos(self, unitID)
 		end,
-		GroundRange = function(self, ENEMY) -- its own: EnemyAM is loaded after this table
-			return world.env.EnemyAM.GroundRange(self, ENEMY)
+		GroundRange = function(ENEMY) -- its own: EnemyAM is loaded after this table
+			return world.env.EnemyAM.GroundRange(ENEMY)
 		end,
 		BackDepth = function(self, ...) -- its own, on LIST and MEMORY
 			return world.env.EnemyAM.BackDepth(self, ...)
@@ -1312,8 +1313,8 @@ local function newAI(world)
 			end
 			return metal, 0, 0
 		end,
-		DotWorth = function(_, ENEMY) -- one that never moved: a light tower
-			return 50, ENEMY.unknownPlace and 430 or 600
+		DotMetal = function()
+			return 50
 		end,
 		LayerParts = function(self, PARTS)
 			return world.env.EnemyAM.LayerParts(self, PARTS)

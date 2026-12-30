@@ -737,7 +737,6 @@ describe("SGO EnemyAM, the blobs", function()
 
 		it("is one kind for the turrets, the economy, the factories and the dots that never moved", function()
 			world.frame = 1800
-			world.DEFS[world.ids.turret].category = "turret"
 			seen(10, "turret", 1)
 			seen(11, "mex", 2)
 			seen(12, "lab", 2)
@@ -750,10 +749,10 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.same({ 4, 700, 750 }, { BLOB.KNOWN.count, BLOB.KNOWN.armed, BLOB.KNOWN.unarmed })
 			assert.same({ 300, 400, 0, 300 }, SgoAlly.gasw(BLOB.KNOWN.THREAT))
 			assert.same({ 500, 900, 0, 500 }, SgoAlly.gasw(BLOB.KNOWN.RANGE))
-			assert.same({ 1, 75 }, { BLOB.GUESS.count, BLOB.GUESS.metal }) -- the turret over four buildings (order 143)
-			assert.same({ 75, 0, 0, 0 }, SgoAlly.gasw(BLOB.GUESS.THREAT))
-			assert.equal(1450 / 1525, BLOB.reliability)
-			local x = (300 * 128 + 750 * 384 + 400 * 640 + 75 * 896) / 1525
+			assert.same({ 1, 120 }, { BLOB.GUESS.count, BLOB.GUESS.metal })
+			assert.same({ 120, 0, 0, 0 }, SgoAlly.gasw(BLOB.GUESS.THREAT))
+			assert.equal(1450 / 1570, BLOB.reliability)
+			local x = (300 * 128 + 750 * 384 + 400 * 640 + 120 * 896) / 1570
 			assert.is_true(math.abs(BLOB.POS.x - x) < 0.001)
 			assert.same({}, enemyam:Blobs("G"))
 		end)

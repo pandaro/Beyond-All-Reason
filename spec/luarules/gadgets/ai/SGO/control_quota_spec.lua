@@ -39,9 +39,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		for n = 1, 12 do
 			ally.ecoam.SPOTS[n] = { spot = { metal = n <= 8 and 2295 or nil } }
 		end
-		enemyam.DotWorth = function() -- a dot of the radar
-			return 120, 500
-		end
+		enemyam.UNKNOWN_RANGE = 500
 		world.env.VFS.Include("luarules/gadgets/ai/SGO/control_am.lua")
 		local game = {
 			Frame = function()
@@ -126,7 +124,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		starts()
 		assert.is_true(control:Held(cell(4, 2)))
 		world:place(60, "mex", ENEMY, cell(5, 2))
-		enemyam:addStatic(60, world.DEFS[world.ids.mex], ENEMY)
+		enemyam:addStatic(60, world.DEFS[world.ids.mex])
 		later()
 		assert.is_false(control:Held(cell(5, 2)))
 		assert.is_false(control:Held(cell(4, 2))) -- closer to it than to our start
@@ -218,7 +216,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		enemyam.LIST[#enemyam.LIST + 1] = { x = POS.x, z = POS.z, UNIT = world.DEFS[world.ids.tank] }
 		world:place(50, "mex", ALLIED, cell(3, 2))
 		world:place(60, "mex", ENEMY, cell(5, 5))
-		enemyam:addStatic(60, world.DEFS[world.ids.mex], ENEMY)
+		enemyam:addStatic(60, world.DEFS[world.ids.mex])
 		later()
 		seen = 0
 		control:areaStep()
@@ -630,8 +628,8 @@ describe("SGO ControlAM, the territory and the quotas", function()
 				assert.same({ 0, 400 }, { metal(), metal(10) })
 				world:place(950, "tank", ENEMY, 1)
 				enemyam.LIST[1] = { id = 950, x = 1000 + 700, z = 100 } -- a dot: 500, 600 with what fades
-				enemyam.DotWorth = function()
-					return 130, 500
+				enemyam.DotMetal = function()
+					return 130
 				end
 				world.units[950].speed = 0
 				assert.same({ 0, 0 }, { metal(), metal(10) })
@@ -679,16 +677,10 @@ describe("SGO ControlAM, the territory and the quotas", function()
 					assert.same({ false, "mobile" }, { control:SafeAt(COM, 2000, 100, 10) })
 				end)
 
-				it("a dot that never moved goes nowhere, whatever speed the engine gives (order 143)", function()
-					enemyam.LIST[1] = { id = 950, x = 1700, z = 100, unknownPlace = 1 }
-					assert.same({ 0, 0, 0 }, counted(-1, 0))
-					assert.same({ 120, 120, 120 }, counted(-1, 0, 1300)) -- by its range alone
-				end)
-
 				it("a dot that goes away counts by its range alone", function()
 					enemyam.LIST[1] = { id = 950, x = 1700, z = 100 } -- 500 of range
-					enemyam.DotWorth = function()
-						return 130, 500
+					enemyam.DotMetal = function()
+						return 130
 					end
 					assert.same({ 0, 0, 130 }, counted(1, 0))
 					assert.same({ 130, 0, 130 }, counted(-1, 0))
@@ -762,7 +754,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			UNIT.buildDistance = 100
 		end)
 
-		it("counts a dot of the radar within its range (EnemyAM:DotWorth)", function()
+		it("counts a dot of the radar within the range EnemyAM.UNKNOWN_RANGE", function()
 			table.insert(enemyam.LIST, { x = 1590, z = 100 }) -- 500 and 100: 600
 			assert.same({ false, "mobile" }, safe())
 		end)
