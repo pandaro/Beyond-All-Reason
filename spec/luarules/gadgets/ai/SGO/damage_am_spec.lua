@@ -270,6 +270,15 @@ describe("SGO DamageAM", function()
 			damageam:UnitDead(world:engineUnit(unitID))
 		end
 
+		local function linesOf(kind) -- in order of text
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				LINES[#LINES + 1] = line:find(" " .. kind .. " ", 1, true) and line or nil
+			end
+			table.sort(LINES)
+			return LINES
+		end
+
 		it("writes a line hit of a unit of a team of SGO, one in BB_HIT_FRAMES at most for a unit", function()
 			world:place(10, "tank", 1, LAND)
 			world:place(11, "tank", 2, LAND) -- not of SGO
@@ -463,11 +472,75 @@ describe("SGO DamageAM", function()
 				world.env.DebugGM.BLACKBOX = true
 				world.echoes = {}
 				turnAt(5400) -- a half life
-				assert.same({ "[SGO bb] 5400 1 towerworth def=turret dealt=25 spent=150 ratio=0.17" }, world.echoes)
+				local text = "[SGO bb] 5400 1 towerworth def=turret dealt=25 spent=150 ratio=0.17"
+				assert.same({ text }, linesOf("towerworth"))
 				turnAt(7000) -- not a minute after
-				assert.equal(1, #world.echoes)
+				assert.equal(1, #linesOf("towerworth"))
 			end
 		)
+
+		describe("the lines pair: who hits what, every minute (order 144)", function()
+			before_each(function()
+				SgoAlly.add(world, "enemy_am", "EnemyAM")
+				world.env.DebugGM.BLACKBOX = true
+				world:place(10, "tank", 1, LAND)
+				world:place(11, "mex", 2, LAND) -- of an ally
+				world:place(40, "turret", 1, LAND)
+			end)
+
+			it("the damage in metal of each pair, both ways, in the minute when it was done", function()
+				hit(10, 50) -- 10 of the 100 of the tank
+				hit(10, 50)
+				hit(11, 50)
+				hit(1, 250, 40)
+				turnAt(1799)
+				assert.same({}, linesOf("pair"))
+				world.frame = 1800
+				hit(1, 50, 10)
+				local mex = world.DEFS[world.ids.mex]
+				assert.same({
+					"[SGO bb] 1800 1 pair minute=0 from=0 by=tank to=1 def=tank metal=20.0",
+					"[SGO bb] 1800 1 pair minute=0 from=1 by=turret to=0 def=tank metal=50.0",
+					string.format(
+						"[SGO bb] 1800 2 pair minute=0 from=0 by=tank to=2 def=mex metal=%.1f",
+						50 / mex.hp * mex.metalCost
+					),
+				}, linesOf("pair"))
+				world.echoes = {}
+				turnAt(3700)
+				assert.same(
+					{ "[SGO bb] 3700 1 pair minute=1 from=1 by=tank to=0 def=tank metal=10.0" },
+					linesOf("pair")
+				)
+				world.echoes = {}
+				turnAt(5400) -- nothing in it
+				assert.same({}, linesOf("pair"))
+			end)
+
+			it("who hit is not known: ?, in both ways; the last hit is worth the health left", function()
+				world.units[10].health = 100 - 1000
+				hit(10, 1000, false)
+				hit(1, 50, false)
+				damageam:GameEnd()
+				assert.same({
+					"[SGO bb] 0 -1 pair minute=0 from=-1 by=? to=0 def=tank metal=10.0",
+					"[SGO bb] 0 1 pair minute=0 from=-1 by=? to=1 def=tank metal=20.0",
+				}, linesOf("pair"))
+			end)
+
+			it("not a paralysis, a fall, a hit of our own side or on gaia; nothing with the black box off", function()
+				world:place(13, "tank", GAIA, LAND)
+				hit(10, 50, 1, GUN, true)
+				hit(10, 50, false, FALL)
+				hit(10, 50, 11)
+				hit(1, 50, 1)
+				hit(13, 50, 10)
+				world.env.DebugGM.BLACKBOX = false
+				hit(10, 50)
+				damageam:GameEnd()
+				assert.same({}, linesOf("pair"))
+			end)
+		end)
 
 		it(
 			"are a line towerdealt of every tower of the ground of SGO: when it dies, and at the end (order 49)",

@@ -17,6 +17,9 @@ local WORTH_HALF_LIFE = 5400 --@tune 2700 10800
 --was finished: a line towerdealt when it dies, and at the end for the ones alive (GameEnd, or END_FRAMES before the
 --frame of quitforce: the timed games end with no event)
 local END_FRAMES = 100
+--order 144, the black box only, no choice reads it: who hits what (pairHit). Every minute a line pair for each pair with
+--damage in it, both ways: the team and the type that hit, the team and the type hit, the damage in metal (metalOf)
+local UNKNOWN = "from=-1 by=?" --who hit is not known: it died before its shot arrived
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -68,6 +71,9 @@ function DamageAM:Init()
 	self.HIT_KNOWN = {} ---@type table<integer, integer?>
 	self.WORTH = {} ---@type table<integer, table<integer, table>> team -> unit def ID -> dealt, spent, frame (worthOf)
 	self.worthFrame = 0 ---@type integer the frame of the last lines towerworth
+	--the damage in metal of the minute pairMinute: a team of ours (-1: an enemy hit by who is not known) -> the pair as
+	--the line pair says it -> metal
+	self.PAIRS, self.pairMinute = {}, 0 ---@type table<integer, table<string, number>>, integer
 end
 
 function DamageAM:Update()
@@ -75,6 +81,7 @@ function DamageAM:Update()
 	self:fade(self.DEALT)
 	self:DrawDebug()
 	self:worthLines()
+	self:pairLines(math.floor(self.game:Frame() / Toolbox.MINUTE))
 	if self.quitFrame and self.game:Frame() >= self.quitFrame - END_FRAMES then
 		self:towersEnd()
 	end
@@ -85,6 +92,9 @@ function DamageAM:GameEnd()
 end
 
 function DamageAM:UnitDamaged(unit, attacker, damage)
+	if DebugGM.BLACKBOX then
+		self:pairHit(unit, attacker, damage)
+	end
 	if unit:AllyTeam() == self.ai.allyId then
 		self:received(unit, attacker, damage)
 	elseif attacker and attacker:AllyTeam() == self.ai.allyId then
@@ -217,6 +227,47 @@ function DamageAM:worthLines()
 end
 
 -- the black box
+
+--a hit of the alliance on an enemy or of an enemy on the alliance, by a weapon, not a paralysis, in the sums of the pairs
+function DamageAM:pairHit(unit, attacker, damage)
+	local weapon, team, unitID, enemyam = damage:DamageType(), unit:Team(), unit:ID(), self.ai.enemyam
+	local ours = unit:AllyTeam() == self.ai.allyId
+	if damage.paralyzer or not weapon or weapon < 0 or not ours and not (enemyam and enemyam.ENEMY_TEAMS[team]) then
+		return
+	elseif attacker and ours == (attacker:AllyTeam() == self.ai.allyId) then --a hit of our own side, or between enemies
+		return
+	end
+	local DEFS = self.ai.armygm.DEFS
+	local UNIT = DEFS[spGetUnitDefID(unitID)] ---@type table?
+	local metal = UNIT and UNIT.category ~= "object" and self:metalOf(UNIT, unitID, damage:Damage()) or 0
+	if metal == 0 then
+		return
+	end
+	self:pairLines(math.floor(self.game:Frame() / Toolbox.MINUTE))
+	local ATTACKER = attacker and DEFS[spGetUnitDefID(attacker:ID())] ---@type table?
+	local by = ATTACKER and string.format("from=%d by=%s", attacker:Team(), ATTACKER.name) or UNKNOWN
+	local pair = string.format("%s to=%d def=%s", by, team, UNIT.name)
+	local side = ours and team or attacker and attacker:Team() or -1
+	local SUMS = self.PAIRS[side] or {}
+	self.PAIRS[side] = SUMS
+	SUMS[pair] = (SUMS[pair] or 0) + metal
+end
+
+--"[SGO bb] <frame> <team of ours> pair minute=12 from=0 by=armham to=3 def=corak metal=85.2": the ones of the minute that
+--was counted, when another one begins (minute: the one of now, nil at the end)
+function DamageAM:pairLines(minute)
+	if minute == self.pairMinute then
+		return
+	end
+	for team, SUMS in pairs(self.PAIRS) do
+		for pair, metal in pairs(SUMS) do
+			local text = string.format("minute=%d %s metal=%.1f", self.pairMinute, pair, metal)
+			DebugGM.BB(self.game:Frame(), team, "pair", text)
+			SUMS[pair] = nil
+		end
+	end
+	self.pairMinute = minute or self.pairMinute
+end
 
 --a line hit of a unit of a team of SGO, BB_HIT_FRAMES at most from the last one of the unit; its attacker (the unit of
 --ArmyGM, false if unknown) and its unit ID (nil if unknown) are kept for the line lost
@@ -411,11 +462,12 @@ function DamageAM:towerLine(unitID, event)
 	DebugGM.BB(frame, TOWER.team, "towerdealt", text)
 end
 
-function DamageAM:towersEnd() --the lines towerdealt of the towers alive, once
+function DamageAM:towersEnd() --the lines towerdealt of the towers alive, once, and the lines pair of the last minute
 	if self.endDone then
 		return
 	end
 	self.endDone = true
+	self:pairLines(nil)
 	local IDS = {}
 	for unitID in pairs(self.TOWERS) do
 		IDS[#IDS + 1] = unitID
