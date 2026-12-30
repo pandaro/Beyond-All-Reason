@@ -876,7 +876,14 @@ end
 --"[SGO opening] team=1 frame=900 event=factors over=false missing=tower+crew": the factors that the team lacks, at the
 --start (event=start), at every change in the opening, when it is over (event=over) and when it is open again (event=again);
 --event=noplace:tower: that factor has no place (OpeningRefused)
+--in the black box "[SGO bb] <frame> <team> opening event=noplace:lab over=no missing=lab+tower noplace=lab"
 function ManagementTM:openingLine(event)
+	if DebugGM.BLACKBOX then
+		local text = "event=%s over=%s missing=%s noplace=%s"
+		local over = self.OPENING.over and "yes" or "no"
+		text = string.format(text, event, over, self:missingText(), self:NoPlaceText())
+		DebugGM.BB(spGetGameFrame(), self.teamId, "opening", text)
+	end
 	if not DebugGM.LINES.tacticStats then
 		return
 	end
@@ -890,6 +897,14 @@ function ManagementTM:openingLine(event)
 			self:missingText()
 		)
 	)
+end
+
+function ManagementTM:NoPlaceText() --the factors with no place, as missingText
+	local NAMES = {}
+	for _, name in ipairs(FACTORS) do
+		NAMES[#NAMES + 1] = self.OPENING.NO_PLACE[name] and name or nil
+	end
+	return #NAMES > 0 and table.concat(NAMES, "+") or "-"
 end
 
 function ManagementTM:missingText() --"tower+crew", - with none missing

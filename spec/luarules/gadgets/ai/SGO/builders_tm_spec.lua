@@ -5553,6 +5553,19 @@ describe("SGO BuildersTM and BuildersB", function()
 			return world.orders, reads, LINES
 		end
 
+		it("writes a line nolab a minute while the team has no lab, and none with one", function()
+			play(true)
+			world.echoes, world.ai.labstm.LABS = {}, { [900] = {} }
+			builderstm:noLabLine(1800)
+			assert.equal(0, #world.echoes)
+			world.ai.labstm.LABS = {}
+			builderstm:noLabLine(1800)
+			assert.equal(1, #world.echoes)
+			assert.truthy(
+				world.echoes[1]:find(" nolab over=%a+ missing=%S+ noplace=%S+ why=%a+ makes=%a+ builders=%d+ job=")
+			)
+		end)
+
 		it("writes a line buildms a minute with the sums, then they start from zero", function()
 			local _, _, LINES = play(true)
 			assert.equal(1, #LINES)

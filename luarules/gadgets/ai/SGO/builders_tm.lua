@@ -1926,6 +1926,39 @@ function BuildersTM:tried(start) --a builder looked for a job in the turn, since
 	end
 end
 
+--every minute with no lab of ours: "[SGO bb] <frame> <team> nolab over=yes missing=lab noplace=lab why=nolab makes=no
+--builders=0 job=tide failed=3 cells=1": what the opening says, if a lab is to be made (LabsTM:T1Again) and a builder can
+--(MakesLab), the job of the commander (none: dead), the places where an order failed, the cells opened for a lab
+function BuildersTM:noLabLine(frame)
+	if next(self.ai.labstm:Labs()) then
+		return
+	end
+	local managementtm, buildingstm = self.ai.managementtm, self.ai.buildingstm
+	local failed, cells = 0, 0
+	for _ in pairs(buildingstm.FAILED) do
+		failed = failed + 1
+	end
+	for _, i in ipairs(buildingstm.OPEN.LIST) do
+		cells = cells + (buildingstm.OPEN:Get(i).role == "lab" and 1 or 0)
+	end
+	local _, why = self.ai.labstm:T1Again()
+	local _, alive = self:LegalBuilders()
+	local B = self:Commander()
+	local text = string.format(
+		"over=%s missing=%s noplace=%s why=%s makes=%s builders=%d job=%s failed=%d cells=%d",
+		managementtm:OpeningOver() and "yes" or "no",
+		managementtm:missingText(),
+		managementtm:NoPlaceText(),
+		why or "none",
+		self:MakesLab() and "yes" or "no",
+		alive,
+		B and (B.job or "idle") or "none",
+		failed,
+		cells
+	)
+	DebugGM.BB(frame, self.teamId, "nolab", text)
+end
+
 --the end of a turn begun at start. Once a minute "[SGO bb] <frame> <team> buildms turns=32 tries=41 turn=90.2 max=11.2
 --flee=3.1 posts=0.4 push=0.6 commander=5.0 loop=60.2 assign=55.0 mex=20.1 pair=1.0 resume=0.5 nano=2.0", the sums of
 --the minute, then zero: the turns, the retries, the milliseconds of the turns and of the longest. flee, posts, push,
@@ -1965,6 +1998,7 @@ function BuildersTM:turnLine(frame, start)
 		SUM.nano
 	)
 	DebugGM.BB(frame, self.teamId, "buildms", text)
+	self:noLabLine(frame)
 	for key in pairs(SUM) do
 		SUM[key] = 0
 	end
