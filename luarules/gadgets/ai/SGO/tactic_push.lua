@@ -184,6 +184,7 @@ function TacticTM:armyTurn(frame)
 			self:armyTo(nil, self.phase, false, "empty", frame, 0)
 		end
 	end
+	self:victoryLost(frame)
 	self:pushStart(frame)
 	self:reinforceTurn(frame)
 	self:fallenLines()

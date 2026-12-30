@@ -3051,6 +3051,93 @@ describe("SGO military_escort", function()
 				assert.is_true(turn(485))
 			end)
 
+			-- order 144, 5 (pandaro): the spot 5 under a known enemy tower, that stands in another cell
+			describe("under an enemy tower", function()
+				local tower, asked ---@type table, integer
+
+				local function known()
+					local UNIT = world.DEFS[world.ids.armllt]
+					world.statics[700] = { id = 700, INDEX = 12, UNIT = UNIT, POS = { x = 900, z = 600 } }
+					world.threat[9] = UNIT.THREAT.G
+				end
+
+				local function gone()
+					world.statics[700], world.threat[9] = nil, nil
+				end
+
+				local function wins(frame) -- the army stays there, whatever it would do about the tower
+					tactictm:victoryLost(frame)
+					tactictm:victoryTurn(LINE, frame)
+					return tactictm.WON ~= nil and tactictm.WON.waits
+				end
+
+				before_each(function()
+					tower = SgoTeam.place(world, 700, "armllt", 12, 900, 600, SgoTeam.ENEMY_TEAM)
+					known()
+					asked = 0
+					world.ai.builderstm.VictoryBuilder = function()
+						asked = asked + 1
+						return nil, true
+					end
+					wins(200)
+				end)
+
+				it("it is not won and no builder is asked for; the tower gone, it is", function()
+					assert.is_false(wins(257))
+					assert.is_false(wins(314))
+					assert.same({ nil, nil, 0 }, { tactictm.WON, PUSH_X[SgoTeam.TEAM], asked })
+					assert.equal(5, pushed())
+					gone()
+					assert.is_true(wins(371))
+					assert.same({ 600, 1 }, { PUSH_X[SgoTeam.TEAM], asked })
+				end)
+
+				it("a gun that covers our base too does not count: no place is out of its range", function()
+					world.ai.alliesam.Base = function()
+						return 900, 700
+					end
+					assert.is_true(wins(257))
+				end)
+
+				it("one under way in our sight does not count, out of it as finished", function()
+					tower.beingBuilt, tower.hidden = true, true
+					assert.is_false(wins(257))
+					tower.hidden = nil
+					assert.is_true(wins(314))
+				end)
+
+				it("known later: won no more, its point leaves the line, till the tower is gone", function()
+					gone()
+					assert.is_true(wins(257))
+					local WON = tactictm.WON
+					known()
+					assert.is_false(wins(314))
+					assert.same({ nil, nil, false }, { tactictm.WON, PUSH_X[SgoTeam.TEAM], WON.held })
+					assert.is_nil(tactictm.WON_CELLS[9])
+					assert.same({ 5, "arrive" }, { pushed(), tactictm.phase })
+					assert.equal(1, #M.lines("victory event=end cell=9 .* why=covered frames=57"))
+					gone()
+					assert.is_true(wins(371))
+					assert.are_not.equal(WON, tactictm.WON)
+				end)
+
+				it("known once the army has gone on, or the push is over: its builder goes there no more", function()
+					gone()
+					wins(257)
+					local WON = tactictm.WON
+					WON.waits, WON.onward = false, true
+					known()
+					tactictm:victoryLost(300)
+					assert.is_nil(tactictm.WON)
+					assert.equal(1, #M.lines("victory event=covered cell=9 .* why=onward frames=43"))
+					WON.held, tactictm.WON = true, WON
+					tactictm:pushEnd(LINE, "leave", 350, 0)
+					assert.equal(WON, tactictm.WON)
+					tactictm:armyTurn(357)
+					assert.is_nil(tactictm.WON)
+				end)
+			end)
+
 			it("over with a tower that covers it, finished: the army of the line, the place stays won", function()
 				turn(200)
 				turn(257)

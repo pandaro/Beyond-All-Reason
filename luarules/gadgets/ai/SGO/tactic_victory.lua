@@ -2,12 +2,15 @@
 --tower), methods of TacticTM, in the turn of the army (pushStart). An army arrived has won its target with no fight there
 --(fight: tactic_push.lua), no damage taken nor given since its last turn, and nothing of the enemy known in the
 --cell, but a plane (seen, or remembered and not found gone: IsFoe); a target that is an enemy commander is not won while he
---lives (tactic_commander.lua). Then, whatever the target:
+--lives (tactic_commander.lua), nor one whose point a known enemy tower covers, finished (order 144, pandaro: on trial,
+--covered). Then, whatever the target:
 --  the front passes there: its point is a point of our line, not of the allies' (SignalsAM:PushAt), till the push ends;
 --  who waits (JOIN_KEY) stays on the line without it (HomeLine);
 --  a builder comes (BuildersTM:victoryTurn, that reads WON);
 --  the army that wins there large goes on, at once and whole, to the next target (order 140, pandaro: onwardLook), else it
 --  waits there for the tower.
+--A tower known later that covers it, at any time: the place is won no more (victoryLost), its point leaves the line and its
+--builder goes there no more; the tower gone, it is won as every place.
 --The victory is over, in this order, the first three before the look at the next target:
 --  done       any tower of the alliance finished covers the point of the target: the army is of the line, that passes there;
 --  hold       the line without the place won (HomeLine) is in a fight in another cell (theirs > 0 and edge <= 2 * holdRatio at
@@ -66,6 +69,36 @@ function TacticTM:foesIn(i) --something of the enemy is known in the cell i (IsF
 	return false
 end
 
+--a known enemy tower fires at the cell of x, z (EnemyAM:TowersAt): not the ones under way in our sight (YardFire), nor with
+--only guns that cover our base too (as pushPoint: no place is out of the range of those)
+function TacticTM:covered(x, z)
+	local enemyam = self.ai.enemyam
+	local fire = enemyam:TowersAt(x, z)
+	if fire <= 0 or not enemyam:TowerOver(x, z, self.ai.alliesam:Base(self.teamId)) then
+		return false
+	end
+	local FIRE = enemyam:YardFire()
+	return fire - (FIRE and FIRE:Get(self.ai.gridgm:RawPosToIndex(x, z)) or 0) >= Toolbox.MIN_THREAT
+end
+
+--at every turn, whatever the army does: the place won is so no more under a known enemy tower (see the top)
+function TacticTM:victoryLost(frame)
+	local WON = self.WON
+	if not WON or not self:covered(WON.x, WON.z) then
+		return
+	end
+	if WON.waits then
+		self:victoryLine("end", frame, "covered")
+	else
+		self:victoryLine("covered", frame, WON.onward and "onward" or "fight")
+	end
+	if WON.held then
+		self.ai.signalsam:PushAt(self.teamId, nil, nil)
+	end
+	WON.waits, WON.held = false, false
+	self.WON, self.WON_CELLS[WON.i] = nil, nil
+end
+
 --the turn of the army LINE that has arrived (see the top)
 function TacticTM:victoryTurn(LINE, frame)
 	local T, WON = self.PUSH, self.WON ---@type table, table?
@@ -79,7 +112,7 @@ function TacticTM:victoryTurn(LINE, frame)
 			self:victoryLine("end", frame, "fight")
 		end
 		return
-	elseif not waits and (not quiet or T.com or self:foesIn(T.i)) then
+	elseif not waits and (not quiet or T.com or self:foesIn(T.i) or self:covered(T.x, T.z)) then
 		return
 	elseif not waits then
 		WON = self:victoryStarts(T, frame)
@@ -223,6 +256,8 @@ end
 
 --"[SGO bb] <frame> <team> victory event=won cell=812 x=3000 z=2500 why=mex frames=0 army=2400 line=600 alone=no alonecell=0":
 --the army has won its target, why what it has (KindOf); event=end, why it is over (see the top) and after how many frames.
+--A place won no more (victoryLost) is event=end why=covered, or event=covered with that end already written: why=onward, the
+--army has gone on, or fight.
 --army, line: the metal of the army there and of who waits on the line. Both events end with the last count there
 --(onwardProof), event=end why=onward has " to=845", the cell of the next target, before it. With the line attacked while the army was there,
 --event=end has " lineratio=1.40 avoided=yes linex=700 linez=500": alone, avoided (no if it ends with hold), lineX and lineZ
