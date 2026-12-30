@@ -91,6 +91,24 @@ function DamageAM:GameEnd()
 	self:towersEnd()
 end
 
+-- what the others ask
+
+--the metal lost by the alliance in the cell i, all the layers of DAMAGE, as it has faded till now
+function DamageAM:LostAt(i)
+	local CELL = self.DAMAGE:GetMarked(i)
+	return CELL and CELL.G + CELL.A + CELL.S or 0
+end
+
+function DamageAM:LostNear(i) --in it and in the cells around it
+	local metal = self:LostAt(i)
+	for _, j in ipairs(self.ai.gridgm.NEIGHBOURS[i]) do
+		metal = metal + self:LostAt(j)
+	end
+	return metal
+end
+
+-- the events
+
 function DamageAM:UnitDamaged(unit, attacker, damage)
 	if DebugGM.BLACKBOX then
 		self:pairHit(unit, attacker, damage)

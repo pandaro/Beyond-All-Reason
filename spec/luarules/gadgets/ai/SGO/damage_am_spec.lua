@@ -60,6 +60,18 @@ describe("SGO DamageAM", function()
 		assert.same({ LAND, DEEP }, damageam.DAMAGE.LIST)
 	end)
 
+	it("says the metal lost in a cell, all its layers, and with the cells around it (order 146)", function()
+		world:place(10, "tank", 1, LAND)
+		world:place(11, "plane", 2, LAND)
+		assert.same({ 0, 0 }, { damageam:LostAt(LAND), damageam:LostNear(LAND) })
+		hit(10, 100)
+		hit(11, 250)
+		local i = damageam.ai.gridgm.NEIGHBOURS[LAND][1]
+		assert.same({ 60, 60 }, { damageam:LostAt(LAND), damageam:LostNear(LAND) })
+		assert.same({ 0, 60 }, { damageam:LostAt(i), damageam:LostNear(i) })
+		assert.same({ LAND }, damageam.DAMAGE.LIST) -- asked only, not marked
+	end)
+
 	it("counts a unit of layer X by the water of its cell", function()
 		world:place(10, "amphibious", 1, LAND)
 		world:place(11, "amphibious", 1, DEEP)

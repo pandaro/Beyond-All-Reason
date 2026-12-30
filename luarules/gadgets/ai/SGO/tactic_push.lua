@@ -747,6 +747,7 @@ function TacticTM:pushStart(frame)
 	extra = extra .. string.format(" %s guess=%d would=%s", self:memoryText(), T.guess, T.readWins and "yes" or "no")
 	extra = extra .. string.format(" wide=%d", gatherWide(LINE))
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
+	self:pushLook("start", LINE, T, frame)
 	self:forecastStarts("push", LINE, T.centreX, T.centreZ, T.com, frame)
 	self:foundStarts()
 	self.FOUND.most = 0

@@ -2960,6 +2960,90 @@ describe("SGO military_escort", function()
 			)
 		end)
 
+		-- order 146, 4 (pandaro): pushLook of tactic_forecast.lua, the black box alone
+		describe("what is known of a target before a push", function()
+			local LINE, asked ---@type table, integer
+
+			local function looks(event) -- the part after the event of its last line
+				local LINES = M.lines(" pushlook event=" .. event)
+				return #LINES > 0 and LINES[#LINES]:match(" event=%a+ (.*)$") or nil
+			end
+
+			local function start(frame)
+				tactictm.phase = "line"
+				tactictm:pushStart(frame)
+			end
+
+			before_each(function()
+				postTurn()
+				M.moveTo(list, 700, 500) -- together: it goes at once
+				LINE, PUSHABLE, asked = frontLine(3), { 5 }, 0
+				fireAt = function()
+					return 300, 500 - militarytm.LineMetal(LINE)
+				end
+				world.ai.damageam = {
+					LostAt = function(_, i)
+						asked = asked + 1
+						return i == 9 and 120 or 0
+					end,
+					LostNear = function(_, i)
+						asked = asked + 1
+						return i == 9 and 400 or 0
+					end,
+				}
+			end)
+
+			it("a push that starts: the metal lost there, the last push there, the three guesses", function()
+				start(100)
+				local HEAD = "cell=9 lostcell=120 lostnear=400 "
+				local GUESSES = "ours=500 read=300 trust=1.00 bar=1.000 guess=300 ratio=1.67 over=1.67 goes=yes"
+					.. " hitguess=400 hitratio=1.25 hitover=1.25 hitgoes=yes"
+				local NONE = " fixteam=1.000 fixguess=300 fixratio=1.67 fixover=1.67 fixgoes=yes"
+				local first = "lastmin=-1.0 lastours=-1 lastexchange=-1.000 lastend=none "
+				assert.equal(HEAD .. first .. GUESSES .. NONE, looks("start"))
+				LINE.PHASE.hurt = LINE.PHASE.hurt + 300 -- 300 / 600 for 1.5
+				tactictm:pushEnd(LINE, "exit", 1000, 0)
+				tactictm.memory = nil
+				start(1000 + 1800)
+				local second = "lastmin=1.0 lastours=500 lastexchange=0.500 lastend=exit "
+				local fixed = " fixteam=0.333 fixguess=900 fixratio=0.56 fixover=0.56 fixgoes=no"
+				assert.equal(HEAD .. second .. GUESSES .. fixed, looks("start"))
+				assert.equal(2, #M.lines(" pushlook "))
+			end)
+
+			it("a target that the guess stops: with its line pushstop", function()
+				tactictm.memory, world.enemyArmy = 0.5, 2000
+				start(100)
+				assert.is_nil(pushed())
+				assert.equal(1, #M.lines("pushstop cell=9 "))
+				assert.equal(1, #M.lines(" pushlook "))
+				assert.truthy(looks("stop"):find(" read=300 .* guess=1000 ratio=0.50 over=0.50 goes=no hitguess=1000 "))
+			end)
+
+			it("none guessed there: the ratio is 99, by the hits it is not", function()
+				fireAt = function()
+					return 0, 0
+				end
+				start(100)
+				assert.truthy(
+					looks("start"):find(" guess=0 ratio=99.00 over=99.00 goes=yes hitguess=400 hitratio=0.41 ")
+				)
+				assert.truthy(looks("start"):find(" hitgoes=no "))
+			end)
+
+			it("with the black box off nothing is counted, and the push is the same", function()
+				world.env.DebugGM.BLACKBOX = false
+				start(100)
+				assert.equal(5, pushed())
+				tactictm:pushEnd(LINE, "exit", 1000, 0)
+				tactictm.memory, world.enemyArmy = 0.5, 2000
+				start(1100)
+				assert.is_nil(pushed())
+				assert.same({ 0, 0 }, { asked, #M.lines(" pushlook ") })
+				assert.is_nil(next(tactictm.LAST_PUSH))
+			end)
+		end)
+
 		-- order 104, 5 (pandaro): tactic_victory.lua
 		describe("the victory", function()
 			local LINE, held, any, PUSH_X ---@type table, boolean, boolean, table

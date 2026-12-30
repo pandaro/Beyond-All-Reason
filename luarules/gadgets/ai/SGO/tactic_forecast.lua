@@ -12,6 +12,11 @@
 --The two corrections of the expected exchange, one of the place (its cell) and one of the team: half of itself and half
 --of the deviation, all of it the first time, as the memory of the pushes (pushLearns); 1 before. At the arrival and at the
 --end both count from what they were at the start: a forecast counts once
+--Before a push (order 146, pandaro), at every start and at every target that the guess stops (pushstop), a line pushlook:
+--what the alliance lost there lately (DamageAM: DAMAGE, that fades), the last push of the team on that cell (LAST_PUSH: one for
+--every target a push had) and three guesses of the enemy side by side, each with its ratio, that ratio over the bar and
+--if the push would go by it: the one of now, the higher of it and of the metal lost there, and it over the correction
+--of the team
 
 function TacticTM:initForecast()
 	--the one that goes: where, i, frame, READ (ours, theirs), guess, gives, takes (expected), dealt and hurt before the phase
@@ -19,6 +24,8 @@ function TacticTM:initForecast()
 	self.FORECAST = nil ---@type table?
 	self.PLACE_FIX, self.teamFix = {}, nil ---@type table<integer, number?>, number?
 	self.READS.forecast = { at = "forecast" }
+	--of the last push of the team on the cell: ours at its start, the exchange, how it ended (why) and when (frame)
+	self.LAST_PUSH = {} ---@type table<integer, table?>
 end
 
 --what each side does to the other, till one is no more: what the enemy loses, what we lose
@@ -107,6 +114,10 @@ function TacticTM:forecastLook(where, event, why, LINE, frame)
 	)
 	self:forecastLine(event, frame, text)
 	if event == "end" then
+		if where == "push" then
+			local exchange = exchangeOf(F.guess, dealt, hurt) or -1
+			self.LAST_PUSH[F.i] = { ours = F.ours, exchange = exchange, why = why, frame = frame }
+		end
 		self.FORECAST = nil
 	end
 end
@@ -137,4 +148,54 @@ function TacticTM:forecastLine(event, frame, extra)
 		expected > 0 and expected * team or -1
 	)
 	DebugGM.BB(frame, self.teamId, "forecast", text .. extra)
+end
+
+--of the enemy guessed at a target: ours over it times the trust, that over the bar (99 at most) and if it is over it, as
+--targetWins; names: of the four in the line
+local function guessText(names, theirs, ours, trust, bar)
+	local ratio = theirs > 0 and ours / theirs * trust or trust > 0 and math.huge or 0
+	local over = bar > 0 and ratio / bar or ratio > 0 and math.huge or 0
+	local goes = ratio > bar and "yes" or "no"
+	return string.format(names, theirs, math.min(ratio, 99), math.min(over, 99), goes)
+end
+
+--"[SGO bb] <frame> <team> pushlook event=stop cell=812 lostcell=120 lostnear=300 lastmin=4.5 lastours=5000 lastexchange=0.700
+--lastend=exit ours=1200 read=0 trust=0.95 bar=1.400 guess=900 ratio=1.27 over=0.90 goes=no hitguess=900 hitratio=1.27
+--hitover=0.90 hitgoes=no fixteam=0.800 fixguess=1125 fixratio=1.01 fixover=0.72 fixgoes=no" (see the top), event=start or
+--stop: the metal lost in the cell and with the ones around it; the minutes since the last push there ended, what it
+--had, its exchange (-1 with no enemy there) and its end (lastmin=-1.0, none with no push there); what we would have there, the
+--enemy read, the trust and the bar (twice holdRatio: barOf)
+function TacticTM:pushLook(event, LINE, T, frame)
+	local damageam = self.ai.damageam ---@type table?
+	if not DebugGM.BLACKBOX or not damageam then --none in some specs
+		return
+	end
+	local LAST, READ = self.LAST_PUSH[T.i], self.READS.target
+	--whole: with none guessed the count of the target has not our towers and allies in it
+	local force = MilitaryTM.LineMetal(LINE)
+	local _, ours = self.ai.controlam:LocalRatio(T.centreX, T.centreZ, self.teamId, force, 0, true)
+	local near, bar, fix = damageam:LostNear(T.i), 2 * self:barOf(READ, T), self.teamFix or 1
+	local text = "event=%s cell=%d lostcell=%d lostnear=%d lastmin=%.1f lastours=%d lastexchange=%.3f lastend=%s ours=%d read=%d"
+		.. " trust=%.2f bar=%.3f"
+	text = string.format(
+		text,
+		event,
+		T.i,
+		damageam:LostAt(T.i),
+		near,
+		LAST and (frame - LAST.frame) / Toolbox.MINUTE or -1,
+		LAST and LAST.ours or -1,
+		LAST and LAST.exchange or -1,
+		LAST and LAST.why or "none",
+		ours,
+		READ.theirs,
+		T.trust,
+		bar
+	)
+	text = text .. guessText(" guess=%d ratio=%.2f over=%.2f goes=%s", T.guess, ours, T.trust, bar)
+	local hit = math.max(T.guess, near)
+	text = text .. guessText(" hitguess=%d hitratio=%.2f hitover=%.2f hitgoes=%s", hit, ours, T.trust, bar)
+	text = text .. string.format(" fixteam=%.3f", fix)
+	text = text .. guessText(" fixguess=%d fixratio=%.2f fixover=%.2f fixgoes=%s", T.guess / fix, ours, T.trust, bar)
+	DebugGM.BB(frame, self.teamId, "pushlook", text)
 end
