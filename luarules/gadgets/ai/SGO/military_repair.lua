@@ -11,6 +11,7 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local mathSqrt = math.sqrt
 local FRONT_KEY, GUARD_KEY = Toolbox.FRONT_KEY, Toolbox.GUARD_KEY --the posts of the line: the last and the first of their keys, in a row
+local BLOCK_KEY = Toolbox.BLOCK_KEY
 
 --a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown):
 --the circle of the squad reaches the range of the attacker, and the squad is in contact (military_engage.lua). The unit
@@ -51,13 +52,13 @@ end
 --it (nothing if the unit is there or farther), out of the known towers from there (clearOfTowers). The attacker unknown: only with
 --the cell of the unit under the fire of known towers (EnemyAM:TowersAt), to the place of clearOfTowers;
 --not close to the target of a push under towers (weighed). Never one of the group of raiders (order 124, pandaro: hit, they
---go on with what they do).
---A MOVE, with its timeout (MilitaryB:TimeoutTo); until it arrives (stepArrived), or its timeout (stepUntil), linePlace
---and arcPlaces give it no order and a new hit no step; then it is back as before (its place and its arc given again). A
---line stepback in the black box
+--go on with what they do). Never on the march (order 142, pandaro: Marches): there they go back all together, or nobody.
+--A MOVE, with its timeout (MilitaryB:TimeoutTo); until it arrives (stepArrived), its timeout (stepUntil) or a march, linePlace
+--and arcPlaces give it no order and a new hit no step (Steps); then it is back as before (its place and its arc given again). A
+--line stepback in the black box, place where the unit is (placeOf)
 function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	local LINE = behaviour.post and self.LINES[behaviour.post]
-	if not LINE or behaviour.guard or frame < (behaviour.stepUntil or 0) then
+	if not LINE or behaviour.guard or self:Marches(behaviour) or self:Steps(behaviour, frame) then
 		return
 	end
 	if ATTACKER and ATTACKER.mtype == "air" then
@@ -102,12 +103,24 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	behaviour.stepUntil, behaviour.lineX, behaviour.fightX = timeout, nil, nil
 	if DebugGM.BLACKBOX then
 		local after = attackerX and mathSqrt(Toolbox.DistanceSquared(attackerX, attackerZ, toX, toZ)) or -1
-		local text = "def=%s by=%s kind=%s range=%d reach=%d before=%d after=%d moved=%d x=%d z=%d"
+		local text = "def=%s by=%s kind=%s range=%d reach=%d before=%d after=%d moved=%d x=%d z=%d place=%s"
 		local moved = mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ))
 		local by = attackerX and ATTACKER.name or "unknown"
-		local line = string.format(text, behaviour.UNIT.name, by, kind, range, reach, before, after, moved, x, z)
+		local def, place = behaviour.UNIT.name, self:placeOf(behaviour)
+		local line = string.format(text, def, by, kind, range, reach, before, after, moved, x, z, place)
 		DebugGM.BB(frame, self.teamId, "stepback", line)
 	end
+end
+
+--the unit is on the march: of the army from the start of a push till it arrives, or on its way back to the line, or of the
+--block that goes to the army
+function MilitaryTM:Marches(behaviour)
+	local phase, post = self.ai.tactictm.phase, behaviour.post
+	return post == BLOCK_KEY or post == FRONT_KEY and (phase == "advance" or phase == "retreat")
+end
+
+function MilitaryTM:Steps(behaviour, frame) --the unit is stepping back (stepBack): a march ends it
+	return frame < (behaviour.stepUntil or 0) and not self:Marches(behaviour)
 end
 
 --idle within LINE_MOVE of the place of its last order: the step back is over. Idle elsewhere, it did not arrive

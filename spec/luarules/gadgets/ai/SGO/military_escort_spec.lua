@@ -1358,11 +1358,13 @@ describe("SGO military_escort", function()
 			assert.same({ 4, 0, 0, 0, 0 }, refused("advance", near))
 			assert.same({ 4, 0, 4, 0, 0 }, refused("advance", far))
 			list[1].stepUntil = 1e6
-			assert.same({ 4, 0, 0, 1, 0 }, refused("advance", near))
+			assert.same({ 4, 0, 0, 1, 0 }, refused("arrive", near))
 			LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = 4, 0, 0, 0
 			militarytm:endLineFight(LINE, "over", 260)
 			local refusals = "refused=line:0,far:0,step:1,back:0,weak:0,tower:0 out=0 "
-			assert.equal(1, #M.lines("linefight .* army=advance asked=4 " .. refusals))
+			assert.equal(1, #M.lines("linefight .* army=arrive asked=4 " .. refusals))
+			assert.same({ 4, 0, 0, 0, 0 }, refused("advance", near)) -- on the march the step ends (order 142, 7)
+			assert.equal(0, list[1].stepUntil)
 			world.env.DebugGM.BLACKBOX = false
 			assert.same({ 0, 0, 0, 0, 0 }, refused("line"))
 			assert.same({ 0, 0, 0, 0, 0 }, refused("back"))

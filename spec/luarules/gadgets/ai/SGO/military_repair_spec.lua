@@ -165,11 +165,11 @@ describe("SGO military_repair", function()
 		end
 
 		it(
-			"pushing: not from a tower in the estimate of a target under towers; else, and from a mobile, as before",
+			"arrived: not from a tower in the estimate of a target under towers; else, and from a mobile, as before",
 			function()
 				local tactictm, circle = world.ai.tactictm, unit.UNIT.engage
 				local x = BASE_X + 400
-				SgoTeam.armyIs(tactictm, "advance")
+				SgoTeam.armyIs(tactictm, "arrive")
 				LINE.hitRange = 0
 				tactictm.PUSH = { x = 900, z = 700 }
 				local TOWER = attackerOf("armhlt", x, BASE_Z)
@@ -196,11 +196,11 @@ describe("SGO military_repair", function()
 			end
 		)
 
-		it("pushing, an attacker unknown: near the target it stays under the towers known", function()
+		it("arrived, an attacker unknown: near the target it stays under the towers known", function()
 			local tactictm, circle = world.ai.tactictm, unit.UNIT.engage
 			M.moveTo({ unit }, 900, 600)
 			world.threat[world.grid:RawPosToIndex(900, 600)] = 100
-			SgoTeam.armyIs(tactictm, "advance")
+			SgoTeam.armyIs(tactictm, "arrive")
 			LINE.hitRange = 0
 			tactictm.PUSH = { x = 900, z = 600 + circle }
 			targetCovered(tactictm)
@@ -209,6 +209,68 @@ describe("SGO military_repair", function()
 			tactictm.PUSH.z = 601 + circle
 			militarytm:Damaged(unit, nil)
 			assert.equal(1, moves())
+		end)
+
+		-- order 142, 7 (pandaro)
+		describe("on the march", function()
+			local tactictm ---@type table
+
+			local function hit() -- by who fires from farther: a tower, a mobile, an unknown one under known towers; how many steps
+				local count, x, z = moves(), unit:Position()
+				for _, attacker in ipairs({
+					attackerOf("armhlt", x + 400, z),
+					attackerOf("armrock", x, z + 300),
+					false,
+				}) do
+					world.threat[world.grid:RawPosToIndex(x, z)] = not attacker and 100 or nil
+					militarytm:Damaged(unit, attacker or nil)
+					unit.stepUntil = 0
+				end
+				return moves() - count
+			end
+
+			before_each(function()
+				tactictm = world.ai.tactictm
+				LINE.hitRange, LINE.x, LINE.z = 0, 900, 600
+				M.moveTo({ unit }, 900, 600)
+			end)
+
+			it("no step, whoever hits it: the army in a push and back from it, the block; else as before", function()
+				local JOIN, BLOCK = world.env.Toolbox.JOIN_KEY, world.env.Toolbox.BLOCK_KEY
+				militarytm.LINES[JOIN], militarytm.LINES[BLOCK] = LINE, LINE
+				for _, CASE in ipairs({
+					{ "advance", 0, 0 },
+					{ "retreat", 0, 0 },
+					{ "advance", BLOCK, 0 },
+					{ "arrive", BLOCK, 0 },
+					{ "advance", JOIN, 3 },
+					{ "arrive", 0, 3 },
+					{ "line", 0, 3 },
+					{ "back", 0, 3 },
+					{ "gather", 0, 3 },
+				}) do
+					SgoTeam.armyIs(tactictm, CASE[1])
+					unit.post = CASE[2]
+					assert.same({ CASE[1], CASE[2], CASE[3] }, { CASE[1], CASE[2], hit() })
+				end
+				assert.equal(15, #M.lines(" stepback "))
+				assert.equal(3, #M.lines(" stepback .* place=join$"))
+				assert.equal(3, #M.lines(" stepback .* place=arrive$"))
+			end)
+
+			it("a step begun ends there: its place at once, and no step left when the army arrives", function()
+				SgoTeam.armyIs(tactictm, "line")
+				militarytm:Damaged(unit, attackerOf("armhlt", 1000, 600))
+				local count = moves()
+				militarytm:linePlace(unit, 700, 600, world.frame)
+				assert.equal(count, moves())
+				SgoTeam.armyIs(tactictm, "retreat")
+				militarytm:linePlace(unit, 700, 600, world.frame)
+				assert.same({ unit.id, CMD.MOVE, 700, 600 }, lastOrder())
+				SgoTeam.armyIs(tactictm, "line")
+				militarytm:linePlace(unit, 500, 600, world.frame)
+				assert.same({ unit.id, CMD.MOVE, 500, 600 }, lastOrder())
+			end)
 		end)
 
 		it("a second hit while it steps back: no new order; after its timeout, a new step", function()

@@ -799,7 +799,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 			x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
 			local unitX, unitZ = behaviour.lineAtX, behaviour.lineAtZ
 			local new = behaviour.called ~= LINE.fightId or not behaviour.fightX --after a stepBack too (order 61)
-			local stepping = frame < (behaviour.stepUntil or 0)
+			local stepping = self:Steps(behaviour, frame)
 			local moved = new or Toolbox.DistanceSquared(x, z, behaviour.fightX, behaviour.fightZ) > far
 			local _, _, may = tactictm:MayGo(behaviour, x, z, LINE, BLOB)
 			local over = false --beyond the line, and it may (order 95): not under an enemy tower, it would step back
@@ -826,6 +826,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, out)
 				behaviour.outX, behaviour.outZ = over and x or nil, over and z or nil --before the gate looks
 				behaviour:Order(command, x, z, timeout, leak and "leak" or "fight")
 				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
+				behaviour.stepUntil = 0
 				behaviour.lineX, behaviour.waitX = nil, nil --back to its place after the fight, or it waits where it is then
 				ordered = ordered + 1
 			elseif unitX and moved and DebugGM.BLACKBOX then --it steps back
@@ -1226,7 +1227,8 @@ function MilitaryTM:linePlace(behaviour, x, z, frame, always)
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
 	local out = unitX and post == GUARD_KEY and tactictm:BehindLine(unitX, unitZ) == false
-	if unitX and (always or moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
+	if unitX and (always or moved or away or out) and not self:Steps(behaviour, frame) then
+		behaviour.stepUntil = 0
 		local timeout = behaviour:TimeoutTo(unitX, unitZ, goX, goZ)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = goX, goZ, timeout
 		local why = post == FRONT_KEY and tactictm:armyWhy() or "place"
