@@ -1,0 +1,155 @@
+shard_include("toolbox")
+shard_include("debug_gm")
+
+--the enemy groups that come to our line, foretold (order 146, 6, pandaro), methods of TacticTM: the black box only, no choice
+--reads it. A group is a blob of the ground of EnemyAM that hits the ground. It comes when it is ahead of the line and, at
+--its velocity of now, crosses our section of it, at two turns of the army in a row and closer at the second: its trip
+--starts, a line incoming event=start, with where and when it gets there, what we have there by then and whether we
+--hold by the count of the line (fallenLook: ControlAM:LocalRatio over holdAt). It ends, a line event=end, when the group:
+--  arrive: is behind the line, or a cell from a cell of our section, its radius less;
+--  back: goes away, a cell farther from the line than it had come;
+--  joined, gone: is no more, with another group on its last cell or with none; noline: there is no line of ours.
+--The same group again only once it has been as far from the line as at the start of its trip.
+--The line is read as it is: asking for it (Line, Ahead) may make it again
+
+local NONE = {} ---@type table[]
+
+function TacticTM:initIncoming()
+	self.TRIPS = {} ---@type table<integer, table?> blob id of a group -> its trip, or what is known before it and after it
+	self.tripTurn = 0 ---@type integer
+end
+
+--where who is at x, z with the velocity vx, vz crosses our section of the line, and after how many seconds; nil if it does not
+function TacticTM:crossing(x, z, vx, vz)
+	local LX, LZ, first, atX, atZ = self.LINE_X, self.LINE_Z, math.huge, nil, nil
+	for n = 1, self.lineCount - 1 do
+		local alongX, alongZ, fromX, fromZ = LX[n + 1] - LX[n], LZ[n + 1] - LZ[n], LX[n] - x, LZ[n] - z
+		local cross = vx * alongZ - vz * alongX --0: along it
+		local t = cross ~= 0 and (fromX * alongZ - fromZ * alongX) / cross or -1
+		local s = cross ~= 0 and (fromX * vz - fromZ * vx) / cross or -1
+		if t > 0 and t < first and s >= 0 and s <= 1 then
+			local crossX, crossZ = x + vx * t, z + vz * t
+			local across = crossZ * self.cutWayX - crossX * self.cutWayZ
+			if across >= self.cutLow and across <= self.cutHigh then
+				first, atX, atZ = t, crossX, crossZ
+			end
+		end
+	end
+	return atX, atZ, first
+end
+
+function TacticTM:onOurLine(BLOB, ahead) --see arrive at the top
+	if ahead <= 0 then
+		return true
+	end
+	local POS, reach = BLOB.POS, BLOB.radius + self.ai.gridgm.gridSize
+	for n = 1, self.frontCount do
+		if Toolbox.DistanceSquared(POS.x, POS.z, self.FRONT_X[n], self.FRONT_Z[n]) <= reach * reach then
+			return true
+		end
+	end
+	return false
+end
+
+--at the end of the turn of the army (armyTurn)
+function TacticTM:incomingTurn(frame)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local TRIPS, grid, turn = self.TRIPS, self.ai.gridgm, self.tripTurn + 1
+	self.tripTurn = turn
+	local noLine = self.frontCount == 0
+	for _, BLOB in ipairs(noLine and NONE or self.ai.enemyam:Blobs("G")) do
+		local POS, VELOCITY = BLOB.POS, BLOB.VELOCITY
+		if EnemyAM.BlobThreat(BLOB, "G") > 0 then
+			local TRIP = TRIPS[BLOB.id] or { state = "far", farthest = 0 }
+			TRIPS[BLOB.id] = TRIP
+			local ahead = self:aheadOfLine(POS.x, POS.z)
+			TRIP.turn, TRIP.cell = turn, grid:RawPosToIndex(POS.x, POS.z) or -1
+			TRIP.x, TRIP.z, TRIP.metal = POS.x, POS.z, BLOB.metal
+			if TRIP.state == "coming" then
+				local away = VELOCITY.x * self.wayX + VELOCITY.z * self.wayZ > 0
+				TRIP.least = math.min(TRIP.least, ahead)
+				if self:onOurLine(BLOB, ahead) then
+					self:tripEnd(BLOB.id, TRIP, "arrive", frame)
+				elseif away and ahead > TRIP.least + grid.gridSize then
+					self:tripEnd(BLOB.id, TRIP, "back", frame)
+				end
+			elseif ahead > 0 and ahead >= TRIP.farthest then
+				local toX, toZ, seconds = self:crossing(POS.x, POS.z, VELOCITY.x, VELOCITY.z)
+				if toX and TRIP.state == "seen" and ahead < TRIP.last then
+					self:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
+				else
+					TRIP.state = toX and "seen" or "far"
+				end
+			end
+			TRIP.last = ahead
+		end
+	end
+	for id, TRIP in pairs(TRIPS) do
+		if TRIP.turn ~= turn then
+			if TRIP.state == "coming" then
+				local joined = not noLine and self.ai.enemyam:BlobAt("G", TRIP.cell)
+				self:tripEnd(id, TRIP, noLine and "noline" or joined and "joined" or "gone", frame)
+			end
+			TRIPS[id] = nil
+		end
+	end
+end
+
+--"[SGO bb] <frame> <team> incoming event=start group=812 metal=1500 threat=1400 units=9 fromcell=212 cell=198 x=3000 z=2500
+--secs=24.0 ahead=1300 speed=55 state=line ours=2000 intime=1500 theirs=1600 ratio=1.25 holdratio=0.80 holds=yes": the group (the id of its
+--blob), its metal, what of it hits the ground and its units (seen, or guessed), its cell; the cell and the
+--place where it crosses the line and after how many seconds; how far ahead of the line it is, elmos, and its
+--speed; the state of the army (State); there, after those seconds, ours, theirs and their ratio as the line counts them (99 at
+--most), and of our army the metal that gets there by then; holdRatio there and if the ratio is not under it
+function TacticTM:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
+	local grid, ARMY = self.ai.gridgm, self.ai.militarytm.LINES[Toolbox.FRONT_KEY] ---@type table, table?
+	TRIP.state, TRIP.frame, TRIP.farthest, TRIP.least = "coming", frame, ahead, ahead
+	TRIP.toCell, TRIP.seconds = grid:RawPosToIndex(toX, toZ) or -1, seconds
+	local force, inTime = ARMY and MilitaryTM.LineMetal(ARMY) or 0, 0
+	for n = 1, ARMY and ARMY.count or 0 do
+		local behaviour = ARMY.MEMBERS[n]
+		local x, z = behaviour:Position()
+		if x and Toolbox.Distance(x, z, toX, toZ) <= behaviour.UNIT.speed * seconds then
+			inTime = inTime + MilitaryTM.FightMetal(behaviour.UNIT)
+		end
+	end
+	local ratio, ours, theirs = self.ai.controlam:LocalRatio(toX, toZ, self.teamId, force, seconds, true)
+	local holdRatio = self:holdAt(toX, toZ)
+	local text = "event=start group=%d metal=%d threat=%d units=%d fromcell=%d cell=%d x=%d z=%d secs=%.1f ahead=%d speed=%d"
+		.. " state=%s ours=%d intime=%d theirs=%d ratio=%.2f holdratio=%.2f holds=%s"
+	text = string.format(
+		text,
+		BLOB.id,
+		BLOB.metal,
+		EnemyAM.BlobThreat(BLOB, "G"),
+		BLOB.KNOWN.count + BLOB.GUESS.count,
+		TRIP.cell,
+		TRIP.toCell,
+		toX,
+		toZ,
+		seconds,
+		ahead,
+		Toolbox.Distance(0, 0, BLOB.VELOCITY.x, BLOB.VELOCITY.z),
+		self:State(),
+		ours,
+		inTime,
+		theirs,
+		math.min(ratio, 99),
+		holdRatio,
+		ratio >= holdRatio and "yes" or "no"
+	)
+	DebugGM.BB(frame, self.teamId, "incoming", text)
+end
+
+--"[SGO bb] <frame> <team> incoming event=end group=812 metal=1450 cell=199 x=3050 z=2480 secs=26.0 end=arrive tocell=198 tosecs=24.0": how
+--it ended (see the top), where the group is or was last, its metal then, the seconds from the start of the trip; and the
+--cell and the seconds foretold
+function TacticTM:tripEnd(id, TRIP, why, frame)
+	TRIP.state = "far"
+	local text = "event=end group=%d metal=%d cell=%d x=%d z=%d secs=%.1f end=%s tocell=%d tosecs=%.1f"
+	local seconds = (frame - TRIP.frame) / Toolbox.SECOND
+	text = string.format(text, id, TRIP.metal, TRIP.cell, TRIP.x, TRIP.z, seconds, why, TRIP.toCell, TRIP.seconds)
+	DebugGM.BB(frame, self.teamId, "incoming", text)
+end
