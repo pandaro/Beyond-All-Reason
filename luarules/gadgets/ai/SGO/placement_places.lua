@@ -414,8 +414,9 @@ end
 --decision 78: of the cells next to the base that may open (BuildingsTM:candidates), the one next to the cell the role
 --prefers the most (BuildingsTM:NearRole), then the closest to the middle of the base; without a cell next to one it
 --prefers, the closest; without a cell next to the base that may open, the closest of the ones around the middle of the
---base. The first cell of the base, around the start, the closest to the start and its extractors. The cell and the role
---of the cell next to it that chose it ("start" for the first one, nil without one)
+--base. The first cell of the base, around the start, the closest to the start and its extractors. A lab of planes goes
+--behind: the closest to the point as far from the base as the enemies are, on the other side of it (order 145, pandaro).
+--The cell and the role of the cell next to it that chose it ("start" for the first one, nil without one)
 function PlacementTM:bestCandidate(role, defID, UNIT)
 	local buildingstm = self.ai.buildingstm
 	local first = buildingstm:firstCell() == nil
@@ -428,9 +429,16 @@ function PlacementTM:bestCandidate(role, defID, UNIT)
 	if not baseX or not baseZ then
 		return
 	end
-	local best, near = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role), baseX, baseZ)
+	local x, z = baseX, baseZ
+	if role == "lab" and self.ai.labstm:LabKind(defID) == "air" then
+		local enemyX, enemyZ = self.ai.enemyam:MiddleBase()
+		if enemyX and enemyZ then
+			x, z = 2 * baseX - enemyX, 2 * baseZ - enemyZ
+		end
+	end
+	local best, near = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role), x, z)
 	if not best and not first then
-		best = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role, baseX, baseZ, true), baseX, baseZ)
+		best = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role, baseX, baseZ, true), x, z)
 	end
 	return best, first and "start" or near
 end

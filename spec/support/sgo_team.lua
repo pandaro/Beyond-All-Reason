@@ -1390,6 +1390,10 @@ local function newAI(world)
 		Candidates = function()
 			return nil
 		end,
+		ExitMtype = function(self, labDefId) -- its own, on the BUILDS and the Candidates of now
+			local LOTS = { ai = ai, EXIT_MTYPES = {}, Candidates = self.Candidates }
+			return world.env.LotsGM.ExitMtype(LOTS, labDefId)
+		end,
 	}
 	ai.labstm = {
 		UNREACHED = {}, -- no choice of a unit yet (labs_composition.lua)

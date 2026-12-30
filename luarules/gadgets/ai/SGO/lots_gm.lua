@@ -1,5 +1,5 @@
 --the purpose of every unit that a lab makes, from its data (ArmyGM), and for every lab the units of each purpose that it
---can build, the cheapest first; the kind of a unit (KindOfUnit) and of a scout (ScoutKind), and if a unit is of level 2
+--can build, the cheapest first, and the mobility that tells if they get out of it (ExitMtype); the kind of a unit (KindOfUnit) and of a scout (ScoutKind), and if a unit is of level 2
 --(IsAdvanced) or a lab of level 3 (IsT3). They depend only on the unit data; which unit to make, and when, is
 --for LabsTM
 LotsGM = class(Module)
@@ -45,6 +45,7 @@ end
 function LotsGM:Init()
 	self.PURPOSE_OF = {} ---@type table<integer, string?> unit def ID -> its purpose; nil if it has none
 	self.CANDIDATES = {} ---@type table<integer, table<string, integer[]>> lab def ID -> purpose -> unit def IDs by cost
+	self.EXIT_MTYPES = {} ---@type table<integer, string|false> lab def ID -> what ExitMtype gives, false for nil
 	self:classify()
 	self:candidates()
 end
@@ -206,4 +207,35 @@ end
 function LotsGM:Candidates(labDefId, purpose)
 	local LISTS = self.CANDIDATES[labDefId]
 	return LISTS and LISTS[purpose]
+end
+
+--the mobility that tells if the units of the lab get out of a place (order 145, pandaro: "if the builder gets out the lab
+--is all right"): the one of its own builder, the first of Candidates (armcv for armvp, not armbeaver); of a lab without
+--builders, of level 3, the one of the most of its units, the first of two with as many. Once a lab; nil if it makes nothing
+function LotsGM:ExitMtype(labDefId)
+	local known = self.EXIT_MTYPES[labDefId]
+	if known ~= nil then
+		return known or nil
+	end
+	local DEFS, UNITS = self.ai.armygm.DEFS, self.ai.armygm.UNITS
+	local BUILDERS = self:Candidates(labDefId, "builder")
+	local found = BUILDERS and BUILDERS[1] and DEFS[BUILDERS[1]].mtype ---@type string?
+	if not found then
+		local COUNT, most = {}, 0 ---@type table<string, integer?>, integer
+		for _, name in ipairs(DEFS[labDefId].BUILDS) do
+			local mtype = UNITS[name] and UNITS[name].mtype ---@type string?
+			if mtype then
+				COUNT[mtype] = (COUNT[mtype] or 0) + 1
+				most = math.max(most, COUNT[mtype])
+			end
+		end
+		for _, name in ipairs(DEFS[labDefId].BUILDS) do
+			local mtype = UNITS[name] and UNITS[name].mtype ---@type string?
+			if not found and mtype and COUNT[mtype] == most then
+				found = mtype
+			end
+		end
+	end
+	self.EXIT_MTYPES[labDefId] = found or false
+	return found
 end

@@ -79,6 +79,30 @@ describe("SGO LabsTM, the kind of lab", function()
 		assert.are.near(0.05, SCORES.armhp, 1e-9)
 	end)
 
+	-- order 145, S2 (pandaro)
+	for first, SITELESS in pairs({
+		armvp = { "armsy", "armhp", "armlab" },
+		armap = { "armsy", "armhp", "armlab", "armvp" }, -- no place for a lab of the land: the lab of planes
+		armlab = { "armsy", "armhp", "armlab", "armvp", "armap" }, -- none at all: the one of FactionLists
+	}) do
+		it("takes as the first one " .. first .. " without a place for " .. table.concat(SITELESS, ", "), function()
+			for _, name in ipairs(SITELESS) do
+				world.siteless[ids[name]] = true
+			end
+			assert.are.equal(first, world.DEFS[labstm:FirstLab("arm")].name)
+		end)
+	end
+
+	it("takes a shipyard that reaches before the lab of planes, not one that does not", function()
+		for _, name in ipairs({ "armlab", "armvp", "armhp" }) do
+			world.siteless[ids[name]] = true
+		end
+		world.shares = { shp = { 0.8, 0.9 } }
+		assert.are.equal("armsy", world.DEFS[labstm:FirstLab("arm")].name)
+		world.stuck = { shp = true }
+		assert.are.equal("armap", world.DEFS[labstm:FirstLab("arm")].name)
+	end)
+
 	it("has these scores, to the last digit, in this order", function()
 		world.siteless[ids.armsy] = true
 		world.shares = { bot = { 0.9, 1 }, veh = { 0.8, 0.9 }, hov = { 1, 1 } }

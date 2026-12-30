@@ -165,6 +165,29 @@ describe("SGO PlacementTM", function()
 			assert.same({}, TRIED)
 		end)
 
+		-- order 145, S2 (pandaro)
+		it("is behind the base for a lab of planes, on the side far from the enemies", function()
+			local POS = world.grid.CELLS[world.grid:GridToIndex(2, 2)].POS
+			buildingstm:open(world.grid:GridToIndex(2, 2), "solar", ids.armsolar)
+			world.ai.alliesam.Base = function()
+				return POS.x, POS.z
+			end
+			world.ai.labstm.LabKind = function(_, defId)
+				return defId == ids.armlab and "air" or "land"
+			end
+			local enemyX = nil ---@type integer?
+			world.ai.enemyam.MiddleBase = function()
+				return enemyX, POS.z
+			end
+			local function column()
+				return (world.grid:IndexToGrid(world.grid:RawPosToIndex(placementtm:LabSite(ids.armlab, builder.UNIT))))
+			end
+			enemyX = 10000
+			assert.equal(1, column())
+			enemyX = -10000
+			assert.is_true(column() > 2)
+		end)
+
 		it("is within the build distance of the nano turret, for a lab of any level", function()
 			nano(701, 3, 2)
 			world.DEFS[ids.armnanotc].buildDistance = 400

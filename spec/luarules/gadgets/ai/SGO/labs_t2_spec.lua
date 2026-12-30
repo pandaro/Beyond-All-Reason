@@ -609,6 +609,15 @@ describe("SGO the level 2", function()
 			T1:OwnerDead()
 			SgoTeam.dead(world, T1.id)
 			assert.are.same({ ids.armlab, "nolab" }, { labstm:T1Again() })
+			-- order 145: a lab of planes that is the first of the team is its T1 lab
+			world.env.Toolbox.MakesAir = function()
+				return true
+			end
+			local REC = { id = 990, UNIT = { defId = ids.armlab, techLevel = 1 }, ready = false }
+			labstm.LABS[990] = REC
+			assert.is_nil(labstm:T1Again())
+			REC.UNIT.defId = ids.armalab
+			assert.are.same({ ids.armlab, "nolab" }, { labstm:T1Again() })
 			local commander = builderstm.BUILDERS[10]
 			assert.is_true(builderstm:tryT1Again(commander, true))
 			assert.is_nil(labstm:T1Again()) -- taken by a builder

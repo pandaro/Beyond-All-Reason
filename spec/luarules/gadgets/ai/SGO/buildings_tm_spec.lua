@@ -363,8 +363,8 @@ describe("SGO BuildingsTM", function()
 		end)
 	end)
 
-	-- order 61 (pandaro): a place of a lab only if from the point out of its door the units it makes reach the middle of
-	-- the map (512, 384), with every mobility of them but the air. The cell 2, 2: its door to the east
+	-- order 61 (pandaro): a place of a lab only if from the point out of its door its builder (order 145) reaches the middle
+	-- of the map (512, 384). The cell 2, 2: its door to the east
 	describe("the way out of a lab", function()
 		local CLOSED ---@type table<string, true> "mtype x z" of the doors from which the mtype does not pass
 		local PLACES ---@type number[] of armlab in the cell 2, 2
@@ -416,6 +416,21 @@ describe("SGO BuildingsTM", function()
 			CLOSED.bot = true
 			assert.is_false(buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER))
 			assert.is_nil(world.ai.placementtm:LabSite(ids.armlab, COMMANDER))
+		end)
+
+		-- order 145, S2
+		it("is good if the builder of the lab gets out, whatever the others do; not if it does not", function()
+			local UNITS = world.ai.armygm.UNITS
+			local own, other = UNITS.armck, { defId = 9001, name = "armamph", mtype = "amp" }
+			UNITS.armamph, world.DEFS[ids.armlab].BUILDS = other, { "armamph", "armck", "armpw" }
+			world.ai.lotsgm.Candidates = function(_, labDefId, purpose)
+				return labDefId == ids.armlab and purpose == "builder" and { own.defId } or nil
+			end
+			CLOSED.amp = true
+			assert.is_true(buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER))
+			buildingstm.LAB_EXITS = {}
+			CLOSED.amp, CLOSED[own.mtype] = nil, true
+			assert.is_false(buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER))
 		end)
 
 		it("a lab of vehicles and one of bots on the same cell: different", function()

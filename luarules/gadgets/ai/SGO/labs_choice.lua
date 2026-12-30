@@ -22,7 +22,8 @@ local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
 --planes, here only. On, once an advanced lab of ours is finished (T2Finished), the T1 lab of planes of the faction
 --(labOfKind), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
 --every lab (PlacementTM:Place, the cell of LabSite: one place, none to choose among). Off, no lab of planes, as before.
---Off since order 79 (pandaro: for now no lab of planes)
+--Off since order 79 (pandaro: for now no lab of planes). Whatever the switch, the lab of planes is the first lab of a team
+--where no lab of the land has a place (FirstLab, order 145, pandaro)
 local AIR_LAB = false
 
 local spGetGameFrame = Spring.GetGameFrame
@@ -37,13 +38,13 @@ function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
 	self.scoutLab = nil ---@type table|false|nil the first lab of the team while it makes them; nil before, false after
 end
 
---the T1 labs that COMMANDER builds (the hovers are 1.5), but the ones that make planes: their UNITs
-function LabsTM:labKinds(COMMANDER)
+--the T1 labs that COMMANDER builds (the hovers are 1.5), but the ones that make planes, or with air only them: their UNITs
+function LabsTM:labKinds(COMMANDER, air)
 	local UNITS = self.ai.armygm.UNITS
 	local LIST = {}
 	for _, name in ipairs(COMMANDER.BUILDS) do
 		local UNIT = UNITS[name] ---@type table?
-		if UNIT and UNIT.isFactory and UNIT.techLevel < 2 and not Toolbox.MakesAir(UNIT, UNITS) then
+		if UNIT and UNIT.isFactory and UNIT.techLevel < 2 and Toolbox.MakesAir(UNIT, UNITS) == (air == true) then
 			LIST[#LIST + 1] = UNIT
 		end
 	end
@@ -172,11 +173,23 @@ function LabsTM:ChooseLab(side, EXCEPT, fallback)
 	return chosen, RECORDS
 end
 
---the first lab of the team, for BuildersTM when the side is known: the lab of FactionLists if no lab is placed. Its
---line is written always
+--the first lab of the team, for BuildersTM when the side is known: the one of ChooseLab; where no lab of the land has a
+--place and no shipyard reaches a target, the lab of planes, behind the base (PlacementTM:bestCandidate; order 145,
+--pandaro); the lab of FactionLists if no lab is placed. Its line is written always
 function LabsTM:FirstLab(side)
 	local defId, RECORDS = self:ChooseLab(side, nil, true)
 	local FACTION = FactionLists[side]
+	local COMMANDER = FACTION and self.ai.armygm.UNITS[FACTION.commander] ---@type table?
+	local kept = not COMMANDER or RECORDS[1] ~= nil and RECORDS[1].score > 0
+	for _, REC in ipairs(RECORDS) do
+		kept = kept or REC.x ~= nil and self:LabKind(REC.UNIT.defId) == "land"
+	end
+	for _, UNIT in ipairs(not kept and self:labKinds(COMMANDER, true) or {}) do
+		if self.ai.placementtm:LabSite(UNIT.defId, COMMANDER) then
+			defId = UNIT.defId
+			break
+		end
+	end
 	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
 	defId = defId or DEFAULT and DEFAULT.defId
 	self:labLine("first", defId, RECORDS)

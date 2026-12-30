@@ -261,6 +261,18 @@ describe("SGO LotsGM", function()
 			assert.same({ "corack", "corfast" }, names("coralab", "builder"))
 		end)
 
+		-- order 145, S2 (pandaro)
+		it("say with which mobility they get out: the first builder's, else the one of the most", function()
+			local DEFS, UNITS = lotsgm.ai.armygm.DEFS, lotsgm.ai.armygm.UNITS
+			local own = UNITS.armck.mtype
+			UNITS.armpw.mtype, UNITS.armrock.mtype, UNITS.armck.mtype = "hov", "hov", "veh"
+			assert.equal("veh", lotsgm:ExitMtype(ids.armlab))
+			lotsgm.CANDIDATES[ids.armlab].builder, lotsgm.EXIT_MTYPES = nil, {}
+			DEFS[ids.armlab].BUILDS = { "armck", "armpw", "armrock" }
+			assert.equal("hov", lotsgm:ExitMtype(ids.armlab))
+			UNITS.armck.mtype = own
+		end)
+
 		it("are made for the factories only", function()
 			assert.is_nil(lotsgm:Candidates(ids.armpw, "army"))
 		end)

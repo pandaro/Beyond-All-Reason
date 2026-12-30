@@ -1243,13 +1243,13 @@ function BuildingsTM:canOpen(i, role, defID, UNIT, weighed, unitID)
 end
 
 --order 61 (pandaro): the places of a lab defID in the cell i (PlacesGM:Places) whose door opens on a way out: from the
---point just out of the door (one square of PlacesGM past the footprint, on the side of the door) the units it makes
---reach the middle of the map (MapGM:Reachable) with every mobility among them but the air, read from the units (so
---with the most restricted one too); a mobility with no component at the middle of the map (a shipyard, the middle on
---land) is not looked at. By place, true if it opens: made once a cell and a lab, a line labexit in the black box for
---every place that does not (cell, place, lab, the mobility, x and z out of its door)
+--point just out of the door (one square of PlacesGM past the footprint, on the side of the door) the builder of the lab
+--reaches the middle of the map (LotsGM:ExitMtype, order 145; MapGM:Reachable); planes always, and a mobility with no
+--component at the middle of the map (a shipyard, the middle on land). By place, true if it opens: made
+--once a cell and a lab, a line labexit in the black box for every place that does not (cell, place, lab, the mobility, x
+--and z out of its door)
 function BuildingsTM:labExits(i, defID)
-	local placesgm, mapgm, armygm = self.ai.placesgm, self.ai.mapgm, self.ai.armygm
+	local placesgm, mapgm = self.ai.placesgm, self.ai.mapgm
 	local PLACES = placesgm:Places("lab", defID, i)
 	if not PLACES then
 		return NO_PLACES
@@ -1259,26 +1259,20 @@ function BuildingsTM:labExits(i, defID)
 	if BY_LAB[defID] then
 		return BY_LAB[defID]
 	end
-	local OPENS, LAB = {}, armygm.DEFS[defID] ---@type boolean[], table?
+	local OPENS, mtype = {}, self.ai.lotsgm:ExitMtype(defID) ---@type boolean[], string?
 	BY_LAB[defID] = OPENS
 	local facing = placesgm:FacingOf(i)
 	local halfX, halfZ = placesgm:HalfOf(defID, facing)
 	local doorX, doorZ = PlacesGM.DOOR_X[facing], PlacesGM.DOOR_Z[facing]
 	local middleX, middleZ = self.ai.gridgm.elmoMapSizeX / 2, self.ai.gridgm.elmoMapSizeZ / 2
+	local looked = mtype and mtype ~= "air" and mapgm:ComponentAt(mtype, middleX, middleZ) > 0
 	for n = 1, #PLACES / 2 do
 		local x = PLACES[2 * n - 1] + doorX * (halfX + SQUARE)
 		local z = PLACES[2 * n] + doorZ * (halfZ + SQUARE)
-		local closed = nil ---@type string?
-		for _, name in ipairs(LAB and LAB.BUILDS or NO_PLACES) do
-			local UNIT = armygm.UNITS[name] ---@type table?
-			local mtype = UNIT and UNIT.mtype
-			if mtype and mtype ~= "air" and not closed and mapgm:ComponentAt(mtype, middleX, middleZ) > 0 then
-				closed = not mapgm:Reachable(mtype, x, z, middleX, middleZ) and mtype or nil
-			end
-		end
-		OPENS[n] = closed == nil
-		if closed and DebugGM.BLACKBOX then
-			local text = string.format("cell=%d place=%d lab=%s mtype=%s x=%d z=%d", i, n, LAB.name, closed, x, z)
+		OPENS[n] = not looked or mapgm:Reachable(mtype, x, z, middleX, middleZ)
+		if not OPENS[n] and DebugGM.BLACKBOX then
+			local name = self.ai.armygm.DEFS[defID].name
+			local text = string.format("cell=%d place=%d lab=%s mtype=%s x=%d z=%d", i, n, name, mtype, x, z)
 			DebugGM.BB(spGetGameFrame(), self.teamId, "labexit", text)
 		end
 	end

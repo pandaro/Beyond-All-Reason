@@ -195,7 +195,7 @@ end
 --builders up to the legal number (BuildersTM:LegalBuilders), then light scouts while the team has fewer than
 --T1_SCOUTS_LEAST (alive, in a lab or ordered, of any lab), up to T1_SCOUTS_MOST, then the rez it lacks (RezLack); no
 --army (T1Batch). A T1 lab is made again (T1Again) when it is wanted (T1Want: the builders of level 1 under the legal
---number, or a fusion of ours finished) and none of ours, not of planes, is alive, under way or taken by a builder. Order 95:
+--number, or a fusion of ours finished) and none of ours, not of planes but the first one of the team, is alive, under way or taken by a builder. Order 95:
 --with no lab at all, before level 2 too, it is made again whether wanted or not, or the team makes no more units (S8: by a builder, BuildersTM:makeLab, or by the
 --commander in the opening open again); an advanced one under way is waited for
 local T1_SCOUTS_LEAST = 2
@@ -235,7 +235,7 @@ function LabsTM:T1Again()
 	for _, rec in pairs(self:Labs()) do
 		if LotsGM.IsAdvanced(rec.UNIT) then
 			advanced = true
-		elseif not Toolbox.MakesAir(rec.UNIT, UNITS) then
+		elseif rec.UNIT.defId == defId or not Toolbox.MakesAir(rec.UNIT, UNITS) then
 			return nil
 		end
 	end
@@ -244,7 +244,8 @@ function LabsTM:T1Again()
 	end
 	for _, builder in ipairs(builderstm.LIST) do
 		local UNIT = builder.job == "lab" and builder.defID and DEFS[builder.defID]
-		if UNIT and not LotsGM.IsAdvanced(UNIT) and not Toolbox.MakesAir(UNIT, UNITS) then
+		local own = UNIT and (UNIT.defId == defId or not Toolbox.MakesAir(UNIT, UNITS))
+		if own and not LotsGM.IsAdvanced(UNIT) then
 			return nil
 		end
 	end
