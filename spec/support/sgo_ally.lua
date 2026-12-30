@@ -508,6 +508,12 @@ function SgoAlly.register(world, TEAMS)
 	return {
 		TEAMS = TEAMS,
 		DEAD = {},
+		Start = function(_, teamId)
+			local POS = world.starts[teamId]
+			if POS then
+				return POS.x, POS.z
+			end
+		end,
 		List = function(_, teamId, key)
 			local IDS, LIST = {}, {}
 			for unitID, unit in pairs(world.units) do

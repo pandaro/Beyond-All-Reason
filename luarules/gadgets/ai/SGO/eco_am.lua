@@ -14,7 +14,6 @@ local ROUND = 20 --@tune 10 40
 local WRECK_FIRST = 3 --the first step of the round that reads the wrecks (1 and 2: the teams and the spots)
 local CHANNEL = DebugGM.CHANNELS.ecoam ---@type integer of the drawings
 
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnitsByDefs = Spring.GetTeamUnitsByDefs
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitTeam = Spring.GetUnitTeam
@@ -206,8 +205,8 @@ function EcoAM:WorkNear(teamId, unitID, UNIT, x, z)
 	return false
 end
 
-function EcoAM:StartOf(teamId) --the cell of the start position of a team, nil if there is none
-	local x, _, z = spGetTeamStartPosition(teamId)
+function EcoAM:StartOf(teamId) --the cell of the start of a team of ours (AlliesAM:Start), nil if there is none
+	local x, z = self.ai.alliesam:Start(teamId)
 	return x and self.ai.gridgm:RawPosToIndex(x, z)
 end
 

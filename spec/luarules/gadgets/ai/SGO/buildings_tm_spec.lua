@@ -992,6 +992,14 @@ describe("SGO BuildingsTM", function()
 			assert.is_nil(buildingstm:TakeSpot(2, ids.armmex, 101))
 		end)
 
+		-- order 145, S3: in a match of many alliances the engine's start is not where the commander is born
+		it("the base is around the start that AlliesAM says, not the one of the engine", function()
+			world.ai.alliesam.Start = function()
+				return 896, 640
+			end
+			assert.are.same({ 896, 640 }, { buildingstm:basePoint() })
+		end)
+
 		it("pull the energy towards the extractors near the start", function()
 			assert.are.same({ 384, 384 }, { buildingstm:basePoint() })
 			buildingstm:TakeSpot(1, ids.armmex, 101)

@@ -258,6 +258,48 @@ describe("SGO AlliesAM", function()
 			assert.is_nil(alliesam:Unit(10))
 		end)
 
+		-- order 145, S3
+		describe("the start of a team of ours", function()
+			local function born(unitID, team, i) -- a commander of the team, in the middle of the cell i
+				local unit = world:place(unitID, "commander", team, i)
+				alliesam:UnitCreated(world:engineUnit(unitID), world.ids.commander, team)
+				return unit
+			end
+
+			local function again(frame, ffa) -- the module made again with the engine's starts at 5, 5
+				world.starts, world.frame = { { x = 5, z = 5 }, { x = 5, z = 5 } }, frame
+				world.env.BAR = { Utilities = { Gametype = {
+					IsFFA = function()
+						return ffa
+					end,
+				} } }
+				alliesam:Init()
+			end
+
+			it("is where its first commander is born, not where the engine says", function()
+				again(0, false)
+				local unit = born(10, 1, LAND)
+				local x, z = unit.x, unit.z
+				born(11, 1, LAND + 2)
+				assert.same({ x, z }, { alliesam:Start(1) })
+				assert.same({ x, z }, { alliesam:Base(1) })
+				assert.same({ 5, 5 }, { alliesam:Start(2) }) -- no commander yet
+			end)
+
+			it("is the one of the engine for a commander that comes later", function()
+				again(900, false)
+				born(10, 1, LAND)
+				assert.same({ 5, 5 }, { alliesam:Start(1) })
+			end)
+
+			it("is not known with more than two alliances till its commander is there, late too", function()
+				again(900, true)
+				assert.is_nil(alliesam:Start(1))
+				local unit = born(10, 1, LAND)
+				assert.same({ unit.x, unit.z }, { alliesam:Start(1) })
+			end)
+		end)
+
 		-- order 102: its own start is seen at the first turn
 		it("an unarmed building makes the base of its team, from its start on, till it dies or is given", function()
 			alliesam.STARTS[1], alliesam.STARTS[2] = { x = 5, z = 5 }, { x = 7, z = 7 }

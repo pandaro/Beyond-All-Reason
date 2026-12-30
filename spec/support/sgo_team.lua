@@ -1043,6 +1043,12 @@ local function newAI(world)
 		TEAMS = {}, -- the teams of the alliance, their starts and the dead ones (Players)
 		STARTS = {},
 		DEAD = {},
+		Start = function(_, team)
+			local START = world.starts[team]
+			if START then
+				return START.x, START.z
+			end
+		end,
 		-- its own (Players:Base), on the buildings of world.units and on the start that the engine says
 		Base = function(self, team)
 			local STARTS, START = self.STARTS, world.starts[team]

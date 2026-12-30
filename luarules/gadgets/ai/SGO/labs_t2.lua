@@ -33,7 +33,6 @@ local CMD_SHARE_UNIT = GameCMD and GameCMD.SHARE_UNIT
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
@@ -397,9 +396,9 @@ end
 --an extractor of the team that a unit of mtype reaches from its start, and the start from x, z (MapGM:Reachable: the
 --networks of the mobility of the map, the same that the builders use, without a path)
 function LabsTM:reachesExtractor(team, mtype, x, z)
-	local startX, _, startZ = spGetTeamStartPosition(team)
+	local startX, startZ = self.ai.alliesam:Start(team)
 	local DEFS = self.ai.armygm.DEFS
-	if not startX or startX < 0 or not self.ai.mapgm:Reachable(mtype, x, z, startX, startZ) then
+	if not startX or not self.ai.mapgm:Reachable(mtype, x, z, startX, startZ) then
 		return false
 	end
 	for _, unitID in ipairs(spGetTeamUnits(team) or NONE) do

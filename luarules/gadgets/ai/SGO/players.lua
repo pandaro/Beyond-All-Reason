@@ -2,7 +2,7 @@ shard_include("toolbox")
 shard_include("debug_gm")
 
 --the part of EnemyAM and AlliesAM that knows the players (T63a, the user, 8-9 December 2026): a card for every team, its start,
---its base and its death (STARTS, Base, DEAD), its commanders (COMMANDERS), and a line for every new thing (AddEvent). Not a module of its own:
+--its base and its death (Start, Base, DEAD), its commanders (COMMANDERS), and a line for every new thing (AddEvent). Not a module of its own:
 --EnemyAM and AlliesAM are made from it
 Players = class(Module)
 
@@ -36,6 +36,14 @@ local spIsPosInLos = Spring.IsPosInLos
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetTeamUnitCount = Spring.GetTeamUnitCount
 local spGetTeamUnitDefCount = Spring.GetTeamUnitDefCount
+
+--in a match of more than two alliances the starts of the engine are not the ones of the game: game_initial_spawn deals
+--the places again among them (game_ffa_start_setup), and tells nobody. No start is known then, but where a commander of
+--ours is born (startAt), as a player would (order 145)
+---@return boolean
+local function startsDealt()
+	return BAR ~= nil and BAR.Utilities ~= nil and BAR.Utilities.Gametype.IsFFA() == true
+end
 
 ---@class PlayerFacts what a type of unit says of the player that has it
 ---@field level integer 1, 2 or 3
@@ -184,15 +192,17 @@ end
 
 function Players:initPlayers(TEAMS) --a card for every team
 	self.PLAYERS = {} ---@type table<integer, PlayerCard>
-	self.STARTS = {} ---@type table<integer, table?> team -> { x, z }, its start; nil without one
+	self.STARTS = {} ---@type table<integer, table?> team -> { x, z }, its start (Start); nil while it is not known
+	self.BORN = {} ---@type table<integer, true?> team -> its start is where its commander was born (startAt)
 	self.FIXED = {} ---@type table<integer, table<integer, table>> team -> unit ID -> { x, z, metal }: what Base is made of
 	self.START_SEEN = {} ---@type table<integer, true?> team -> the place of its start was in our sight (lookStarts)
 	self.BASES = {} ---@type table<integer, table?> team -> { x, z }, its base; nil: to be made again (Base)
 	self.DEAD = {} ---@type table<integer, true?> team -> it is dead (lookDead); never false
 	self.LIVING_DEF = {} ---@type table<integer, integer?> team -> the type that kept it alive at the last look (hasLiving)
+	local dealt = startsDealt()
 	for _, teamId in ipairs(TEAMS) do
 		local x, _, z = spGetTeamStartPosition(teamId)
-		self.STARTS[teamId] = x and x >= 0 and { x = x, z = z } or nil
+		self.STARTS[teamId] = not dealt and x and x >= 0 and { x = x, z = z } or nil
 		self.FIXED[teamId] = {}
 		self.PLAYERS[teamId] = {
 			team = teamId,
@@ -213,6 +223,24 @@ function Players:initPlayers(TEAMS) --a card for every team
 	self.TRACKED = {} ---@type table<integer, table?> unit ID -> { team, UNIT, FACTS, finished, x, z }
 	self.GIVEN = {} ---@type table<integer, true?> unit ID -> it came from another team (unitArrived)
 	self:initCommanders()
+end
+
+--the start of the team, the one place that says it: x, z; nil while it is not known
+function Players:Start(team)
+	local START = self.STARTS[team]
+	if START then
+		return START.x, START.z
+	end
+end
+
+--a commander of the team, of ours, is there at x, z: its first one, at the start of the game or while no start is known,
+--says where the team starts (order 145)
+function Players:startAt(team, x, z)
+	if x and not self.BORN[team] and (self.game:Frame() < 1 or not self.STARTS[team]) then
+		self.BORN[team] = true
+		self.STARTS[team] = { x = x, z = z }
+		self.BASES[team] = nil
+	end
 end
 
 -- the commanders (order 142, pandaro): the ones of the teams of PLAYERS, by the events alone; a decoy is not one
@@ -313,6 +341,9 @@ function Players:toBase(team, unitID, UNIT, x, z)
 	if FIXED and x and UNIT.isImmobile and (UNIT.maxRange or 0) <= 0 and UNIT.metalCost > 0 then
 		FIXED[unitID] = { x = x, z = z, metal = UNIT.metalCost }
 		self.BASES[team] = nil
+		if not self.STARTS[team] then --not known (startsDealt): the first building of it that we know, that weighs nothing
+			self.STARTS[team], self.START_SEEN[team] = { x = x, z = z }, true
+		end
 	end
 end
 

@@ -659,6 +659,10 @@ function AlliesAM:UnitCreated(unit, unitDefId, teamId)
 	local CARD = self:entered(unitID, unitDefId, teamId, false)
 	if CARD then
 		CARD.whole = CARD.finished --nobody built it: resurrected, or the commander at the start
+		if CARD.UNIT.category == "commander" then
+			local x, _, z = spGetUnitPosition(unitID)
+			self:startAt(teamId, x, z)
+		end
 	end
 	self:playerUnit(unitID, unitDefId, teamId, CARD)
 end

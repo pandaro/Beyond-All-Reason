@@ -72,7 +72,6 @@ local spGetUnitBuildFacing = Spring.GetUnitBuildFacing
 local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
 local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetGameFrame = Spring.GetGameFrame
 
 function BuildingsTM:Name()
@@ -359,7 +358,7 @@ end
 --how many spots are free (SpotFree) for a builder of type UNIT at the start position of the team, counted up to most; 0
 --without one
 function BuildingsTM:StartSpots(UNIT, most)
-	local x, _, z = spGetTeamStartPosition(self.teamId)
+	local x, z = self.ai.alliesam:Start(self.teamId)
 	local count = 0
 	for k = 1, x and #self.SPOTS or 0 do
 		if count >= most then
@@ -1299,7 +1298,7 @@ end
 
 --x, z between the start and the extractors of ours near it, the commander's: the energy goes close to all of them
 function BuildingsTM:basePoint()
-	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
+	local startX, startZ = self.ai.alliesam:Start(self.teamId)
 	if not startX or not startZ then
 		return
 	end

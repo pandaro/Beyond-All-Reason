@@ -1230,6 +1230,26 @@ describe("SGO EnemyAM", function()
 		assert.is_nil(enemyam:Base(ENEMY))
 	end)
 
+	-- order 145, S3: with more than two alliances the engine's starts are not the real ones, and nobody tells
+	it("the base of an enemy is not known in a match of many alliances, till a building of it is", function()
+		world.starts[ENEMY] = { x = 100, z = 100 }
+		world.env.BAR = { Utilities = { Gametype = {
+			IsFFA = function()
+				return true
+			end,
+		} } }
+		enemyam:Init()
+		world:place(20, "commander", ENEMY, LAND)
+		enemyam:UnitCreated(world:engineUnit(20), world.ids.commander, ENEMY)
+		assert.is_nil(enemyam:Base(ENEMY))
+		assert.is_nil(enemyam:MiddleBase())
+		assert.is_nil(enemyam:ClosestBase(0, 0))
+		seen(21, "mex", LAND + 5)
+		local MEX = world.units[21]
+		assert.same({ MEX.x, MEX.z }, { enemyam:Base(ENEMY) })
+		assert.same({ MEX.x, MEX.z }, { enemyam:MiddleBase() })
+	end)
+
 	it("ClosestBase: the base closest to a point, of the teams alive, and its distance squared (order 95)", function()
 		enemyam.STARTS = { [ENEMY] = { x = 100, z = 100 }, [SgoAlly.ENEMY_TEAM2] = { x = 900, z = 100 } }
 		enemyam.BASES = {}
