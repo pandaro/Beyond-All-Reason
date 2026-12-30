@@ -611,6 +611,59 @@ describe("SGO tactic_target", function()
 				assert.equal(0, tactictm:comeInSight())
 			end)
 
+			-- order 144, 1 (pandaro)
+			it("on the march only what comes in sight is looked at, and what it is compared with", function()
+				local LOOKED, raceCell = {}, tactictm.raceCell
+				tactictm.raceCell = function(self, i, ...)
+					LOOKED[#LOOKED + 1] = i
+					return raceCell(self, i, ...)
+				end
+				local function turn() -- the cells of the race looked at in a turn of the march, and how many come
+					LOOKED, world.frame = {}, world.frame + 1
+					local count = tactictm:comeInSight()
+					return { count, LOOKED }
+				end
+				world.sight = { [cell(4, 3)] = true }
+				tactictm:marchStart()
+				tactictm.STACK[1] = { i = cell(1, 3) }
+				assert.same({ 0, {} }, turn())
+				world.sight[cell(2, 3)] = true
+				assert.same({ 1, { cell(2, 3), cell(1, 3) } }, turn()) -- the one of the stack is not in sight
+				assert.equal(cell(2, 3), tactictm.MARCH[1].i)
+				assert.same({ 0, {} }, turn())
+				world.sight[cell(1, 3)] = true
+				assert.same({ 1, { cell(1, 3), cell(1, 3) } }, turn())
+				assert.equal(4, (tactictm:pushVote(LINE))) -- a vote in the same frame makes it whole
+			end)
+
+			it("on the march a cell in sight for the first time comes once the sweep has it", function()
+				world.sight = {}
+				tactictm:marchStart()
+				world.sight, world.unseen = { [cell(3, 3)] = true }, { [cell(3, 3)] = true }
+				world.frame = world.frame + 1
+				assert.equal(0, tactictm:comeInSight())
+				world.frame, world.unseen = world.frame + 1, {}
+				assert.same({ 1, cell(3, 3) }, { tactictm:comeInSight(), tactictm.MARCH[1].i })
+				world.frame = world.frame + 1
+				assert.equal(0, tactictm:comeInSight())
+			end)
+
+			it("on the march a cell in sight behind the line comes when the line leaves it ahead", function()
+				local behind = true
+				local BehindLine = tactictm.BehindLine
+				tactictm.BehindLine = function(self, x, z)
+					return behind and world.grid:RawPosToIndex(x, z) == cell(3, 3) or BehindLine(self, x, z)
+				end
+				world.sight = { [cell(3, 3)] = true }
+				tactictm:marchStart()
+				world.frame = world.frame + 1
+				assert.equal(0, tactictm:comeInSight())
+				behind, world.frame = false, world.frame + 1
+				assert.same({ 1, cell(3, 3) }, { tactictm:comeInSight(), tactictm.MARCH[1].i })
+				world.frame = world.frame + 1
+				assert.equal(0, tactictm:comeInSight())
+			end)
+
 			-- order 142, 4 (pandaro)
 			it("on the march a cell seen with nothing is not looked at, nor when an enemy goes there later", function()
 				tactictm.IsEmpty = nil

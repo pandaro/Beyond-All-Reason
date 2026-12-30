@@ -33,7 +33,8 @@
 --arrived votes so only at the place that it has won, if it wins there large (tactic_victory.lua)
 --On the march there is no vote (order 141, pandaro): the cells of the race that come in our sight now (comeInSight) may go on the
 --stack of the targets (tactic_stack.lua). A cell is looked at once in a march, when it comes in sight; the ones in sight at
---its start are not; a commander when he comes in sight himself
+--its start are not; a commander when he comes in sight himself. The whole race is not made for it (order 144, pandaro): of the
+--cells not in sight yet in this march it is only asked if they are, and only the ones that are now are looked at
 --targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua), less for an
 --enemy commander (order 142, pandaro: barOf). For a start,
 --from the vote of the gather on, the enemy there is not the one read alone but the guess (order 139, pandaro): the
@@ -76,12 +77,13 @@ function TacticTM:initTargets()
 	self.CELL_TARGETS = {} ---@type table<integer, table> cell -> its record, made once: what raceCells found, its items, its vote
 	self.RACE = {} ---@type table[] the records in the race, after pushVote by the vote
 	self.raceCount = 0 ---@type integer how many in RACE
-	self.raceFrame = -1 ---@type integer the frame of RACE
+	self.raceFrame, self.raceWhole = -1, false ---@type integer, boolean the frame of RACE; of all the cells, or of some
 	self.EMPTY = {} ---@type table[] the cells kept out of RACE because they have nothing (raceCells)
 	self.votePass = 0 ---@type integer the voteCells so far
 	self.checked = 0 ---@type integer the cells looked at by the last vote (targetWins)
 	self.VOTED, self.votedCount = self.RACE, 0 ---@type table[], integer the cells of the last vote, by it, and how many
 	self.MARCH, self.march = {}, 0 ---@type table[], integer the cells of comeInSight; the marches so far
+	self.UNSEEN, self.LOOK = {}, {} ---@type integer[], integer[] of comeInSight: the cells not in our sight yet in this march; the ones to look at now
 	--the spots and the geos not ours (BuildingsTM:OpenSpots, OpenGeos) of the last raceCells
 	self.OPEN_SPOTS, self.OPEN_GEOS = {}, {} ---@type integer[], integer[]
 	self.openSpots, self.openGeos = 0, 0 ---@type integer, integer
@@ -152,14 +154,15 @@ function TacticTM:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
 	return T
 end
 
---the cells in the race in RACE, and how many (see the top); 0 without the builder of the faction or the middle of the base
-function TacticTM:raceCells()
+--the cells in the race in RACE, and how many (see the top); 0 without the builder of the faction or the middle of the base.
+--With SOME, a list of cells, only those are looked at, without what only a vote reads (the fire of the towers under way)
+function TacticTM:raceCells(SOME)
 	local ai, RACE, count = self.ai, self.RACE, 0
 	local frame = Spring.GetGameFrame()
-	if self.raceFrame == frame then
+	if self.raceFrame == frame and self.raceWhole then
 		return self.raceCount
 	end
-	self.raceFrame = frame
+	self.raceFrame, self.raceWhole = frame, not SOME
 	for id in pairs(self.BLOB_SPEED) do
 		self.BLOB_SPEED[id] = nil
 	end
@@ -175,8 +178,8 @@ function TacticTM:raceCells()
 		self:raceHolds(ai.buildingstm.GEOS, self.OPEN_GEOS, self.openGeos)
 		self:raceCommanders(UNIT, roadX, roadZ)
 	end
-	for i = 1, UNIT and baseX and ai.gridgm.gridArea or 0 do
-		local T = self:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
+	for n = 1, UNIT and baseX and (SOME and #SOME or ai.gridgm.gridArea) or 0 do
+		local T = self:raceCell(SOME and SOME[n] or n, UNIT, baseX, baseZ, roadX, roadZ)
 		if T then
 			T.raceFrame, count = frame, count + 1
 			RACE[count] = T
@@ -184,8 +187,10 @@ function TacticTM:raceCells()
 	end
 	if count > 0 then
 		self:raceEnemies()
-		self:raceYards(count)
 		self:raceOpen()
+		if not SOME then
+			self:raceYards(count)
+		end
 	end
 	local EMPTY, kept, empty = self.EMPTY, 0, 0
 	for n = 1, count do
@@ -420,25 +425,62 @@ function TacticTM:stopLine(T, frame)
 end
 
 --the cells of the race that come in our sight now, the first time in this march, in MARCH; how many. One with a commander
---when he comes in sight himself, whatever the cell (order 142, pandaro)
+--when he comes in sight himself, whatever the cell (order 142, pandaro). Only of the ones not in sight yet in this march
+--(UNSEEN) it is asked if they are, and only the ones that are now are looked at (order 144, pandaro: raceCells with SOME).
+--One behind the line is in no race: it comes when the line leaves it ahead, if it is in sight then
 function TacticTM:comeInSight()
-	local MARCH, march, count = self.MARCH, self.march, 0
-	for n = 1, self:raceCells() do
-		local T = self.RACE[n]
-		local comes = T.march ~= march and self.ai.scoutedam:InSight(T.i)
-		T.march = comes and march or T.march
-		if T.com then
-			comes = self.COM_MARCH[T.com] ~= march and self.ai.enemyam:InLos(T.com)
-			self.COM_MARCH[T.com] = comes and march or self.COM_MARCH[T.com]
+	local scoutedam, enemyam, march = self.ai.scoutedam, self.ai.enemyam, self.march
+	local UNSEEN, LOOK, MARCH, COM_MARCH = self.UNSEEN, self.LOOK, self.MARCH, self.COM_MARCH
+	local CELLS, left, look, count = self.ai.gridgm.CELLS, 0, 0, 0
+	for n = 1, #UNSEEN do
+		local i = UNSEEN[n]
+		local POS = CELLS[i].POS
+		if scoutedam:InSight(i) and self:BehindLine(POS.x, POS.z) == false then
+			look = look + 1
+			LOOK[look] = i
+		else
+			left = left + 1
+			UNSEEN[left] = i
+		end
+	end
+	Toolbox.ClearTail(UNSEEN, left)
+	local came = look
+	for com in pairs(enemyam.COMMANDERS) do
+		local x, z = nil, nil ---@type number?, number?
+		if COM_MARCH[com] ~= march and enemyam:InLos(com) then
+			x, z = enemyam:CommanderAt(com)
+		end
+		local i = x and self.ai.gridgm:RawPosToIndex(x, z)
+		if i then
+			look = look + 1
+			LOOK[look] = i
+		end
+	end
+	if look == 0 then
+		Toolbox.ClearTail(MARCH, 0)
+		return 0
+	end
+	for _, S in ipairs(self.STACK) do --what the ones that come are compared with, as they are now (stackEstimate)
+		if not S.com then
+			look = look + 1
+			LOOK[look] = S.i
+		end
+	end
+	Toolbox.ClearTail(LOOK, look)
+	self:raceCells(LOOK)
+	for n = 1, look do
+		local T = self:raceAt(LOOK[n])
+		local comes = T ~= nil and n <= came
+		if T and T.com then
+			comes = COM_MARCH[T.com] ~= march and enemyam:InLos(T.com)
+			COM_MARCH[T.com] = comes and march or COM_MARCH[T.com]
+		elseif not T and n <= came and not scoutedam:Seen(LOOK[n]) then --in sight for the first time: in the race once ScoutedAM has it
+			left = left + 1
+			UNSEEN[left] = LOOK[n]
 		end
 		if comes then
 			count = count + 1
 			MARCH[count] = T
-		end
-	end
-	for _, T in ipairs(self.EMPTY) do --seen with nothing: an enemy that goes there later does not make it come in sight
-		if T.march ~= march and self.ai.scoutedam:InSight(T.i) then
-			T.march = march
 		end
 	end
 	Toolbox.ClearTail(MARCH, count)
@@ -447,6 +489,9 @@ end
 
 function TacticTM:marchStart() --a push starts, or goes on from a place won, or back to a target left: the cells in our sight are looked at already
 	self.march = self.march + 1
+	for i = 1, self.ai.gridgm.gridArea do
+		self.UNSEEN[i] = i
+	end
 	self:comeInSight()
 end
 

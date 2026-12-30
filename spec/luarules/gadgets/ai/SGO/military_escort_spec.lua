@@ -3090,6 +3090,9 @@ describe("SGO military_escort", function()
 				end
 				world.frame = world.frame or 0
 				world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+				tactictm.BehindLine = function() -- the cells of PUSHABLE are in the race, wherever the line is
+					return false
+				end
 			end)
 
 			it("better and closer: it goes on top, with no vote; the black box says both", function()
