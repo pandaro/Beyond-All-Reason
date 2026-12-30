@@ -3712,6 +3712,249 @@ describe("SGO military_escort", function()
 		end)
 
 		-- order 56 (pandaro): a push is weighed with scouts, lost ones too, never blind
+		-- order 144, 6 (pandaro): tactic_cover.lua. The army has arrived at the spot 5, in the cell 9, that a tower at the spot 6, in
+		-- the cell 12, covers: 380 and the margin, 418. Twice holdRatio is 1
+		describe("arrived under a known enemy tower", function()
+			local LINE, UNIT, ratios ---@type table, table, table<integer, number> x of a spot -> the ratio there
+
+			local function known(id, x, z)
+				local i = world.grid:RawPosToIndex(x, z)
+				world.statics[id] = { id = id, INDEX = i, UNIT = UNIT, POS = { x = x, z = z } }
+			end
+
+			local function fires(x, z) -- the known tower that reaches x, z itself, with the margin
+				for id, TOWER in pairs(world.statics) do
+					if (TOWER.POS.x - x) ^ 2 + (TOWER.POS.z - z) ^ 2 <= (380 * 1.1) ^ 2 then
+						return id
+					end
+				end
+			end
+
+			local function turn(frame) -- of the army, whole; hit, while there is a tower: no place is won
+				world.frame = frame
+				LINE.PHASE.hurt = LINE.PHASE.hurt + (next(world.statics) and 1 or 0)
+				postTurn()
+				if militarytm.LINES[0] then
+					militarytm:linePush(LINE, frame)
+					militarytm:linePlaces(LINE, frame)
+				end
+				tactictm:pushStart(frame)
+			end
+
+			local function given(first) -- the orders from the first on: how many, all by that command and out of the fire
+				local command, clear = nil, true
+				for n = first, #world.orders do
+					local order = world.orders[n]
+					command = command == nil and order.commands[1] or command == order.commands[1] and command
+					clear = clear and not fires(order.params[1][1], order.params[1][3])
+				end
+				return #world.orders - first + 1, command, clear
+			end
+
+			before_each(function()
+				postTurn()
+				M.moveTo(list, 300, 300)
+				SQUAD.MEMBERS = { list[1], list[2], list[3] }
+				LINE = frontLine(3)
+				LINE.reach, LINE.holdFrame, LINE.fallen, LINE.units = 0, 0, 0, 3
+				UNIT = setmetatable(
+					{ RANGE = { G = 380, A = 0, S = 0, W = 0 } },
+					{ __index = world.DEFS[world.ids.armllt] }
+				)
+				ratios = { [600] = 1.5, [900] = 1.5 }
+				militarytm.Estimate = function(_, _, x)
+					return ratios[x] or 1.5
+				end
+				world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+				world.ai.builderstm.VictoryBuilder = function()
+					return {}, true
+				end
+				PUSHABLE, world.sight = { 5 }, {}
+				world.frame = 100
+				tactictm:pushStart(100)
+				assert.equal(5, pushed())
+				PUSHABLE = { 5, 6 }
+				M.moveTo(list, 600, 600)
+				known(700, 900, 600)
+				world.threat[9], world.threat[12] = 85, 85
+				tactictm:pushArrives(LINE, 200)
+			end)
+
+			it("it wins there: the tower is the target at once, no gather; the place stays under it", function()
+				turn(200)
+				assert.same({ 6, "advance", false }, { pushed(), tactictm.phase, tactictm.stands })
+				assert.same({ 9, 12 }, { tactictm.STACK[1].i, tactictm.STACK[2].i })
+				assert.same({ 900, 600 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+				assert.equal(1, #M.lines("push spot=6 .* event=switch .* why=tower from=9 to=12 "))
+				local START = "covered event=start choice=take cell=9 x=600 z=600 tower=700 def=armllt towercell=12 range=380"
+					.. " far=300 hit=no estimate=1.50 bar=1.00 units=3 metal=300$"
+				assert.equal(1, #M.lines(START))
+				-- the tower killed: the place under it is the next
+				world.statics[700], world.threat[9], world.threat[12] = nil, nil, nil
+				tactictm.memory, world.enemyArmy = 0.1, 100
+				M.moveTo(list, 900, 600)
+				tactictm:pushArrives(LINE, 300)
+				turn(300)
+				assert.equal(1, #M.lines("covered event=end choice=take .* why=taken seconds=3 "))
+				turn(357)
+				assert.same({ 5, "advance" }, { pushed(), tactictm.phase })
+			end)
+
+			it("it does not: all out of the fire by MOVE, each place too, and so at the next turns", function()
+				ratios[900] = 1 -- not over the bar
+				turn(200)
+				assert.same({ 5, "arrive", true }, { pushed(), tactictm.phase, tactictm.stands })
+				assert.same({ 3, SgoTeam.CMD.MOVE, true }, { given(#world.orders - 2) })
+				assert.equal(700, fires(600, 600))
+				for _, behaviour in ipairs(LINE.MEMBERS) do -- a step back, then its place again: out of the fire
+					militarytm:stepBack(behaviour, UNIT, 700, 210)
+					behaviour.stepUntil, behaviour.lineX = 0, nil
+				end
+				local first = #world.orders + 1
+				turn(257)
+				assert.same({ 3, SgoTeam.CMD.MOVE, true }, { given(first) })
+				assert.is_nil(militarytm:underTowers(LINE))
+				assert.is_false(militarytm:weighed(LINE, 900, 600, 380))
+				first = #world.orders + 1
+				known(701, 800, 500) -- another one, that has the army where it stands
+				assert.equal(701, fires(militarytm.POST_X[0], militarytm.POST_Z[0]))
+				turn(314)
+				assert.same({ 3, SgoTeam.CMD.MOVE, true }, { given(first) })
+			end)
+
+			it("no place of a fight is under the tower while it stands", function()
+				local BLOB = M.newBlob(31, 640, 500, 50)
+				LINE.reach = 1000
+				local function may()
+					return (select(3, tactictm:MayGo(list[1], 640, 600, LINE, BLOB)))
+				end
+				assert.is_true(may())
+				ratios[900] = 1
+				turn(200)
+				assert.is_false(may())
+				assert.is_true((select(3, tactictm:MayGo(list[1], 420, 500, LINE, BLOB))))
+			end)
+
+			it("asked again at every turn: over the bar it goes, as with who has joined it", function()
+				ratios[900] = 1
+				turn(200)
+				turn(257)
+				assert.is_true(tactictm.stands)
+				ratios[900] = 1.1
+				turn(314)
+				assert.same({ 6, "advance", false }, { pushed(), tactictm.phase, tactictm.stands })
+				assert.equal(1, #M.lines("covered event=end choice=stand .* why=take seconds=3 "))
+				assert.equal(1, #M.lines("covered event=start choice=take cell=9 "))
+			end)
+
+			it("the target lost does not send it back to the line; the line that needs it does (hold)", function()
+				ratios[600], ratios[900] = 0.4, 0.4
+				turn(200)
+				turn(257)
+				assert.same({ 5, true }, { pushed(), tactictm.stands })
+				local atX = 600
+				tactictm.readHome = function()
+					return { x = atX, z = 600, theirs = 100, edge = 1, holdRatio = 0.5 }
+				end
+				tactictm.lineAlone = function()
+					return false
+				end
+				turn(314)
+				assert.equal(5, pushed())
+				atX, tactictm.fight = 900, true -- it fights where it is
+				turn(371)
+				assert.equal(5, pushed())
+				tactictm.fight = false
+				turn(428)
+				assert.same({ nil, false }, { pushed(), tactictm.stands })
+				assert.equal(1, #M.lines("push .* event=hold units=3 .* end=hold$"))
+				assert.equal(1, #M.lines("covered event=end choice=stand .* why=hold seconds=7 "))
+				tactictm.readHome, tactictm.lineAlone = nil, nil
+			end)
+
+			it("the tower gone, it goes back to the place and wins it as every place", function()
+				ratios[900] = 1
+				turn(200)
+				M.moveTo(list, militarytm.POST_X[0], militarytm.POST_Z[0])
+				turn(257)
+				tactictm:coverTurn(LINE, 290) -- no hit since then: it would have won, and called a builder
+				world.statics[700], world.threat[9], world.threat[12] = nil, nil, nil
+				turn(314)
+				assert.same({ 5, "advance", false }, { pushed(), tactictm.phase, tactictm.stands })
+				assert.same({ 600, 600 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+				turn(371)
+				assert.is_nil(tactictm.WON) -- not there yet
+				M.moveTo(list, 600, 600)
+				turn(428)
+				turn(485)
+				turn(542)
+				assert.equal(9, tactictm.WON.i)
+				assert.equal(1, #M.lines("covered event=end choice=stand .* why=won seconds=11 .* builders=1$"))
+			end)
+
+			it("a tower in the cell of the target: it stays on it till it loses there, then stands", function()
+				world.statics[700] = nil
+				known(702, 750, 700)
+				ratios[600] = 0.9 -- under the bar of a start, over holdRatio
+				turn(200)
+				assert.same({ 5, "arrive", false }, { pushed(), tactictm.phase, tactictm.stands })
+				assert.equal(
+					1,
+					#M.lines("covered event=start choice=take cell=9 .* towercell=9 .* estimate=0.90 bar=0.50 ")
+				)
+				ratios[600] = 0.4
+				turn(257)
+				assert.same({ 5, true }, { pushed(), tactictm.stands })
+				ratios[600] = 0.9
+				turn(314)
+				assert.is_true(tactictm.stands)
+				ratios[600] = 1.1
+				turn(371)
+				assert.same({ 5, "advance", false }, { pushed(), tactictm.phase, tactictm.stands })
+			end)
+
+			it("its cell no target: it stands; one under way, or a gun that covers our base too: nothing", function()
+				PUSHABLE = { 5 }
+				turn(200)
+				assert.is_true(tactictm.stands)
+				assert.equal(1, #M.lines("covered event=start choice=stand .* estimate=%-1.00 bar=%-1.00 "))
+				tactictm.stands = false
+				SgoTeam.place(world, 700, "armllt", 12, 900, 600, SgoTeam.ENEMY_TEAM).beingBuilt = true
+				turn(257)
+				assert.is_false(tactictm.stands)
+				world.units[700].beingBuilt = nil
+				UNIT.RANGE.G = 4650
+				turn(314)
+				assert.is_false(tactictm.stands)
+			end)
+
+			it("the hits in its line: all, of the tower, at its place out of the fire; the dead", function()
+				ratios[900] = 1
+				tactictm:CoverHit(700, 50, false)
+				turn(200)
+				tactictm:CoverHit(700, 30, false)
+				tactictm:CoverHit(700, 20, true)
+				tactictm:CoverHit(nil, 10, true)
+				tactictm:CoverLost(100)
+				tactictm:pushEnd(LINE, "leave", 500, 0)
+				local END = "hit=yes estimate=1.00 bar=1.00 why=leave seconds=10 stood=0 hurt=60 bytower=50 lost=100 hits=2"
+					.. " towerhits=1 builders=0$"
+				assert.equal(1, #M.lines("covered event=end choice=stand cell=9 .* " .. END))
+				assert.same({ nil, {} }, { tactictm.COVER, tactictm.HIT_US })
+			end)
+
+			it("the black box off: the same choices, and nothing of it", function()
+				world.env.DebugGM.BLACKBOX = false
+				ratios[900] = 1
+				turn(200)
+				assert.same({ true, nil }, { tactictm.stands, tactictm.COVER })
+				ratios[900] = 1.1
+				turn(257)
+				assert.same({ 6, nil }, { pushed(), tactictm.COVER })
+				assert.equal(0, #M.lines("covered "))
+			end)
+		end)
+
 		describe("its scout", function()
 			local near, far ---@type table, table
 

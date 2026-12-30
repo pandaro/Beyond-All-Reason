@@ -12,6 +12,7 @@ local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local UNKNOWN_RANGE = 600 --@tune 300 1200
 local TOWER_MARGIN = 1.1 --times the range of a building (pandaro)
 EnemyAM.UNKNOWN_RANGE = UNKNOWN_RANGE --the range of a dot of the radar, read by ControlAM too
+EnemyAM.TOWER_MARGIN = TOWER_MARGIN --how far the army stands from a tower (TacticTM:outOfTowers)
 --THREAT_MOBILE is made again a layer a step, a step every Schedule.STEP frames: with 1000 mobile enemies all over a
 --12288 x 12288 map, all of them in one step take 4.5 ms. S is the first, in the step of the grouping: the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
@@ -167,6 +168,21 @@ function EnemyAM:TowerOver(x, z, farX, farZ)
 		end
 	end
 	return best
+end
+
+--in LIST the enemy buildings seen that fire at the ground, but the ones that cover the cell of farX, farZ too (as
+--TowerOver); how many
+function EnemyAM:TowersBut(LIST, farX, farZ)
+	local grid, count = self.ai.gridgm, 0
+	local far = farX and grid:RawPosToIndex(farX, farZ)
+	for _, BUILDING in pairs(self.STATICS) do
+		if BUILDING.UNIT.THREAT.G > 0 and not (far and fires(BUILDING, "G", grid.CELLS[far].POS)) then
+			count = count + 1
+			LIST[count] = BUILDING
+		end
+	end
+	Toolbox.ClearTail(LIST, count)
+	return count
 end
 
 --the range on the ground of ENEMY, a known mobile enemy of the ground (a dot not of the air: UNKNOWN_RANGE); 0 if it is

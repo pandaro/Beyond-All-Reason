@@ -1037,10 +1037,11 @@ end
 
 --the target of the push while a known enemy tower covers it, for the army and the block that goes to it (LINE), nil if
 --not: the army is there to destroy that
---tower, and stays under its fire, places and units (linePlaces, stepBack). The estimate decides if it leaves (pushKeep)
+--tower, and stays under its fire, places and units (linePlaces, stepBack). The estimate decides if it leaves (pushKeep). Nil
+--too while it stands out of their fire (order 144, pandaro: tactic_cover.lua)
 function MilitaryTM:underTowers(LINE)
 	local tactictm = self.ai.tactictm
-	local T = Toolbox.GoesOut(LINE.anchor) and tactictm:Out() and tactictm.PUSH or nil
+	local T = Toolbox.GoesOut(LINE.anchor) and tactictm:Out() and not tactictm.stands and tactictm.PUSH or nil
 	return T and self.ai.enemyam:TowersAt(T.x, T.z) > 0 and T or nil
 end
 
@@ -1126,7 +1127,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 		rowsOrder(MEMBERS, count)
 	end
 	local pushing = Toolbox.GoesOut(LINE.anchor) and self.ai.tactictm:Out()
-	local under = self:underTowers(LINE)
+	local under = self:underTowers(LINE) ~= nil or self.ai.tactictm.stands --who stands has all its places out of their fire (standPoint)
 	local leak = LINE.anchor == GUARD_KEY
 	local first, before = 1, 0
 	while first <= count do
@@ -1208,7 +1209,8 @@ function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 end
 
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the army that pushes (order 53,
---pandaro: who fires from afar stops at its range, who has a short one goes on) only. Order 84 (pandaro): on a leak by
+--pandaro: who fires from afar stops at its range, who has a short one goes on) only, but while it stands out of the fire of the
+--towers (order 144, pandaro): by MOVE, not to stop under it. Order 84 (pandaro): on a leak by
 --MOVE, never FIGHT; and a unit on a leak past our line (TacticTM:BehindLine false) has its MOVE again at every turn,
 --its place the same or not. True if it had an order. Order 88: where the unit may not go beyond the line (TacticTM:MayGo) it is
 --brought back onto it; one of the army may wait on its way (waitPlace). A
@@ -1216,7 +1218,7 @@ end
 --its squad takes a mission. always (order 115, pandaro): the MOVE again whatever the place and the timeout (huntPlaces)
 function MilitaryTM:linePlace(behaviour, x, z, frame, always)
 	local far, post, tactictm = LINE_MOVE * LINE_MOVE, behaviour.post, self.ai.tactictm
-	local pushing = post == FRONT_KEY and tactictm:Out()
+	local pushing = post == FRONT_KEY and tactictm:Out() and not tactictm.stands
 	x, z = tactictm:MayGo(behaviour, x, z)
 	x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
 	local unitX, unitZ = behaviour:Position()
@@ -1363,7 +1365,12 @@ function MilitaryTM:UnitDamaged(unit, attacker, damage)
 	if not behaviour or behaviour.post ~= FRONT_KEY then
 		return
 	elseif OURS and damageam:isHit(attacker, damage) then
-		LINE.PHASE.hurt = LINE.PHASE.hurt + damageam:metalOf(behaviour.UNIT, behaviour.id, damage:Damage())
+		local metal = damageam:metalOf(behaviour.UNIT, behaviour.id, damage:Damage())
+		LINE.PHASE.hurt = LINE.PHASE.hurt + metal
+		if DebugGM.BLACKBOX then
+			local x, z = behaviour:Position()
+			self.ai.tactictm:CoverHit(attacker and attacker:ID(), metal, x ~= nil and inPlace(behaviour, x, z))
+		end
 	elseif DEALER and damageam:isHit(nil, damage) and self.ai.enemyam.ENEMY_TEAMS[unit:Team()] then
 		local unitID = unit:ID()
 		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unitID) or 0] ---@type table?
@@ -1460,6 +1467,17 @@ function MilitaryTM:armyOut(LINE, x, z)
 	self:joinOpens()
 	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x, z
 	self:newPlaces(LINE)
+end
+
+--the army in a push has another post for the same target, at x, z (tactic_cover.lua): it leaves its fight, and its units go
+--there at once, all together
+function MilitaryTM:NewPost(LINE, frame, x, z)
+	if LINE.fighting then
+		self:endLineFight(LINE, "left", frame)
+	end
+	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x, z
+	self:newPlaces(LINE)
+	self:linePlaces(LINE, frame)
 end
 
 --a gather or a push starts: the post of who waits on the line, at the front post, is one at once, not only at the next
@@ -1574,6 +1592,9 @@ function MilitaryTM:LineDead(behaviour)
 		LINE.lostAll = LINE.lostAll + behaviour.UNIT.metalCost
 		LINE.PHASE.lost = LINE.PHASE.lost + behaviour.UNIT.metalCost
 		LINE.foeLost = LINE.foeLost and LINE.foeLost + behaviour.UNIT.metalCost
+	end
+	if LINE and LINE.anchor == FRONT_KEY then
+		self.ai.tactictm:CoverLost(behaviour.UNIT.metalCost)
 	end
 	if LINE and LINE.fighting then
 		LINE.lost, LINE.fallen = LINE.lost + behaviour.UNIT.metalCost, LINE.fallen + 1

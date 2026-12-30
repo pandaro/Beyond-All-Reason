@@ -105,7 +105,7 @@ function TacticTM:victoryTurn(LINE, frame)
 	local blows = LINE.PHASE.hurt + LINE.PHASE.dealt
 	local quiet = blows == self.blows
 	self.blows = blows
-	local waits = WON ~= nil and WON.waits
+	local waits = WON ~= nil and WON.waits and WON.i == T.i
 	if self.fight then
 		if WON and waits then
 			WON.waits = false
@@ -123,14 +123,8 @@ function TacticTM:victoryTurn(LINE, frame)
 		self:victoryLine("won", frame, T.kind, DebugGM.BLACKBOX and self:aloneText(T.i) or nil)
 	end
 	local _, any = self.ai.builderstm:VictoryBuilder(WON.x, WON.z)
-	local READ = self:readHome(LINE)
-	local attacked = READ and READ.theirs > 0 and self.ai.gridgm:RawPosToIndex(READ.x, READ.z) ~= T.i
-	local alone = attacked and self:lineAlone(READ, WON)
-	local held = attacked and READ.edge <= 2 * READ.holdRatio
-	WON.avoided = WON.avoided or held and alone
-	local why = (self.ai.alliesam:HoldsPlace(WON.x, WON.z) and "done")
-		or (held and not alone and "hold")
-		or (not any and "nobuilder")
+	local hold, READ = self:lineCalls(LINE, WON)
+	local why = (self.ai.alliesam:HoldsPlace(WON.x, WON.z) and "done") or (hold and "hold") or (not any and "nobuilder")
 	if why then
 		self:pushEnd(LINE, why, frame, READ and READ.edge or 0)
 	elseif onward then
@@ -145,6 +139,17 @@ function TacticTM:victoryTurn(LINE, frame)
 			self:victoryOnward(LINE, best, frame, under)
 		end
 	end
+end
+
+--the line without the place won calls the army back (hold: see the top), and the count there; alone, avoided, lineX and lineZ
+--in WHERE: WON, or STAND of an army that stands (tactic_cover.lua)
+function TacticTM:lineCalls(LINE, WHERE)
+	local READ = self:readHome(LINE)
+	local attacked = READ and READ.theirs > 0 and self.ai.gridgm:RawPosToIndex(READ.x, READ.z) ~= self.PUSH.i
+	local alone = attacked and self:lineAlone(READ, WHERE)
+	local held = attacked and READ.edge <= 2 * READ.holdRatio
+	WHERE.avoided = WHERE.avoided or held and alone
+	return held and not alone, READ
 end
 
 --the army would start a push for the place where it is, that it has won (see the top)
@@ -204,6 +209,7 @@ function TacticTM:victoryStarts(T, frame) --the army has won T: WON, and the poi
 	WON.waits, WON.frame, WON.alone, WON.avoided = true, frame, nil, false
 	self.WON_CELLS[T.i] = true
 	self.ai.signalsam:PushAt(self.teamId, T.x, T.z)
+	self:coverEnds("won", frame)
 	return WON
 end
 

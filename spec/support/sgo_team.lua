@@ -1329,6 +1329,9 @@ local function newAI(world)
 		TowerOver = function(self, x, z, farX, farZ)
 			return world.env.EnemyAM.TowerOver(self, x, z, farX, farZ)
 		end,
+		TowersBut = function(self, LIST, farX, farZ)
+			return world.env.EnemyAM.TowersBut(self, LIST, farX, farZ)
+		end,
 		TowerRange = function(self)
 			return world.env.EnemyAM.TowerRange(self)
 		end,

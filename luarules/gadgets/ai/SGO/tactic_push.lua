@@ -36,7 +36,8 @@ shard_include("utility")
 --the start, while it advances, a cell that comes in sight takes the place of the target at once (pushSwitch), and that one waits
 --under it, if it is better, closer to where the push left from and closer to the army (order 141, pandaro: tactic_stack.lua). A target that is an enemy
 --commander is followed where he goes (order 142, pandaro: tactic_commander.lua). Arrived, it fights there; it has won, and
---goes on to the next target if it wins there large, else waits for a tower (order 140, pandaro: tactic_victory.lua). The push goes on until its victory is over (done, hold,
+--goes on to the next target if it wins there large, else waits for a tower (order 140, pandaro: tactic_victory.lua). Under a known
+--enemy tower it goes to take it, or stands out of its range (order 144, pandaro: tactic_cover.lua). The push goes on until its victory is over (done, hold,
 --nobuilder), the army would lose there (exit) or loses where it is (leave: the count below), the commander it was after is
 --not known any more and there is no other target (gone), or the army is gone. No
 --gather while the army comes back from a push (retreat, why returning).
@@ -56,7 +57,8 @@ shard_include("utility")
 --    again);
 --  a push goes: localRatio at the target, against the enemy guessed there (guessed), times the trust over twice holdRatio,
 --    and edge over it where the army is;
---  a push ends: edge under holdRatio where it is (leave), or localRatio under it at the target (exit).
+--  a push ends: edge under holdRatio where it is (leave), or localRatio under it at the target (exit; not with the army
+--    arrived there under a known enemy tower, that stands out of its range: tactic_cover.lua).
 --With an enemy commander for target holdRatio is less in these two (order 142, pandaro: TacticTM:barOf).
 --The commander (PushAdvantage) goes by the estimate, of the team alone. The units
 --with no post (the opening) gather or fight, by the squad alone: formLeaves.
@@ -165,6 +167,7 @@ function TacticTM:newPhase(phase, LINE, frame)
 	self.phase, self.phaseFrame = phase, frame
 	self:forecastPhase(COUNTS)
 	MilitaryTM.ClearCounts(COUNTS)
+	self.stands = false --only arrived (coverStands)
 end
 
 --what the army does, at the end of its turn (turnLines), its lines known: a push with nobody ends, and so does the
@@ -500,7 +503,7 @@ function TacticTM:pushKeep()
 		self:pushSwitch(LINE, best, frame, "stack")
 		return T
 	end
-	local lost = here and self:targetLost(LINE, T)
+	local lost = here and not self:coverTower(T) and self:targetLost(LINE, T)
 	if lost and march and self:stackLost(LINE, frame) then
 		return T
 	end
@@ -521,11 +524,14 @@ end
 --where the group of the push goes (order 56, pandaro: it destroys first the towers that cover its point): the enemy
 --tower known closest to x, z of those that cover it (EnemyAM:TowerOver), x, z with none, with one that cannot be reached
 --by land, or with only guns that cover our base too: the estimate, made at the target, says nothing of what is around
---those. With no tower the centre of the cell of the target T (goX, goZ: targetOf). A commander: where he is, no tower first
+--those. With no tower the centre of the cell of the target T (goX, goZ: targetOf). A commander: where he is, no tower first.
+--While the army stands out of the fire of the towers that cover its target, where it stands (tactic_cover.lua)
 function TacticTM:pushPoint(T)
 	local x, z = T.x, T.z
 	if T.com then
 		return x, z
+	elseif self.stands then
+		return self:standPoint(T)
 	end
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
@@ -557,6 +563,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	self:pushLearns()
 	self:victoryEnds(event, frame)
 	self:stackEnds(event, frame)
+	self:coverOver(event, frame)
 	self:chaseEnds((event == "exit" or event == "leave") and event or "end", frame)
 	self:blockEnds("late", frame)
 	self.ai.signalsam:PushAt(self.teamId, nil, nil) --before Beyond: the line without it
@@ -688,7 +695,11 @@ function TacticTM:pushStart(frame)
 	local militarytm = self.ai.militarytm
 	local LINE = militarytm.LINES[FRONT_KEY]
 	if self.PUSH then
-		if self.phase == "arrive" and LINE and LINE.count > 0 then
+		local here = LINE ~= nil and LINE.count > 0
+		if here then
+			self:coverTurn(LINE, frame)
+		end
+		if here and self.phase == "arrive" then
 			self:victoryTurn(LINE, frame)
 		end
 		return
@@ -1068,7 +1079,8 @@ end
 --never passes. LINE: x, z is a place of its line on the arc of a fight around BLOB: beyond the line only in the push (else
 --see MayCallOut), and there (1b, the reviewer: who runs away is not followed) the place, or BLOB (a long range stands
 --behind the army), no farther from the target of the push than the
---middle of the army, or than the reach of the line, or its own range (an artillery, not in that reach). The last
+--middle of the army, or than the reach of the line, or its own range (an artillery, not in that reach); and, while the army
+--stands out of the fire of the towers (tactic_cover.lua), out of it. The last
 --who asks is MilitaryB, before it gives an order (gate)
 function TacticTM:MayGo(behaviour, x, z, LINE, BLOB)
 	local T = LINE and LINE.anchor == FRONT_KEY and self:Out() and self.PUSH
@@ -1077,6 +1089,7 @@ function TacticTM:MayGo(behaviour, x, z, LINE, BLOB)
 		local reach = math.max(LINE.reach, behaviour.UNIT.maxRange or 0)
 		local most = math.max(Toolbox.Distance(LINE.x, LINE.z, T.x, T.z), reach)
 		far = Toolbox.Distance(x, z, T.x, T.z) > most and Toolbox.Distance(BLOB.POS.x, BLOB.POS.z, T.x, T.z) > most
+		far = far or self.stands and not self:outOfTowers(x, z, 0)
 	end
 	if not self:Beyond(x, z) then
 		return x, z, not far
