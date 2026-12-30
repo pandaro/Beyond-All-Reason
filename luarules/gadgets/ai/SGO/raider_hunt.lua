@@ -164,6 +164,18 @@ function RaiderTM:Hunt()
 	end
 end
 
+--the enemy that the unit at x, z hunts (huntPlaces), its ID (0: the middle of BLOB), and where and in how many seconds they
+--meet (nil: never, or not known)
+function RaiderTM:meetOf(LEAK, BLOB, behaviour, x, z)
+	local enemyam = self.ai.enemyam
+	local ENEMY = enemyam:ClosestOf(LEAK.IDS, LEAK.idCount, x, z)
+	local meetX, meetZ, secs = enemyam:MeetPoint(ENEMY or BLOB, x, z, behaviour.UNIT.speed or 0)
+	if not ENEMY and LEAK.inside then
+		meetX, meetZ, secs = LEAK.blobX, LEAK.blobZ, nil
+	end
+	return ENEMY or BLOB, ENEMY and ENEMY.id or 0, meetX, meetZ, secs
+end
+
 --order 107 (pandaro: go, and that is all): each unit of the group hunts BLOB on its own: to where it meets, from where it
 --is and at its speed (EnemyAM:MeetPoint), the enemy of BLOB closest to it, as fast as that one goes now (order 115:
 --EnemyAM:ClosestOf); with none of them in the los or on the radar the middle of BLOB, or of who is left inside our line
@@ -173,16 +185,14 @@ end
 --bz=384 meetx=500 meetz=384 secs=2.3 x=500 z=384": the enemy (0: the middle of BLOB), its speed in elmos a second and
 --where it is, where they meet and in how many seconds (never: it is not met), and where the MOVE goes
 function RaiderTM:huntPlaces(LINE, BLOB, frame, say)
-	local LEAK, enemyam, militarytm = self.guardTarget, self.ai.enemyam, self.ai.militarytm
+	local LEAK, militarytm = self.guardTarget, self.ai.militarytm
 	for n = 1, LINE.count do
 		local behaviour = LINE.MEMBERS[n]
 		local unitX, unitZ = behaviour:Position()
 		if unitX and behaviour.post == GUARD_KEY then
-			local ENEMY = enemyam:ClosestOf(LEAK.IDS, LEAK.idCount, unitX, unitZ)
-			local PREY = ENEMY or BLOB
-			local meetX, meetZ, secs = enemyam:MeetPoint(PREY, unitX, unitZ, behaviour.UNIT.speed or 0)
-			if not ENEMY and LEAK.inside then
-				meetX, meetZ, secs = LEAK.blobX, LEAK.blobZ, nil
+			local PREY, enemy, meetX, meetZ, secs = self:meetOf(LEAK, BLOB, behaviour, unitX, unitZ)
+			if DebugGM.BLACKBOX and enemy ~= 0 then
+				self:meetLook(LEAK, behaviour, unitX, unitZ, PREY, frame)
 			end
 			local x, z = militarytm:clearOfTowers(meetX, meetZ)
 			if militarytm:linePlace(behaviour, x, z, frame, true) and say and DebugGM.BLACKBOX then
@@ -193,7 +203,7 @@ function RaiderTM:huntPlaces(LINE, BLOB, frame, say)
 					LEAK.key,
 					BLOB.id,
 					behaviour.id,
-					ENEMY and ENEMY.id or 0,
+					enemy,
 					Toolbox.Distance(PREY.VELOCITY.x, PREY.VELOCITY.z, 0, 0),
 					PREY.POS.x,
 					PREY.POS.z,

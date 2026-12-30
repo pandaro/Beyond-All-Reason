@@ -882,6 +882,72 @@ describe("SGO raider_hunt", function()
 			near(128, 128, turn(true)[1])
 		end)
 
+		-- order 146, 9 (pandaro): the black box alone
+		describe("the forecast of the meeting", function()
+			local function said(event) -- the last line intercept of the event, and how many
+				local LINES = M.lines(" intercept event=" .. event .. " ")
+				return LINES[#LINES] or "", #LINES
+			end
+
+			before_each(function()
+				world.DEFS[world.ids.armpw].maxRange = 100
+			end)
+
+			it("where and when the first gets there; the end when an enemy is in its range, once", function()
+				local ENEMY = enemy(250, 128, 50, 0) -- 600 and 650 from them, 150 a second closer
+				turn()
+				local start = "key=%-3 blob=7 why=mine units=2 metal=108 theirs=20 unit="
+					.. list[1].id
+					.. " enemy="
+					.. M.nextID
+					.. " distance=600 x=450 z=128 cell=%d+ secs=4.0$"
+				assert.is_truthy(said("start"):find(start))
+				turn()
+				assert.same({ 1, 0 }, { select(2, said("start")), (select(2, said("end"))) })
+				ENEMY.x = 480
+				M.moveTo(list, 560, 128, 1, 1) -- 80 from it
+				local from = world.frame
+				turn(true)
+				local finish = "key=%-3 blob=7 end=met units=2 metal=108 x=480 z=128 cell=%d+ secs="
+				local secs = string.format("%.1f", (world.frame - from + 57) / 30):gsub("%.", "%%.")
+				assert.is_truthy(said("end"):find(finish .. secs .. " tox=450 toz=128 tocell=%d+ tosecs=4%.0 off=30$"))
+				turn(true)
+				turn()
+				assert.same({ 1, 1 }, { select(2, said("start")), (select(2, said("end"))) })
+			end)
+
+			it("the leak over before, or left for another: how, and where it was last", function()
+				enemy(250, 128, 50, 0)
+				turn()
+				BLOB.POS.z = 700 -- home
+				world.enemyUnits[M.nextID] = nil
+				turn()
+				assert.is_truthy(said("end"):find(" end=home units=2 metal=108 x=128 z=700 "))
+				BLOB.POS.z = 128
+				turn()
+				assert.equal(2, select(2, said("start")))
+				raidertm:guardLeave("left", world.frame)
+				assert.is_truthy(said("end"):find(" key=%-4 .* end=left "))
+			end)
+
+			it("never met: secs -1; off: nothing is counted", function()
+				BLOB.VELOCITY.x = -200
+				turn()
+				assert.is_truthy(said("start"):find(" enemy=0 .* x=128 z=128 cell=%d+ secs=%-1%.0$"))
+				raidertm:guardLeave("left", world.frame)
+				world.env.DebugGM.BLACKBOX = false
+				local before = #world.echoes
+				local function counted()
+					error("counted")
+				end
+				raidertm.meetLook, raidertm.meetEnd, raidertm.GuardForce = counted, counted, counted
+				enemy(250, 128, 50, 0)
+				turn()
+				turn(true)
+				assert.same({ before, nil }, { #world.echoes, raidertm.MEET.key })
+			end)
+		end)
+
 		it("the group lost: at the building, as before", function()
 			turn()
 			world.blobs.G = {}

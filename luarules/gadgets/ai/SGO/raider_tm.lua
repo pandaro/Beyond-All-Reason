@@ -21,7 +21,7 @@ shard_include("schedule")
 --With no line there is no post: the group is with the army (MilitaryTM:enlist), its units still of it, till there is one
 --(lend). The army counts them as its own network (MilitaryTM:Muster), for its rally point, Force and RezWant.
 --The black box: a line guard a minute (guardLine); a line leak event=hunt when the group
---goes to a leak, event=left when it leaves the one of an ally for one of ours
+--goes to a leak, event=left when it leaves the one of an ally for one of ours; the lines intercept (raider_forecast.lua)
 
 RaiderTM = class(Module)
 
@@ -53,6 +53,7 @@ function RaiderTM:Init()
 	self.waitX, self.waitZ, self.waitCell = nil, 0, 0 ---@type number?, number, integer where it waits, for which cell
 	self.waitDefence = 0 ---@type number the defence of that cell
 	self.guardFrame = 0 ---@type integer the frame of the last line guard of the minute
+	self.MEET = {} ---@type table the forecast of the leak it is on, for the black box (raider_forecast.lua)
 end
 
 -- its units: RaiderB tells when one is there and when it dies
@@ -175,13 +176,13 @@ function RaiderTM:OnLeak(LEAK) --the group is on that leak, and it has a unit
 	return LEAK == self.guardTarget and #self.GUARDS > 0
 end
 
---a leak is over (TacticTM:leakEnd): the group leaves it; how many were on it
-function RaiderTM:LeakEnds(LEAK)
+--a leak is over (TacticTM:leakEnd), and how: the group leaves it; how many were on it
+function RaiderTM:LeakEnds(LEAK, how, frame)
 	if LEAK ~= self.guardTarget then
 		return 0
 	end
 	local _, _, guards = self:GuardMiddle()
-	self:guardLeave()
+	self:guardLeave(how, frame)
 	return guards
 end
 
@@ -311,7 +312,7 @@ function RaiderTM:guardLook(fronts, frame)
 			local line = string.format(text, OLD.key, OLD.blobId, why or "nobody", guards)
 			DebugGM.BB(frame, self.teamId, "leak", line)
 		end
-		self:guardLeave()
+		self:guardLeave("left", frame)
 	end
 	local new = LEAK and (LEAK ~= OLD or why ~= self.guardWhy)
 	self.guardTarget, self.guardWhy = LEAK, why
@@ -322,6 +323,7 @@ function RaiderTM:guardLook(fronts, frame)
 			self:huntLine(LEAK, guards, frame)
 		end
 		self:GuardGo(LEAK, why, frame)
+		self:meetStart(LEAK, why, frame)
 	end
 	if frame >= self.guardFrame + Toolbox.MINUTE then
 		self.guardFrame = frame
@@ -329,8 +331,13 @@ function RaiderTM:guardLook(fronts, frame)
 	end
 end
 
---the group leaves its leak, if any: what its line killed and lost is of the leak, its units take a new place
-function RaiderTM:guardLeave()
+--the group leaves its leak, if any, and why (meetEnd): what its line killed and lost is of the leak, its units take a new place
+function RaiderTM:guardLeave(how, frame)
+	local LEAK = self.guardTarget
+	if LEAK and self.MEET.open then
+		self:meetEnd(LEAK, how, LEAK.blobX, LEAK.blobZ, frame)
+	end
+	self.MEET.key = nil
 	self:leakPays(self:GuardFree())
 	self.guardTarget, self.guardWhy = nil, nil
 end
@@ -413,3 +420,4 @@ function RaiderTM:huntLine(LEAK, guards, frame)
 end
 
 shard_include("raider_hunt")
+shard_include("raider_forecast")

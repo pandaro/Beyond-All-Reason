@@ -27,6 +27,7 @@ describe("SGO tactic_push", function()
 			"military_rez",
 			"raider_tm",
 			"raider_hunt",
+			"raider_forecast",
 			"raider_b",
 			"scout_tm",
 			"scout_leak",

@@ -322,7 +322,7 @@ end
 --line (only of a leak in our section), and what its units destroyed since (leakDestroyed)
 function TacticTM:leakEnd(n, how, frame)
 	local LEAK = table.remove(self.LEAKS, n)
-	local left = self.ai.raidertm:LeakEnds(LEAK)
+	local left = self.ai.raidertm:LeakEnds(LEAK, how, frame)
 	self.ai.scouttm:ScoutLeaves(LEAK)
 	if DebugGM.BLACKBOX then
 		local text = "event=end key=%d how=%s x=%d z=%d passed=%s units=%d frames=%d killed=%d lost=%d"
