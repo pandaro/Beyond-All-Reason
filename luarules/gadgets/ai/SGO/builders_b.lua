@@ -318,6 +318,9 @@ function BuildersB:order(cmdID, params, toX, toZ)
 	if x and (cmdID < 0 or flees or self.job == "seemex") then
 		local safe, _, least = controlam:SafeRoad(self.UNIT, x, z, toX, toZ, self.id)
 		road = safe or flees and least or 0
+		if DebugGM.BLACKBOX and (cmdID < 0 or self.job == "seemex") then
+			self.ai.builderstm:placeLook(self, x, z, freeX, freeZ, safe, road)
+		end
 	end
 	local frame = spGetGameFrame()
 	self.stuckX, self.stuckZ, self.stuckFrame = x or toX, z or toZ, frame

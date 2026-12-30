@@ -160,6 +160,7 @@ function BuildersTM:Init()
 	self.homeX, self.homeZ = nil, nil ---@type number?, number? the middle of our base at the last turn (fleesAt)
 	self:initPosts() --builders_posts.lua
 	self:initVictory() --builders_victory.lua
+	self:initForecast() --builders_forecast.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.nextStats = Toolbox.MINUTE ---@type integer the next lines [SGO builders]
 	self.turnFrame = 0 ---@type integer the frame of the last line buildms
@@ -2593,6 +2594,7 @@ end
 shard_include("builders_static")
 shard_include("builders_posts")
 shard_include("builders_victory")
+shard_include("builders_forecast")
 
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
 --the commander; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
