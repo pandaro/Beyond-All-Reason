@@ -796,7 +796,7 @@ function TacticTM:armySparse()
 end
 
 --a gather starts, if nothing stops it, its target in GATHER, its places around the median point of the army: true if so; else a line pushwait with the first reason (nofront, back, hold,
---t2, returning, sparse, nocell: no cell in the race, estimate: the army wins none, guess: it wins one by the enemy read
+--t2, returning, sparse, nocell: no cell with something in the race, estimate: the army wins none, guess: it wins one by the enemy read
 --alone)
 function TacticTM:gatherStart(LINE, count, frame)
 	local reason = (count == 0 and "nofront") or self:pushBlock()
@@ -844,20 +844,33 @@ end
 
 -- the lines of the black box
 
---"[SGO bb] <frame> <team> pushwait why=estimate units=23 fighting=yes cells=312 estimate=1.40": the reason, the units of
+--"[SGO bb] <frame> <team> pushwait why=estimate units=23 fighting=yes cells=312 estimate=1.40 empty=yes": the reason, the units of
 --the front line, the line in a fight, the cells voted (0: none, or another reason stops it before the vote) and the
---targetRatio of the first of them. Of back, and hold, what keeps the army there: the count at the line (readText)
+--targetRatio of the first of them; empty: the army would start for a cell with nothing, that is no target (emptyWins). Of back, and hold,
+--what keeps the army there: the count at the line (readText)
 function TacticTM:pushWait(reason, frame, LINE, cells, estimate)
 	self.waitReason, self.waitFrame = reason, frame
 	local fighting = LINE and LINE.fighting and "yes" or "no"
-	local text = "why=%s units=%d fighting=%s cells=%d estimate=%.2f"
+	local text = "why=%s units=%d fighting=%s cells=%d estimate=%.2f empty=%s"
 	local count = LINE and LINE.count or 0
 	estimate = math.min(estimate, 99) --huge with no enemy at the spot: string.format refuses inf
-	local line = string.format(text, reason, count, fighting, cells, estimate)
+	local voted = reason == "estimate" or reason == "guess" or reason == "nocell"
+	local empty = voted and self:emptyWins(LINE) and "yes" or "no"
+	local line = string.format(text, reason, count, fighting, cells, estimate, empty)
 	if reason == "back" or reason == "hold" then
 		line = line .. self:readText(self.READS.line)
 	end
 	DebugGM.BB(frame, self.teamId, "pushwait", line)
+end
+
+function TacticTM:emptyWins(LINE) --the army would start for one of the cells with nothing (EMPTY): the black box alone
+	self:lookKnown()
+	for _, T in ipairs(self.EMPTY) do
+		if self:mayTake(LINE, T, true) then
+			return true
+		end
+	end
+	return false
 end
 
 --"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 boldness=0.36

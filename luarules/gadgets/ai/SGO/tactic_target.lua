@@ -1,7 +1,9 @@
 --the target of the army (order 104, pandaro: the army chooses by itself where to go), methods of TacticTM.
---In the race (raceCells, once a frame): all the cells of the grid past our line (BehindLine false), empty ones too, that the
---builder of the faction reaches from our lab (roadStart; MapGM:Reachable: the centre, or a spot in it) and seen once
---at least (ScoutedAM:Seen; one with an enemy known always). The lane of the team does not count for the army: two teams may choose the same cell.
+--In the race (raceCells, once a frame): the cells of the grid past our line (BehindLine false) that the
+--builder of the faction reaches from our lab (roadStart; MapGM:Reachable: the centre, or a spot in it), seen once
+--at least (ScoutedAM:Seen; one with an enemy known always), with something: a spot of metal or a geothermal one not ours, an
+--open breach, an open choke, an enemy known (order 142, pandaro: an empty one is no target; EMPTY). With none of them that the
+--army wins it waits. The lane of the team does not count for the army: two teams may choose the same cell.
 --A cell where an enemy commander is known to be is in it whatever it has, reached if he is: the target is he, not the cell
 --(order 142, pandaro: tactic_commander.lua)
 --The vote (voteCells) is the sum of the items of ITEMS, each from 0 to 1, all of weight 1. Near is 1 - the distance / how
@@ -75,6 +77,7 @@ function TacticTM:initTargets()
 	self.RACE = {} ---@type table[] the records in the race, after pushVote by the vote
 	self.raceCount = 0 ---@type integer how many in RACE
 	self.raceFrame = -1 ---@type integer the frame of RACE
+	self.EMPTY = {} ---@type table[] the cells kept out of RACE because they have nothing (raceCells)
 	self.votePass = 0 ---@type integer the voteCells so far
 	self.checked = 0 ---@type integer the cells looked at by the last vote (targetWins)
 	self.VOTED, self.votedCount = self.RACE, 0 ---@type table[], integer the cells of the last vote, by it, and how many
@@ -184,19 +187,29 @@ function TacticTM:raceCells()
 		self:raceYards(count)
 		self:raceOpen()
 	end
-	local seen = 0
+	local EMPTY, kept, empty = self.EMPTY, 0, 0
 	for n = 1, count do
 		local T = RACE[n]
-		if T.known or ai.scoutedam:Seen(T.i) then
-			seen = seen + 1
-			RACE[seen] = T
+		local seen = T.known or ai.scoutedam:Seen(T.i)
+		if seen and not self.IsEmpty(T) then
+			kept = kept + 1
+			RACE[kept] = T
 		else
 			T.raceFrame = nil
+			if seen then
+				empty = empty + 1
+				EMPTY[empty] = T
+			end
 		end
 	end
-	Toolbox.ClearTail(RACE, seen)
-	self.raceCount = seen
-	return seen
+	Toolbox.ClearTail(RACE, kept)
+	Toolbox.ClearTail(EMPTY, empty)
+	self.raceCount = kept
+	return kept
+end
+
+function TacticTM.IsEmpty(T) --the cell T of the race has nothing to take nor to win
+	return T.holds == 0 and not (T.known or T.breach or T.choke)
 end
 
 function TacticTM:raceAt(i) --the record of the cell i if it is in the race of this frame, else nil
@@ -421,6 +434,11 @@ function TacticTM:comeInSight()
 		if comes then
 			count = count + 1
 			MARCH[count] = T
+		end
+	end
+	for _, T in ipairs(self.EMPTY) do --seen with nothing: an enemy that goes there later does not make it come in sight
+		if T.march ~= march and self.ai.scoutedam:InSight(T.i) then
+			T.march = march
 		end
 	end
 	Toolbox.ClearTail(MARCH, count)

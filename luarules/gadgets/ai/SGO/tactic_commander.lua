@@ -146,7 +146,7 @@ end
 function TacticTM:comLeaves(T, frame)
 	self:raceCells()
 	local FROM = self:raceAt(T.i)
-	if not FROM or self:isHeld(FROM) or self:targetOf(FROM, self.LOOKED).kind == "empty" then
+	if not FROM or self:isHeld(FROM) then
 		return false
 	end
 	local vote, trust, ratio = T.vote, T.trust, T.targetRatio

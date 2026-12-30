@@ -220,10 +220,16 @@ describe("SGO tactic_commander", function()
 		})
 	end
 
+	local function all() -- every cell is a target, with nothing in it too
+		tactictm.IsEmpty = function()
+			return false
+		end
+	end
+
 	describe("the race", function()
 		it("a commander seen, in a cell with nothing else, or whose centre is not reached; never seen: none", function()
 			enemyam.COMMANDERS[COM] = SgoTeam.ENEMY_TEAM
-			assert.is_nil(race()[3].com)
+			assert.is_nil(race()[3])
 			world.ai.mapgm.Reachable = function(_, _, _, _, x)
 				return x ~= 640
 			end
@@ -238,6 +244,7 @@ describe("SGO tactic_commander", function()
 		end)
 
 		it("one remembered: where he was; that place seen empty: none, and the cell is the cell again", function()
+			spot(5, 640, 640)
 			seen(COM, 700, 650)
 			hidden(COM)
 			local T = race()[3]
@@ -260,6 +267,7 @@ describe("SGO tactic_commander", function()
 		end)
 
 		it("in a place won, left or ours he is a target all the same", function()
+			spot(5, 700, 650)
 			seen(COM, 700, 650)
 			tactictm.WON_CELLS[cell(3)], tactictm.STACK_OUT[cell(3)], covered[700] = true, true, true
 			local T = race()[3]
@@ -304,6 +312,8 @@ describe("SGO tactic_commander", function()
 	end)
 
 	describe("the risk", function()
+		before_each(all)
+
 		local function bar(X, start) -- the least metal over 100 of the enemy with which the cell X is a target, by 0.01
 			for n = 1, 400 do
 				ratio[cell(X)] = n / 100
@@ -569,6 +579,7 @@ describe("SGO tactic_commander", function()
 	end)
 
 	it("the black box: at a vote a line for each commander alive, known or not, with his place in it", function()
+		all()
 		enemyam.COMMANDERS[COM + 1], enemyam.commandersAlive, enemyam.commandersStart = SgoTeam.ENEMY_TEAM, 1, 2
 		spot(5, 900, 600)
 		hunts(700, 650)

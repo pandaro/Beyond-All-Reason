@@ -3114,7 +3114,7 @@ describe("SGO military_escort", function()
 				end
 			end)
 
-			it("farther from the army of now; empty; ours; not won; alike: it does not", function()
+			it("farther from the army of now; ours; not won; alike: it does not", function()
 				local held = false
 				world.ai.alliesam.TeamCovers = function(_, _, _, x)
 					return held and x == 600
@@ -3128,10 +3128,6 @@ describe("SGO military_escort", function()
 				leaves(6)
 				LINE.x, LINE.z = 850, 600
 				refused("army")
-				leaves(6)
-				buildingstm.SPOTS[5] = { x = 100, z = 100 }
-				refused("empty")
-				buildingstm.SPOTS[5] = { x = 600, z = 600 }
 				leaves(6)
 				held = true
 				refused("held")
@@ -3727,7 +3723,7 @@ describe("SGO military_escort", function()
 					#M.lines("pushwait why=back .* localRatio=0.16 .* holdRatio=0.50 at=line .* theirs=1000 ")
 				)
 				tactictm:pushWait("t2", 2090, LINE, 0, 0)
-				assert.equal(1, #M.lines("pushwait why=t2 .* estimate=0.00$"))
+				assert.equal(1, #M.lines("pushwait why=t2 .* estimate=0.00 empty=no$"))
 			end)
 
 			it("the black box off: no line of the army, the same choices", function()

@@ -132,6 +132,12 @@ describe("SGO tactic_target", function()
 		world.unseen = {}
 	end)
 
+	local function all() -- every cell is a target, with nothing in it too
+		tactictm.IsEmpty = function()
+			return false
+		end
+	end
+
 	local function spot(k, x, z)
 		SPOTS[k] = { x, z }
 		buildingstm.SPOTS[k], buildingstm.SPOT_STATE[k] = { x = x, z = z, metal = 0 }, 0
@@ -139,7 +145,8 @@ describe("SGO tactic_target", function()
 	end
 
 	describe("the race", function()
-		it("all the cells past the line, empty and out of the lane too, reached and seen", function()
+		it("all the cells past the line with something, out of the lane too, reached and seen", function()
+			all()
 			assert.same({ cell(1, 3), cell(2, 3), cell(3, 3), cell(4, 3) }, race())
 			world.unseen[cell(2, 3)] = true
 			world.ai.mapgm.Reachable = function(_, _, _, _, x)
@@ -150,7 +157,26 @@ describe("SGO tactic_target", function()
 			assert.same({ cell(1, 3), cell(2, 3), cell(3, 3) }, race())
 		end)
 
+		-- order 142, 4 (pandaro)
+		it("a cell with nothing is not in it: not even one that covers a spot next to it", function()
+			assert.same({}, race())
+			spot(5, 640, 640)
+			assert.same({ cell(3, 3) }, race())
+			tactictm:voteCells({ tactictm.CELL_TARGETS[cell(4, 3)] }, 1, 384, 640)
+			assert.is_true(tactictm.CELL_TARGETS[cell(4, 3)].ITEMS.cover > 0)
+			CHOKES.X[1], CHOKES.Z[1], CHOKES.W[1], CHOKES.count = 896, 640, 300, 1
+			BREACH.X[1], BREACH.Z[1] = centre(2, 3)
+			BREACH.count = 1
+			local ENEMY = enemy("armpw", 1, 3)
+			assert.same({ cell(1, 3), cell(2, 3), cell(3, 3), cell(4, 3) }, race())
+			ENEMY.UNIT = world.DEFS[world.ids.armfig] -- a plane does not hold a place
+			CHOKES.count, BREACH.count, OPEN = 0, 0, {}
+			assert.same({}, race())
+			assert.equal(4, #tactictm.EMPTY)
+		end)
+
 		it("the road starts from a lab where a bot walks, else from the start (order 124)", function()
+			all()
 			local LABS, from = {}, nil ---@type table, table?
 			world.ai.labstm.Labs = function()
 				return LABS
@@ -192,6 +218,8 @@ describe("SGO tactic_target", function()
 	end)
 
 	describe("the items", function()
+		before_each(all)
+
 		it("near the army, the line and the base; half way to the goal", function()
 			assert.same({ 0.75, 1, 0.75, 0.5 }, item("near"))
 			tactictm.ClosestFront = function(_, x)
@@ -398,6 +426,7 @@ describe("SGO tactic_target", function()
 		describe("at the line", function()
 			local LINE, ratio ---@type table, table<integer, number>
 			before_each(function()
+				all()
 				LINE = { x = 384, z = 640, MEMBERS = {}, count = 0, foeKilled = 0, foeLost = 0 }
 				ratio = setmetatable({}, {
 					__index = function()
@@ -580,6 +609,44 @@ describe("SGO tactic_target", function()
 				assert.equal(0, tactictm:comeInSight()) -- looked at already
 				tactictm:marchStart() -- another push: in sight at its start
 				assert.equal(0, tactictm:comeInSight())
+			end)
+
+			-- order 142, 4 (pandaro)
+			it("on the march a cell seen with nothing is not looked at, nor when an enemy goes there later", function()
+				tactictm.IsEmpty = nil
+				tactictm:marchStart()
+				world.frame, world.sight = world.frame + 1, { [cell(3, 3)] = true }
+				assert.equal(0, tactictm:comeInSight())
+				enemy("armpw", 3, 3)
+				enemy("armpw", 4, 3)
+				world.frame = world.frame + 1
+				assert.equal(0, tactictm:comeInSight())
+				world.sight[cell(4, 3)] = true
+				assert.same({ 1, cell(4, 3) }, { tactictm:comeInSight(), tactictm.MARCH[1].i })
+			end)
+
+			it("the line pushwait says if a cell with nothing would have been the target", function()
+				world.env.DebugGM.BLACKBOX = true
+				tactictm.IsEmpty = nil
+				local function waits(why)
+					world.frame = world.frame + 1
+					local count, T, reason = tactictm:pushVote(LINE)
+					assert.is_nil(T)
+					tactictm:pushWait(why or reason or "nocell", world.frame, LINE, count, 0)
+				end
+				waits()
+				assert.equal(1, #M.lines("pushwait why=nocell .* cells=0 .* empty=yes$"))
+				spot(5, 640, 640)
+				ratio[cell(3, 3)] = 0.1
+				waits()
+				assert.equal(1, #M.lines("pushwait why=estimate .* cells=1 .* empty=yes$"))
+				waits("sparse") -- no vote
+				assert.equal(1, #M.lines("pushwait why=sparse .* empty=no$"))
+				for X = 1, 4 do
+					ratio[cell(X, 3)] = 0.1
+				end
+				waits()
+				assert.equal(1, #M.lines("pushwait why=estimate .* empty=no$"))
 			end)
 
 			it("the target: its point the spot, else the neck of its choke, else its centre; what it has", function()

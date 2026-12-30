@@ -3,7 +3,7 @@
 --left for T1.
 --On the march (stackMarch, from pushKeep) there is no vote: a cell of the race that comes in our sight, once each in a
 --march (comeInSight), goes on top, and the army there, only if (stackRefuses)
---  it is a target that may be taken: not empty (KindOf), not ours already nor out of this push before (isHeld), and the
+--  it is a target that may be taken: not ours already nor out of this push before (isHeld), and the
 --  army wins it by the enemy read (targetWins with no start);
 --  it is better than every target of the stack: a higher estimate, read now for both (targetRatio, 99 at most: with nobody
 --  known two are alike), closer to P0, closer to the army now.
@@ -100,7 +100,7 @@ function TacticTM:stackEstimate(LINE, S, frame)
 	return S.estimate
 end
 
---why the cell T does not go on top (see the top): the first that fails of empty, held, loses, estimate, start (as far from
+--why the cell T does not go on top (see the top): the first that fails of held, loses, estimate, start (as far from
 --P0), army (as far from the army); nil if it goes. The distances are looked at first: a cell that they keep out has no
 --estimate, but for the one line of the black box of a cell in a push, that says the first
 function TacticTM:stackRefuses(LINE, T, frame)
@@ -116,8 +116,7 @@ function TacticTM:stackRefuses(LINE, T, frame)
 	if why and not line then
 		return why
 	end
-	local kind = self:targetOf(T, self.LOOKED).kind
-	local refused = kind == "empty" and "empty" or self:isHeld(T) and "held" or nil
+	local refused = self:isHeld(T) and "held" or nil
 	if refused and not line then
 		return refused
 	end
@@ -129,7 +128,7 @@ function TacticTM:stackRefuses(LINE, T, frame)
 	why = refused or not wins and "loses" or not better and "estimate" or why
 	if line or DebugGM.BLACKBOX and not why then
 		self.STACK_NO[key] = why ~= nil
-		self:stackLookLine(LINE, T, kind, estimate, why, frame)
+		self:stackLookLine(LINE, T, self:targetOf(T, self.LOOKED).kind, estimate, why, frame)
 	end
 	return why
 end
@@ -166,7 +165,7 @@ end
 
 -- back to the one under
 
---its record in the race if S, of the stack, still is a target: not ours, not empty, of a commander where he is now; else nil
+--its record in the race if S, of the stack, still is a target: not ours, of a commander where he is now; else nil
 function TacticTM:stackTarget(S)
 	if S.com and not self:comPlace(S) then
 		return nil
@@ -175,8 +174,7 @@ function TacticTM:stackTarget(S)
 	if T and S.com then
 		self:comOn(T, S.com, S.x, S.z)
 	end
-	local is = T and not self:isHeld(T) and self:targetOf(T, self.LOOKED).kind ~= "empty"
-	return is and T or nil
+	return T and not self:isHeld(T) and T or nil
 end
 
 --the one on top is won: the first under it that still is a target, nil if none, and if the army would start for it
