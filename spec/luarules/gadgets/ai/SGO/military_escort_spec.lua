@@ -2732,6 +2732,133 @@ describe("SGO military_escort", function()
 			end)
 		end)
 
+		-- order 144, 3 (pandaro): tactic_forecast.lua, the black box alone
+		describe("the forecast of the exchange", function()
+			local LINE ---@type table
+
+			local function fire(theirs, ours) -- the same at every place
+				fireAt = function()
+					return theirs, ours - militarytm.LineMetal(LINE)
+				end
+			end
+
+			local function goes(spots) -- a push for the first of the spots, of 500 against 300
+				PUSHABLE = spots or { 5 }
+				tactictm.phase, tactictm.memory = "line", nil
+				fire(300, 500)
+				tactictm:pushStart(100)
+				assert.equal(PUSHABLE[1], pushed())
+			end
+
+			local function trades(dealt, hurt)
+				LINE.PHASE.dealt, LINE.PHASE.hurt = LINE.PHASE.dealt + dealt, LINE.PHASE.hurt + hurt
+			end
+
+			local function last(event) -- of the last forecast line of the event
+				local LINES = M.lines(" forecast event=" .. event)
+				return #LINES > 0 and LINES[#LINES]:match(" forecast (.*)$") or nil
+			end
+
+			before_each(function()
+				postTurn()
+				M.moveTo(list, 700, 500) -- together: it goes at once
+				LINE = frontLine(3)
+			end)
+
+			it("the stronger loses strong - sqrt(strong^2 - weak^2), the weaker all it has", function()
+				local Lanchester = tactictm.Lanchester
+				assert.same({ 3, 1 }, { Lanchester(5, 3) })
+				assert.same({ 1, 3 }, { Lanchester(3, 5) })
+				assert.same({ 4, 4 }, { Lanchester(4, 4) })
+				assert.same({ 0, 0 }, { Lanchester(5, 0) })
+			end)
+
+			it("as expected: the deviation is 1 and the corrections stay, over all the phases", function()
+				goes()
+				local start = "where=push cell=9 ours=500 read=300 guess=300 expdealt=300 exptaken=100 expected=1.500"
+				local none = " fixplace=1.000 fixteam=1.000 byplace=1.500 byteam=1.500"
+				assert.equal("event=start " .. start .. none, last("start"))
+				trades(200, 50)
+				tactictm:pushArrives(LINE, 400)
+				local arrived =
+					" why=arrive seconds=10 dealt=200 taken=50 exchange=1.429 deviation=0.952 newplace=0.952 newteam=0.952"
+				assert.equal("event=arrive " .. start .. none .. arrived, last("arrive"))
+				trades(100, 50) -- the counts of the phase started again
+				tactictm:pushEnd(LINE, "leave", 1000, 0)
+				local over =
+					" why=leave seconds=30 dealt=300 taken=100 exchange=1.500 deviation=1.000 newplace=1.000 newteam=1.000"
+				assert.equal("event=end " .. start .. none .. over, last("end"))
+				assert.is_nil(tactictm.FORECAST)
+			end)
+
+			it(
+				"the corrections: half of itself and half of the deviation, one for the place, one for the team",
+				function()
+					goes()
+					trades(300, 100)
+					tactictm:pushEnd(LINE, "exit", 200, 0)
+					goes()
+					trades(0, 300) -- 300 / 600 for 1.5
+					tactictm:pushEnd(LINE, "exit", 300, 0)
+					assert.truthy(last("end"):find("exchange=0.500 deviation=0.333 newplace=0.667 newteam=0.667$"))
+					goes()
+					assert.truthy(
+						last("start"):find("expected=1.500 fixplace=0.667 fixteam=0.667 byplace=1.000 byteam=1.000$")
+					)
+					tactictm:pushEnd(LINE, "exit", 400, 0) -- no blow: nothing was measured
+					assert.truthy(last("end"):find("exchange=1.000 deviation=%-1.000 newplace=0.667 newteam=0.667$"))
+					goes({ 6 }) -- another place
+					assert.truthy(
+						last("start"):find("cell=12 .* fixplace=1.000 fixteam=0.667 byplace=1.500 byteam=1.000$")
+					)
+				end
+			)
+
+			it("the enemy of a push is the one guessed there; another target: another forecast", function()
+				goes({ 5, 6 })
+				trades(300, 100)
+				tactictm.memory, world.enemyArmy = 0.5, 800
+				tactictm:pushVote(LINE)
+				local T = tactictm:raceAt(world.grid:RawPosToIndex(900, 600))
+				tactictm:targetWins(LINE, T)
+				tactictm:pushSwitch(LINE, T, 250, "stack")
+				assert.truthy(
+					last("end"):find("cell=9 .* why=switch seconds=5 dealt=300 taken=100 .* deviation=1.000 ")
+				)
+				assert.truthy(last("start"):find("cell=12 ours=500 read=300 guess=400 expdealt=400 exptaken=200 "))
+				trades(400, 200) -- in the same phase
+				tactictm:pushEnd(LINE, "exit", 300, 0)
+				assert.truthy(last("end"):find("cell=12 .* dealt=400 taken=200 .* deviation=1.000 "))
+			end)
+
+			it(
+				"a fight on the line, against the enemy read; none while the army is out, nor with the box off",
+				function()
+					tactictm.memory, world.enemyArmy = 1, 5000
+					local BLOB = M.newBlob(40, 700, 560, 300)
+					world.blobs.G[1] = BLOB
+					fire(300, 500)
+					LINE.reach, LINE.x, LINE.z = 300, 700, 500
+					trades(70, 70) -- before it
+					militarytm:turnLine(LINE, 600)
+					assert.is_true(LINE.fighting)
+					local start = "where=line cell=%d+ ours=500 read=300 guess=300 expdealt=300 exptaken=100 "
+					assert.truthy(last("start"):find(start))
+					trades(300, 100)
+					militarytm:endLineFight(LINE, "gone", 900)
+					assert.truthy(
+						last("end"):find(start .. ".* why=gone seconds=10 dealt=300 taken=100 .* deviation=1.000 ")
+					)
+					tactictm:forecastFight({ anchor = -3 }, BLOB, 900) -- the raiders
+					tactictm.phase = "advance"
+					tactictm:forecastFight(LINE, BLOB, 900)
+					tactictm.phase, world.env.DebugGM.BLACKBOX = "line", false
+					tactictm:forecastFight(LINE, BLOB, 900)
+					assert.is_nil(tactictm.FORECAST)
+				end
+			)
+		end)
+
 		-- order 104, 5 (pandaro): tactic_victory.lua
 		describe("the victory", function()
 			local LINE, held, any, PUSH_X ---@type table, boolean, boolean, table

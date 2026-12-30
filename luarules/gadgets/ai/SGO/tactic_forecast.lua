@@ -1,0 +1,140 @@
+--the forecast of the exchange (order 144, pandaro: "a simulation of the forecast of the exchange, measure a delta, and
+--correct the estimates by the damage too, not only by the mass"), methods of TacticTM. The black box alone: no decision
+--reads it, and with the black box off nothing of it runs.
+--One at a time: of a push (where=push), from its start, or from a new target, to its end or to another target; of a fight of
+--the army on the line (where=line, MilitaryTM: linefight), from its start to its end.
+--Expected (the square law of Lanchester): the stronger loses strong - sqrt(strong^2 - weak^2), the weaker all it has. Ours
+--is the count of a start (readAt): the army as if it were there, with our towers and allies that may fire there. The enemy:
+--in a push the one guessed there (guessed), on the line the one read.
+--True: the damage in metal that the units of the army gave and took since then, over all its phases (LINE.PHASE).
+--The deviation: the true exchange over the expected one, both as in readAt, with the enemy of the forecast above and below. None
+--(-1) with no enemy there, or with no blow given nor taken: nothing was measured.
+--The two corrections of the expected exchange, one of the place (its cell) and one of the team: half of itself and half
+--of the deviation, all of it the first time, as the memory of the pushes (pushLearns); 1 before. At the arrival and at the
+--end both count from what they were at the start: a forecast counts once
+
+function TacticTM:initForecast()
+	--the one that goes: where, i, frame, READ (ours, theirs), guess, gives, takes (expected), dealt and hurt before the phase
+	--of now (forecastPhase), place, team: the corrections at its start (nil: none)
+	self.FORECAST = nil ---@type table?
+	self.PLACE_FIX, self.teamFix = {}, nil ---@type table<integer, number?>, number?
+	self.READS.forecast = { at = "forecast" }
+end
+
+--what each side does to the other, till one is no more: what the enemy loses, what we lose
+function TacticTM.Lanchester(ours, theirs)
+	local left = math.sqrt(math.abs(ours - theirs) * (ours + theirs))
+	if ours > theirs then
+		return theirs, ours - left
+	end
+	return theirs - left, ours
+end
+
+local function exchangeOf(there, dealt, hurt) --as readAt; nil with no enemy there
+	return there > 0 and (there + dealt) / (there + hurt) or nil
+end
+
+--a forecast for the army LINE at x, z: a new target (where: push; com: its commander) or the enemy of a fight on the line
+function TacticTM:forecastStarts(where, LINE, x, z, com, frame)
+	if not DebugGM.BLACKBOX then
+		return
+	elseif self.FORECAST then --a push starts with a fight on the line still open
+		self:forecastLook(self.FORECAST.where, "end", where, LINE, frame)
+	end
+	local push = where == "push"
+	local hidden = com and self:comHidden(com)
+	local READ = self:readAt("forecast", LINE, x, z, push and (self.memory or 0) > 0 or hidden ~= nil)
+	READ.theirs = READ.theirs + (hidden or 0)
+	local i = self.ai.gridgm:RawPosToIndex(x, z) or 0
+	self:lookKnown()
+	local guess = push and self:guessed(READ.theirs) or READ.theirs
+	local gives, takes = TacticTM.Lanchester(READ.ours, guess)
+	self.FORECAST = {
+		where = where,
+		i = i,
+		frame = frame,
+		ours = READ.ours,
+		read = READ.theirs,
+		guess = guess,
+		gives = gives,
+		takes = takes,
+		dealt = -LINE.PHASE.dealt,
+		hurt = -LINE.PHASE.hurt,
+		place = self.PLACE_FIX[i],
+		team = self.teamFix,
+	}
+	self:forecastLine("start", frame, "")
+end
+
+function TacticTM:forecastFight(LINE, BLOB, frame) --a fight of LINE starts with BLOB (MilitaryTM:turnLine): of the army, on the line
+	if LINE.anchor == Toolbox.FRONT_KEY and (self.phase == "line" or self.phase == "gather") then
+		self:forecastStarts("line", LINE, BLOB.POS.x, BLOB.POS.z, nil, frame)
+	end
+end
+
+function TacticTM:forecastPhase(COUNTS) --the phase of the army ends (newPhase), its counts start again
+	local F = self.FORECAST
+	if F then
+		F.dealt, F.hurt = F.dealt + COUNTS.dealt, F.hurt + COUNTS.hurt
+	end
+end
+
+--the army has arrived (event: arrive), or the forecast is over (end), why: the event of the push, switch, or how the fight ended
+function TacticTM:forecastLook(where, event, why, LINE, frame)
+	local F = self.FORECAST
+	if not F or F.where ~= where then
+		return
+	end
+	local COUNTS = LINE and LINE.PHASE or self.COUNTS
+	local dealt, hurt = F.dealt + COUNTS.dealt, F.hurt + COUNTS.hurt
+	local expected, deviation = exchangeOf(F.guess, F.gives, F.takes), nil ---@type number?, number?
+	if expected and dealt + hurt > 0 then
+		deviation = exchangeOf(F.guess, dealt, hurt) / expected
+		self.PLACE_FIX[F.i] = F.place and (F.place + deviation) / 2 or deviation
+		self.teamFix = F.team and (F.team + deviation) / 2 or deviation
+	end
+	local text = " why=%s seconds=%d dealt=%d taken=%d exchange=%.3f deviation=%.3f newplace=%.3f newteam=%.3f"
+	text = string.format(
+		text,
+		why,
+		(frame - F.frame) / Toolbox.SECOND,
+		dealt,
+		hurt,
+		exchangeOf(F.guess, dealt, hurt) or -1,
+		deviation or -1,
+		self.PLACE_FIX[F.i] or 1,
+		self.teamFix or 1
+	)
+	self:forecastLine(event, frame, text)
+	if event == "end" then
+		self.FORECAST = nil
+	end
+end
+
+--"[SGO bb] <frame> <team> forecast event=start where=push cell=812 ours=5000 read=2000 guess=3000 expdealt=3000 exptaken=1000
+--expected=1.500 fixplace=1.000 fixteam=0.900 byplace=1.500 byteam=1.350": the exchange expected (-1 with no enemy there), the two
+--corrections of now and the exchange as each one corrects it; event=arrive and end repeat them, with " why=exit seconds=48
+--dealt=2500 taken=1800 exchange=1.146 deviation=0.764 newplace=0.764 newteam=0.832" (forecastLook)
+function TacticTM:forecastLine(event, frame, extra)
+	local F = self.FORECAST ---@type table
+	local expected, place, team = exchangeOf(F.guess, F.gives, F.takes) or -1, F.place or 1, F.team or 1
+	local text = "event=%s where=%s cell=%d ours=%d read=%d guess=%d expdealt=%d exptaken=%d expected=%.3f fixplace=%.3f fixteam=%.3f"
+		.. " byplace=%.3f byteam=%.3f"
+	text = string.format(
+		text,
+		event,
+		F.where,
+		F.i,
+		F.ours,
+		F.read,
+		F.guess,
+		F.gives,
+		F.takes,
+		expected,
+		place,
+		team,
+		expected > 0 and expected * place or -1,
+		expected > 0 and expected * team or -1
+	)
+	DebugGM.BB(frame, self.teamId, "forecast", text .. extra)
+end

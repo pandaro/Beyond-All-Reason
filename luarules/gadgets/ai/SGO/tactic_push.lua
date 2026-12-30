@@ -163,6 +163,7 @@ function TacticTM:newPhase(phase, LINE, frame)
 		self.ai.signalsam:GatherEnds(self.teamId, phase == "advance" and "start" or "cancel")
 	end
 	self.phase, self.phaseFrame = phase, frame
+	self:forecastPhase(COUNTS)
 	MilitaryTM.ClearCounts(COUNTS)
 end
 
@@ -489,6 +490,7 @@ end
 
 --the push arrives at its target (linePush): what comes there is its victory (tactic_victory.lua)
 function TacticTM:pushArrives(LINE, frame)
+	self:forecastLook("push", "arrive", "arrive", LINE, frame)
 	self:newPhase("arrive", LINE, frame)
 	self.blows = nil
 end
@@ -502,6 +504,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	if not T then
 		return
 	end
+	self:forecastLook("push", "end", event, LINE, frame)
 	self:pushLearns()
 	self:victoryEnds(event, frame)
 	self:stackEnds(event, frame)
@@ -685,6 +688,7 @@ function TacticTM:pushStart(frame)
 	extra = extra .. string.format(" %s guess=%d would=%s", self:memoryText(), T.guess, T.readWins and "yes" or "no")
 	extra = extra .. string.format(" wide=%d", gatherWide(LINE))
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
+	self:forecastStarts("push", LINE, T.centreX, T.centreZ, T.com, frame)
 	self:foundStarts()
 	self.FOUND.most = 0
 	self:pushVoteLine("start", frame)
@@ -701,6 +705,7 @@ end
 function TacticTM:pushSwitch(LINE, best, frame, why)
 	local T = self.PUSH ---@type table
 	local from, vote, voted = T.i, T.vote or 0, why == "onward"
+	self:forecastLook("push", "end", "switch", LINE, frame)
 	if self.CHASE and self.CHASE.com ~= best.com then
 		self:chaseEnds("switch", frame)
 	end
@@ -724,6 +729,7 @@ function TacticTM:pushSwitch(LINE, best, frame, why)
 			extra
 		)
 	end
+	self:forecastStarts("push", LINE, T.centreX, T.centreZ, T.com, frame)
 	self:foundStarts() --after its line, as armyOut: the metal is of the old target
 	self.ai.militarytm:armyOut(LINE, self:pushPoint(T))
 	if voted then

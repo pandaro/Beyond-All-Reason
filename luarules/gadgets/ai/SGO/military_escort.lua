@@ -555,6 +555,7 @@ function MilitaryTM:turnLine(LINE, frame)
 		LINE.asked, LINE.refusedLine, LINE.refusedFar, LINE.refusedStep, LINE.refusedBack = 0, 0, 0, 0, 0
 		LINE.refusedWeak, LINE.refusedTower, LINE.out = 0, 0, 0
 		LINE.orderFrame = frame
+		tactictm:forecastFight(LINE, BLOB, frame)
 		for id in pairs(LINE.SEEN) do
 			LINE.SEEN[id], LINE.ANSWERED[id] = nil, nil
 		end
@@ -1587,6 +1588,9 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 	end
 	if LINE.AIM then
 		LINE.AIM.id = nil
+	end
+	if LINE.anchor == FRONT_KEY then
+		tactictm:forecastLook("line", "end", how, LINE, frame)
 	end
 	local text = string.format(
 		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d orders=%d targets=%d gap=%d called=%d line=%d"
