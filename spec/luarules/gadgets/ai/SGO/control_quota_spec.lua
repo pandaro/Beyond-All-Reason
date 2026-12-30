@@ -182,7 +182,12 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		local contested, value = control:contested()
 		assert.is_true(contested > 0)
 		assert.is_true(value < contested) -- none of ours: 0 each
+		local certainties = {}
+		control.certaintyLine = function(_, frame, team)
+			certainties[#certainties + 1] = { frame, team }
+		end
 		control:quotaLines(world.frame)
+		assert.same({ { world.frame, OURS } }, certainties)
 		local line
 		for _, text in ipairs(world.echoes) do
 			line = text:find("[SGO bb] 0 1 quota ", 1, true) and text or line
@@ -321,6 +326,11 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		world.ally.alliesam.ArmyMetal = function()
 			return 0, ours
 		end
+		world.ally.scoutedam = {
+			Covered = function() -- all in sight: what is known alone
+				return 1
+			end,
+		}
 		enemyam.ENEMY_LIST, enemyam.armyMetal, enemyam.pileMetal = { ENEMY }, 0, 0
 		assert.equal(0.5, control:ArmyShare(OURS))
 		ours = 100
@@ -331,6 +341,72 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			ours, enemyam.armyMetal, enemyam.pileMetal = metal, 400, 200 -- the ones seen before too
 			assert.near(share, control:ArmyShare(OURS), 1e-9)
 		end
+	end)
+
+	describe("what we do not see (order 143)", function()
+		local ours, known, cover, certainty ---@type number, number, number, number
+
+		before_each(function()
+			ours, known = 600, 300
+			world.ally.alliesam.ArmyMetal = function()
+				return 0, ours
+			end
+			enemyam.ArmyPerTeam = function(_, pile)
+				return pile and known or 0
+			end
+			world.ally.scoutedam = {
+				Covered = function()
+					return cover
+				end,
+			}
+			enemyam.Certainty = function()
+				return certainty
+			end
+		end)
+
+		it("ArmyShare adds to their army ours by the dark of the map and by what is not known of it", function()
+			local cases = { -- cover, certainty, the dark
+				{ 1, 0, 0 },
+				{ 0, 1, 0 },
+				{ 0, 0, 600 },
+				{ 0.5, 0, 300 },
+				{ 0.5, 0.5, 150 },
+			}
+			for _, case in ipairs(cases) do
+				cover, certainty = case[1], case[2]
+				local share, knownShare, _, _, army, theirs, dark = control:ArmyShare(OURS)
+				assert.near(600 / (900 + case[3]), share, 1e-9)
+				assert.near(2 / 3, knownShare, 1e-9)
+				assert.same({ 600, 300, case[3] }, { army, theirs, dark })
+			end
+		end)
+
+		it("ArmyShare: with no army on either side it is par; ours alone in the dark too", function()
+			cover, certainty, ours, known = 0, 0, 0, 0
+			assert.equal(0.5, (control:ArmyShare(OURS)))
+			ours = 100
+			assert.equal(0.5, (control:ArmyShare(OURS)))
+		end)
+
+		it("ArmyRatio reads neither", function()
+			cover, certainty = 0, 0
+			local ratio = control:ArmyRatio(OURS)
+			cover, certainty = 1, 1
+			assert.equal(ratio, control:ArmyRatio(OURS))
+		end)
+
+		it("the line certainty: the two sums, the counts, and the share with and without the dark", function()
+			world.env.DebugGM.BLACKBOX = true
+			cover, certainty = 0.5, 0.25
+			enemyam.appeared, enemyam.reappeared, enemyam.appearedNew = 400, 100, 3
+			enemyam.returns, enemyam.returnedUnits = 2, 1
+			control:certaintyLine(1800, OURS)
+			assert.equal(
+				"[SGO bb] 1800 1 certainty certainty=0.25 reappeared=100 appeared=400 new=3 returns=2 returned=1"
+					.. " cover=0.50 theirs=300 ours=600 dark=225 knownshare=0.67 share=0.53",
+				world.echoes[#world.echoes]
+			)
+		end)
 	end)
 
 	describe("the metal due to a team", function()

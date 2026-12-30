@@ -25,7 +25,7 @@ shard_include("faction_lists")
 --again. The line quota of the black box a minute for every team of SGO here
 --The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness.
 --ArmyRatio: the army of a team over the one of an enemy team on average, another account than Armies, by another formula;
---ArmyShare: the same two armies, ours over both.
+--ArmyShare: the same two armies, ours over both, with theirs grown by what we may not have seen (order 143, pandaro).
 --The metal due (MetalDue): what the metal spots give a second, divided as the quota of the extractors
 --The boldness, one for each team (BOLD): how much a team may dare, from the quotas, the armies and the cover of the map;
 --made at every turn (lookBold), who reads it makes nothing again. 0 at least, no cap (order 83, pandaro: everything measured) =
@@ -329,10 +329,19 @@ function ControlAM:ArmyRatio(teamId)
 	return (ours + ADVANTAGE_EVEN) / (theirs + ADVANTAGE_EVEN)
 end
 
---the army of the team over it and the enemy's (teamArmies), nothing added: 0.5 at par, and with no army on either side
+local function shareOf(ours, theirs) --0.5 at par, and with no army on either side
+	return ours + theirs > 0 and ours / (ours + theirs) or 0.5
+end
+
+--the army of the team over it and the enemy's (teamArmies), for the advanced lab. Order 143, pandaro: to the enemy's we
+--add as much as ours for what we do not see: the part of the map that is dark (ScoutedAM:Covered) times the part of
+--their army that we do not know (EnemyAM:Certainty). Then, for who writes it: the share without it, the cover, the
+--certainty, the two armies and what is added
 function ControlAM:ArmyShare(teamId)
 	local ours, theirs = teamArmies(self, teamId)
-	return ours + theirs > 0 and ours / (ours + theirs) or 0.5
+	local cover, certainty = self.ai.scoutedam:Covered(), self.ai.enemyam:Certainty()
+	local dark = ours * (1 - cover) * (1 - certainty)
+	return shareOf(ours, theirs + dark), shareOf(ours, theirs), cover, certainty, ours, theirs, dark
 end
 
 -- the boldness
@@ -823,10 +832,31 @@ function ControlAM:contested() --the cells held with an enemy near, and what the
 	return count, sum
 end
 
+--"[SGO bb] 3600 1 certainty certainty=0.35 reappeared=1190 appeared=3400 new=21 returns=9 returned=6 cover=0.42
+--theirs=850 ours=900 dark=339 knownshare=0.51 share=0.43": EnemyAM:Certainty with its two sums, the units of a type not
+--known till then, the times one came back and how many units did; then what ArmyShare gives for the team, theirs the army
+--known of an enemy team and knownshare the share without the dark
+function ControlAM:certaintyLine(frame, team)
+	local enemyam = self.ai.enemyam
+	local share, knownShare, cover, certainty, ours, theirs, dark = self:ArmyShare(team)
+	local text = string.format(
+		"certainty=%.2f reappeared=%.0f appeared=%.0f new=%d returns=%d returned=%d",
+		certainty,
+		enemyam.reappeared,
+		enemyam.appeared,
+		enemyam.appearedNew,
+		enemyam.returns,
+		enemyam.returnedUnits
+	)
+	local armies = " cover=%.2f theirs=%.0f ours=%.0f dark=%.0f knownshare=%.2f share=%.2f"
+	text = text .. string.format(armies, cover, theirs, ours, dark, knownShare, share)
+	DebugGM.BB(frame, team, "certainty", text)
+end
+
 --"[SGO bb] 3600 1 quota mex=5 mexdue=4.3 mexq=1.15 area=80.5 areadue=42.7 areaq=1.89 allymex=9
 --allymexdue=13.0 allymexq=0.69 allyarea=200.0 allyareadue=128.0 allyareaq=1.56 contested=12 contestedvalue=7.30": held,
 --due and quota of the team and of the alliance, and the cells contested and what they are worth; for every team of
---SGO here (EcoAM:isOurs), once a minute, with the black box (DebugGM.BLACKBOX)
+--SGO here (EcoAM:isOurs), once a minute, with the black box (DebugGM.BLACKBOX); the line certainty with it
 function ControlAM:quotaLines(frame)
 	local alliesam, ecoam = self.ai.alliesam, self.ai.ecoam
 	if
@@ -867,6 +897,7 @@ function ControlAM:quotaLines(frame)
 					contestedValue
 				)
 			)
+			self:certaintyLine(frame, team)
 		end
 	end
 end

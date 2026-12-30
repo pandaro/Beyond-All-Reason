@@ -134,6 +134,9 @@ end
 --or hit (it hit us out of the los and the radar: where it hit from, HitAt); team: its team, kept from the first put
 function EnemyAM:put(unitID, set, UNIT, team)
 	local ENEMY, GONE = self.ENEMIES[unitID], self.MEMORY[unitID]
+	if UNIT and isArmy(UNIT) then
+		self:appears(unitID, UNIT.metalCost, GONE, ENEMY)
+	end
 	self:unpile(unitID)
 	self.sightFrame, self.antiairFrame = -1, -1 --InSight and Antiair are read again
 	if not ENEMY then
@@ -521,6 +524,11 @@ function EnemyAM:memory()
 	--order 142: the commanders seen, out of the los and of the radar: unit ID -> x, z of the last place, UNIT, out (as in
 	--MEMORY). Apart: a commander is not of the army, nothing that reads the memory counts it
 	self.COMMANDERS_GONE = {} ---@type table<integer, table?>
+	--order 143, for Certainty, from the start of the game: the metal of the army that appeared, and the part of it that was in
+	--the memory already; how many of a type not known till then (appearedNew), how many times one came back, and who
+	self.appeared, self.reappeared = 0, 0 ---@type number, number
+	self.appearedNew, self.returns, self.returnedUnits = 0, 0, 0 ---@type integer, integer, integer
+	self.RETURNED = {} ---@type table<integer, boolean?> unit ID -> true, counted in returnedUnits
 	--of the memory at the last turn: on the ground and not out (in the blobs of the ground), out (the black box)
 	self.memoryGround, self.memoryOut = 0, 0 ---@type integer, integer
 end
@@ -536,6 +544,28 @@ function EnemyAM:lastPlace(ENEMY)
 		return x, z
 	end
 	return ENEMY.x, ENEMY.z
+end
+
+--an armed mobile unit of a known type is put in a set (put), before it leaves the memory: it appeared, again if it was
+--there (GONE); one that we have already with its type (ENEMY) goes from a set to another, nothing appears
+function EnemyAM:appears(unitID, metal, GONE, ENEMY)
+	if GONE then
+		self.reappeared, self.returns = self.reappeared + metal, self.returns + 1
+		if not self.RETURNED[unitID] then
+			self.RETURNED[unitID], self.returnedUnits = true, self.returnedUnits + 1
+		end
+	elseif ENEMY and ENEMY.UNIT then
+		return
+	else
+		self.appearedNew = self.appearedNew + 1
+	end
+	self.appeared = self.appeared + metal
+end
+
+--how much of their army we know (order 143, pandaro), 0 to 1, one for the alliance: of the metal of the army that
+--appeared, the part known already. All new, 0: there is more of it that we never saw. 0 while nothing appeared
+function EnemyAM:Certainty()
+	return self.appeared > 0 and self.reappeared / self.appeared or 0
 end
 
 function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell is to be explored again

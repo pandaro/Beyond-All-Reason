@@ -11,7 +11,8 @@ shard_include("openings")
 --linear from 0 to 1 between its limits, plus T2_BASE: the metal income over the metal due to the team
 --(ControlAM:MetalDue: T2_INCOME_LOW to T2_INCOME_HIGH), the metal stored over the storage, the nano
 --turrets of the base (INPUTS.nanos of ManagementTM, not the ones of the front: 0 to T2_NANOS) and our army over ours and
---theirs (ControlAM:ArmyShare: half of theirs 0, par 0.5, double 1; order 119, pandaro). The T2_BASE of each is there so
+--theirs (ControlAM:ArmyShare: half of theirs 0, par 0.5, double 1; order 119, pandaro; theirs grows with the part of the
+--map and of their army that we do not see, order 143). The T2_BASE of each is there so
 --that no value at 0 blocks it alone. With 3 nano turrets, our army as the enemy's and the storage empty it wants 1.12 of
 --the metal due; with the income and the nano turrets full, 0.3 of the storage whatever the army. While it is under way, no push
 --starts (t2Building: pushBlock) and the T1 labs wait while the metal stored is less than what it lacks to be finished
@@ -101,7 +102,8 @@ end
 function LabsTM:t2Sum(text)
 	local controlam, economytm = self.ai.controlam, self.ai.economytm
 	local owed, income, stored = controlam:MetalDue(), economytm:Now("metal", "income"), economytm:Part("metal", 0)
-	local nanos, army = self.ai.managementtm:Input("nanos"), controlam:ArmyShare(self.teamId)
+	local nanos = self.ai.managementtm:Input("nanos")
+	local army, knownShare, cover, certainty = controlam:ArmyShare(self.teamId)
 	local incomePart = Toolbox.Ramp(owed > 0 and income / owed or math.huge, T2_INCOME_LOW, T2_INCOME_HIGH)
 	local nanosPart = Toolbox.Ramp(nanos, 0, T2_NANOS)
 	local armyPart = Toolbox.Ramp(army, T2_ARMY_LOW, T2_ARMY_HIGH)
@@ -110,7 +112,8 @@ function LabsTM:t2Sum(text)
 		return sum
 	end
 	local form = "income=%.1f:%.2f stored=%.2f:%.2f nanos=%d:%.2f army=%.2f:%.2f sum=%.2f owed=%.1f"
-	return sum, string.format(form, income, incomePart, stored, stored, nanos, nanosPart, army, armyPart, sum, owed)
+	form = string.format(form, income, incomePart, stored, stored, nanos, nanosPart, army, armyPart, sum, owed)
+	return sum, form .. string.format(" knownshare=%.2f cover=%.2f certainty=%.2f", knownShare, cover, certainty)
 end
 
 --1 if the advanced lab may be asked (see T2_SUM), else 0. The line "[SGO t2] ... event=due due=1 income=..." (t2Sum)

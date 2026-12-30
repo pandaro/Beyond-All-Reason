@@ -520,6 +520,66 @@ describe("SGO EnemyAM", function()
 		assert.same({ 2, true }, { enemyam:ArmyLevel(), enemyam:T3Seen() })
 	end)
 
+	-- order 143: of the metal of the army that appeared, the part known already
+	describe("Certainty", function()
+		local function counts()
+			local E = enemyam
+			return { E.reappeared, E.appeared, E.appearedNew, E.returns, E.returnedUnits }
+		end
+
+		it("is 0 while nothing appeared, and with new ones alone", function()
+			assert.equal(0, enemyam:Certainty())
+			seen(10, "tank", LAND) -- 100
+			see("UnitEnteredLos", 10) -- once
+			assert.equal(0, enemyam:Certainty())
+			assert.same({ 0, 100, 1, 0, 0 }, counts())
+		end)
+
+		it("rises when one lost is seen again, or comes back on the radar, once", function()
+			seen(10, "tank", LAND)
+			see("UnitLeftLos", 10)
+			see("UnitEnteredLos", 10)
+			assert.equal(1 / 2, enemyam:Certainty())
+			see("UnitLeftLos", 10)
+			see("UnitEnteredRadar", 10)
+			see("UnitEnteredLos", 10)
+			see("UnitLeftLos", 10) -- still on the radar: a ghost
+			see("UnitEnteredLos", 10)
+			assert.equal(2 / 3, enemyam:Certainty())
+			assert.same({ 200, 300, 1, 2, 1 }, counts())
+		end)
+
+		it("rises when one lost hits us from out of the sight", function()
+			seen(10, "tank", LAND)
+			see("UnitLeftLos", 10)
+			enemyam:UnknownHit(10, ENEMY, world.ids.tank, 1, 0, 0)
+			assert.equal(1 / 2, enemyam:Certainty())
+		end)
+
+		it("counts a dot of the radar when its type is known, as new", function()
+			onRadar(10, "tank", LAND)
+			assert.same({ 0, 0, 0, 0, 0 }, counts())
+			see("UnitEnteredLos", 10)
+			assert.same({ 0, 100, 1, 0, 0 }, counts())
+		end)
+
+		it("does not change with one that dies in the memory", function()
+			seen(10, "tank", LAND)
+			see("UnitLeftLos", 10)
+			enemyam:UnitDead(world:engineUnit(10))
+			assert.same({ 0, 100, 1, 0, 0 }, counts())
+		end)
+
+		it("counts no commander, no builder and no building", function()
+			for unitID, name in pairs({ [10] = "commander", [11] = "con", [12] = "turret" }) do
+				seen(unitID, name, LAND)
+				see("UnitLeftLos", unitID)
+				see("UnitEnteredLos", unitID)
+			end
+			assert.same({ 0, 0, 0, 0, 0 }, counts())
+		end)
+	end)
+
 	-- order 125: before the next turn of the module
 	describe("an enemy remembered that is found again has its place at once", function()
 		local cases = {

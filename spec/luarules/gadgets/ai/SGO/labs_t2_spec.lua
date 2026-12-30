@@ -213,6 +213,12 @@ describe("SGO the level 2", function()
 				assert.are.same({ 0, 2.4 }, { due(1.2, 0, 3, 0, 100) })
 			end)
 
+			it("in the dark, with nothing known of their army, ours counts against us (order 143)", function()
+				world.certainty = 0
+				assert.are.same({ 1, 2.9 }, { due(1.2, 0, 3, 100, 0) }) -- par
+				assert.are.same({ 0, 2.6 }, { due(1.2, 0, 3, 2000, 1000) }) -- 2000 over 5000
+			end)
+
 			it("with the income and the nanos full and an army at half of theirs, only with metal stored", function()
 				assert.are.same({ 0, 2.6 }, { due(2, 0.2, 5, 500, 1000) })
 				assert.are.same({ 1, 2.8 }, { due(2, 0.4, 5, 500, 1000) })
@@ -227,10 +233,14 @@ describe("SGO the level 2", function()
 				local LINES = lines("^%[SGO t2%] team=1 frame=%d+ event=due ")
 				assert.are.equal(2, #LINES)
 				assert.matches(
-					"due=1 income=30%.6:0%.50 stored=0%.00:0%.00 nanos=3:1%.00 army=0%.67:1%.00 sum=2%.90 owed=30%.6$",
+					"due=1 income=30%.6:0%.50 stored=0%.00:0%.00 nanos=3:1%.00 army=0%.67:1%.00 sum=2%.90 owed=30%.6"
+						.. " knownshare=0%.67 cover=0%.00 certainty=1%.00$",
 					LINES[1]
 				)
-				assert.matches(" due=0 .* army=0%.50:0%.50 sum=2%.40 owed=30%.6$", LINES[2])
+				assert.matches(
+					" due=0 .* army=0%.50:0%.50 sum=2%.40 owed=30%.6 knownshare=0%.50 cover=0%.00 certainty=1%.00$",
+					LINES[2]
+				)
 			end)
 		end)
 

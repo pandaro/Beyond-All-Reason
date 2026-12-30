@@ -1363,6 +1363,9 @@ local function newAI(world)
 		KnownMetal = function(self)
 			return self:ArmyMetal() + self:PileMetal()
 		end,
+		Certainty = function() -- all known: nothing is added to their army
+			return world.certainty or 1
+		end,
 		-- the army of an enemy team, on average, as EnemyAM:ArmyPerTeam: over the teams of ENEMY_LIST alive
 		ArmyPerTeam = function(self, pile)
 			local metal = (world.enemyArmy or 0) + (pile and world.enemyPile or 0)
