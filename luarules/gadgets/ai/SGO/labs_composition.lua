@@ -280,7 +280,8 @@ end
 --reaches a target (reachOf): the vote. With the mobile antiair lacking (aaLack) the one of the role aa, whatever it
 --costs. Else, of the main roles with a unit admitted, the one the army has the least metal of, alive or in a lab: so the
 --roles share the metal of the army in equal parts, whatever the number of their units. With none, the same among the
---movers; with none, the cheapest of them all. Where no first unit of a main role gets there (firstArrives), the main roles
+--movers; with none, the cheapest of them all; with none, a raider, that alone gets there (order 142, pandaro): else they are of
+--the group (guardLot). Where no first unit of a main role gets there (firstArrives), the main roles
 --and the movers are chosen together (order 141, pandaro): a double that gets there would keep the movers out for good. A line "[SGO bb] <frame> <team> role lab=600 role=battle unit=armham
 --sign=first held=260", held the metal of the role
 function LabsTM:fromRoles(rec, CANDIDATES, advanced)
@@ -302,6 +303,9 @@ function LabsTM:fromRoles(rec, CANDIDATES, advanced)
 		if metal < least then
 			cheapest, itsRole, least = defId, role, metal
 		end
+	end
+	if not cheapest then
+		cheapest, itsRole = self:roleUnit(CANDIDATES, "raider", math.huge), "raider"
 	end
 	return cheapest and self:pickLine(rec, cheapest, itsRole)
 end
@@ -397,18 +401,8 @@ function LabsTM:leastHeld(CANDIDATES, most, fit)
 	return best
 end
 
-function LabsTM:admits(UNIT) --false for a sniper (UnitRoles.SNIPERS) without the energy, or with too few units for one more
-	if not UnitRoles.SNIPERS[UNIT.name] then
-		return true
-	elseif self.ai.economytm:Part("energy", 0) <= ManagementTM.ENERGY_FULL then
-		return false
-	end
-	local DEFS, units, own = self.ai.armygm.DEFS, 0, 0
-	for defId, metal in pairs(self.ai.alliesam:ArmyByUnit(self.teamId)) do
-		local count = metal / math.max(DEFS[defId].metalCost, 1)
-		units, own = units + count, own + (defId == UNIT.defId and count or 0)
-	end
-	return own + 1 <= units / UnitRoles.SNIPE
+function LabsTM:admits(UNIT) --false for a sniper (UnitRoles.SNIPERS) without the energy
+	return not UnitRoles.SNIPERS[UNIT.name] or self.ai.economytm:Part("energy", 0) > ManagementTM.ENERGY_FULL
 end
 
 function LabsTM:pickLine(rec, defId, role) --the line of the black box (fromRoles); it gives back defId

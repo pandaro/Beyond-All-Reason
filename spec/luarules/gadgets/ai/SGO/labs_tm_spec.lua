@@ -44,6 +44,7 @@ describe("SGO LabsTM and LabsB", function()
 		SgoTeam.load(world)
 		world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 		labstm = SgoTeam.loadLabs(world)
+		world.env.UnitRoles.ON = false -- the vote: the lots are the point here
 		world.env.LabsTM.UNIT_INPUTS.returns = function() -- the same unit again: the lots are the point here
 			return 0
 		end
@@ -311,6 +312,7 @@ describe("SGO LabsTM and LabsB", function()
 			SgoTeam.place(world, 20, "armck", cell(3, 3))
 			SgoTeam.place(world, 10, "armcom", cell(2, 2))
 			labstm = SgoTeam.loadLabs(world)
+			world.env.UnitRoles.ON = false -- the vote: the lots are the point here
 			assert.are.equal(1, alive("builder"))
 		end)
 	end)
@@ -655,6 +657,7 @@ describe("SGO LabsTM and LabsB", function()
 			SgoTeam.load(world)
 			world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 			labstm = SgoTeam.loadLabs(world)
+			world.env.UnitRoles.ON = false -- the vote: the lots are the point here
 			world.env.LabsTM.UNIT_INPUTS.returns = function()
 				return 0
 			end

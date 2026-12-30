@@ -428,19 +428,38 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end)
 
 		it("give the role the army has the least metal of, its first unit, and no vote", function()
-			assert.same({ "armpw", 5 }, { choose() })
-			assert.equal(0, labstm.recordCount)
-			METAL[ids.armpw] = 100
 			assert.same({ "armham", 2 }, { choose() })
+			assert.equal(0, labstm.recordCount)
 			METAL[ids.armwar] = 270 -- of the battle too
 			assert.equal("armrock", (choose()))
-			METAL[ids.armrock] = 120
-			assert.equal("armpw", (choose()))
+			METAL[ids.armrock] = 280
+			assert.equal("armham", (choose()))
 		end)
+
+		-- order 142, 5 (pandaro)
+		it(
+			"give the raiders to the group alone: under its quota; past it none, but where they alone get there",
+			function()
+				local lacks = 0
+				world.ai.tactictm.GuardLacks = function()
+					return lacks
+				end
+				world.DEFS[ids.armpw].raider = true
+				METAL[ids.armham], METAL[ids.armrock] = 1000, 1000
+				assert.are_not.equal("armpw", (choose()))
+				lacks = 1
+				assert.same({ "armpw", 1 }, { choose() })
+				lacks = 0
+				labstm.reachOf = function(_, UNIT)
+					return UNIT.name == "armpw" and 1 or 0
+				end
+				assert.same({ "armpw", 5 }, { choose() })
+			end
+		)
 
 		it("give the dearer unit with the metal over 0.75 of the storage, if the income allows it", function()
 			local NOW = world.ai.economytm.NOW
-			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
+			METAL[ids.armrock] = 100
 			NOW.metal.level, NOW.metal.storage = 751, 1000
 			assert.equal("armham", (choose())) -- 270 over 220
 			income(30)
@@ -451,21 +470,20 @@ describe("SGO LabsTM, the composition of a lot", function()
 
 		it("give the cheapest with none admitted, and the antiair while it lacks", function()
 			income(1)
-			assert.equal("armpw", (choose()))
+			assert.equal("armrock", (choose()))
 			world.ai.militarytm.AAWant = function()
 				return 200
 			end
 			assert.equal("armjeth", (choose()))
 			METAL[ids.armjeth] = 200 -- the role counts, whatever its category
-			assert.equal("armpw", (choose()))
+			assert.equal("armrock", (choose()))
 		end)
 
 		it("give the movers only when no main role has a unit admitted", function()
-			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
+			METAL[ids.armrock] = 100
 			signs({ armham = { crosses_water = "first" }, armwar = { tanky = "first" } })
-			METAL[ids.armpw] = 101
 			assert.equal("armrock", (choose()))
-			signs({ armpw = { raider = "out" }, armrock = { ranged = "out" } })
+			signs({ armrock = { ranged = "out" } })
 			assert.equal("armham", (choose()))
 		end)
 
@@ -486,7 +504,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			assert.equal("armham", (choose()))
 			METAL[ids.armham] = 130
 			assert.equal("armrock", (choose()))
-			ARRIVES.armwar, ARRIVES.armpw = true, false -- a first gets there, too dear now (270 over 220): as before
+			ARRIVES.armwar = true -- a first gets there, too dear now (270 over 220): as before
 			assert.equal("armrock", (choose()))
 			METAL[ids.armrock] = 1000
 			assert.equal("armrock", (choose()))
@@ -495,15 +513,15 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end)
 
 		it("give the submerged only with something of the enemy known under the water", function()
-			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
+			METAL[ids.armrock] = 100
 			signs({ armham = { submerged = "first" } })
-			assert.equal("armpw", (choose()))
+			assert.equal("armrock", (choose()))
 			enemy("S", 100)
 			assert.equal("armham", (choose()))
 		end)
 
 		it("give an occasional unit by a chance of one over the army of the lab, never one that is out", function()
-			METAL[ids.armpw], METAL[ids.armrock] = 100, 100
+			METAL[ids.armrock] = 100
 			signs({ armwar = { battle = "occasional" } })
 			income(30)
 			assert.equal("armwar", (choose())) -- the draw is 0
@@ -512,7 +530,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			end
 			assert.equal("armham", (choose()))
 			signs({ armham = { battle = "out" } })
-			assert.equal("armpw", (choose()))
+			assert.equal("armrock", (choose()))
 		end)
 
 		it("follow the order of the signs", function()
@@ -531,7 +549,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			assert.equal(5, labstm.recordCount)
 		end)
 
-		it("admit a sniper with the energy over 0.75 of the storage, one every 10 units", function()
+		it("admit a sniper with the energy over 0.75 of the storage, however many there are", function()
 			local NOW, SNIPERS = world.ai.economytm.NOW, world.env.UnitRoles.SNIPERS
 			finally(function()
 				SNIPERS.armwar = nil
@@ -539,13 +557,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			SNIPERS.armwar = true
 			local WAR = world.DEFS[ids.armwar]
 			NOW.energy.level, NOW.energy.storage = 760, 1000
-			METAL[ids.armpw] = 54 * 9
-			assert.is_false(labstm:admits(WAR))
-			METAL[ids.armpw] = 54 * 10
-			assert.is_true(labstm:admits(WAR))
-			METAL[ids.armpw], METAL[ids.armwar] = 54 * 18, 270 -- one of 19
-			assert.is_false(labstm:admits(WAR))
-			METAL[ids.armpw] = 54 * 19
+			METAL[ids.armpw], METAL[ids.armwar] = 54 * 4, 270 * 6 -- six of 10
 			assert.is_true(labstm:admits(WAR))
 			NOW.energy.level = 750
 			assert.is_false(labstm:admits(WAR))

@@ -7,14 +7,14 @@ UnitRoles.ON = true --false: the labs of the ground and of the water vote on the
 UnitRoles.SIGNS = { "first", "returns", "double", "standin" } ---@type string[]
 --the other signs: dearer, before all of them with the metal stored over ManagementTM.ENERGY_FULL of the storage;
 --occasional, now and then instead of the first; out, never made; itself, no role of the army
---the roles that share the metal of the army; submerged only with something of the enemy known under the water
-UnitRoles.MAIN = { "raider", "battle", "ranged", "tanky", "submerged" } ---@type string[]
+--the roles that share the metal of the army; submerged only with something of the enemy known under the water. Not the raider
+--(order 142, pandaro): the group makes them by its quota (LabsTM:guardLot)
+UnitRoles.MAIN = { "battle", "ranged", "tanky", "submerged" } ---@type string[]
 --the ones that move in another way than their lab: made when no main role has a unit that gets there and is not too dear, or
 --with the main ones when no first unit of those gets there
 UnitRoles.MOVERS = { "all_terrain", "crosses_water", "amphibious", "hover" } ---@type string[]
---order 53 (pandaro): made with the energy stored over ManagementTM.ENERGY_FULL, one every SNIPE units of the army at most
+--order 53 (pandaro): made with the energy stored over ManagementTM.ENERGY_FULL
 UnitRoles.SNIPERS = { armsnipe = true } ---@type table<string, true?>
-UnitRoles.SNIPE = 10
 
 shard_include("unit_roles_data")
 
