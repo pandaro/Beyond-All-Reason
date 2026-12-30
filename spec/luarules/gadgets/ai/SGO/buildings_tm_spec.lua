@@ -433,6 +433,81 @@ describe("SGO BuildingsTM", function()
 			assert.is_false(buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER))
 		end)
 
+		-- order 145, S5: from the door (x 400 at least) to the far side of the cell 3, 2 (768), 32 wide
+		describe("with nothing of ours on it", function()
+			local first, second ---@type number, number the z of the first two places, of the same column
+
+			before_each(function()
+				first, second = PLACES[2], PLACES[4]
+				assert.are_not.equal(first, second)
+			end)
+
+			local function site()
+				if buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER) then
+					buildingstm:open(cell(2, 2), "lab", ids.armlab)
+					local _, x, z = buildingstm:takePlace(cell(2, 2), buildingstm.OPEN:Get(cell(2, 2)), 100)
+					return x, z
+				end
+			end
+
+			it("an extractor is there: the next place", function()
+				build(31, "armmex", 600, first)
+				assert.are.same({ PLACES[3], second }, { site() })
+			end)
+
+			it("an extractor before every door, of an ally too: the cell is not for a lab", function()
+				build(31, "armmex", 600, first)
+				SgoTeam.place(world, 32, "armmex", 1, 740, second, TEAM + 1)
+				assert.is_nil(site())
+			end)
+
+			it("a builder goes to build there: the next place", function()
+				world.ai.alliesam:Promise(TEAM, 40, 600, first, 40, 40, 100, nil, ids.armsolar)
+				assert.are.same({ PLACES[3], second }, { site() })
+			end)
+
+			it("something at the side of it, or past the cell before the door: the first place", function()
+				build(31, "armmex", 600, first - 32)
+				build(32, "armmex", 784, first)
+				assert.are.same({ PLACES[1], first }, { site() })
+			end)
+
+			it("a metal spot is there, with nothing on it: the next place", function()
+				load({ { x = 600, y = 0, z = first } })
+				assert.are.same({ PLACES[3], second }, { site() })
+			end)
+
+			it("the lab is there: no extractor nor solar before its door, both at the side", function()
+				load({ { x = 600, y = 0, z = 320 }, { x = 600, y = 0, z = 480 } })
+				local OUT, CON = {}, world.ai.armygm.UNITS.armck
+				assert.equal(2, buildingstm:Spots(CON, 50, 50, OUT))
+				build(31, "armlab", 432, 320).facing = 1
+				assert.equal(1, buildingstm:Spots(CON, 50, 50, OUT))
+				assert.equal(480, world.ai.mapgm.METALS[OUT[1]].z)
+				buildingstm:open(cell(3, 2), "solar", ids.armsolar)
+				local CELL, seen = buildingstm.OPEN:Get(cell(3, 2)), 0
+				for n = 1, CELL.base do
+					local x, z = CELL.PLACES[2 * n - 1], CELL.PLACES[2 * n]
+					local free = buildingstm:allowed(cell(3, 2), CELL, n, x, z, ids.armsolar)
+					assert.equal(math.abs(z - 320) >= 16 + 40, free)
+					seen = seen + (free and 1 or 0)
+				end
+				assert.is_true(seen > 0 and seen < CELL.base)
+			end)
+
+			it("the lab is promised to its builder: the same", function()
+				load({ { x = 600, y = 0, z = 320 } })
+				world.ai.alliesam:Promise(TEAM, 40, 432, 320, 48, 48, 100, nil, ids.armlab)
+				assert.equal(0, buildingstm:Spots(world.ai.armygm.UNITS.armck, 50, 50, {}))
+			end)
+
+			it("a lab of planes has none", function()
+				world.exitWidth = 0
+				build(31, "armmex", 600, first)
+				assert.are.same({ PLACES[1], first }, { site() })
+			end)
+		end)
+
 		it("a lab of vehicles and one of bots on the same cell: different", function()
 			world.DEFS[ids.armalab].BUILDS = { "armtank" }
 			CLOSED.bot = true
@@ -1242,6 +1317,9 @@ describe("SGO BuildingsTM", function()
 			local function costs(count)
 				loadSpots(count)
 				world.ai.ecoam.SpotTaken = function() -- the one of the spec looks at every unit
+					return false
+				end
+				world.ai.alliesam.BeforeDoor = function() -- the same
 					return false
 				end
 				for k, spot in ipairs(LIST) do -- on the diagonal, toward the corner of the builder

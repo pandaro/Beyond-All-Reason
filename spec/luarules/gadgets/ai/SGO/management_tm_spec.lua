@@ -74,7 +74,16 @@ describe("SGO ManagementTM", function()
 		DEFS[T3] = { defId = T3, name = "armshltx", isImmobile = true, isFactory = true, techLevel = 3, side = "arm" }
 		DEFS[T3].BUILDS, DEFS[T3].metalCost, DEFS[T3].category = { "armvang" }, 7900, "factory"
 		DEFS[T3].xsize, DEFS[T3].zsize = 18, 18
-		DEFS[T3 + 1] = { defId = T3 + 1, name = "armvang", mtype = "bot", BUILDS = {}, techLevel = 3, side = "arm" }
+		DEFS[T3 + 1] = {
+			defId = T3 + 1,
+			name = "armvang",
+			mtype = "bot",
+			xsize = 6,
+			zsize = 6,
+			BUILDS = {},
+			techLevel = 3,
+			side = "arm",
+		}
 		-- a tower that costs as a big yard
 		DEFS[T3 + 2] = { defId = T3 + 2, name = "armanni", isImmobile = true, techLevel = 2, side = "arm", BUILDS = {} }
 		DEFS[T3 + 2].metalCost, DEFS[T3 + 2].category, DEFS[T3 + 2].xsize, DEFS[T3 + 2].zsize = 3500, "turret", 4, 4

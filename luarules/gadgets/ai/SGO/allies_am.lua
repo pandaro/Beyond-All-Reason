@@ -539,6 +539,10 @@ local function overlapIn(LIST, x, z, halfX, halfZ, skipTeam, by)
 	return nil
 end
 
+local function inWay(x, z, halfX, halfZ, wayX, wayZ, wayHalfX, wayHalfZ) --the footprint is in the way out, if there is one
+	return wayX ~= nil and math.abs(wayX - x) < wayHalfX + halfX and math.abs(wayZ - z) < wayHalfZ + halfZ
+end
+
 --the card of a building of the alliance, built or under way, of a team other than skipTeam (if given), whose footprint
 --overlaps the one of half sides halfX, halfZ at x, z (0, 0: x, z on its footprint); nil if none. A footprint is
 --smaller than a cell: the buildings of the cell of x, z and of the ones around it
@@ -551,6 +555,26 @@ end
 --builder, x, z, halfX, halfZ, arrive, tower, defID), nil if none
 function AlliesAM:PromiseOn(x, z, halfX, halfZ, skipTeam, by)
 	return self:overlapping(self.PROMISES, x, z, halfX, halfZ, skipTeam, by)
+end
+
+--a footprint of half sides halfX, halfZ at x, z is before the door of a lab of the alliance, there or promised to a
+--builder: in its way out (PlacesGM:WayOut, order 145)
+function AlliesAM:BeforeDoor(x, z, halfX, halfZ)
+	local placesgm, DEFS = self.ai.placesgm, self.ai.armygm.DEFS
+	for _, CARD in ipairs(self.LAB_LIST) do
+		local facing = spGetUnitBuildFacing(CARD.id) or 0
+		if CARD.x and inWay(x, z, halfX, halfZ, placesgm:WayOut(CARD.defId, CARD.x, CARD.z, facing)) then
+			return true
+		end
+	end
+	for _, PROMISE in pairs(self.PROMISE_OF) do
+		local defID = DEFS[PROMISE.defID or 0] and DEFS[PROMISE.defID].isFactory and PROMISE.defID
+		local facing = defID and placesgm:FacingOf(PROMISE.INDEX)
+		if defID and inWay(x, z, halfX, halfZ, placesgm:WayOut(defID, PROMISE.x, PROMISE.z, facing)) then
+			return true
+		end
+	end
+	return false
 end
 
 --a builder of the team goes to build at x, z, on a footprint of half sides halfX, halfZ, where it arrives at the frame

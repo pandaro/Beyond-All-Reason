@@ -959,7 +959,16 @@ describe("SGO the level 2", function()
 			DEFS[T3].BUILDS, DEFS[T3].metalCost, DEFS[T3].side = { "armvang", "armraz", "armbanth" }, 3500, "arm"
 			DEFS[T3].xsize, DEFS[T3].zsize, DEFS[T3].category = 18, 18, "factory"
 			for k, name in ipairs({ "armvang", "armraz", "armbanth" }) do
-				DEFS[T3 + k] = { defId = T3 + k, name = name, mtype = "bot", BUILDS = {}, techLevel = 3, side = "arm" }
+				DEFS[T3 + k] = {
+					defId = T3 + k,
+					name = name,
+					mtype = "bot",
+					xsize = 6,
+					zsize = 6,
+					BUILDS = {},
+					techLevel = 3,
+					side = "arm",
+				}
 			end
 			for defId = T3, T3 + 3 do
 				world.ai.armygm.UNITS[DEFS[defId].name] = DEFS[defId]

@@ -261,6 +261,18 @@ describe("SGO LotsGM", function()
 			assert.same({ "corack", "corfast" }, names("coralab", "builder"))
 		end)
 
+		-- order 145, S5
+		it("say how wide their way out is: the widest that walks, 0 with planes only", function()
+			local UNITS = lotsgm.ai.armygm.UNITS
+			for _, name in ipairs({ "armck", "armpw", "armrock", "armpeep", "armfig" }) do
+				UNITS[name].xsize, UNITS[name].zsize = 4, 4
+			end
+			UNITS.armck.mtype, UNITS.armpw.mtype, UNITS.armrock.mtype = "bot", "bot", "bot"
+			UNITS.armpeep.mtype, UNITS.armfig.mtype, UNITS.armrock.zsize = "air", "air", 6
+			assert.equal(48, lotsgm:ExitWidth(ids.armlab))
+			assert.equal(0, lotsgm:ExitWidth(ids.armap))
+		end)
+
 		-- order 145, S2 (pandaro)
 		it("say with which mobility they get out: the first builder's, else the one of the most", function()
 			local DEFS, UNITS = lotsgm.ai.armygm.DEFS, lotsgm.ai.armygm.UNITS

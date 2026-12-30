@@ -372,7 +372,7 @@ end
 
 --the spot k is free for the builder unitID (nil: any one) of type UNIT at x, z: free for EcoAM and for us, safe for it
 --(ControlAM:SafeAt), with no building of another team on it nor promised to a builder of another team that arrives first
---(EcoAM:SpotTaken), where it arrives. The cheap questions first: the registers of the buildings are asked only for a safe
+--(EcoAM:SpotTaken), where it arrives, and not before the door of a lab (spotAtDoor). The cheap questions first: the registers of the buildings are asked only for a safe
 --spot
 function BuildingsTM:SpotFree(k, UNIT, x, z, unitID)
 	local spot, ecoam = self.SPOTS[k], self.ai.ecoam ---@type table, table
@@ -382,6 +382,12 @@ function BuildingsTM:SpotFree(k, UNIT, x, z, unitID)
 		and self.ai.controlam:SafeAt(UNIT, spot.x, spot.z, unitID)
 		and not ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, spGetGameFrame())
 		and self.ai.mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
+		and not self:spotAtDoor(spot)
+end
+
+function BuildingsTM:spotAtDoor(spot) --an extractor on the spot would be before the door of a lab of the alliance
+	local clear = self.ai.placesgm.SPOT_CLEAR
+	return self.ai.alliesam:BeforeDoor(spot.x, spot.z, clear, clear)
 end
 
 local DISTANCES = {} ---@type table<integer, number> spot -> its distance squared, of the spots that sortSpots sorts
@@ -412,7 +418,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, unitID)
 end
 
 --the spots of PLACES not ours (the target of the army, TacticTM:raceCells; the next extractor, PlacementTM:nextMex), in OUT by
---their key; how many: free or of the enemy, not promised to a builder of ours (STATE), with nothing of an ally on them, reached by UNIT from x, z.
+--their key; how many: free or of the enemy, not before the door of a lab (spotAtDoor), not promised to a builder of ours (STATE), with nothing of an ally on them, reached by UNIT from x, z.
 --Wherever they are: the lane and the line do not count
 local function openPlaces(self, PLACES, STATE, UNIT, x, z, OUT)
 	local ecoam, mapgm, count = self.ai.ecoam, self.ai.mapgm, 0
@@ -420,7 +426,7 @@ local function openPlaces(self, PLACES, STATE, UNIT, x, z, OUT)
 		local state = STATE[k] == 0 and ecoam:SpotState(spot)
 		if (state == "free" or state == "enemy") and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 			local _, whose = ecoam:TakenBy(self.teamId, spot.x, spot.z)
-			if whose ~= "ally" then
+			if whose ~= "ally" and not self:spotAtDoor(spot) then
 				count = count + 1
 				OUT[count] = k
 			end
@@ -451,7 +457,7 @@ function BuildingsTM:FreeGeo(UNIT, x, z, unitID)
 		local behind = free and tactictm:MayWork(spot.x, spot.z) and tactictm:BehindLine(spot.x, spot.z) ~= false
 		if behind and controlam:SafeAt(UNIT, spot.x, spot.z, unitID) then
 			local taken = ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, frame)
-			if not taken and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+			if not taken and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) and not self:spotAtDoor(spot) then
 				best, least = g, distance
 			end
 		end
@@ -884,7 +890,8 @@ function BuildingsTM:tryExtra(i, CELL, defID, m, builderID)
 end
 
 --defID may stand on the place n of the cell i at x, z: the engine says yes, no building of another team is there (see
---EcoAM:TakenBy), it is on no other place taken of the cell, not before the door of a lab, and it closes in nobody
+--EcoAM:TakenBy), it is on no other place taken of the cell, not before the door of a lab (AlliesAM:BeforeDoor), nor a lab
+--with something before its own (wayClear), and it closes in nobody
 function BuildingsTM:allowed(i, CELL, n, x, z, defID)
 	local facing = facingAt(CELL, n)
 	if spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
@@ -893,6 +900,10 @@ function BuildingsTM:allowed(i, CELL, n, x, z, defID)
 		return false
 	elseif self:overlaps(CELL, n, x, z, defID) then
 		return false
+	elseif self.ai.alliesam:BeforeDoor(x, z, self.ai.placesgm:HalfOf(defID, facing)) then
+		return false
+	elseif CELL.role == "lab" and n <= CELL.base and not self:wayClear(defID, x, z, facing) then
+		return false
 	elseif self:traps(i, x, z, defID, facing) then
 		self.stats.skipped = self.stats.skipped + 1
 		return false
@@ -900,8 +911,15 @@ function BuildingsTM:allowed(i, CELL, n, x, z, defID)
 	return true
 end
 
---defID at x, z on the place n is on another place of the cell with a building or a builder, or before the door of a
---lab there. The own places never overlap: only an extra place may
+--the way out of the lab defID at x, z (PlacesGM:WayOut) has nothing of the alliance on it, there or promised
+function BuildingsTM:wayClear(defID, x, z, facing)
+	local alliesam, wayX, wayZ, halfX, halfZ = self.ai.alliesam, self.ai.placesgm:WayOut(defID, x, z, facing)
+	return not wayX
+		or not alliesam:BuildingOn(wayX, wayZ, halfX, halfZ) and not alliesam:PromiseOn(wayX, wayZ, halfX, halfZ)
+end
+
+--defID at x, z on the place n is on another place of the cell with a building or a builder. The own places never
+--overlap: only an extra place may
 function BuildingsTM:overlaps(CELL, n, x, z, defID)
 	if n <= CELL.base and #CELL.EXTRAS == 0 then
 		return false
@@ -914,7 +932,7 @@ function BuildingsTM:overlaps(CELL, n, x, z, defID)
 			local otherHalfX, otherHalfZ = placesgm:HalfOf(otherDefID, facingAt(CELL, other))
 			local apartX = math.abs(otherX - x) >= halfX + otherHalfX
 			local apartZ = math.abs(otherZ - z) >= halfZ + otherHalfZ
-			if not apartX and not apartZ or self:beforeDoor(CELL, n, other, x, z, apartX, apartZ) then
+			if not apartX and not apartZ then
 				return true
 			end
 		end
@@ -922,22 +940,10 @@ function BuildingsTM:overlaps(CELL, n, x, z, defID)
 	return false
 end
 
---the place n at x, z is before the door of the lab on the place other: nothing of another building in the strip
---between the door and the corridor
-function BuildingsTM:beforeDoor(CELL, n, other, x, z, apartX, apartZ)
-	if CELL.role ~= "lab" or other > CELL.base or n <= CELL.base then
-		return false
-	end
-	local doorX, doorZ = PlacesGM.DOOR_X[CELL.facing], PlacesGM.DOOR_Z[CELL.facing]
-	local otherX, otherZ = placeAt(CELL, other)
-	local across = doorX ~= 0 and apartZ or doorZ ~= 0 and apartX
-	return not across and (x - otherX) * doorX + (z - otherZ) * doorZ > 0
-end
-
 -- the cells
 
 --the cell i for the role, with the places of defID all free: at most ROLE_LIMIT of them. A lab faces the middle of the
---map (PlacesGM:FacingOf), on the first of its places whose door opens on a way out (labExits, order 61). A cell of the
+--map (PlacesGM:FacingOf), on the first of its places whose door opens on a way out (labOpens). A cell of the
 --energy joins the cells of the same building next to it in one block: the sides
 --between them open, and the cells next to it are laid out again. near: the role of the cell next to it that chose it
 --(PlacementTM:bestCandidate), for the line
@@ -953,14 +959,9 @@ function BuildingsTM:open(i, role, defID, near)
 	CELL.mask = JOINED and JOINED.mask or 0
 	local PLACES, nanoX, nanoZ = placesgm:Places(role, defID, i, CELL.mask, withNano)
 	CELL.PLACES = PLACES --[[@as number[] ]]
-	if role == "lab" then --its place: the first whose door opens on a way out (labExits, order 61)
-		local OPENS = self:labExits(i, defID)
-		for n = 2, OPENS[1] == false and #PLACES / 2 or 0 do
-			if OPENS[n] then
-				CELL.PLACES = { PLACES[2 * n - 1], PLACES[2 * n] }
-				break
-			end
-		end
+	local n = role == "lab" and self:labOpens(i, defID)
+	if n and n > 1 then
+		CELL.PLACES = { PLACES[2 * n - 1], PLACES[2 * n] }
 	end
 	CELL.base = math.min(#CELL.PLACES / 2, ROLE_LIMIT[role] or math.huge)
 	for n = 1, CELL.base do
@@ -1211,7 +1212,7 @@ end
 --builder unitID, ControlAM:SafeAt, asked last, but not with weighed: who asks looked at it, for a push), on the network of the start for it, with a place; not before
 --the door of a lab of ours nor one of the last free cells next to it (LAB_FREE), and for a lab with the cell before its
 --door in the map and free, and LAB_FREE free cells next to it: the way out of the units it makes; order 61, with a
---place whose door opens on a way out (labExits)
+--place whose door opens on a way out (labOpens)
 function BuildingsTM:canOpen(i, role, defID, UNIT, weighed, unitID)
 	if not self:isFreeCell(i) or self:beforeLab(i) or self:lastOfLab(i) then
 		return false
@@ -1238,15 +1239,15 @@ function BuildingsTM:canOpen(i, role, defID, UNIT, weighed, unitID)
 		local POS = self.ai.gridgm.CELLS[i].POS
 		return weighed or (self.ai.controlam:SafeAt(UNIT, POS.x, POS.z, unitID))
 	end
-	return role ~= "lab" or self:labOpens(i, defID)
+	return role ~= "lab" or self:labOpens(i, defID) ~= nil
 end
 
 --order 61 (pandaro): the places of a lab defID in the cell i (PlacesGM:Places) whose door opens on a way out: from the
 --point just out of the door (one square of PlacesGM past the footprint, on the side of the door) the builder of the lab
 --reaches the middle of the map (LotsGM:ExitMtype, order 145; MapGM:Reachable); planes always, and a mobility with no
---component at the middle of the map (a shipyard, the middle on land). By place, true if it opens: made
---once a cell and a lab, a line labexit in the black box for every place that does not (cell, place, lab, the mobility, x
---and z out of its door)
+--component at the middle of the map (a shipyard, the middle on land); and no metal nor geo spot is before the door
+--(PlacesGM:SpotInWay, order 145). By place, true if it opens: made once a cell and a lab, a line labexit in the black box
+--for every place that does not (cell, place, lab, the mobility, x and z out of its door, why: spot or exit)
 function BuildingsTM:labExits(i, defID)
 	local placesgm, mapgm = self.ai.placesgm, self.ai.mapgm
 	local PLACES = placesgm:Places("lab", defID, i)
@@ -1268,23 +1269,27 @@ function BuildingsTM:labExits(i, defID)
 	for n = 1, #PLACES / 2 do
 		local x = PLACES[2 * n - 1] + doorX * (halfX + SQUARE)
 		local z = PLACES[2 * n] + doorZ * (halfZ + SQUARE)
-		OPENS[n] = not looked or mapgm:Reachable(mtype, x, z, middleX, middleZ)
+		local spot = placesgm:SpotInWay(i, defID, PLACES[2 * n - 1], PLACES[2 * n])
+		OPENS[n] = not spot and (not looked or mapgm:Reachable(mtype, x, z, middleX, middleZ))
 		if not OPENS[n] and DebugGM.BLACKBOX then
 			local name = self.ai.armygm.DEFS[defID].name
-			local text = string.format("cell=%d place=%d lab=%s mtype=%s x=%d z=%d", i, n, name, mtype, x, z)
+			local text = "cell=%d place=%d lab=%s mtype=%s x=%d z=%d why=%s"
+			text = string.format(text, i, n, name, mtype or "none", x, z, spot and "spot" or "exit")
 			DebugGM.BB(spGetGameFrame(), self.teamId, "labexit", text)
 		end
 	end
 	return OPENS
 end
 
-function BuildingsTM:labOpens(i, defID) --a place of the lab defID in the cell i opens on a way out (labExits)
-	for _, opens in ipairs(self:labExits(i, defID)) do
-		if opens then
-			return true
+--the first place of the lab defID in the cell i that opens on a way out (labExits) with nothing of ours on it now
+--(wayClear); nil if none
+function BuildingsTM:labOpens(i, defID)
+	local PLACES, facing = self.ai.placesgm:Places("lab", defID, i), self.ai.placesgm:FacingOf(i)
+	for n, opens in ipairs(self:labExits(i, defID)) do
+		if opens and self:wayClear(defID, PLACES[2 * n - 1], PLACES[2 * n], facing) then
+			return n
 		end
 	end
-	return false
 end
 
 function BuildingsTM:beforeLab(i) --the cell i is before the door of a lab of ours

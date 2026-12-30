@@ -129,6 +129,36 @@ function PlacesGM:Front(i) --the cell before the door of a lab in the cell i, ni
 	end
 end
 
+--the way out of the lab defID at x, z with its door to the side of facing (order 145, pandaro: nothing of ours stands
+--there): from the door to the far side of the cell before it (Front), as wide as the widest unit of the lab
+--(LotsGM:ExitWidth). Its middle, x and z, and its half sides; nil for a lab of planes
+function PlacesGM:WayOut(defID, x, z, facing)
+	local half = self.ai.lotsgm:ExitWidth(defID) / 2 ---@type number
+	if half == 0 then
+		return
+	end
+	local halfX, halfZ = self:HalfOf(defID, facing)
+	local size, doorX, doorZ = self.ai.gridgm.gridSize, DOOR_X[facing], DOOR_Z[facing] ---@type number, integer, integer
+	if doorX ~= 0 then
+		local door = x + doorX * halfX
+		local far = (math.floor(x / size) + 0.5 + 1.5 * doorX) * size
+		return (door + far) / 2, z, math.abs(far - door) / 2, half
+	end
+	local door = z + doorZ * halfZ
+	local far = (math.floor(z / size) + 0.5 + 1.5 * doorZ) * size
+	return x, (door + far) / 2, half, math.abs(far - door) / 2
+end
+
+--a metal or geo spot is in the way out (WayOut) of the lab defID at x, z in the cell i: its extractor would be before the door
+function PlacesGM:SpotInWay(i, defID, x, z)
+	local wayX, wayZ, halfX, halfZ = self:WayOut(defID, x, z, self:FacingOf(i))
+	if not wayX then
+		return false
+	end
+	local front = self:Front(i)
+	return self:onSpot(i, wayX, wayZ, halfX, halfZ) or front ~= nil and self:onSpot(front, wayX, wayZ, halfX, halfZ)
+end
+
 function PlacesGM:NanoOf(defID) --the nano turret of the side of defID, nil if none
 	local UNIT = self.ai.armygm.DEFS[defID] ---@type table?
 	local FACTION = UNIT and FactionLists[UNIT.side]

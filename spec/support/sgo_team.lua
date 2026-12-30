@@ -1140,6 +1140,16 @@ local function newAI(world)
 			end
 			return nil
 		end,
+		-- its own, on the labs of world.units (they face south, or as world.units[id].facing says) and on world.promises
+		BeforeDoor = function(self, ...)
+			local LABS = {}
+			for _, teamId in ipairs({ SgoTeam.TEAM, SgoTeam.TEAM + 1 }) do
+				for _, CARD in ipairs(registerList(world, teamId, "factory")) do
+					LABS[#LABS + 1] = CARD
+				end
+			end
+			return world.env.AlliesAM.BeforeDoor({ ai = ai, LAB_LIST = LABS, PROMISE_OF = self.PROMISE_OF }, ...)
+		end,
 		-- the places promised to the builders of the alliance: world.promises, builder unit ID -> PROMISE
 		PROMISE_OF = world.promises,
 		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive, tower, defID)
@@ -1147,6 +1157,7 @@ local function newAI(world)
 				{ team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, arrive = arrive }
 			local gun = tower and world.env.LongGuns[world.DEFS[tower].name] -- as the real one
 			world.promises[builderID].tower, world.promises[builderID].defID = not gun and tower or nil, defID
+			world.promises[builderID].INDEX = world.grid:RawPosToIndex(x, z)
 		end,
 		Unpromise = function(_, builderID)
 			world.promises[builderID] = nil
@@ -1393,6 +1404,9 @@ local function newAI(world)
 	})
 	-- no purposes, no lab and no army until loadLabs and loadMilitary
 	ai.lotsgm = {
+		ExitWidth = function() -- of every lab, 0 for one of planes
+			return world.exitWidth or 32
+		end,
 		PurposeOf = function()
 			return nil
 		end,

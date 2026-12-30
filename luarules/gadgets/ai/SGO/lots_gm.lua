@@ -1,5 +1,5 @@
 --the purpose of every unit that a lab makes, from its data (ArmyGM), and for every lab the units of each purpose that it
---can build, the cheapest first, and the mobility that tells if they get out of it (ExitMtype); the kind of a unit (KindOfUnit) and of a scout (ScoutKind), and if a unit is of level 2
+--can build, the cheapest first, and the mobility that tells if they get out of it (ExitMtype), and how wide their way out is (ExitWidth); the kind of a unit (KindOfUnit) and of a scout (ScoutKind), and if a unit is of level 2
 --(IsAdvanced) or a lab of level 3 (IsT3). They depend only on the unit data; which unit to make, and when, is
 --for LabsTM
 LotsGM = class(Module)
@@ -46,6 +46,7 @@ function LotsGM:Init()
 	self.PURPOSE_OF = {} ---@type table<integer, string?> unit def ID -> its purpose; nil if it has none
 	self.CANDIDATES = {} ---@type table<integer, table<string, integer[]>> lab def ID -> purpose -> unit def IDs by cost
 	self.EXIT_MTYPES = {} ---@type table<integer, string|false> lab def ID -> what ExitMtype gives, false for nil
+	self.EXIT_WIDTHS = {} ---@type table<integer, number?> lab def ID -> what ExitWidth gives
 	self:classify()
 	self:candidates()
 end
@@ -207,6 +208,22 @@ end
 function LotsGM:Candidates(labDefId, purpose)
 	local LISTS = self.CANDIDATES[labDefId]
 	return LISTS and LISTS[purpose]
+end
+
+--the side of the widest unit that the lab makes, in elmos: how wide its way out is (PlacesGM:WayOut); 0 if it makes planes only
+function LotsGM:ExitWidth(labDefId)
+	local width = self.EXIT_WIDTHS[labDefId]
+	if not width then
+		width = 0
+		for _, name in ipairs(self.ai.armygm.DEFS[labDefId].BUILDS) do
+			local UNIT = self.ai.armygm.UNITS[name]
+			if UNIT and UNIT.mtype and UNIT.mtype ~= "air" and not UNIT.isImmobile then
+				width = math.max(width, UNIT.xsize * 8, UNIT.zsize * 8) --the sizes are in squares of 8
+			end
+		end
+		self.EXIT_WIDTHS[labDefId] = width
+	end
+	return width
 end
 
 --the mobility that tells if the units of the lab get out of a place (order 145, pandaro: "if the builder gets out the lab

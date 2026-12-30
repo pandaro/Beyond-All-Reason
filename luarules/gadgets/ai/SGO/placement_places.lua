@@ -150,15 +150,13 @@ function PlacementTM:LabSite(defID, UNIT)
 	end
 end
 
---x, z of the first place for the lab defID in the cell i whose door opens on a way out (BuildingsTM:labExits, order 61),
+--x, z of the first place for the lab defID in the cell i whose door opens on a way out (BuildingsTM:labOpens),
 --the one that BuildingsTM:open gives; nil if none
 function PlacementTM:labDoor(i, defID)
-	local PLACES = self.ai.placesgm:Places("lab", defID, i)
-	local OPENS = self.ai.buildingstm:labExits(i, defID)
-	for n = 1, PLACES and #PLACES / 2 or 0 do
-		if OPENS[n] then
-			return PLACES[2 * n - 1], PLACES[2 * n]
-		end
+	local n = self.ai.buildingstm:labOpens(i, defID)
+	local PLACES = n and self.ai.placesgm:Places("lab", defID, i)
+	if PLACES then
+		return PLACES[2 * n - 1], PLACES[2 * n]
 	end
 end
 
