@@ -5,14 +5,13 @@ shard_include("schedule")
 --what the units that fight do, simply and cheaply: no micro, no paths of its own. MilitaryTM knows who is of what and in
 --which place it stands; the orders are given by the units (MilitaryB). The units of a movement network (mtype) gather
 --in a squad, a list of units (military_squads.lua): the army of the ground takes a post in the lines at once (military_escort.lua), and in a
---push goes out of the line; a small group of raiders apart waits behind it and goes to who passes it (order 112,
---military_intercept.lua): when, and against whom, is for TacticTM (tactic_push.lua,
---tactic_leak.lua: order 90), asked at its place in the turn; the units with no post (the opening, with
+--push goes out of the line: when, and against whom, is for TacticTM (tactic_push.lua: order 90), asked at its place in the
+--turn; the units with no post (the opening, with
 --no front, and the gunships) stay at the rally point of the lab, and fight or gather there with an enemy in contact
 --(military_engage.lua). A squad gets at most one order a turn. The support (radar, jammer, shield, targeting, rez) makes no
 --squad (military_supports.lua). A wounded unit stays in its squad: a rez heals the ones of the line
---(military_repair.lua). The planes, but the gunships, and the scouts have modules of their own (order 146: AirTM, air_tm.lua;
---ScoutTM, scout_tm.lua). Two turns (SCHEDULE of ai.lua): Plan,
+--(military_repair.lua). The planes, but the gunships, the scouts and the group of raiders have modules of their own (order
+--146: AirTM, air_tm.lua; ScoutTM, scout_tm.lua; RaiderTM, raider_tm.lua). Two turns (SCHEDULE of ai.lua): Plan,
 --the army and the squads not in contact; React, the squads with an enemy in contact (inContact).
 --Order 90: the attack, the raid and the defense, with the squads that went out for them, are gone (off since the orders
 --42 and 54 and the decision 83; the tag tolto/missioni): their columns of the black box stay, at 0
@@ -52,7 +51,7 @@ function MilitaryTM:Init()
 	self.SQUADS = {} ---@type table[] all the squads, in a row
 	self.FORMING = {} ---@type table<string, table?> mtype -> the squad that forms at its rally point
 	self.RALLY = {} ---@type table<string, table?> mtype -> x, z of its rally point (the door of its lab)
-	self.UNITS_OF = {} ---@type table<string, integer> mtype -> its units in the squads
+	self.UNITS_OF = {} ---@type table<string, integer> mtype -> its units of the army, the group of raiders too (Muster)
 	self.squadCount = 0 ---@type integer the squads made so far, for their ids
 	self.BY_ID = {} ---@type table<integer, table?> unit ID -> its MilitaryB, ready
 	self.SUPPORTS = {} ---@type table[] the MilitaryB of the support units, in a row
@@ -61,14 +60,13 @@ function MilitaryTM:Init()
 	self.orders = 0 ---@type integer the orders to whole squads so far
 	self.sameOrders = 0 ---@type integer the orders to whole squads not given again: the squad had them (OrderSquad)
 	self.unitOrders = 0 ---@type integer the orders to the units so far (Ordered)
-	self.FORCE_OF = {} ---@type table<string, number> mtype -> the metal of its squads, for Force
+	self.FORCE_OF = {} ---@type table<string, number> mtype -> the metal of those units, for Force
 	self.REZ_WHY = {} ---@type table<string, integer> why of ALT -> the rez, for the line rez (military_rez.lua)
 	self.rezFightsLine = 0 ---@type integer the FIGHTs of the rez at the last line rez
 	self.reclaimsLine = 0 ---@type integer the RECLAIMs of the rez at the last line rez (order 59)
 	self.rezMetal = 0 ---@type number the metal of the units resurrected by our rez
 	self.LINE_WOUNDED = {} ---@type table[] the MilitaryB of the wounded of the line, for the rez (lookLineWounded)
 	self:initEscort()
-	self:initInterceptors()
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
 	self.nextStats = Toolbox.MINUTE ---@type integer the next summary [SGO military] and line military of the black box
@@ -89,22 +87,37 @@ end
 
 function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 	self.BY_ID[behaviour.id] = behaviour
+	self:Muster(behaviour)
+	if behaviour.support or MilitaryTM.IsSupport(behaviour.UNIT) or behaviour.rez then
+		self:addSupport(behaviour)
+	else
+		self:toSquad(behaviour)
+	end
+end
+
+--a unit of the ground, or a gunship, is there: the first of its network makes the rally point, in front of the door of its
+--lab; it counts in its network, but a support (UNITS_OF, FORCE_OF)
+function MilitaryTM:Muster(behaviour)
 	local UNIT = behaviour.UNIT
 	local mtype = UNIT.mtype
 	local x, z = behaviour:Position()
-	if x and ((self.UNITS_OF[mtype] or 0) == 0 or not self.RALLY[mtype]) then --the first of its network: in front of
-		self:Door(mtype, x, z) --the door of its lab
+	if x and ((self.UNITS_OF[mtype] or 0) == 0 or not self.RALLY[mtype]) then --the first
+		self:Door(mtype, x, z)
 		local SQUAD = self.FORMING[mtype]
 		if SQUAD then
 			SQUAD.rallyX, SQUAD.rallyZ = self:coveredRally(SQUAD, x, z)
 		end
 	end
-	if MilitaryTM.IsSupport(UNIT) or behaviour.rez then
-		self:addSupport(behaviour)
-		return
+	if not (MilitaryTM.IsSupport(UNIT) or behaviour.rez) then
+		self.UNITS_OF[mtype] = (self.UNITS_OF[mtype] or 0) + 1
+		self.FORCE_OF[mtype] = (self.FORCE_OF[mtype] or 0) + UNIT.metalCost
 	end
-	self:guardJoin(behaviour)
-	self:toSquad(behaviour)
+end
+
+function MilitaryTM:Dismiss(behaviour) --a unit counted in its network (Muster) is dead
+	local UNIT = behaviour.UNIT
+	self.UNITS_OF[UNIT.mtype] = self.UNITS_OF[UNIT.mtype] - 1
+	self.FORCE_OF[UNIT.mtype] = self.FORCE_OF[UNIT.mtype] - UNIT.metalCost
 end
 
 --the unit joins the squad that forms in its network, and goes to its post, or to its rally point if it is far
@@ -131,7 +144,6 @@ function MilitaryTM:Lost(behaviour) --a unit that fights is dead, of any role (M
 	self.counts.lost = self.counts.lost + 1
 	if DebugGM.BLACKBOX then
 		self:fallen(behaviour)
-		self:InterceptorDead(behaviour)
 		self:OverDead(behaviour)
 	end
 end
@@ -144,13 +156,14 @@ function MilitaryTM:Remove(behaviour) --a unit of its own is dead
 	end
 	self:LineDead(behaviour)
 	self:leave(behaviour)
-	self:guardDead(behaviour)
+	self:Dismiss(behaviour)
 end
 
 --the line fallen of the black box: the unit, its metal, where it was (Place), the units of its squad, if its line was
 --in a fight (engaged), how far from the base centre, its squad, and if it was called to that fight
 function MilitaryTM:fallen(behaviour)
-	local SQUAD, LINE = behaviour.squad, behaviour.post and self.LINES[behaviour.post]
+	local mtype, LINE = behaviour.UNIT.mtype, behaviour.post and self.LINES[behaviour.post]
+	local SQUAD = behaviour.squad or behaviour.guard and self.FORMING[mtype] or nil --a raider of the group: the one of its network
 	local engaged = LINE and LINE.fighting
 	local x, z = behaviour:Position()
 	local text = string.format(
@@ -158,7 +171,7 @@ function MilitaryTM:fallen(behaviour)
 		behaviour.UNIT.name or "?",
 		behaviour.UNIT.metalCost,
 		behaviour:Place(),
-		SQUAD and #SQUAD.MEMBERS or 0,
+		SQUAD and self.UNITS_OF[mtype] or 0,
 		engaged and 1 or 0,
 		x and mathFloor(self:BaseDistance(x, z)) or -1,
 		SQUAD and SQUAD.id or 0,
@@ -178,19 +191,13 @@ end
 
 -- what TacticTM asks
 
---the metal of the network of movement with the most (all its squads)
+--the metal of the network of movement with the most, and of all of them: the army, the group of raiders too
 function MilitaryTM:Force()
-	local FORCE_OF = self.FORCE_OF
-	for mtype in pairs(FORCE_OF) do
-		FORCE_OF[mtype] = 0
+	local most, all = 0, 0 ---@type number, number
+	for _, force in pairs(self.FORCE_OF) do
+		most, all = math.max(most, force), all + force
 	end
-	local most = 0 ---@type number
-	for _, OTHER in ipairs(self.SQUADS) do
-		local force = (FORCE_OF[OTHER.mtype] or 0) + OTHER.force
-		FORCE_OF[OTHER.mtype] = force
-		most = math.max(most, force)
-	end
-	return most
+	return most, all
 end
 
 -- the events
@@ -243,7 +250,7 @@ function MilitaryTM:planStart(frame) --before the squads: the zone of the base, 
 	if baseX then
 		self:baseZoneAt(baseX, baseZ)
 	end
-	self:lookPosts(frame)
+	self:lookPosts()
 end
 
 function MilitaryTM:planEnd(frame) --after the squads: the lines, the supports, drawings, stats
@@ -323,7 +330,7 @@ end
 function MilitaryTM:summaryText()
 	local parts = {}
 	for n, SQUAD in ipairs(self.SQUADS) do
-		parts[n] = string.format("%s:%d:forming", SQUAD.mtype, #SQUAD.MEMBERS)
+		parts[n] = string.format("%s:%d:forming", SQUAD.mtype, self.UNITS_OF[SQUAD.mtype])
 	end
 	local killed, died = self.ai.economytm:UnitTotals()
 	local scouttm = self.ai.scouttm
@@ -371,6 +378,5 @@ shard_include("military_squads")
 shard_include("military_supports")
 shard_include("military_repair")
 shard_include("military_escort")
-shard_include("military_intercept")
 shard_include("military_rez")
 shard_include("military_over")

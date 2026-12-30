@@ -14,7 +14,7 @@ Toolbox.CELL_COVER = 0.71 --of the side of a cell: a circle from its middle that
 Toolbox.FRONT_KEY = 0 --the army
 Toolbox.BUILDING_KEY = -1 --our building closest to the enemy, with no line
 Toolbox.JOIN_KEY = -2 --the units that wait on the line while the army gathers or pushes
-Toolbox.GUARD_KEY = -3 --the group of raiders (military_intercept.lua)
+Toolbox.GUARD_KEY = -3 --the group of raiders (raider_tm.lua)
 Toolbox.BLOCK_KEY = -4 --the units on their way from the line to the army that is out (tactic_reinforce.lua)
 
 function Toolbox.GoesOut(key) --the units of the post go beyond the line in a push: the army, and the block that goes to it

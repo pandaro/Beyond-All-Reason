@@ -220,6 +220,7 @@ function Profile.Install()
 		"military_b",
 		"air_b",
 		"scout_b",
+		"raider_b",
 	}) do
 		shard_include(name)
 	end

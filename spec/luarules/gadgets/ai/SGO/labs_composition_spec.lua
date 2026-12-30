@@ -103,7 +103,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 	-- order 112 (pandaro): while the group of raiders lacks some, raiders only, a lot at most
 	it("while the group of raiders lacks metal only raiders, as many as fill it; else the lots of before", function()
 		local lacks = 0
-		world.ai.tactictm.GuardLacks = function()
+		world.ai.raidertm.GuardLacks = function()
 			return lacks
 		end
 		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
@@ -445,7 +445,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			"give the raiders to the group alone: under its quota; past it none, but where they alone get there",
 			function()
 				local lacks = 0
-				world.ai.tactictm.GuardLacks = function()
+				world.ai.raidertm.GuardLacks = function()
 					return lacks
 				end
 				world.DEFS[ids.armpw].raider = true
@@ -690,7 +690,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		it("is not in a lot of the group of raiders, nor among the scouts", function()
 			army(2000, 0)
 			world.DEFS[ids.armpw].raider = true
-			world.ai.tactictm.GuardLacks = function()
+			world.ai.raidertm.GuardLacks = function()
 				return 1
 			end
 			assert.equal("armpw", (choose()))

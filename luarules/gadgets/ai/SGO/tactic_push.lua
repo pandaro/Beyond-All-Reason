@@ -473,10 +473,7 @@ function TacticTM:banzai()
 	if self.ai.economytm:Now("metal", "excess") <= 0 then
 		return false
 	end
-	local army = 0
-	for _, SQUAD in ipairs(self.ai.militarytm.SQUADS) do
-		army = army + SQUAD.force
-	end
+	local _, army = self.ai.militarytm:Force()
 	return army > 0 and army >= BANZAI_ARMY * self:EnemyArmyPerTeam()
 end
 

@@ -39,13 +39,8 @@ describe("SGO scout_leak", function()
 		return BLOB
 	end
 
-	local function join(n) -- the unit is of the group
-		list[n].guard = true
-		table.insert(militarytm.GUARDS, list[n])
-	end
-
 	local function look(frame) -- the leaks, the posts, and every unit at its post
-		militarytm:lookPosts(frame or 100)
+		M.lookPosts(frame or 100)
 		M.nextTurn()
 		militarytm:postSquad(M.squadOf(list[4]))
 		scouttm:lookLeaks(frame or 100)
@@ -92,11 +87,11 @@ describe("SGO scout_leak", function()
 			end,
 		}
 		world.env.DebugGM.BLACKBOX = true
-		join(1)
-		join(2)
-		militarytm:lookPosts(0) -- the posts, then every unit at its own
+		M.guard(list[1])
+		M.guard(list[2])
+		M.lookPosts(0) -- the posts, then every unit at its own
 		M.nextTurn()
-		militarytm:postSquad(M.squadOf(list[1]))
+		militarytm:postSquad(M.squadOf(list[4]))
 		for n in ipairs(list) do -- out of the lab: never at their place yet
 			M.moveTo(list, 300 + 100 * n, 500, n, n)
 		end
@@ -129,7 +124,7 @@ describe("SGO scout_leak", function()
 			assert.same({ tactictm.LEAKS[1], nil, false }, { scout.leak, scout.post, scout.TRIP.on })
 			assert.same({ -3, -3, 0, 0 }, posts())
 			assert.equal(1, #M.lines("leak event=go key=%-3 .* unit=" .. scout.id .. " def=armflea from=scout "))
-			assert.same({ 2, 108 }, { tactictm.LEAKS[1].units, (militarytm:GuardForce()) })
+			assert.same({ 2, 108 }, { tactictm.LEAKS[1].units, (M.raidertm:GuardForce()) })
 			world.blobs.G = {}
 			look(150)
 			assert.equal(tactictm.LEAKS[1], scout.leak)
@@ -139,7 +134,7 @@ describe("SGO scout_leak", function()
 		end)
 
 		it("alone on it, the group lost: the leak ends", function()
-			militarytm.GUARDS = {}
+			M.raidertm.GUARDS = {}
 			blob(7, 2, 2, 25, true) -- a dot
 			look()
 			assert.equal(tactictm.LEAKS[1], scout.leak)

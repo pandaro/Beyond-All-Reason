@@ -35,7 +35,6 @@ function TacticTM:Init()
 	self:initForecast()
 	self:initReinforce()
 	self:initLeaks()
-	self:initGuard()
 end
 
 -- the turn
@@ -120,5 +119,4 @@ shard_include("tactic_victory")
 shard_include("tactic_forecast")
 shard_include("tactic_reinforce")
 shard_include("tactic_leak")
-shard_include("tactic_guard")
 shard_include("tactic_line")

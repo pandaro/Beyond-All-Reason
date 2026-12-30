@@ -10,7 +10,7 @@ local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local mathSqrt = math.sqrt
-local FRONT_KEY, GUARD_KEY = Toolbox.FRONT_KEY, Toolbox.GUARD_KEY --the posts of the line: the last and the first of their keys, in a row
+local FRONT_KEY = Toolbox.FRONT_KEY --the last post of the lines, their keys in a row; the first: GUARD_KEY
 local BLOCK_KEY = Toolbox.BLOCK_KEY
 
 --a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown):
@@ -55,7 +55,7 @@ end
 --go on with what they do). Never on the march (order 142, pandaro: Marches): there they go back all together, or nobody.
 --A MOVE, with its timeout (MilitaryB:TimeoutTo); until it arrives (stepArrived), its timeout (stepUntil) or a march, linePlace
 --and arcPlaces give it no order and a new hit no step (Steps); then it is back as before (its place and its arc given again). A
---line stepback in the black box, place where the unit is (placeOf)
+--line stepback in the black box, place where the unit is (Place)
 function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 	local LINE = behaviour.post and self.LINES[behaviour.post]
 	if not LINE or behaviour.guard or self:Marches(behaviour) or self:Steps(behaviour, frame) then
@@ -106,7 +106,7 @@ function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
 		local text = "def=%s by=%s kind=%s range=%d reach=%d before=%d after=%d moved=%d x=%d z=%d place=%s"
 		local moved = mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ))
 		local by = attackerX and ATTACKER.name or "unknown"
-		local def, place = behaviour.UNIT.name, self:placeOf(behaviour)
+		local def, place = behaviour.UNIT.name, behaviour:Place()
 		local line = string.format(text, def, by, kind, range, reach, before, after, moved, x, z, place)
 		DebugGM.BB(frame, self.teamId, "stepback", line)
 	end
@@ -139,9 +139,9 @@ end
 --REPAIRED_HEALTH and not called to a fight
 function MilitaryTM:lookLineWounded()
 	local LIST, count = self.LINE_WOUNDED, 0
-	local last = self.ai.tactictm:GuardWaits(GUARD_KEY) and GUARD_KEY or GUARD_KEY + 1
-	for anchor = last, FRONT_KEY do
-		local LINE = self.LINES[anchor]
+	local WAITING = self.ai.raidertm:WaitLine()
+	for anchor = Toolbox.GUARD_KEY, FRONT_KEY do
+		local LINE = anchor == Toolbox.GUARD_KEY and WAITING or self.LINES[anchor]
 		for n = 1, LINE and LINE.count or 0 do
 			local behaviour = LINE.MEMBERS[n]
 			local called = LINE.fighting and behaviour.called == LINE.fightId

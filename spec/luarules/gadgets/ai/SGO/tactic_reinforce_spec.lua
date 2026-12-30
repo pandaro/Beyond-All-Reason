@@ -173,8 +173,10 @@ describe("SGO tactic_reinforce", function()
 	end)
 
 	it("the group of raiders is not of the line: not counted, and it does not go", function()
-		list[8].guard = true
+		M.guard(list[8])
+		militarytm:leave(list[8])
 		army(4)
+		list[8].post = GUARD
 		plan()
 		assert.same({ FRONT, FRONT, FRONT, FRONT, BLOCK, BLOCK, BLOCK, GUARD }, posts())
 	end)

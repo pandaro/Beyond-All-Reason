@@ -1,15 +1,15 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- tactic_guard.lua (order 112, pandaro): how much metal of raiders the group of the team wants, which leak it goes to, where it
+-- raider_tm.lua (order 112, pandaro): how much metal of raiders the group of the team wants, which leak it goes to, where it
 -- waits. The line at z 1024, the enemy toward +z; our section x from 0 to 1000, the one of the ally from 800 on: from 800
 -- to 1000 both. Our base at 300, 300, the one of the ally at 1500, 300
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local OURS, ALLIED = SgoTeam.TEAM, SgoTeam.TEAM + 4
 
-describe("SGO tactic_guard", function()
+describe("SGO raider_tm", function()
 	local M ---@type table the military world of SgoTeam
-	local world, militarytm, tactictm, signalsam ---@type table, table, table, table
+	local world, raidertm, tactictm, signalsam ---@type table, table, table, table
 	local list ---@type table[] two armpw of the group, 54 metal each, at 300, 500
 	local MADE ---@type number[] what the labs make: metal, number
 	local income ---@type number of metal, a second
@@ -22,19 +22,16 @@ describe("SGO tactic_guard", function()
 	end
 
 	local function look(frame)
+		local _, _, fronts = tactictm:Line()
 		tactictm:leakLook(frame or 100)
-		local LEAK = tactictm.guardTarget
-		return LEAK and LEAK.blobId, tactictm.guardWhy
-	end
-
-	local function join(behaviour)
-		behaviour.guard = true
-		table.insert(militarytm.GUARDS, behaviour)
+		raidertm:guardLook(fronts, frame or 100)
+		local LEAK = raidertm.guardTarget
+		return LEAK and LEAK.blobId, raidertm.guardWhy
 	end
 
 	before_each(function()
 		M = SgoTeam.military()
-		world, militarytm, tactictm = M.world, M.militarytm, M.world.ai.tactictm
+		world, raidertm, tactictm = M.world, M.raidertm, M.world.ai.tactictm
 		signalsam = world.ai.signalsam
 		world.env.DebugGM.BLACKBOX = true
 		world.env.Game.mapSizeX, world.env.Game.mapSizeZ = 2048, 2048
@@ -78,18 +75,18 @@ describe("SGO tactic_guard", function()
 		end
 		list = M.army(2)
 		M.moveTo(list, 300, 500)
-		join(list[1])
-		join(list[2])
+		M.guard(list[1])
+		M.guard(list[2])
 	end)
 
 	describe("the quota", function()
 		local function lacks(perSecond) -- with this income: the metal it lacks, if one that comes out joins
 			income = perSecond
-			return { tactictm:GuardLacks(), tactictm:GuardOpen() }
+			return { raidertm:GuardLacks(), raidertm:GuardOpen() }
 		end
 
 		it("15 seconds of the metal income, up and down with it, at any minute; none without income", function()
-			militarytm.GUARDS = {}
+			raidertm.GUARDS = {}
 			world.frame = 20 * 1800
 			assert.same({ 0, false }, lacks(0))
 			assert.same({ 150, true }, lacks(10))
@@ -107,7 +104,7 @@ describe("SGO tactic_guard", function()
 			lacks(20)
 			assert.same({ -108, false }, lacks(0))
 			look()
-			assert.same({ 108, 2 }, { militarytm:GuardForce() })
+			assert.same({ 108, 2 }, { raidertm:GuardForce() })
 			assert.same({ true, true }, { list[1].guard, list[2].guard })
 		end)
 
@@ -124,7 +121,7 @@ describe("SGO tactic_guard", function()
 		end)
 
 		it("one of level 2 alone fills it", function()
-			militarytm.GUARDS = { { UNIT = { metalCost = 180, techLevel = 2 } } }
+			raidertm.GUARDS = { { UNIT = { metalCost = 180, techLevel = 2 } } }
 			assert.same({ -30, false }, lacks(10))
 			assert.same({ 45, true }, lacks(15))
 		end)
@@ -134,7 +131,7 @@ describe("SGO tactic_guard", function()
 			M.seen(901, "armrock", 1900, 1900)
 			blob(7, 500, 900, 5000, 30)
 			assert.equal(7, (look(9000)))
-			assert.equal(42, tactictm:GuardLacks())
+			assert.equal(42, raidertm:GuardLacks())
 		end)
 	end)
 
@@ -155,14 +152,14 @@ describe("SGO tactic_guard", function()
 
 		local function wait()
 			look()
-			assert.same({ tactictm.waitX, tactictm.waitZ }, { tactictm.guardX, tactictm.guardZ })
-			return { tactictm.waitX, tactictm.waitZ }
+			assert.same({ raidertm.waitX, raidertm.waitZ }, { raidertm.guardX, raidertm.guardZ })
+			return { raidertm.waitX, raidertm.waitZ }
 		end
 
 		it("half of the way from the middle of the base to the only uncovered cell", function()
 			DEFENCE = { 85, 85, 0, 85 }
 			assert.same({ 470, 470 }, wait())
-			assert.equal(world.grid:RawPosToIndex(640, 640), tactictm.waitCell)
+			assert.equal(world.grid:RawPosToIndex(640, 640), raidertm.waitCell)
 		end)
 
 		it("of two the farthest from the middle of the section, here x 512", function()
@@ -177,7 +174,7 @@ describe("SGO tactic_guard", function()
 			assert.same({ 342, 470 }, wait())
 			DEFENCE[2] = 400
 			assert.same({ 470, 470 }, wait())
-			assert.equal(170, tactictm.waitDefence)
+			assert.equal(170, raidertm.waitDefence)
 		end)
 
 		it("without a base at the cell, without a line nowhere", function()
@@ -188,7 +185,7 @@ describe("SGO tactic_guard", function()
 				return {}, {}, 0
 			end
 			look()
-			assert.is_nil(tactictm.guardX)
+			assert.is_nil(raidertm.guardX)
 		end)
 	end)
 
@@ -198,7 +195,7 @@ describe("SGO tactic_guard", function()
 			assert.same({ nil, nil }, { look() })
 			blob(7, 900, 900) -- of both
 			assert.same({ 7, "mine" }, { look() })
-			assert.same({ 900, 900 }, { tactictm.guardX, tactictm.guardZ })
+			assert.same({ 900, 900 }, { raidertm.guardX, raidertm.guardZ })
 		end)
 
 		it("the closest of ours, also once on another; what is in sight before what is lost", function()
@@ -243,14 +240,14 @@ describe("SGO tactic_guard", function()
 			end)
 
 			it("with nobody in the group the choice does not ask it", function()
-				militarytm.GUARDS = {}
+				raidertm.GUARDS = {}
 				blob(7, 600, 600)
 				assert.equal(7, (look()))
 			end)
 		end)
 
 		it("no unit in the group: its post is there all the same, for who comes; it helps nobody", function()
-			militarytm.GUARDS = {}
+			raidertm.GUARDS = {}
 			blob(7, 1500, 400) -- of the ally, by its base
 			assert.is_nil((look()))
 			blob(8, 300, 900)

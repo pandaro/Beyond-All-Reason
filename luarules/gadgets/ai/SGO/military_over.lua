@@ -25,10 +25,12 @@ end
 
 function MilitaryTM:overNear(behaviour, x, z) --the other units of the army within GATHER_REACH of x, z
 	local near, far = 0, MilitaryTM.GATHER_REACH * MilitaryTM.GATHER_REACH
+	local GUARDS = self.ai.raidertm.GUARDS
 	local function count(OTHERS)
 		for _, other in ipairs(OTHERS) do
 			local otherX, otherZ = nil, nil ---@type number?, number?
-			if other ~= behaviour and other.UNIT.mtype ~= "air" and not other.support then
+			local once = not (other.guard and OTHERS ~= GUARDS) --one lent to the army is in both
+			if once and other ~= behaviour and other.UNIT.mtype ~= "air" and not other.support then
 				otherX, otherZ = other:Position()
 			end
 			near = near + ((otherX and Toolbox.DistanceSquared(x, z, otherX, otherZ) <= far) and 1 or 0)
@@ -37,6 +39,7 @@ function MilitaryTM:overNear(behaviour, x, z) --the other units of the army with
 	for _, SQUAD in ipairs(self.SQUADS) do
 		count(SQUAD.MEMBERS)
 	end
+	count(GUARDS)
 	return near
 end
 

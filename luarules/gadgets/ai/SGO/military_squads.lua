@@ -127,11 +127,8 @@ function MilitaryTM:addMember(SQUAD, behaviour)
 	SQUAD.members = SQUAD.members + 1
 end
 
---the unit joins the squad that forms in its network, made if there is none, and counts in its network
-function MilitaryTM:enlist(behaviour)
-	local mtype = behaviour.UNIT.mtype
-	self.UNITS_OF[mtype] = (self.UNITS_OF[mtype] or 0) + 1
-	local SQUAD = self:forming(mtype, behaviour.UNIT)
+function MilitaryTM:enlist(behaviour) --the unit joins the squad that forms in its network, made if there is none
+	local SQUAD = self:forming(behaviour.UNIT.mtype, behaviour.UNIT)
 	self:addMember(SQUAD, behaviour)
 	return SQUAD
 end
@@ -142,7 +139,7 @@ function MilitaryTM:Door(mtype, x, z) --the rally point of the network: the door
 	self.RALLY[mtype] = RALLY
 end
 
---the unit is out of its squad (dead); the squad is gone with its last unit
+--the unit is out of its squad (dead, or a raider at its own post); the squad is gone with its last unit
 function MilitaryTM:leave(behaviour)
 	local SQUAD = behaviour.squad
 	if not SQUAD then
@@ -156,8 +153,6 @@ function MilitaryTM:leave(behaviour)
 			break
 		end
 	end
-	local mtype = SQUAD.mtype
-	self.UNITS_OF[mtype] = self.UNITS_OF[mtype] - 1
 	SQUAD.force = SQUAD.force - behaviour.UNIT.metalCost
 	SQUAD.members = SQUAD.members + 1
 	if #MEMBERS == 0 then

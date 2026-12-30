@@ -1,13 +1,13 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- military_intercept.lua and tactic_leak.lua (orders 54, 71, 112): the group of raiders on the enemy groups past the line,
--- and when each leak is over; which one it goes to is in tactic_guard_spec.lua. A map of 4 x 3 cells; the
+-- raider_hunt.lua and tactic_leak.lua (orders 54, 71, 112): the group of raiders on the enemy groups past the line,
+-- and when each leak is over; which one it goes to is in raider_tm_spec.lua. A map of 4 x 3 cells; the
 -- enemy toward +z, our side of the line z under 512 (rows 1 and 2): a blob in row 3 has not passed it
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-describe("SGO military_intercept", function()
+describe("SGO raider_hunt", function()
 	local M ---@type table the military world of SgoTeam
-	local world, militarytm, tactictm ---@type table, table, table
+	local world, militarytm, raidertm, tactictm ---@type table, table, table, table
 	--- four armpw of the squad that forms, at x 400, 500, 600, 700 and z 500: the first two of the group of raiders, the
 	--- others at the front post
 	local list ---@type table[]
@@ -40,20 +40,19 @@ describe("SGO military_intercept", function()
 		return BLOB
 	end
 
-	local function join(n) -- the unit is of the group
-		list[n].guard = true
-		table.insert(militarytm.GUARDS, list[n])
-	end
-
 	local function look(frame) -- the leaks, the posts, and every unit at its post
-		militarytm:lookPosts(frame or 100)
+		M.lookPosts(frame or 100)
 		M.nextTurn()
-		militarytm:postSquad(M.squadOf(list[4]))
+		local SQUAD = M.squadOf(list[4])
+		if SQUAD then
+			militarytm:postSquad(SQUAD)
+		end
 	end
 
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm, tactictm = M.world, M.militarytm, M.world.ai.tactictm
+		raidertm = M.raidertm
 		list = M.army(4)
 		M.atBase(list)
 		M.turn()
@@ -91,11 +90,9 @@ describe("SGO military_intercept", function()
 			end,
 		}
 		world.env.DebugGM.BLACKBOX = true
-		join(1)
-		join(2)
-		militarytm:lookPosts(0) -- the posts, then every unit at its own
-		M.nextTurn()
-		militarytm:postSquad(M.squadOf(list[1]))
+		M.guard(list[1])
+		M.guard(list[2])
+		look(0) -- the posts, then every unit at its own
 		for n in ipairs(list) do -- out of the lab: never at their place yet
 			M.moveTo(list, 300 + 100 * n, 500, n, n)
 		end
@@ -108,7 +105,7 @@ describe("SGO military_intercept", function()
 			local LEAK = tactictm.LEAKS[1]
 			local x, z = centre(2, 2)
 			assert.same({ -3, 7, true, x, z }, { LEAK.key, LEAK.blobId, LEAK.passed, LEAK.blobX, LEAK.blobZ })
-			assert.same({ { -3, 0 }, { -3, -3, 0, 0 } }, { militarytm.POSTS, posts() })
+			assert.same({ { 0 }, { -3, -3, 0, 0 } }, { militarytm.POSTS, posts() })
 			local START = "leak event=start key=%-3 x=384 z=384 enemies=1 metal=20 seen=yes passed=yes force=108"
 			assert.equal(1, #M.lines(START .. " stake=20 blob=7 owners=1$"))
 			assert.equal(1, #M.lines("leak event=post key=%-3 x=384 z=384 why=attack postx=384 postz=384"))
@@ -157,9 +154,11 @@ describe("SGO military_intercept", function()
 	-- order 112 (pandaro): the line does not move for a leak
 	describe("the line", function()
 		it("sends nobody: not to a big group in the base, whatever the army does", function()
-			militarytm.GUARDS = {}
-			for n = 1, 2 do
+			raidertm.GUARDS = {}
+			for n = 1, 2 do -- of the line
+				setmetatable(list[n], world.env.MilitaryB)
 				list[n].guard, list[n].post = false, 0
+				militarytm:enlist(list[n])
 			end
 			blob(7, 1, 1, 2000)
 			for _, state in ipairs({ "line", "gather", "back", "advance", "arrive", "retreat" }) do
@@ -187,7 +186,7 @@ describe("SGO military_intercept", function()
 			end
 			blob(7, 1, 1, 2000)
 			look()
-			assert.same({ { -3, 0, -2 }, { -3, -3, -2, 0 } }, { militarytm.POSTS, posts() })
+			assert.same({ { 0, -2 }, { -3, -3, -2, 0 } }, { militarytm.POSTS, posts() })
 		end)
 	end)
 
@@ -195,7 +194,7 @@ describe("SGO military_intercept", function()
 		local LACKS ---@type boolean
 		before_each(function()
 			LACKS = true
-			tactictm.GuardOpen = function()
+			raidertm.GuardOpen = function()
 				return LACKS
 			end
 			world.DEFS[world.ids.armpw].raider = true
@@ -209,7 +208,7 @@ describe("SGO military_intercept", function()
 			look()
 			assert.same({ true, false, false }, { one.guard, ham.guard, late.guard })
 			assert.same({ -3, 0, 0 }, { one.post, ham.post, late.post })
-			assert.same({ 162, 3 }, { militarytm:GuardForce() })
+			assert.same({ 162, 3 }, { raidertm:GuardForce() })
 		end)
 
 		it("never who is in the line; who is there stays till it is dead", function()
@@ -219,7 +218,7 @@ describe("SGO military_intercept", function()
 			look(110)
 			assert.same({ -3, -3, 0, 0 }, posts())
 			list[1]:OwnerDead()
-			assert.same({ 54, 1 }, { militarytm:GuardForce() })
+			assert.same({ 54, 1 }, { raidertm:GuardForce() })
 		end)
 
 		it("without a line it goes where all go, and takes its post once there is one", function()
@@ -246,14 +245,14 @@ describe("SGO military_intercept", function()
 		local LINE ---@type table
 
 		local function places(count, x, z) -- of so many units, the post at x, z, the base at 300, 300: where they go
-			militarytm.POST_X[-3], militarytm.POST_Z[-3] = x, z
+			raidertm.guardX, raidertm.guardZ = x, z
 			local MEMBERS = {}
 			for n = 1, count do
 				MEMBERS[n] = list[n] or M.unit("armpw", 100 + n, 100)
 				MEMBERS[n].post, MEMBERS[n].lineX = -3, nil
 			end
 			LINE = { anchor = -3, count = count, MEMBERS = MEMBERS, SEEN = {} }
-			militarytm:linePlaces(LINE, 100)
+			raidertm:guardPlaces(LINE, 100)
 			return MEMBERS
 		end
 
@@ -296,7 +295,7 @@ describe("SGO military_intercept", function()
 			local before = #world.orders
 			M.turn()
 			M.turn()
-			assert.is_false(militarytm.LINES[-3].fighting)
+			assert.is_false(raidertm.LINE.fighting)
 			for n = before + 1, #world.orders do
 				local order = world.orders[n]
 				if order.unit == list[1].id or order.unit == list[2].id then
@@ -305,7 +304,7 @@ describe("SGO military_intercept", function()
 			end
 			assert.is_nil(list[1].called)
 			assert.is_table(BLOB)
-			assert.same({ "guard", "guard" }, { militarytm:placeOf(list[1]), list[1].why })
+			assert.same({ "guard", "guard" }, { list[1]:Place(), list[1].why })
 		end)
 	end)
 
@@ -316,8 +315,8 @@ describe("SGO military_intercept", function()
 			assert.equal(-3, list[1].post)
 			BLOB.POS.z = 700 -- back over the line
 			look(200)
-			assert.same({ 0, nil, { -3, -3, 0, 0 } }, { #tactictm.LEAKS, tactictm.guardTarget, posts() })
-			assert.same({ tactictm.waitX, tactictm.waitZ }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
+			assert.same({ 0, nil, { -3, -3, 0, 0 } }, { #tactictm.LEAKS, raidertm.guardTarget, posts() })
+			assert.same({ raidertm.waitX, raidertm.waitZ }, { raidertm.guardX, raidertm.guardZ })
 			assert.equal(1, #M.lines("leak event=end key=%-3 how=home x=384 z=700 passed=no units=2 frames=100"))
 		end)
 
@@ -330,7 +329,7 @@ describe("SGO military_intercept", function()
 			end
 			look(110)
 			local LEAK = tactictm.LEAKS[1]
-			assert.same({ 1, 7, true, LEAK }, { #tactictm.LEAKS, LEAK.blobId, LEAK.passed, tactictm.guardTarget })
+			assert.same({ 1, 7, true, LEAK }, { #tactictm.LEAKS, LEAK.blobId, LEAK.passed, raidertm.guardTarget })
 			BLOB.hitsOurs = false
 			look(130)
 			assert.equal(0, #tactictm.LEAKS)
@@ -370,7 +369,7 @@ describe("SGO military_intercept", function()
 				local LEAK, x, z = tactictm.LEAKS[1], centre(2, 2)
 				assert.same({ 1, 7, true, x, z }, { #tactictm.LEAKS, LEAK.blobId, LEAK.passed, LEAK.blobX, LEAK.blobZ })
 				assert.same({ 1, 11 }, { LEAK.idCount, LEAK.IDS[1] })
-				assert.equal(LEAK, tactictm.guardTarget)
+				assert.equal(LEAK, raidertm.guardTarget)
 			end)
 
 			it("home once it is out too, whoever of the front comes back over the line", function()
@@ -397,7 +396,7 @@ describe("SGO military_intercept", function()
 			it("out of sight: the group goes where it was, not to the middle of the blob", function()
 				world.ai.enemyam.MEMORY[11], world.enemyUnits[11] = world.enemyUnits[11], nil
 				look(120)
-				militarytm:huntPlaces({ count = 2, MEMBERS = list }, BLOB, 120, false)
+				raidertm:huntPlaces({ count = 2, MEMBERS = list }, BLOB, 120, false)
 				local x, z = centre(2, 2)
 				assert.same({ x, z, x, z }, { list[1].lineX, list[1].lineZ, list[2].lineX, list[2].lineZ })
 				world.ai.enemyam.MEMORY[11].out = true -- its place seen empty
@@ -410,20 +409,20 @@ describe("SGO military_intercept", function()
 		it("counts once what its lines killed and lost: one with no unit left, then the one at the end", function()
 			local BLOB = blob(7, 2, 2, 20)
 			look()
-			militarytm.LINES[-3] = { anchor = -3, count = 0, killedAll = 100, lostAll = 54, MEMBERS = {} }
+			raidertm.LINE = { anchor = -3, count = 0, killedAll = 100, lostAll = 54, MEMBERS = {} }
 			for n = 1, 2 do -- nobody left at the post of the leak
 				list[n].post = nil
 			end
-			militarytm:turnLines(110)
+			raidertm:turnLine(110)
 			local LEAK = tactictm.LEAKS[1]
-			assert.same({ nil, 100, 54 }, { militarytm.LINES[-3], LEAK.killed, LEAK.lost })
+			assert.same({ nil, 100, 54 }, { raidertm.LINE, LEAK.killed, LEAK.lost })
 			local LINE = { anchor = -3, count = 0, killedAll = 10, lostAll = 20, MEMBERS = {} }
-			militarytm.LINES[-3] = LINE
+			raidertm.LINE = LINE
 			BLOB.POS.z = 700 -- back over the line: home
 			look(130)
 			assert.equal(1, #M.lines("leak event=end key=%-3 how=home .* units=2 frames=30 killed=110 lost=74"))
 			assert.same({ 0, 0 }, { LINE.killedAll, LINE.lostAll })
-			tactictm:LeakLineGone(LINE) -- its leak is over: nothing
+			raidertm:leakPays(LINE.killedAll + 10, LINE.lostAll + 20) -- its leak is over: nothing
 			assert.same({ 110, 74 }, { LEAK.killed, LEAK.lost })
 		end)
 
@@ -433,14 +432,14 @@ describe("SGO military_intercept", function()
 			look()
 			world.blobs.G = {}
 			assert.is_table(BLOB)
-			militarytm:lookPosts(200)
+			M.lookPosts(200)
 			assert.same({ 384, 384 }, { tactictm.LEAKS[1].blobX, tactictm.LEAKS[1].blobZ })
-			militarytm:lookPosts(500) -- not covered: it does not end
+			M.lookPosts(500) -- not covered: it does not end
 			assert.equal(1, #tactictm.LEAKS)
 			world.covered = { [cell(2, 2)] = true }
-			militarytm:lookPosts(600)
+			M.lookPosts(600)
 			assert.equal(1, #M.lines("leak event=end key=%-3 how=gone"))
-			assert.is_nil(tactictm.guardTarget)
+			assert.is_nil(raidertm.guardTarget)
 		end)
 
 		it("unseen at once when it is lost with nobody in it: no radar", function()
@@ -449,7 +448,7 @@ describe("SGO military_intercept", function()
 				radars = radars + 1
 			end
 			blob(7, 2, 2, 20)
-			militarytm.GUARDS = {} -- nobody goes
+			raidertm.GUARDS = {} -- nobody goes
 			look()
 			look(110)
 			assert.equal(1, #tactictm.LEAKS)
@@ -513,13 +512,13 @@ describe("SGO military_intercept", function()
 			look()
 			local OTHER = blob(9, 2, 2, 20) -- on the same cell, a leak of its own
 			look(120)
-			assert.same({ 2, tactictm.LEAKS[1] }, { #tactictm.LEAKS, tactictm.guardTarget })
+			assert.same({ 2, tactictm.LEAKS[1] }, { #tactictm.LEAKS, raidertm.guardTarget })
 			world.blobs.G = { OTHER }
 			world.covered = { [cell(2, 2)] = true }
 			tactictm.InPart = function() -- nobody of ours goes to the other: the group is still on the first
 				return false
 			end
-			tactictm.guardWhy = "closer"
+			raidertm.guardWhy = "closer"
 			look(150) -- an enemy there: it stays
 			assert.equal(2, #tactictm.LEAKS)
 			OTHER.POS.x = 640 -- gone from the cell
@@ -555,8 +554,8 @@ describe("SGO military_intercept", function()
 			local id = M.newID()
 			SgoTeam.place(world, id, "armmex", 1, 384, 500)
 			world.units[id].beingBuilt = true
-			join(3)
-			join(4)
+			M.guard(list[3])
+			M.guard(list[4])
 			BLOB = blob(7, 2, 2, 127)
 			look(100)
 		end)
@@ -565,10 +564,10 @@ describe("SGO military_intercept", function()
 			local LEAK = tactictm.LEAKS[1]
 			assert.equal("attack", LEAK.control)
 			assert.equal(1, #M.lines("leak event=post key=%-3 x=384 z=300 why=attack postx=384 postz=384"))
-			assert.same({ 384, 384 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
-			assert.equal(BLOB, tactictm:LeakPrey(-3))
+			assert.same({ 384, 384 }, { raidertm.guardX, raidertm.guardZ })
+			assert.equal(BLOB, raidertm:LeakPrey())
 			M.turn()
-			local LINE = militarytm.LINES[-3]
+			local LINE = raidertm.LINE
 			assert.same({ 4, false }, { LINE.count, LINE.fighting })
 			for _, behaviour in ipairs(list) do
 				assert.is_nil(behaviour.called)
@@ -603,10 +602,11 @@ describe("SGO military_intercept", function()
 
 		it("the blob lost: the units of its line stand in rows at the building, LINE_SPACING apart, 60", function()
 			world.blobs.G = {}
-			militarytm:lookPosts(110)
+			M.lookPosts(110)
 			local LINE = { anchor = -3, count = 2, force = 100, MEMBERS = { list[1], list[2] }, x = 400, z = 400 }
-			LINE.range, LINE.reach = 100, 0
-			militarytm.LINES[-3] = LINE
+			LINE.range, LINE.reach, LINE.leak = 100, 0, true
+			LINE.postX, LINE.postZ = raidertm.guardX, raidertm.guardZ
+			raidertm.LINE = LINE
 			militarytm:linePlaces(LINE, 110)
 			local distance = math.sqrt((list[1].lineX - list[2].lineX) ^ 2 + (list[1].lineZ - list[2].lineZ) ^ 2)
 			assert.near(60, distance, 1e-6)
@@ -617,28 +617,28 @@ describe("SGO military_intercept", function()
 			world.DEFS[world.ids.armpw].metalCost = 64 -- 256
 			look(160)
 			local LINE = { anchor = -3, count = 4, force = 256, range = 100, reach = 0, MEMBERS = list }
-			militarytm.LINES[-3] = LINE
+			raidertm.LINE = LINE
 			-- 1.5 times: 150 elmos; the units are 100 apart in x (400, 500, 600, 700)
 			list[1].hitBy = "corak"
-			militarytm:InterceptorDead(list[1])
+			raidertm:RaiderDead(list[1])
 			local text = "leakdead key=%-3 def=armpw cost=64 by=corak x=%d+ z=%d+ metal=%d+ here=64$"
 			assert.equal(1, #M.lines(text)) -- only the one at 500 is within 150 of 400
 			list[2].post = nil -- not on the leak: nothing
-			militarytm:InterceptorDead(list[2])
+			raidertm:RaiderDead(list[2])
 			assert.equal(1, #M.lines("leakdead"))
 		end)
 
 		-- order 84 (pandaro): in a cone of shadow, the point of the base closest to the last sight
 		it("the blob lost: at our building closest to where it was, armed or not; gone when seen and empty", function()
 			world.blobs.G = {}
-			militarytm:lookPosts(130)
-			assert.is_nil(tactictm:LeakPrey(-3)) -- its line fights what comes
-			assert.same({ 384, 300 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] }) -- the tower
+			M.lookPosts(130)
+			assert.is_nil(raidertm:LeakPrey()) -- its line fights what comes
+			assert.same({ 384, 300 }, { raidertm.guardX, raidertm.guardZ }) -- the tower
 			assert.equal(1, #M.lines("leak event=post key=%-3 x=384 z=300 why=lost"))
-			militarytm:lookPosts(430)
+			M.lookPosts(430)
 			assert.equal(1, #tactictm.LEAKS)
 			world.covered = { [cell(2, 2)] = true }
-			militarytm:lookPosts(500)
+			M.lookPosts(500)
 			assert.equal(0, #tactictm.LEAKS)
 			assert.equal(1, #M.lines("leak event=end key=%-3 how=gone .* frames=400 "))
 		end)
@@ -658,11 +658,11 @@ describe("SGO military_intercept", function()
 			-- order 84: the last sight, near our building of the post; at every turn while lost
 			it("the blob lost, where it was not covered: a radar that reaches it, asked at every turn", function()
 				world.blobs.G = {}
-				militarytm:lookPosts(130)
+				M.lookPosts(130)
 				assert.same({ { 384, 384 }, { 384, 300 } }, { CALLS, NEAR })
 				assert.equal(1, #M.lines("leak event=radar key=%-3 x=384 z=384 cell=%d+ unit=20"))
 				builder = nil -- the builder dead: asked again
-				militarytm:lookPosts(160)
+				M.lookPosts(160)
 				assert.equal(4, #CALLS)
 			end)
 
@@ -673,7 +673,7 @@ describe("SGO military_intercept", function()
 			it("covered: no line", function()
 				covered, builder = true, nil
 				world.blobs.G = {}
-				militarytm:lookPosts(130)
+				M.lookPosts(130)
 				assert.equal(2, #CALLS)
 				assert.equal(0, #M.lines("leak event=radar"))
 			end)
@@ -681,16 +681,16 @@ describe("SGO military_intercept", function()
 			it("no builder free: unit=none", function()
 				builder = nil
 				world.blobs.G = {}
-				militarytm:lookPosts(130)
+				M.lookPosts(130)
 				assert.equal(1, #M.lines("leak event=radar key=%-3 .* unit=none"))
 			end)
 		end)
 
 		it("the blob back before: the leak goes on", function()
 			world.blobs.G = {}
-			militarytm:lookPosts(130)
+			M.lookPosts(130)
 			blob(8, 2, 2, 127) -- the same group, another name, on its cell
-			militarytm:lookPosts(160)
+			M.lookPosts(160)
 			assert.same({ 1, 8 }, { #tactictm.LEAKS, tactictm.LEAKS[1].blobId })
 			assert.equal(2, #M.lines("leak event=post key=%-3 .* why=attack")) -- at the start, and back
 			assert.equal(0, #M.lines("leak event=end"))
@@ -716,7 +716,7 @@ describe("SGO military_intercept", function()
 			local before, MOVES = #world.orders, {}
 			if hunt then
 				world.frame = world.frame + 15
-				militarytm:Hunt()
+				raidertm:Hunt()
 			else
 				M.turn(57)
 			end
@@ -777,15 +777,15 @@ describe("SGO military_intercept", function()
 			function()
 				M.moveTo(list, 300, 128, 1, 2)
 				turn()
-				local LINE = militarytm.LINES[-3]
+				local LINE = raidertm.LINE
 				assert.is_false(LINE.fighting)
 				LINE.fighting, LINE.fightFrame, LINE.units, LINE.killed, LINE.lost = true, world.frame, 2, 0, 0
 				turn()
 				assert.is_false(LINE.fighting)
 				assert.equal(1, #M.lines(" linefight post=%-3 .* how=hunt "))
-				militarytm:LineKill({ RANGE = {} }, 120, 300, 128)
+				militarytm:LineKills(LINE, { RANGE = {} }, 120, 300, 128)
 				assert.same({ 0, 120 }, { LINE.killed, LINE.killedAll })
-				assert.equal(120, (militarytm:GuardFree()))
+				assert.equal(120, (raidertm:GuardFree()))
 			end
 		)
 
@@ -794,7 +794,7 @@ describe("SGO military_intercept", function()
 			M.moveTo(list, 300, 128, 1, 1)
 			M.moveTo(list, 330, 200, 2, 2)
 			local MOVES = turn()
-			assert.is_false(militarytm.LINES[-3].fighting)
+			assert.is_false(raidertm.LINE.fighting)
 			near(128, 128, MOVES[1])
 			near(128, 128, MOVES[2])
 			for n = 1, 2 do
@@ -908,7 +908,7 @@ describe("SGO military_intercept", function()
 			assert.equal(1, #M.lines(GO:format(list[1].id, 2)))
 			assert.equal(1, #M.lines(GO:format(list[2].id, 6)))
 			assert.equal(2, #M.lines("event=go"))
-			join(3)
+			M.guard(list[3])
 			look(120)
 			assert.same({ 3, 1, 3 }, { #M.lines("event=go"), #M.lines("event=hunt"), tactictm.LEAKS[1].units })
 		end)
@@ -971,7 +971,7 @@ describe("SGO military_intercept", function()
 				look()
 				list[2]:OwnerDead() -- no line of the leak yet
 				assert.equal(1, #M.lines("leakdead key=%-3 .* metal=0 here=0$"))
-				militarytm.LINES[-3] = {
+				raidertm.LINE = {
 					anchor = -3,
 					count = 1,
 					killedAll = 0,
@@ -994,7 +994,7 @@ describe("SGO military_intercept", function()
 						"leak event=end .* how=noline .* blob=7 left=1 dead=1 hits=yes inbase=yes destroyed=0 dmetal=0$"
 					)
 				)
-				militarytm:InterceptorDead(list[1]) -- its leak is over: nothing
+				raidertm:RaiderDead(list[1]) -- its leak is over: nothing
 				assert.equal(1, #M.lines("leakdead"))
 			end
 		)
@@ -1004,7 +1004,7 @@ describe("SGO military_intercept", function()
 			local before = #world.echoes
 			blob(7, 3, 2, 50)
 			look()
-			assert.same({ -3, 0 }, { tactictm.guardTarget.key, tactictm.LEAKS[1].units }) -- on it, no unit counted
+			assert.same({ -3, 0 }, { raidertm.guardTarget.key, tactictm.LEAKS[1].units }) -- on it, no unit counted
 			world.blobs.G = {}
 			look()
 			world.covered = { [cell(3, 2)] = true }

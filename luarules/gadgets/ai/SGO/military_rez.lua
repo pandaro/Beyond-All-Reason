@@ -38,17 +38,12 @@ function MilitaryTM:RezSituation()
 	return (wrecks + income) / 2
 end
 
---the rez wanted for the network mtype: one for every squad with units of it, and one every so many of their units
+--the rez wanted for the network mtype: one with units of it, the group of raiders too, and one every so many of them
 --(every); REZ_MOST at most
 function MilitaryTM:RezWant(mtype)
-	local squads, units = 0, 0
-	for _, SQUAD in ipairs(self.SQUADS) do
-		if SQUAD.mtype == mtype and not SQUAD.gone and #SQUAD.MEMBERS > 0 then
-			squads, units = squads + 1, units + #SQUAD.MEMBERS
-		end
-	end
+	local units = self.UNITS_OF[mtype] or 0
 	local every = REZ_EVERY_FEW - (REZ_EVERY_FEW - REZ_EVERY_MANY) * self:RezSituation()
-	return math.min(REZ_MOST, math.max(squads, math.floor(units / every)))
+	return math.min(REZ_MOST, math.max(math.min(1, units), math.floor(units / every)))
 end
 
 --the rez that the lab (rec) lacks: of the network of the rez it makes, the wanted less the ones there (LabsTM:Rez),

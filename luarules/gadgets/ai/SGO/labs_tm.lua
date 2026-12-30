@@ -320,7 +320,7 @@ end
 
 --order 112: the raiders that our labs make, not out yet (batches of the army of the ground, for their group or not: the
 --first ones out join it): their metal and their number. The one that comes out now too: it joins the group later in this
---event (MilitaryTM:guardJoin), and the next batch is asked before
+--event (RaiderB.Takes), and the next batch is asked before
 function LabsTM:RaidersMade()
 	local DEFS, metal, count = self.ai.armygm.DEFS, 0, 0
 	for _, rec in pairs(self.LABS) do

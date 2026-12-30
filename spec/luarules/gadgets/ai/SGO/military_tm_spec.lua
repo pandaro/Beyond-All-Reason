@@ -317,16 +317,21 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, looked)
 		end)
 
-		it("leave: the force goes down with each unit, and the squad is gone with the last", function()
-			local list = army(3)
-			local SQUAD = squadOf(list[1])
-			militarytm:leave(list[1])
-			assert.same({ 2, 108, 2 }, { membersOf(SQUAD), SQUAD.force, militarytm.UNITS_OF.bot })
-			militarytm:leave(list[2])
-			militarytm:leave(list[3])
-			assert.same({ 0, true, 0 }, { membersOf(SQUAD), SQUAD.gone, #militarytm.SQUADS })
-			assert.is_nil(list[3].squad)
-		end)
+		it(
+			"leave: the force goes down with each unit, the squad is gone with the last; Dismiss: its network",
+			function()
+				local list = army(3)
+				local SQUAD = squadOf(list[1])
+				militarytm:leave(list[1])
+				assert.same({ 2, 108, 3 }, { membersOf(SQUAD), SQUAD.force, militarytm.UNITS_OF.bot }) -- lent back: of the army still
+				militarytm:Dismiss(list[1])
+				assert.same({ 2, 108 }, { militarytm.UNITS_OF.bot, (militarytm:Force()) })
+				militarytm:leave(list[2])
+				militarytm:leave(list[3])
+				assert.same({ 0, true, 0 }, { membersOf(SQUAD), SQUAD.gone, #militarytm.SQUADS })
+				assert.is_nil(list[3].squad)
+			end
+		)
 
 		it("Timeout: the road over the speed, twice, and TIMEOUT_MARGIN; the margin alone without a speed", function()
 			world.frame = 1000

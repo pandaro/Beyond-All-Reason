@@ -146,7 +146,7 @@ describe("SGO military_escort", function()
 
 	it("mass at the front post, the cell of the section closest to the enemy, whatever the contested spots", function()
 		assert.is_true(postTurn())
-		assert.same({ -3, 0 }, militarytm.POSTS) -- the first of the group of raiders, whose post nobody has
+		assert.same({ 0 }, militarytm.POSTS)
 		assert.same({ 0, 0, 0, 0 }, posts())
 		assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
 		assert.is_true(SQUAD.escorting)
@@ -164,9 +164,9 @@ describe("SGO military_escort", function()
 		end
 		assert.is_true(postTurn())
 		assert.equal(0, asked)
-		list[1].guard, list[2].post = true, nil
+		list[2].post = nil
 		assert.is_true(postTurn())
-		assert.same({ -3, 0, 0, 0 }, posts())
+		assert.same({ 0, 0, 0, 0 }, posts())
 		assert.equal(1, asked)
 	end)
 
@@ -900,9 +900,12 @@ describe("SGO military_escort", function()
 
 		-- the units of the group of raiders on a leak that is lost (anchor -3, post at 600, 500) fighting TARGET
 		local function onLeak(units, TARGET)
-			tactictm.guardTarget = { key = -3, control = "lost" }
-			militarytm.POST_X[-3], militarytm.POST_Z[-3] = 600, 500
+			M.raidertm.guardTarget = { key = -3, control = "lost" }
 			local LEAK = lineOf(units, -3)
+			LEAK.leak, LEAK.postX, LEAK.postZ = true, 600, 500
+			for _, behaviour in ipairs(units) do
+				M.guard(behaviour)
+			end
 			militarytm:lineCentre(LEAK)
 			LEAK.fighting, LEAK.fightId = true, 99
 			world.blobs.G[2] = TARGET
@@ -1318,6 +1321,7 @@ describe("SGO military_escort", function()
 			militarytm:linePlace(list[1], 600, 900, 300) -- of the push
 			assert.equal(900, list[1].lineZ)
 			SgoTeam.armyIs(tactictm, "line") -- on a leak
+			M.guard(list[1])
 			list[1].post, list[1].lineX = -3, nil
 			militarytm:linePlace(list[1], 600, 900, 300)
 			assert.same({ 600, 500 }, { list[1].lineX, list[1].lineZ }) -- back onto the line
@@ -2188,7 +2192,10 @@ describe("SGO military_escort", function()
 				tactictm:pushStart(100)
 				assert.not_equal("gather", tactictm.phase)
 				assert.equal(1, #M.lines("pushwait why=sparse units=2"))
-				list[1].guard, list[2].guard = true, true
+				for n = 1, 2 do
+					M.guard(list[n])
+					militarytm:leave(list[n])
+				end
 				assert.is_false(tactictm:armySparse())
 			end)
 		end)
@@ -2291,7 +2298,7 @@ describe("SGO military_escort", function()
 			M.moveTo(list, 300, 300, 4, 4)
 			list[4].post = nil -- out of the lab now
 			postTurn()
-			assert.same({ -3, 0, -2 }, militarytm.POSTS)
+			assert.same({ 0, -2 }, militarytm.POSTS)
 			assert.same({ 0, 0, 0, -2 }, posts())
 			militarytm:turnLines(120)
 			local last = nil
@@ -2305,7 +2312,7 @@ describe("SGO military_escort", function()
 			assert.same({ 3, 1 }, { militarytm.LINES[0].count, militarytm.LINES[-2].count }) -- not in the estimate
 			tactictm:pushEnd(militarytm.LINES[0], "taken", 150, 0)
 			postTurn()
-			assert.same({ { -3, 0 }, { 0, 0, 0, 0 } }, { militarytm.POSTS, posts() })
+			assert.same({ { 0 }, { 0, 0, 0, 0 } }, { militarytm.POSTS, posts() })
 		end)
 
 		-- order 53
@@ -4684,14 +4691,17 @@ describe("SGO military_escort", function()
 				place({}, "advance"),
 				place({ inLine = false }, "back"),
 			})
-			assert.same({ "building", "join", "reinforce", "guard" }, {
+			assert.same({ "building", "join", "reinforce" }, {
 				place({ post = -1 }, "advance"),
 				place({ post = -2 }, "advance"),
 				place({ post = -4 }, "advance"),
-				place({ post = -3 }),
 			})
-			tactictm.guardTarget = {}
-			assert.equal("leak", place({ post = -3 }))
+			local raider = M.unit("armpw")
+			M.guard(raider)
+			raider.post = -3
+			assert.equal("guard", raider:Place())
+			M.raidertm.guardTarget = {}
+			assert.equal("leak", raider:Place())
 			assert.equal("support", place({ support = true }))
 			assert.same({ "scout", "none" }, { M.unit("armflea"):Place(), M.unit("armfig"):Place() })
 			unit.support, unit.post = false, nil

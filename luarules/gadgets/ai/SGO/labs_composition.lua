@@ -167,13 +167,13 @@ function LabsTM:Choose(rec, purpose)
 	return RECORD.UNIT.defId, count
 end
 
---order 112 (pandaro): while the group of raiders is under its quota, with the ones made already (TacticTM:GuardLacks), the
+--order 112 (pandaro): while the group of raiders is under its quota, with the ones made already (RaiderTM:GuardLacks), the
 --lot is of the raiders of the candidates only (UNIT.raider of ArmyGM), scored and drawn as every lot: as many as it takes
 --to fill the metal it lacks, a lot at most (CountOf). With the roles on, only the unit that the role gives now
 --(roleUnit), whatever it costs. A line "[SGO bb] <frame> <team> guard event=lab lacks=150
 --unit=armflash count=2"; nil if it lacks none, or with no raider scored (unit=none count=0): the lot of before
 function LabsTM:guardLot(rec, CANDIDATES, CONSIDER)
-	local lacks = self.ai.tactictm:GuardLacks()
+	local lacks = self.ai.raidertm:GuardLacks()
 	if lacks <= 0 then
 		return nil
 	end

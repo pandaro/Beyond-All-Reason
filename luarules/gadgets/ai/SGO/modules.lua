@@ -25,6 +25,7 @@ shard_include("static_tm")
 shard_include("builders_tm")
 shard_include("commander_tm")
 shard_include("labs_tm")
+shard_include("raider_tm")
 shard_include("military_tm")
 shard_include("air_tm")
 shard_include("scout_tm")
@@ -67,6 +68,7 @@ return {
 	BuildersTM,
 	CommanderTM,
 	LabsTM,
+	RaiderTM,
 	MilitaryTM,
 	AirTM,
 	ScoutTM,

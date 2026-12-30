@@ -304,13 +304,16 @@ describe("SGO military_rez", function()
 		it("is on the posts of the line, or of the raiders that wait; not called to a fight nor on a leak", function()
 			for post, healed in pairs({ [0] = true, [-1] = true, [-2] = true, [-3] = false, [-4] = true }) do
 				-- -4 stands for the post of the group with no leak to go to
-				world.ai.tactictm.guardTarget = post == -3 and {} or nil
-				post = math.max(post, -3)
+				M.raidertm.guardTarget, M.raidertm.LINE = post == -3 and {} or nil, nil
 				militarytm.LINES = {}
-				line(post, { 900, 40 })
+				local LINE = line(post, { 900, 40 })
+				if post <= -3 then
+					M.raidertm.LINE, militarytm.LINES[post] = LINE, nil
+				end
 				militarytm:turnSupports()
 				assert.equal(healed, second.heals ~= nil, "post " .. post)
 			end
+			M.raidertm.LINE = nil
 			militarytm.LINES = {}
 			local LINE = line(0, { 900, 40 })
 			LINE.fighting, LINE.MEMBERS[1].called = true, 1

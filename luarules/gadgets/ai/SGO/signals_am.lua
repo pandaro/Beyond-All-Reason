@@ -179,7 +179,7 @@ end
 
 -- the groups of raiders
 
---order 112: the middle of the group of raiders of the team now (TacticTM:guardLook), for the ones of the others to know
+--order 112: the middle of the group of raiders of the team now (RaiderTM:guardLook), for the ones of the others to know
 --which is closer to a leak (TacticTM:helpWhy); nil, nil with none
 function SignalsAM:GuardAt(team, x, z)
 	self.GUARD_X[team], self.GUARD_Z[team] = x, z

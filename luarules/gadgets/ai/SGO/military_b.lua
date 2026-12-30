@@ -50,8 +50,7 @@ function MilitaryB:Init()
 	self.rallyTimeout = 0 ---@type integer of a support: the timeout of its last MOVE to the rally point, 0 if none
 	self.post = nil ---@type integer? the post of its line: a key of Toolbox (FRONT_KEY...)
 	self.inLine = false ---@type boolean it was at its place in the line since it took its post (order 54)
-	self.guard = false ---@type boolean of the group of raiders, for good (MilitaryTM:guardJoin)
-	self.leakKey = nil ---@type integer? of the group of raiders: the key of the leak it went to (GuardGo)
+	self.guard = false ---@type boolean of the group of raiders, for good (RaiderB)
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
 	---@type number?, number? its place in the row of its line, before the towers and the waits (linePlaces); old without lineX
@@ -223,6 +222,17 @@ end
 
 function MilitaryB:Hit(attacker)
 	self.ai.militarytm:Damaged(self, attacker)
+end
+
+function MilitaryB:PlaceWhy() --why its place in its line (MilitaryTM:linePlace)
+	local post = self.post
+	return post == Toolbox.FRONT_KEY and self.ai.tactictm:armyWhy()
+		or post == Toolbox.BLOCK_KEY and "reinforce"
+		or "place"
+end
+
+function MilitaryB:Strays() --it is where it may not be: its MOVE again (RaiderB)
+	return false
 end
 
 function MilitaryB:Place() --where it is, for the black box
