@@ -2502,6 +2502,100 @@ describe("SGO military_escort", function()
 			end)
 		end)
 
+		-- order 144, 4 (pandaro): the spy on the exchange by the damage (order 143), the black box alone
+		describe("the count of before, by the dead", function()
+			local LINE ---@type table
+
+			local function fire(theirs, ours) -- the same at every place
+				fireAt = function()
+					return theirs, ours - militarytm.LineMetal(LINE)
+				end
+			end
+
+			before_each(function()
+				postTurn()
+				M.moveTo(list, 700, 500)
+				LINE = frontLine(3)
+				LINE.reach = 300
+				militarytm.lineTargetCount = 0
+			end)
+
+			it("the black box off: the sums of the dead are not there", function()
+				local x, z = list[1]:Position()
+				for _, on in ipairs({ false, true }) do
+					world.env.DebugGM.BLACKBOX = on
+					militarytm:turnLine(LINE, 600)
+					militarytm:LineKill(list[1].UNIT, 54, x, z)
+					militarytm:LineDead(list[1])
+					local killed, lost = on and 54 or nil, on and 54 or nil
+					assert.same({ on, killed, lost }, { LINE.FOES ~= nil, LINE.foeKilled, LINE.foeLost })
+				end
+				world.env.DebugGM.BLACKBOX = false
+				LINE.foeKilled = nil
+				fire(100, 200)
+				local READ = tactictm:readAt("here", LINE, 700, 500)
+				assert.same({ nil, "" }, { READ.oldEdge, tactictm:readText(READ) })
+			end)
+
+			it("one killed by a tower near the army changes the count of before, not the one of now", function()
+				fire(100, 200)
+				militarytm:lineFoes(LINE)
+				local text = " exchange=1.00 edge=2.00 .* oldexchange=%s oldedge=%s$"
+				local function read()
+					return tactictm:readText(tactictm:readAt("here", LINE, 700, 500))
+				end
+				assert.truthy(read():find(text:format("1.00", "2.00")))
+				militarytm:LineKill(list[1].UNIT, 100, list[1]:Position())
+				assert.truthy(read():find(text:format("2.00", "4.00")))
+				militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = { id = 40 }, 1
+				militarytm:lineFoes(LINE) -- the first it meets
+				assert.equal(100, LINE.foeKilled)
+				militarytm.LINE_TARGETS[1] = { id = 41 }
+				militarytm:lineFoes(LINE) -- another one
+				assert.truthy(read():find(text:format("1.00", "2.00")))
+			end)
+
+			it(
+				"flip: it leaves and would have stayed, in its lines; it stays and would have left, a line apart",
+				function()
+					militarytm:lineFoes(LINE)
+					fire(100, 200)
+					tactictm:pushStart(100)
+					assert.equal(5, pushed())
+					fire(100, 60) -- 0.6 for 0.5
+					LINE.PHASE.hurt, LINE.foeLost = 0, 100
+					assert.is_false(tactictm:armyFight(LINE, 200)) -- 0.3 by the dead
+					assert.equal(
+						1,
+						#M.lines(" oldcount stays=push localRatio=0.60 .* oldexchange=0.50 oldedge=0.30 flip=yes$")
+					)
+					LINE.PHASE.hurt, LINE.foeLost = 100, 0
+					assert.is_true(tactictm:armyFight(LINE, 300))
+					assert.equal(
+						1,
+						#M.lines(" push .* event=leave .* edge=0.30 .* oldexchange=1.00 oldedge=0.60 flip=yes")
+					)
+					assert.equal(1, #M.lines(" frontline .* to=line why=disadvantage .* oldedge=0.60 flip=yes$"))
+					LINE.PHASE.hurt, LINE.foeLost = 100, 100 -- on the line the same: back, and no flip
+					assert.is_true(tactictm:armyFight(LINE, 400))
+					assert.equal(1, #M.lines(" frontline from=line to=back .* oldexchange=0.50 oldedge=0.30$"))
+					assert.equal(1, #M.lines(" oldcount "))
+				end
+			)
+
+			it("flip: an attack answered, or not", function()
+				militarytm:lineFoes(LINE)
+				local BLOB = M.newBlob(40, 700, 560, 100)
+				fire(100, 90) -- 0.9 for 1
+				LINE.foeKilled = 100
+				assert.is_false(tactictm:Answers(LINE, BLOB))
+				assert.equal(1, #M.lines(" oldcount stays=attack .* oldedge=1.80 flip=yes$"))
+				LINE.PHASE.dealt, LINE.foeKilled = 100, 0
+				assert.is_true(tactictm:Answers(LINE, BLOB))
+				assert.equal(1, #M.lines(" attack event=go .* oldedge=0.90 flip=yes$"))
+			end)
+		end)
+
 		-- order 137 (pandaro): what a push found; orders 138, 139: the next one starts by what it guesses from it
 		describe("what it finds", function()
 			local LINE ---@type table

@@ -240,7 +240,41 @@ function TacticTM:readAt(at, LINE, x, z, whole)
 	READ.edge = READ.localRatio * READ.exchange
 	READ.holdRatio, READ.advance, READ.caution = self:holdAt(x, z)
 	READ.risk = 1
+	if DebugGM.BLACKBOX then
+		self:oldCount(at, LINE, READ)
+	end
 	return READ
+end
+
+--the spy on the exchange of order 143 (order 144, pandaro), the black box alone: the count of before, by the metal of the dead,
+--ours and the ones killed near the line whoever did it, since the army met the enemy it has (MilitaryTM:lineFoes). In
+--READ: oldExchange, oldEdge (nil for a line that does not count them), and flip (spy)
+function TacticTM:oldCount(at, LINE, READ)
+	READ.oldExchange, READ.oldEdge, READ.flip = 1, nil, false
+	if not LINE.foeKilled then
+		return
+	elseif at ~= "target" and at ~= "home" and READ.theirs > 0 then
+		READ.oldExchange = (READ.theirs + LINE.foeKilled) / (READ.theirs + LINE.foeLost)
+	end
+	READ.oldEdge = READ.localRatio * READ.oldExchange
+end
+
+--a decision by READ: the army moves with edge under the bar, or (over) over it. flip: by the count of before it is another
+--one, in the lines with READ (readText). One that moves nobody has no line: then "[SGO bb] <frame> <team> oldcount
+--stays=push", and READ: push, it does not leave the push; line, not behind it; back, not on it again; called, not leave the
+--fight; attack, not answer it; at every turn that it is so
+function TacticTM:spy(stays, READ, bar, over)
+	if not READ.oldEdge then
+		return
+	end
+	local moves, old = READ.edge < bar, READ.oldEdge < bar
+	if over then
+		moves, old = READ.edge > bar, READ.oldEdge > bar
+	end
+	READ.flip = moves ~= old
+	if READ.flip and not moves then
+		DebugGM.BB(spGetGameFrame(), self.teamId, "oldcount", "stays=" .. stays .. self:readText(READ))
+	end
 end
 
 function TacticTM:holdAt(x, z) --holdRatio of a place (see the top), and the advance and the caution it is made of
@@ -297,6 +331,7 @@ end
 --the army on the line wins where BLOB is: edge over twice holdRatio there, and the count READ
 function TacticTM:winsAt(LINE, BLOB)
 	local READ = self:readAt("attack", LINE, BLOB.POS.x, BLOB.POS.z)
+	self:spy("attack", READ, 2 * READ.holdRatio, true)
 	return READ.edge > 2 * READ.holdRatio, READ
 end
 
@@ -341,7 +376,9 @@ function TacticTM:armyFight(LINE, frame)
 		local READ = self:readHere(LINE)
 		self:pushFinds(READ.theirs)
 		self:fightAt(LINE, READ)
-		if READ.edge >= self:barOf(READ, self.PUSH) then
+		local bar = self:barOf(READ, self.PUSH)
+		self:spy("push", READ, bar)
+		if READ.edge >= bar then
 			return false
 		end
 		self:pushEnd(LINE, "leave", frame, READ.edge)
@@ -353,6 +390,9 @@ function TacticTM:armyFight(LINE, frame)
 	local READ = self:readLine(LINE)
 	if self.phase ~= "retreat" then
 		self:fightAt(LINE, READ)
+	end
+	if READ then
+		self:spy(self.behind and "back" or "line", READ, (self.behind and 2 or 1) * READ.holdRatio, self.behind)
 	end
 	if self.behind then
 		if not READ or READ.edge <= 2 * READ.holdRatio then
@@ -370,6 +410,9 @@ function TacticTM:armyFight(LINE, frame)
 		return false
 	end
 	READ = self:readHere(LINE, true)
+	if READ then
+		self:spy("called", READ, READ.holdRatio)
+	end
 	if not READ or READ.edge >= READ.holdRatio then
 		return false
 	end
@@ -381,12 +424,17 @@ function TacticTM:armyFight(LINE, frame)
 end
 
 --the black box: a count, " localRatio=0.80 exchange=1.20 edge=0.96 advance=0.45 caution=0.60 holdRatio=0.54 at=here
---atX=1200 atZ=800 theirs=2200 atOurs=1760 dealt=300 hurt=120" (99 for huge), and " risk=0.67" if holdRatio counts for less (barOf)
+--atX=1200 atZ=800 theirs=2200 atOurs=1760 dealt=300 hurt=120" (99 for huge), " risk=0.67" if holdRatio counts for less (barOf),
+--" oldexchange=1.10 oldedge=0.88", and " flip=yes" if by that edge the decision is another one (oldCount, spy)
 function TacticTM:readText(READ)
 	if not DebugGM.BLACKBOX or not READ.edge then --not read yet
 		return ""
 	end
-	local risk = READ.risk < 1 and string.format(" risk=%.2f", READ.risk) or ""
+	local more = READ.risk < 1 and string.format(" risk=%.2f", READ.risk) or ""
+	if READ.oldEdge then
+		local old = string.format(" oldexchange=%.2f oldedge=%.2f", READ.oldExchange, mathMin(READ.oldEdge, 99))
+		more = more .. old .. (READ.flip and " flip=yes" or "")
+	end
 	return string.format(
 		" localRatio=%.2f exchange=%.2f edge=%.2f advance=%.2f caution=%.2f holdRatio=%.2f at=%s atX=%d atZ=%d"
 			.. " theirs=%d atOurs=%d dealt=%d hurt=%d",
@@ -403,7 +451,7 @@ function TacticTM:readText(READ)
 		READ.ours,
 		READ.dealt,
 		READ.hurt
-	) .. risk
+	) .. more
 end
 
 --a squad that forms, in contact, does not fight: under EXIT, not in banzai
@@ -514,7 +562,10 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	local ARMY = self.ai.militarytm:armyLeaves(frame)
 	local READ = ARMY and ARMY.count > 0 and self:readHere(ARMY) or nil
 	if READ then
-		self:barOf(READ, T) --for its lines
+		local bar = self:barOf(READ, T) --for its lines
+		if event == "leave" then
+			self:spy("push", READ, bar)
+		end
 	end
 	local phase = ARMY and self:Beyond(ARMY.x, ARMY.z) and "retreat" or "line"
 	local leave = event == "leave" or event == "exit"
