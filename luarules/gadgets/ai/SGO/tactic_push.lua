@@ -56,6 +56,7 @@ shard_include("utility")
 --  a push goes: localRatio at the target, against the enemy guessed there (guessed), times the trust over twice holdRatio,
 --    and edge over it where the army is;
 --  a push ends: edge under holdRatio where it is (leave), or localRatio under it at the target (exit).
+--With an enemy commander for target holdRatio is less in these two (order 142, pandaro: TacticTM:barOf).
 --The commander (PushAdvantage) goes by the estimate, of the team alone. The units
 --with no post (the opening) gather or fight, by the squad alone: formLeaves.
 --Who may pass the line (order 90, MayGo). Pandaro: "no unit but a scout that goes to scout may go out of the line, for no
@@ -236,6 +237,7 @@ function TacticTM:readAt(at, LINE, x, z, whole)
 	end
 	READ.edge = READ.localRatio * READ.exchange
 	READ.holdRatio, READ.advance, READ.caution = self:holdAt(x, z)
+	READ.risk = 1
 	return READ
 end
 
@@ -337,7 +339,7 @@ function TacticTM:armyFight(LINE, frame)
 		local READ = self:readHere(LINE)
 		self:pushFinds(READ.theirs)
 		self:fightAt(LINE, READ)
-		if READ.edge >= READ.holdRatio then
+		if READ.edge >= self:barOf(READ, self.PUSH) then
 			return false
 		end
 		self:pushEnd(LINE, "leave", frame, READ.edge)
@@ -377,11 +379,12 @@ function TacticTM:armyFight(LINE, frame)
 end
 
 --the black box: a count, " localRatio=0.80 exchange=1.20 edge=0.96 advance=0.45 caution=0.60 holdRatio=0.54 at=here
---atX=1200 atZ=800 theirs=2200 atOurs=1760 foeKilled=300 foeLost=120" (99 for huge)
+--atX=1200 atZ=800 theirs=2200 atOurs=1760 foeKilled=300 foeLost=120" (99 for huge), and " risk=0.67" if holdRatio counts for less (barOf)
 function TacticTM:readText(READ)
 	if not DebugGM.BLACKBOX or not READ.edge then --not read yet
 		return ""
 	end
+	local risk = READ.risk < 1 and string.format(" risk=%.2f", READ.risk) or ""
 	return string.format(
 		" localRatio=%.2f exchange=%.2f edge=%.2f advance=%.2f caution=%.2f holdRatio=%.2f at=%s atX=%d atZ=%d"
 			.. " theirs=%d atOurs=%d foeKilled=%d foeLost=%d",
@@ -398,7 +401,7 @@ function TacticTM:readText(READ)
 		READ.ours,
 		READ.killed,
 		READ.lost
-	)
+	) .. risk
 end
 
 --a squad that forms, in contact, does not fight: under EXIT, not in banzai
@@ -461,7 +464,7 @@ end
 function TacticTM:targetLost(LINE, T) --localRatio at the target of the push under holdRatio
 	local READ = self:readTarget(LINE, T)
 	T.targetRatio = READ.localRatio
-	return READ.localRatio < READ.holdRatio
+	return READ.localRatio < self:barOf(READ, T)
 end
 
 --where the group of the push goes (order 56, pandaro: it destroys first the towers that cover its point): the enemy
@@ -506,6 +509,9 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	self.ai.signalsam:PushAt(self.teamId, nil, nil) --before Beyond: the line without it
 	local ARMY = self.ai.militarytm:armyLeaves(frame)
 	local READ = ARMY and ARMY.count > 0 and self:readHere(ARMY) or nil
+	if READ then
+		self:barOf(READ, T) --for its lines
+	end
 	local phase = ARMY and self:Beyond(ARMY.x, ARMY.z) and "retreat" or "line"
 	local leave = event == "leave" or event == "exit"
 	local why = (leave and "disadvantage") or (event == "t2" and "t2") or "goal"

@@ -10,6 +10,7 @@ describe("SGO tactic_commander", function()
 	local LINE ---@type table the army
 	local ratio ---@type table<integer, number> cell -> the metal of the army there over 100 of the enemy; 5 if not written
 	local OPEN ---@type integer[] the spots not ours
+	local bold ---@type number the boldness: holdRatio is 1 - it
 	local covered ---@type table<integer, boolean?> x of a point -> a tower of ours covers it
 	local COM = 700
 
@@ -121,8 +122,9 @@ describe("SGO tactic_commander", function()
 		world.ai.builderstm.VictoryBuilder = function()
 			return nil, true
 		end
+		bold = 0.5
 		controlam.BoldNow = function()
-			return 0.5
+			return bold
 		end
 		controlam.Advance = function() -- holdRatio 0.5
 			return 0.5
@@ -298,6 +300,76 @@ describe("SGO tactic_commander", function()
 			seen(COM, 700, 650)
 			assert.equal(1, item(3))
 			assert.near(before + 1, T.vote - T.ITEMS.unarmed - T.ITEMS.armed, 1e-9)
+		end)
+	end)
+
+	describe("the risk", function()
+		local function bar(X, start) -- the least metal over 100 of the enemy with which the cell X is a target, by 0.01
+			for n = 1, 400 do
+				ratio[cell(X)] = n / 100
+				if tactictm:targetWins(LINE, race()[X], start) then
+					return n / 100 - 0.01
+				end
+			end
+		end
+
+		it("all alive, or one at the start: the bar of every other target", function()
+			seen(COM, 700, 650)
+			for _, start in ipairs({ false, true }) do
+				assert.near(1, bar(3, start), 1e-6)
+				assert.near(1, bar(2, start), 1e-6)
+			end
+			seen(COM + 1, 700, 100)
+			seen(COM + 2, 200, 100)
+			assert.near(1, bar(3), 1e-6)
+		end)
+
+		it("the last of three, by the boldness from 0 to 1; a cell with no commander: as before", function()
+			seen(COM, 700, 650)
+			enemyam.commandersStart = 3
+			-- twice holdRatio is 2 * (1 - the boldness)
+			for _, CASE in ipairs({ { 0, 2 }, { 0.5, 1 * 2 / 3 }, { 0.9, 0.2 * 0.4 } }) do
+				bold = CASE[1]
+				assert.near(CASE[2], bar(3), 0.011)
+				assert.near(CASE[2], bar(3, true), 0.011)
+				assert.near(2 * (1 - bold), bar(2), 0.011)
+			end
+			bold = 1.7
+			assert.near(1 / 3, tactictm:comRisk(), 1e-9)
+			bold = -0.2
+			assert.equal(1, tactictm:comRisk())
+		end)
+
+		it("to stay too: at the target (exit), and where the army is (leave)", function()
+			for _, CASE in ipairs({ { 1, 0.49, false }, { 3, 0.34, true }, { 3, 0.33, false } }) do
+				hunts(700, 650)
+				enemyam.commandersStart = CASE[1]
+				wins(3, CASE[2])
+				assert.equal(CASE[3], turn() ~= nil)
+				if CASE[3] then
+					tactictm:pushEnd(LINE, "t2", world.frame, 0)
+				end
+				tactictm.phase = "line"
+				hunts(700, 650)
+				enemyam.commandersStart = CASE[1]
+				local READ = tactictm.READS.here
+				tactictm.readHere = function()
+					READ.localRatio, READ.exchange, READ.edge, READ.holdRatio = CASE[2], 1, CASE[2], 0.5
+					READ.x, READ.z, READ.theirs, READ.ours, READ.killed, READ.lost = 0, 0, 100, 40, 0, 0
+					READ.advance, READ.caution, READ.risk = 0.5, 0.5, 1
+					return READ
+				end
+				assert.equal(CASE[3], not tactictm:armyFight(LINE, world.frame))
+				assert.is_true(not CASE[3] or tactictm.fight) -- the fight goes by the whole holdRatio
+				tactictm.readHere = nil
+				if CASE[3] then
+					tactictm:pushEnd(LINE, "t2", world.frame, 0)
+				end
+				tactictm.phase, tactictm.fight = "line", false
+			end
+			assert.equal(1, #M.lines("push .* event=leave .* risk=0.67 "))
+			assert.equal(1, #M.lines("push .* event=exit .* risk=0.67 "))
+			assert.equal(2, #M.lines("comtarget event=chase step=end .* why=leave "))
 		end)
 	end)
 
@@ -503,7 +575,7 @@ describe("SGO tactic_commander", function()
 		local KNOWN = "comtarget event=gather com=700 team=%d known=yes seen=yes cell="
 			.. cell(3)
 			.. " cells=4 place=%d"
-			.. " alive=2 start=3 boldness=0.50 vote=%d+%.%d%d estimate=50.00 bar=1.00 near=0.50 "
+			.. " alive=2 start=3 boldness=0.50 vote=%d+%.%d%d estimate=50.00 bar=0.83 fullbar=1.00 near=0.50 "
 		assert.equal(1, #M.lines(KNOWN))
 		assert.equal(
 			1,

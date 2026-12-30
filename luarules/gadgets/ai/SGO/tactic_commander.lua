@@ -8,6 +8,9 @@
 --follows him (chase, at every turn of the army, from pushKeep): another cell is no other target, so no switch, no vote and
 --no gather; arrived, and he out of that cell, the army is on its way again. On the march he is looked at when he comes in
 --sight himself, his cell looked at already or not (comeInSight).
+--For him the army risks more, the more the fewer they are left: holdRatio (tactic_push.lua) times comRisk, for the start, the
+--stack and the look at him on the march (barOf), and where the army is while he is the target (leave); not for the line, the
+--answers to an attack or the fight.
 --Lost (his last place seen empty, or not known) he is a target no more, and the army goes on (chaseOn): to the one under him
 --in the stack if it would start for it, else to the vote, else the push ends (gone). Dead, what is left in his cell is the
 --target, a place to win as every other (tactic_victory.lua); with nothing there, or ours already, the army goes on as
@@ -46,6 +49,20 @@ end
 function TacticTM:comWeight()
 	local alive, start = self.ai.enemyam.commandersAlive, self.ai.enemyam.commandersStart
 	return start > 0 and math.min(1, math.max(0, (start - alive + 1) / start)) or 0
+end
+
+--how much of holdRatio the army asks for a commander (pandaro): 1 - the boldness, from 0 to 1, * (1 - the ones alive over the
+--ones at the start). 1 with all of them alive
+function TacticTM:comRisk()
+	local alive, start = self.ai.enemyam.commandersAlive, self.ai.enemyam.commandersStart
+	local bold = math.min(1, math.max(0, self.ai.controlam:BoldNow(self.teamId)))
+	return start > 0 and 1 - bold * (1 - math.min(1, alive / start)) or 1
+end
+
+--holdRatio of the count READ with T for target: less for a commander (comRisk, kept in READ.risk for the black box)
+function TacticTM:barOf(READ, T)
+	READ.risk = T.com and self:comRisk() or 1
+	return READ.holdRatio * READ.risk
 end
 
 --the metal of the commander if he is only remembered, else nil: nothing counts him there (ControlAM), and he would fire
@@ -220,8 +237,9 @@ end
 
 --at every vote (event: gather, start, onward), for every enemy commander alive: "[SGO bb] <frame> <team> comtarget
 --event=gather com=123 team=3 known=yes seen=no cell=812 cells=212 place=3 alive=2 start=3 boldness=0.45 vote=8.21 estimate=1.20
---bar=1.40 near=0.80 ..." the cell where he is (0: not known), the cells voted, the place of his in the vote (0: not in the race, and then
---nothing after boldness), the look of a start there (targetWins) and the bar it has to be over
+--bar=1.40 fullbar=2.10 near=0.80 ..." the cell where he is (0: not known), the cells voted, the place of his in the vote (0: not in the race, and then
+--nothing after boldness), the look of a start there (targetWins), the bar it has to be over and
+--the one of every other target (comRisk)
 function TacticTM:comVoteLines(event, frame)
 	local LINE, enemyam = self.ai.militarytm.LINES[Toolbox.FRONT_KEY], self.ai.enemyam
 	if not DebugGM.BLACKBOX or not LINE then
@@ -260,8 +278,10 @@ end
 
 function TacticTM:comLookText(LINE, T) --the vote and the look of his cell
 	self:targetWins(LINE, T, true)
-	local text = " vote=%.2f estimate=%.2f bar=%.2f"
-	text = string.format(text, T.vote, math.min(T.targetRatio, MOST), 2 * self.READS.target.holdRatio)
+	local READ = self.READS.target
+	local text = " vote=%.2f estimate=%.2f bar=%.2f fullbar=%.2f"
+	local estimate = math.min(T.targetRatio, MOST)
+	text = string.format(text, T.vote, estimate, 2 * self:barOf(READ, T), 2 * READ.holdRatio)
 	for _, item in ipairs(TacticTM.TARGET_ITEMS) do
 		text = text .. string.format(" %s=%.2f", item, T.ITEMS[item])
 	end

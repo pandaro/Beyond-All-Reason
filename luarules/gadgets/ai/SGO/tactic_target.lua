@@ -32,7 +32,8 @@
 --On the march there is no vote (order 141, pandaro): the cells of the race that come in our sight now (comeInSight) may go on the
 --stack of the targets (tactic_stack.lua). A cell is looked at once in a march, when it comes in sight; the ones in sight at
 --its start are not; a commander when he comes in sight himself
---targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua). For a start,
+--targetWins: localRatio there times the trust (targetRatio) over twice holdRatio (order 102: tactic_push.lua), less for an
+--enemy commander (order 142, pandaro: barOf). For a start,
 --from the vote of the gather on, the enemy there is not the one read alone but the guess (order 139, pandaro): the
 --memory, the part of the army of the enemy known that the pushes found, of the one known now, never under the one read
 --(guessed, tactic_push.lua), against all of ours that would be there, with none read too; on the march only the one read.
@@ -390,7 +391,7 @@ end
 
 --"[SGO bb] <frame> <team> pushstop cell=812 theirs=0 memory=0.450 known=2000 guess=900 ours=1200 trust=0.95 bar=1.40": the
 --target the army would have by the enemy read alone, refused by the guess: the memory and the army known (memoryText),
---ours is what it would have there, bar twice holdRatio.
+--ours is what it would have there, bar twice holdRatio (barOf).
 --Once a cell for each memory
 function TacticTM:stopLine(T, frame)
 	if T.stopped == self.memory then
@@ -400,7 +401,7 @@ function TacticTM:stopLine(T, frame)
 	if DebugGM.BLACKBOX then
 		local READ = self.READS.target
 		local text, memory = "cell=%d theirs=%d %s guess=%d ours=%d trust=%.2f bar=%.2f", self:memoryText()
-		text = string.format(text, T.i, READ.theirs, memory, T.guess, READ.ours, T.trust, 2 * READ.holdRatio)
+		text = string.format(text, T.i, READ.theirs, memory, T.guess, READ.ours, T.trust, 2 * self:barOf(READ, T))
 		DebugGM.BB(frame, self.teamId, "pushstop", text)
 	end
 end
@@ -475,12 +476,13 @@ function TacticTM:targetWins(LINE, T, start)
 		T.trust = TacticTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND, self:enemyArrival(T.centreX, T.centreZ))
 	end
 	T.targetRatio = T.trust > 0 and READ.localRatio * T.trust or 0
-	T.guess, T.readWins = READ.theirs, T.targetRatio > 2 * READ.holdRatio
+	local bar = 2 * self:barOf(READ, T)
+	T.guess, T.readWins = READ.theirs, T.targetRatio > bar
 	if start then
 		T.guess = self:guessed(READ.theirs)
 		T.targetRatio = T.guess > 0 and READ.ours / T.guess * T.trust or T.targetRatio
 	end
-	return T.targetRatio > 2 * READ.holdRatio
+	return T.targetRatio > bar
 end
 
 --the place of the cell T of the race is ours already (order 109, pandaro): a tower of the alliance finished covers the
