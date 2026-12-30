@@ -5,7 +5,8 @@
 --gun that covers our base too, as in pushPoint: no place is out of its range. Nor with an enemy commander for target.
 --  in the cell of the target: the army is on it already, as on every target, till it loses there (targetLost);
 --  in another cell, that the army would start for (targetWins): it goes there at once and whole, from where it is, no gather
---  (pushSwitch, why tower). The place stays under it in the stack of the targets: the army comes back to it;
+--  (pushSwitch, why tower). The place stays under it in the stack of the targets: the army comes back to it. A cell out of
+--  the race, behind the line or with a centre where nobody walks, counts too: the target is then the tower itself (raceCell);
 --  else it stands (stands): all together, by MOVE, at the first point from the target toward our base, a cell at a time, where
 --  all its rows are out of the true range of every known tower and TOWER_MARGIN (standPoint). No place of a fight is under a
 --  tower either (MayGo), and nobody is held under their fire (MilitaryTM:underTowers).
@@ -103,6 +104,10 @@ function TacticTM:coverTurn(LINE, frame) --the turn of the army LINE in a push (
 			self.TOWER_CELL[1] = TOWER.INDEX
 			self:raceCells(self.TOWER_CELL)
 			best = self:raceAt(TOWER.INDEX)
+			if not best then
+				self:raceCells(self.TOWER_CELL, TOWER.POS)
+				best = self:raceAt(TOWER.INDEX)
+			end
 		end
 		wins = best ~= nil and self:targetWins(LINE, best, true)
 	else
@@ -235,7 +240,7 @@ end
 --"[SGO bb] <frame> <team> covered event=start choice=stand cell=812 x=3000 z=2500 tower=1234 def=corpun towercell=845 range=1245
 --far=900 hit=yes estimate=0.80 bar=1.40 units=12 metal=2400": the army has arrived at the cell, that the tower covers: its true
 --range, how far it is from the point, if it has hit the army in this push; the estimate where the tower is and the bar that
---it has to pass (-1 both: its cell is no target); take or stand.
+--it has to pass (-1 both: nobody walks to the tower); take or stand.
 --event=end, the same of then, with " why=leave seconds=90 stood=70 hurt=900 bytower=700 lost=400 hits=3 towerhits=0
 --builders=1": taken, the tower is gone; won, the place is; take, stand: the other choice, or another tower to take, has its
 --own start; else the event of the end of the push (leave, hold, dead, t2, exit...). The seconds in all, and the ones out of the

@@ -157,6 +157,37 @@ describe("SGO tactic_target", function()
 			assert.same({ cell(1, 3), cell(2, 3), cell(3, 3) }, race())
 		end)
 
+		-- order 144, 6 (pandaro): the tower that covers the place of a push
+		it("one place asked for is in it behind the line too, by the road to it and not to the centre", function()
+			building("armllt", 2, 1)
+			building("armllt", 4, 3)
+			local behind, ahead = cell(2, 1), cell(4, 3)
+			local function asked(i, POINT)
+				world.frame = world.frame + 1
+				tactictm:raceCells({ i }, POINT)
+				local T = tactictm:raceAt(i)
+				return T and { T.x, T.z, T.centreX, T.centreZ, T.known, T.built }
+			end
+			assert.same({ 896, 640, 896, 640, true, true }, asked(ahead))
+			assert.is_nil(asked(behind))
+			assert.same({ 400, 150, 400, 150, true, true }, asked(behind, { x = 400, z = 150 }))
+			world.ai.mapgm.Reachable = function(_, _, _, _, x)
+				return x ~= 896
+			end
+			assert.is_nil(asked(ahead))
+			assert.same({ 800, 600, 800, 600, true, true }, asked(ahead, { x = 800, z = 600 }))
+			race() -- the whole race of the frame does not answer for it, and it leaves nothing in the next one
+			assert.is_nil(tactictm:raceAt(behind))
+			tactictm:raceCells({ behind }, { x = 400, z = 150 })
+			assert.is_table(tactictm:raceAt(behind))
+			assert.same({}, race())
+			world.ai.mapgm.Reachable = function(_, _, _, _, x)
+				return x == 896
+			end
+			assert.is_nil(asked(ahead, { x = 800, z = 600 }))
+			assert.same({ 896, 640, 896, 640, true, true }, asked(ahead))
+		end)
+
 		-- order 142, 4 (pandaro)
 		it("a cell with nothing is not in it: not even one that covers a spot next to it", function()
 			assert.same({}, race())

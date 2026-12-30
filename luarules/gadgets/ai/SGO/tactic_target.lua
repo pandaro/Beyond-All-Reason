@@ -118,27 +118,28 @@ function TacticTM:roadStart(UNIT, baseX, baseZ)
 end
 
 --the cell i in the race, but for being seen: its record, what does not go by the army looked at; nil if it is not. The road
---to it from roadX, roadZ (roadStart)
-function TacticTM:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
+--to it from roadX, roadZ (roadStart). With POINT, x and z in the cell: it is that place, behind the line too, if the road gets there
+function TacticTM:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ, POINT)
 	local ai = self.ai
-	local POS = ai.gridgm.CELLS[i].POS
+	local POS = POINT or ai.gridgm.CELLS[i].POS
 	local x, z = POS.x, POS.z
 	local T = self.CELL_TARGETS[i]
 	if T and T.com then
 		self:comOn(T, nil)
 	end
-	if self:BehindLine(x, z) ~= false then
+	if not POINT and self:BehindLine(x, z) ~= false then
 		return nil
 	end
 	local holds, open = self.HOLDS[i] == self.raceFrame, ai.mapgm:Reachable(UNIT.mtype, roadX, roadZ, x, z)
-	local com = self.COM_IN[i]
-	if not holds and not open and not com then
+	local com = not POINT and self.COM_IN[i]
+	if not open and (POINT or not holds and not com) then
 		return nil
 	end
 	if not T then
-		T = { i = i, x = x, z = z, centreX = x, centreZ = z, ITEMS = {} }
+		T = { i = i, ITEMS = {} }
 		self.CELL_TARGETS[i] = T
 	end
+	T.x, T.z, T.centreX, T.centreZ = x, z, x, z
 	local _, _, line = self:ClosestFront(x, z)
 	local BLOB, away = ai.enemyam:ClosestBlob("G", x, z)
 	T.lineD, T.homeD = mathSqrt(line or 0), distance(x, z, baseX, baseZ)
@@ -155,11 +156,11 @@ function TacticTM:raceCell(i, UNIT, baseX, baseZ, roadX, roadZ)
 end
 
 --the cells in the race in RACE, and how many (see the top); 0 without the builder of the faction or the middle of the base.
---With SOME, a list of cells, only those are looked at, without what only a vote reads (the fire of the towers under way)
-function TacticTM:raceCells(SOME)
+--With SOME, a list of cells, only those are looked at, without what only a vote reads (the fire of the towers under way); POINT: raceCell
+function TacticTM:raceCells(SOME, POINT)
 	local ai, RACE, count = self.ai, self.RACE, 0
 	local frame = Spring.GetGameFrame()
-	if self.raceFrame == frame and self.raceWhole then
+	if self.raceFrame == frame and self.raceWhole and not POINT then
 		return self.raceCount
 	end
 	self.raceFrame, self.raceWhole = frame, not SOME
@@ -179,7 +180,7 @@ function TacticTM:raceCells(SOME)
 		self:raceCommanders(UNIT, roadX, roadZ)
 	end
 	for n = 1, UNIT and baseX and (SOME and #SOME or ai.gridgm.gridArea) or 0 do
-		local T = self:raceCell(SOME and SOME[n] or n, UNIT, baseX, baseZ, roadX, roadZ)
+		local T = self:raceCell(SOME and SOME[n] or n, UNIT, baseX, baseZ, roadX, roadZ, POINT)
 		if T then
 			T.raceFrame, count = frame, count + 1
 			RACE[count] = T

@@ -3913,7 +3913,24 @@ describe("SGO military_escort", function()
 				assert.same({ 5, "advance", false }, { pushed(), tactictm.phase, tactictm.stands })
 			end)
 
-			it("its cell no target: it stands; one under way, or a gun that covers our base too: nothing", function()
+			it("its cell out of the race, a bot gets to the tower: as every other", function()
+				local raceCells, asked = tactictm.raceCells, nil ---@type function, table?
+				tactictm.raceCells = function(self, SOME, POINT)
+					asked, PUSHABLE = POINT, POINT and { 5, 6 } or { 5 }
+					return raceCells(self)
+				end
+				ratios[900] = 1
+				turn(200)
+				assert.is_true(tactictm.stands)
+				assert.same({ x = 900, z = 600 }, asked)
+				ratios[900] = 1.5
+				turn(257)
+				assert.same({ 6, "advance", false }, { pushed(), tactictm.phase, tactictm.stands })
+				assert.equal(1, #M.lines("covered event=start choice=stand .* estimate=1.00 bar=1.00 "))
+				assert.equal(1, #M.lines("push spot=6 .* event=switch .* why=tower "))
+			end)
+
+			it("nobody walks to it: it stands; one under way, or a gun that covers our base too: nothing", function()
 				PUSHABLE = { 5 }
 				turn(200)
 				assert.is_true(tactictm.stands)
