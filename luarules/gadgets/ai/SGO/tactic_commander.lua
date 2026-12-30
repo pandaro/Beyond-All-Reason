@@ -193,7 +193,7 @@ end
 -- the black box
 
 --the target of the push is a commander, from: start, stack, next, onward. "[SGO bb] <frame> <team> comtarget event=chase
---step=start com=123 team=3 from=start cell=812"; at its end step=end, with " why=dead seconds=48 way=900": dead, lost, exit,
+--step=start com=123 owner=3 from=start cell=812"; at its end step=end, with " why=dead seconds=48 way=900": dead, lost, exit,
 --leave, switch (another target), end (the push over by something else), how long, and the road he made meanwhile
 function TacticTM:chaseStarts(from, frame)
 	local T = self.PUSH
@@ -207,7 +207,7 @@ end
 
 function TacticTM:chaseLine(step, frame, text)
 	local CHASE, T = self.CHASE, self.PUSH ---@type table, table
-	local line = "event=chase step=%s com=%d team=%d from=%s cell=%d%s"
+	local line = "event=chase step=%s com=%d owner=%d from=%s cell=%d%s"
 	line = string.format(line, step, CHASE.com, CHASE.team, CHASE.from, T.i, text)
 	DebugGM.BB(frame, self.teamId, "comtarget", line)
 end
@@ -221,7 +221,7 @@ function TacticTM:chaseEnds(why, frame)
 	end
 end
 
---"[SGO bb] <frame> <team> comtarget event=dead com=123 team=3 target=yes alive=2": an enemy commander died, the target of the
+--"[SGO bb] <frame> <team> comtarget event=dead com=123 owner=3 target=yes alive=2": an enemy commander died, the target of the
 --army of the team or not; alive, the ones left. The frame is the one of his death
 function TacticTM:fallenLines()
 	local enemyam = self.ai.enemyam
@@ -230,13 +230,13 @@ function TacticTM:fallenLines()
 		local DEAD = enemyam.FALLEN[self.fallen]
 		local target = self.chaseDead == DEAD.id and "yes" or "no"
 		local left = enemyam.commandersAlive + #enemyam.FALLEN - self.fallen
-		local text = string.format("event=dead com=%d team=%d target=%s alive=%d", DEAD.id, DEAD.team, target, left)
+		local text = string.format("event=dead com=%d owner=%d target=%s alive=%d", DEAD.id, DEAD.team, target, left)
 		DebugGM.BB(DEAD.frame, self.teamId, "comtarget", text)
 	end
 end
 
 --at every vote (event: gather, start, onward), for every enemy commander alive: "[SGO bb] <frame> <team> comtarget
---event=gather com=123 team=3 known=yes seen=no cell=812 cells=212 place=3 alive=2 start=3 boldness=0.45 vote=8.21 estimate=1.20
+--event=gather com=123 owner=3 known=yes seen=no cell=812 cells=212 place=3 alive=2 start=3 boldness=0.45 vote=8.21 estimate=1.20
 --bar=1.40 fullbar=2.10 near=0.80 ..." the cell where he is (0: not known), the cells voted, the place of his in the vote (0: not in the race, and then
 --nothing after boldness), the look of a start there (targetWins), the bar it has to be over and
 --the one of every other target (comRisk)
@@ -254,7 +254,7 @@ function TacticTM:comVoteLines(event, frame)
 		local i = x and self.ai.gridgm:RawPosToIndex(x, z) or 0
 		local place = PLACES[i] or 0
 		local text =
-			"event=%s com=%d team=%d known=%s seen=%s cell=%d cells=%d place=%d alive=%d start=%d boldness=%.2f"
+			"event=%s com=%d owner=%d known=%s seen=%s cell=%d cells=%d place=%d alive=%d start=%d boldness=%.2f"
 		text = string.format(
 			text,
 			event,

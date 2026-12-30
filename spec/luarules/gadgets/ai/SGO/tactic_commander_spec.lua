@@ -420,7 +420,7 @@ describe("SGO tactic_commander", function()
 			assert.equal(0, #M.lines("event=switch"))
 			assert.equal(
 				1,
-				#M.lines("comtarget event=chase step=start com=700 team=%d from=start cell=" .. cell(3) .. "$")
+				#M.lines("comtarget event=chase step=start com=700 owner=%d from=start cell=" .. cell(3) .. "$")
 			)
 		end)
 
@@ -474,7 +474,7 @@ describe("SGO tactic_commander", function()
 			assert.same({ "advance", { cell(4) } }, { tactictm.phase, stack() })
 			assert.equal(1, #M.lines("comtarget event=chase step=end com=700 .* why=dead "))
 			tactictm:fallenLines()
-			assert.equal(1, #M.lines("comtarget event=dead com=700 team=%d target=yes alive=0$"))
+			assert.equal(1, #M.lines("comtarget event=dead com=700 owner=%d target=yes alive=0$"))
 			tactictm:pushEnd(LINE, "leave", world.frame, 0)
 			tactictm.phase, OPEN = "line", {}
 			armyAt(128, 640)
@@ -583,7 +583,7 @@ describe("SGO tactic_commander", function()
 		enemyam.COMMANDERS[COM + 1], enemyam.commandersAlive, enemyam.commandersStart = SgoTeam.ENEMY_TEAM, 1, 2
 		spot(5, 900, 600)
 		hunts(700, 650)
-		local KNOWN = "comtarget event=gather com=700 team=%d known=yes seen=yes cell="
+		local KNOWN = "comtarget event=gather com=700 owner=%d known=yes seen=yes cell="
 			.. cell(3)
 			.. " cells=4 place=%d"
 			.. " alive=2 start=3 boldness=0.50 vote=%d+%.%d%d estimate=50.00 bar=0.83 fullbar=1.00 near=0.50 "
@@ -591,7 +591,7 @@ describe("SGO tactic_commander", function()
 		assert.equal(
 			1,
 			#M.lines(
-				"event=start com=701 team=%d known=no seen=no cell=0 cells=4 place=0 alive=2 start=3 boldness=0.50$"
+				"event=start com=701 owner=%d known=no seen=no cell=0 cells=4 place=0 alive=2 start=3 boldness=0.50$"
 			)
 		)
 	end)
