@@ -449,10 +449,10 @@ function MilitaryTM:strikeLost(plane)
 end
 
 --an enemy dead (the black box only): killed by the strike within STRIKE_RADIUS of its target
-function MilitaryTM:StrikeKilled(UNIT, x, z)
+function MilitaryTM:StrikeKilled(metal, x, z)
 	local STRIKE = self.STRIKE
 	if STRIKE.on and Toolbox.DistanceSquared(x, z, STRIKE.x, STRIKE.z) <= STRIKE_RADIUS * STRIKE_RADIUS then
-		STRIKE.killed, STRIKE.killedMetal = STRIKE.killed + 1, STRIKE.killedMetal + (UNIT.metalCost or 0)
+		STRIKE.killed, STRIKE.killedMetal = STRIKE.killed + 1, STRIKE.killedMetal + metal
 	end
 end
 

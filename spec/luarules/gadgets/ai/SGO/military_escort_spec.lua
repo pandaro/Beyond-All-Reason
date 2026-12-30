@@ -2534,7 +2534,7 @@ describe("SGO military_escort", function()
 
 			local function kill(name)
 				local UNIT = world.DEFS[world.ids[name]]
-				militarytm:LineKill(UNIT, list[1]:Position())
+				militarytm:LineKill(UNIT, UNIT.metalCost, list[1]:Position())
 			end
 
 			local function finds(theirs, known) -- a whole push that finds theirs, of the army known then
@@ -2566,6 +2566,23 @@ describe("SGO military_escort", function()
 				PW.metalCost = 54
 				tactictm:pushEnd(LINE, "exit", 300, 0)
 				assert.equal(1, #M.lines("event=exit .* found=900 foundkill=1100 memory=0.500 known=2200 end=exit$"))
+			end)
+
+			it("one killed under way: the part of its metal already in it (order 143)", function()
+				local PW = world.DEFS[world.ids.armpw]
+				local x, z = list[1]:Position()
+				local dead = M.newID()
+				SgoTeam.place(world, dead, "armpw", 1, x, z, SgoTeam.ENEMY_TEAM)
+				world.ai.enemyam.ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true }
+				start(0)
+				local killed = LINE.PHASE.killed
+				world.units[dead].beingBuilt, world.units[dead].progress = true, 0.1
+				militarytm:UnitDead(SgoTeam.engineUnit(world, dead))
+				assert.near(0.1 * PW.metalCost, LINE.PHASE.killed - killed, 1e-9)
+				assert.near(0.1 * PW.metalCost, tactictm.FOUND.killed, 1e-9)
+				world.units[dead].beingBuilt = false
+				militarytm:UnitDead(SgoTeam.engineUnit(world, dead))
+				assert.near(1.1 * PW.metalCost, tactictm.FOUND.killed, 1e-9)
 			end)
 
 			it("another target: the line switch has the ones of the old, the new starts again; one memory", function()
@@ -3482,7 +3499,7 @@ describe("SGO military_escort", function()
 			LINE.range, LINE.reach = 300, 300
 			LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = true, 2000, 3, 0, 0, 0
 			M.moveTo(list, 300, 300)
-			militarytm:LineKill({ metalCost = 120, RANGE = {} }, 300, 300) -- an enemy dead in its reach: killed by the push
+			militarytm:LineKill({ RANGE = {} }, 120, 300, 300) -- an enemy dead in its reach: killed by the push
 			list[1].called = LINE.fightId
 			estimate = 0.95 -- between the two limits: it goes on
 			assert.is_false(tactictm:armyFight(LINE, 2000))
@@ -3667,7 +3684,7 @@ describe("SGO military_escort", function()
 					end
 					LINE.reach, LINE.range = 300, 300
 					fire(1000)
-					militarytm:LineKill({ metalCost = 500, RANGE = {} }, 600, 520)
+					militarytm:LineKill({ RANGE = {} }, 500, 600, 520)
 					militarytm:LineDead(list[1])
 					assert.equal(1, exchange())
 					LINE.PHASE.dealt = 500 -- nobody dead
@@ -3682,11 +3699,11 @@ describe("SGO military_escort", function()
 			it("the killed are the ones near one of its units, however far from its middle", function()
 				LINE.reach = 100
 				M.moveTo(list, 600, 1500, 3, 3)
-				militarytm:LineKill({ metalCost = 7, RANGE = {} }, 600, 1590) -- not in a fight
+				militarytm:LineKill({ RANGE = {} }, 7, 600, 1590) -- not in a fight
 				fight(2000)
 				LINE.fallen = 0
-				militarytm:LineKill({ metalCost = 120, RANGE = {} }, 600, 1590)
-				militarytm:LineKill({ metalCost = 50, RANGE = {} }, 600, 1650)
+				militarytm:LineKill({ RANGE = {} }, 120, 600, 1590)
+				militarytm:LineKill({ RANGE = {} }, 50, 600, 1650)
 				assert.same({ 120, 120, 127 }, { LINE.killed, LINE.killedAll, LINE.PHASE.killed })
 				militarytm:LineDead(list[1])
 				assert.same({ 54, 54 }, { LINE.lost, LINE.PHASE.lost })
@@ -3936,7 +3953,7 @@ describe("SGO military_escort", function()
 			militarytm:UnitDamaged(unit(list[2].id, SgoTeam.TEAM), FOE, hit(PW.hp / 2, 1)) -- on a leak
 			list[2].post = 0
 			assert.same({ PW.metalCost / 2, WAR.metalCost / 4 }, { LINE.PHASE.hurt, LINE.PHASE.dealt })
-			militarytm:LineKill({ metalCost = 120, RANGE = {} }, list[1]:Position())
+			militarytm:LineKill({ RANGE = {} }, 120, list[1]:Position())
 			militarytm:LineDead(list[1])
 			tactictm:fightAt(LINE, { theirs = 1, edge = 1, holdRatio = 0.5 })
 			tactictm:fightAt(LINE, { theirs = 1, edge = 1.01, holdRatio = 0.5 })

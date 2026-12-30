@@ -178,8 +178,8 @@ function AIR.RoundEnd(tm, frame)
 	tm:turnAir(frame)
 end
 
-function AIR.Killed(tm, UNIT, x, z) --an enemy dead (the black box only): of the strike, near its target
-	tm:StrikeKilled(UNIT, x, z)
+function AIR.Killed(tm, metal, x, z) --an enemy dead (the black box only): of the strike, near its target
+	tm:StrikeKilled(metal, x, z)
 end
 
 --the kind of a plane of ours: fighter, bomber (MilitaryTM.AirKind), scout (a scout of the air: of a lot of scouts);

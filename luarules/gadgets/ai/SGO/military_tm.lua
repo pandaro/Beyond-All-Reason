@@ -349,13 +349,13 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 end
 
 --a unit dies, of any team: an enemy is killed for the lines near it (LineKill) and, for the black box only, for the
---missions (MISSION.Killed); the danger of a scout, or the prey given up, that it was ends (EnemyDead). What it was,
+--missions (MISSION.Killed); one under way for the part of its metal already in it (order 143, pandaro); the danger of a scout, or the prey given up, that it was ends (EnemyDead). What it was,
 --from the unit of the framework
 function MilitaryTM:UnitDead(unit)
 	self:EnemyDead(unit:ID())
 	local TYPE, team = unit:Type(), unit:Team()
 	local UNIT = TYPE and self.ai.armygm.DEFS[TYPE:ID()] ---@type table?
-	if not UNIT or not team or UNIT.category == "object" or unit:IsBeingBuilt() then
+	if not UNIT or not team or UNIT.category == "object" then
 		return
 	end
 	local x, _, z = unit:GetRawPos()
@@ -363,12 +363,14 @@ function MilitaryTM:UnitDead(unit)
 		return
 	end
 	if self.ai.enemyam.ENEMY_TEAMS[team] ~= nil then
+		local underWay, built = unit:IsBeingBuilt()
+		local metal = UNIT.metalCost * (underWay and built or 1)
 		for _, MISSION in ipairs(DebugGM.BLACKBOX and self.MISSION_LIST or NO_MISSIONS) do
 			if MISSION.Killed then
-				MISSION.Killed(self, UNIT, x, z)
+				MISSION.Killed(self, metal, x, z)
 			end
 		end
-		self:LineKill(UNIT, x, z)
+		self:LineKill(UNIT, metal, x, z)
 	end
 end
 

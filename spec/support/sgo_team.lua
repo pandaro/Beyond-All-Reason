@@ -1894,7 +1894,7 @@ function SgoTeam.engineUnit(world, unitID)
 			return world.units[unitID].name
 		end,
 		IsBeingBuilt = function()
-			return world.units[unitID].beingBuilt == true
+			return Spring.GetUnitIsBeingBuilt(unitID)
 		end,
 	}
 end

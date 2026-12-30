@@ -1039,7 +1039,7 @@ describe("SGO military_intercept", function()
 				turn()
 				assert.is_false(LINE.fighting)
 				assert.equal(1, #M.lines(" linefight post=%-3 .* how=hunt "))
-				militarytm:LineKill({ metalCost = 120 }, 300, 128)
+				militarytm:LineKill({ RANGE = {} }, 120, 300, 128)
 				assert.same({ 0, 120 }, { LINE.killed, LINE.killedAll })
 				assert.equal(120, (militarytm:GuardFree()))
 			end

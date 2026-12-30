@@ -746,9 +746,11 @@ function TacticTM:pushFinds(theirs)
 	FOUND.most = mathMax(FOUND.most, FOUND.all)
 end
 
-function TacticTM:PushKills(UNIT) --an enemy died near the army (MilitaryTM:LineKill): only who fires is found
+--an enemy worth metal died near the army (MilitaryTM:LineKill): only who fires is found, and one under way when it dies,
+--that among the ones there weighs nothing
+function TacticTM:PushKills(UNIT, metal)
 	if ControlAM.InBalance(UNIT) then
-		self.FOUND.killed = self.FOUND.killed + UNIT.metalCost
+		self.FOUND.killed = self.FOUND.killed + metal
 	end
 end
 

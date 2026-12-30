@@ -87,6 +87,13 @@ describe("SGO DamageAM", function()
 		assert.same({ 20, 0, 0 }, damageAt(LAND))
 	end)
 
+	it("one under way is worth the part of it that is built: its health grows with it (order 143)", function()
+		world:place(10, "tank", 1, LAND)
+		world.units[10].health = 50 - 1000 -- a tenth of 500, a hit of 1000
+		hit(10, 1000)
+		assert.same({ 10, 0, 0 }, damageAt(LAND))
+	end)
+
 	it("counts a hit with no attacker, if a weapon made it", function()
 		world:place(10, "tank", 1, LAND)
 		hit(10, 50, false)
