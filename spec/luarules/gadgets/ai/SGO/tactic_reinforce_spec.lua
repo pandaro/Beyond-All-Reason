@@ -463,14 +463,13 @@ describe("SGO tactic_reinforce", function()
 			assert.equal(1, #M.lines("victory event=end .* why=hold .* linex=700 linez=500 ours="))
 		end)
 
-		it("the metal killed and lost in the push does not count on the line", function()
+		it("the damage given and taken in the push does not count on the line", function()
 			win(6)
 			local LINE = militarytm.LINES[FRONT]
-			LINE.foeKilled, LINE.foeLost = 0, 100 * PW
+			LINE.PHASE.dealt, LINE.PHASE.hurt = 0, 100 * PW
 			onLine = 3 * PW -- twice over it: the army holds the line large
-			militarytm.lineFoes = function() end
 			plan()
-			assert.equal(100 * PW, LINE.foeLost)
+			assert.equal(100 * PW, LINE.PHASE.hurt)
 			assert.is_not_nil(tactictm.PUSH)
 		end)
 	end)

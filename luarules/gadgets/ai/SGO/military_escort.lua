@@ -288,8 +288,8 @@ end
 
 -- the lines: places and fights, at the end of the turn
 
---the counts of a phase of the army: the metal of the damage it took and gave, the metal lost and killed (LineDead,
---LineKill), the turns in a fight
+--the counts of a phase of the army: the metal of the damage it took and gave (UnitDamaged; the exchange of
+--TacticTM:readAt), the metal lost and killed (LineDead, LineKill), the turns in a fight
 function MilitaryTM.NewCounts()
 	return { hurt = 0, dealt = 0, lost = 0, killed = 0, fights = 0 }
 end
@@ -337,9 +337,6 @@ local function newLine(anchor)
 		AIM = nil, --its target of the turn before, the black box only (lineAim)
 		killed = 0, --metal, the black box only
 		lost = 0, --metal, the black box only
-		FOES = {}, --blob ID -> true: the enemy it has now (lineFoes), and since then the metal killed near it and lost, in
-		foeKilled = 0, --a fight or not (the exchange of TacticTM:readAt)
-		foeLost = 0,
 		range = 0, --the longest range of its units
 		deepX = 0, --from the row where the middle unit stands to the point (linePlaces, with one point)
 		deepZ = 0,
@@ -485,25 +482,6 @@ function MilitaryTM:lineEnemy(LINE)
 	return TARGETS[1]
 end
 
---the enemy of the line, of the targets of now (LINE_TARGETS): with none of the ones it had among them it is another one,
---and the metal killed and lost starts again; with no target it stays (order 102)
-function MilitaryTM:lineFoes(LINE)
-	local FOES, TARGETS, count = LINE.FOES, self.LINE_TARGETS, self.lineTargetCount
-	local same = count == 0 or next(FOES) == nil
-	for t = 1, count do
-		same = same or FOES[TARGETS[t].id] ~= nil
-	end
-	if not same then
-		LINE.foeKilled, LINE.foeLost = 0, 0
-		for id in pairs(FOES) do
-			FOES[id] = nil
-		end
-	end
-	for t = 1, count do
-		FOES[TARGETS[t].id] = true
-	end
-end
-
 --a unit called to this fight is still on its way to its place there, and an enemy is near that place, within the reach
 --of the line or its own range (the contact of lineEnemy): one that stopped before the contact does not end the fight
 --with the units half way
@@ -547,7 +525,6 @@ function MilitaryTM:turnLine(LINE, frame)
 	self:linePush(LINE, frame)
 	self:lineSpread(LINE, frame)
 	local BLOB = self:lineEnemy(LINE)
-	self:lineFoes(LINE)
 	if tactictm:armyFight(LINE, frame) then
 		return
 	end
@@ -1361,10 +1338,11 @@ function MilitaryTM:UnitDamaged(unit, attacker, damage)
 	if not behaviour or behaviour.post ~= FRONT_KEY then
 		return
 	elseif OURS and damageam:isHit(attacker, damage) then
-		LINE.PHASE.hurt = LINE.PHASE.hurt + damageam:metalOf(behaviour.UNIT, damage:Damage())
+		LINE.PHASE.hurt = LINE.PHASE.hurt + damageam:metalOf(behaviour.UNIT, behaviour.id, damage:Damage())
 	elseif DEALER and damageam:isHit(nil, damage) and self.ai.enemyam.ENEMY_TEAMS[unit:Team()] then
-		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unit:ID()) or 0] ---@type table?
-		LINE.PHASE.dealt = LINE.PHASE.dealt + (UNIT and damageam:metalOf(UNIT, damage:Damage()) or 0)
+		local unitID = unit:ID()
+		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unitID) or 0] ---@type table?
+		LINE.PHASE.dealt = LINE.PHASE.dealt + (UNIT and damageam:metalOf(UNIT, unitID, damage:Damage()) or 0)
 	end
 end
 
@@ -1564,12 +1542,11 @@ function MilitaryTM:PhaseFight(LINE) --a turn of its phase in a fight (TacticTM:
 	LINE.PHASE.fights = LINE.PHASE.fights + 1
 end
 
---a unit of a line dies: its metal is lost to its line, against the enemy it has (lineFoes), and to the fight of its line
+--a unit of a line dies: its metal is lost to its line, and to the fight of its line
 function MilitaryTM:LineDead(behaviour)
 	local LINE = behaviour.post and self.LINES[behaviour.post]
 	if LINE then
 		LINE.lostAll = LINE.lostAll + behaviour.UNIT.metalCost
-		LINE.foeLost = LINE.foeLost + behaviour.UNIT.metalCost
 		LINE.PHASE.lost = LINE.PHASE.lost + behaviour.UNIT.metalCost
 	end
 	if LINE and LINE.fighting then
@@ -1583,7 +1560,6 @@ end
 function MilitaryTM:LineKill(UNIT, x, z)
 	for _, LINE in pairs(self.LINES) do
 		if self:unitsNear(LINE, x, z, LINE.reach, 1) > 0 then
-			LINE.foeKilled = LINE.foeKilled + UNIT.metalCost
 			LINE.PHASE.killed = LINE.PHASE.killed + UNIT.metalCost
 			if LINE.anchor == FRONT_KEY then
 				self.ai.tactictm:PushKills(UNIT)

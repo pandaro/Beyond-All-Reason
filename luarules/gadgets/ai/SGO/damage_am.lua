@@ -22,6 +22,7 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitTeam = Spring.GetUnitTeam
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
+local spGetUnitHealth = Spring.GetUnitHealth
 
 function DamageAM:Name()
 	return "DamageAM"
@@ -123,7 +124,7 @@ function DamageAM:received(unit, attacker, damage)
 	if not i then
 		return
 	end
-	local metal = self:metalOf(UNIT, damage:Damage())
+	local metal = self:metalOf(UNIT, unitID, damage:Damage())
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self:addTo(self.DAMAGE, i, layer, metal)
 	local ATTACKER = attackerDef and self.ai.armygm.DEFS[attackerDef] ---@type table?
@@ -144,7 +145,7 @@ function DamageAM:dealt(unit, damage, attacker) --by us to an enemy
 		return
 	end
 	local x, _, z = spGetUnitPosition(unitID)
-	local metal = self:metalOf(UNIT, damage:Damage())
+	local metal = self:metalOf(UNIT, unitID, damage:Damage())
 	local attackerID = attacker:ID()
 	local defID = spGetUnitDefID(attackerID)
 	local tower = isTower(defID and self.ai.armygm.DEFS[defID])
@@ -352,8 +353,11 @@ function DamageAM:isHit(attacker, damage) --not a paralysis, nor a collision or 
 	return not attacker or attacker:AllyTeam() ~= self.ai.allyId --no attacker: it died before its shot arrived
 end
 
-function DamageAM:metalOf(UNIT, damage) --the metal that a damage destroys, the whole unit at most
-	return math.min(damage / UNIT.hp, 1) * UNIT.metalCost
+--the metal that a hit on the unit destroys, the whole unit at most, during its event: the engine gives the whole damage of
+--the hit and has taken it from the health already, so what is under 0 was more than the health left
+function DamageAM:metalOf(UNIT, unitID, damage)
+	local health = spGetUnitHealth(unitID) or 0
+	return math.max(0, math.min((damage + math.min(health, 0)) / UNIT.hp, 1)) * UNIT.metalCost
 end
 
 function DamageAM:addTo(LAYER, i, layer, metal) --of DAMAGE or DEALT: the cell, with the metal added

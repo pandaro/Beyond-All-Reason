@@ -412,7 +412,7 @@ describe("SGO tactic_target", function()
 
 		it("the exit is under holdRatio, without the trust (order 102)", function()
 			local controlam = world.ai.controlam
-			local LINE, ratio = { count = 0, MEMBERS = {}, foeKilled = 0, foeLost = 900 }, 0.5
+			local LINE, ratio = { count = 0, MEMBERS = {}, PHASE = { dealt = 0, hurt = 900 } }, 0.5
 			controlam.LocalRatio = function()
 				return ratio, 0, 100
 			end
@@ -427,7 +427,7 @@ describe("SGO tactic_target", function()
 			local LINE, ratio ---@type table, table<integer, number>
 			before_each(function()
 				all()
-				LINE = { x = 384, z = 640, MEMBERS = {}, count = 0, foeKilled = 0, foeLost = 0 }
+				LINE = { x = 384, z = 640, MEMBERS = {}, count = 0, PHASE = { dealt = 0, hurt = 0 } }
 				ratio = setmetatable({}, {
 					__index = function()
 						return 2

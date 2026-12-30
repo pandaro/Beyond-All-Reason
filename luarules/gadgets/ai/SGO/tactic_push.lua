@@ -12,8 +12,8 @@ shard_include("utility")
 --theirs > 0 and edge <= 2 * holdRatio (below), where the phase looks: line and gather, the cell of the line with the most
 --enemy on it; else our unit with the most enemy on it. On the line with fight the army holds (Holds): no gather
 --starts, and the one going falls. The counts of a phase in LINE.PHASE, from its start (newPhase): hurt and
---dealt say if the place is won (victoryTurn: no blow since the turn before); lost, killed and fights are only for the
---black box.
+--dealt make the exchange (below) and say if the place is won (victoryTurn: no blow since the turn before); lost, killed
+--and fights are only for the black box.
 --A push (order 53), one at a time, to the target of the vote (order 104, pushVote: tactic_target.lua), only with the army
 --on the line (order 59: never from back), not where it holds (Holds), our advanced lab not being built (t2Building). It
 --asks nobody that builds (order 104, pandaro: the army chooses by itself). First it gathers around
@@ -42,8 +42,9 @@ shard_include("utility")
 --gather while the army comes back from a push (retreat, why returning).
 --One count for the army (order 102, pandaro), always of the whole army of the line, whoever fires. localRatio, at a
 --place: its metal as if it were there, with our towers and the allies that may fire there, over the enemies known that
---may, towers too (ControlAM:LocalRatio). exchange: (the enemies there + killed) / (the enemies there + lost), with the
---same enemy, from its first contact on, back too (MilitaryTM:lineFoes). edge: the two multiplied, huge with no enemy
+--may, towers too (ControlAM:LocalRatio). exchange: (the enemies there + dealt) / (the enemies there + hurt), the damage
+--that the units of the army gave and took, in metal, since its phase started (order 143, pandaro: LINE.PHASE), not what
+--towers and allies killed near it. edge: the two multiplied, huge with no enemy
 --there. holdRatio, of the same place: 2 * advance * caution, how far it is between the bases (ControlAM:Advance, 0
 --ours) by 1 - the boldness with no target (BoldNow). Two steps (order 103), each looks at one place, to leave and to take
 --again, and in between it goes on with what it does:
@@ -230,10 +231,10 @@ function TacticTM:readAt(at, LINE, x, z, whole)
 	READ.x, READ.z = x, z
 	READ.localRatio, READ.ours, READ.theirs =
 		self.ai.controlam:LocalRatio(x, z, self.teamId, MilitaryTM.LineMetal(LINE), 0, whole)
-	READ.killed, READ.lost = LINE.foeKilled, LINE.foeLost
+	READ.dealt, READ.hurt = LINE.PHASE.dealt, LINE.PHASE.hurt
 	READ.exchange = 1
 	if at ~= "target" and at ~= "home" and READ.theirs > 0 then
-		READ.exchange = (READ.theirs + READ.killed) / (READ.theirs + READ.lost)
+		READ.exchange = (READ.theirs + READ.dealt) / (READ.theirs + READ.hurt)
 	end
 	READ.edge = READ.localRatio * READ.exchange
 	READ.holdRatio, READ.advance, READ.caution = self:holdAt(x, z)
@@ -379,7 +380,7 @@ function TacticTM:armyFight(LINE, frame)
 end
 
 --the black box: a count, " localRatio=0.80 exchange=1.20 edge=0.96 advance=0.45 caution=0.60 holdRatio=0.54 at=here
---atX=1200 atZ=800 theirs=2200 atOurs=1760 foeKilled=300 foeLost=120" (99 for huge), and " risk=0.67" if holdRatio counts for less (barOf)
+--atX=1200 atZ=800 theirs=2200 atOurs=1760 dealt=300 hurt=120" (99 for huge), and " risk=0.67" if holdRatio counts for less (barOf)
 function TacticTM:readText(READ)
 	if not DebugGM.BLACKBOX or not READ.edge then --not read yet
 		return ""
@@ -387,7 +388,7 @@ function TacticTM:readText(READ)
 	local risk = READ.risk < 1 and string.format(" risk=%.2f", READ.risk) or ""
 	return string.format(
 		" localRatio=%.2f exchange=%.2f edge=%.2f advance=%.2f caution=%.2f holdRatio=%.2f at=%s atX=%d atZ=%d"
-			.. " theirs=%d atOurs=%d foeKilled=%d foeLost=%d",
+			.. " theirs=%d atOurs=%d dealt=%d hurt=%d",
 		mathMin(READ.localRatio, 99),
 		READ.exchange,
 		mathMin(READ.edge, 99),
@@ -399,8 +400,8 @@ function TacticTM:readText(READ)
 		READ.z,
 		READ.theirs,
 		READ.ours,
-		READ.killed,
-		READ.lost
+		READ.dealt,
+		READ.hurt
 	) .. risk
 end
 

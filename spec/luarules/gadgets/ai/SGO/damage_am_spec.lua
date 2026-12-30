@@ -77,6 +77,16 @@ describe("SGO DamageAM", function()
 		assert.same({ 100, 0, 0 }, damageAt(LAND))
 	end)
 
+	it("a hit is worth the health that was left: the engine gives it whole, the health already under 0", function()
+		world:place(10, "tank", 1, LAND)
+		world.units[10].health = 100 - 1000 -- 100 left, of 500: a hit of 1000
+		hit(10, 1000)
+		assert.same({ 20, 0, 0 }, damageAt(LAND))
+		world.units[10].health = -900 -- dead already
+		hit(10, 0)
+		assert.same({ 20, 0, 0 }, damageAt(LAND))
+	end)
+
 	it("counts a hit with no attacker, if a weapon made it", function()
 		world:place(10, "tank", 1, LAND)
 		hit(10, 50, false)

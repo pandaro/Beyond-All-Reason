@@ -211,10 +211,7 @@ describe("SGO military_escort", function()
 			lostAll = 0,
 			killedAll = 0,
 			PHASE = militarytm.NewCounts(),
-			FOES = {},
 			ANSWERED = {},
-			foeKilled = 0,
-			foeLost = 0,
 			fighting = false,
 			fightId = 0,
 			orders = 0,
@@ -250,10 +247,7 @@ describe("SGO military_escort", function()
 			force = 100 * count,
 			killedAll = 0,
 			PHASE = militarytm.NewCounts(),
-			FOES = {},
 			ANSWERED = {},
-			foeKilled = 0,
-			foeLost = 0,
 			x = 650,
 			z = 650,
 			holdFrame = 0,
@@ -1481,9 +1475,9 @@ describe("SGO military_escort", function()
 				fireAt = function()
 					return 200, 0
 				end
-				LINE.foeLost = 20
+				LINE.PHASE.hurt = 20
 				assert.same({ 0, 0, 0, 4, 0 }, turn(200))
-				LINE.foeKilled = 20
+				LINE.PHASE.dealt = 20
 				assert.same({ 4, 4, 0, 0, 0 }, turn(210))
 			end)
 
@@ -2539,7 +2533,8 @@ describe("SGO military_escort", function()
 			end
 
 			local function kill(name)
-				militarytm:LineKill(world.DEFS[world.ids[name]], list[1]:Position())
+				local UNIT = world.DEFS[world.ids[name]]
+				militarytm:LineKill(UNIT, list[1]:Position())
 			end
 
 			local function finds(theirs, known) -- a whole push that finds theirs, of the army known then
@@ -3008,7 +3003,7 @@ describe("SGO military_escort", function()
 				tactictm:pushStart(200)
 				assert.equal(5, pushed())
 				world.ages[9] = 600 * 30 -- the cell never seen: no trust, and no matter after the start
-				LINE.foeLost = 5000
+				LINE.PHASE.hurt = 5000
 				estimate, bold, advance = 0.3, 0.8, 0.5 -- under 0.2
 				postTurn()
 				assert.equal(5, pushed())
@@ -3599,7 +3594,7 @@ describe("SGO military_escort", function()
 					#M.lines(
 						"frontline from=back to=line why=advantage units=3 estimate=1.01 localRatio=1.01 exchange=1.00"
 							.. " edge=1.01 advance=0.50 caution=0.50 holdRatio=0.50 at=line atX=600 atZ=500 theirs=199"
-							.. " atOurs=200 foeKilled=0 foeLost=0$"
+							.. " atOurs=200 dealt=0 hurt=0$"
 					)
 				)
 				SgoTeam.armyIs(tactictm, "back")
@@ -3642,54 +3637,45 @@ describe("SGO military_escort", function()
 			)
 
 			it(
-				"the exchange: what it has killed keeps it, what it has lost sends it back, and keeps it back",
+				"the exchange: the damage it gave keeps it, the damage it took sends it back, and keeps it back",
 				function()
 					fire(400) -- 0.4
-					LINE.foeKilled, LINE.foeLost = 100, 0 -- 0.51
+					local COUNTS = LINE.PHASE
+					COUNTS.dealt, COUNTS.hurt = 100, 0 -- 0.51
 					assert.is_false(tactictm:armyFight(LINE, 2000))
 					fire(200) -- 0.81
-					LINE.foeKilled, LINE.foeLost = 0, 100 -- 0.54
+					COUNTS.dealt, COUNTS.hurt = 0, 100 -- 0.54
 					assert.is_false(tactictm:armyFight(LINE, 2000))
-					LINE.foeLost = 200 -- 0.41
+					COUNTS.hurt = 200 -- 0.41
 					assert.is_true(tactictm:armyFight(LINE, 2000))
-					assert.equal(
-						1,
-						#M.lines("to=back .* localRatio=0.81 exchange=0.50 edge=0.41 .* foeKilled=0 foeLost=200$")
-					)
+					assert.equal(1, #M.lines("to=back .* localRatio=0.81 exchange=0.50 edge=0.41 .* dealt=0 hurt=200$"))
 					fire(150) -- 1.08, but the exchange 0.43
 					assert.is_false(tactictm:armyFight(LINE, 2030))
-					LINE.foeKilled = 200
+					COUNTS.dealt = 200
 					assert.is_true(tactictm:armyFight(LINE, 2060))
-					LINE.foeKilled, LINE.foeLost = 0, 5000
+					COUNTS.dealt, COUNTS.hurt = 0, 5000
 					fire(0) -- nobody may fire there: nothing to go back from
 					assert.is_false(tactictm:armyFight(LINE, 2090))
 				end
 			)
 
 			it(
-				"the exchange goes on with the same enemy, back and with no fight too, and starts again with another",
+				"the exchange is of the damage: who dies near it by a tower does not count, a new phase starts at 1",
 				function()
+					local function exchange()
+						return tactictm:readAt("line", LINE, 600, 500).exchange
+					end
 					LINE.reach, LINE.range = 300, 300
-					world.blobs.G[1] = M.newBlob(40, 600, 600, 100)
-					fire(0)
-					LINE.foeLost = 7 -- by who was not known yet
-					militarytm:turnLine(LINE, 2000)
-					assert.same({ true, 0, 7 }, { LINE.fighting, LINE.foeKilled, LINE.foeLost })
-					militarytm:LineKill({ metalCost = 10, RANGE = {} }, 600, 520)
-					world.blobs.G[2] = M.newBlob(41, 600, 520, 100) -- closer
-					militarytm:turnLine(LINE, 2030)
-					world.blobs.G[1], world.blobs.G[2] = nil, nil -- out of sight, the fight over
-					militarytm:turnLine(LINE, 2060)
-					assert.is_false(LINE.fighting)
-					militarytm:LineDead(list[1])
-					SgoTeam.armyIs(tactictm, "back")
-					world.blobs.G[1] = M.newBlob(41, 600, 520, 100)
 					fire(1000)
-					militarytm:turnLine(LINE, 2500)
-					assert.same({ 10, 61 }, { LINE.foeKilled, LINE.foeLost })
-					world.blobs.G[1] = M.newBlob(42, 600, 600, 100)
-					militarytm:turnLine(LINE, 2530)
-					assert.same({ 0, 0 }, { LINE.foeKilled, LINE.foeLost })
+					militarytm:LineKill({ metalCost = 500, RANGE = {} }, 600, 520)
+					militarytm:LineDead(list[1])
+					assert.equal(1, exchange())
+					LINE.PHASE.dealt = 500 -- nobody dead
+					assert.equal(1.5, exchange())
+					LINE.PHASE.hurt = 1000
+					assert.equal(0.75, exchange())
+					tactictm:newPhase("gather", LINE, 2000)
+					assert.equal(1, exchange())
 				end
 			)
 
@@ -3701,9 +3687,9 @@ describe("SGO military_escort", function()
 				LINE.fallen = 0
 				militarytm:LineKill({ metalCost = 120, RANGE = {} }, 600, 1590)
 				militarytm:LineKill({ metalCost = 50, RANGE = {} }, 600, 1650)
-				assert.same({ 120, 120, 127 }, { LINE.killed, LINE.killedAll, LINE.foeKilled })
+				assert.same({ 120, 120, 127 }, { LINE.killed, LINE.killedAll, LINE.PHASE.killed })
 				militarytm:LineDead(list[1])
-				assert.same({ 54, 54 }, { LINE.lost, LINE.foeLost })
+				assert.same({ 54, 54 }, { LINE.lost, LINE.PHASE.lost })
 			end)
 
 			it("near a dead enemy one unit is enough: the others are not looked at", function()
