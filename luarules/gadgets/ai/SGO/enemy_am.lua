@@ -302,7 +302,7 @@ function EnemyAM:AirMetal() --the same of the ones in the air: the threat of the
 	return self.airMetal
 end
 
---order 63: the threat of the air, as the mobile antiair measures it (MilitaryTM:AAWant): the metal of the gunships
+--order 63: the threat of the air, as the mobile antiair measures it (AirTM:AAWant): the metal of the gunships
 --of the enemy seen at the last turn, in the los or a ghost on the radar, alive. A gunship: a plane with a weapon that
 --hits the ground (gunships, bombers and armed drones: D95-35; not fighters, scouts, builders, transports), read from
 --the units
@@ -382,6 +382,23 @@ function EnemyAM:military()
 	--the mobile antiair seen (Antiair): unit ID -> the frame it was last seen, its metal
 	self.AA_SEEN, self.AA_METAL = {}, {} ---@type table<integer, integer?>, table<integer, number?>
 	self.antiairFrame, self.antiair = -1, 0 ---@type integer, number
+end
+
+--a unit that dies, of any team: if of the enemy (not an object), its UNIT, its metal (one under way the part already in
+--it: order 143, pandaro), where. From the unit of the framework
+---@return table?, number, number, number
+function EnemyAM:DeadWorth(unit)
+	local TYPE, team = unit:Type(), unit:Team()
+	local UNIT = TYPE and self.ai.armygm.DEFS[TYPE:ID()] ---@type table?
+	if not UNIT or not team or UNIT.category == "object" or self.ENEMY_TEAMS[team] == nil then
+		return nil, 0, 0, 0
+	end
+	local x, _, z = unit:GetRawPos()
+	if not x then
+		return nil, 0, 0, 0
+	end
+	local underWay, built = unit:IsBeingBuilt()
+	return UNIT, UNIT.metalCost * (underWay and built or 1), x, z
 end
 
 function EnemyAM:Where(unitID) --x, z of the unit now; nil if the engine does not give it
@@ -472,7 +489,7 @@ function EnemyAM:InSight()
 	return count
 end
 
---the antiair of the enemy, in metal (T81, MilitaryTM:AirGo): its buildings that hit planes, seen and alive, and its
+--the antiair of the enemy, in metal (T81, AirTM:AirGo): its buildings that hit planes, seen and alive, and its
 --mobile units of the ground that hit planes, seen, then remembered halving every AA_MEMORY_HALF out of sight until they
 --die. Once a frame for all the teams, again after a change of the sets or of the buildings
 ---@return number

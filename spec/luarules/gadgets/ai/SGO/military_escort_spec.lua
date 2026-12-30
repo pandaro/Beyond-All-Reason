@@ -4720,7 +4720,7 @@ describe("SGO military_escort", function()
 			militarytm:fallen(list[1])
 			assert.equal(1, #M.lines("fallen .* engaged=1 .* called=0$"))
 			world.env.DebugGM.BLACKBOX = false
-			militarytm:Remove(list[1])
+			list[1]:OwnerDead()
 			assert.equal(3, #M.lines("fallen"))
 		end)
 	end)

@@ -1435,9 +1435,6 @@ local function newAI(world)
 		end,
 	}
 	ai.militarytm = {
-		AirWant = function() -- order 77: no plane wanted
-			return nil
-		end,
 		LINES = {},
 		LINE_MOVE = 150,
 		OverDead = function() end,
@@ -1445,9 +1442,6 @@ local function newAI(world)
 			return nil
 		end,
 		Force = function()
-			return 0
-		end,
-		AAWant = function()
 			return 0
 		end,
 		-- the scouts wanted, and what we know (0 to 1): the level before T79
@@ -1459,6 +1453,14 @@ local function newAI(world)
 			return 3
 		end,
 		Known = function()
+			return 0
+		end,
+	}
+	ai.airtm = {
+		AirWant = function() -- order 77: no plane wanted
+			return nil
+		end,
+		AAWant = function()
 			return 0
 		end,
 	}
@@ -1488,7 +1490,7 @@ local function newAI(world)
 			assert(LAB_LIST == ai.alliesam.LAB_LIST, "a free square is asked with the labs of the alliance")
 			return x, z
 		end,
-		-- the road of the air (MilitaryTM:AirRoad): the cells of world.airChain, else none (a straight line)
+		-- the road of the air (AirTM:AirRoad): the cells of world.airChain, else none (a straight line)
 		CHAIN = {},
 		AStar = function()
 			return world.airChain and #world.airChain or nil
@@ -1774,18 +1776,22 @@ function SgoTeam.loadLabs(world)
 	return world.ai.labstm
 end
 
--- LotsGM and MilitaryTM, with their Init done on the world as it is (after load); the modules that MilitaryTM asks are the
+-- LotsGM, MilitaryTM and AirTM, with their Init done on the world as it is (after load); the modules that MilitaryTM asks are the
 -- fakes the spec puts in world.ai
 function SgoTeam.loadMilitary(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/air_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_b.lua")
+	env.VFS.Include(ROOT .. "SGO/air_b.lua")
+	env.MilitaryB.ROLES = { env.AirB } -- as behaviours.lua
 	-- what the military reads of the enemies (SGO 3, task 3.4): the methods of EnemyAM on the fake, on the world
 	env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
 	local enemyam = world.ai.enemyam
 	for _, name in ipairs({
 		"military",
+		"DeadWorth",
 		"Where",
 		"Alive",
 		"Health",
@@ -1811,7 +1817,7 @@ function SgoTeam.loadMilitary(world)
 	for name in pairs(armyFakes(world)) do
 		world.ai.tactictm[name] = nil
 	end
-	for _, className in ipairs({ "LotsGM", "MilitaryTM" }) do
+	for _, className in ipairs({ "LotsGM", "MilitaryTM", "AirTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
@@ -2043,7 +2049,7 @@ function SgoTeam.armyIs(tactictm, state)
 end
 
 -- MilitaryTM on the fake world, with the modules of the ally team that it asks made up, and the helpers of its specs:
--- M.world, M.militarytm, and the functions below
+-- M.world, M.militarytm, M.airtm, and the functions below
 function SgoTeam.military()
 	local M = {}
 	local world = SgoTeam.new({})
@@ -2179,7 +2185,7 @@ function SgoTeam.military()
 	}
 	SgoTeam.loadLabs(world)
 	local militarytm = SgoTeam.loadMilitary(world)
-	M.militarytm = militarytm
+	M.militarytm, M.airtm = militarytm, world.ai.airtm
 	world.DEFS[world.ids.armtank].metalCost = 80
 	for _, UNIT in ipairs(world.DEFS) do
 		UNIT.LAYER = "G"
@@ -2216,6 +2222,7 @@ function SgoTeam.military()
 	function M.turn(frames)
 		world.frame = world.frame + (frames or 11)
 		militarytm:Update()
+		M.airtm:Update()
 	end
 
 	-- the FIGHT orders to x, z

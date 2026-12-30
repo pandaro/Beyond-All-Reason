@@ -11,8 +11,8 @@ shard_include("schedule")
 --no front, and the gunships) stay at the rally point of the lab, and fight or gather there with an enemy in contact
 --(military_engage.lua). A squad gets at most one order a turn. The support (radar, jammer, shield, targeting, rez) makes no
 --squad (military_supports.lua). A wounded unit stays in its squad: a rez heals the ones of the line
---(military_repair.lua). The missions, of units that go alone, are in their own files: the scouts, each
---to the cell of the best value (military_scout.lua), and the air (military_air.lua). Two turns (SCHEDULE of ai.lua): Plan,
+--(military_repair.lua). The planes have a module of their own (order 146: AirTM, air_tm.lua), but the gunships. The scouts
+--go alone, each to the cell of the best value (military_scout.lua). Two turns (SCHEDULE of ai.lua): Plan,
 --the army and the squads not in contact; React, the squads with an enemy in contact (inContact).
 --Order 90: the attack, the raid and the defense, with the squads that went out for them, are gone (off since the orders
 --42 and 54 and the decision 83; the tag tolto/missioni): their columns of the black box stay, at 0
@@ -26,26 +26,16 @@ MilitaryTM.REACHED = REACHED
 local COUNTS = {
 	"lost",
 	"scouted",
-	"bombs", --the strikes of the air, and their targets killed (order 77, military_bomb.lua)
-	"bombed",
 	"formFights", --squads that form that FIGHT to an enemy in contact
 	"rezFights", --the FIGHTs and the RECLAIMs of the rez
 	"reclaims",
 	"rezHeals", --the wounded of the line taken by a rez (order 95)
 }
 MilitaryTM.COUNTS = COUNTS
---the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. bomb: a target whose
---bombers retreated, died or did not arrive (military_bomb.lua)
-local TRACE_KINDS = { "bomb" }
-local NO_MISSIONS = {} --the black box off (UnitDead)
---a failure holds against a squad with less than FORCE_AGAIN times the force that failed (the user: unless something
---changes: the force, or what is known of the target)
-local FORCE_AGAIN = 2 --@tune 1.5 3
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
 --the core does not name the missions: it asks their fields and calls their hooks. alone: its units (Accepts) make no
 --squad: AddUnit, RemoveUnit. Hooks of the team, in the order of the names of the missions: Init(tm), RoundEnd(tm, frame)
---(the end of the turn), Seen(tm, unitID, UNIT, x, z, frame) (an enemy came into sight), Killed(tm, UNIT, x, z) (an enemy
---died, black box only)
+--(the end of the turn), Seen(tm, unitID, UNIT, x, z, frame) (an enemy came into sight)
 
 --the missions in the order of their names: the core calls their hooks in this order
 function MilitaryTM.MissionList()
@@ -59,22 +49,6 @@ function MilitaryTM.MissionList()
 	end
 	return LIST
 end
---the categories of ArmyGM of the planes and their kind of the air (military_air.lua)
----@type table<string, string>
-local AIR_KINDS = { fighter = "fighter", bomber = "bomber", gunship = "gunship" }
-
---the kind of a plane: fighter, bomber (that hits the ground: a bomber with no damage there is none), gunship; nil else
-function MilitaryTM.AirKind(UNIT)
-	if UNIT.mtype ~= "air" then
-		return nil
-	end
-	local kind = AIR_KINDS[UNIT.category]
-	if kind == "bomber" and (UNIT.DPS and UNIT.DPS.G or 0) <= 0 then
-		return nil
-	end
-	return kind
-end
-
 local spGetGameFrame = Spring.GetGameFrame
 local mathFloor = math.floor
 local HUGE = math.huge
@@ -121,22 +95,11 @@ function MilitaryTM:Init()
 			MISSION.Init(self)
 		end
 	end
-	self.aaWant, self.aaWantFrame = 0, -HUGE ---@type number, number military_air.lua
-	self.aaLine = 0 ---@type number the threat of the air at the last line aa
-	--of AirGo (military_air.lua): its value, at its last line, when, the antiair of the enemy in metal
-	self.airStopGo, self.airStopLine = 1, 1 ---@type number, number
-	self.airStopFrame, self.airAntiair = -HUGE, 0 ---@type number, number
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
 	---@type integer[], table[], integer[] a queue of commands that a mission makes: commands, params, options
 	self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS = {}, {}, {}
 	self.nextStats = Toolbox.MINUTE ---@type integer the next summary [SGO military] and line military of the black box
-	---@type table<string, table<integer, table?>> the trace of the failures: kind -> target -> till, force, known, lost, WHO
-	self.FAILED = {}
-	for _, kind in ipairs(TRACE_KINDS) do
-		self.FAILED[kind] = {}
-	end
-	self.nextForget = Toolbox.MINUTE ---@type integer the next sweep of the trace
 	self.gathers = 0 ---@type integer the places that a squad that forms went to under a turret (military_engage.lua)
 	self.FIGHT = nil ---@type table? the last estimate (military_engage.lua), of ControlAM.NewFight
 	self.counts = {} ---@type table<string, number> of COUNTS
@@ -198,14 +161,17 @@ function MilitaryTM:toSquad(behaviour)
 	end
 end
 
-function MilitaryTM:Remove(behaviour) --a unit that fights is dead
-	self.BY_ID[behaviour.id] = nil
+function MilitaryTM:Lost(behaviour) --a unit that fights is dead, of any role (MilitaryB:OwnerDead): the counts of the team
 	self.counts.lost = self.counts.lost + 1
 	if DebugGM.BLACKBOX then
 		self:fallen(behaviour)
 		self:InterceptorDead(behaviour)
 		self:OverDead(behaviour)
 	end
+end
+
+function MilitaryTM:Remove(behaviour) --a unit of its own is dead
+	self.BY_ID[behaviour.id] = nil
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.alone and MISSION.Accepts(behaviour) then
 			MISSION.RemoveUnit(self, behaviour)
@@ -241,11 +207,9 @@ function MilitaryTM:fallen(behaviour)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "fallen", text)
 end
 
---a unit has nothing more to do: a plane of the air, a rez in its cell, a unit of a line that stepped back
+--a unit has nothing more to do: a rez in its cell, a unit of a line that stepped back
 function MilitaryTM:Idle(behaviour)
-	if behaviour.airKind then --a plane of the air (order 77, military_air.lua)
-		self:AirIdle(behaviour)
-	elseif behaviour.rez then
+	if behaviour.rez then
 		self:rezIdle(behaviour)
 	elseif behaviour.post then
 		self:stepArrived(behaviour)
@@ -267,59 +231,6 @@ function MilitaryTM:Force()
 		most = math.max(most, force)
 	end
 	return most
-end
-
--- the trace of the failures (TRACE_KINDS)
-
---a failure of kind on the target id at frame, that holds for frames: force (of the squad that failed; nil or 0: against
---any force), known (what was known of the target: another value lets a squad try again; nil: not looked at), lost (the
---metal it cost). A failure on a target that still holds adds to it: the latest frame, the most force, the metal lost
-function MilitaryTM:Fail(kind, id, frame, frames, force, known, lost)
-	local TRACE = self.FAILED[kind]
-	local RECORD = TRACE[id]
-	if not RECORD or frame >= RECORD.till then
-		RECORD = RECORD or {}
-		RECORD.force, RECORD.lost, RECORD.known = 0, 0, nil
-		TRACE[id] = RECORD
-	end
-	RECORD.till = frame + frames
-	RECORD.force, RECORD.known = math.max(RECORD.force, force or 0), known
-	RECORD.lost = RECORD.lost + (lost or 0)
-end
-
---a failure of kind on the target id holds at frame against a squad of this force (nil: any) that knows known of the
---target (nil: not looked at). One past its frame is removed: the trace does not grow
-function MilitaryTM:Failed(kind, id, frame, force, known)
-	local TRACE = self.FAILED[kind]
-	local RECORD = TRACE[id]
-	if not RECORD then
-		return false
-	elseif frame >= RECORD.till then
-		TRACE[id] = nil
-		return false
-	end
-	local stronger = force ~= nil and RECORD.force > 0 and force >= FORCE_AGAIN * RECORD.force
-	local changed = known ~= nil and RECORD.known ~= nil and known ~= RECORD.known
-	return not stronger and not changed
-end
-
---the metal that the failures on the target id cost, while they hold (0 if none)
----@return number
-function MilitaryTM:FailedCost(kind, id, frame)
-	local RECORD = self.FAILED[kind][id]
-	if RECORD and frame < RECORD.till then
-		return RECORD.lost
-	end
-	return 0
-end
-
-function MilitaryTM:forgetFailed(kind, frame) --every failure of kind past its frame is removed
-	local TRACE = self.FAILED[kind]
-	for id, RECORD in pairs(TRACE) do
-		if frame >= RECORD.till then
-			TRACE[id] = nil
-		end
-	end
 end
 
 -- the events
@@ -348,28 +259,12 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	end
 end
 
---a unit dies, of any team: an enemy is killed for the lines near it (LineKill) and, for the black box only, for the
---missions (MISSION.Killed); one under way for the part of its metal already in it (order 143, pandaro); the danger of a scout, or the prey given up, that it was ends (EnemyDead). What it was,
---from the unit of the framework
+--a unit dies, of any team: an enemy is killed for the lines near it (LineKill); the danger of a scout, or the prey given
+--up, that it was ends (EnemyDead)
 function MilitaryTM:UnitDead(unit)
 	self:EnemyDead(unit:ID())
-	local TYPE, team = unit:Type(), unit:Team()
-	local UNIT = TYPE and self.ai.armygm.DEFS[TYPE:ID()] ---@type table?
-	if not UNIT or not team or UNIT.category == "object" then
-		return
-	end
-	local x, _, z = unit:GetRawPos()
-	if not x then
-		return
-	end
-	if self.ai.enemyam.ENEMY_TEAMS[team] ~= nil then
-		local underWay, built = unit:IsBeingBuilt()
-		local metal = UNIT.metalCost * (underWay and built or 1)
-		for _, MISSION in ipairs(DebugGM.BLACKBOX and self.MISSION_LIST or NO_MISSIONS) do
-			if MISSION.Killed then
-				MISSION.Killed(self, metal, x, z)
-			end
-		end
+	local UNIT, metal, x, z = self.ai.enemyam:DeadWorth(unit)
+	if UNIT then
 		self:LineKill(UNIT, metal, x, z)
 	end
 end
@@ -381,7 +276,7 @@ function MilitaryTM:Update()
 	self:turn("all")
 end
 
-function MilitaryTM:Plan() --the lines, the scouts, the air: all but the squads in contact
+function MilitaryTM:Plan() --the lines, the scouts: all but the squads in contact
 	self:turn("plan")
 end
 
@@ -417,7 +312,7 @@ function MilitaryTM:planStart(frame) --before the squads: the zone of the base, 
 	self:lookPosts(frame)
 end
 
-function MilitaryTM:planEnd(frame) --after the squads: the lines, the supports, the scouts, drawings, traces, stats
+function MilitaryTM:planEnd(frame) --after the squads: the lines, the supports, the scouts, drawings, stats
 	local MISSIONS = self.MISSION_LIST
 	self:turnLines(frame)
 	self:turnSupports()
@@ -431,12 +326,6 @@ function MilitaryTM:planEnd(frame) --after the squads: the lines, the supports, 
 		self.nextDraw = frame + DRAW_FRAMES
 		self:DrawDebug()
 	end
-	if frame >= self.nextForget then --the failures past their frame, of every kind
-		self.nextForget = frame + Toolbox.MINUTE
-		for _, kind in ipairs(TRACE_KINDS) do
-			self:forgetFailed(kind, frame)
-		end
-	end
 	if (DebugGM.LINES.militaryStats or DebugGM.BLACKBOX) and frame >= self.nextStats then
 		self.nextStats = self.nextStats + Toolbox.MINUTE
 		if DebugGM.LINES.militaryStats then
@@ -444,7 +333,6 @@ function MilitaryTM:planEnd(frame) --after the squads: the lines, the supports, 
 		end
 		if DebugGM.BLACKBOX then
 			DebugGM.BB(frame, self.teamId, "military", self:summaryText())
-			DebugGM.BB(frame, self.teamId, "air", self:AirText())
 			DebugGM.BB(frame, self.teamId, "rez", self:RezText())
 		end
 	end
@@ -571,8 +459,6 @@ shard_include("military_supports")
 shard_include("military_repair")
 shard_include("military_escort")
 shard_include("military_intercept")
-shard_include("military_air")
-shard_include("military_bomb")
 shard_include("military_scout")
 shard_include("military_rez")
 shard_include("military_over")

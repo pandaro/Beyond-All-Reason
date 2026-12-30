@@ -162,7 +162,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			"are the mobile antiair while the army lacks the metal of it that MilitaryTM wants, else the others",
 			function()
 				world.DEFS[ids.armjeth].category = "antiair"
-				world.ai.militarytm.AAWant = function()
+				world.ai.airtm.AAWant = function()
 					return 200
 				end
 				choose()
@@ -173,7 +173,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 				assert.same({ 150, 1000 }, { alliesam:AntiairMetal(SgoTeam.TEAM) })
 				choose()
 				assert.near(0.5 + 0.5 * 0.25, result("armjeth", "aa"), 1e-9) -- 150 of 200: lack 0.25
-				world.ai.militarytm.AAWant = function()
+				world.ai.airtm.AAWant = function()
 					return 0
 				end
 				choose()
@@ -185,7 +185,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			local militarytm = world.ai.militarytm
 			local CANDIDATES = { ids.armfig, ids.armthund }
 			local want = nil ---@type string?
-			militarytm.AirWant = function()
+			world.ai.airtm.AirWant = function()
 				return want
 			end
 			local function chosen()
@@ -499,7 +499,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			level3()
 			income(1)
 			assert.equal("armrock", (choose()))
-			world.ai.militarytm.AAWant = function()
+			world.ai.airtm.AAWant = function()
 				return 200
 			end
 			assert.equal("armjeth", (choose()))
@@ -669,7 +669,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 				labstm.REACH.bot = 0
 				assert.is_nil(labstm:artilleryUnit({ ids.armrock }, rec.UNIT))
 				world.DEFS[ids.armjeth].category = "antiair"
-				world.ai.militarytm.AAWant = function()
+				world.ai.airtm.AAWant = function()
 					return 200
 				end
 				assert.equal("armjeth", (choose()))

@@ -1,5 +1,5 @@
 --the strike of the hidden mode of the air (order 77, pandaro; it took the place of the mission bomb of T81). Once the
---whole group (GROUP of military_air.lua: 10 fighters, 1 scout, 10 bombers) is at the rally point, all of it leaves in
+--whole group (GROUP of air_tm.lua: 10 fighters, 1 scout, 10 bombers) is at the rally point, all of it leaves in
 --the same turn, on the same road, to the target: the scout, then the fighters in a narrow fan, then the bombers in a
 --row abreast, BOMBER_SPACING apart, so that one antiair does not take them all at once (pandaro). Every plane has the
 --road in its queue with an offset to its side (the fighters FIGHTER_SPACING apart, the bombers BOMBER_SPACING), and an
@@ -45,7 +45,7 @@ local HUGE = math.huge
 
 local AIR_KINDS = { "fighter", "scout", "bomber" } ---@type string[] the kinds of a strike (PlaneKind), in its lines
 
-function MilitaryTM:initBombs()
+function AirTM:initBombs()
 	--the buildings of the enemy seen, every BOMB_LOOK_FRAMES: unit ID, x, z, health, value, explosion, and the ones
 	--within its explosion (BOOM.NEAR), in a row; reused
 	self.BOOM = { ID = {}, X = {}, Z = {}, HP = {}, VALUE = {}, DAMAGE = {}, RADIUS = {}, EDGE = {}, NAME = {} }
@@ -98,7 +98,7 @@ local TARGETS = {
 }
 
 --the buildings of the enemy seen, and for each the ones within its explosion; every BOMB_LOOK_FRAMES. How many
-function MilitaryTM:Booms()
+function AirTM:Booms()
 	local frame = spGetGameFrame()
 	if frame - self.boomFrame < BOMB_LOOK_FRAMES then
 		return self.boomCount
@@ -138,7 +138,7 @@ function MilitaryTM:Booms()
 end
 
 --the damage of the explosion of the building k at the building j: full at the centre, down to its edge
-function MilitaryTM:boomAt(k, j)
+function AirTM:boomAt(k, j)
 	local BOOM = self.BOOM
 	local radius = BOOM.RADIUS[k] --[[@as number]]
 	local ratio = Toolbox.Distance(BOOM.X[j], BOOM.Z[j], BOOM.X[k], BOOM.Z[k]) / radius
@@ -149,7 +149,7 @@ function MilitaryTM:boomAt(k, j)
 end
 
 --the value of the building k: its own and the one of the chain that its death starts (CHAIN_MOST at most)
-function MilitaryTM:BoomValue(k)
+function AirTM:BoomValue(k)
 	local BOOM = self.BOOM
 	local DEAD, HIT, HIT_STAMP, CHAIN = BOOM.DEAD, BOOM.HIT, BOOM.HIT_STAMP, BOOM.CHAIN
 	self.boomStamp = self.boomStamp + 1
@@ -178,14 +178,14 @@ function MilitaryTM:BoomValue(k)
 	return value
 end
 
-function MilitaryTM:bombAlive(unitID) --a building of the enemy still known
+function AirTM:bombAlive(unitID) --a building of the enemy still known
 	local enemyam = self.ai.enemyam ---@type table?
 	return unitID > 0 and enemyam ~= nil and enemyam.STATICS[unitID] ~= nil
 end
 
 --the best target for bombers of type UNIT, force metal (the cheapest cheapest, the slowest at speed) at x, z (the
 --score above): its place in BOOM and the risk of its road; nil if none
-function MilitaryTM:chooseBomb(UNIT, force, cheapest, speed, x, z)
+function AirTM:chooseBomb(UNIT, force, cheapest, speed, x, z)
 	if not UNIT or speed <= 0 or force < cheapest then
 		return nil
 	end
@@ -233,7 +233,7 @@ end
 
 --the planes at the rally point now (airAt rally, within RALLY_REACH), by kind in STRIKE.AT; the force of the bombers
 --there, the metal of the cheapest, their speed (of the slowest) and one of their UNITs
-function MilitaryTM:atRally()
+function AirTM:atRally()
 	local AT = self.STRIKE.AT
 	AT.fighter, AT.scout, AT.bomber = 0, 0, 0
 	local force, cheapest, speed, UNIT = 0, HUGE, HUGE, nil ---@type number, number, number, table?
@@ -254,7 +254,7 @@ function MilitaryTM:atRally()
 end
 
 --hidden, with no strike on: the whole group at the rally point (GROUP) and a target, the strike starts (true)
-function MilitaryTM:tryStrike(frame)
+function AirTM:tryStrike(frame)
 	if not self.rallyX then
 		return false
 	end
@@ -274,7 +274,7 @@ function MilitaryTM:tryStrike(frame)
 end
 
 --the strike to the building k of BOOM: the road of the air from the rally point, and the queue of every plane there
-function MilitaryTM:startStrike(frame, k, risk, force, UNIT)
+function AirTM:startStrike(frame, k, risk, force, UNIT)
 	local STRIKE, BOOM = self.STRIKE, self.BOOM
 	STRIKE.on, STRIKE.id, STRIKE.name, STRIKE.value = true, BOOM.ID[k], BOOM.NAME[k], mathFloor(self:BoomValue(k))
 	STRIKE.x, STRIKE.z, STRIKE.risk, STRIKE.frame, STRIKE.force = BOOM.X[k], BOOM.Z[k], risk, frame, force
@@ -305,7 +305,7 @@ function MilitaryTM:startStrike(frame, k, risk, force, UNIT)
 			self:strikeQueue(plane, (place[kind] - (AT[kind] + 1) / 2) * spacing)
 		end
 	end
-	self.counts.bombs = self.counts.bombs + 1
+	self.bombs = self.bombs + 1
 	if DebugGM.BLACKBOX then
 		local text = string.format(
 			"event=start target=%s id=%d value=%d risk=%d fighters=%d scouts=%d bombers=%d road=%d x=%d z=%d",
@@ -327,7 +327,7 @@ end
 --the queue of a plane of the strike: the road, side away from it, every point moved square to the way into it; the
 --approach point APPROACH before the target (if the last stretch is longer); then by its kind ATTACK the place of the
 --target (a bomber), PATROL over it (a fighter), MOVE over it (the scout). One timeout, the one of the strike
-function MilitaryTM:strikeQueue(plane, side)
+function AirTM:strikeQueue(plane, side)
 	local STRIKE = self.STRIKE
 	local ROAD, count = STRIKE.ROAD, STRIKE.roadCount
 	local CMDS, PARAMS, OPTS = self.STRIKE_CMDS, self.STRIKE_PARAMS, self.STRIKE_OPTS
@@ -373,7 +373,7 @@ end
 
 --how the strike is over: killed (its target dead or no longer known), bombers (none alive), done (the ones alive idle
 --after their run), timeout; nil if not
-function MilitaryTM:strikeOver(frame)
+function AirTM:strikeOver(frame)
 	local STRIKE = self.STRIKE
 	if not self:bombAlive(STRIKE.id) then
 		return "killed"
@@ -397,7 +397,7 @@ end
 
 --the strike ends (how: strikeOver, or line): its planes go back to the rally point; a target not killed goes to the
 --trace of the failures; its line airstrike
-function MilitaryTM:endStrike(frame, how)
+function AirTM:endStrike(frame, how)
 	local STRIKE = self.STRIKE
 	STRIKE.on = false
 	for _, plane in ipairs(self.PLANES) do
@@ -408,7 +408,7 @@ function MilitaryTM:endStrike(frame, how)
 	local killed = not self.ai.enemyam:Alive(STRIKE.id)
 	local LOST = STRIKE.LOST
 	if killed then
-		self.counts.bombed = self.counts.bombed + 1
+		self.bombed = self.bombed + 1
 	else
 		local lost = 0 ---@type number
 		for _, kind in ipairs(AIR_KINDS) do
@@ -441,7 +441,7 @@ function MilitaryTM:endStrike(frame, how)
 end
 
 --a plane of ours dead: lost to the strike if it was in it
-function MilitaryTM:strikeLost(plane)
+function AirTM:strikeLost(plane)
 	if self.STRIKE.on and plane.airAt == "strike" then
 		local LOST = self.STRIKE.LOST
 		LOST[plane.airKind] = LOST[plane.airKind] + 1
@@ -449,7 +449,7 @@ function MilitaryTM:strikeLost(plane)
 end
 
 --an enemy dead (the black box only): killed by the strike within STRIKE_RADIUS of its target
-function MilitaryTM:StrikeKilled(metal, x, z)
+function AirTM:StrikeKilled(metal, x, z)
 	local STRIKE = self.STRIKE
 	if STRIKE.on and Toolbox.DistanceSquared(x, z, STRIKE.x, STRIKE.z) <= STRIKE_RADIUS * STRIKE_RADIUS then
 		STRIKE.killed, STRIKE.killedMetal = STRIKE.killed + 1, STRIKE.killedMetal + metal
@@ -460,7 +460,7 @@ end
 
 --the costs of the roads of the air: AIR_COST in the cells where the antiair of the enemy reaches a plane UNIT (EnemyAM,
 --layer A); made again every BOMB_LOOK_FRAMES
-function MilitaryTM:airCosts(UNIT)
+function AirTM:airCosts(UNIT)
 	local gridgm, frame = self.ai.gridgm, spGetGameFrame()
 	local COSTS = self.AIR_COSTS or gridgm:NewDense(0)
 	if self.AIR_COSTS and frame - self.airCostsFrame < BOMB_LOOK_FRAMES then
@@ -477,7 +477,7 @@ end
 --the road of a plane UNIT from x, z to toX, toZ around the antiair of the enemy (A* on the cells with airCosts): its
 --turns in AIR_ROAD (x, z in a row, the last at toX, toZ), how many, and the risk, the antiair summed on its cells
 ---@return integer, number
-function MilitaryTM:AirRoad(UNIT, x, z, toX, toZ)
+function AirTM:AirRoad(UNIT, x, z, toX, toZ)
 	local gridgm, pathgm, enemyam, ROAD = self.ai.gridgm, self.ai.pathgm, self.ai.enemyam, self.AIR_ROAD
 	local from, to = gridgm:RawPosToIndex(x, z), gridgm:RawPosToIndex(toX, toZ)
 	if not from or not to then

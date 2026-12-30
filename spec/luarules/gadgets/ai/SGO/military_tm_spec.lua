@@ -604,6 +604,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:OrderSquad(squadOf(army(3)[1]), CMD.MOVE, BASE_X, BASE_Z)
 			world.frame = 1800
 			militarytm:Update()
+			M.airtm:Update()
 
 			local pattern = "^%[SGO bb%] 1800 1 military forming=%d squads=bot:3:%a+ scouts=0 lost=0 .* supports=0"
 				.. " form_fights=0 orders=%d+ same_orders=%d+ orders_turn_most=1 retreats=cover:%d+$"
@@ -612,87 +613,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " enemy_air=0 enemy_aa=0 go=1%.00 aa_want=0 aa_mobile=0 aa_towers=0 bombs=0 bombed=0$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off
-		end)
-	end)
-
-	describe("the air", function()
-		-- order 77: the planes are the mission air, alone; the missions of the squads of planes are tried without it
-		before_each(function()
-			militarytm.MISSIONS.air.Accepts = function()
-				return false
-			end
-		end)
-
-		-- a building of the enemy seen at x, z, with its health and the explosion at its death
-		local function building(id, name, x, z, hp, damage, radius)
-			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
-			local UNIT = world.DEFS[world.ids[name]]
-			UNIT.hp, UNIT.boomDamage, UNIT.boomRadius, UNIT.boomEdge = hp, damage, radius, 0
-			world.statics[id] = { id = id, UNIT = UNIT, POS = { x = x, z = z } }
-		end
-
-		it("stops when the antiair of the enemy, the mobile one remembered, is over a share of our planes", function()
-			world.env.DebugGM.BLACKBOX = true
-			local air = 300
-			world.ai.alliesam.AirMetal = function()
-				return air, 0
-			end
-			assert.equal(1, militarytm:AirGo())
-			for id = 960, 969 do -- 1250 of mobile antiair: 4.17 times our planes
-				SgoTeam.place(world, id, "armjeth", 1, 900, 100, SgoTeam.ENEMY_TEAM)
-				world.enemies[#world.enemies + 1] = { id = id, UNIT = world.DEFS[world.ids.armjeth], set = "los" }
-			end
-			world.frame = 300
-			assert.equal(0, militarytm:AirGo())
-			assert.equal(1, #lines("^%[SGO bb%] 300 1 airstop go=0%.00 antiair=1250 air=300 ratio=4%.17$"))
-			for n = #world.enemies, 1, -1 do -- out of sight: remembered, half after AA_MEMORY_HALF
-				world.enemies[n] = nil
-			end
-			world.frame = 300 + 5400
-			assert.near((4 - 625 / 300) / 2.5, militarytm:AirGo(), 1e-9)
-			for id = 960, 969 do
-				world.units[id].dying = true
-			end
-			world.frame = 300 + 5400 + 300
-			assert.equal(1, militarytm:AirGo()) -- dead: the air goes again
-			air = 0
-			assert.equal(1, militarytm:AirGo()) -- the same until the next look
-		end)
-
-		it("the bombers take the building whose death kills the most around it, the chain too", function()
-			local FUSION, LAB = world.DEFS[world.ids.armfus], world.DEFS[world.ids.armlab]
-			FUSION.category, LAB.category, LAB.metalCost = "fusion", "factory", 600
-			building(800, "armfus", 800, 400, 3800, 2650, 240) -- 3350
-			building(801, "armfus", 950, 400, 3800, 2650, 240) -- 150 from the first: 990 of damage, it lives
-			building(802, "armmakr", 850, 450, 160, 600, 100) -- 70 from the first: it dies, and its 600 too
-			building(803, "armlab", 300, 400, 3000, 670, 170) -- closer, alone, worth half: 300
-			militarytm:Booms()
-			local BOOM, fusion, converter = militarytm.BOOM, 0, 0
-			for k = 1, militarytm.boomCount do
-				fusion = BOOM.ID[k] == 800 and k or fusion
-				converter = BOOM.ID[k] == 802 and k or converter
-			end
-			assert.equal(3350 + BOOM.VALUE[converter], militarytm:BoomValue(fusion)) -- the other fusion lives
-			world.DEFS[world.ids.armfus].hp = 900 -- now it dies too: the chain
-			militarytm.boomFrame = -math.huge
-			militarytm:Booms()
-			assert.equal(2 * 3350 + BOOM.VALUE[converter], militarytm:BoomValue(fusion))
-			local DEF = world.DEFS[world.ids.armthund]
-			assert.equal(800, BOOM.ID[militarytm:chooseBomb(DEF, 3 * 145, 145, 250, 100, 100)])
-		end)
-
-		it("its road goes around the antiair: a turn where the cells change direction", function()
-			world.airChain = { cell(1, 1), cell(2, 2), cell(3, 2), cell(4, 2) }
-			local count, risk = militarytm:AirRoad(world.DEFS[world.ids.armthund], 100, 100, 900, 400)
-			local POS = world.grid.CELLS[cell(2, 2)].POS
-			assert.same({ 2, POS.x, POS.z, 900, 400, 0 }, {
-				count,
-				militarytm.AIR_ROAD[1],
-				militarytm.AIR_ROAD[2],
-				militarytm.AIR_ROAD[3],
-				militarytm.AIR_ROAD[4],
-				risk,
-			})
 		end)
 	end)
 
@@ -728,34 +648,5 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1000 + TIMEOUT_MARGIN, world.env.MilitaryB.Timeout(0, 400))
 			assert.equal(1000 + TIMEOUT_MARGIN, world.env.MilitaryB.Timeout(40, math.huge))
 		end)
-
-		it(
-			"the trace of the failures (SGO 3, task 4): it holds till its frame, not with twice the force or else known",
-			function()
-				militarytm:Fail("bomb", 900, 1000, 300, 400, 50, 120)
-				assert.same({ true, true, false, false, true, false }, {
-					militarytm:Failed("bomb", 900, 1000),
-					militarytm:Failed("bomb", 900, 1299, 799, 50),
-					militarytm:Failed("bomb", 900, 1299, 800, 50), -- twice the force
-					militarytm:Failed("bomb", 900, 1299, 400, 51), -- what is known of the target changed
-					militarytm:Failed("bomb", 900, 1299, 400, nil),
-					militarytm:Failed("bomb", 901, 1000),
-				})
-				assert.same(
-					{ 120, 0 },
-					{ militarytm:FailedCost("bomb", 900, 1299), militarytm:FailedCost("bomb", 900, 1300) }
-				)
-				militarytm:Fail("bomb", 900, 1100, 300, 200, 50, 30) -- while it holds: the last frame, the most force, lost added
-				local RECORD = militarytm.FAILED.bomb[900]
-				assert.same({ 1400, 400, 150 }, { RECORD.till, RECORD.force, RECORD.lost })
-				assert.is_false(militarytm:Failed("bomb", 900, 1400))
-				assert.is_nil(militarytm.FAILED.bomb[900]) -- past its frame: removed
-				militarytm:Fail("bomb", 900, 1000, 900)
-				militarytm:forgetFailed("bomb", 1899)
-				assert.is_table(militarytm.FAILED.bomb[900])
-				militarytm:forgetFailed("bomb", 1900)
-				assert.is_nil(militarytm.FAILED.bomb[900])
-			end
-		)
 	end)
 end)

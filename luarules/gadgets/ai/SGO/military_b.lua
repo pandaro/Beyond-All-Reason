@@ -1,10 +1,14 @@
 shard_include("toolbox")
 shard_include("order_queue")
 
---a unit that fights: it tells MilitaryTM when it is there (out of the lab, built), idle, hit and dead, and gives its own
+--a unit that fights: it tells its module when it is there (out of the lab, built), idle, hit and dead, and gives its own
 --orders to the engine, the only one that does it for the army (order 90): at a point, on an area, on a unit, a queue. Every
---place of an order passes the gate first (Gate). Where to go is for MilitaryTM
+--place of an order passes the gate first (Gate). Where to go is for its module.
+--Its role (order 146) is chosen once, when it is finished: the class of the first of ROLES that takes it (Takes), a class
+--of this one with only the fields and the events of its own; none of them: the army, of MilitaryTM (Enlist, Discharge,
+--Idle, Hit)
 MilitaryB = class(Behaviour)
+MilitaryB.ROLES = {} ---@type table[] in the order that they are asked (behaviours.lua)
 
 local PRIORITY = 100 --of the behaviours of a unit that fights, the one that has it
 --TEMPORARY: the timeout of a MOVE or a FIGHT: the frame of the order, and the road over the speed of the unit by
@@ -170,29 +174,58 @@ function MilitaryB:OwnerBuilt()
 	if purpose then
 		self.isScout = purpose == "scout"
 	end
-	self.ai.militarytm:Add(self)
+	for _, ROLE in ipairs(MilitaryB.ROLES) do
+		if ROLE.Takes(self) then
+			setmetatable(self, ROLE)
+			break
+		end
+	end
+	self:Enlist()
 end
 
 function MilitaryB:OwnerIdle() --the rest of a long queue first (OrderQueue)
 	if self:GiveRest() then
 		return
 	end
-	if self.ready and not self.isScout then
-		self.ai.militarytm:Idle(self)
+	if self.ready then
+		self:Idle()
 	end
 end
 
 function MilitaryB:OwnerDamaged(attacker)
-	if self.ready and self.isScout and self.TRIP then --a scout picks again (military_scout.lua)
-		self.ai.militarytm:ScoutHit(self, attacker)
-	elseif self.ready and not self.isScout then
-		self.ai.militarytm:Damaged(self, attacker)
+	if self.ready then
+		self:Hit(attacker)
 	end
 end
 
 function MilitaryB:OwnerDead()
 	if self.ready then
 		self.ready = false
-		self.ai.militarytm:Remove(self)
+		self.ai.militarytm:Lost(self)
+		self:Discharge()
+	end
+end
+
+-- what the events are for the army; a role has its own
+
+function MilitaryB:Enlist() --it is there
+	self.ai.militarytm:Add(self)
+end
+
+function MilitaryB:Discharge() --it is dead
+	self.ai.militarytm:Remove(self)
+end
+
+function MilitaryB:Idle()
+	if not self.isScout then
+		self.ai.militarytm:Idle(self)
+	end
+end
+
+function MilitaryB:Hit(attacker)
+	if not self.isScout then
+		self.ai.militarytm:Damaged(self, attacker)
+	elseif self.TRIP then --a scout picks again (military_scout.lua)
+		self.ai.militarytm:ScoutHit(self, attacker)
 	end
 end

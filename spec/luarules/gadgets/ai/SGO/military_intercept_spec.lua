@@ -218,7 +218,7 @@ describe("SGO military_intercept", function()
 			LACKS = false
 			look(110)
 			assert.same({ -3, -3, 0, 0 }, posts())
-			militarytm:Remove(list[1])
+			list[1]:OwnerDead()
 			assert.same({ 54, 1 }, { militarytm:GuardForce() })
 		end)
 
@@ -469,10 +469,10 @@ describe("SGO military_intercept", function()
 			assert.same({ -3, -3, 0, 0 }, posts())
 			world.blobs.G = {}
 			look(110)
-			militarytm:Remove(list[1])
+			list[1]:OwnerDead()
 			look(120) -- one is still on it
 			assert.same({ 1, 2 }, { #tactictm.LEAKS, radars })
-			militarytm:Remove(list[2])
+			list[2]:OwnerDead()
 			look(130)
 			assert.same({ 0, 2 }, { #tactictm.LEAKS, radars })
 			assert.equal(1, #M.lines("leak event=end key=%-3 how=unseen .* units=2 .* left=0 dead=2 "))
@@ -1225,7 +1225,7 @@ describe("SGO military_intercept", function()
 			function()
 				local BLOB = blob(7, 2, 2, 20)
 				look()
-				militarytm:Remove(list[2]) -- no line of the leak yet
+				list[2]:OwnerDead() -- no line of the leak yet
 				assert.equal(1, #M.lines("leakdead key=%-3 .* metal=0 here=0$"))
 				militarytm.LINES[-3] = {
 					anchor = -3,

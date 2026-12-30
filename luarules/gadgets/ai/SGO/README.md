@@ -91,17 +91,18 @@ The table is the place of every module. What does not follow the levels is in [W
 | 4 | `CommanderTM` | team | the choices of the commander: its steps after the opening, a card for each commander, the point it gives to the front line, whether it follows a push, its place with the army, where it may work, its job at each step, when and where it flees. `CommanderB` asks it and gives the orders. It chooses the target of the dgun, in its one turn (`LookDgun`), and when it may cloak |
 | 4 | `LabsTM` | team | which lab, when, and what it makes; the options of the labs and of the lots, their scores (`Intents`, `Pick`); the metal spent; the level 2; the batches of the labs; which unit a lab makes and how many, which builder |
 | 4 | `NanosTM` | team | which nano turrets reclaim, and what (the old energy of level 1). `NanosB` gives the orders. No turn of its own: `ManagementTM` calls it at the end of its turn (`Watch`) |
-| 4 | `MilitaryTM` | team | the army: who goes and where it stands: the squads, the posts, the places on the line, on an arc, of the line that goes back, of who waits; who is called to a fight, who is of the group of raiders and how it goes to a leak; the wounded, the supports, the scouts, the air. It asks `TacticTM` the state and the target of the army and tells it what happens |
+| 4 | `MilitaryTM` | team | the army: who goes and where it stands: the squads, the posts, the places on the line, on an arc, of the line that goes back, of who waits; who is called to a fight, who is of the group of raiders and how it goes to a leak; the wounded, the supports, the scouts. It asks `TacticTM` the state and the target of the army and tells it what happens |
 | 4 | `StaticTM` | team | the armed towers: whether to make one, which one and in what cell, for who builds and asks (a static, an expander, the builder of a victory, the commander): the vote of the towers of the ground, one heavy at a time, the antiair towers (from the first plane, not a drone, or lab of planes, of the enemy seen: which one and where by the post of the builder); how far a tower goes from the others (`TowerRoom`); the place of the plasma of a builder with nothing to do (`GunPlace`). The radars and the nano turrets of the front are not here |
 | 4 | `PlacementTM` | team | where: the metal spot, the place near what, the exact place in a cell, the next radar |
 | 4 | `BuildingsTM` | team | of the family of `PlacementTM`: the register of the places: the cells opened for a role, which places are free, promised or taken, where an order failed, the extractors on the spots; it answers questions ("the free places of this kind in this cell"). The buildings that exist are the cards of `AlliesAM` |
 | 4 | `ManagementTM` | team | what the team does with its economy: extractors, energy (which, when), storages, converters, nano turrets (`Intents`; one for every 10 of metal income, or, whatever comes in, with the metal and the energy both stored over a quarter; order 141, pandaro), the order of the economy of level 2 (`T2EcoJobs`), the opening |
-| 5 | `BuildersB`, `CommanderB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | a builder, the commander (a `BuildersB` with waits of its own, and the orders of its cloak and dgun), a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it. `MilitaryB` is the one place that gives an order to a unit of the army, with its timeout, and the last look at the line (`Gate`); it reads the engine for its unit |
+| 4 | `AirTM` | team | the air: the fighters, the bombers and the scouts of the air (the air is off) |
+| 5 | `BuildersB`, `CommanderB`, `LabsB`, `NanosB`, `MilitaryB`, `AirB` | behaviour | a builder, the commander (a `BuildersB` with waits of its own, and the orders of its cloak and dgun), a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it. `MilitaryB` is the one place that gives an order to a unit of the army, with its timeout, and the last look at the line (`Gate`); it reads the engine for its unit |
 
 The files of a module, methods of its class. Its first file has its name:
 
 - level 0: `grid_gm.lua`, `army_gm.lua`, `map_gm.lua`, `zones_gm.lua`, `path_gm.lua`, `build_gm.lua`, `places_gm.lua`, `lots_gm.lua`; levels 1 and 2: `enemy_am.lua`, `allies_am.lua`, `damage_am.lua`, `scouted_am.lua`, `economy_tm.lua`, `eco_am.lua`, `control_am.lua`, `static_am.lua`;
-- level 3: `tactic_tm.lua`, `signals_am.lua`; level 4: `builders_tm.lua`, `commander_tm.lua`, `labs_tm.lua`, `nanos_tm.lua`, `military_tm.lua`, `static_tm.lua`, `placement_tm.lua`, `buildings_tm.lua`, `management_tm.lua`; level 5: `builders_b.lua`, `commander_b.lua`, `labs_b.lua`, `nanos_b.lua`, `military_b.lua`.
+- level 3: `tactic_tm.lua`, `signals_am.lua`; level 4: `builders_tm.lua`, `commander_tm.lua`, `labs_tm.lua`, `nanos_tm.lua`, `military_tm.lua`, `air_tm.lua`, `static_tm.lua`, `placement_tm.lua`, `buildings_tm.lua`, `management_tm.lua`; level 5: `builders_b.lua`, `commander_b.lua`, `labs_b.lua`, `nanos_b.lua`, `military_b.lua`, `air_b.lua`.
 
 The other files of the modules that have more than one:
 
@@ -116,6 +117,7 @@ The other files of the modules that have more than one:
 - `PlacementTM`: `placement_places.lua`, `placement_spots.lua`, `placement_radar.lua` (where the next radar goes: `RadarPlaces`).
 - `BuildersTM`: a building that the game forbids to the team (`Toolbox.IsForbidden`: the tides on lava, the wind generators where there is little wind) is not there for SGO (`builds`, `DefOf`); `builders_static.lua` (the jobs of a static builder), `builders_posts.lua` (the posts of the builders, who helps whom), `builders_victory.lua` (the builder of the place won by the army).
 - `MilitaryTM`: the files `military_*.lua`, [below](#the-files-of-the-army).
+- `AirTM`: `air_tm.lua` (the modes, the rally point, what the lab of planes makes, the patrol of the line of the fighters; the antiair of the enemy, the stop of the air; the trace of the failures), `air_bomb.lua` (the strike of the hidden mode).
 
 Files that go with a level but are no module: `army_exceptions.lua` (unit data that `ArmyGM` reads wrong), `faction_lists.lua` (the buildings of each side, and the kind of each) and `unit_roles.lua` with `unit_roles_data.lua` (the roles of the units), with the primitives; `openings.lua` (the options of the opening, as data), with `ManagementTM`; `order_queue.lua` (`OrderQueue`, every queue of commands to a unit, below), with the behaviours.
 
@@ -139,7 +141,8 @@ Out of the levels: `toolbox.lua` (helpers with no state), `utility.lua` (`Utilit
   - `CommanderTM` and `StaticTM`: the tower to make (`AreaTower`, `RetreatTower`); how far the commander may work, if it follows a push (`MayWork`, `Pushing`);
   - `LabsTM` and `ManagementTM`: each asks the other the inputs that are not its own (`Input`); if the opening is over, why the lab waits in it, if the lab of level 3 may start (`OpeningOver`, `OpeningPause`, `YardFree`); if there is no lab at all (`T1Again`);
   - `ManagementTM` and `NanosTM`: the turn of the nano turrets (`Watch`); the levels of metal and energy (`Input`);
-  - `LabsTM` and `MilitaryTM`: how many units, and of what kind (`ScoutWant`, `Force`, `RezWant`, `RezLack`, `AirWant`, `AAWant`, `Known`); what is already ordered (`Labs`, `Queued`, `Rez`, `Scouts`);
+  - `LabsTM` reads `AirTM`: which plane, how much mobile antiair (`AirWant`, `AAWant`);
+  - `LabsTM` and `MilitaryTM`: how many units, and of what kind (`ScoutWant`, `Force`, `RezWant`, `RezLack`, `Known`); what is already ordered (`Labs`, `Queued`, `Rez`, `Scouts`);
   - `MilitaryTM` and `TacticTM`: the line, the phase of the army, the push and the leaks (`Line`, `ClosestHome`, `phase`, `behind`, `PUSH`, `LEAKS`), who may pass the line (`MayGo`, `MayCallOut`), which attacks the army answers (`Answers`), if a block is on its way to the army (`BLOCK`), and, only for the black box, the units of the target of a line (`leakMark`, `leakKilled`); the force and how the fight goes (`LINES`, `SQUADS`, `Estimate`, `armyMetal`), what `TacticTM` tells for a line to keep (`LineAnswers`, `PhaseFight`, `ClearCounts`), the group of raiders (`GuardForce`, `GuardMiddle`), the units and the way of the block (`ClosestFirst`, `BlockGoes`, `BlockArrives`, `LineMetal`);
   - `PlacementTM` and `StaticTM`: if a tower has room at a place (`TowerRoom`); the place of a tower (`PlaceInCell`, `PlaceNear`, `PlaceInLab`, `NearBase`);
   - `StaticTM` and `TacticTM`: the cells that the vote may take (`InLane`, `MayWork`, `LineCells`, `BehindLine`); if a building is a tower (`IsTower`), only for the line `tower` of the black box.
@@ -164,7 +167,7 @@ Decision:
 
 - The outcomes but the flight of a builder stay where they are (the big towers, the strikes, the lots, the gifts).
 - `ControlAM` compares the armies by three formulas: the advantage of `LabsTM` (`ArmyRatio`), the part of the advanced lab (`ArmyShare`) and the one of the boldness (`Armies`): which one is right is not decided.
-- The air has no pair of its own, it is in `MilitaryTM` and `MilitaryB` (the air is off).
+- The air has a pair of its own, `AirTM` and `AirB` (order 146), but the gunships, that make a squad of `MilitaryTM` (the air is off).
 - Not every choice goes by weights and thresholds; the opening does.
 - The deciders read the engine themselves for some things of their own units (where a unit is, its health, if a building is finished, the units there when the AI starts), and `LabsTM` for the units of an ally that may get a gift (`labs_t2.lua`).
 
@@ -181,7 +184,7 @@ Choices, thresholds and the state of the module itself, also where another decid
   - `GuardLacks`: the metal of raiders that their group lacks, under the wall;
   - `foesIn`: if the place of the target is won, on the lists of `EnemyAM`.
 - `MilitaryTM`:
-  - `ScoutWant`, `RezWant`, `RezLack`, `AirWant`, `AAWant`: how many units are wanted, thresholds of choice on its own units; `Known` is the last answer of `ControlAM:KnownPart`, kept for `ScoutWant` and read by `LabsTM`;
+  - `ScoutWant`, `RezWant`, `RezLack`: how many units are wanted, thresholds of choice on its own units; `Known` is the last answer of `ControlAM:KnownPart`, kept for `ScoutWant` and read by `LabsTM`;
   - `Force`: the sum of its own squads;
   - `backPoints`: where the army stands when it goes back, from the line, the base and `EnemyAM:BackDepth` (the enemies remembered too); `underFire`: if somebody fires there, used there only;
   - `lineEnemy`, a list in order and not the closest one, and `enemyNear`: the contact of a line and of a squad, used there only;
@@ -195,15 +198,13 @@ Choices, thresholds and the state of the module itself, also where another decid
 
 ### The files of the army
 
-The army has four roles. `EnemyAM` perceives (for the alliance), `TacticTM` decides (whether, against whom, when, with how much force), `MilitaryTM` places (who goes, and where), `MilitaryB` executes. The missions left are of units that go alone (the scouts, the air): the core of `MilitaryTM` does not name them, it asks their fields and hooks (`MISSION.*`).
+The army has four roles. `EnemyAM` perceives (for the alliance), `TacticTM` decides (whether, against whom, when, with how much force), `MilitaryTM` places (who goes, and where), `MilitaryB` executes. A unit that fights is born a `MilitaryB` and takes its role once, when it is finished (`MilitaryB.ROLES`, order 146): a class of `MilitaryB` with only the fields and the events of its own, and the module it is of (`AirB`: `AirTM`); with none of them it is of the army, `MilitaryTM`. The mission left is of units that go alone (the scouts): the core of `MilitaryTM` does not name them, it asks their fields and hooks (`MISSION.*`).
 
 The files of `MilitaryTM` beyond `military_tm.lua`:
 
 | File | What it holds |
 | --- | --- |
 | `military_intercept.lua` | the group of raiders: who is in it, its row, how it hunts a leak; the scout in front of a leak |
-| `military_air.lua` | the air of the team (order 77): the planes alone, hidden or line mode, the rally point, what the lab of planes makes, the patrol of the line of the fighters; the antiair of the enemy, the stop of the air |
-| `military_bomb.lua` | the strike of the hidden mode (order 77): the whole group from the rally point against the building worth the most, explosions included |
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
 | `military_engage.lua` | the contact of a squad, its fight (its circle, what it asks `ControlAM:Estimate`), a squad that forms and is attacked |
 | `military_squads.lua` | the squads: members, a squad that forms and its rally point, its order, one to each unit |
@@ -246,7 +247,7 @@ SGO does not use the scheduler of the framework: `SGO.MScheduler` (`ai.lua`) is 
 
 | Period (frames) | Entries |
 | --- | --- |
-| 57 | every module of the table, `EnemyAM:UpdateThreat`, `EnemyAM:UpdateBlobs`, `MilitaryTM:Plan` and `MilitaryTM:React` |
+| 57 | every module of the table, `EnemyAM:UpdateThreat`, `EnemyAM:UpdateBlobs`, `MilitaryTM:Plan` and `MilitaryTM:React`; `AirTM` after them |
 | 15 | `MilitaryTM:Hunt`: a new order to every raider that hunts a leak already; who goes, to which leak and how many are of the turn of 57; before it, every scout with a danger new to it picks again, and one with an enemy close flees if it has to (`scoutAlarms`) |
 | 8 | `CommanderTM:LookDgun`: an enemy that comes in the range of the dgun is not waited for a whole turn; with none that may be near it asks the engine nothing about the enemies nor the allies |
 
@@ -318,7 +319,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
    - One big yard at a time: a building of `YARD_METAL` metal or more that is not a tower nor a gun of `LongGuns` (a fusion, the lab of level 3), under way keeps the others waiting, of any kind, and so does one that a builder goes to make, until it starts it, dies, flees or takes another job (`ManagementTM:YardFree`, `lookYards`); a second one with the metal and the energy stored over `SECOND_METAL` and `SECOND_ENERGY`, never a third. One that nobody works on is finished by the first builder of level 2 free (`BuildersTM:resumeYard`); a lab of level 1 or 2 that nobody works on, by the first builder free that may help there, before any other job (`BuildersTM:resumeLab`; by the commander only if no builder may, `labFinisher`); a medium, popup or heavy tower that nobody works on, by the first builder that would vote one (`BuildersTM:resumeTower`). With an advanced fusion alive no more normal ones.
    - Only a heavy tower, of the ground or of the air, asks the metal income (`StaticTM:held`: `HEAVY_INCOME` of its cost over its level): not held, it is not voted, and in the base the next antiair one is looked at.
    - A share of the army is mobile ground artillery (`ARTILLERY_SHARE`, 0.15 of its metal, `LabsTM:artilleryUnit`), where a lab can make it: a unit of the army of the ground with a weapon that does not fire straight (`arcs` in `army_gm.lua`: a rocket that goes up, a missile or a shell on an arc) and reaches over `ARTILLERY_RANGE` (750), no ship, none of level 3 (`UNIT.artillery`; provisional). Not while the mobile antiair lacks, nor while the group of raiders lacks some.
-   - The mobile antiair is wanted for the metal of the enemies in sight that hit the ground from the air: gunships, bombers and armed drones (`EnemyAM:GunshipMetal`, `MilitaryTM:AAWant`). A drone calls for no antiair tower.
+   - The mobile antiair is wanted for the metal of the enemies in sight that hit the ground from the air: gunships, bombers and armed drones (`EnemyAM:GunshipMetal`, `AirTM:AAWant`). A drone calls for no antiair tower.
 3. **`PlacementTM`** chooses the place of a building from the free ones of `BuildingsTM`, the register of the places of the same family; a building of the economy goes on the free place closest to a nano turret of ours finished (`EcoPlace`), and a cell that is full is left for the next one (order 125, pandaro); `EconomyTM` gives the facts of the economy.
 4. **The builders, the labs and the army** take it from there. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. The units of the army take a post in the lines as they come out of their lab (`military_escort.lua`).
 
@@ -380,7 +381,7 @@ A unit with no post (the opening, before there is a front) stays at the rally po
 
 ### The trace
 
-A target that the bombers did not kill (`bomb`) goes to the trace of `MilitaryTM` (`Fail`): it is not tried again for a while, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`). A prey that a scout gave up is not in it: it is closed to every scout of the team (`PREY_LEFT`) until the one that gave it up arrives at a cell, or the prey is dead; if that scout dies, goes on a leak or is a radar plane first, until the next one that picks arrives (`takeOver`).
+A target that the bombers did not kill (`bomb`) goes to the trace of `AirTM` (`Fail`): it is not tried again for a while, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`). A prey that a scout gave up is not in it: it is closed to every scout of the team (`PREY_LEFT`) until the one that gave it up arrives at a cell, or the prey is dead; if that scout dies, goes on a leak or is a radar plane first, until the next one that picks arrives (`takeOver`).
 
 ### The roles of the units
 

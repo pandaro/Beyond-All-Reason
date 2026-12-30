@@ -146,7 +146,7 @@ describe("SGO the labs, the air and the gifts of the team", function()
 				addPlanes()
 				local LAND, AIR = lab("armlab", cell(2, 1)), lab("armap", cell(3, 2))
 				local want, takes = nil, true ---@type string?, boolean
-				world.ai.militarytm.AirWant = function()
+				world.ai.airtm.AirWant = function()
 					return want
 				end
 				local EXECUTOR = {

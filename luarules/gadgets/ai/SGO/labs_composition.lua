@@ -30,7 +30,7 @@ local CONSIDERATIONS = {
 		{ input = "reach", curve = "linear", from = 0, to = 0.5 },
 		{ input = "returns", curve = "inverse", from = 0.1, to = 0.4, floor = 0.1 },
 		--the mobile antiair while the team lacks it (T81): lack, for an antiair, and 1 - lack for the others; lack is the
-		--part of the metal of antiair that MilitaryTM wants (AAWant: a part of the gunships of the enemy seen) that the
+		--part of the metal of antiair that AirTM wants (AAWant: a part of the gunships of the enemy seen) that the
 		--army has not: 1 with none, 0 with enough or with no demand. Twice the score of the others with none and the
 		--demand, half with enough of it
 		{ input = "aa", curve = "linear", from = 0, to = 1, floor = 0.5 },
@@ -205,7 +205,7 @@ function LabsTM:guardLot(rec, CANDIDATES, CONSIDER)
 	return nil
 end
 
---the army of a lab of planes: its bombers when MilitaryTM wants a bomber (AirWant, order 77), and true; else its fighters
+--the army of a lab of planes: its bombers when AirTM wants a bomber (AirWant, order 77), and true; else its fighters
 function LabsTM:airArmy(labDefId, CANDIDATES)
 	local BOMBERS = self.BOMBERS[labDefId]
 	if not BOMBERS then
@@ -218,7 +218,7 @@ function LabsTM:airArmy(labDefId, CANDIDATES)
 		end
 		self.BOMBERS[labDefId] = BOMBERS
 	end
-	if #BOMBERS > 0 and self.ai.militarytm:AirWant() == "bomber" then
+	if #BOMBERS > 0 and self.ai.airtm:AirWant() == "bomber" then
 		return BOMBERS, true
 	end
 	return self:fighterPlanes(labDefId, CANDIDATES), false
@@ -480,10 +480,9 @@ function LabsTM:lookAround(labX, labZ, air)
 	self:aaLack()
 end
 
---the part of the metal of mobile antiair wanted (MilitaryTM:AAWant, order 63) that the army has not
+--the part of the metal of mobile antiair wanted (AirTM:AAWant, order 63) that the army has not
 function LabsTM:aaLack()
-	local militarytm = self.ai.militarytm ---@type table
-	local want = militarytm.AAWant and militarytm:AAWant() or 0
+	local want = self.ai.airtm:AAWant() ---@type number
 	local metal = self.ai.alliesam:AntiairMetal(self.teamId)
 	self.aaLackPart = want > 0 and math.max(0, want - metal) / want or 0
 end

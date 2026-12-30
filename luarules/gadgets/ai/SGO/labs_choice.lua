@@ -296,14 +296,14 @@ end
 
 local AIR_BATCH = { type = "army", size = 1 } ---@type table the batch of AirBatch, used again
 
---the batch of a lab of planes: one unit of the kind that MilitaryTM wants (AirWant: a scout is a batch of scouts, a
+--the batch of a lab of planes: one unit of the kind that AirTM wants (AirWant: a scout is a batch of scouts, a
 --fighter or a bomber of the army, airArmy) if executor:Accept takes it; false if none (the lab stops);
 --nil for a lab that makes no planes
 function LabsTM:AirBatch(rec, executor)
 	if not Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
 		return nil
 	end
-	local kind = self.ai.militarytm:AirWant()
+	local kind = self.ai.airtm:AirWant()
 	if not kind then
 		return false
 	end

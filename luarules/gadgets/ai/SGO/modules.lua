@@ -26,6 +26,7 @@ shard_include("builders_tm")
 shard_include("commander_tm")
 shard_include("labs_tm")
 shard_include("military_tm")
+shard_include("air_tm")
 shard_include("debug_gm")
 shard_include("schedule")
 
@@ -66,6 +67,7 @@ return {
 	CommanderTM,
 	LabsTM,
 	MilitaryTM,
+	AirTM,
 	DebugGM,
 	SgoUnitHandler,
 }

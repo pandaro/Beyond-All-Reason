@@ -28,6 +28,7 @@ SGO.SCHEDULE = {
 	{ "LabsTM", "Update", 57 },
 	{ "MilitaryTM", "Plan", 57 },
 	{ "MilitaryTM", "React", 57 },
+	{ "AirTM", "Update", 57 },
 }
 
 function SGO:Name()

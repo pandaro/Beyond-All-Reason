@@ -3,6 +3,7 @@ shard_include("commander_b")
 shard_include("labs_b")
 shard_include("nanos_b")
 shard_include("military_b")
+shard_include("air_b")
 shard_include("faction_lists")
 shard_include("toolbox")
 
@@ -68,6 +69,8 @@ end
 
 --MilitaryB on the mobile units that fight: the scouts and the army of LotsGM; and on the rez, a support of a squad
 --(order 30: MilitaryTM, military_rez.lua); and on the mobile radar, behind the army (military_supports.lua)
+--A unit made is a MilitaryB, and takes its role when it is finished (MilitaryB.ROLES, in this order)
+MilitaryB.ROLES = { AirB }
 local FIGHTING = { scout = true, army = true, rez = true, radar = true } ---@type table<string, boolean>
 for defId, purpose in pairs(ai.lotsgm.PURPOSE_OF) do
 	local name = ai.armygm.DEFS[defId].name

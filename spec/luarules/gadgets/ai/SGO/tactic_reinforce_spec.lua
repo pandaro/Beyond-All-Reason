@@ -367,7 +367,7 @@ describe("SGO tactic_reinforce", function()
 
 		it("all dead: another may go", function()
 			for n = 8, 5, -1 do
-				militarytm:Remove(list[n])
+				list[n]:OwnerDead()
 				list[n] = nil
 			end
 			plan()
