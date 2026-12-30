@@ -424,8 +424,12 @@ describe("SGO LabsTM, the composition of a lot", function()
 		before_each(function()
 			world.env.UnitRoles.ON = true
 			METAL = world.ai.alliesam.PURPOSES[SgoTeam.TEAM].ARMY_METAL
-			income(20) -- 11 seconds: 220 of metal, armwar (270) out
+			income(20)
 		end)
+
+		local function level3() -- the lab, whose units are too dear over 40 seconds of income
+			rec.UNIT = setmetatable({ techLevel = 3 }, { __index = world.DEFS[ids.armlab] })
+		end
 
 		it("give the role the army has the least metal of, its first unit, and no vote", function()
 			assert.same({ "armham", 2 }, { choose() })
@@ -457,18 +461,42 @@ describe("SGO LabsTM, the composition of a lot", function()
 			end
 		)
 
+		-- order 142, 6 (pandaro)
+		it(
+			"give a unit however dear for the income, but in a lab of level 3: there not over 40 seconds of it",
+			function()
+				income(1)
+				for _, level in ipairs({ 1, 2 }) do
+					rec.UNIT = setmetatable({ techLevel = level }, { __index = world.DEFS[ids.armlab] })
+					METAL[ids.armrock] = nil
+					assert.equal("armham", (choose()))
+					METAL[ids.armham] = 1
+					assert.equal("armrock", (choose()))
+					METAL[ids.armham] = nil
+				end
+				level3()
+				for _, CASE in ipairs({ { 3, "armrock" }, { 3.25, "armham" } }) do -- 120 of metal, 130
+					income(CASE[1])
+					assert.equal(CASE[2], (choose()))
+				end
+			end
+		)
+
 		it("give the dearer unit with the metal over 0.75 of the storage, if the income allows it", function()
+			level3()
+			income(6) -- 240
 			local NOW = world.ai.economytm.NOW
 			METAL[ids.armrock] = 100
 			NOW.metal.level, NOW.metal.storage = 751, 1000
-			assert.equal("armham", (choose())) -- 270 over 220
-			income(30)
+			assert.equal("armham", (choose())) -- 270 over 240
+			income(7)
 			assert.equal("armwar", (choose()))
 			NOW.metal.level = 750
 			assert.equal("armham", (choose()))
 		end)
 
 		it("give the cheapest with none admitted, and the antiair while it lacks", function()
+			level3()
 			income(1)
 			assert.equal("armrock", (choose()))
 			world.ai.militarytm.AAWant = function()
@@ -480,6 +508,8 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end)
 
 		it("give the movers only when no main role has a unit admitted", function()
+			level3()
+			income(6) -- 240: armwar (270) out
 			METAL[ids.armrock] = 100
 			signs({ armham = { crosses_water = "first" }, armwar = { tanky = "first" } })
 			assert.equal("armrock", (choose()))
@@ -504,15 +534,19 @@ describe("SGO LabsTM, the composition of a lot", function()
 			assert.equal("armham", (choose()))
 			METAL[ids.armham] = 130
 			assert.equal("armrock", (choose()))
-			ARRIVES.armwar = true -- a first gets there, too dear now (270 over 220): as before
+			level3()
+			income(6)
+			ARRIVES.armwar = true -- a first gets there, too dear now (270 over 240): as before
 			assert.equal("armrock", (choose()))
 			METAL[ids.armrock] = 1000
 			assert.equal("armrock", (choose()))
-			income(30) -- not too dear
+			income(7) -- not too dear
 			assert.equal("armwar", (choose()))
 		end)
 
 		it("give the submerged only with something of the enemy known under the water", function()
+			level3()
+			income(6)
 			METAL[ids.armrock] = 100
 			signs({ armham = { submerged = "first" } })
 			assert.equal("armrock", (choose()))
@@ -608,34 +642,39 @@ describe("SGO LabsTM, the composition of a lot", function()
 
 		it("is made, one, up to 0.15 of the metal of the army with it, by the roles and by the vote", function()
 			army(679, 0) -- 120 of 799: over 0.15
-			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
+			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, rec.UNIT))
 			for _, on in ipairs({ true, false }) do
 				world.env.UnitRoles.ON = on
 				army(681, 0)
 				assert.same({ "armrock", 1 }, { choose() })
 				army(1479, 120) -- 240 of 1599
-				assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
+				assert.is_nil(labstm:artilleryUnit({ ids.armrock }, rec.UNIT))
 				army(1481, 120)
 				assert.same({ "armrock", 1 }, { choose() })
 			end
 		end)
 
-		it("is not made while the antiair lacks, if dear for the income, out of reach, or not of the lab", function()
-			army(2000, 0)
-			income(10) -- 11 seconds: 110
-			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
-			assert.equal(ids.armrock, labstm:artilleryUnit({ ids.armrock }, true)) -- 40 seconds in an advanced lab
-			income(20)
-			assert.equal("armrock", (choose()))
-			assert.is_nil(labstm:artilleryUnit({ ids.armpw, ids.armham }, false))
-			labstm.REACH.bot = 0
-			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
-			world.DEFS[ids.armjeth].category = "antiair"
-			world.ai.militarytm.AAWant = function()
-				return 200
+		it(
+			"is not made while the antiair lacks, if dear for the income at level 3, out of reach, or not of the lab",
+			function()
+				army(2000, 0)
+				income(2.9) -- 40 seconds: 116
+				assert.equal(ids.armrock, labstm:artilleryUnit({ ids.armrock }, rec.UNIT))
+				assert.is_nil(labstm:artilleryUnit({ ids.armrock }, { techLevel = 3 }))
+				income(3)
+				assert.equal(ids.armrock, labstm:artilleryUnit({ ids.armrock }, { techLevel = 3 }))
+				income(20)
+				assert.equal("armrock", (choose()))
+				assert.is_nil(labstm:artilleryUnit({ ids.armpw, ids.armham }, rec.UNIT))
+				labstm.REACH.bot = 0
+				assert.is_nil(labstm:artilleryUnit({ ids.armrock }, rec.UNIT))
+				world.DEFS[ids.armjeth].category = "antiair"
+				world.ai.militarytm.AAWant = function()
+					return 200
+				end
+				assert.equal("armjeth", (choose()))
 			end
-			assert.equal("armjeth", (choose()))
-		end)
+		)
 
 		it("is never one that is out", function()
 			local UNITS = world.env.UnitRoles.UNITS
@@ -645,7 +684,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			end)
 			army(2000, 0)
 			UNITS.armrock = { ranged = "out" }
-			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, false))
+			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, rec.UNIT))
 		end)
 
 		it("is not in a lot of the group of raiders, nor among the scouts", function()

@@ -51,10 +51,6 @@ for n, C in ipairs(CONSIDERATIONS.army) do
 		or { input = "cost", curve = "inverse", from = T2_COST_FROM, to = T2_COST_TO, floor = C.floor }
 end
 LabsTM.CONSIDERATIONS = CONSIDERATIONS
-local T1_SECONDS = 0 --the to of the cost of the army (11 seconds): the dearest unit of a lab of level 1 (mostCost)
-for _, C in ipairs(CONSIDERATIONS.army) do
-	T1_SECONDS = C.input == "cost" and C.to or T1_SECONDS
-end
 local TOP = 3 --@tune 2 6 the candidates among which the unit is drawn
 local DRAW_POWER = 1 --@tune 0.5 2 the chance of a candidate is its score to this power
 local LOT_METAL = 300 --@tune 150 600 the metal of a lot: its units are this over the cost of one, between LOT_MIN and LOT_MAX
@@ -139,12 +135,12 @@ function LabsTM:Choose(rec, purpose)
 			return defId, count
 		end
 	end
-	local artillery = purpose == "army" and not air and self:artilleryUnit(CANDIDATES, advanced)
+	local artillery = purpose == "army" and not air and self:artilleryUnit(CANDIDATES, rec.UNIT)
 	if artillery then
 		self:unreached(rec, purpose, false)
 		return artillery, 1
 	end
-	local chosen = purpose == "army" and not air and UnitRoles.ON and self:fromRoles(rec, CANDIDATES, advanced)
+	local chosen = purpose == "army" and not air and UnitRoles.ON and self:fromRoles(rec, CANDIDATES)
 	if chosen then
 		self:unreached(rec, purpose, false)
 		return chosen, self:CountOf(self.ai.armygm.DEFS[chosen])
@@ -246,24 +242,26 @@ function LabsTM:fighterPlanes(labDefId, CANDIDATES)
 	return LIST
 end
 
---the metal a unit of the army may cost: the seconds of metal income where the cost of the vote ends (to of cost: 11 at
---level 1, T2_COST_TO at 2)
-function LabsTM:mostCost(advanced)
-	local seconds = advanced and T2_COST_TO or T1_SECONDS
-	return seconds * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST)
+--the metal a unit of the army of the lab LAB (its def) may cost: at level 3 T2_COST_TO seconds of metal income, for some of
+--its units eat minutes of it; under it whatever it costs (order 142, pandaro)
+function LabsTM:mostCost(LAB)
+	if (LAB.techLevel or 1) < 3 then
+		return math.huge
+	end
+	return T2_COST_TO * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST)
 end
 
 --order 95: the mobile artillery (UNIT.artillery of ArmyGM) that the lab makes now, whether the lab votes or goes
 --by the roles; nil if none. One that reaches a target, of a cost admitted (mostCost), with which the artillery is at most
 --ARTILLERY_SHARE of the metal of the army: so never before the army it stands with. Not while the mobile antiair
 --lacks (aaLack), nor while the group of raiders lacks some (guardLot). Of more, the one the army has the least metal of (leastHeld)
-function LabsTM:artilleryUnit(CANDIDATES, advanced)
+function LabsTM:artilleryUnit(CANDIDATES, LAB)
 	local held, army = self.ai.alliesam:ArtilleryMetal(self.teamId)
 	local room = (ARTILLERY_SHARE * army - held) / (1 - ARTILLERY_SHARE) --the metal of one with which it is the share
 	if room <= 0 or self.aaLackPart > 0 then
 		return nil
 	end
-	return self:leastHeld(CANDIDATES, math.min(room, self:mostCost(advanced)), LabsTM.isArtillery)
+	return self:leastHeld(CANDIDATES, math.min(room, self:mostCost(LAB)), LabsTM.isArtillery)
 end
 
 -- the roles (UnitRoles)
@@ -284,12 +282,12 @@ end
 --the group (guardLot). Where no first unit of a main role gets there (firstArrives), the main roles
 --and the movers are chosen together (order 141, pandaro): a double that gets there would keep the movers out for good. A line "[SGO bb] <frame> <team> role lab=600 role=battle unit=armham
 --sign=first held=260", held the metal of the role
-function LabsTM:fromRoles(rec, CANDIDATES, advanced)
+function LabsTM:fromRoles(rec, CANDIDATES)
 	local antiair = self.aaLackPart > 0 and self:roleUnit(CANDIDATES, "aa", math.huge)
 	if antiair then
 		return self:pickLine(rec, antiair, "aa")
 	end
-	local most = self:mostCost(advanced)
+	local most = self:mostCost(rec.UNIT)
 	for _, ROLES in ipairs(self:firstArrives(CANDIDATES) and APART or TOGETHER) do
 		local defId, role = self:neediest(CANDIDATES, ROLES, most)
 		if defId then
