@@ -1102,6 +1102,8 @@ local function newAI(world)
 		NEAR_X = {}, -- of Near, for StripMetal
 		NEAR_Z = {},
 		NEAR_M = {},
+		NEAR_HX = {},
+		NEAR_HZ = {},
 		Near = function(self, ...)
 			return world.env.AlliesAM.Near(self, ...)
 		end,

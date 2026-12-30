@@ -284,7 +284,7 @@ A team is dead (`DEAD`, `players.lua`) when it has no mobile unit, builder or ar
 | `CellDefence`, `RadarDistance` | the metal that defends a cell, of the towers whose range gets to its centre: the finished ones of the alliance, and of the team the ones under way and the ones its builders go to make; how far the closest radar is, with the ones that the builders of the alliance go to make |
 | `TowerDistance` | how far the closest tower of the ground of the alliance is, with what every builder goes to make, or only the finished ones |
 | `HasFinished`, `FusionAlive` | the team has a building of the kind finished; a fusion of the kind, of any side |
-| `Near`, `StripMetal` | our units near a point, and their metal in the strip of a shot of the dgun |
+| `Near`, `StripMetal` | our units near a point, and their metal in the strip of a shot of the dgun: a building counts if its footprint is touched |
 | `Fled`, `FledFrom` | a builder of a team of SGO is in flight; from where, and since when |
 | `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, but the guns of `LongGuns`, the labs built or under way (who asks `PathGM` for a road gives it this list; `StaticAM` defends the ones of the teams of SGO) |
 | `PurposeOfUnit`, `Alive`, `Scouts`, `Fighters`, `Builders`, `Rez`, `ArmyMetal`, `ArmyOfLevel`, `ArmyByUnit`, `AntiairMetal`, `ArtilleryMetal`, `AirMetal` | the units of a team by purpose, alive or in a lab, but of `ArmyOfLevel` only alive (the ones ordered to a lab are of `LabsTM`) |

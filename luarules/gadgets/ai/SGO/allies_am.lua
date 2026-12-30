@@ -179,6 +179,7 @@ function AlliesAM:register()
 	self.PROMISE_OF = {} ---@type table<integer, table?> builder unit ID -> its promise (StaticAM reads the towers)
 	self.round = 1 ---@type integer the rounds of the counts, from 1
 	self.NEAR_X, self.NEAR_Z, self.NEAR_M = {}, {}, {} ---@type number[], number[], number[] of the last Near
+	self.NEAR_HX, self.NEAR_HZ = {}, {} ---@type number[], number[] the half sides of their footprints; 0 for a mobile unit
 end
 
 local function link(LIST, CARD, slot) --CARD at the end of LIST, its place in CARD[slot]
@@ -453,17 +454,22 @@ function AlliesAM:TeamCovers(teamId, layer, x, z, finished)
 	return false
 end
 
---the units of the alliance but skipID within reach of x, z: in NEAR_X, NEAR_Z, NEAR_M (a building at the place of its
---card, a mobile unit where it is now; its whole metal), until the next call; how many
+--the units of the alliance but skipID within reach of x, z, a building by any part of its footprint: in NEAR_X, NEAR_Z,
+--NEAR_M, NEAR_HX, NEAR_HZ (a building at the place of its card, a mobile unit where it is now; its whole metal), until the
+--next call; how many
 function AlliesAM:Near(x, z, reach, skipID)
-	local NX, NZ, NM, count = self.NEAR_X, self.NEAR_Z, self.NEAR_M, 0
+	local NX, NZ, NM, HX, HZ, count = self.NEAR_X, self.NEAR_Z, self.NEAR_M, self.NEAR_HX, self.NEAR_HZ, 0
 	for _, CARD in ipairs(self.ALL) do
 		local unitX, unitZ = CARD.x, CARD.z
 		if not CARD.UNIT.isImmobile then
 			unitX, _, unitZ = spGetUnitPosition(CARD.id)
 		end
-		if CARD.id ~= skipID and unitX and (unitX - x) ^ 2 + (unitZ - z) ^ 2 <= reach * reach then
+		local halfX, halfZ = CARD.halfX or 0, CARD.halfZ or 0
+		local farX = unitX and math.max(0, math.abs(unitX - x) - halfX)
+		local farZ = unitX and math.max(0, math.abs(unitZ - z) - halfZ)
+		if CARD.id ~= skipID and unitX and farX ^ 2 + farZ ^ 2 <= reach * reach then
 			count = count + 1
+			HX[count], HZ[count] = halfX, halfZ
 			NX[count], NZ[count], NM[count] = unitX, unitZ, CARD.UNIT.metalCost or 0
 		end
 	end
@@ -471,15 +477,22 @@ function AlliesAM:Near(x, z, reach, skipID)
 end
 
 --the metal of the first near units of Near in the strip of a shot from x, z toward toX, toZ: range long from x, z, half
---wide on each side of the line (a unit by its middle)
+--wide on each side of the line (a mobile unit by its middle, a building if the strip touches its footprint: no side of the
+--one nor of the other has them apart)
 function AlliesAM:StripMetal(near, x, z, toX, toZ, range, half)
 	local length = math.sqrt((toX - x) ^ 2 + (toZ - z) ^ 2)
 	local alongX, alongZ = length > 0 and (toX - x) / length or 1, length > 0 and (toZ - z) / length or 0
-	local metal = 0
+	local metal, partX, partZ = 0, math.abs(alongX), math.abs(alongZ)
+	local stripX, stripZ = partX * range / 2 + partZ * half, partZ * range / 2 + partX * half
 	for n = 1, near do
-		local dx, dz = self.NEAR_X[n] - x, self.NEAR_Z[n] - z
-		local along = dx * alongX + dz * alongZ
-		if along >= 0 and along <= range and math.abs(dx * alongZ - dz * alongX) <= half then
+		--from the middle of the strip
+		local dx = self.NEAR_X[n] - x - alongX * range / 2
+		local dz = self.NEAR_Z[n] - z - alongZ * range / 2
+		local halfX, halfZ = self.NEAR_HX[n], self.NEAR_HZ[n]
+		local along, across = math.abs(dx * alongX + dz * alongZ), math.abs(dx * alongZ - dz * alongX)
+		local touches = along <= range / 2 + halfX * partX + halfZ * partZ
+			and across <= half + halfX * partZ + halfZ * partX
+		if touches and math.abs(dx) <= stripX + halfX and math.abs(dz) <= stripZ + halfZ then
 			metal = metal + self.NEAR_M[n]
 		end
 	end

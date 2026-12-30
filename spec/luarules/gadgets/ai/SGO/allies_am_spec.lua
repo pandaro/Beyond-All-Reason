@@ -493,7 +493,11 @@ describe("SGO AlliesAM", function()
 			it("Near: in the circle, a building by its card, a mobile unit where it is now, not skipID", function()
 				unit(10, "commander", 1, 0, 0)
 				local tower = unit(11, "turret", 1, 100, 0) -- 300, on the edge
-				unit(12, "mex", 2, 101, 0) -- out of it by 1
+				world.DEFS[world.ids.mex].xsize, world.DEFS[world.ids.mex].zsize = 8, 8
+				local mex = unit(12, "mex", 2, 0, 0) -- out of it by 1, with its side
+				local halfX = alliesam:Unit(12).halfX
+				assert.is_true(halfX > 0)
+				alliesam:Unit(12).x, mex.x = x + 101 + halfX, x + 101 + halfX
 				local tank = unit(13, "tank", 2, 500, 0) -- 100
 				assert.equal(1, alliesam:Near(x, z, 100, 10))
 				assert.same({ x + 100, z, 300 }, { alliesam.NEAR_X[1], alliesam.NEAR_Z[1], alliesam.NEAR_M[1] })
@@ -515,6 +519,28 @@ describe("SGO AlliesAM", function()
 				assert.same({ 100, 0 }, { strip(250, 0, 100), strip(251, 0, 100) }) -- past the target too
 				assert.same({ 100, 0, 100 }, { strip(0, 0, 100), strip(-1, 0, 100), strip(-1, 0, -100) })
 				assert.same({ 100, 0 }, { strip(50, 0, 0), strip(0, 50, 0) }) -- the target there: along x
+			end)
+
+			-- order 145, S1
+			it("StripMetal: a building counts if the strip touches its footprint, its middle out of it too", function()
+				world.DEFS[world.ids.lab].xsize, world.DEFS[world.ids.lab].zsize = 12, 8 -- 48 by 32 on each side
+				local LAB = world.DEFS[world.ids.lab]
+				unit(14, "lab", 1, 0, 0)
+				local CARD = alliesam:Unit(14)
+				local function strip(dx, dz, toX, toZ)
+					CARD.x, CARD.z = x + dx, z + dz
+					local near = alliesam:Near(x, z, 268)
+					return alliesam:StripMetal(near, x, z, x + toX, z + toZ, 250, 18)
+				end
+				local metal = LAB.metalCost
+				assert.same(
+					{ metal, metal, 0 },
+					{ strip(100, 0, 100, 0), strip(100, 49, 100, 0), strip(100, 51, 100, 0) }
+				)
+				assert.same({ metal, 0 }, { strip(297, 0, 100, 0), strip(299, 0, 100, 0) })
+				assert.same({ metal, 0 }, { strip(-47, 0, 100, 0), strip(-49, 0, 100, 0) })
+				-- a shot along the diagonal: 18 and (48 + 32) / sqrt(2) from the line, 74.6
+				assert.same({ metal, 0 }, { strip(152, 48, 100, 100), strip(154, 46, 100, 100) })
 			end)
 		end)
 
