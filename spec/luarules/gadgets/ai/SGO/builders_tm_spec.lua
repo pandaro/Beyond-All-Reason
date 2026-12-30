@@ -2238,6 +2238,30 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("lab", commander.need)
 		end)
 
+		-- order 145, S6: the order of the lab is given for failed, then its yard is there all the same (7b8438)
+		it("makes the lab again when the yard of an order given for failed dies", function()
+			start()
+			commander:OwnerBuilt()
+			for _ = 1, 4 do
+				done(10)
+			end
+			local _, x, z = jobOf(10)
+			builderstm:buildFailed(commander, "stuck")
+			local cmdID, nextX, nextZ = jobOf(10)
+			assert.are.equal(-ids.armlab, cmdID)
+			assert.is_false(x == nextX and z == nextZ)
+			create(LAB, "armlab", x, z, 10)
+			assert.is_nil(commander.buildingID) -- it goes to the other place
+			SgoTeam.dead(world, LAB)
+			assert.are.same({ "lab", 1 }, { commander.need, (buildingstm:Count("lab")) })
+			builderstm:buildFailed(commander, "stuck")
+			assert.are.same({ -ids.armlab, "lab" }, { (jobOf(10)), commander.need })
+			create(LAB + 1, "armlab", commander.x, commander.z, 10)
+			assert.are.equal(LAB + 1, commander.buildingID)
+			SgoTeam.dead(world, LAB + 1) -- the yard of its job too
+			assert.are.same({ -ids.armlab, "lab" }, { (jobOf(10)), commander.need })
+		end)
+
 		-- order 95: the weights keep the order of the start: a third extractor a short walk away is before the energy
 		it("takes a third extractor before the energy, if it is a short walk away", function()
 			start({ SPOTS[1], SPOTS[2], { x = 700, y = 10, z = 300 } })
@@ -5409,7 +5433,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("a big tower: the lines start and done (order 40; nobody is called to it, order 46)", function()
-				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt
+				builder.job, builder.key, builder.defID, builder.x, builder.z = "defence", 1, ids.armhlt, 600, 600
 				create(700, "armhlt", 600, 600, 20)
 				assert.equal(700, statictm.HEAVY.id)
 				local text = "bigtower event=start tower=700 def=armhlt need=5"
@@ -5423,7 +5447,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("a big tower that nobody works on is taken up again before the vote (order 95)", function()
 				SgoTeam.place(world, 21, "armck", cell(3, 3))
 				local maker = SgoTeam.behaviour(world, 21)
-				maker.job, maker.key, maker.defID = "defence", 1, ids.armhlt
+				maker.job, maker.key, maker.defID, maker.x, maker.z = "defence", 1, ids.armhlt, 600, 600
 				create(700, "armhlt", 600, 600, 21)
 				assert.is_false(builderstm:resumeTower(builder)) -- its maker works on it
 				SgoTeam.dead(world, 21)
@@ -5530,6 +5554,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				t2.post = "static"
 				assert.same({ true, true, true, true }, heavies())
 				builder.job, builder.key, builder.defID = "defence", 1, ids.armbeamer -- a medium one holds nobody
+				builder.x, builder.z = 600, 600
 				assert.is_false(statictm:heavyBlocked())
 				builder.defID = ids.armhlt -- it goes to make a heavy one
 				assert.is_true(statictm:heavyBlocked())
@@ -5538,7 +5563,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ false, false, true, true }, heavies())
 				SgoTeam.finished(world, 700)
 				assert.is_false(statictm:heavyBlocked())
-				t2.job, t2.key, t2.defID = "defence", 2, ids.armpb
+				t2.job, t2.key, t2.defID, t2.x, t2.z = "defence", 2, ids.armpb, 640, 640
 				assert.is_false(statictm:heavyBlocked())
 				t2.defID = ids.armanni
 				assert.is_true(statictm:heavyBlocked())

@@ -357,6 +357,7 @@ describe("SGO builders_victory", function()
 					return 900 + builder.id
 				end,
 			}
+			SgoTeam.place(world, 900 + builder.id, "armmex", 1, 300, 300)
 			builderstm:UnitCreated(unit, ids.armmex, SgoTeam.TEAM, builder.id)
 			assert.equal(900 + builder.id, builder.buildingID)
 		end

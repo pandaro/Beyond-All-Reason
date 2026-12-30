@@ -1043,7 +1043,7 @@ describe("SGO the level 2", function()
 			con.job, con.defID = "lab", T3
 			labstm:Update()
 			assert.same({ 0, 0, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
-			con.key = 1
+			con.key, con.x, con.z = 1, 600, 600
 			local yard = make("armshltx", 600, 600, con.id, true)
 			local T3Lab = SgoTeam.arrived(world, yard, "LabsB")
 			assert.equal(1, labstm:T3Labs())

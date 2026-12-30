@@ -2422,13 +2422,23 @@ end
 
 -- the events: the buildings that the builders make or help, and the lab
 
+--the building that the builder began is the one of its job: its middle is on the footprint of its place. An order given
+--for failed may still begin its building when the next one, of the same type, is on its way to another place (order 145):
+--bound to it, that place would stay promised for ever
+local function onItsPlace(self, builder, unitID)
+	local x, _, z = spGetUnitPosition(unitID)
+	local halfX, halfZ = self.ai.placesgm:HalfOf(builder.defID, self.ai.buildingstm:FacingOf(builder.key))
+	return x ~= nil and math.abs(x - builder.x) < halfX and math.abs(z - builder.z) < halfZ
+end
+
 function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	if teamId ~= self.teamId then
 		return
 	end
 	local unitID = unit:ID()
 	local builder = builderId and self.BUILDERS[builderId]
-	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
+	local its = builder and builder.key and not builder.buildingID and builder.defID == unitDefId
+	if its and onItsPlace(self, builder, unitID) then
 		builder:Bind(unitID)
 		self.ai.statictm:bigStarted(builder, unitID)
 		if builder.job == "mex2" then
