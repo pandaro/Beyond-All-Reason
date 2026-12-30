@@ -530,7 +530,7 @@ function StaticTM:expanderTower(builder)
 	end
 end
 
---the towers with a class (TowerClasses) that a builder of type BUILDER makes and that hit the layer, by their metal
+--the towers with a class (TowerClasses) that a builder of type BUILDER makes and that hit the layer, not forbidden by the game, by their metal
 --cost, the cheapest first (of two, the lowest def ID); once a builder and a layer, with a line [SGO tactic] towers
 function StaticTM:byCost(BUILDER, layer)
 	local BY_LAYER = self.BY_COST[BUILDER.defId] or {}
@@ -541,7 +541,8 @@ function StaticTM:byCost(BUILDER, layer)
 	local DEFS, UNITS, ALL, NAMES = self.ai.armygm.DEFS, self.ai.armygm.UNITS, {}, {}
 	for _, name in ipairs(BUILDER.BUILDS) do
 		local UNIT = TowerClasses[name] and UNITS[name] ---@type table?
-		if UNIT and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0 then
+		local hits = UNIT and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0
+		if hits and not Toolbox.IsForbidden(self.teamId, UNIT.defId, BUILDER.defId) then
 			ALL[#ALL + 1] = UNIT.defId
 		end
 	end

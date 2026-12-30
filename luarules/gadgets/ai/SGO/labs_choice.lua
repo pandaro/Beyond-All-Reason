@@ -44,7 +44,8 @@ function LabsTM:labKinds(COMMANDER, air)
 	local LIST = {}
 	for _, name in ipairs(COMMANDER.BUILDS) do
 		local UNIT = UNITS[name] ---@type table?
-		if UNIT and UNIT.isFactory and UNIT.techLevel < 2 and Toolbox.MakesAir(UNIT, UNITS) == (air == true) then
+		local kind = UNIT and UNIT.isFactory and UNIT.techLevel < 2 and Toolbox.MakesAir(UNIT, UNITS) == (air == true)
+		if kind and not Toolbox.IsForbidden(self.teamId, UNIT.defId, COMMANDER.defId) then
 			LIST[#LIST + 1] = UNIT
 		end
 	end

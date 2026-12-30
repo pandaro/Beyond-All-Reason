@@ -702,10 +702,13 @@ function ManagementTM:RoleEnergy(role)
 	return self:Input("energyWanted") == 1
 end
 
---what makes the energy of the team on land now: solar or wind (FIRST_SOLARS, WIND_AVERAGE, WIND_EARLY)
+--what makes the energy of the team on land now: solar or wind (FIRST_SOLARS, WIND_AVERAGE, WIND_EARLY); solar where the
+--game forbids the wind generators
 function ManagementTM:EnergyKind()
-	local wind = self.ai.economytm.wind
-	if wind > WIND_EARLY then
+	local wind, defId = self.ai.economytm.wind, self.ai.builderstm.DEFS.wind
+	if defId and Toolbox.IsForbidden(self.teamId, defId) then
+		return "solar"
+	elseif wind > WIND_EARLY then
 		return "wind"
 	elseif wind <= WIND_AVERAGE then
 		return "solar"

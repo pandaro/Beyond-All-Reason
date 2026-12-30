@@ -42,6 +42,26 @@ function Toolbox.Hold(game, unitID)
 	return true
 end
 
+--the game forbids the building defId to the team, or to its builders of type builderDefId (api_build_blocking.lua: the
+--tides and the shipyards on lava, the wind generators where there is little wind, what the options of the match leave
+--out): every order for it is refused, wherever. The answer of now: a ban may come and go
+local TEAM_KEYS = {} ---@type table<integer, string?> unit def ID -> the name of its rules param
+local BUILDER_KEYS = {} ---@type table<integer, table<integer, string>?> builder def ID -> unit def ID -> the same
+---@return boolean
+function Toolbox.IsForbidden(teamId, defId, builderDefId)
+	local key = TEAM_KEYS[defId] or "unitdef_blocked_" .. defId
+	TEAM_KEYS[defId] = key
+	if Spring.GetTeamRulesParam(teamId, key) ~= nil then
+		return true
+	elseif not builderDefId then
+		return false
+	end
+	local KEYS = BUILDER_KEYS[builderDefId] or {}
+	BUILDER_KEYS[builderDefId] = KEYS
+	KEYS[defId] = KEYS[defId] or "builder_blocked_" .. builderDefId .. "_" .. defId
+	return Spring.GetTeamRulesParam(teamId, KEYS[defId]) ~= nil
+end
+
 function Toolbox.Distance(x1, z1, x2, z2) --elmos between two points of the map
 	return math.sqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
 end

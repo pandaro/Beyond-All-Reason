@@ -597,6 +597,9 @@ local function newSpring(world)
 		GetTeamInfo = function(teamId)
 			return teamId, 0, false, true, world.sides[teamId] or "random", 0
 		end,
+		GetTeamRulesParam = function(_, name) -- what the game forbids: world.forbidden, name -> why
+			return world.forbidden[name]
+		end,
 		GetTeamStartPosition = function(teamId)
 			local POS = world.starts[teamId]
 			if POS then
@@ -1526,7 +1529,7 @@ function SgoTeam.new(spots)
 	world.enemyUnits = {} ---@type table<integer, table?> unit ID -> ENEMY of EnemyAM (set, UNIT)
 	world.turrets, world.sides = {}, {}
 	world.labList = {}
-	world.stuck, world.siteless = {}, {}
+	world.stuck, world.siteless, world.forbidden = {}, {}, {}
 	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)
 	world.cover, world.traffic, world.territory, world.treads = {}, {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>

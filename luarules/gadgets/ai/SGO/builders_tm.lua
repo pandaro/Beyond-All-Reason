@@ -1475,7 +1475,10 @@ function BuildersTM:advancedSolar(builder)
 	return pays and defID or nil
 end
 
-function BuildersTM:builds(builder, defID) --the builder has defID in its build options
+--the builder has defID in its build options, and the game does not forbid it (Toolbox.IsForbidden, order 145: for SGO it
+--is not there). The one place where a building refused everywhere is known; one refused where it was ordered is of the
+--place (buildFailed)
+function BuildersTM:builds(builder, defID)
 	local UNIT = builder.UNIT
 	local CAN = self.CAN_BUILD[UNIT.defId]
 	if not CAN then
@@ -1488,7 +1491,7 @@ function BuildersTM:builds(builder, defID) --the builder has defID in its build 
 		end
 		self.CAN_BUILD[UNIT.defId] = CAN
 	end
-	return CAN[defID] == true
+	return CAN[defID] == true and not Toolbox.IsForbidden(self.teamId, defID, UNIT.defId)
 end
 
 --the buildings of the kind of defID, of any side, not finished are as many as the intent allows; not the ones of the

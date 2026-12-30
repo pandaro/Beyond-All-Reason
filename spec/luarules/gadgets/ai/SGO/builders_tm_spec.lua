@@ -2076,6 +2076,52 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
+	-- order 145, S4: api_build_blocking.lua publishes what the game forbids in the rules params of the team
+	describe("a building that the game forbids", function()
+		before_each(function()
+			world.water = function() -- the whole map: a tidal generator has a place anywhere
+				return true
+			end
+			world.ai.economytm.tidal = 20
+		end)
+
+		local function energy() -- what the commander makes for the energy
+			builderstm:release(commander)
+			assert.is_true(builderstm:tryEnergy(commander, {}))
+			return world.DEFS[commander.defID].name
+		end
+
+		it("is not made: with the tides high, the solar", function()
+			assert.are.equal("armtide", energy())
+			world.forbidden["unitdef_blocked_" .. ids.armtide] = "terrain_water"
+			assert.is_nil(builderstm:DefOf(commander, "tide"))
+			assert.are.equal("armsolar", energy())
+			world.forbidden = {}
+			assert.are.equal("armtide", energy())
+		end)
+
+		it("for a kind of builder is made by the others", function()
+			world.forbidden["builder_blocked_" .. ids.armcom .. "_" .. ids.armsolar] = "mission_limit"
+			assert.is_nil(builderstm:DefOf(commander, "solar"))
+			assert.are.equal(ids.armsolar, builderstm:DefOf(builder, "solar"))
+		end)
+
+		it("is not the energy of the team: the solar for the wind", function()
+			world.ai.economytm.wind = 20
+			assert.are.equal("wind", world.ai.managementtm:EnergyKind())
+			world.forbidden["unitdef_blocked_" .. ids.armwin] = "terrain_wind"
+			assert.are.equal("solar", world.ai.managementtm:EnergyKind())
+		end)
+
+		it("is no first lab of the team", function()
+			assert.are.equal(ids.armlab, world.ai.labstm:labKinds(world.DEFS[ids.armcom])[1].defId)
+			world.forbidden["unitdef_blocked_" .. ids.armlab] = "modoption_blocked"
+			for _, UNIT in ipairs(world.ai.labstm:labKinds(world.DEFS[ids.armcom])) do
+				assert.are_not.equal(ids.armlab, UNIT.defId)
+			end
+		end)
+	end)
+
 	describe("the opening", function()
 		local managementtm ---@type table
 		local nextID ---@type integer
