@@ -1,12 +1,15 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
---what the labs may expect of a choice before they make it (order 146, 7, pandaro), methods of LabsTM: the black box only, no
+--what the labs may expect of a choice before they make it (order 146, 7 and 8, pandaro), methods of LabsTM: the black box only, no
 --choice reads it.
 --The gap of the level 2: a line t2gap a minute from when a builder of ours can build the advanced lab (T2Lab) until it
 --starts, and one when it starts. In how many seconds the metal pays it, and the share of the army (ControlAM:ArmyShare) then: making
 --it our army stays and theirs grows as in the last GAP_MINUTES, not making it both grow. The metal only: the build power is
 --not counted
+--The yield of a unit: when a lab of the ground or of the water chooses a unit of the army by the roles (fromRoles), a line yield
+--for it and for each of the others that it could make by them: what its type gave and took so far, the whole alliance, for
+--every metal spent on it, against the types that the enemy has now (yieldLines)
 
 local GAP_MINUTES = 5 --the second window of the trends of EconomyTM
 
@@ -17,6 +20,7 @@ function LabsTM:initForecast()
 	--minute of the game -> ours, theirs, frame
 	self.ARMIES = {} ---@type table<integer, table?>
 	self.armiesMinute = -1 ---@type integer the last one
+	self.FOE_METAL = {} ---@type table<integer, number> of the enemy known: unit def ID -> metal (yieldLines), used again
 end
 
 --at the turn of the choices (ChoiceTurn)
@@ -95,4 +99,70 @@ function LabsTM:gapLine(event, defId, frame)
 		no
 	)
 	DebugGM.BB(frame, self.teamId, "t2gap", text)
+end
+
+--a main role or one of the movers may give the unit to the lab now: the conditions of leastHeld and roleOpen, asked again
+--without the draw of roleUnit
+function LabsTM:mayMake(UNIT, most)
+	if UNIT.metalCost > most or not self:admits(UNIT) or self:reachOf(UNIT) <= 0 then
+		return false
+	end
+	for _, ROLES in ipairs({ UnitRoles.MAIN, UnitRoles.MOVERS }) do
+		for _, role in ipairs(ROLES) do
+			local sign = self:roleOpen(role) and UnitRoles.Sign(UNIT, role)
+			if sign and sign ~= "out" then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--of BY_FOE (the metal dealt to or taken from each type of the enemy), the types that it has now (FOE, total the whole): the
+--average by the metal of each, over spent, -1 with none or nothing spent; and the damage it rests on, not weighed
+local function yieldOf(BY_FOE, FOE, total, spent)
+	local weighed, metal = 0, 0
+	for foe, damage in pairs(BY_FOE or {}) do
+		local held = FOE[foe] or 0
+		weighed, metal = weighed + damage * held, metal + (held > 0 and damage or 0)
+	end
+	return metal > 0 and spent > 0 and weighed / total / spent or -1, metal
+end
+
+--"[SGO bb] <frame> <team> yield lab=600 choice=armham unit=armrock made=no cost=120 spent=2400 dealt=0.3512 taken=0.2010
+--ondealt=1500 ontaken=900": the lab and the unit that it chose; the unit of the line, if it is that one; its metal cost,
+--the metal spent on its type; the damage in metal it did to the types that the enemy has now, each weighed by the
+--part of the metal of the enemy known that it is, over spent, and the one it took from them (-1: none, or none made); on how much
+--damage in metal, not weighed, each of the two rests
+function LabsTM:yieldLines(rec, CANDIDATES, chosen)
+	local damageam = self.ai.damageam ---@type table?
+	if not DebugGM.BLACKBOX or not damageam then --none in some specs
+		return
+	end
+	local DEFS, FOE, most = self.ai.armygm.DEFS, self.FOE_METAL, self:mostCost(rec.UNIT)
+	local total = self.ai.enemyam:MetalByType(FOE)
+	for _, defId in ipairs(CANDIDATES) do
+		local UNIT = DEFS[defId]
+		if defId == chosen or self:mayMake(UNIT, most) then
+			local TRADE = damageam:TradeOf(defId) ---@type table?
+			local spent = TRADE and TRADE.spent or 0
+			local dealt, onDealt = yieldOf(TRADE and TRADE.dealt, FOE, total, spent)
+			local taken, onTaken = yieldOf(TRADE and TRADE.taken, FOE, total, spent)
+			local text = "lab=%d choice=%s unit=%s made=%s cost=%d spent=%d dealt=%.4f taken=%.4f ondealt=%d ontaken=%d"
+			text = string.format(
+				text,
+				rec.id,
+				DEFS[chosen].name,
+				UNIT.name,
+				defId == chosen and "yes" or "no",
+				UNIT.metalCost,
+				spent,
+				dealt,
+				taken,
+				onDealt,
+				onTaken
+			)
+			DebugGM.BB(spGetGameFrame(), self.teamId, "yield", text)
+		end
+	end
 end

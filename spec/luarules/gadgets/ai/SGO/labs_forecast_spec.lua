@@ -106,4 +106,72 @@ describe("SGO LabsTM, what a choice may give", function()
 			assert.is_nil(next(labstm.ARMIES))
 		end)
 	end)
+
+	-- in the table of the roles: armpw raider, armham battle, armwar its dearer one, armrock ranged, armjeth aa
+	describe("the yield of a unit chosen by the roles", function()
+		local LAB_ID, TRADES, asked, foes ---@type integer, table<integer, table>, integer, integer
+
+		local function choose()
+			local defId = labstm:Choose({ id = LAB_ID, UNIT = world.DEFS[ids.armlab] }, "army")
+			return defId and world.DEFS[defId].name
+		end
+
+		before_each(function()
+			LAB_ID, TRADES, asked = 600, {}, 0
+			foes = ids.armlab
+			world.env.math.random = function()
+				return 0
+			end
+			world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
+			SgoTeam.place(world, LAB_ID, "armlab", world.grid:GridToIndex(2, 2))
+			world.env.UnitRoles.ON = true
+			world.ai.economytm.NOW.metal.income = 20
+			world.ai.damageam = {
+				TradeOf = function(_, defId)
+					asked = asked + 1
+					return TRADES[defId]
+				end,
+			}
+			-- of the enemy three parts of four are armpw, one the lab
+			world.ai.enemyam.MetalByType = function(_, OUT)
+				asked = asked + 1
+				OUT[ids.armpw], OUT[foes] = 300, 100
+				return 400
+			end
+		end)
+
+		it("a line for it and for each other that the roles may give, by what they gave and took so far", function()
+			local ham, rock = ids.armham, ids.armrock
+			-- armham: (300 x 3/4 + 100 x 1/4) / 500; nothing of armwar, that they have not now; taken 100 x 3/4 / 500
+			TRADES[ham] = { spent = 500, dealt = { [ids.armpw] = 300, [foes] = 100, [ids.armwar] = 900 }, taken = {} }
+			TRADES[ham].taken[ids.armpw] = 100
+			TRADES[rock] = { spent = 0, dealt = { [ids.armpw] = 50 }, taken = { [ids.armwar] = 7 } } -- given ones
+			assert.equal("armham", choose())
+			local LINES = lines("yield")
+			table.sort(LINES)
+			local text =
+				"lab=600 choice=armham unit=%s made=%s cost=%d spent=%d dealt=%s taken=%s ondealt=%d ontaken=%d"
+			local function line(name, made, ...)
+				return text:format(name, made, world.DEFS[ids[name]].metalCost, ...)
+			end
+			assert.same({
+				line("armham", "yes", 500, "0.5000", "0.1500", 400, 100),
+				line("armrock", "no", 0, "-1.0000", "-1.0000", 50, 0),
+				line("armwar", "no", 0, "-1.0000", "-1.0000", 0, 0),
+			}, LINES)
+		end)
+
+		it("with the black box off nothing is counted, with it on no chance more is drawn: the same choice", function()
+			local draws = 0
+			world.env.math.random = function()
+				draws = draws + 1
+				return 0
+			end
+			local chosen, before = choose(), draws
+			assert.is_true(asked > 0)
+			world.env.DebugGM.BLACKBOX, asked, draws = false, 0, 0
+			assert.equal(chosen, choose())
+			assert.same({ 0, before }, { asked, draws })
+		end)
+	end)
 end)

@@ -249,6 +249,7 @@ describe("SGO DamageAM", function()
 
 	describe("the black box", function()
 		local least ---@type number how far the closest tower of the ground finished is, for AlliesAM
+		local CARDS ---@type table<integer, table> the cards of AlliesAM of some units
 		local zone ---@type integer the zone of every place but the start of the team 1, in the zone 3
 
 		before_each(function()
@@ -259,8 +260,11 @@ describe("SGO DamageAM", function()
 					return x == -1 and 3 or zone
 				end,
 			}
-			least = math.huge
+			least, CARDS = math.huge, {}
 			world.ally.alliesam = {
+				Unit = function(_, unitID)
+					return CARDS[unitID]
+				end,
 				STARTS = { { x = -1, z = -1 } }, -- in the zone 3
 				TowerDistance = function(_, x, z, finished)
 					assert.same({ LAND, true }, { world.grid:RawPosToIndex(x, z), finished })
@@ -552,6 +556,34 @@ describe("SGO DamageAM", function()
 				damageam:GameEnd()
 				assert.same({}, linesOf("pair"))
 			end)
+		end)
+
+		it("the trades of a type of ours: dealt, taken and spent since the start (order 146)", function()
+			SgoAlly.add(world, "enemy_am", "EnemyAM")
+			world.env.DebugGM.BLACKBOX = true
+			local tank, mex, turret = world.ids.tank, world.ids.mex, world.ids.turret
+			world:place(2, "mex", ENEMY, DEEP)
+			world:place(3, "tank", ENEMY, DEEP)
+			for n, CARD in ipairs({ {}, {}, { given = true }, { whole = true } }) do
+				CARDS[9 + n] = CARD
+				world:place(9 + n, "tank", n == 2 and 2 or 1, LAND) -- one of an ally
+				damageam:UnitBuilt(world:engineUnit(9 + n), tank, n == 2 and 2 or 1)
+			end
+			damageam:UnitBuilt(world:engineUnit(3), tank, ENEMY)
+			assert.same({ dealt = {}, taken = {}, spent = 200 }, damageam:TradeOf(tank))
+			hit(1, 50, 10)
+			hit(1, 50, 11)
+			hit(2, 5, 10)
+			hit(10, 100)
+			hit(10, 50, false) -- who hit is not known
+			local EXTRACTOR = world.DEFS[mex]
+			local DEALT = { [tank] = 20, [mex] = 5 / EXTRACTOR.hp * EXTRACTOR.metalCost }
+			assert.same({ dealt = DEALT, taken = { [tank] = 20 }, spent = 200 }, damageam:TradeOf(tank))
+			assert.is_nil(damageam:TradeOf(turret))
+			world.env.DebugGM.BLACKBOX, damageam.TRADES = false, {}
+			hit(1, 50, 10)
+			damageam:UnitBuilt(world:engineUnit(10), tank, 1)
+			assert.is_nil(next(damageam.TRADES))
 		end)
 
 		it(
