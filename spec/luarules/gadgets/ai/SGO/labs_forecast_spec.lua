@@ -1,0 +1,109 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+-- labs_forecast.lua (order 146, 7 and 8, pandaro): the lines of the labs before a choice, the black box alone
+local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
+
+local MINUTE = 1800
+
+describe("SGO LabsTM, what a choice may give", function()
+	local world, labstm, ids ---@type table, table, table<string, integer>
+
+	local function lines(kind) -- the texts after the kind
+		local OUT = {}
+		for _, line in ipairs(world.echoes) do
+			OUT[#OUT + 1] = line:match("^%[SGO bb%] %d+ %d+ " .. kind .. " (.*)$")
+		end
+		return OUT
+	end
+
+	before_each(function()
+		world = SgoTeam.new({ { x = 300, y = 10, z = 300 } })
+		ids = world.ids
+		SgoTeam.load(world)
+		labstm = SgoTeam.loadLabs(world)
+		SgoTeam.place(world, 10, "armcom", world.grid:GridToIndex(2, 2))
+		SgoTeam.behaviour(world, 10)
+		world.env.DebugGM.BLACKBOX = true
+		world.echoes = {}
+	end)
+
+	describe("the gap of the level 2", function()
+		local ours, theirs, cover, asked ---@type number, number, number, integer
+
+		local function builds() -- a builder of ours that can build the advanced lab
+			SgoTeam.place(world, 20, "armck", world.grid:GridToIndex(3, 3))
+			SgoTeam.behaviour(world, 20):OwnerBuilt()
+		end
+
+		before_each(function()
+			ours, theirs, cover, asked = 1000, 1000, 1, 0
+			world.ai.controlam.ArmyShare = function()
+				asked = asked + 1
+				local dark = ours * (1 - cover)
+				return ours / (ours + theirs + dark), ours / (ours + theirs), cover, 0, ours, theirs, dark
+			end
+			world.ai.economytm.Now = function(_, resource, field)
+				return resource == "metal" and (field == "income" and 20 or field == "level" and 200) or 0
+			end
+		end)
+
+		it("a line a minute once it can be built, with the share when it is paid, making it and not", function()
+			labstm:gapTurn(0)
+			assert.same({}, lines("t2gap")) -- no builder makes it
+			builds()
+			ours, theirs = 1100, 1300
+			labstm:gapTurn(MINUTE)
+			labstm:gapTurn(MINUTE + 60)
+			-- 2400 lack, 20 a second: in 2 minutes theirs is 1900, ours 1100 or 1300
+			local HEAD = "lab=armalab cost=2600 stored=200 income=20.0 secs=120.0 "
+			local now = "ours=1100 theirs=1300 dark=0 share=0.458 oursmin=100.0 theirsmin=300.0 minutes=1.0 "
+			assert.same({ "event=wait " .. HEAD .. now .. "sharemake=0.367 sharenot=0.406" }, lines("t2gap"))
+			cover = 0.5 -- they have half of ours more
+			labstm:gapStart(ids.armalab)
+			assert.equal(1, #lines("t2gap")) -- it has not started
+			world.frame = 2 * MINUTE
+			labstm:t2Created(ids.armalab)
+			now = "ours=1100 theirs=1300 dark=550 share=0.373 oursmin=50.0 theirsmin=150.0 minutes=2.0 "
+			local start = "event=start " .. HEAD .. now .. "sharemake=0.338 sharenot=0.353"
+			assert.equal(start, lines("t2gap")[2])
+			labstm:gapTurn(3 * MINUTE)
+			labstm:t2Created(ids.armalab)
+			assert.equal(2, #lines("t2gap"))
+		end)
+
+		it("the growth is the one of the last five minutes; without an older count nothing is foretold", function()
+			builds()
+			labstm:gapTurn(0)
+			assert.truthy(lines("t2gap")[1]:find("minutes=0.0 sharemake=%-1.000 sharenot=%-1.000$"))
+			for minute = 1, 7 do
+				ours = minute < 3 and 0 or 100 * minute
+				labstm:gapTurn(minute * MINUTE)
+			end
+			assert.truthy(lines("t2gap")[8]:find(" ours=700 .* oursmin=140.0 theirsmin=0.0 minutes=5.0 ")) -- from the minute 2
+		end)
+
+		it("with no income it is never paid: -1; with the metal there at once", function()
+			builds()
+			labstm:gapTurn(0)
+			world.ai.economytm.Now = function()
+				return 0
+			end
+			labstm:gapTurn(MINUTE)
+			assert.truthy(lines("t2gap")[2]:find(" secs=%-1.0 .* sharemake=%-1.000 sharenot=%-1.000$"))
+			world.ai.economytm.Now = function(_, _, field)
+				return field == "level" and 5000 or 0
+			end
+			labstm:gapTurn(2 * MINUTE)
+			assert.truthy(lines("t2gap")[3]:find(" secs=0.0 .* sharemake=0.500 sharenot=0.500$"))
+		end)
+
+		it("with the black box off nothing is counted", function()
+			builds()
+			world.env.DebugGM.BLACKBOX, asked = false, 0
+			labstm:gapTurn(MINUTE)
+			labstm:t2Created(ids.armalab)
+			assert.same({ 0, 0 }, { asked, #lines("t2gap") })
+			assert.is_nil(next(labstm.ARMIES))
+		end)
+	end)
+end)

@@ -71,6 +71,7 @@ function LabsTM:Init()
 	self:initComposition()
 	self:initLabs()
 	self:initT2()
+	self:initForecast() --labs_forecast.lua
 	self.ai.alliesam:ClearPurposes(self.teamId)
 	self:seed()
 end
@@ -696,3 +697,4 @@ shard_include("labs_composition")
 shard_include("labs_roles")
 shard_include("labs_choice")
 shard_include("labs_t2")
+shard_include("labs_forecast")
