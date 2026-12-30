@@ -267,6 +267,40 @@ describe("SGO tactic_commander", function()
 		end)
 	end)
 
+	describe("the vote", function()
+		local function item(X) -- commander of the cell X
+			race()
+			tactictm:voteCells(tactictm.RACE, tactictm.raceCount, 128, 640)
+			local V = tactictm:raceAt(cell(X)).ITEMS
+			return math.floor(V.commander * 100) / 100
+		end
+
+		it("the item commander: of three 0.33, 0.66, 1, in his cell alone", function()
+			spot(5, 200, 640)
+			seen(COM, 700, 650)
+			seen(COM + 1, 700, 100)
+			seen(COM + 2, 200, 100)
+			assert.same({ 0, 0.33 }, { item(1), item(3) })
+			dead(COM + 1)
+			assert.same({ 0, 0.66 }, { item(1), item(3) })
+			dead(COM + 2)
+			assert.same({ 0, 1 }, { item(1), item(3) })
+			hidden(COM) -- remembered
+			assert.equal(1, item(3))
+		end)
+
+		it("of one at the start: 1; it is in the vote with weight 1", function()
+			spot(5, 700, 640)
+			race()
+			tactictm:voteCells(tactictm.RACE, tactictm.raceCount, 128, 640)
+			local T = tactictm:raceAt(cell(3))
+			local before = T.vote - T.ITEMS.unarmed - T.ITEMS.armed
+			seen(COM, 700, 650)
+			assert.equal(1, item(3))
+			assert.near(before + 1, T.vote - T.ITEMS.unarmed - T.ITEMS.armed, 1e-9)
+		end)
+	end)
+
 	it("in the gather the target follows him: no switch; then the push goes where he is", function()
 		seen(COM, 700, 650)
 		wins(3)

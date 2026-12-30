@@ -342,17 +342,17 @@ describe("SGO tactic_target", function()
 			assert.same(whole, item("safe"))
 		end)
 
-		it("the vote is their sum, 14 items of weight 1", function()
+		it("the vote is their sum, 15 items of weight 1", function()
 			spot(5, 640, 640)
 			vote(384, 640)
-			assert.equal(14, #tactictm.TARGET_ITEMS)
+			assert.equal(15, #tactictm.TARGET_ITEMS)
 			for n = 1, tactictm.raceCount do
 				local T, sum, count = tactictm.RACE[n], 0, 0
 				for name, value in pairs(T.ITEMS) do
 					assert.is_true(value >= 0 and value <= 1, name)
 					sum, count = sum + value, count + 1
 				end
-				assert.equal(14, count)
+				assert.equal(15, count)
 				assert.near(sum, T.vote, 1e-9)
 			end
 		end)
@@ -615,7 +615,7 @@ describe("SGO tactic_target", function()
 							.. T.i
 							.. " kind=empty ratio=2.00 first="
 							.. T.i
-							.. " vote=%d+%.%d%d near=%d%.%d%d line=.* home=%d"
+							.. " vote=%d+%.%d%d near=%d%.%d%d line=.* home=%d%.%d%d commander=0.00$"
 					)
 				)
 			end)

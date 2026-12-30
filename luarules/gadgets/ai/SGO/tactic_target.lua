@@ -24,6 +24,8 @@
 --           at most
 --  unarmed  the metal of the unarmed ones / the most; an armed building under way in our sight is one (EnemyAM:UnderWay)
 --  home     near the middle of our base
+--  commander  an enemy commander is in it: the ones dead, and one, over the ones at the start (order 142, pandaro: of three
+--           0.33, then 0.66, the last one 1; comWeight)
 --First the vote, then the look (pushVote): from the highest vote the first cell that the army wins (targetWins), not ours
 --already (isHeld, order 109), is the target. The ones after it are not looked at; none: no push. A push
 --arrived votes so only at the place that it has won, if it wins there large (tactic_victory.lua)
@@ -63,6 +65,7 @@ local ITEMS = {
 	"armed",
 	"unarmed",
 	"home",
+	"commander",
 }
 TacticTM.TARGET_ITEMS = ITEMS
 
@@ -309,6 +312,7 @@ end
 function TacticTM:voteCells(LIST, count, x, z)
 	local bold = mathMin(1, self.ai.controlam:BoldNow(self.teamId))
 	local bases = select(6, self.ai.controlam:EnemyWay()) or 1 ---@type number
+	local commander = self:comWeight()
 	local awayMost, fireMost, armedMost, unarmedMost = 0, 0, 0, 0
 	for n = 1, count do
 		local T = LIST[n]
@@ -326,6 +330,7 @@ function TacticTM:voteCells(LIST, count, x, z)
 		V.choke, V.breach = near(T.chokeD, bases), near(T.breach and T.armyD, bases)
 		V.cover = near(T.coverD, bases)
 		V.traffic, V.nano, V.holds = T.traffic, T.nano, T.holds
+		V.commander = T.com and commander or 0
 		V.away = T.awayD and part(T.awayD, awayMost) or 1
 		V.safe = 1 - part(T.fire, fireMost)
 		V.armed, V.unarmed = part(T.armed, armedMost) * bold, part(T.unarmed, unarmedMost)

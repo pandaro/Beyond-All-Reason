@@ -1,6 +1,7 @@
 --an enemy commander as the target of the army (order 142, pandaro: the game is over with the last one, and he moves),
 --methods of TacticTM. In the race is every one whose place is known (EnemyAM:CommanderAt: seen, or remembered and not
 --found gone), past our line and where our builder gets to; with no place known he is no target, nobody guesses one.
+--In the vote his cell has the item commander (comWeight).
 --The target is the unit, not the cell (com, its unit ID, in the record of the cell where he is, in the target and in the stack).
 --A cell with one in it is he: the vote is of the cell, the look and the goal are where he stands now (raceCommanders,
 --targetOf), and nor a place won or left before nor a tower of ours keep him out (isHeld). While he is the target the army
@@ -39,6 +40,12 @@ function TacticTM:raceCommanders(UNIT, roadX, roadZ)
 			IN[i] = math.min(IN[i] or com, com)
 		end
 	end
+end
+
+--the item commander of the vote of a cell with one in it, from 0 to 1: the ones dead, and one, over the ones at the start
+function TacticTM:comWeight()
+	local alive, start = self.ai.enemyam.commandersAlive, self.ai.enemyam.commandersStart
+	return start > 0 and math.min(1, math.max(0, (start - alive + 1) / start)) or 0
 end
 
 --the metal of the commander if he is only remembered, else nil: nothing counts him there (ControlAM), and he would fire
