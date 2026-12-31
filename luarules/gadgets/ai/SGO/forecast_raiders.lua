@@ -61,6 +61,9 @@ end
 --a unit of the group that hunts, at x, z, and the enemy closest to it: they meet with the enemy in its range
 function ForecastTM:MeetLook(LEAK, behaviour, x, z, ENEMY, frame)
 	local POS, range = ENEMY.POS, behaviour.UNIT.maxRange or 0
+	if self.MEET.open then
+		self:chaseLook(range, POS.x - x, POS.z - z, ENEMY.VELOCITY.x, ENEMY.VELOCITY.z)
+	end
 	if self.MEET.open and Toolbox.DistanceSquared(x, z, POS.x, POS.z) <= range * range then
 		self:MeetEnd(LEAK, "met", POS.x, POS.z, frame)
 	end
@@ -94,6 +97,7 @@ function ForecastTM:MeetEnd(LEAK, how, x, z, frame)
 		Toolbox.Distance(x, z, MEET.x, MEET.z)
 	)
 	DebugGM.BB(frame, self.teamId, "intercept", text)
+	self:chaseLine(LEAK, how, frame)
 end
 
 --the group leaves LEAK, if it is on one, how: the forecast still open ends, and the next leak has its own

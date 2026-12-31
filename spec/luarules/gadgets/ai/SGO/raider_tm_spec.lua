@@ -250,6 +250,23 @@ describe("SGO raider_tm", function()
 				assert.equal(1, #M.lines("event=hunt .* leaks=2 before=%-3 left=0 "))
 			end)
 
+			-- order 149 bis: the black box alone
+			it("the line leakvote: who is met first, and who is kept till it is over", function()
+				M.moveTo(list, 500, 500)
+				group(7, 200, 500, 2, "armpw").VELOCITY.x = -50
+				group(8, 900, 500, 2, "armpw").VELOCITY.x = -50
+				look()
+				assert.equal(
+					1,
+					#M.lines("leakvote now=%-3 nowsecs=8.%d secs=%-4 secssecs=2.%d stay=%-3 .* leaks=2 guards=2$")
+				)
+				M.moveTo(list, 800, 500) -- the closest is 8 now
+				assert.equal(8, (look(200)))
+				assert.equal(1, #M.lines("leakvote now=%-4 .* stay=%-3 "))
+				assert.equal(8, (look(300))) -- none of the three changes: no line
+				assert.equal(2, #M.lines("leakvote"))
+			end)
+
 			it("one that is never met, and the closest: that one", function()
 				M.moveTo(list, 300, 100)
 				local FAR = group(8, 500, 100, 3, "armpw") -- 200, that goes away faster than us

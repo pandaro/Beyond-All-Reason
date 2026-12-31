@@ -519,6 +519,8 @@ function StaticTM:voteLine(n, count, urgent, builder)
 	if not DebugGM.BLACKBOX then
 		return
 	end
+	local post = builder.isCommander and "commander" or builder.post or "helper"
+	self.ai.forecasttm:SmallVote(n, count, post, spGetGameFrame())
 	local DEFS, V = self.ai.armygm.DEFS, self.VOTES[n]
 	local SECOND = self.VOTES[n == 1 and 2 or 1]
 	local second, tie = "-", "-"
@@ -553,7 +555,7 @@ function StaticTM:voteLine(n, count, urgent, builder)
 			V.mex,
 			V.apart,
 			V.away,
-			builder.isCommander and "commander" or builder.post or "helper",
+			post,
 			V.vote,
 			tostring(urgent),
 			second,

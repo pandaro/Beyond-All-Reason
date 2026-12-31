@@ -911,6 +911,10 @@ describe("SGO raider_hunt", function()
 				local finish = "key=%-3 blob=7 end=met units=2 metal=108 x=480 z=128 cell=%d+ secs="
 				local secs = string.format("%.1f", (world.frame - from + 57) / 30):gsub("%.", "%%.")
 				assert.is_truthy(said("end"):find(finish .. secs .. " tox=450 toz=128 tocell=%d+ tosecs=4%.0 off=30$"))
+				-- order 149 bis: from the range of 100, 500 at first and then within it, and it comes to them
+				local CHASE =
+					M.lines("chase key=%-3 how=met .* first=500 least=0 speed=50 ours=%d+ runs=0.00 looks=%d+ ")
+				assert.equal(1, #CHASE)
 				turn(true)
 				turn()
 				assert.same({ 1, 1 }, { select(2, said("start")), (select(2, said("end"))) })

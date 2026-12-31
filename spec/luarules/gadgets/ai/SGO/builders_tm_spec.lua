@@ -4637,6 +4637,20 @@ describe("SGO BuildersTM and BuildersB", function()
 				local text = "towervote def=armllt class=medium cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
 					.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0 apart=1.00 away=1.00 post=static vote=4.00 urgent=false second=armbeamer:%d:4.00"
 				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
+				-- order 149 bis: before it the line of the small vote: here the first pair, all at 0
+				local SMALL = world.echoes[#world.echoes - 1]
+				assert.truthy(
+					string.find(
+						SMALL,
+						"towersmall post=static now=armllt:640:640:430:4.00:0.00:0.00 small=armllt:640:640:430:",
+						1,
+						true
+					)
+				)
+				assert.is_truthy(
+					SMALL:find(" light=%- medium=armllt:%S+ popup=%- heavy=armhlt:%S+ pairs=%d+ covers=%d+$"),
+					SMALL
+				)
 				income = 17 -- it does not hold the armhlt
 				builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
 				statictm:Vote(builder)

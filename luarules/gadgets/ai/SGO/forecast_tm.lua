@@ -10,7 +10,9 @@ shard_include("debug_gm")
 --  forecast_incoming.lua: the enemy groups that come to our line (incoming);
 --  forecast_labs.lua: the share of the army while the level 2 is made (t2gap);
 --  forecast_builders.lua: the place and the road of a builder (placelook);
---  forecast_raiders.lua: where the group of raiders meets a leak (intercept).
+--  forecast_raiders.lua: where the group of raiders meets a leak (intercept);
+--  forecast_leaks.lua: the leak that other rules would choose, how a chase went (leakvote, chase);
+--  forecast_towers.lua: the tower of a smaller vote (towersmall).
 --With the black box off none of them counts anything, but the exchange: the start of a push goes by its correction
 ForecastTM = class(Module)
 
@@ -33,6 +35,7 @@ function ForecastTM:Init()
 	self:initIncoming()
 	self:initGap()
 	self:initMeet()
+	self:initLeakVote()
 end
 
 --the one way an estimate learns from how it went: half of what it was and half of the last one, all of it the first time
@@ -46,3 +49,5 @@ shard_include("forecast_incoming")
 shard_include("forecast_labs")
 shard_include("forecast_builders")
 shard_include("forecast_raiders")
+shard_include("forecast_leaks")
+shard_include("forecast_towers")
