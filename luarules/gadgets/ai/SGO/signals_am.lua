@@ -42,6 +42,7 @@ function SignalsAM:Init()
 	--order 112: where the group of raiders of every team of SGO is, its middle; nil without one (GuardAt)
 	self.GUARD_X, self.GUARD_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	self.T2_LAB = {} ---@type table<integer, boolean?> team of SGO -> it has an advanced lab, or a builder took one
+	self.airTeam = nil ---@type integer|false|nil the team that starts with the lab of planes (AirTeam); nil before the draw
 	self.TEAM_PLACES = {} ---@type table<integer, table?> team of SGO -> what it told of its places (teamPlaces)
 end
 
@@ -193,6 +194,11 @@ end
 
 function SignalsAM:HasT2Lab(team)
 	return self.T2_LAB[team] == true
+end
+
+--order 147 (pandaro): the team of SGO that starts with the lab of planes of the alliance, false for none (LabsTM:drawAir)
+function SignalsAM:AirTeam(team)
+	self.airTeam = team
 end
 
 -- the base and the builders of the teams of SGO, for ControlAM:WhereFor, so only for the black box. The ones of a dead

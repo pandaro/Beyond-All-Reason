@@ -1,6 +1,7 @@
 shard_include("toolbox")
 shard_include("utility")
 shard_include("faction_lists")
+shard_include("air_switch")
 
 --which lab the team builds and the cadence of its builders, methods of LabsTM.
 --the kind of the labs of the team (the user, 7 December 2026): the first lab, and another T1 lab only when no lab of
@@ -25,6 +26,9 @@ local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
 --Off since order 79 (pandaro: for now no lab of planes). Whatever the switch, the lab of planes is the first lab of a team
 --where no lab of the land has a place (FirstLab, order 145, pandaro)
 local AIR_LAB = false
+--order 147 (pandaro), with AirSwitch.ON: a team of the alliance, one, starts with the lab of planes in place of the lab of
+--the land (drawAir). An alliance of PLAYERS_NONE has none, one of PLAYERS_ALL has it for sure
+local PLAYERS_NONE, PLAYERS_LEAST, PLAYERS_ALL = 1, 4, 8
 
 local spGetGameFrame = Spring.GetGameFrame
 
@@ -177,7 +181,8 @@ end
 
 --the first lab of the team, for BuildersTM when the side is known: the one of ChooseLab; where no lab of the land has a
 --place and no shipyard reaches a target, the lab of planes, behind the base (PlacementTM:bestCandidate; order 145,
---pandaro); the lab of FactionLists if no lab is placed. Its line is written always
+--pandaro), and for the team that starts with it (drawAir), if it has a place for it; the lab of FactionLists if no lab is
+--placed. Its line is written always
 function LabsTM:FirstLab(side)
 	local defId, RECORDS = self:ChooseLab(side, nil, true)
 	local FACTION = FactionLists[side]
@@ -186,16 +191,87 @@ function LabsTM:FirstLab(side)
 	for _, REC in ipairs(RECORDS) do
 		kept = kept or REC.x ~= nil and self:LabKind(REC.UNIT.defId) == "land"
 	end
-	for _, UNIT in ipairs(not kept and self:labKinds(COMMANDER, true) or {}) do
-		if self.ai.placementtm:LabSite(UNIT.defId, COMMANDER) then
-			defId = UNIT.defId
-			break
-		end
+	local airId = not kept and self:airPlaced(COMMANDER) or nil
+	if AirSwitch.ON and COMMANDER then
+		self:drawAir(airId ~= nil)
+		airId = airId or self.ai.signalsam.airTeam == self.teamId and self:airPlaced(COMMANDER) or nil
 	end
+	defId = airId or defId
 	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
 	defId = defId or DEFAULT and DEFAULT.defId
 	self:labLine("first", defId, RECORDS)
 	return defId
+end
+
+function LabsTM:airPlaced(COMMANDER) --the unit def ID of the lab of planes of COMMANDER that has a place; nil if none
+	for _, UNIT in ipairs(self:labKinds(COMMANDER, true)) do
+		if self.ai.placementtm:LabSite(UNIT.defId, COMMANDER) then
+			return UNIT.defId
+		end
+	end
+	return nil
+end
+
+--how much farther back than the most advanced of the alliance each team of SGO in it starts, by the distance from the
+--middle of the map: team -> elmos, their sum and how many they are. A team whose start is not known counts as the most advanced
+function LabsTM:airWeights()
+	local alliesam = self.ai.alliesam
+	local grid = self.ai.gridgm
+	local midX, midZ = grid.gridSize * grid.gridSideX / 2, grid.gridSize * grid.gridSideZ / 2
+	local FAR, least = {}, math.huge
+	for _, team in ipairs(alliesam.TEAMS) do
+		local x, z = alliesam:Start(team)
+		FAR[team] = x and Toolbox.Distance(x, z, midX, midZ)
+		least = math.min(least, FAR[team] or least)
+	end
+	local WEIGHTS, sum, count = {}, 0, 0
+	for _, team in ipairs(alliesam.TEAMS) do
+		if self.ai.ecoam:isOurs(team) then
+			WEIGHTS[team] = FAR[team] and FAR[team] - least or 0
+			sum, count = sum + WEIGHTS[team], count + 1
+		end
+	end
+	return WEIGHTS, sum, count
+end
+
+--the team of the alliance that starts with the lab of planes, once a game, at the first lab of the first of our teams
+--that asks (SignalsAM.airTeam; false for none). There is one with probability (players - 1) / 7, none in an alliance of
+--less than 4: a chance in proportion to airWeights, the same for all if they start as far. placed: this team has no
+--place for a lab of the land, so it is the one, with no draw; if that comes out after the draw there are two. A
+--team drawn that has no place for the lab of planes starts on the land, and the alliance has none.
+--"[SGO bb] <frame> <team> airstart players=5 prob=0.57 roll=0.31 weights=1:0,2:350,4:900 chose=4 why=draw"
+function LabsTM:drawAir(placed)
+	local signalsam = self.ai.signalsam
+	if signalsam.airTeam ~= nil then
+		return
+	end
+	local TEAMS = self.ai.alliesam.TEAMS
+	local players = #TEAMS
+	local prob = players < PLAYERS_LEAST and 0 or (players - PLAYERS_NONE) / (PLAYERS_ALL - PLAYERS_NONE)
+	prob = (placed or AirSwitch.FORCED) and 1 or math.min(prob, 1)
+	local WEIGHTS, sum, ours = self:airWeights()
+	local roll, chosen = 0, placed and self.teamId or false ---@type number, integer|false
+	if not placed then
+		roll = math.random()
+		local left = math.random()
+		for _, team in ipairs(roll < prob and TEAMS or {}) do
+			local part = WEIGHTS[team] and (sum > 0 and WEIGHTS[team] / sum or 1 / ours) or 0
+			if part > 0 and left >= 0 then
+				chosen, left = team, left - part
+			end
+		end
+	end
+	signalsam:AirTeam(chosen)
+	if DebugGM.BLACKBOX then
+		local LIST = {}
+		for _, team in ipairs(TEAMS) do
+			LIST[#LIST + 1] = WEIGHTS[team] and string.format("%d:%d", team, WEIGHTS[team]) or nil
+		end
+		local text = "players=%d prob=%.2f roll=%.2f weights=%s chose=%s why=%s"
+		local why = placed and "place" or AirSwitch.FORCED and "forced" or "draw"
+		text = string.format(text, players, prob, roll, table.concat(LIST, ","), tostring(chosen or "none"), why)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "airstart", text)
+	end
 end
 
 --the unit def ID of another T1 lab to build: the lab of planes (AirLab), first; when every lab of ours that is ready

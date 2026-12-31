@@ -103,6 +103,103 @@ describe("SGO LabsTM, the kind of lab", function()
 		assert.are.equal("armap", world.DEFS[labstm:FirstLab("arm")].name)
 	end)
 
+	-- order 147 (pandaro): the team that starts with the lab of planes
+	describe("the lab of planes of the alliance", function()
+		local TEAM = SgoTeam.TEAM
+		local rolls, bb ---@type number[], string[]
+		local OURS ---@type table<integer, boolean>
+
+		before_each(function()
+			rolls, bb = {}, {}
+			OURS = { [TEAM] = true, [2] = true, [3] = true, [4] = true }
+			world.env.AirSwitch.ON = true
+			world.env.math.random = function()
+				assert(#rolls > 0, "a draw too many")
+				return table.remove(rolls, 1)
+			end
+			world.env.DebugGM.BLACKBOX = true
+			world.env.DebugGM.BB = function(_, team, kind, text)
+				bb[#bb + 1] = kind == "airstart" and team .. " " .. kind .. " " .. text or nil
+			end
+			world.ai.ecoam.isOurs = function(_, team)
+				return OURS[team] == true
+			end
+			-- from the middle of the map (512, 384): 0, 100, 300, 600 elmos
+			world.ai.alliesam.TEAMS = { TEAM, 2, 3, 4 }
+			world.starts[TEAM], world.starts[2] = { x = 512, z = 384 }, { x = 412, z = 384 }
+			world.starts[3], world.starts[4] = { x = 212, z = 384 }, { x = -88, z = 384 }
+		end)
+
+		local function first()
+			return world.DEFS[labstm:FirstLab("arm")].name
+		end
+
+		it("off, draws nothing, writes nothing and changes no first lab", function()
+			world.env.AirSwitch.ON = false
+			assert.are.equal("armlab", first())
+			assert.is_nil(world.ai.signalsam.airTeam)
+			assert.are.same({}, bb)
+		end)
+
+		it("comes with the players less one over 7, for one team by how much farther back it starts", function()
+			rolls = { 0.42, 0.35 } -- 3/7 is 0.43; of 1000 elmos in all team 2 has 100, team 3 300, team 4 600
+			assert.are.equal("armlab", first())
+			assert.are.equal(3, world.ai.signalsam.airTeam)
+			assert.are.same(
+				{ "1 airstart players=4 prob=0.43 roll=0.42 weights=1:0,2:100,3:300,4:600 chose=3 why=draw" },
+				bb
+			)
+			labstm.teamId = 3 -- the team drawn: no other draw
+			assert.are.equal("armap", first())
+			assert.are.equal(1, #bb)
+		end)
+
+		it("does not come over that chance, nor with less than 4 players", function()
+			rolls = { 0.43, 0.35 }
+			assert.are.equal("armlab", first())
+			assert.is_false(world.ai.signalsam.airTeam)
+			world.ai.signalsam.airTeam = nil
+			world.ai.alliesam.TEAMS = { TEAM, 2, 3 }
+			rolls = { 0, 0.35 }
+			first()
+			assert.is_false(world.ai.signalsam.airTeam)
+		end)
+
+		it("goes to no player that is not of SGO, that counts for the chance and as the most advanced", function()
+			OURS[TEAM], OURS[4] = nil, nil
+			rolls = { 0.42, 0.99 }
+			first()
+			assert.are.equal(3, world.ai.signalsam.airTeam)
+		end)
+
+		it("is drawn in equal parts if all start as far, and forced comes with any number of players", function()
+			world.ai.alliesam.TEAMS = { TEAM, 2 }
+			world.starts[2] = { x = 512, z = 384 }
+			world.env.AirSwitch.FORCED = true
+			for left, team in pairs({ [0.49] = TEAM, [0.51] = 2 }) do
+				world.ai.signalsam.airTeam = nil
+				rolls = { 0.99, left }
+				assert.are.equal(team == TEAM and "armap" or "armlab", first())
+				assert.are.equal(team, world.ai.signalsam.airTeam)
+			end
+		end)
+
+		it("is the one of a team with no place for a lab of the land, with no draw, if that is the first", function()
+			for _, name in ipairs({ "armsy", "armhp", "armlab", "armvp" }) do
+				world.siteless[ids[name]] = true
+			end
+			assert.are.equal("armap", first())
+			assert.are.equal(TEAM, world.ai.signalsam.airTeam)
+			assert.is_truthy(bb[1]:find("chose=1 why=place", 1, true))
+		end)
+
+		it("leaves the team drawn on the land if it has no place for the lab of planes", function()
+			world.ai.signalsam.airTeam = TEAM
+			world.siteless[ids.armap] = true
+			assert.are.equal("armlab", first())
+		end)
+	end)
+
 	it("has these scores, to the last digit, in this order", function()
 		world.siteless[ids.armsy] = true
 		world.shares = { bot = { 0.9, 1 }, veh = { 0.8, 0.9 }, hov = { 1, 1 } }
