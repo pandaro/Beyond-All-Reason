@@ -48,7 +48,8 @@
 --arrival = the seconds the closest enemy army takes to come there: the closest blob of the ground that hits the ground, its
 --distance over its speed; 1 with none known, or its speed not known); 1 with an enemy building known there (order 95):
 --it does not expire. It is for the start and the gather only: after it the push goes by localRatio alone
---The black box: a line pushvote at every choice (pushVoteLine)
+--The black box: a line pushvote at every choice (pushVoteLine), and for a start one targetways, with the exchange in the
+--vote (ForecastTM:TargetWays)
 
 local mathMax, mathMin, mathSqrt, mathAbs = math.max, math.min, math.sqrt, math.abs
 local HUGE = math.huge
@@ -649,5 +650,8 @@ function TacticTM:pushVoteLine(event, frame)
 	DebugGM.BB(frame, self.teamId, "pushvote", text)
 	if event ~= "switch" then
 		self:comVoteLines(event, frame)
+	end
+	if event ~= "onward" then
+		self.ai.forecasttm:TargetWays(event, self.ai.militarytm.LINES[Toolbox.FRONT_KEY], T, frame)
 	end
 end

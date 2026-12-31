@@ -796,6 +796,77 @@ describe("SGO tactic_target", function()
 					)
 				)
 			end)
+
+			-- order 148 (pandaro): the exchange in the vote, three ways; the black box alone
+			describe("the line targetways", function()
+				local FOES ---@type table<integer, number[]> of the cells: ours, theirs, the vote, armed
+				before_each(function()
+					world.env.DebugGM.BLACKBOX = true
+					world.ai.militarytm.LINES[world.env.Toolbox.FRONT_KEY] = LINE
+					world.ai.controlam.LocalRatio = function(_, x, z)
+						local F = FOES[world.grid:RawPosToIndex(x, z)] or { 1000, 0 }
+						return F[2] > 0 and F[1] / F[2] or 99, F[1], F[2]
+					end
+					local voteCells = tactictm.voteCells
+					tactictm.voteCells = function(self, LIST, count, ...)
+						voteCells(self, LIST, count, ...)
+						for n = 1, count do
+							local F = FOES[LIST[n].i]
+							LIST[n].vote, LIST[n].ITEMS.armed = F[3], F[4]
+						end
+					end
+				end)
+
+				local function chosen(event)
+					local _, T = tactictm:pushVote(LINE)
+					tactictm:targetOf(T, tactictm.GATHER)
+					tactictm:pushVoteLine(event, 100)
+					return T, M.lines("targetways")[1]
+				end
+
+				it("the choice of now and of each way, with what is given and taken there", function()
+					FOES = {
+						[cell(1, 3)] = { 1000, 0, 5, 0 }, -- the first of today: nobody there
+						[cell(2, 3)] = { 1000, 600, 4.5, 1 }, -- gives 600, takes 200: the most
+						[cell(3, 3)] = { 1000, 280, 4.4, 0.1 }, -- gives 280, takes 40
+						[cell(4, 3)] = { 1000, 990, 4.9, 1 }, -- not won: over twice holdRatio, 1, by too little
+					}
+					tactictm.barOf = function()
+						return 0.6
+					end
+					local T, line = chosen("gather")
+					assert.equal(cell(1, 3), T.i)
+					local function way(name, i, ours, theirs, gives, takes, value)
+						local text = " %scell=%d %skind=%%a+ %sours=%d %stheirs=%d %sgives=%d %stakes=%d %svote=%s"
+						text =
+							text:format(name, i, name, name, ours, name, theirs, name, gives, name, takes, name, value)
+						assert.is_truthy(line:find(text), text .. " not in " .. line)
+					end
+					assert.is_truthy(line:find("event=gather cells=4 wins=3 most=400 looked=1 ms=", 1, true), line)
+					way("now", cell(1, 3), 1000, 0, 0, 0, "5.00")
+					way("net", cell(2, 3), 1000, 600, 600, 200, "5.50") -- 4.5 + 1
+					way("swap", cell(1, 3), 1000, 0, 0, 0, "5.00") -- 4.4 - 0.1 + 0.6 is under 5
+					way("ratio", cell(1, 3), 1000, 0, 0, 0, "6.00")
+					-- net: 5, 4.9 not won, 4.5 the best at 5.5, 4.4 + 1 is under it; ratio: 5 + 1, no other may be over it
+					assert.is_truthy(line:find(" netcount=3 ", 1, true), line)
+					assert.is_truthy(line:find(" ratiocount=1$"), line)
+				end)
+
+				it("the choice does not change, nor the count of the target; none on the march", function()
+					FOES = {
+						[cell(1, 3)] = { 1000, 0, 5, 0 },
+						[cell(2, 3)] = { 1000, 100, 4.9, 1 },
+						[cell(3, 3)] = { 1000, 100, 1, 0 },
+						[cell(4, 3)] = { 1000, 100, 1, 0 },
+					}
+					local T = chosen("start")
+					local READ = tactictm.READS.target
+					assert.same({ cell(1, 3), 1000, 0 }, { T.i, READ.ours, READ.theirs })
+					assert.equal(1, #M.lines("targetways event=start"))
+					tactictm:pushVoteLine("onward", 100)
+					assert.equal(1, #M.lines("targetways"))
+				end)
+			end)
 		end)
 	end)
 end)

@@ -18,6 +18,7 @@ describe("SGO tactic_push", function()
 			"tactic_leak",
 			"forecast_tm",
 			"forecast_exchange",
+			"forecast_target",
 			"forecast_incoming",
 			"forecast_labs",
 			"forecast_builders",
