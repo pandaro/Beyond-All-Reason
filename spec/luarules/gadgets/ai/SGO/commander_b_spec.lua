@@ -1546,7 +1546,7 @@ describe("SGO CommanderB (order 49)", function()
 					local POS = world.grid.CELLS[i].POS
 					if (POS.x - self.voteAreaX) ^ 2 + (POS.z - self.voteAreaZ) ^ 2 <= self.voteAreaR ^ 2 then
 						count = count + 1
-						self.VOTES[count] = { i = i, breach = 1 }
+						self.VOTES[count] = { i = i, defID = world.ids.armllt, breach = 1 }
 					end
 				end
 				return count

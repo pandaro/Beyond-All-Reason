@@ -42,6 +42,14 @@ describe("SGO StaticTM", function()
 				local path = "units/ArmBuildings/LandDefenceOffence/" .. name .. ".lua"
 				path = VFS.FileExists(path) and path or path:gsub("Arm", "Cor", 1)
 				path = VFS.FileExists(path) and path or "units/Legion/Defenses/" .. name .. ".lua"
+				for _, folder in ipairs({
+					"ArmBuildings/SeaDefence",
+					"CorBuildings/SeaDefence",
+					"Legion/SeaDefenses",
+					"Legion/SeaDefenses/T2",
+				}) do
+					path = VFS.FileExists(path) and path or "units/" .. folder .. "/" .. name .. ".lua"
+				end
 				assert.is_true(VFS.FileExists(path), name)
 				local DEF = VFS.Include(path)[name]
 				local level = tonumber(DEF.customparams.techlevel) or 1

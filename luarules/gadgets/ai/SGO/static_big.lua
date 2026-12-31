@@ -14,10 +14,10 @@ local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetGameFrame = Spring.GetGameFrame
 
 --the builders that the tower defID needs: its metal cost over the one of the cheapest tower of the ground of the builder
---(byCost), rounded, one of level 2 at least BIG_NEED; 0 if it is not a tower of the ground
+--(byCost), rounded, one of level 2 at least BIG_NEED; 0 if it is not a tower of the ground (Toolbox.GuardRange)
 function StaticTM:towerNeed(builder, defID)
 	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
-	if not UNIT or not StaticTM.IsTower(UNIT) or (UNIT.RANGE.G or 0) <= 0 then
+	if not UNIT or not StaticTM.IsTower(UNIT) or Toolbox.GuardRange(UNIT) <= 0 then
 		return 0
 	end
 	local cheapest = self:byCost(builder.UNIT, "G")[1]

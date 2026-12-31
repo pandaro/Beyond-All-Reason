@@ -151,6 +151,13 @@ function BuildersTM:Init()
 	self.BUILDER = nil ---@type table? the type (ArmyGM) of the builder of FACTION
 	self.side = "-" ---@type string
 	self.DEFS = {} ---@type table<string, integer> what FACTION names -> unit def ID
+	self.TWINS = {} ---@type table<integer, integer?> unit def ID of a building of the land -> its twin of WaterTwins
+	for name, twin in pairs(WaterTwins) do
+		local UNIT, TWIN = self.ai.armygm.UNITS[name], self.ai.armygm.UNITS[twin] ---@type table?, table?
+		if UNIT and TWIN then
+			self.TWINS[UNIT.defId] = TWIN.defId
+		end
+	end
 	self.CAN_BUILD = {} ---@type table<integer, table<integer, boolean>> unit def ID -> the def IDs it builds
 	self.HELP_IDS = {} ---@type integer[] the units to help closest in a straight line, and their places in ROAD_XS, ROAD_ZS
 	self.HELP_DISTANCES = {} ---@type number[]
@@ -187,11 +194,30 @@ function BuildersTM:Init()
 end
 
 --what the builder makes for a kind of FactionLists: the building of its own side, whatever the side of the team (a builder
---given by an ally), if it is among its build options; its unit def ID, nil if not
-function BuildersTM:DefOf(builder, kind)
+--given by an ally), if it is among its build options; its unit def ID, nil if not. Order 147 (pandaro): a builder that
+--makes only the twin of the water (the ships) makes that; one that makes both, the twin where x, z (the place or near it,
+--if the caller knows it) is in water deep enough (DefAt)
+function BuildersTM:DefOf(builder, kind, x, z)
 	local FACTION = FactionLists[builder.UNIT.side]
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION[kind]] ---@type table?
-	return UNIT and self:builds(builder, UNIT.defId) and UNIT.defId or nil
+	if not UNIT then
+		return nil
+	elseif self:builds(builder, UNIT.defId) then
+		return x and self:DefAt(builder, UNIT.defId, x, z) or UNIT.defId
+	end
+	local twinID = self.TWINS[UNIT.defId]
+	return twinID and self:builds(builder, twinID) and twinID or nil
+end
+
+--the building defID of the land for x, z: its twin (WaterTwins) if the builder makes it and the water there is as deep as
+--the twin asks, else defID
+function BuildersTM:DefAt(builder, defID, x, z)
+	local twinID = self.TWINS[defID]
+	if twinID and self:builds(builder, twinID) then
+		local depth = -Spring.GetGroundHeight(x, z)
+		return depth > 0 and depth >= self.ai.armygm.DEFS[twinID].minWaterDepth and twinID or defID
+	end
+	return defID
 end
 
 --FactionLists against ArmyGM: every name a unit, every unit built by the one before. A side without its commander
@@ -794,6 +820,7 @@ function BuildersTM:tryGeo(builder)
 	if not g or not self:closestExpansion(builder, "geo", geoX, geoZ) then
 		return false
 	end
+	defID = self:DefAt(builder, defID, geoX, geoZ)
 	local key, placeX, placeZ = buildingstm:TakeGeo(g, defID, builder.id)
 	if not key then
 		return false
@@ -810,7 +837,7 @@ function BuildersTM:closestExpansion(builder, kind, x, z)
 	for _, other in ipairs(self.LIST) do
 		local expanding = other == builder
 			or other.ready and not self.ai.alliesam:Fled(other.id) and self:BuilderRole(other) == "expansion"
-		local defID = expanding and self:DefOf(other, kind)
+		local defID = expanding and self:DefOf(other, kind, x, z)
 		if defID and self:mayDefend(other, defID, x, z) then
 			local otherX, _, otherZ = spGetUnitPosition(other.id)
 			local distance = (otherX - x) ^ 2 + (otherZ - z) ^ 2
@@ -1002,7 +1029,7 @@ local JOBS = {} ---@type table<string, fun(self: table, builder: table, INTENT: 
 --pending are under way: storage, mstorage, converter
 local function nearBase(self, builder, INTENT)
 	local job = INTENT.job
-	local defID = self:DefOf(builder, job)
+	local defID = self:DefOf(builder, job, self.ai.alliesam:Base(self.teamId))
 	if not defID or self:underWay(defID, INTENT) then
 		return false
 	end
@@ -1060,14 +1087,13 @@ end
 --order 114 (pandaro): where an eco makes its light tower and its radar: x, z of the lab it came out of (one not out of a
 --lab of ours: the lab that the nano turrets go to, else the base) and the range of the tower; x nil if none
 function BuildersTM:homeArea(builder)
-	local defID = self:DefOf(builder, "llt")
-	local range = defID and self.ai.armygm.DEFS[defID].RANGE.G or 0
-	if builder.labX then
-		return builder.labX, builder.labZ, range
+	local x, z = builder.labX, builder.labZ
+	if not x then
+		local alliesam = self.ai.alliesam
+		x, z = alliesam:NanoCentre(self.teamId, alliesam:Base(self.teamId))
 	end
-	local alliesam = self.ai.alliesam
-	local x, z = alliesam:NanoCentre(self.teamId, alliesam:Base(self.teamId))
-	return x, z, range
+	local defID = self:DefOf(builder, "llt", x, z)
+	return x, z, defID and Toolbox.GuardRange(self.ai.armygm.DEFS[defID]) or 0
 end
 
 function BuildersTM:HomeHas(builder, kind) --a tower of the ground (llt) or a radar is there, or promised, in homeArea
@@ -1081,8 +1107,8 @@ end
 
 --the light tower (llt) or the radar of the eco, in homeArea: true if taken
 function BuildersTM:tryHome(builder, kind)
-	local defID = self:DefOf(builder, kind)
 	local x, z, range = self:homeArea(builder)
+	local defID = self:DefOf(builder, kind, x, z)
 	if not defID or not x then
 		return false
 	end
@@ -1165,7 +1191,7 @@ end
 --not open: hostile, or its middle not safe for it), place (no place free), line (beyond the line), near (too close to
 --another), or what ControlAM:SafeTo says (tower, mobile, road)
 function BuildersTM:tryOutpost(builder, kind, x, z)
-	local defID = self:DefOf(builder, kind)
+	local defID = self:DefOf(builder, kind, x, z)
 	if not defID then
 		return false, "builds"
 	end
@@ -1367,9 +1393,10 @@ function BuildersTM:tryAgeo(builder)
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
-	local g = buildingstm:FreeGeo(builder.UNIT, x, z)
+	local g, geoX, geoZ = buildingstm:FreeGeo(builder.UNIT, x, z)
 	local key, placeX, placeZ = nil, nil, nil ---@type integer?, number?, number?
 	if g then
+		defID = self:DefAt(builder, defID, geoX, geoZ)
 		key, placeX, placeZ = buildingstm:TakeGeo(g, defID, builder.id)
 	end
 	if not key then
@@ -1510,12 +1537,12 @@ end
 --not in a square of 2 x 2 cells half full of them (NanoCrowded); else none. The builders of the lab are an intent of
 --their own (LabsTM)
 function BuildersTM:tryBuildpower(builder, INTENT)
-	local defID = self:DefOf(builder, "nano")
+	local x, z, lab = self.ai.alliesam:NanoCentre(self.teamId, self.ai.alliesam:Base(self.teamId))
+	local defID = self:DefOf(builder, "nano", x, z)
 	if not defID or self:underWay(defID, INTENT) then
 		return false
 	end
 	local placementtm = self.ai.placementtm
-	local x, z, lab = self.ai.alliesam:NanoCentre(self.teamId, self.ai.alliesam:Base(self.teamId))
 	if not x or not z then
 		return false
 	end
@@ -1559,8 +1586,11 @@ end
 
 --the place of a nano turret in a cell of the energy (PlacementTM:PlaceNano), the closest to x, z: its key and x, z. With
 --none, room in the cell that a nano turret reaches the least (NanoGap): a free place of it, or a panel to reclaim, one
---at a time; true if the builder goes to reclaim it
+--at a time; true if the builder goes to reclaim it. None for the twin of the water: those cells are on land (order 147)
 function BuildersTM:ecoNano(builder, defID, x, z)
+	if self.ai.armygm.DEFS[defID].needsWater then
+		return
+	end
 	local buildingstm = self.ai.buildingstm
 	local key, placeX, placeZ = self.ai.placementtm:PlaceNano(defID, builder.id, x, z)
 	if key then

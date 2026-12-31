@@ -85,6 +85,7 @@ function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 	local placementtm, buildingstm, controlam = self.ai.placementtm, self.ai.buildingstm, self.ai.controlam
 	for tried = 1, self:nanoCells(builder.UNIT, NANO.metalCost, reach, areaX, areaZ, areaR) do
 		local POS = CELLS[NANO_CELLS[tried].i].POS
+		defID = self:DefOf(builder, "nano", POS.x, POS.z) --[[@as integer]]
 		local key, placeX, placeZ = nil, nil, nil ---@type integer?, number?, number?
 		if self:mayDefend(builder, defID, POS.x, POS.z) then
 			key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, POS.x, POS.z, "G")
@@ -122,7 +123,7 @@ function BuildersTM:nanoCells(BUILDER, cost, reach, areaX, areaZ, areaR)
 		NANO_SEEN[cell] = nil
 	end
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
-		local i = CARD.finished and CARD.x and (CARD.UNIT.RANGE.G or 0) > 0 and grid:RawPosToIndex(CARD.x, CARD.z)
+		local i = CARD.finished and CARD.x and Toolbox.GuardRange(CARD.UNIT) > 0 and grid:RawPosToIndex(CARD.x, CARD.z)
 		if i and not self:nanoWithin(CARD.x, CARD.z, reach) then
 			local NEXT = grid.NEIGHBOURS[i]
 			for n = 0, #NEXT do
@@ -149,7 +150,7 @@ end
 function BuildersTM:coverMetal(x, z, reach)
 	local metal, towers = 0, 0
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
-		local ground = CARD.finished and CARD.x and (CARD.UNIT.RANGE.G or 0) > 0
+		local ground = CARD.finished and CARD.x and Toolbox.GuardRange(CARD.UNIT) > 0
 		if ground and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
 			if not self:nanoWithin(CARD.x, CARD.z, reach) then
 				metal, towers = metal + CARD.UNIT.metalCost, towers + 1
@@ -312,7 +313,8 @@ function BuildersTM:staticRadar(builder)
 		local taken, why = false, "reach" ---@type boolean, string?
 		local reached = self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, placeX, placeZ)
 		if reached and kind == "base" then
-			taken, why = self:tryPlace(builder, "radar", defID, "mix"), "place"
+			local baseID = self:DefOf(builder, "radar", placeX, placeZ) --[[@as integer]]
+			taken, why = self:tryPlace(builder, "radar", baseID, "mix"), "place"
 		elseif reached then
 			taken, why = self:tryOutpost(builder, "radar", placeX, placeZ)
 		end
@@ -402,13 +404,13 @@ function BuildersTM:LeakRadar(x, z, nearX, nearZ)
 	if not best then
 		return nil, false
 	end
-	defID = self:DefOf(best, "radar") --[[@as integer]]
 	local pointX, pointZ = x, z
 	if nearX then
 		local far = math.sqrt((nearX - x) ^ 2 + (nearZ - z) ^ 2)
 		local part = far > reach and reach / far or 1
 		pointX, pointZ = x + (nearX - x) * part, z + (nearZ - z) * part
 	end
+	defID = self:DefOf(best, "radar", pointX, pointZ) --[[@as integer]]
 	local key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, best.id, best.UNIT, pointX, pointZ)
 	if key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 >= reach * reach then
 		self.ai.buildingstm:Release(key, best.id)

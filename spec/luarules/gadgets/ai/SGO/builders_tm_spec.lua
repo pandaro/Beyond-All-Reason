@@ -3457,7 +3457,7 @@ describe("SGO BuildersTM and BuildersB", function()
 	end)
 
 	it("the tower of a place won does not ask the balance, only for an enemy tower (order 95)", function()
-		statictm.VOTES[1] = { i = cell(4, 3), breach = 1, choke = 0 }
+		statictm.VOTES[1] = { i = cell(4, 3), defID = ids.armllt, breach = 1, choke = 0 }
 		statictm.Vote = function()
 			return 1
 		end

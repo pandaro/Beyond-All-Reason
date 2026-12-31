@@ -176,6 +176,20 @@ function Toolbox.TowerPromised(builder)
 	return (job == "defence" or job == "llt") and not builder.buildingID and builder.x ~= nil
 end
 
+--a tower of ours against what comes on the surface, on land and on the water (order 147): its range on the ground, or
+--afloat for the torpedo launcher, that hits nothing on land; 0 for a tower of the air only
+function Toolbox.GuardRange(UNIT)
+	local RANGE = UNIT.RANGE
+	local ground = RANGE.G or 0
+	return ground > 0 and ground or RANGE.W or 0
+end
+
+--x, z, so far from it (squared), is in that range; of the torpedo launcher only a place in the water: it closes nothing on land
+function Toolbox.Guards(UNIT, x, z, squared)
+	local range = Toolbox.GuardRange(UNIT)
+	return range > 0 and squared <= range * range and ((UNIT.RANGE.G or 0) > 0 or Spring.GetGroundHeight(x, z) < 0)
+end
+
 --what the weapons hit: the layers, and W, what is in the water but not under it. A weapon that hits more than one is whole
 --in each of them: read only one
 Toolbox.THREAT_LAYERS = { "G", "A", "S", "W" } ---@type string[]

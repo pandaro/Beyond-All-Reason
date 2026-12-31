@@ -148,9 +148,9 @@ end
 function BuildersTM:victoryTower(builder, WON)
 	local statictm = self.ai.statictm
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		local range = CARD.UNIT.RANGE.G
 		local light = CARD.x and not CARD.finished and statictm:classOf(CARD.UNIT.defId) == "light"
-		if light and Toolbox.DistanceSquared(CARD.x, CARD.z, WON.x, WON.z) <= range * range then
+		local squared = light and Toolbox.DistanceSquared(CARD.x, CARD.z, WON.x, WON.z)
+		if squared and Toolbox.Guards(CARD.UNIT, WON.x, WON.z, squared) then
 			builder:Assist(CARD.id, false)
 			return true
 		end
@@ -177,9 +177,10 @@ function BuildersTM:victoryMex(builder, LIST, kind)
 			builder:Assist(state, false)
 			return true
 		elseif free and (self.WON.held or self.ai.controlam:SafeTo(builder.UNIT, builder.id, spot.x, spot.z)) then
-			local key, x, z = buildingstm[geo and "TakeGeo" or "TakeSpot"](buildingstm, k, defID, builder.id)
+			local madeID = self:DefAt(builder, defID, spot.x, spot.z) --a geothermal in the water has its twin
+			local key, x, z = buildingstm[geo and "TakeGeo" or "TakeSpot"](buildingstm, k, madeID, builder.id)
 			if key then
-				builder:Build(kind, key, defID, x, z)
+				builder:Build(kind, key, madeID, x, z)
 				return true
 			elseif not geo then
 				self.wonRefused = self.wonRefused or Spring.GetGameFrame()

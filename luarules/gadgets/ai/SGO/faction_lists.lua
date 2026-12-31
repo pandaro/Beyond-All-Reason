@@ -12,7 +12,7 @@
 ---@field wind string the wind generator, instead of the solar on a windy map
 ---@field storage string the energy storage
 ---@field nano string the nano turret, that the builders build
----@field tide string the tidal generator, in the water: only the commander builds it
+---@field tide string the tidal generator, in the water: the commander and the builders of the water build it
 ---@field mstorage string the metal storage
 ---@field converter string the energy converter, that turns energy into metal
 ---@field radar string the radar tower
@@ -108,7 +108,61 @@ FactionLists = {
 	},
 }
 
---name -> its kind in FactionLists, of every side: a team may have builders and buildings of other sides (given), so what
+--the sea as the land (order 147, pandaro: "let us make it the same as on land"): a building of the land -> its twin, the
+--same one in the water. Where a rule makes the one of the land, in the water it makes the twin (BuildersTM:DefOf,
+--BuildersTM:DefAt), that counts as it everywhere: the twin has its kind (BuildingKinds) and its class (TowerClasses), and
+--nobody else knows of the water. The light tower is always the torpedo launcher (pandaro: "or you do not defend
+--yourself"). A building that is not here has no twin: the solars, the wind, the advanced fusion, the towers medium,
+--special and of level 2, the guns; nothing is made in its place. Legion has no heavy antiair in the water
+---@type table<string, string>
+WaterTwins = {
+	armllt = "armtl",
+	armhlt = "armfhlt",
+	armrl = "armfrt",
+	armcir = "armfrock",
+	armflak = "armfflak",
+	armnanotc = "armnanotcplat",
+	armrad = "armfrad",
+	armmakr = "armfmkr",
+	armmmkr = "armuwmmm",
+	armestor = "armuwes",
+	armmstor = "armuwms",
+	armmoho = "armuwmme",
+	armfus = "armuwfus",
+	armgeo = "armuwgeo",
+	armageo = "armuwageo",
+	corllt = "cortl",
+	corhlt = "corfhlt",
+	corrl = "corfrt",
+	corerad = "corfrock",
+	corflak = "corenaa",
+	cornanotc = "cornanotcplat",
+	corrad = "corfrad",
+	cormakr = "corfmkr",
+	cormmkr = "coruwmmm",
+	corestor = "coruwes",
+	cormstor = "coruwms",
+	cormoho = "coruwmme",
+	corfus = "coruwfus",
+	corgeo = "coruwgeo",
+	corageo = "coruwageo",
+	leglht = "legtl",
+	legmg = "legfmg",
+	legrl = "legfrl",
+	legflak = "leganavalaaturret",
+	legnanotc = "legnanotcplat",
+	legrad = "legfrad",
+	legeconv = "legfeconv",
+	legadveconv = "leganavaleconv",
+	legestor = "leguwestore",
+	legmstor = "leguwmstore",
+	legmoho = "leganavalmex",
+	legfus = "leganavalfusion",
+	leggeo = "leguwgeo",
+	legageo = "leganavaladvgeo",
+}
+
+--name -> its kind in FactionLists, of every side, a twin (WaterTwins) the kind of the one of the land: a team may have builders and buildings of other sides (given), so what
 --a builder makes is asked by the kind (BuildersTM:DefOf) and what the team has is counted by it (BuildingsTM:countIn)
 ---@type table<string, string>
 BuildingKinds = {}
@@ -116,6 +170,9 @@ for _, FACTION in pairs(FactionLists) do
 	for kind, name in pairs(FACTION) do
 		BuildingKinds[name] = kind
 	end
+end
+for name, twin in pairs(WaterTwins) do
+	BuildingKinds[twin] = BuildingKinds[name]
 end
 
 --the guns that a builder with nothing to do makes far from what they fire at (order 131, pandaro, till the plasma has a
@@ -130,7 +187,7 @@ end
 --that hides, and heavy of level 2. Of the air: airlight, airheavy of level 1; flak of level 2.
 --A tower that is not here is never voted: the plasma is a gun of LongGuns, the antiair of middle size (armferret,
 --cormadsam, legrhapsis; pandaro) and the one of long range of level 2 are never made. Who makes which:
---StaticTM:Vote, static_air.lua
+--StaticTM:Vote, static_air.lua. The twins (WaterTwins) are added below, with the class of the one of the land
 ---@type table<string, string> name -> class
 TowerClasses = {
 	armllt = "light",
@@ -160,3 +217,6 @@ TowerClasses = {
 	corflak = "flak",
 	legflak = "flak",
 }
+for name, twin in pairs(WaterTwins) do
+	TowerClasses[twin] = TowerClasses[name]
+end

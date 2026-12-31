@@ -314,7 +314,9 @@ end
 
 local function isPoint(CARD) --a building of the alliance is a point of the line
 	local UNIT = CARD.UNIT
-	return CARD.finished and CARD.x and (UNIT.category == "mex" or UNIT.category == "turret" and UNIT.RANGE.G > 0)
+	return CARD.finished
+		and CARD.x
+		and (UNIT.category == "mex" or UNIT.category == "turret" and Toolbox.GuardRange(UNIT) > 0)
 end
 
 --a building of the team is dead, if it was a point on the line of the alliance and was destroyed: with no health left,

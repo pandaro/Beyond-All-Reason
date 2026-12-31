@@ -23,6 +23,8 @@
 --  apart   far from our towers of the same type: 0 under TOWER_APART, 1 from its range up (apartItem)
 --  away    far from the closest group of the enemies of the ground known: the distance / the most of the places voted;
 --          1 with none
+--A tower voted in a cell of the water is the twin of the water (BuildersTM:DefAt, order 147), with its own range and cost. A
+--torpedo launcher covers only what is in the water (Toolbox.Guards): on land it closes no breach nor choke
 --The three metres (line, near, away) are the same for every tower. The distances of line and near are of the centres of
 --the cells. Of two as voted: the cheaper, then the closer to the builder, then the lowest IDs (better)
 
@@ -31,6 +33,7 @@ local BALANCE_TOP = 1 --the balance over which no tower
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
+local spGetGroundHeight = Spring.GetGroundHeight
 
 function StaticTM:initVote() --tables used again by every vote
 	self.VOTE_D = {} ---@type table<integer, number?> candidate cell -> cells from the section
@@ -198,10 +201,11 @@ function StaticTM:treadCells()
 	self.treadCount = count
 end
 
-function StaticTM:treadItem(x, z, range) --the best share of the cells of treadCells a tower of range at x, z covers
+--wet: a torpedo launcher, that covers only what is in the water; as in the items below
+function StaticTM:treadItem(x, z, range, wet) --the best share of the cells of treadCells a tower of range at x, z covers
 	local best, XS, ZS, VS = 0, self.TREAD_X, self.TREAD_Z, self.TREAD_V
 	for k = 1, self.treadCount do
-		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range and (not wet or spGetGroundHeight(XS[k], ZS[k]) < 0) then
 			best = math.max(best, VS[k])
 		end
 	end
@@ -265,20 +269,20 @@ function StaticTM:isRed(x, z) --a bot of the enemy comes to x, z (StaticAM:Reach
 	return i ~= nil and self.ai.staticam:Reached(i)
 end
 
-function StaticTM:mexItem(x, z, range) --1 if a tower of range at x, z covers one of redExtractors
+function StaticTM:mexItem(x, z, range, wet) --1 if a tower of range at x, z covers one of redExtractors
 	local XS, ZS = self.MEX_X, self.MEX_Z
 	for k = 1, self.mexCount do
-		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range and (not wet or spGetGroundHeight(XS[k], ZS[k]) < 0) then
 			return 1
 		end
 	end
 	return 0
 end
 
-function StaticTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
+function StaticTM:breachItem(x, z, range, wet) --1 if a tower of range at x, z covers a cell of the open breach
 	local XS, ZS = self.BREACH.X, self.BREACH.Z
 	for k = 1, self.BREACH.count do
-		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range and (not wet or spGetGroundHeight(XS[k], ZS[k]) < 0) then
 			return 1
 		end
 	end
@@ -287,14 +291,14 @@ end
 
 --the best part of the width of a choke not covered that a tower of range covers, times the narrowest width over its
 --width (order 83, see the top)
-function StaticTM:chokeItem(x, z, range)
+function StaticTM:chokeItem(x, z, range, wet)
 	local CHOKES = self.CHOKES
 	local best, XS, ZS, WS, narrowest = 0, CHOKES.X, CHOKES.Z, CHOKES.W, math.huge
 	for k = 1, CHOKES.count do
 		narrowest = math.min(narrowest, WS[k])
 	end
 	for k = 1, CHOKES.count do
-		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range and (not wet or spGetGroundHeight(XS[k], ZS[k]) < 0) then
 			best = math.max(best, narrowest / WS[k] * math.min(2 * range / WS[k], 1))
 		end
 	end
@@ -305,7 +309,9 @@ function StaticTM:fortMetal(x, z) --the metal of the towers of the ground of our
 	local metal = 0
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
 		if CARD.x and CARD.finished then
-			metal = metal + CARD.UNIT.metalCost * reachPart(CARD.UNIT.RANGE.G, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2)
+			metal = metal
+				+ CARD.UNIT.metalCost
+					* reachPart(Toolbox.GuardRange(CARD.UNIT), (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2)
 		end
 	end
 	return metal
@@ -367,7 +373,7 @@ function StaticTM:Vote(builder, onlyDefID)
 		local out = onlyDefID and defID ~= onlyDefID or not onlyDefID and self:classOf(defID) == "light" --order 96
 		local heavy = self:classOf(defID) == "heavy"
 		BLOCKED[defID] = out or heavy and (blocked or not self:held(DEFS[defID]))
-		longest = BLOCKED[defID] and longest or math.max(longest, DEFS[defID].RANGE.G)
+		longest = BLOCKED[defID] and longest or math.max(longest, Toolbox.GuardRange(DEFS[defID]))
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
 	end
@@ -413,10 +419,12 @@ function StaticTM:Vote(builder, onlyDefID)
 		local middle, nano = StaticTM.MiddleBold(p, bold), self:nanoItem(POS.x, POS.z)
 		local away = ratio and self:enemyAway(POS.x, POS.z) ---@type number?
 		local distance = (POS.x - builderX) ^ 2 + (POS.z - builderZ) ^ 2
-		for _, defID in ipairs(ALL) do
-			local UNIT = DEFS[defID]
-			local range = UNIT.RANGE.G
-			if ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
+		local inWater = ratio and spGetGroundHeight(POS.x, POS.z) < 0
+		for _, landID in ipairs(ALL) do
+			if ratio and not BLOCKED[landID] and (ratio < BALANCE_BIG or not BIG[landID] or SPECIAL[landID]) then
+				local defID = inWater and self.ai.builderstm:DefAt(builder, landID, POS.x, POS.z) or landID
+				local UNIT = DEFS[defID]
+				local range, wet = Toolbox.GuardRange(UNIT), (UNIT.RANGE.G or 0) <= 0
 				count = count + 1
 				nearFar, awayFar = math.max(nearFar, fromBuilder), math.max(awayFar, away or 0)
 				if self.VOTE_ALONG[i] and fromLine < math.huge then
@@ -427,10 +435,10 @@ function StaticTM:Vote(builder, onlyDefID)
 				V.i, V.defID, V.cost, V.distance = i, defID, UNIT.metalCost, distance
 				V.fromLine, V.fromBuilder, V.fromEnemy = fromLine, fromBuilder, away
 				V.middle, V.balance, V.nano = middle, ratio, nano
-				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
+				V.breach, V.choke = self:breachItem(POS.x, POS.z, range, wet), self:chokeItem(POS.x, POS.z, range, wet)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
-				V.tread = self:treadItem(POS.x, POS.z, range)
-				V.mex = self:mexItem(POS.x, POS.z, range)
+				V.tread = self:treadItem(POS.x, POS.z, range, wet)
+				V.mex = self:mexItem(POS.x, POS.z, range, wet)
 				V.apart = self:apartItem(POS.x, POS.z, defID, range)
 			end
 		end

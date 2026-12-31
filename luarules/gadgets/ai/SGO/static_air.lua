@@ -35,6 +35,7 @@ function StaticTM:Antiair(builder)
 	if not defID then
 		return nil
 	end
+	defID = self.ai.builderstm:DefAt(builder, defID, toX, toZ) --in the water its twin (order 147)
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
 	local key, placeX, placeZ = self:PlaceWithin("outpost", defID, builder, toX, toZ, range, "A")
 	--too close to another one, ahead of the line, or where the builder would flee (order 95, as BuildersTM:dropUnsafe: else it flees, comes back

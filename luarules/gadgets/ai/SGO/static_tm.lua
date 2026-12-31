@@ -215,11 +215,12 @@ function StaticTM:PushTower(builder, x, z)
 		local POS = grid.CELLS[i].POS
 		local may = mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, POS.x, POS.z)
 		if may and self.ai.enemyam:TowersAt(POS.x, POS.z, builderstm.BUILDER) <= 0 then
+			local madeID = self.VOTES[n].defID
 			local key, placeX, placeZ =
-				placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G", true)
+				placementtm:PlaceInCell("outpost", madeID, builder.id, builder.UNIT, i, "G", true)
 			if key then
 				self:voteLine(n, count, false, builder)
-				return key, defID, placeX, placeZ
+				return key, madeID, placeX, placeZ
 			end
 		end
 	end
@@ -245,11 +246,11 @@ function StaticTM:PairTower(builder, x, z)
 		local PAIR = self.VOTES[n]
 		if PAIR.breach > 0 or PAIR.choke > 0 then
 			why = "noplace"
-			local key, placeX, placeZ = self:PairPlace(builder, defID, PAIR.i)
+			local key, placeX, placeZ = self:PairPlace(builder, PAIR.defID, PAIR.i)
 			if key then
 				self:voteLine(n, count, false, builder)
 				why = PAIR.breach > 0 and (PAIR.choke > 0 and "both" or "breach") or "choke"
-				return key, defID, placeX, placeZ, why, PAIR.i
+				return key, PAIR.defID, placeX, placeZ, why, PAIR.i
 			end
 		end
 	end
@@ -286,15 +287,15 @@ function StaticTM:AreaTower(builder, x, z, radius)
 	self.voteAreaR = nil
 	for n = 1, count do
 		local V = self.VOTES[n]
-		local i = V.i
+		local i, madeID = V.i, V.defID
 		local POS = grid.CELLS[i].POS
 		local may = self:covers(V) and commandertm:MayWork(builder.id, POS.x, POS.z)
-		may = may and builderstm:mayDefend(builder, defID, POS.x, POS.z)
+		may = may and builderstm:mayDefend(builder, madeID, POS.x, POS.z)
 		if may and self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z) then
-			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
+			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", madeID, builder.id, builder.UNIT, i, "G")
 			if key then
 				self:voteLine(n, count, false, builder)
-				return key, defID, placeX, placeZ
+				return key, madeID, placeX, placeZ
 			end
 		end
 	end
@@ -314,7 +315,7 @@ function StaticTM:RetreatTower(builder)
 			best, least = k, distance
 		end
 	end
-	local defID = self.ai.builderstm:DefOf(builder, "llt")
+	local defID = self.ai.builderstm:DefOf(builder, "llt", XS[best], ZS[best])
 	if best == 0 or not defID then
 		return nil
 	end
@@ -515,6 +516,10 @@ end
 
 -- the towers of a builder
 
+--the towers in the water (order 147, pandaro: as on land): a ship makes only the ones of the water, that are the twins of
+--WaterTwins (byCost); who makes both, a land builder, chooses among the ones of the land, and where the place is in
+--water deep enough makes the twin of the one chosen (BuildersTM:DefAt, in Vote and Antiair)
+
 function StaticTM:classOf(defID) --the class of a tower (TowerClasses); nil if it is no tower that we make
 	return TowerClasses[self.ai.armygm.DEFS[defID].name]
 end
@@ -530,7 +535,8 @@ function StaticTM:expanderTower(builder)
 	end
 end
 
---the towers with a class (TowerClasses) that a builder of type BUILDER makes and that hit the layer, not forbidden by the game, by their metal
+--the towers with a class (TowerClasses) that a builder of type BUILDER makes and that hit the layer (on the ground: a
+--range of Toolbox.GuardRange), of the water for a ship, of the land for the others, not forbidden by the game, by their metal
 --cost, the cheapest first (of two, the lowest def ID); once a builder and a layer, with a line [SGO tactic] towers
 function StaticTM:byCost(BUILDER, layer)
 	local BY_LAYER = self.BY_COST[BUILDER.defId] or {}
@@ -539,9 +545,12 @@ function StaticTM:byCost(BUILDER, layer)
 		return BY_LAYER[layer]
 	end
 	local DEFS, UNITS, ALL, NAMES = self.ai.armygm.DEFS, self.ai.armygm.UNITS, {}, {}
+	local ship = self.ai.mapgm:Swims(BUILDER.mtype)
 	for _, name in ipairs(BUILDER.BUILDS) do
 		local UNIT = TowerClasses[name] and UNITS[name] ---@type table?
 		local hits = UNIT and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0
+		hits = hits or UNIT and layer == "G" and (UNIT.RANGE.G or 0) == 0 and Toolbox.GuardRange(UNIT) > 0
+		hits = hits and (UNIT.needsWater == true) == ship
 		if hits and not Toolbox.IsForbidden(self.teamId, UNIT.defId, BUILDER.defId) then
 			ALL[#ALL + 1] = UNIT.defId
 		end

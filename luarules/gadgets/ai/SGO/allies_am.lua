@@ -378,10 +378,23 @@ function AlliesAM:List(teamId, key)
 	return TEAM_LISTS and TEAM_LISTS[key] or EMPTY
 end
 
---a building of the team with the key (List) is finished; with layer, one with a range on it
+local function rangeOn(UNIT, layer) --of a tower on the layer; on the ground the one of Toolbox.GuardRange
+	return layer == "G" and Toolbox.GuardRange(UNIT) or UNIT.RANGE[layer]
+end
+
+--x, z, so far from a tower of type UNIT (squared), is in its range on the layer; on the ground Toolbox.Guards
+local function inRange(UNIT, layer, x, z, squared)
+	if layer == "G" then
+		return Toolbox.Guards(UNIT, x, z, squared)
+	end
+	local range = UNIT.RANGE[layer]
+	return range > 0 and squared <= range * range
+end
+
+--a building of the team with the key (List) is finished; with layer, one with a range on it (rangeOn)
 function AlliesAM:HasFinished(teamId, key, layer)
 	for _, CARD in ipairs(self:List(teamId, key)) do
-		if CARD.finished and (not layer or CARD.UNIT.RANGE[layer] > 0) then
+		if CARD.finished and (not layer or rangeOn(CARD.UNIT, layer) > 0) then
 			return true
 		end
 	end
@@ -438,16 +451,12 @@ function AlliesAM:NanoDistance(teamId, x, z)
 	return least < math.huge and math.sqrt(least) or -1
 end
 
-local function inRange(CARD, layer, x, z)
-	local range = CARD.UNIT.RANGE[layer]
-	return range > 0 and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= range * range
-end
-
 --a tower of the team (the category turret of ArmyGM), built or under way and in its place, has x, z in range on the layer;
 --with finished, a tower finished only (order 53)
 function AlliesAM:TeamCovers(teamId, layer, x, z, finished)
 	for _, CARD in ipairs(self:List(teamId, "turret")) do
-		if CARD.x and (CARD.finished or not finished) and inRange(CARD, layer, x, z) then
+		local there = CARD.x and (CARD.finished or not finished)
+		if there and inRange(CARD.UNIT, layer, x, z, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2) then
 			return true
 		end
 	end
@@ -609,8 +618,7 @@ function AlliesAM:Planned(teamId, layer, x, z)
 	local DEFS = self.ai.armygm.DEFS
 	for _, PROMISE in pairs(self.PROMISE_OF) do
 		if PROMISE.tower and PROMISE.team == teamId then
-			local range = DEFS[PROMISE.tower].RANGE[layer]
-			if range > 0 and (PROMISE.x - x) ^ 2 + (PROMISE.z - z) ^ 2 <= range * range then
+			if inRange(DEFS[PROMISE.tower], layer, x, z, (PROMISE.x - x) ^ 2 + (PROMISE.z - z) ^ 2) then
 				return true
 			end
 		end

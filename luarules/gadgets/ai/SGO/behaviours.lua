@@ -68,6 +68,7 @@ for _, FACTION in pairs(FactionLists) do
 	BEHAVIOURS[FACTION.builder] = { BuildersB }
 	BEHAVIOURS[FACTION.lab] = { LabsB }
 	BEHAVIOURS[FACTION.nano] = { NanosB }
+	BEHAVIOURS[WaterTwins[FACTION.nano]] = { NanosB }
 	addLabs(ai.armygm.UNITS[FACTION.commander], false)
 	addAirLabs(ai.armygm.UNITS[FACTION.commander])
 	addAirLabs(ai.armygm.UNITS[FACTION.builder])

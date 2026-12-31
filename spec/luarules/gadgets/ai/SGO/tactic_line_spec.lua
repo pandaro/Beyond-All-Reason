@@ -641,9 +641,9 @@ describe("SGO TacticTM", function()
 			world.lanes[world.grid:RawPosToIndex(800, 500)] = nil
 			local RANGE = world.DEFS[ids.armllt].RANGE
 			local range = RANGE.G
-			RANGE.G = 0 -- a tower of the air
+			RANGE.G, RANGE.W = 0, 0 -- a tower of the air
 			assert.same({}, kinds())
-			RANGE.G = range
+			RANGE.G, RANGE.W = range, range
 			SgoTeam.place(world, 106, "armrad", 1, 610, 500) -- at 190, under half the reach
 			assert.same({}, kinds())
 		end)

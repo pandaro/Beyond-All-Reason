@@ -5,7 +5,8 @@ shard_include("faction_lists")
 --what our turrets cover, of AIs and humans, methods of AlliesAM: finish and remove tell which come and go; and whether a
 --point is covered, or will be (Covered), or held by a tower finished (HoldsPlace), and the defence of a cell (CellDefence);
 --how far the closest radar is (RadarDistance), and the closest tower of the ground (TowerDistance). The guns of LongGuns
---cover nothing
+--cover nothing. On the ground a torpedo launcher counts too, for the places in the water (Toolbox.Guards, order 147); not
+--in COVER, that goes by the layers
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
@@ -60,8 +61,7 @@ local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground, n
 	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= TOWER_KEY or LongGuns[UNIT.name] then
 		return 0
 	end
-	local range = UNIT.RANGE.G
-	return range > 0 and (x - POS.x) ^ 2 + (z - POS.z) ^ 2 <= range * range and UNIT.metalCost or 0
+	return Toolbox.Guards(UNIT, POS.x, POS.z, (x - POS.x) ^ 2 + (z - POS.z) ^ 2) and UNIT.metalCost or 0
 end
 
 --the defence of the ground of the cell i for the team (order 39): the metal of the towers of the ground that reach its
@@ -113,7 +113,7 @@ function AlliesAM:TowerDistance(x, z, finished)
 	local least = math.huge
 	for _, team in ipairs(self.TEAMS) do
 		for _, CARD in ipairs(self:List(team, TOWER_KEY)) do
-			if CARD.x and (CARD.finished or not finished) and (CARD.UNIT.RANGE.G or 0) > 0 then
+			if CARD.x and (CARD.finished or not finished) and Toolbox.GuardRange(CARD.UNIT) > 0 then
 				least = math.min(least, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2)
 			end
 		end
@@ -121,7 +121,7 @@ function AlliesAM:TowerDistance(x, z, finished)
 	if not finished then
 		local DEFS = self.ai.armygm.DEFS
 		for _, PROMISE in pairs(self.PROMISE_OF) do
-			if PROMISE.tower and (DEFS[PROMISE.tower].RANGE.G or 0) > 0 then
+			if PROMISE.tower and Toolbox.GuardRange(DEFS[PROMISE.tower]) > 0 then
 				least = math.min(least, (PROMISE.x - x) ^ 2 + (PROMISE.z - z) ^ 2)
 			end
 		end

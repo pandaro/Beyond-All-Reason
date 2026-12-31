@@ -140,11 +140,13 @@ function BuildingsTM:Init()
 	--the places of FAILED that are given (LastChoice): 0 none, 1 the ones not in TRIED, 2 all
 	self.choice, self.TRIED = 0, nil ---@type integer, table<integer, true?>?
 	self.forgiven = 0 ---@type integer how many times places of FAILED were as the others again (StaticTM:airOpen)
-	self.NANOS = {} ---@type table<integer, number?> unit def ID of a nano turret of FactionLists -> its build distance
+	self.NANOS = {} ---@type table<integer, number?> unit def ID of a nano turret of FactionLists, or its twin -> its build distance
 	for _, FACTION in pairs(FactionLists) do
-		local UNIT = self.ai.armygm.UNITS[FACTION.nano] ---@type table?
-		if UNIT then
-			self.NANOS[UNIT.defId] = UNIT.buildDistance or 0
+		for _, name in ipairs({ FACTION.nano, WaterTwins[FACTION.nano] }) do
+			local UNIT = self.ai.armygm.UNITS[name] ---@type table?
+			if UNIT then
+				self.NANOS[UNIT.defId] = UNIT.buildDistance or 0
+			end
 		end
 	end
 	self.KINDS = {} ---@type table<integer, string?> unit def ID -> its kind in FactionLists, of every side (countIn)

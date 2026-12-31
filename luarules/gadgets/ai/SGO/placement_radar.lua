@@ -39,7 +39,7 @@ function PlacementTM:RadarPlaces(defID)
 		end
 	end
 	for _, CARD in ipairs(self.ai.alliesam:List(self.ai.id, "turret")) do
-		if CARD.finished and CARD.x and CARD.UNIT.RANGE.G > 0 and tactictm:MayWork(CARD.x, CARD.z) then
+		if CARD.finished and CARD.x and Toolbox.GuardRange(CARD.UNIT) > 0 and tactictm:MayWork(CARD.x, CARD.z) then
 			add("tower", CARD.x, CARD.z)
 		end
 	end
