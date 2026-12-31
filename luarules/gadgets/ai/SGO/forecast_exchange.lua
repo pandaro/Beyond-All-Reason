@@ -13,6 +13,8 @@
 --The two corrections of the expected exchange, one of the place (its cell) and one of the team, by the deviation
 --(ForecastTM.Corrected); 1 before. At the arrival and at the
 --end both count from what they were at the start: a forecast counts once
+--Beside it, the black box only (order 149, pandaro): the same with what is given and taken halfway (Halfway), with a
+--correction of the team of its own (halfFix); at the end of the lines (half...)
 --Before a push (order 146, pandaro), at every start and at every target that the guess stops (pushstop), a line pushlook:
 --what the alliance lost there lately (DamageAM: DAMAGE, that fades), the last push of the team on that cell (LAST_PUSH: one for
 --every target a push had) and three guesses of the enemy side by side, each with its ratio, that ratio over the bar and
@@ -24,6 +26,7 @@ function ForecastTM:initExchange()
 	--of now (PhaseEnds), place, team: the corrections at its start (nil: none)
 	self.FORECAST = nil ---@type table?
 	self.PLACE_FIX, self.teamFix = {}, nil ---@type table<integer, number?>, number?
+	self.halfFix = nil ---@type number? teamFix with the exchange halfway
 	--of the last push of the team on the cell: ours at its start, the exchange, how it ended (why) and when (frame)
 	self.LAST_PUSH = {} ---@type table<integer, table?>
 end
@@ -35,6 +38,14 @@ function ForecastTM.Lanchester(ours, theirs)
 		return theirs, ours - left
 	end
 	return theirs - left, ours
+end
+
+--the same, halfway between that law, where all fire together, and the linear one, one against one: each gives as much as it
+--takes, till the smaller is no more (order 149, pandaro: by the law alone what we take is less than half of the true one)
+function ForecastTM.Halfway(ours, theirs)
+	local gives, takes = ForecastTM.Lanchester(ours, theirs)
+	local least = math.min(ours, theirs)
+	return (gives + least) / 2, (takes + least) / 2
 end
 
 local function exchangeOf(there, dealt, hurt) --as readAt; nil with no enemy there
@@ -69,6 +80,11 @@ function ForecastTM:Starts(where, LINE, x, z, com, frame)
 		place = self.PLACE_FIX[i],
 		team = self.teamFix,
 	}
+	if DebugGM.BLACKBOX then
+		local F = self.FORECAST
+		F.halfGives, F.halfTakes = ForecastTM.Halfway(READ.ours, guess)
+		F.halfTeam = self.halfFix
+	end
 	self:exchangeLine("start", frame, "")
 end
 
@@ -112,6 +128,7 @@ function ForecastTM:Look(where, event, why, LINE, frame)
 		self.PLACE_FIX[F.i] or 1,
 		self.teamFix or 1
 	)
+	self:halfLook(F, dealt, hurt)
 	self:exchangeLine(event, frame, text)
 	if event == "end" then
 		if where == "push" and DebugGM.BLACKBOX then --of PushLook
@@ -122,10 +139,25 @@ function ForecastTM:Look(where, event, why, LINE, frame)
 	end
 end
 
+function ForecastTM:halfLook(F, dealt, hurt) --the deviation of the exchange halfway, and its correction of the team; as Look
+	if not DebugGM.BLACKBOX or not F.halfGives then
+		return
+	end
+	local expected = exchangeOf(F.guess, F.halfGives, F.halfTakes)
+	F.halfDeviation = nil
+	if expected and dealt + hurt > 0 then
+		F.halfDeviation = exchangeOf(F.guess, dealt, hurt) / expected
+		self.halfFix = ForecastTM.Corrected(F.halfTeam, F.halfDeviation)
+	end
+end
+
 --"[SGO bb] <frame> <team> forecast event=start where=push cell=812 ours=5000 read=2000 guess=3000 expdealt=3000 exptaken=1000
 --expected=1.500 fixplace=1.000 fixteam=0.900 byplace=1.500 byteam=1.350": the exchange expected (-1 with no enemy there), the two
 --corrections of now and the exchange as each one corrects it; event=arrive and end repeat them, with " why=exit seconds=48
---dealt=2500 taken=1800 exchange=1.146 deviation=0.764 newplace=0.764 newteam=0.832" (Look)
+--dealt=2500 taken=1800 exchange=1.146 deviation=0.764 newplace=0.764 newteam=0.832" (Look). Last, of all: " halfdealt=2500
+--halftaken=1500 halfexpected=1.222 halffixteam=1.000 halfdeviation=0.938 halfnewteam=0.969", the exchange halfway: what is
+--given and taken, the exchange expected, its correction of the team at the start, the deviation (-1.000 at the start) and the
+--correction now
 function ForecastTM:exchangeLine(event, frame, extra)
 	if not DebugGM.BLACKBOX then
 		return
@@ -150,7 +182,16 @@ function ForecastTM:exchangeLine(event, frame, extra)
 		expected > 0 and expected * place or -1,
 		expected > 0 and expected * team or -1
 	)
-	DebugGM.BB(frame, self.teamId, "forecast", text .. extra)
+	local half = string.format(
+		" halfdealt=%d halftaken=%d halfexpected=%.3f halffixteam=%.3f halfdeviation=%.3f halfnewteam=%.3f",
+		F.halfGives or 0,
+		F.halfTakes or 0,
+		F.halfGives and exchangeOf(F.guess, F.halfGives, F.halfTakes) or -1,
+		F.halfTeam or 1,
+		F.halfDeviation or -1,
+		self.halfFix or 1
+	)
+	DebugGM.BB(frame, self.teamId, "forecast", text .. extra .. half)
 end
 
 --of the enemy guessed at a target: ours over it times the trust, that over the bar (99 at most) and if it is over it, as
@@ -164,8 +205,8 @@ end
 
 --"[SGO bb] <frame> <team> pushlook event=stop cell=812 lostcell=120 lostnear=300 lastmin=4.5 lastours=5000 lastexchange=0.700
 --lastend=exit ours=1200 read=0 trust=0.95 bar=1.400 guess=900 ratio=1.27 over=0.90 goes=no hitguess=900 hitratio=1.27
---hitover=0.90 hitgoes=no fixteam=0.800 fixguess=1125 fixratio=1.01 fixover=0.72 fixgoes=no" (see the top), event=start or
---stop: the metal lost in the cell and with the ones around it; the minutes since the last push there ended, what it
+--hitover=0.90 hitgoes=no fixteam=0.800 fixguess=1125 fixratio=1.01 fixover=0.72 fixgoes=no halfteam=0.950 halfguess=947
+--halfratio=1.20 halfover=0.86 halfgoes=no" (see the top; half: with the correction of the team halfway), event=start or stop: the metal lost in the cell and with the ones around it; the minutes since the last push there ended, what it
 --had, its exchange (-1 with no enemy there) and its end (lastmin=-1.0, none with no push there); what we would have there, the
 --enemy read, the trust and the bar (twice holdRatio: barOf)
 function ForecastTM:PushLook(event, LINE, T, frame)
@@ -201,5 +242,9 @@ function ForecastTM:PushLook(event, LINE, T, frame)
 	text = text .. guessText(" hitguess=%d hitratio=%.2f hitover=%.2f hitgoes=%s", hit, ours, T.trust, bar)
 	text = text .. string.format(" fixteam=%.3f", fix)
 	text = text .. guessText(" fixguess=%d fixratio=%.2f fixover=%.2f fixgoes=%s", T.guess / fix, ours, T.trust, bar)
+	local half = self.halfFix or 1
+	text = text .. string.format(" halfteam=%.3f", half)
+	text = text
+		.. guessText(" halfguess=%d halfratio=%.2f halfover=%.2f halfgoes=%s", T.guess / half, ours, T.trust, bar)
 	DebugGM.BB(frame, self.teamId, "pushlook", text)
 end

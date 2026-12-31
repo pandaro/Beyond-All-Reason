@@ -849,7 +849,29 @@ describe("SGO tactic_target", function()
 					way("ratio", cell(1, 3), 1000, 0, 0, 0, "6.00")
 					-- net: 5, 4.9 not won, 4.5 the best at 5.5, 4.4 + 1 is under it; ratio: 5 + 1, no other may be over it
 					assert.is_truthy(line:find(" netcount=3 ", 1, true), line)
-					assert.is_truthy(line:find(" ratiocount=1$"), line)
+					assert.is_truthy(line:find(" ratiocount=1 ", 1, true), line)
+				end)
+
+				-- order 149, 2 (pandaro)
+				it("the same ways with what is given and taken halfway", function()
+					FOES = {
+						[cell(1, 3)] = { 1000, 0, 5, 0 },
+						[cell(2, 3)] = { 1000, 600, 4.5, 1 }, -- gives 600, takes (200 + 600) / 2
+						[cell(3, 3)] = { 1000, 280, 4.4, 0.1 }, -- 280, (40 + 280) / 2: 120 of 200
+						[cell(4, 3)] = { 1000, 1250, 4.9, 1 }, -- gives (500 + 1000) / 2, takes 1000
+					}
+					tactictm.barOf = function()
+						return 0.2
+					end
+					local _, line = chosen("gather")
+					local NOW = " halfmost=200 halfnowcell=%d halfnowkind=%%S* halfnowours=1000 halfnowtheirs=0 halfnowgives=0"
+						.. " halfnowtakes=0 halfnowvote=5.00 "
+					assert.is_truthy(line:find(" ratiocount=1" .. NOW:format(cell(1, 3))), line)
+					local NET = " halfnetcell=%d halfnetkind=%%S+ halfnetours=1000 halfnettheirs=600 halfnetgives=600"
+						.. " halfnettakes=400 halfnetvote=5.50 "
+					assert.is_truthy(line:find(NET:format(cell(2, 3))), line)
+					local RATIO = " halfratiocell=%d .* halfratiovote=6.00 halfratiocount=1$"
+					assert.is_truthy(line:find(RATIO:format(cell(1, 3))), line)
 				end)
 
 				it("the choice does not change, nor the count of the target; none on the march", function()

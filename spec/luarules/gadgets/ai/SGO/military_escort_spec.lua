@@ -2903,20 +2903,33 @@ describe("SGO military_escort", function()
 				assert.same({ 0, 0 }, { Lanchester(5, 0) })
 			end)
 
+			-- order 149, 2 (pandaro)
+			it("halfway to the linear law: half of the smaller of the two more, half of what the law says", function()
+				local Halfway = world.ai.forecasttm.Halfway
+				assert.same({ 3, 2 }, { Halfway(5, 3) })
+				assert.same({ 2, 3 }, { Halfway(3, 5) })
+				assert.same({ 4, 4 }, { Halfway(4, 4) })
+				assert.same({ 0, 0 }, { Halfway(5, 0) })
+			end)
+
 			it("as expected: the deviation is 1 and the corrections stay, over all the phases", function()
 				goes()
 				local start = "where=push cell=9 ours=500 read=300 guess=300 expdealt=300 exptaken=100 expected=1.500"
 				local none = " fixplace=1.000 fixteam=1.000 byplace=1.500 byteam=1.500"
-				assert.equal("event=start " .. start .. none, last("start"))
+				local half = " halfdealt=300 halftaken=200 halfexpected=1.200 halffixteam=1.000"
+				local before = half .. " halfdeviation=-1.000 halfnewteam=1.000"
+				assert.equal("event=start " .. start .. none .. before, last("start"))
 				trades(200, 50)
 				tactictm:pushArrives(LINE, 400)
 				local arrived =
 					" why=arrive seconds=10 dealt=200 taken=50 exchange=1.429 deviation=0.952 newplace=0.952 newteam=0.952"
+				arrived = arrived .. half .. " halfdeviation=1.190 halfnewteam=1.190"
 				assert.equal("event=arrive " .. start .. none .. arrived, last("arrive"))
 				trades(100, 50) -- the counts of the phase started again
 				tactictm:pushEnd(LINE, "leave", 1000, 0)
 				local over =
 					" why=leave seconds=30 dealt=300 taken=100 exchange=1.500 deviation=1.000 newplace=1.000 newteam=1.000"
+				over = over .. half .. " halfdeviation=1.250 halfnewteam=1.250" -- 1.5 for 1.2
 				assert.equal("event=end " .. start .. none .. over, last("end"))
 				assert.is_nil(world.ai.forecasttm.FORECAST)
 			end)
@@ -2930,16 +2943,19 @@ describe("SGO military_escort", function()
 					goes()
 					trades(0, 300) -- 300 / 600 for 1.5
 					tactictm:pushEnd(LINE, "exit", 300, 0)
-					assert.truthy(last("end"):find("exchange=0.500 deviation=0.333 newplace=0.667 newteam=0.667$"))
+					assert.truthy(last("end"):find("exchange=0.500 deviation=0.333 newplace=0.667 newteam=0.667 "))
+					-- 1.5 for 1.2, then 0.5 for 1.2: half of 1.25 and half of 0.417
+					assert.truthy(last("end"):find(" halffixteam=1.250 halfdeviation=0.417 halfnewteam=0.833$"))
 					goes()
 					assert.truthy(
-						last("start"):find("expected=1.500 fixplace=0.667 fixteam=0.667 byplace=1.000 byteam=1.000$")
+						last("start"):find("expected=1.500 fixplace=0.667 fixteam=0.667 byplace=1.000 byteam=1.000 ")
 					)
 					tactictm:pushEnd(LINE, "exit", 400, 0) -- no blow: nothing was measured
-					assert.truthy(last("end"):find("exchange=1.000 deviation=%-1.000 newplace=0.667 newteam=0.667$"))
+					assert.truthy(last("end"):find("exchange=1.000 deviation=%-1.000 newplace=0.667 newteam=0.667 "))
+					assert.truthy(last("end"):find(" halfdeviation=%-1.000 halfnewteam=0.833$"))
 					goes({ 6 }) -- another place
 					assert.truthy(
-						last("start"):find("cell=12 .* fixplace=1.000 fixteam=0.667 byplace=1.500 byteam=1.000$")
+						last("start"):find("cell=12 .* fixplace=1.000 fixteam=0.667 byplace=1.500 byteam=1.000 ")
 					)
 				end
 			)
@@ -2950,6 +2966,7 @@ describe("SGO military_escort", function()
 				trades(0, 300) -- 300 / 600 for 1.5
 				tactictm:pushEnd(LINE, "exit", 300, 0)
 				assert.near(1 / 3, world.ai.forecasttm.teamFix, 1e-6)
+				assert.is_nil(world.ai.forecasttm.halfFix) -- of the black box alone
 				tactictm.phase = "line"
 				LINE.anchor, LINE.fighting = 0, true
 				world.ai.forecasttm:FightStarts(LINE, M.newBlob(40, 700, 560, 300), 900)
@@ -3039,14 +3056,16 @@ describe("SGO military_escort", function()
 					.. " hitguess=400 hitratio=1.25 hitover=1.25 hitgoes=yes"
 				local NONE = " fixteam=1.000 fixguess=300 fixratio=1.67 fixover=1.67 fixgoes=yes"
 				local first = "lastmin=-1.0 lastours=-1 lastexchange=-1.000 lastend=none "
-				assert.equal(HEAD .. first .. GUESSES .. NONE, looks("start"))
+				local half = " halfteam=1.000 halfguess=300 halfratio=1.67 halfover=1.67 halfgoes=yes"
+				assert.equal(HEAD .. first .. GUESSES .. NONE .. half, looks("start"))
 				LINE.PHASE.hurt = LINE.PHASE.hurt + 300 -- 300 / 600 for 1.5
 				tactictm:pushEnd(LINE, "exit", 1000, 0)
 				tactictm.memory = nil
 				start(1000 + 1800)
 				local second = "lastmin=1.0 lastours=500 lastexchange=0.500 lastend=exit "
 				local fixed = " fixteam=0.333 fixguess=900 fixratio=0.56 fixover=0.56 fixgoes=no"
-				assert.equal(HEAD .. second .. GUESSES .. fixed, looks("start"))
+				half = " halfteam=0.417 halfguess=720 halfratio=0.69 halfover=0.69 halfgoes=no" -- 0.5 for 1.2
+				assert.equal(HEAD .. second .. GUESSES .. fixed .. half, looks("start"))
 				assert.equal(2, #M.lines(" pushlook "))
 			end)
 
