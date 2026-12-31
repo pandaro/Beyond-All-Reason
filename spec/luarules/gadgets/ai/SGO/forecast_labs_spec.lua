@@ -62,7 +62,8 @@ describe("SGO ForecastTM, what a choice of the labs may give", function()
 					.. HEAD
 					.. now
 					.. "sharemake=0.367 sharenot=0.406 make2=0.367 not2=0.406 make4=0.306 not4=0.375 make6=0.262 not6=0.354"
-					.. " theirsmade=300.0 ourslost=0.0 warminutes=1.0 war2=0.367 war4=0.306",
+					.. " theirsmade=300.0 ourslost=0.0 warminutes=1.0 war2=0.367 war4=0.306"
+					.. " since=-1.0 war1=0.407 oursmade=100.0 again1=-1.000 again2=-1.000",
 			}, lines("t2gap"))
 			cover = 0.5 -- they have half of ours more
 			forecasttm:GapStart(ids.armalab)
@@ -75,10 +76,34 @@ describe("SGO ForecastTM, what a choice of the labs may give", function()
 				.. now
 				.. "sharemake=0.338 sharenot=0.353 make2=0.338 not2=0.353 make4=0.310 not4=0.338 make6=0.286 not6=0.326"
 				.. " theirsmade=150.0 ourslost=0.0 warminutes=2.0 war2=0.338 war4=0.310"
+				.. " since=0.0 war1=0.355 oursmade=50.0 again1=-1.000 again2=-1.000"
 			assert.equal(start, lines("t2gap")[2])
 			forecasttm:GapTurn(3 * MINUTE)
 			labstm:t2Created(ids.armalab)
-			assert.equal(2, #lines("t2gap"))
+			assert.equal(3, #lines("t2gap")) -- the one of the minute, and no other start
+			assert.truthy(lines("t2gap")[3]:find("^event=after lab=armalab .* since=1.0 "))
+		end)
+
+		-- order 149, 4 (pandaro)
+		it("it goes on for five minutes after the lab has started, each time from the armies of then", function()
+			builds()
+			forecasttm:GapTurn(0)
+			world.frame = 900 -- half a minute
+			labstm:t2Created(ids.armalab)
+			for minute = 1, 8 do
+				ours, theirs = 1000 + 30 * minute, 1000 + 100 * minute
+				forecasttm:GapLost(60)
+				forecasttm:GapTurn(minute * MINUTE)
+			end
+			local LINES = lines("t2gap")
+			assert.equal(2 + 5, #LINES)
+			assert.truthy(LINES[3]:find("^event=after .* ours=1030 .* since=0.5 .* again1=%-1.000 again2=%-1.000$"))
+			assert.truthy(LINES[4]:find(" since=1.5 .* again1=%-1.000 "))
+			-- the third minute after: 1090 and 1300; we make 90 a minute and lose 60, they make 100
+			local third = " theirsmade=100.0 ourslost=60.0 warminutes=3.0 war2=0.393 war4=0.333 since=2.5 war1=0.424"
+				.. " oursmade=90.0 again1=0.444 again2=0.434$"
+			assert.truthy(LINES[5]:find(third), LINES[5])
+			assert.truthy(LINES[7]:find(" ours=1150 .* since=4.5 "))
 		end)
 
 		it("the growth is the one of the last five minutes; without an older count nothing is foretold", function()
@@ -109,7 +134,7 @@ describe("SGO ForecastTM, what a choice of the labs may give", function()
 			forecasttm:GapTurn(4 * MINUTE)
 			-- theirs 300 more and 600 dead in 3 minutes; ours 800 - 200 and 1300 + 600, 800 - 400 and 1300 + 1200
 			assert.truthy(
-				lines("t2gap")[3]:find(" theirsmade=300.0 ourslost=100.0 warminutes=3.0 war2=0.240 war4=0.138$"),
+				lines("t2gap")[3]:find(" theirsmade=300.0 ourslost=100.0 warminutes=3.0 war2=0.240 war4=0.138 since="),
 				lines("t2gap")[3]
 			)
 		end)
