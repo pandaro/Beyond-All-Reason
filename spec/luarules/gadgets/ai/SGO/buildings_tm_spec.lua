@@ -400,6 +400,24 @@ describe("SGO BuildingsTM", function()
 			assert.are.same({ PLACES[1], PLACES[2] }, { x, z })
 		end)
 
+		it(
+			"no door reaches the middle: a line labways, what the best one reaches of the spots and what the middle",
+			function()
+				CLOSED.bot = true
+				world.ai.mapgm.NetworkShare = function(_, _, x)
+					return 0, x == 512 and 0.1 or 0.6
+				end
+				buildingstm:labExits(cell(2, 2), ids.armlab)
+				buildingstm:labExits(cell(2, 2), ids.armlab)
+				local FOUND = {}
+				for _, line in ipairs(world.echoes) do
+					FOUND[#FOUND + 1] = line:match(" labways (.*)$")
+				end
+				local text = "cell=%d lab=armlab mtype=bot places=%d spots=0.60 middle=0.10"
+				assert.same({ text:format(cell(2, 2), #PLACES / 2) }, FOUND)
+			end
+		)
+
 		it("a door against a slope where the bots of the lab do not pass: the next place, a line labexit", function()
 			local x, z = door(1)
 			CLOSED["bot " .. x .. " " .. z] = true

@@ -1289,7 +1289,34 @@ function BuildingsTM:labExits(i, defID)
 			DebugGM.BB(spGetGameFrame(), self.teamId, "labexit", text)
 		end
 	end
+	if looked and DebugGM.BLACKBOX then
+		self:labWays(i, defID, mtype, PLACES, OPENS)
+	end
 	return OPENS
+end
+
+--order 149 bis (pandaro), the black box only: a lab with no place that opens in the cell i, though the middle of the map may be
+--closed on its own: "labways cell=483 lab=leglab mtype=bot places=4 spots=0.60 middle=0.00": the places, the part of the metal
+--spots of the map that its builder reaches from the best door, and the part it reaches from the middle
+function BuildingsTM:labWays(i, defID, mtype, PLACES, OPENS)
+	for n = 1, #PLACES / 2 do
+		if OPENS[n] then
+			return
+		end
+	end
+	local mapgm, grid, placesgm, most = self.ai.mapgm, self.ai.gridgm, self.ai.placesgm, 0
+	local facing = placesgm:FacingOf(i)
+	local halfX, halfZ = placesgm:HalfOf(defID, facing)
+	local doorX = PlacesGM.DOOR_X[facing] * (halfX + SQUARE)
+	local doorZ = PlacesGM.DOOR_Z[facing] * (halfZ + SQUARE)
+	for n = 1, #PLACES / 2 do
+		local _, spots = mapgm:NetworkShare(mtype, PLACES[2 * n - 1] + doorX, PLACES[2 * n] + doorZ)
+		most = math.max(most, spots)
+	end
+	local _, middle = mapgm:NetworkShare(mtype, grid.elmoMapSizeX / 2, grid.elmoMapSizeZ / 2)
+	local text = "cell=%d lab=%s mtype=%s places=%d spots=%.2f middle=%.2f"
+	text = string.format(text, i, self.ai.armygm.DEFS[defID].name, mtype, #PLACES / 2, most, middle)
+	DebugGM.BB(spGetGameFrame(), self.teamId, "labways", text)
 end
 
 --the first place of the lab defID in the cell i that opens on a way out (labExits) with nothing of ours on it now
