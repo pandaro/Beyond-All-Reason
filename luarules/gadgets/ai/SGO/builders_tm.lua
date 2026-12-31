@@ -1882,6 +1882,7 @@ end
 
 function BuildersTM:Update()
 	local frame, start = spGetGameFrame(), self:clock()
+	self.ai.buildingstm:deadlyTurn()
 	self:flee(frame)
 	local mark = self:lap("flee", start)
 	self:postsTurn(frame)

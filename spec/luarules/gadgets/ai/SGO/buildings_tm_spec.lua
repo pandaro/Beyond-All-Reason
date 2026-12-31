@@ -1085,6 +1085,128 @@ describe("SGO BuildingsTM", function()
 	end)
 
 	-- order 122: the free spots asked one by one (SpotFree), against the full list of before, kept here
+	-- order 148, 7 (pandaro)
+	describe("where a building was destroyed before it was finished", function()
+		local SPOTS = { { x = 600, y = 10, z = 400 }, { x = 400, y = 10, z = 600 } }
+		local AT ---@type table<integer, number[]?> where an enemy is, as far as we know
+		local OUT = {}
+
+		before_each(function()
+			load(SPOTS)
+			AT = { [900] = { 600, 200 } }
+			world.ai.damageam = {
+				isHit = function()
+					return true
+				end,
+				LostAt = function()
+					return 0
+				end,
+			}
+			world.ai.enemyam.PlaceOf = function(_, unitID)
+				local PLACE = AT[unitID]
+				return PLACE and PLACE[1], PLACE and PLACE[2], false
+			end
+			SgoTeam.place(world, 900, "armllt", 1, 600, 200, ENEMY) -- range 400 on the ground
+		end)
+
+		local function destroyed(name, x, z, attackerID, finished)
+			local unit = build(500, name, x, z, not finished)
+			if finished then
+				buildingstm:UnitBuilt(SgoTeam.engineUnit(world, 500))
+			end
+			buildingstm:UnitDamaged(
+				SgoTeam.engineUnit(world, 500),
+				attackerID and SgoTeam.engineUnit(world, attackerID),
+				{}
+			)
+			buildingstm:UnitDead(SgoTeam.engineUnit(world, 500))
+			world.units[500] = nil
+			return unit
+		end
+
+		local function free() -- the spots free for the commander
+			local LIST = {}
+			for n = 1, buildingstm:Spots(COMMANDER, 384, 384, OUT) do
+				LIST[n] = OUT[n]
+			end
+			return LIST
+		end
+
+		it("a spot is skipped, as the last choice too, till who did it is dead or not known any more", function()
+			destroyed("armmex", 600, 400, 900)
+			assert.same({ 2 }, free())
+			assert.is_nil(buildingstm:TakeSpot(1, ids.armmex, 101))
+			assert.is_nil(buildingstm:TakeSpot(1, ids.armmex, 101, true)) -- the next extractor
+			assert.is_nil(buildingstm:Retake(-1, ids.armmex, 101)) -- the one after its tower
+			assert.is_true(buildingstm:PlaceFailed(1))
+			buildingstm:LastChoice(2)
+			buildingstm:Forgive(101)
+			buildingstm:deadlyTurn()
+			assert.same({ 2 }, free())
+			local forgiven = buildingstm.forgiven
+			AT[900] = nil
+			buildingstm:deadlyTurn()
+			assert.same({ 1, 2 }, free())
+			assert.equal(forgiven + 1, buildingstm.forgiven) -- StaticTM looks again
+			assert.equal(-1, (buildingstm:TakeSpot(1, ids.armmex, 101)))
+		end)
+
+		it("till who did it is out of reach: its range, or from where it did it if farther", function()
+			destroyed("armmex", 600, 400, 900)
+			AT[900] = { 600, 1 }
+			buildingstm:deadlyTurn()
+			assert.same({ 2 }, free())
+			AT[900] = { 600, -100 } -- 500 away
+			buildingstm:deadlyTurn()
+			assert.same({ 1, 2 }, free())
+			destroyed("armmex", 600, 400, 900)
+			buildingstm:deadlyTurn()
+			assert.same({ 2 }, free())
+		end)
+
+		it("not one finished, nor by who is not known", function()
+			destroyed("armmex", 600, 400, 900, true)
+			destroyed("armmex", 600, 400, nil)
+			AT[900] = nil
+			destroyed("armmex", 600, 400, 900)
+			assert.same({ 1, 2 }, free())
+		end)
+
+		it("a place in a cell is skipped for every building that would stand on it", function()
+			local placementtm = world.ai.placementtm
+			local key, x, z = placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
+			AT[900] = { x, z + 100 }
+			destroyed("armsolar", x, z, 900)
+			assert.are_not.equal(key, (placementtm:Place("solar", ids.armsolar, 102, COMMANDER)))
+			local CELL = buildingstm.OPEN:Get(math.floor(key / 256))
+			assert.is_false(buildingstm:allowed(math.floor(key / 256), CELL, key % 256, x + 16, z, ids.armllt))
+			AT[900] = nil
+			buildingstm:deadlyTurn()
+			assert.is_true(buildingstm:allowed(math.floor(key / 256), CELL, key % 256, x + 16, z, ids.armllt))
+			assert.equal(key, (placementtm:Place("solar", ids.armsolar, 103, COMMANDER)))
+		end)
+
+		it("the lines deadplace: when it starts, the first time it is skipped, when it is over", function()
+			world.env.DebugGM.BLACKBOX = true
+			world.echoes = {}
+			destroyed("armmex", 600, 400, 900)
+			free()
+			world.frame = world.frame + 90
+			free()
+			AT[900] = nil
+			buildingstm:deadlyTurn()
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				LINES[#LINES + 1] = line:match(" deadplace (.*)$")
+			end
+			local where = "key=-1 x=600 z=400 by=armllt byid=900 reach=%d+ "
+			assert.equal(3, #LINES)
+			assert.truthy(LINES[1]:find("^event=dead " .. where:gsub("%-1", "%%-1") .. "skips=0 secs=0.0$"), LINES[1])
+			assert.truthy(LINES[2]:find("^event=skip .* skips=1 secs=0.0$"), LINES[2])
+			assert.truthy(LINES[3]:find("^event=free why=gone .* skips=2 secs=3.0$"), LINES[3])
+		end)
+	end)
+
 	describe("the free spots, against the full list by insertion: cases by chance", function()
 		local CON, LIST ---@type table, table[]
 		local OUT ---@type integer[]

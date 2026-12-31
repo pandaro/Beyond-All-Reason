@@ -5,7 +5,8 @@ shard_include("places_gm")
 
 --the register of the places of the team, of the family of PlacementTM (a decider, not a perceiver): the cells it opens for
 --a role, the places of each cell in a row, the metal and geo spots, whether each place is free, promised to a builder or
---taken by a building of ours (one number for the three: SPOT_STATE, GEO_STATE, STATE), and where an order failed. It
+--taken by a building of ours (one number for the three: SPOT_STATE, GEO_STATE, STATE), where an order failed, and where a
+--building of ours was destroyed as it was made (buildings_deadly.lua). It
 --answers which spots a builder may take (Spots, OpenSpots, OpenGeos, FreeGeo); the place in a cell is chosen by
 --PlacementTM. The buildings that exist, of the whole alliance, are the cards of AlliesAM. The front line is read from TacticTM, the
 --cells taken by a team of the alliance are in SignalsAM (Claim)
@@ -158,6 +159,7 @@ function BuildingsTM:Init()
 	end
 	self:spots()
 	self:scratch()
+	self:initDeadly()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
 	self.LAB_EXITS = {} ---@type table<table, table<integer, boolean[]>> places of PlacesGM -> lab -> its exits (labExits)
 	self.threatened = 0 ---@type integer how many times canOpen left a cell for a threat (BuildersTM:openingJob)
@@ -474,7 +476,7 @@ end
 --it is the last choice: Failed)
 function BuildingsTM:TakeGeo(g, defID, builderID)
 	local spot = self.GEOS[g] ---@type table
-	if self.GEO_STATE[g] ~= 0 then
+	if self.GEO_STATE[g] ~= 0 or self:isDeadly(-GEO_KEY - g) then
 		return
 	elseif spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0 then
 		self:Failed(-GEO_KEY - g, builderID)
@@ -564,7 +566,7 @@ end
 --(PlacementTM:nextMex) promised also if the engine says no, but where an order failed already, and true after x, z then
 function BuildingsTM:TakeSpot(k, defID, builderID, anyway)
 	local spot = self.SPOTS[k] ---@type table
-	if self.SPOT_STATE[k] ~= 0 then
+	if self.SPOT_STATE[k] ~= 0 or self:isDeadly(-k) then
 		return
 	end
 	local refused = spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0
@@ -615,7 +617,7 @@ end
 --the spot k of Upgrades promised to builderID for the advanced extractor defID; its key and x, z, nil if the engine says no
 function BuildingsTM:TakeUpgrade(k, defID, builderID)
 	local spot = self.SPOTS[k] ---@type table
-	if self.UPGRADING[k] or spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0 then
+	if self.UPGRADING[k] or self:isDeadly(-k) or spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0 then
 		return
 	end
 	self.UPGRADING[k] = builderID
@@ -637,9 +639,11 @@ function BuildingsTM:Failed(key, builderID)
 	self.FAILED[key] = { builder = builderID, x = x, z = z }
 end
 
-function BuildingsTM:isFailed(key) --an order failed there, and it is not its turn as the last choice
+--an order failed there, and it is not its turn as the last choice; or a spot where a building of ours was destroyed
+--(isDeadly): never its turn
+function BuildingsTM:isFailed(key)
 	local choice = self.choice
-	return self.FAILED[key] ~= nil and (choice == 0 or choice == 1 and self.TRIED[key] ~= nil)
+	return self.FAILED[key] ~= nil and (choice == 0 or choice == 1 and self.TRIED[key] ~= nil) or self:isDeadly(key)
 end
 
 function BuildingsTM:HasFailed() --a place where an order failed
@@ -891,12 +895,15 @@ function BuildingsTM:tryExtra(i, CELL, defID, m, builderID)
 	return i * KEY_STEP + n, x, z
 end
 
---defID may stand on the place n of the cell i at x, z: the engine says yes, no building of another team is there (see
+--defID may stand on the place n of the cell i at x, z: not where a building of ours was destroyed by an enemy that may still
+--hit it (onDeadly), the engine says yes, no building of another team is there (see
 --EcoAM:TakenBy), it is on no other place taken of the cell, not before the door of a lab (AlliesAM:BeforeDoor), nor a lab
 --with something before its own (wayClear), and it closes in nobody
 function BuildingsTM:allowed(i, CELL, n, x, z, defID)
 	local facing = facingAt(CELL, n)
-	if spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
+	if self:onDeadly(x, z, defID, facing) then
+		return false
+	elseif spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
 		return false
 	elseif self.ai.ecoam:TakenBy(self.teamId, x, z, defID, facing) then
 		return false
@@ -1524,6 +1531,7 @@ function BuildingsTM:UnitBuilt(unit)
 	self:forgiveNear(unit)
 	if self.BY_UNIT[unitID] then
 		self.FINISHED[unitID] = true
+		self.HITTER[unitID], self.HITTER_UNIT[unitID] = nil, nil
 	end
 end
 
@@ -1534,6 +1542,9 @@ function BuildingsTM:UnitDead(unit)
 	local key = self.BY_UNIT[unitID]
 	if not key then
 		return
+	end
+	if not self.FINISHED[unitID] then
+		self:diedUnderWay(unitID, key)
 	end
 	self.BY_UNIT[unitID], self.FINISHED[unitID] = nil, nil
 	local STATE, n = self:stateOf(key)
@@ -1648,3 +1659,5 @@ function BuildingsTM:drawPlace(CELL, n, state) --white free, yellow promised, gr
 		CHANNEL
 	)
 end
+
+shard_include("buildings_deadly")
