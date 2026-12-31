@@ -11,8 +11,8 @@ shard_include("schedule")
 --LabsTM:guardLot) and the ones that come out join the group (GuardOpen, RaiderB.Takes); who is in the line never
 --does. With the income down no more are made, and nobody leaves the group.
 --Where it goes (guardChoose). A leak is ours if it is across in our section (InPart; where two sections overlap, of both).
---One of ours: at once, always, what is in sight before what is lost (the executor); of them the one that it meets first,
---the fewest seconds (leakSeconds; order 149, pandaro), however big it is; the whole group. None of ours: one of
+--One of ours: at once, always, the closest one now, in a straight line (order 149 bis, pandaro), what is in sight before
+--what is lost (the executor); the whole group. None of ours: one of
 --an ally that is closer to the base of the ally than to the line, always; one closer to the line, only if our group is
 --closer to it than the group of the ally (SignalsAM: GUARD_X), from where they are. Once gone for an ally it is not
 --weighed again: it leaves only when that leak is over, or for one of ours. Then back to where it waits. A leak that no unit
@@ -265,8 +265,8 @@ function RaiderTM:guardReaches(LEAK)
 	return #GUARDS == 0
 end
 
---the seconds for the group to meet the leak, from x, z, at speed, elmos a second (EnemyAM:MeetPoint; of one never met, or
---lost, to where it is or was last). With no unit in the group the elmos are the seconds
+--for the black box: the seconds for the group to meet the leak, from x, z, at speed, elmos a second (EnemyAM:MeetPoint; of
+--one never met, or lost, to where it is or was last). With no unit in the group the elmos are the seconds
 function RaiderTM:leakSeconds(LEAK, x, z, speed)
 	local enemyam, secs = self.ai.enemyam, nil ---@type table, number?
 	local BLOB = enemyam:BlobByID(LEAK.blobId)
@@ -285,21 +285,20 @@ function RaiderTM:guardSpeed() --of its slowest unit: the whole group goes; 1 wi
 	return least < HUGE and math.max(least, 1) or 1
 end
 
---of the leaks in our section that the group reaches, from x, z: the one it goes to (see the top), nil if none. With
---closest the one it would go to by the distance alone, and how many there are: the black box
-function RaiderTM:ourLeak(x, z, closest)
-	local tactictm, speed = self.ai.tactictm, self:guardSpeed()
+--of the leaks in our section that the group reaches, the one it goes to from x, z (see the top), nil if none. With all
+--also how many there are: the black box
+function RaiderTM:ourLeak(x, z, all)
+	local tactictm = self.ai.tactictm
 	local BEST, least, seen, count = nil, HUGE, false, 0 ---@type table?, number, boolean, integer
 	for _, LEAK in ipairs(tactictm.LEAKS) do
 		if tactictm:InPart(LEAK.blobX, LEAK.blobZ) then
 			local attack = LEAK.control == "attack"
-			local far = closest and Toolbox.DistanceSquared(x, z, LEAK.blobX, LEAK.blobZ)
-				or self:leakSeconds(LEAK, x, z, speed)
-			local better = attack and not seen or attack == seen and far < least
-			local reached = (better or closest) and self:guardReaches(LEAK)
+			local distance = Toolbox.DistanceSquared(x, z, LEAK.blobX, LEAK.blobZ)
+			local better = attack and not seen or attack == seen and distance < least
+			local reached = (better or all) and self:guardReaches(LEAK)
 			count = count + (reached and 1 or 0)
 			if better and reached then
-				BEST, least, seen = LEAK, far, attack
+				BEST, least, seen = LEAK, distance, attack
 			end
 		end
 	end
@@ -438,7 +437,7 @@ end
 --reach=8.1 worth=33.3 leaks=2 before=-4 left=-4 leftsecs=9.0": the group goes to the leak, or goes on for another why; the seconds till the
 --first of its units meets it (never: none does), and how long after the start of the leak; the damage that its units may do
 --(EnemyAM:Harm), the seconds of the group (leakSeconds), the one over the other; how many leaks of ours the group reaches and
---which one it would go to by the distance alone (the same, for one of an ally); the leak LEFT for it, still open, and the
+--which one is the closest (the same, for one of an ally); the leak LEFT for it, still open, and the
 --seconds of the group to meet that one now (0, -1.0: none)
 function RaiderTM:huntLine(LEAK, guards, frame, LEFT)
 	if not DebugGM.BLACKBOX then

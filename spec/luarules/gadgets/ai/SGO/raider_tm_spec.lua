@@ -208,8 +208,8 @@ describe("SGO raider_tm", function()
 			assert.equal(8, (look()))
 		end)
 
-		-- order 149, 1 (pandaro)
-		describe("of ours, the one it meets first, however big", function()
+		-- order 149 bis (pandaro)
+		describe("of ours, the closest now, whenever it is met and however big", function()
 			local nextID ---@type integer
 
 			before_each(function()
@@ -229,7 +229,7 @@ describe("SGO raider_tm", function()
 				return BLOB
 			end
 
-			it("a lone unit met in 5 seconds, a big group in 10: the lone unit, all of ours", function()
+			it("a lone unit, a big group twice as far: the lone unit, all of ours", function()
 				local speed = list[1].UNIT.speed
 				M.moveTo(list, 100, 500)
 				group(8, 100 + 10 * speed, 500, 6, "armpw")
@@ -240,17 +240,17 @@ describe("SGO raider_tm", function()
 				assert.equal(1, #M.lines(text), M.lines("event=hunt")[1])
 			end)
 
-			it("a closer one that goes away, a farther one that comes and is met first: that one", function()
+			it("a closer one that goes away, a farther one that comes and is met first: the closer one", function()
 				M.moveTo(list, 500, 500)
 				local GOES = group(7, 200, 500, 2, "armpw") -- 300, at 87 - 50 a second
 				GOES.VELOCITY.x = -50
 				local COMES = group(8, 900, 500, 2, "armpw") -- 400, at 87 + 50
 				COMES.VELOCITY.x = -50
-				assert.equal(8, (look()))
+				assert.equal(7, (look()))
 				assert.equal(1, #M.lines("event=hunt .* leaks=2 before=%-3 left=0 "))
 			end)
 
-			it("one that is never met: the seconds to where it is now", function()
+			it("one that is never met, and the closest: that one", function()
 				M.moveTo(list, 300, 100)
 				local FAR = group(8, 500, 100, 3, "armpw") -- 200, that goes away faster than us
 				FAR.VELOCITY.x = 200
