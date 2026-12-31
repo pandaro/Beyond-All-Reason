@@ -54,6 +54,7 @@ describe("SGO TacticTM:frontsTurn", function()
 			Look = function()
 				calls = calls + 1
 			end,
+			AreasLook = function() end,
 			At = function(_, _, x)
 				return x < 0 and 0 or x < 500 and 1 or 2
 			end,

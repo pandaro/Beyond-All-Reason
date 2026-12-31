@@ -4640,17 +4640,27 @@ describe("SGO BuildersTM and BuildersB", function()
 				-- order 149 bis: before it the line of the small vote: here the first pair, all at 0
 				local SMALL = world.echoes[#world.echoes - 1]
 				assert.truthy(
-					string.find(
-						SMALL,
-						"towersmall post=static now=armllt:640:640:430:4.00:0.00:0.00 small=armllt:640:640:430:",
-						1,
-						true
-					)
+					string.find(SMALL, "towersmall post=static now=armllt:640:640:430:4.00:0.00:0:0.00 light=", 1, true)
 				)
 				assert.is_truthy(
-					SMALL:find(" light=%- medium=armllt:%S+ popup=%- heavy=armhlt:%S+ pairs=%d+ covers=%d+$"),
+					SMALL:find(
+						" light=%- medium=armllt:%S+ popup=%- heavy=armhlt:%S+ plight=%- pmedium=%- ppopup=%- pheavy=%- pairs=%d+ covers=%d+$"
+					),
 					SMALL
 				)
+				-- 700 metal have passed in range of the first pair: it is the best of its class by what has passed
+				local staticam = world.ai.staticam
+				staticam.HOT = { cell(3, 3) }
+				staticam.TrafficMetal = function()
+					return 700
+				end
+				world.ai.forecasttm:SmallVote(1, 1, "static", 60)
+				LINE = world.echoes[#world.echoes]
+				assert.is_truthy(
+					LINE:find(" plight=%- pmedium=[%w:.]+:700:[%d.]+ ppopup=%- pheavy=%- pairs=1 covers=1$"),
+					LINE
+				)
+				staticam.HOT = {}
 				income = 17 -- it does not hold the armhlt
 				builder.job, builder.defID, builder.x = nil, nil, nil -- no heavy one under way
 				statictm:Vote(builder)

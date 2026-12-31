@@ -73,7 +73,7 @@ describe("SGO FrontsAM", function()
 			return PARTS[mtype][grid:RawPosToIndex(x, z) or 0] or 0
 		end
 		function mapgm:ComponentAt(mtype, x, z)
-			return self.CLASSES[mtype].COMP[self:PartAt(mtype, x, z)] or 0
+			return self.CLASSES[mtype] and self.CLASSES[mtype].COMP[self:PartAt(mtype, x, z)] or 0
 		end
 		function mapgm:Swims(mtype)
 			return mtype == "shp"
@@ -290,6 +290,35 @@ describe("SGO FrontsAM", function()
 			assert.equal(350, FRONTS[1].allies)
 			fronts:Look(2)
 			assert.equal(0, FRONTS[1].allies)
+		end)
+
+		it("the spots of our half that nobody of ours reaches, and who would (order 149 bis)", function()
+			local mapgm = ally.mapgm
+			-- of our half one on the land and one in the water north, 3 cells from the base; the third is theirs
+			mapgm.METALS =
+				{ { x = 3 * 256 + 128, z = 384 }, { x = 3 * 256 + 128, z = 128 }, { x = 7 * 256 + 128, z = 384 } }
+			mapgm.ComponentsIn = function(_, mtype, i, OUT)
+				local POS = world.grid.CELLS[i].POS
+				OUT[1] = mapgm:ComponentAt(mtype, POS.x, POS.z)
+				return OUT[1] > 0 and 1 or 0
+			end
+			ally.enemyam.STATICS = {
+				[30] = { UNIT = world.DEFS[world.ids.mex], POS = { x = 9 * 256 + 128, z = 384 } },
+			}
+			table.remove(ally.alliesam.ALL, 4) -- the ship
+			world.echoes = {}
+			fronts:AreasLook(1, 4, 7200)
+			assert.equal(0, #world.echoes)
+			fronts:AreasLook(1, 5, 9000)
+			fronts:AreasLook(2, 5, 9000) -- once for the alliance
+			assert.equal(1, #world.echoes)
+			local LINE = world.echoes[1]
+			local text = " areas minute=5 spots=3 due=2 held=0 lack=2 bot=2:1:1:1.00 veh=2:1:1:1.00 "
+			assert.truthy(LINE:find(text, 1, true), LINE)
+			assert.truthy(
+				LINE:find(" shp=1:1:1:0.00 army=bot:250,veh:100 stuck=bot:0,veh:0 lackout=1 best=shp bestlack=1$"),
+				LINE
+			)
 		end)
 	end)
 end)

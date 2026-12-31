@@ -974,6 +974,7 @@ local function newAI(world)
 	-- StaticAM: world.breaches (base target cell -> the cells of its path, free too);
 	-- world.inBases (x, z -> in a base of the alliance, none without it)
 	ai.staticam = withOpen(world, ai, {
+		HOT = {},
 		Targets = function()
 			local TARGETS = {}
 			for i in pairs(world.breaches) do

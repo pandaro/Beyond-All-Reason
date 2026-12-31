@@ -36,6 +36,7 @@ function TacticTM:frontsTurn(frame)
 		alone = alone + (FRONT.allies == 0 and FRONT.theirs or 0)
 	end
 	self:frontCostLine(FRONTS, alone, frame)
+	frontsam:AreasLook(self.teamId, minute, frame)
 end
 
 --"[SGO bb] <frame> <team> frontside front=1 kind=land ours=3000 allies=8000 theirs=5000 mex=6 allymex=17 theirmex=9": of a

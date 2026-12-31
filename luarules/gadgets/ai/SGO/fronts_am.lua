@@ -45,6 +45,10 @@ function FrontsAM:Init()
 	self.OF_CELL = { land = {}, sea = {} } ---@type table<string, table<integer, integer?>> kind -> cell -> its place in FRONTS
 	self.METAL_FRONT = {} ---@type integer[] by place in MapGM.METALS: the front of the spot, 0 with none
 	self.minute = -1 ---@type integer of the last Look
+	self.areaMinute = -1 ---@type integer of the last line areas (fronts_areas.lua)
+	self.AREA_DUE = nil ---@type table<integer, boolean>? by place in MapGM.METALS; with the two below at every line areas
+	self.AREA_REACH = nil ---@type table<string, table<integer, boolean>>? class -> the spots that it reaches
+	self.AREA_COMPONENTS = nil ---@type table<string, table<integer, boolean>>? class -> its components by our bases
 end
 
 -- the count
@@ -297,6 +301,7 @@ local function isArmy(UNIT) --as EnemyAM counts an army, but the planes
 		and UNIT.category ~= "object"
 		and UNIT.mtype ~= "air"
 end
+FrontsAM.IsArmy = isArmy --for the areas (fronts_areas.lua)
 
 --what each side has on every front, once a minute for all the teams (see the top)
 function FrontsAM:Look(minute)
@@ -347,3 +352,5 @@ function FrontsAM:Look(minute)
 		end
 	end
 end
+
+shard_include("fronts_areas")
