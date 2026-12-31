@@ -208,8 +208,8 @@ describe("SGO raider_tm", function()
 			assert.equal(8, (look()))
 		end)
 
-		-- order 148, 3 (pandaro)
-		describe("of ours, by the damage it may do for every second to meet it", function()
+		-- order 149, 1 (pandaro)
+		describe("of ours, the one it meets first, however big", function()
 			local nextID ---@type integer
 
 			before_each(function()
@@ -229,36 +229,45 @@ describe("SGO raider_tm", function()
 				return BLOB
 			end
 
-			it("a big group a little farther than a lone unit: the group, all of ours", function()
-				group(7, 300, 700, 1, "armpw") -- 200 from us, 90 of damage: 39 a second at 87
-				group(8, 700, 700, 6, "armpw") -- 447, 540: 105
-				assert.same({ 8, "mine" }, { look() })
-				local text =
-					"event=hunt key=%-4 blob=8 why=mine units=2 .* harm=540 reach=5.1 worth=105.05 leaks=2 before=%-3$"
-				assert.equal(1, #M.lines(text))
+			it("a lone unit met in 5 seconds, a big group in 10: the lone unit, all of ours", function()
+				local speed = list[1].UNIT.speed
+				M.moveTo(list, 100, 500)
+				group(8, 100 + 10 * speed, 500, 6, "armpw")
+				group(7, 100 + 5 * speed, 500, 1, "armpw")
+				assert.same({ 7, "mine" }, { look() })
+				local text = "event=hunt key=%-4 blob=7 why=mine units=2 .* harm=90 reach=5.0 worth=18.00 leaks=2 before=%-4"
+					.. " left=0 leftsecs=%-1.0$"
+				assert.equal(1, #M.lines(text), M.lines("event=hunt")[1])
 			end)
 
-			it("one that is never met, very far: the lone unit", function()
-				M.moveTo(list, 300, 100)
-				group(7, 300, 300, 1, "armpw") -- 200: 39 a second
-				local FAR = group(8, 900, 700, 3, "armpw") -- 270 at 849, that goes away faster than us: 28
-				FAR.VELOCITY.x, FAR.VELOCITY.z = 80, 80
-				assert.equal(7, (look()))
-			end)
-
-			it("the one that comes to us is met sooner", function()
+			it("a closer one that goes away, a farther one that comes and is met first: that one", function()
 				M.moveTo(list, 500, 500)
-				group(7, 200, 500, 2, "armpw")
-				local COMES = group(8, 900, 500, 2, "armpw") -- 400 at 137 a second, not 300 at 87
+				local GOES = group(7, 200, 500, 2, "armpw") -- 300, at 87 - 50 a second
+				GOES.VELOCITY.x = -50
+				local COMES = group(8, 900, 500, 2, "armpw") -- 400, at 87 + 50
 				COMES.VELOCITY.x = -50
+				assert.equal(8, (look()))
+				assert.equal(1, #M.lines("event=hunt .* leaks=2 before=%-3 left=0 "))
+			end)
+
+			it("one that is never met: the seconds to where it is now", function()
+				M.moveTo(list, 300, 100)
+				local FAR = group(8, 500, 100, 3, "armpw") -- 200, that goes away faster than us
+				FAR.VELOCITY.x = 200
+				group(7, 300, 350, 1, "armpw") -- 250
 				assert.equal(8, (look()))
 			end)
 
-			it("none may do any, builders and dots: the closest, however many", function()
-				group(7, 300, 700, 1, "armck")
-				group(8, 700, 700, 6)
-				assert.equal(7, (look()))
-				assert.equal(1, #M.lines("event=hunt .* harm=0 reach=2.3 worth=0.00 leaks=2 before=%-3$"))
+			it("the line tells the one left for another, and the seconds to that one now", function()
+				group(7, 300, 700, 1, "armpw")
+				look()
+				assert.equal(1, #M.lines("event=hunt .* leaks=1 before=%-3 left=0 leftsecs=%-1.0$"))
+				group(8, 300, 600, 1, "armpw")
+				assert.equal(8, (look(130)))
+				assert.equal(
+					1,
+					#M.lines("event=hunt key=%-4 .* reach=1.1 .* leaks=2 before=%-4 left=%-3 leftsecs=2.3$")
+				)
 			end)
 
 			it("in sight before lost, whatever it may do", function()
@@ -407,7 +416,7 @@ describe("SGO raider_tm", function()
 		look(2000)
 		local text = "guard event=minute income=14.5 want=218 metal=108 units=2 making=0"
 			.. " makingunits=0 x=214 z=470 cell=%d+ defence=0 leak=0$"
-		assert.equal(1, #M.lines(text))
+		assert.equal(1, #M.lines(text), M.lines("event=hunt")[1])
 		look(3600)
 		assert.equal(2, #M.lines("guard event=minute"))
 	end)

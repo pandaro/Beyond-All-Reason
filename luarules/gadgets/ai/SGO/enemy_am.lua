@@ -430,8 +430,8 @@ function EnemyAM:PlaceOf(unitID)
 	return nil
 end
 
---the damage that the first count enemies of IDS may do (order 148, pandaro: one count for who chooses a prey, the raiders
---and the fighters): on the land or the water, and in the air, from the data of their types (ArmyGM: harm, airHarm); the
+--the damage that the first count enemies of IDS may do (order 148, pandaro), for the fighters, that choose
+--their prey by it, and for the black box of the raiders: on the land or the water, and in the air, from the data of their types (ArmyGM: harm, airHarm); the
 --remembered ones too, 0 for the dead and for a dot of no known type
 function EnemyAM:Harm(IDS, count)
 	local harm, airHarm = 0, 0
