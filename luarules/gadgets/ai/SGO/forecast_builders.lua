@@ -1,7 +1,4 @@
-shard_include("toolbox")
-shard_include("debug_gm")
-
---the place that a builder goes to, before it goes (order 146, 5, pandaro), methods of BuildersTM: the black box only, no
+--the place that a builder goes to, before it goes (order 146, 5, pandaro), methods of ForecastTM: the black box only, no
 --choice reads it. At every order for an extractor (job seemex too), a geothermal, or a tower out of the base
 --(Toolbox.BASE_REACH, as AlliesAM), a line placelook: the metal that the alliance lost there lately (DamageAM:LostAt),
 --the traffic of the enemy (StaticAM), what may fire there now, and the same losses on the cells of the road there.
@@ -19,7 +16,7 @@ local spGetGameFrame = Spring.GetGameFrame
 --and ours (ControlAM:MetalAt: ours 0 with none of theirs); of the road (see the top), from where the builder stands: the losses on
 --its cells, the most of a cell and which (-1 none), how many cells, elmos and seconds at its speed (-1 with no speed).
 --From BuildersB:order, that gives its free exit (nil: none) and its road: safe and turns as it has them
-function BuildersTM:placeLook(builder, x, z, freeX, freeZ, safe, turns)
+function ForecastTM:PlaceLook(builder, x, z, freeX, freeZ, safe, turns)
 	local ai = self.ai
 	local toX, toZ, damageam = builder.x, builder.z, ai.damageam ---@type number, number, table?
 	local DEF, UNIT = ai.armygm.DEFS[builder.defID], builder.UNIT ---@type table?, table

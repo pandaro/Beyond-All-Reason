@@ -112,6 +112,7 @@ function TacticTM:initPush() --the state of the army, and its push
 	--the last count of the army, where it is, at the line, at the line without the place won, at a target and at an attack (readAt)
 	self.READS = { here = { at = "here" }, line = { at = "line" }, home = { at = "home" } } ---@type table<string, table>
 	self.READS.target, self.READS.attack = { at = "target" }, { at = "attack" }
+	self.READS.forecast = { at = "forecast" } --of ForecastTM:Starts
 	--what the pushes find (pushFinds). The memory, the part of the army of the enemy known that a push finds, from 0 to 1,
 	--nil before the first one that counts (pushLearns), that the start of the next ones reads (guessed); known, the
 	--metal of that army as last read (lookKnown). FOUND only for the memory and for the black box: of the push that goes, for the target it has: the most enemy on our unit with the most on it
@@ -165,7 +166,7 @@ function TacticTM:newPhase(phase, LINE, frame)
 		self.ai.signalsam:GatherEnds(self.teamId, phase == "advance" and "start" or "cancel")
 	end
 	self.phase, self.phaseFrame = phase, frame
-	self:forecastPhase(COUNTS)
+	self.ai.forecasttm:PhaseEnds(COUNTS)
 	MilitaryTM.ClearCounts(COUNTS)
 	self.stands = false --only arrived (coverStands)
 end
@@ -192,7 +193,7 @@ function TacticTM:armyTurn(frame)
 	self:reinforceTurn(frame)
 	self:fallenLines()
 	self:boldnessLine(frame)
-	self:incomingTurn(frame)
+	self.ai.forecasttm:IncomingTurn(frame)
 end
 
 function TacticTM:armyReturns(LINE, frame) --the army back from a push: until its middle is behind the line (order 88)
@@ -543,7 +544,7 @@ end
 
 --the push arrives at its target (linePush): what comes there is its victory (tactic_victory.lua)
 function TacticTM:pushArrives(LINE, frame)
-	self:forecastLook("push", "arrive", "arrive", LINE, frame)
+	self.ai.forecasttm:Look("push", "arrive", "arrive", LINE, frame)
 	self:newPhase("arrive", LINE, frame)
 	self.blows = nil
 end
@@ -557,7 +558,7 @@ function TacticTM:pushEnd(LINE, event, frame, estimate)
 	if not T then
 		return
 	end
-	self:forecastLook("push", "end", event, LINE, frame)
+	self.ai.forecasttm:Look("push", "end", event, LINE, frame)
 	self:pushLearns()
 	self:victoryEnds(event, frame)
 	self:stackEnds(event, frame)
@@ -748,8 +749,8 @@ function TacticTM:pushStart(frame)
 	extra = extra .. string.format(" %s guess=%d would=%s", self:memoryText(), T.guess, T.readWins and "yes" or "no")
 	extra = extra .. string.format(" wide=%d", gatherWide(LINE))
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
-	self:pushLook("start", LINE, T, frame)
-	self:forecastStarts("push", LINE, T.centreX, T.centreZ, T.com, frame)
+	self.ai.forecasttm:PushLook("start", LINE, T, frame)
+	self.ai.forecasttm:Starts("push", LINE, T.centreX, T.centreZ, T.com, frame)
 	self:foundStarts()
 	self.FOUND.most = 0
 	self:pushVoteLine("start", frame)
@@ -766,7 +767,7 @@ end
 function TacticTM:pushSwitch(LINE, best, frame, why)
 	local T = self.PUSH ---@type table
 	local from, vote, voted = T.i, T.vote or 0, why == "onward"
-	self:forecastLook("push", "end", "switch", LINE, frame)
+	self.ai.forecasttm:Look("push", "end", "switch", LINE, frame)
 	if self.CHASE and self.CHASE.com ~= best.com then
 		self:chaseEnds("switch", frame)
 	end
@@ -790,7 +791,7 @@ function TacticTM:pushSwitch(LINE, best, frame, why)
 			extra
 		)
 	end
-	self:forecastStarts("push", LINE, T.centreX, T.centreZ, T.com, frame)
+	self.ai.forecasttm:Starts("push", LINE, T.centreX, T.centreZ, T.com, frame)
 	self:foundStarts() --after its line, as armyOut: the metal is of the old target
 	self.ai.militarytm:armyOut(LINE, self:pushPoint(T))
 	if voted then
@@ -833,7 +834,7 @@ function TacticTM:pushLearns()
 	local most, known = self.FOUND.most, self:lookKnown()
 	if self.phase == "arrive" or most > 0 then
 		local share = most < known and most / known or most > 0 and 1 or 0
-		self.memory = self.memory and (self.memory + share) / 2 or share
+		self.memory = ForecastTM.Corrected(self.memory, share)
 	end
 end
 

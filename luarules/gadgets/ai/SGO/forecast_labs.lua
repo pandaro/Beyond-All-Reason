@@ -1,9 +1,6 @@
-shard_include("toolbox")
-shard_include("debug_gm")
-
---what the labs may expect of a choice before they make it (order 146, 7, pandaro), methods of LabsTM: the black box only, no
+--what the labs may expect of a choice before they make it (order 146, 7, pandaro), methods of ForecastTM: the black box only, no
 --choice reads it.
---The gap of the level 2: a line t2gap a minute from when a builder of ours can build the advanced lab (T2Lab) until it
+--The gap of the level 2: a line t2gap a minute from when a builder of ours can build the advanced lab (LabsTM:T2Lab) until it
 --starts, and one when it starts. In how many seconds the metal pays it, and the share of the army (ControlAM:ArmyShare) then: making
 --it our army stays and theirs grows as in the last GAP_MINUTES, not making it both grow. The same after each of
 --GAP_AFTER, for the bottom of the gap comes after the lab (order 147, pandaro): making it our army stays for all that
@@ -14,16 +11,17 @@ local GAP_AFTER = { 2, 4, 6 } ---@type integer[] minutes from now (pandaro)
 
 local spGetGameFrame = Spring.GetGameFrame
 
-function LabsTM:initForecast()
+function ForecastTM:initGap()
 	--the two armies as ArmyShare counts them, theirs without the dark, at every minute until the advanced lab starts:
 	--minute of the game -> ours, theirs, frame
 	self.ARMIES = {} ---@type table<integer, table?>
 	self.armiesMinute = -1 ---@type integer the last one
 end
 
---at the turn of the choices (ChoiceTurn)
-function LabsTM:gapTurn(frame)
-	if not DebugGM.BLACKBOX or self.T2.STARTED.lab > 0 then
+--at the turn of the choices (LabsTM:ChoiceTurn)
+function ForecastTM:GapTurn(frame)
+	local labstm = self.ai.labstm
+	if not DebugGM.BLACKBOX or labstm.T2.STARTED.lab > 0 then
 		return
 	end
 	local minute = math.floor(frame / Toolbox.MINUTE)
@@ -33,7 +31,7 @@ function LabsTM:gapTurn(frame)
 	self.armiesMinute = minute
 	local _, _, _, _, ours, theirs = self.ai.controlam:ArmyShare(self.teamId)
 	self.ARMIES[minute] = { ours = ours, theirs = theirs, frame = frame }
-	local defId = self:T2Lab()
+	local defId = labstm:T2Lab()
 	for _, builder in ipairs(defId and self.ai.builderstm.LIST or {}) do
 		if builder.ready and self.ai.builderstm:builds(builder, defId) then
 			self:gapLine("wait", defId, frame)
@@ -42,8 +40,9 @@ function LabsTM:gapTurn(frame)
 	end
 end
 
-function LabsTM:gapStart(defId) --from t2Created: an advanced building of ours started, the first lab only
-	if DebugGM.BLACKBOX and self.T2.STARTED.lab == 1 and self:t2KindOf(defId) == "lab" then
+function ForecastTM:GapStart(defId) --from LabsTM:t2Created: an advanced building of ours started, the first lab only
+	local labstm = self.ai.labstm
+	if DebugGM.BLACKBOX and labstm.T2.STARTED.lab == 1 and labstm:t2KindOf(defId) == "lab" then
 		self:gapLine("start", defId, spGetGameFrame())
 	end
 end
@@ -55,7 +54,7 @@ end
 --for the dark, and the share; how much each army grew a minute in the last minutes (as many as minutes says, 0 without
 --an older count); the share when the lab is paid, making it and not, and the
 --same after 2, 4 and 6 minutes (-1 if not known). The dark is made again by our army then
-function LabsTM:gapLine(event, defId, frame)
+function ForecastTM:gapLine(event, defId, frame)
 	local economytm, UNIT = self.ai.economytm, self.ai.armygm.DEFS[defId]
 	local stored, income = economytm:Now("metal", "level"), economytm:Now("metal", "income")
 	local lacks = math.max(0, UNIT.metalCost - stored)

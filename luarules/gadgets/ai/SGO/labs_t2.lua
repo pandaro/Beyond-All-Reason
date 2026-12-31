@@ -517,7 +517,7 @@ function LabsTM:t2Created(defId) --a building of ours started: of the level 2, i
 	if kind then
 		self.T2.STARTED[kind] = self.T2.STARTED[kind] + 1
 		self:t2Line("started", self:t2Counts(kind))
-		self:gapStart(defId)
+		self.ai.forecasttm:GapStart(defId)
 	end
 end
 

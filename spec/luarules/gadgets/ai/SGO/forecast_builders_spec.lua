@@ -1,9 +1,9 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- builders_forecast.lua (order 146, 5, pandaro): the line placelook of the order of a builder, the black box alone
+-- forecast_builders.lua (order 146, 5, pandaro): the line placelook of the order of a builder, the black box alone
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-describe("SGO BuildersTM:placeLook", function()
+describe("SGO ForecastTM:PlaceLook", function()
 	local world, builder ---@type table, table
 	local LOST ---@type table<integer, number> cell -> the metal lost there
 	local asked ---@type integer the counts of DamageAM
@@ -120,7 +120,7 @@ describe("SGO BuildersTM:placeLook", function()
 		local ORDER = world.orders[#world.orders]
 		assert.is_true(asked > 0)
 		world.env.DebugGM.BLACKBOX, asked = false, 0
-		world.ai.builderstm.placeLook = function()
+		world.ai.forecasttm.PlaceLook = function()
 			error("asked")
 		end
 		builder:Build("mex", -1, world.ids.armmex, 1000, 384)

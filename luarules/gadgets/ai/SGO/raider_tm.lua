@@ -21,7 +21,7 @@ shard_include("schedule")
 --With no line there is no post: the group is with the army (MilitaryTM:enlist), its units still of it, till there is one
 --(lend). The army counts them as its own network (MilitaryTM:Muster), for its rally point, Force and RezWant.
 --The black box: a line guard a minute (guardLine); a line leak event=hunt when the group
---goes to a leak, event=left when it leaves the one of an ally for one of ours; the lines intercept (raider_forecast.lua)
+--goes to a leak, event=left when it leaves the one of an ally for one of ours; the lines intercept (forecast_raiders.lua)
 
 RaiderTM = class(Module)
 
@@ -53,7 +53,6 @@ function RaiderTM:Init()
 	self.waitX, self.waitZ, self.waitCell = nil, 0, 0 ---@type number?, number, integer where it waits, for which cell
 	self.waitDefence = 0 ---@type number the defence of that cell
 	self.guardFrame = 0 ---@type integer the frame of the last line guard of the minute
-	self.MEET = {} ---@type table the forecast of the leak it is on, for the black box (raider_forecast.lua)
 end
 
 -- its units: RaiderB tells when one is there and when it dies
@@ -323,7 +322,7 @@ function RaiderTM:guardLook(fronts, frame)
 			self:huntLine(LEAK, guards, frame)
 		end
 		self:GuardGo(LEAK, why, frame)
-		self:meetStart(LEAK, why, frame)
+		self.ai.forecasttm:MeetStart(LEAK, why, frame)
 	end
 	if frame >= self.guardFrame + Toolbox.MINUTE then
 		self.guardFrame = frame
@@ -331,13 +330,10 @@ function RaiderTM:guardLook(fronts, frame)
 	end
 end
 
---the group leaves its leak, if any, and why (meetEnd): what its line killed and lost is of the leak, its units take a new place
+--the group leaves its leak, if any, and why (ForecastTM:MeetEnd): what its line killed and lost is of the leak, its units take a new place
 function RaiderTM:guardLeave(how, frame)
 	local LEAK = self.guardTarget
-	if LEAK and self.MEET.open then
-		self:meetEnd(LEAK, how, LEAK.blobX, LEAK.blobZ, frame)
-	end
-	self.MEET.key = nil
+	self.ai.forecasttm:MeetLeft(LEAK, how, frame)
 	self:leakPays(self:GuardFree())
 	self.guardTarget, self.guardWhy = nil, nil
 end
@@ -420,4 +416,3 @@ function RaiderTM:huntLine(LEAK, guards, frame)
 end
 
 shard_include("raider_hunt")
-shard_include("raider_forecast")

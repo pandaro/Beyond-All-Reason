@@ -2833,7 +2833,7 @@ describe("SGO military_escort", function()
 			end)
 		end)
 
-		-- order 144, 3 (pandaro): tactic_forecast.lua, the black box alone
+		-- order 144, 3 (pandaro): forecast_exchange.lua, the black box alone
 		describe("the forecast of the exchange", function()
 			local LINE ---@type table
 
@@ -2867,7 +2867,7 @@ describe("SGO military_escort", function()
 			end)
 
 			it("the stronger loses strong - sqrt(strong^2 - weak^2), the weaker all it has", function()
-				local Lanchester = tactictm.Lanchester
+				local Lanchester = world.ai.forecasttm.Lanchester
 				assert.same({ 3, 1 }, { Lanchester(5, 3) })
 				assert.same({ 1, 3 }, { Lanchester(3, 5) })
 				assert.same({ 4, 4 }, { Lanchester(4, 4) })
@@ -2889,7 +2889,7 @@ describe("SGO military_escort", function()
 				local over =
 					" why=leave seconds=30 dealt=300 taken=100 exchange=1.500 deviation=1.000 newplace=1.000 newteam=1.000"
 				assert.equal("event=end " .. start .. none .. over, last("end"))
-				assert.is_nil(tactictm.FORECAST)
+				assert.is_nil(world.ai.forecasttm.FORECAST)
 			end)
 
 			it(
@@ -2950,17 +2950,17 @@ describe("SGO military_escort", function()
 					assert.truthy(
 						last("end"):find(start .. ".* why=gone seconds=10 dealt=300 taken=100 .* deviation=1.000 ")
 					)
-					tactictm:forecastFight({ anchor = -3 }, BLOB, 900) -- the raiders
+					world.ai.forecasttm:FightStarts({ anchor = -3 }, BLOB, 900) -- the raiders
 					tactictm.phase = "advance"
-					tactictm:forecastFight(LINE, BLOB, 900)
+					world.ai.forecasttm:FightStarts(LINE, BLOB, 900)
 					tactictm.phase, world.env.DebugGM.BLACKBOX = "line", false
-					tactictm:forecastFight(LINE, BLOB, 900)
-					assert.is_nil(tactictm.FORECAST)
+					world.ai.forecasttm:FightStarts(LINE, BLOB, 900)
+					assert.is_nil(world.ai.forecasttm.FORECAST)
 				end
 			)
 		end)
 
-		-- order 146, 4 (pandaro): pushLook of tactic_forecast.lua, the black box alone
+		-- order 146, 4 (pandaro): PushLook of forecast_exchange.lua, the black box alone
 		describe("what is known of a target before a push", function()
 			local LINE, asked ---@type table, integer
 
@@ -3040,7 +3040,7 @@ describe("SGO military_escort", function()
 				start(1100)
 				assert.is_nil(pushed())
 				assert.same({ 0, 0 }, { asked, #M.lines(" pushlook ") })
-				assert.is_nil(next(tactictm.LAST_PUSH))
+				assert.is_nil(next(world.ai.forecasttm.LAST_PUSH))
 			end)
 		end)
 

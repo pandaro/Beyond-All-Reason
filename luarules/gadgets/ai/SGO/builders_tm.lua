@@ -2626,7 +2626,6 @@ end
 shard_include("builders_static")
 shard_include("builders_posts")
 shard_include("builders_victory")
-shard_include("builders_forecast")
 
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
 --the commander; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again

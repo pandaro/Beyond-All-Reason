@@ -176,7 +176,7 @@ function LabsTM:ChoiceTurn()
 	self.newLabKnown = false --NewLab chooses again, when it is asked
 	self:look()
 	self:watchGift() --it gives a builder its work again
-	self:gapTurn(spGetGameFrame())
+	self.ai.forecasttm:GapTurn(spGetGameFrame())
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextSummary then
 		self.nextSummary = self.nextSummary + Toolbox.MINUTE
 		self:writeSummary()

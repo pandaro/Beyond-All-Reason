@@ -1,10 +1,10 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- tactic_incoming.lua (order 146, 6, pandaro): the lines incoming of the enemy groups that come to our line, the black box
+-- forecast_incoming.lua (order 146, 6, pandaro): the lines incoming of the enemy groups that come to our line, the black box
 -- alone
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-describe("SGO TacticTM:incomingTurn", function()
+describe("SGO ForecastTM:IncomingTurn", function()
 	local M, world, tactictm, BLOB ---@type table, table, table, table
 	local frame ---@type integer
 	local owner ---@type table? the group on every cell (BlobAt)
@@ -13,7 +13,7 @@ describe("SGO TacticTM:incomingTurn", function()
 		BLOB.POS.x, BLOB.POS.z = x or BLOB.POS.x, z or BLOB.POS.z
 		BLOB.VELOCITY.x, BLOB.VELOCITY.z = vx or BLOB.VELOCITY.x, vz or BLOB.VELOCITY.z
 		frame = frame + 30
-		tactictm:incomingTurn(frame)
+		world.ai.forecasttm:IncomingTurn(frame)
 	end
 
 	local function texts()
@@ -95,7 +95,7 @@ describe("SGO TacticTM:incomingTurn", function()
 
 	it("turns back, joins another group, is gone, or there is no line of ours any more", function()
 		local function ends(how, act)
-			world.blobs.G[1], tactictm.frontCount, tactictm.TRIPS, world.echoes = BLOB, 1, {}, {}
+			world.blobs.G[1], tactictm.frontCount, world.ai.forecasttm.TRIPS, world.echoes = BLOB, 1, {}, {}
 			turn(1000, 400, -50, 0)
 			turn(800)
 			act()
@@ -137,7 +137,7 @@ describe("SGO TacticTM:incomingTurn", function()
 		"not one that stands, goes along the line, out of our section or away, nor with nothing for the ground",
 		function()
 			local function none(vx, vz)
-				tactictm.TRIPS = {}
+				world.ai.forecasttm.TRIPS = {}
 				turn(1000, 400, vx, vz)
 				turn(990)
 				assert.same({}, texts())
@@ -160,12 +160,12 @@ describe("SGO TacticTM:incomingTurn", function()
 		turn(1000, 400, -50, 0)
 		turn(950)
 		assert.equal(1, #texts())
-		world.env.DebugGM.BLACKBOX, tactictm.TRIPS = false, {}
+		world.env.DebugGM.BLACKBOX, world.ai.forecasttm.TRIPS = false, {}
 		world.ai.enemyam.Blobs = function()
 			error("asked")
 		end
 		turn(900)
-		assert.is_nil(next(tactictm.TRIPS))
+		assert.is_nil(next(world.ai.forecasttm.TRIPS))
 		assert.equal(1, #texts())
 	end)
 end)

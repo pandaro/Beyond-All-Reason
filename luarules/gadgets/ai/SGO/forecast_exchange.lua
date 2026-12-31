@@ -1,5 +1,5 @@
 --the forecast of the exchange (order 144, pandaro: "a simulation of the forecast of the exchange, measure a delta, and
---correct the estimates by the damage too, not only by the mass"), methods of TacticTM. The black box alone: no decision
+--correct the estimates by the damage too, not only by the mass"), methods of ForecastTM. The black box alone: no decision
 --reads it, and with the black box off nothing of it runs.
 --One at a time: of a push (where=push), from its start, or from a new target, to its end or to another target; of a fight of
 --the army on the line (where=line, MilitaryTM: linefight), from its start to its end.
@@ -9,8 +9,8 @@
 --True: the damage in metal that the units of the army gave and took since then, over all its phases (LINE.PHASE).
 --The deviation: the true exchange over the expected one, both as in readAt, with the enemy of the forecast above and below. None
 --(-1) with no enemy there, or with no blow given nor taken: nothing was measured.
---The two corrections of the expected exchange, one of the place (its cell) and one of the team: half of itself and half
---of the deviation, all of it the first time, as the memory of the pushes (pushLearns); 1 before. At the arrival and at the
+--The two corrections of the expected exchange, one of the place (its cell) and one of the team, by the deviation
+--(ForecastTM.Corrected); 1 before. At the arrival and at the
 --end both count from what they were at the start: a forecast counts once
 --Before a push (order 146, pandaro), at every start and at every target that the guess stops (pushstop), a line pushlook:
 --what the alliance lost there lately (DamageAM: DAMAGE, that fades), the last push of the team on that cell (LAST_PUSH: one for
@@ -18,18 +18,17 @@
 --if the push would go by it: the one of now, the higher of it and of the metal lost there, and it over the correction
 --of the team
 
-function TacticTM:initForecast()
-	--the one that goes: where, i, frame, READ (ours, theirs), guess, gives, takes (expected), dealt and hurt before the phase
-	--of now (forecastPhase), place, team: the corrections at its start (nil: none)
+function ForecastTM:initExchange()
+	--the one that goes: where, i, frame, ours, read (theirs), guess, gives, takes (expected), dealt and hurt before the phase
+	--of now (PhaseEnds), place, team: the corrections at its start (nil: none)
 	self.FORECAST = nil ---@type table?
 	self.PLACE_FIX, self.teamFix = {}, nil ---@type table<integer, number?>, number?
-	self.READS.forecast = { at = "forecast" }
 	--of the last push of the team on the cell: ours at its start, the exchange, how it ended (why) and when (frame)
 	self.LAST_PUSH = {} ---@type table<integer, table?>
 end
 
 --what each side does to the other, till one is no more: what the enemy loses, what we lose
-function TacticTM.Lanchester(ours, theirs)
+function ForecastTM.Lanchester(ours, theirs)
 	local left = math.sqrt(math.abs(ours - theirs) * (ours + theirs))
 	if ours > theirs then
 		return theirs, ours - left
@@ -42,20 +41,21 @@ local function exchangeOf(there, dealt, hurt) --as readAt; nil with no enemy the
 end
 
 --a forecast for the army LINE at x, z: a new target (where: push; com: its commander) or the enemy of a fight on the line
-function TacticTM:forecastStarts(where, LINE, x, z, com, frame)
+function ForecastTM:Starts(where, LINE, x, z, com, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	elseif self.FORECAST then --a push starts with a fight on the line still open
-		self:forecastLook(self.FORECAST.where, "end", where, LINE, frame)
+		self:Look(self.FORECAST.where, "end", where, LINE, frame)
 	end
+	local tactictm = self.ai.tactictm
 	local push = where == "push"
-	local hidden = com and self:comHidden(com)
-	local READ = self:readAt("forecast", LINE, x, z, push and (self.memory or 0) > 0 or hidden ~= nil)
+	local hidden = com and tactictm:comHidden(com)
+	local READ = tactictm:readAt("forecast", LINE, x, z, push and (tactictm.memory or 0) > 0 or hidden ~= nil)
 	READ.theirs = READ.theirs + (hidden or 0)
 	local i = self.ai.gridgm:RawPosToIndex(x, z) or 0
-	self:lookKnown()
-	local guess = push and self:guessed(READ.theirs) or READ.theirs
-	local gives, takes = TacticTM.Lanchester(READ.ours, guess)
+	tactictm:lookKnown()
+	local guess = push and tactictm:guessed(READ.theirs) or READ.theirs
+	local gives, takes = ForecastTM.Lanchester(READ.ours, guess)
 	self.FORECAST = {
 		where = where,
 		i = i,
@@ -70,16 +70,17 @@ function TacticTM:forecastStarts(where, LINE, x, z, com, frame)
 		place = self.PLACE_FIX[i],
 		team = self.teamFix,
 	}
-	self:forecastLine("start", frame, "")
+	self:exchangeLine("start", frame, "")
 end
 
-function TacticTM:forecastFight(LINE, BLOB, frame) --a fight of LINE starts with BLOB (MilitaryTM:turnLine): of the army, on the line
-	if LINE.anchor == Toolbox.FRONT_KEY and (self.phase == "line" or self.phase == "gather") then
-		self:forecastStarts("line", LINE, BLOB.POS.x, BLOB.POS.z, nil, frame)
+function ForecastTM:FightStarts(LINE, BLOB, frame) --a fight of LINE starts with BLOB (MilitaryTM:turnLine): of the army, on the line
+	local phase = self.ai.tactictm.phase
+	if LINE.anchor == Toolbox.FRONT_KEY and (phase == "line" or phase == "gather") then
+		self:Starts("line", LINE, BLOB.POS.x, BLOB.POS.z, nil, frame)
 	end
 end
 
-function TacticTM:forecastPhase(COUNTS) --the phase of the army ends (newPhase), its counts start again
+function ForecastTM:PhaseEnds(COUNTS) --the phase of the army ends (TacticTM:newPhase), its counts start again
 	local F = self.FORECAST
 	if F then
 		F.dealt, F.hurt = F.dealt + COUNTS.dealt, F.hurt + COUNTS.hurt
@@ -87,18 +88,18 @@ function TacticTM:forecastPhase(COUNTS) --the phase of the army ends (newPhase),
 end
 
 --the army has arrived (event: arrive), or the forecast is over (end), why: the event of the push, switch, or how the fight ended
-function TacticTM:forecastLook(where, event, why, LINE, frame)
+function ForecastTM:Look(where, event, why, LINE, frame)
 	local F = self.FORECAST
 	if not F or F.where ~= where then
 		return
 	end
-	local COUNTS = LINE and LINE.PHASE or self.COUNTS
+	local COUNTS = LINE and LINE.PHASE or self.ai.tactictm.COUNTS
 	local dealt, hurt = F.dealt + COUNTS.dealt, F.hurt + COUNTS.hurt
 	local expected, deviation = exchangeOf(F.guess, F.gives, F.takes), nil ---@type number?, number?
 	if expected and dealt + hurt > 0 then
 		deviation = exchangeOf(F.guess, dealt, hurt) / expected
-		self.PLACE_FIX[F.i] = F.place and (F.place + deviation) / 2 or deviation
-		self.teamFix = F.team and (F.team + deviation) / 2 or deviation
+		self.PLACE_FIX[F.i] = ForecastTM.Corrected(F.place, deviation)
+		self.teamFix = ForecastTM.Corrected(F.team, deviation)
 	end
 	local text = " why=%s seconds=%d dealt=%d taken=%d exchange=%.3f deviation=%.3f newplace=%.3f newteam=%.3f"
 	text = string.format(
@@ -112,7 +113,7 @@ function TacticTM:forecastLook(where, event, why, LINE, frame)
 		self.PLACE_FIX[F.i] or 1,
 		self.teamFix or 1
 	)
-	self:forecastLine(event, frame, text)
+	self:exchangeLine(event, frame, text)
 	if event == "end" then
 		if where == "push" then
 			local exchange = exchangeOf(F.guess, dealt, hurt) or -1
@@ -125,8 +126,8 @@ end
 --"[SGO bb] <frame> <team> forecast event=start where=push cell=812 ours=5000 read=2000 guess=3000 expdealt=3000 exptaken=1000
 --expected=1.500 fixplace=1.000 fixteam=0.900 byplace=1.500 byteam=1.350": the exchange expected (-1 with no enemy there), the two
 --corrections of now and the exchange as each one corrects it; event=arrive and end repeat them, with " why=exit seconds=48
---dealt=2500 taken=1800 exchange=1.146 deviation=0.764 newplace=0.764 newteam=0.832" (forecastLook)
-function TacticTM:forecastLine(event, frame, extra)
+--dealt=2500 taken=1800 exchange=1.146 deviation=0.764 newplace=0.764 newteam=0.832" (Look)
+function ForecastTM:exchangeLine(event, frame, extra)
 	local F = self.FORECAST ---@type table
 	local expected, place, team = exchangeOf(F.guess, F.gives, F.takes) or -1, F.place or 1, F.team or 1
 	local text = "event=%s where=%s cell=%d ours=%d read=%d guess=%d expdealt=%d exptaken=%d expected=%.3f fixplace=%.3f fixteam=%.3f"
@@ -165,16 +166,17 @@ end
 --stop: the metal lost in the cell and with the ones around it; the minutes since the last push there ended, what it
 --had, its exchange (-1 with no enemy there) and its end (lastmin=-1.0, none with no push there); what we would have there, the
 --enemy read, the trust and the bar (twice holdRatio: barOf)
-function TacticTM:pushLook(event, LINE, T, frame)
+function ForecastTM:PushLook(event, LINE, T, frame)
 	local damageam = self.ai.damageam ---@type table?
 	if not DebugGM.BLACKBOX or not damageam then --none in some specs
 		return
 	end
-	local LAST, READ = self.LAST_PUSH[T.i], self.READS.target
+	local tactictm = self.ai.tactictm
+	local LAST, READ = self.LAST_PUSH[T.i], tactictm.READS.target
 	--whole: with none guessed the count of the target has not our towers and allies in it
 	local force = MilitaryTM.LineMetal(LINE)
 	local _, ours = self.ai.controlam:LocalRatio(T.centreX, T.centreZ, self.teamId, force, 0, true)
-	local near, bar, fix = damageam:LostNear(T.i), 2 * self:barOf(READ, T), self.teamFix or 1
+	local near, bar, fix = damageam:LostNear(T.i), 2 * tactictm:barOf(READ, T), self.teamFix or 1
 	local text = "event=%s cell=%d lostcell=%d lostnear=%d lastmin=%.1f lastours=%d lastexchange=%.3f lastend=%s ours=%d read=%d"
 		.. " trust=%.2f bar=%.3f"
 	text = string.format(

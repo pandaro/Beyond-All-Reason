@@ -192,7 +192,7 @@ function RaiderTM:huntPlaces(LINE, BLOB, frame, say)
 		if unitX and behaviour.post == GUARD_KEY then
 			local PREY, enemy, meetX, meetZ, secs = self:meetOf(LEAK, BLOB, behaviour, unitX, unitZ)
 			if DebugGM.BLACKBOX and enemy ~= 0 then
-				self:meetLook(LEAK, behaviour, unitX, unitZ, PREY, frame)
+				self.ai.forecasttm:MeetLook(LEAK, behaviour, unitX, unitZ, PREY, frame)
 			end
 			local x, z = militarytm:clearOfTowers(meetX, meetZ)
 			if militarytm:linePlace(behaviour, x, z, frame, true) and say and DebugGM.BLACKBOX then

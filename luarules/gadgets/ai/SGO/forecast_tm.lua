@@ -1,0 +1,45 @@
+shard_include("toolbox")
+shard_include("debug_gm")
+
+--what is expected of a choice before it is made, and how it went (order 148, pandaro): one module for all the forecasts. It
+--only answers: it chooses nothing and gives no order, who decides stays where it is and asks it, or tells it what happens. It
+--has no turn of its own. The counts it goes by stay where they are, one for each question: ControlAM:LocalRatio and
+--ArmyShare, EnemyAM:MeetPoint and KnownMetal, TacticTM:readAt. Its files:
+--  forecast_exchange.lua: the exchange of a push and of a fight on the line (lines forecast, pushlook);
+--  forecast_incoming.lua: the enemy groups that come to our line (incoming);
+--  forecast_labs.lua: the share of the army while the level 2 is made (t2gap);
+--  forecast_builders.lua: the place and the road of a builder (placelook);
+--  forecast_raiders.lua: where the group of raiders meets a leak (intercept).
+--With the black box off none of them counts anything
+ForecastTM = class(Module)
+
+function ForecastTM:Name()
+	return "ForecastTM"
+end
+
+function ForecastTM:internalName()
+	return "forecasttm"
+end
+
+function ForecastTM:Scope()
+	return "team"
+end
+
+function ForecastTM:Init()
+	self.teamId = self.ai.id ---@type integer
+	self:initExchange()
+	self:initIncoming()
+	self:initGap()
+	self:initMeet()
+end
+
+--the one way an estimate learns from how it went: half of what it was and half of the last one, all of it the first time
+function ForecastTM.Corrected(before, last)
+	return before and (before + last) / 2 or last
+end
+
+shard_include("forecast_exchange")
+shard_include("forecast_incoming")
+shard_include("forecast_labs")
+shard_include("forecast_builders")
+shard_include("forecast_raiders")

@@ -319,7 +319,7 @@ function BuildersB:order(cmdID, params, toX, toZ)
 		local safe, _, least = controlam:SafeRoad(self.UNIT, x, z, toX, toZ, self.id)
 		road = safe or flees and least or 0
 		if DebugGM.BLACKBOX and (cmdID < 0 or self.job == "seemex") then
-			self.ai.builderstm:placeLook(self, x, z, freeX, freeZ, safe, road)
+			self.ai.forecasttm:PlaceLook(self, x, z, freeX, freeZ, safe, road)
 		end
 	end
 	local frame = spGetGameFrame()

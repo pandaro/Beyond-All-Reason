@@ -411,7 +411,7 @@ end
 --"[SGO bb] <frame> <team> pushstop cell=812 theirs=0 memory=0.450 known=2000 guess=900 ours=1200 trust=0.95 bar=1.40": the
 --target the army would have by the enemy read alone, refused by the guess: the memory and the army known (memoryText),
 --ours is what it would have there, bar twice holdRatio (barOf).
---Once a cell for each memory. A line pushlook with it (pushLook)
+--Once a cell for each memory. A line pushlook with it (ForecastTM:PushLook)
 function TacticTM:stopLine(LINE, T, frame)
 	if T.stopped == self.memory then
 		return
@@ -422,7 +422,7 @@ function TacticTM:stopLine(LINE, T, frame)
 		local text, memory = "cell=%d theirs=%d %s guess=%d ours=%d trust=%.2f bar=%.2f", self:memoryText()
 		text = string.format(text, T.i, READ.theirs, memory, T.guess, READ.ours, T.trust, 2 * self:barOf(READ, T))
 		DebugGM.BB(frame, self.teamId, "pushstop", text)
-		self:pushLook("stop", LINE, T, frame)
+		self.ai.forecasttm:PushLook("stop", LINE, T, frame)
 	end
 end
 

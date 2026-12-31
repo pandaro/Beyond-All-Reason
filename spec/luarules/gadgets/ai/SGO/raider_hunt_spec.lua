@@ -940,11 +940,12 @@ describe("SGO raider_hunt", function()
 				local function counted()
 					error("counted")
 				end
-				raidertm.meetLook, raidertm.meetEnd, raidertm.GuardForce = counted, counted, counted
+				local forecasttm = world.ai.forecasttm
+				forecasttm.MeetLook, forecasttm.MeetEnd, raidertm.GuardForce = counted, counted, counted
 				enemy(250, 128, 50, 0)
 				turn()
 				turn(true)
-				assert.same({ before, nil }, { #world.echoes, raidertm.MEET.key })
+				assert.same({ before, nil }, { #world.echoes, forecasttm.MEET.key })
 			end)
 		end)
 
