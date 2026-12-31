@@ -1749,7 +1749,8 @@ end
 --with no intent it can do: the lab of ours that makes something, else the construction of ours closest by road, else the
 --builder of ours closest by road that goes to build something (it helps when the building starts); that it reaches.
 --Guarded, so that the order does not end with the building (the next job comes from its events). It looks at the intents
---again every HELP_RECHECK frames
+--again every HELP_RECHECK frames. One that flees home guards no builder: it would leave the base with it (order 147,
+--pandaro: a flight home goes home)
 function BuildersTM:tryHelp(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	if not x then
@@ -1759,7 +1760,7 @@ function BuildersTM:tryHelp(builder)
 	if not target then
 		target, isLab = self:constructionToHelp(builder, x, z), false
 	end
-	if not target then
+	if not target and not self.ai.alliesam:Fled(builder.id) then
 		target = self:builderToHelp(builder, x, z)
 	end
 	if not target then

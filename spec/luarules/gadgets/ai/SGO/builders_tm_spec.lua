@@ -1483,6 +1483,20 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.equal(1, left)
 		end)
 
+		-- order 147 (pandaro): a flight home goes home
+		it("in flight help no builder, that leaves the base with it: a construction there, else home", function()
+			builder:OwnerBuilt()
+			local x, z = world.units[20].x, world.units[20].z
+			SgoTeam.place(world, 21, "armck", 1, x + 50, z)
+			local other = SgoTeam.behaviour(world, 21)
+			other.ready, other.job, other.defID, other.x, other.z = true, "solar", ids.armsolar, x + 60, z
+			SgoTeam.fled(world, 20, true)
+			assert.is_false(builderstm:tryHelp(builder))
+			SgoTeam.place(world, 500, "armsolar", 1, x + 60, z).beingBuilt = true
+			assert.is_true(builderstm:tryHelp(builder))
+			assert.equal(500, builder.buildingID)
+		end)
+
 		it("in flight go by the road with the least threat, with none without (order 95)", function()
 			for i = 1, world.grid.gridArea do
 				world.threat[i] = 10
