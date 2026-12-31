@@ -10,7 +10,7 @@ shard_include("debug_gm")
 --  forecast_labs.lua: the share of the army while the level 2 is made (t2gap);
 --  forecast_builders.lua: the place and the road of a builder (placelook);
 --  forecast_raiders.lua: where the group of raiders meets a leak (intercept).
---With the black box off none of them counts anything
+--With the black box off none of them counts anything, but the exchange: the start of a push goes by its correction
 ForecastTM = class(Module)
 
 function ForecastTM:Name()

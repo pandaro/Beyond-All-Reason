@@ -1928,7 +1928,7 @@ describe("SGO military_escort", function()
 				assert.equal(5, pushed())
 				assert.equal("advance", tactictm.phase)
 				assert.equal(1, #M.lines("event=gather units")) -- once
-				assert.equal(1, #M.lines("event=start units=4 .* would=yes wide=0 "))
+				assert.equal(1, #M.lines("event=start units=4 .* would=yes fix=1.000 nofix=yes wide=0 "))
 				setPush(nil)
 				SgoTeam.armyIs(tactictm, "line") -- again, the units far: not after a minute either
 				frontLine(4)
@@ -2755,7 +2755,9 @@ describe("SGO military_escort", function()
 				start(0, 599, true)
 				assert.equal(
 					1,
-					#M.lines("pushstop cell=9 theirs=0 memory=0.500 known=1280 guess=640 ours=599 trust=1.00 bar=1.16$")
+					#M.lines(
+						"pushstop cell=9 theirs=0 memory=0.500 known=1280 guess=640 ours=599 trust=1.00 bar=1.16 fix=1.000 nofix=no$"
+					)
 				)
 				assert.equal(1, #M.lines("pushwait why=guess"))
 				start(0, 800)
@@ -2798,12 +2800,39 @@ describe("SGO military_escort", function()
 				assert.equal(1, #M.lines("event=exit"))
 			end)
 
+			-- order 148, 2 (pandaro)
+			it(
+				"the correction of the team weighs on a start, with START_FIX: just over the bar it does not go",
+				function()
+					local forecasttm = world.ai.forecasttm
+					bold = 0.5 -- the bar 1; 600 for 500
+					forecasttm.teamFix = 0.8
+					start(500, 600)
+					assert.equal(1, #M.lines("event=start .* would=yes fix=1.000 nofix=yes ")) -- the switch is off
+					tactictm:pushEnd(LINE, "exit", 300, 0)
+					tactictm.START_FIX, forecasttm.teamFix, tactictm.memory = true, 1, nil
+					start(500, 600)
+					assert.equal(2, #M.lines("event=start .* would=yes fix=1.000 nofix=yes "))
+					tactictm:pushEnd(LINE, "exit", 300, 0)
+					forecasttm.teamFix, tactictm.memory = 0.8, nil
+					start(500, 600, true)
+					assert.equal(1, #M.lines("pushstop .* guess=500 ours=600 trust=1.00 bar=1.00 fix=0.800 nofix=yes$"))
+					assert.equal(1, #M.lines("pushwait why=guess"))
+				end
+			)
+
+			it("the correction does not weigh on the march (order 148)", function()
+				start(500, 600)
+				tactictm.START_FIX, world.ai.forecasttm.teamFix = true, 0.1
+				assert.equal(5, tactictm:pushKeep().SPOTS[1])
+			end)
+
 			it("the trust weighs on the guess too", function()
 				bold, tactictm.memory, world.enemyArmy = 0.5, 0.5, 1280
 				world.frame = 600 * 30
 				world.ages[9], world.ages[12] = 300 * 30, 300 * 30 -- the trust 0.5: 1000 / 640 * 0.5, not over 1
 				start(0, 1000, true)
-				assert.equal(1, #M.lines("pushstop .* guess=640 ours=1000 trust=0.50 bar=1.00$"))
+				assert.equal(1, #M.lines("pushstop .* guess=640 ours=1000 trust=0.50 bar=1.00 fix=1.000 nofix=no$"))
 			end)
 
 			it("one that never arrived and found nothing leaves the memory as it was; arrived it counts, 0", function()
@@ -2833,7 +2862,7 @@ describe("SGO military_escort", function()
 			end)
 		end)
 
-		-- order 144, 3 (pandaro): forecast_exchange.lua, the black box alone
+		-- order 144, 3 (pandaro): forecast_exchange.lua
 		describe("the forecast of the exchange", function()
 			local LINE ---@type table
 
@@ -2915,6 +2944,21 @@ describe("SGO military_escort", function()
 				end
 			)
 
+			it("with the black box off the correction of the team is the same, with no line (order 148)", function()
+				world.env.DebugGM.BLACKBOX = false
+				goes()
+				trades(0, 300) -- 300 / 600 for 1.5
+				tactictm:pushEnd(LINE, "exit", 300, 0)
+				assert.near(1 / 3, world.ai.forecasttm.teamFix, 1e-6)
+				tactictm.phase = "line"
+				LINE.anchor, LINE.fighting = 0, true
+				world.ai.forecasttm:FightStarts(LINE, M.newBlob(40, 700, 560, 300), 900)
+				trades(300, 100)
+				militarytm:endLineFight(LINE, "gone", 1000)
+				assert.near(2 / 3, world.ai.forecasttm.teamFix, 1e-6)
+				assert.equal(0, #M.lines(" forecast "))
+			end)
+
 			it("the enemy of a push is the one guessed there; another target: another forecast", function()
 				goes({ 5, 6 })
 				trades(300, 100)
@@ -2932,32 +2976,27 @@ describe("SGO military_escort", function()
 				assert.truthy(last("end"):find("cell=12 .* dealt=400 taken=200 .* deviation=1.000 "))
 			end)
 
-			it(
-				"a fight on the line, against the enemy read; none while the army is out, nor with the box off",
-				function()
-					tactictm.memory, world.enemyArmy = 1, 5000
-					local BLOB = M.newBlob(40, 700, 560, 300)
-					world.blobs.G[1] = BLOB
-					fire(300, 500)
-					LINE.reach, LINE.x, LINE.z = 300, 700, 500
-					trades(70, 70) -- before it
-					militarytm:turnLine(LINE, 600)
-					assert.is_true(LINE.fighting)
-					local start = "where=line cell=%d+ ours=500 read=300 guess=300 expdealt=300 exptaken=100 "
-					assert.truthy(last("start"):find(start))
-					trades(300, 100)
-					militarytm:endLineFight(LINE, "gone", 900)
-					assert.truthy(
-						last("end"):find(start .. ".* why=gone seconds=10 dealt=300 taken=100 .* deviation=1.000 ")
-					)
-					world.ai.forecasttm:FightStarts({ anchor = -3 }, BLOB, 900) -- the raiders
-					tactictm.phase = "advance"
-					world.ai.forecasttm:FightStarts(LINE, BLOB, 900)
-					tactictm.phase, world.env.DebugGM.BLACKBOX = "line", false
-					world.ai.forecasttm:FightStarts(LINE, BLOB, 900)
-					assert.is_nil(world.ai.forecasttm.FORECAST)
-				end
-			)
+			it("a fight on the line, against the enemy read; none while the army is out", function()
+				tactictm.memory, world.enemyArmy = 1, 5000
+				local BLOB = M.newBlob(40, 700, 560, 300)
+				world.blobs.G[1] = BLOB
+				fire(300, 500)
+				LINE.reach, LINE.x, LINE.z = 300, 700, 500
+				trades(70, 70) -- before it
+				militarytm:turnLine(LINE, 600)
+				assert.is_true(LINE.fighting)
+				local start = "where=line cell=%d+ ours=500 read=300 guess=300 expdealt=300 exptaken=100 "
+				assert.truthy(last("start"):find(start))
+				trades(300, 100)
+				militarytm:endLineFight(LINE, "gone", 900)
+				assert.truthy(
+					last("end"):find(start .. ".* why=gone seconds=10 dealt=300 taken=100 .* deviation=1.000 ")
+				)
+				world.ai.forecasttm:FightStarts({ anchor = -3 }, BLOB, 900) -- the raiders
+				tactictm.phase = "advance"
+				world.ai.forecasttm:FightStarts(LINE, BLOB, 900)
+				assert.is_nil(world.ai.forecasttm.FORECAST)
+			end)
 		end)
 
 		-- order 146, 4 (pandaro): PushLook of forecast_exchange.lua, the black box alone

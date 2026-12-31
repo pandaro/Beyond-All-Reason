@@ -1588,14 +1588,14 @@ end
 function MilitaryTM:endLineFight(LINE, how, frame)
 	local tactictm = self.ai.tactictm
 	LINE.fighting = false
+	if LINE.anchor == FRONT_KEY then
+		self.ai.forecasttm:Look("line", "end", how, LINE, frame)
+	end
 	if not DebugGM.BLACKBOX then
 		return
 	end
 	if LINE.AIM then
 		LINE.AIM.id = nil
-	end
-	if LINE.anchor == FRONT_KEY then
-		self.ai.forecasttm:Look("line", "end", how, LINE, frame)
 	end
 	local text = string.format(
 		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d orders=%d targets=%d gap=%d called=%d line=%d"

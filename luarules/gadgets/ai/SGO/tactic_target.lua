@@ -40,8 +40,9 @@
 --from the vote of the gather on, the enemy there is not the one read alone but the guess (order 139, pandaro): the
 --memory, the part of the army of the enemy known that the pushes found, of the one known now, never under the one read
 --(guessed, tactic_push.lua), against all of ours that would be there, with none read too; on the march only the one read.
---So no push starts that the read stops. A target that the read wins and the guess does not: a line
---pushstop. The trust in
+--So no push starts that the read stops, but by a correction over 1. With START_FIX, for a start the count is also times
+--the correction of the team (order 148, pandaro: ForecastTM: teamFix, how the exchanges went over what was expected; 1
+--before the first one). A target that the read wins and the start does not: a line pushstop. The trust in
 --what we know of the cell, from 0 to 1 (Trust): 1 - the age of it (ScoutedAM:SeenAge; 0 if its centre is in our sight or
 --radar now, as ScoutedAM:Known: order 68) over the time of the game, times arrival / (arrival + age) (order 73, pandaro;
 --arrival = the seconds the closest enemy army takes to come there: the closest blob of the ground that hits the ground, its
@@ -53,6 +54,9 @@ local mathMax, mathMin, mathSqrt, mathAbs = math.max, math.min, math.sqrt, math.
 local HUGE = math.huge
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
+
+local START_FIX = 0 --@tune 0 1 1: a start is counted times the correction of the team (targetWins)
+TacticTM.START_FIX = START_FIX > 0 ---@type boolean
 
 local ITEMS = {
 	"near",
@@ -408,22 +412,29 @@ function TacticTM:pushVote(LINE)
 	return count, nil, stopped and "guess" or "estimate"
 end
 
---"[SGO bb] <frame> <team> pushstop cell=812 theirs=0 memory=0.450 known=2000 guess=900 ours=1200 trust=0.95 bar=1.40": the
---target the army would have by the enemy read alone, refused by the guess: the memory and the army known (memoryText),
---ours is what it would have there, bar twice holdRatio (barOf).
---Once a cell for each memory. A line pushlook with it (ForecastTM:PushLook)
+--"[SGO bb] <frame> <team> pushstop cell=812 theirs=0 memory=0.450 known=2000 guess=900 ours=1200 trust=0.95 bar=1.40
+--fix=0.860 nofix=no": the target the army would have by the enemy read alone, refused by the guess: the memory and the army
+--known (memoryText), ours is what it would have there, bar twice holdRatio (barOf), the correction of the team used and if
+--without it the army would go (startFixText).
+--Once a cell for each memory and correction. A line pushlook with it (ForecastTM:PushLook)
 function TacticTM:stopLine(LINE, T, frame)
-	if T.stopped == self.memory then
+	local memory = self.memory or -1
+	if T.stopped == memory and T.stoppedFix == T.fix then
 		return
 	end
-	T.stopped = self.memory
+	T.stopped, T.stoppedFix = memory, T.fix
 	if DebugGM.BLACKBOX then
 		local READ = self.READS.target
-		local text, memory = "cell=%d theirs=%d %s guess=%d ours=%d trust=%.2f bar=%.2f", self:memoryText()
-		text = string.format(text, T.i, READ.theirs, memory, T.guess, READ.ours, T.trust, 2 * self:barOf(READ, T))
-		DebugGM.BB(frame, self.teamId, "pushstop", text)
+		local text, known = "cell=%d theirs=%d %s guess=%d ours=%d trust=%.2f bar=%.2f", self:memoryText()
+		text = string.format(text, T.i, READ.theirs, known, T.guess, READ.ours, T.trust, 2 * self:barOf(READ, T))
+		DebugGM.BB(frame, self.teamId, "pushstop", text .. TacticTM.startFixText(T))
 		self.ai.forecasttm:PushLook("stop", LINE, T, frame)
 	end
+end
+
+--" fix=0.860 nofix=yes": of the count of a start, the correction of the team used and if it wins without it
+function TacticTM.startFixText(T)
+	return string.format(" fix=%.3f nofix=%s", T.fix, T.noFixWins and "yes" or "no")
 end
 
 --the cells of the race that come in our sight now, the first time in this march, in MARCH; how many. One with a commander
@@ -531,7 +542,8 @@ function TacticTM:enemyArrival(x, z)
 end
 
 --a push may go to T, a cell in the race or the target of a gather: localRatio there times the trust (targetRatio) over
---twice holdRatio. For a start (see the top) against the guess (guess); readWins: it wins by the enemy read alone
+--twice holdRatio. For a start (see the top) against the guess (guess), times the correction of the team (fix, 1 with
+--START_FIX off); readWins: it wins by the enemy read alone; noFixWins: it wins without the correction
 function TacticTM:targetWins(LINE, T, start)
 	local scoutedam = self.ai.scoutedam
 	local READ = self:readTarget(LINE, T, start and (self.memory or 0) > 0)
@@ -546,6 +558,9 @@ function TacticTM:targetWins(LINE, T, start)
 	if start then
 		T.guess = self:guessed(READ.theirs)
 		T.targetRatio = T.guess > 0 and READ.ours / T.guess * T.trust or T.targetRatio
+		T.noFixWins = T.targetRatio > bar
+		T.fix = self.START_FIX and self.ai.forecasttm.teamFix or 1
+		T.targetRatio = T.targetRatio * T.fix
 	end
 	return T.targetRatio > bar
 end

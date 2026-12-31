@@ -1,6 +1,7 @@
 --the forecast of the exchange (order 144, pandaro: "a simulation of the forecast of the exchange, measure a delta, and
---correct the estimates by the damage too, not only by the mass"), methods of ForecastTM. The black box alone: no decision
---reads it, and with the black box off nothing of it runs.
+--correct the estimates by the damage too, not only by the mass"), methods of ForecastTM. One thing of it is read by a
+--choice: the correction of the team, by the start of a push (order 148, pandaro: TacticTM:targetWins, START_FIX). So the
+--forecast is made with the black box off too; the lines are of the black box alone.
 --One at a time: of a push (where=push), from its start, or from a new target, to its end or to another target; of a fight of
 --the army on the line (where=line, MilitaryTM: linefight), from its start to its end.
 --Expected (the square law of Lanchester): the stronger loses strong - sqrt(strong^2 - weak^2), the weaker all it has. Ours
@@ -42,9 +43,7 @@ end
 
 --a forecast for the army LINE at x, z: a new target (where: push; com: its commander) or the enemy of a fight on the line
 function ForecastTM:Starts(where, LINE, x, z, com, frame)
-	if not DebugGM.BLACKBOX then
-		return
-	elseif self.FORECAST then --a push starts with a fight on the line still open
+	if self.FORECAST then --a push starts with a fight on the line still open
 		self:Look(self.FORECAST.where, "end", where, LINE, frame)
 	end
 	local tactictm = self.ai.tactictm
@@ -115,7 +114,7 @@ function ForecastTM:Look(where, event, why, LINE, frame)
 	)
 	self:exchangeLine(event, frame, text)
 	if event == "end" then
-		if where == "push" then
+		if where == "push" and DebugGM.BLACKBOX then --of PushLook
 			local exchange = exchangeOf(F.guess, dealt, hurt) or -1
 			self.LAST_PUSH[F.i] = { ours = F.ours, exchange = exchange, why = why, frame = frame }
 		end
@@ -128,6 +127,9 @@ end
 --corrections of now and the exchange as each one corrects it; event=arrive and end repeat them, with " why=exit seconds=48
 --dealt=2500 taken=1800 exchange=1.146 deviation=0.764 newplace=0.764 newteam=0.832" (Look)
 function ForecastTM:exchangeLine(event, frame, extra)
+	if not DebugGM.BLACKBOX then
+		return
+	end
 	local F = self.FORECAST ---@type table
 	local expected, place, team = exchangeOf(F.guess, F.gives, F.takes) or -1, F.place or 1, F.team or 1
 	local text = "event=%s where=%s cell=%d ours=%d read=%d guess=%d expdealt=%d exptaken=%d expected=%.3f fixplace=%.3f fixteam=%.3f"

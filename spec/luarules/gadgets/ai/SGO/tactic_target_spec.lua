@@ -542,6 +542,32 @@ describe("SGO tactic_target", function()
 			end)
 
 			-- orders 138, 1 and 139, 1 (pandaro)
+			it(
+				"a start is times the correction of the team, with START_FIX; a line for each one (order 148)",
+				function()
+					local forecasttm = world.ai.forecasttm
+					world.env.DebugGM.BLACKBOX = true
+					spot(5, 640, 640) -- 100 read in the cell 3
+					for X = 1, 4 do
+						ratio[cell(X, 3)] = 1.2 -- twice holdRatio is 1
+					end
+					world.frame, forecasttm.teamFix = world.frame + 1, 0.8
+					local _, T = tactictm:pushVote(LINE)
+					assert.equal(cell(3, 3), T.i)
+					assert.equal(1, T.fix) -- the switch is off
+					tactictm.START_FIX = true
+					assert.same({ 4, nil, "guess" }, { tactictm:pushVote(LINE) })
+					tactictm:pushVote(LINE) -- a line once for a target and a correction
+					assert.equal(1, #M.lines("pushstop cell=" .. cell(3, 3) .. " .* fix=0.800 nofix=yes$"))
+					assert.is_true(tactictm:targetWins(LINE, T)) -- not on the march
+					forecasttm.teamFix = 0.7
+					tactictm:pushVote(LINE)
+					assert.equal(2, #M.lines("pushstop"))
+					forecasttm.teamFix = nil
+					assert.equal(cell(3, 3), select(2, tactictm:pushVote(LINE)).i)
+				end
+			)
+
 			it("the start by the guess, the memory of the army known now; the march by the read alone", function()
 				world.env.DebugGM.BLACKBOX = true
 				spot(5, 640, 640) -- the cell 3, the first of the vote
@@ -554,7 +580,7 @@ describe("SGO tactic_target", function()
 				tactictm:pushVote(LINE) -- a line once for a target and a memory
 				assert.equal(1, #M.lines("pushstop"))
 				local text =
-					" pushstop cell=%d theirs=100 memory=0.300 known=1000 guess=300 ours=290 trust=1.00 bar=1.00$"
+					" pushstop cell=%d theirs=100 memory=0.300 known=1000 guess=300 ours=290 trust=1.00 bar=1.00 fix=1.000 nofix=no$"
 				assert.equal(1, #M.lines(string.format(text, cell(3, 3))))
 				ratio[cell(4, 3)] = 3.1 -- another one wins: there; the first is stopped all the same
 				tactictm.memory = 0.301

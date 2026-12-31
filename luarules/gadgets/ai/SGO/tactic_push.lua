@@ -747,6 +747,7 @@ function TacticTM:pushStart(frame)
 	local towers = self.ai.enemyam:TowersAt(T.x, T.z)
 	local extra = string.format(" scout=%s towers=%d", seen, towers) .. self:readText(self.READS.target)
 	extra = extra .. string.format(" %s guess=%d would=%s", self:memoryText(), T.guess, T.readWins and "yes" or "no")
+	extra = extra .. TacticTM.startFixText(T)
 	extra = extra .. string.format(" wide=%d", gatherWide(LINE))
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, T.targetRatio, nil, extra)
 	self.ai.forecasttm:PushLook("start", LINE, T, frame)
@@ -982,7 +983,7 @@ end
 --(MilitaryTM:linePush), whose push goes on: it is still PUSH. Order 137: a start with
 --" memory=0.450 known=2000 guess=900 would=yes", the memory and the army known (memoryText), the enemy guessed at the
 --target (guessed) and if the army would go against the one read alone, then
---" wide=420" (gatherWide). Order 139: a gather with " centreX=2800 centreZ=2300", the median point of the army; a
+--" fix=0.860 nofix=yes" (startFixText) and " wide=420" (gatherWide). Order 139: a gather with " centreX=2800 centreZ=2300", the median point of the army; a
 --switch, of the old target, and an end with " found=900 foundkill=1100", the most enemy that might fire at our unit with
 --the most on it, at a turn, without and with the ones killed till then (FOUND); an end with the new memory and the army known then too. Orders 140, 141: a switch with why=stack, next or onward (pushSwitch)
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
