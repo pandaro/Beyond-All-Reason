@@ -152,10 +152,11 @@ function BuildersTM:Init()
 	self.side = "-" ---@type string
 	self.DEFS = {} ---@type table<string, integer> what FACTION names -> unit def ID
 	self.TWINS = {} ---@type table<integer, integer?> unit def ID of a building of the land -> its twin of WaterTwins
+	self.IS_TWIN = {} ---@type table<integer, boolean?> unit def ID of a twin
 	for name, twin in pairs(WaterTwins) do
 		local UNIT, TWIN = self.ai.armygm.UNITS[name], self.ai.armygm.UNITS[twin] ---@type table?, table?
 		if UNIT and TWIN then
-			self.TWINS[UNIT.defId] = TWIN.defId
+			self.TWINS[UNIT.defId], self.IS_TWIN[TWIN.defId] = TWIN.defId, true
 		end
 	end
 	self.CAN_BUILD = {} ---@type table<integer, table<integer, boolean>> unit def ID -> the def IDs it builds
@@ -1364,12 +1365,13 @@ function BuildersTM:tryMex2(builder)
 end
 
 --the fusion of the level 2, or the advanced one if the builder builds it and ManagementTM wants it (AdvancedFusion); with
---an advanced one of ours alive never the normal one (order 89). In a cell of its own, with the big yard free (tryPlace)
+--an advanced one of ours alive never the normal one (order 89), but in the water, where there is no advanced one: a fusion after the
+--other (order 148, pandaro). In a cell of its own, with the big yard free (tryPlace)
 function BuildersTM:tryFusion(builder)
 	local defID, advanced = self:DefOf(builder, "fusion"), self:DefOf(builder, "afusion")
 	if advanced and self.ai.managementtm:AdvancedFusion() then
 		defID = advanced
-	elseif self.ai.alliesam:FusionAlive(self.teamId, "afusion") then
+	elseif not self.IS_TWIN[defID or 0] and self.ai.alliesam:FusionAlive(self.teamId, "afusion") then
 		return false
 	end
 	return defID ~= nil and self:tryPlace(builder, "fusion", defID)

@@ -179,6 +179,25 @@ describe("SGO the twins of the water", function()
 			assert.is_nil(made(sub, "afusion"))
 		end)
 
+		-- order 148, 7 (pandaro): in the water there is no advanced fusion
+		it("a fusion after the other in the water, with an advanced one of ours on the land too", function()
+			local sub, wanted = builder(21, "armacsub", 800, 400), {}
+			builderstm.tryPlace = function(_, _, kind, defID)
+				wanted[#wanted + 1] = kind .. " " .. world.DEFS[defID].name
+				return true
+			end
+			for n = 1, 4 do -- over FUSIONS_BEFORE_AFUS
+				assert.is_true(builderstm:tryFusion(sub))
+				SgoTeam.place(world, 600 + n, "armuwfus", 1, 700, 100 * n)
+				SgoTeam.finished(world, 600 + n)
+			end
+			SgoTeam.place(world, 610, "armafus", 1, 200, 200)
+			SgoTeam.finished(world, 610)
+			assert.is_true(world.ai.alliesam:FusionAlive(SgoTeam.TEAM, "afusion"))
+			assert.is_true(builderstm:tryFusion(sub))
+			assert.same("fusion armuwfus", wanted[5])
+		end)
+
 		it("who makes both makes the one of the place: deep enough for the twin, else the one of the land", function()
 			local commander, ship = builder(10, "armcom", 400, 400), builder(20, "armcs", 800, 400)
 			assert.same({ "armllt", "armllt", "armtl" }, {
