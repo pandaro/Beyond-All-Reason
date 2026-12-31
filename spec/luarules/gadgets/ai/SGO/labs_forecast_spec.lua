@@ -57,14 +57,22 @@ describe("SGO LabsTM, what a choice may give", function()
 			-- 2400 lack, 20 a second: in 2 minutes theirs is 1900, ours 1100 or 1300
 			local HEAD = "lab=armalab cost=2600 stored=200 income=20.0 secs=120.0 "
 			local now = "ours=1100 theirs=1300 dark=0 share=0.458 oursmin=100.0 theirsmin=300.0 minutes=1.0 "
-			assert.same({ "event=wait " .. HEAD .. now .. "sharemake=0.367 sharenot=0.406" }, lines("t2gap"))
+			assert.same({
+				"event=wait "
+					.. HEAD
+					.. now
+					.. "sharemake=0.367 sharenot=0.406 make2=0.367 not2=0.406 make4=0.306 not4=0.375 make6=0.262 not6=0.354",
+			}, lines("t2gap"))
 			cover = 0.5 -- they have half of ours more
 			labstm:gapStart(ids.armalab)
 			assert.equal(1, #lines("t2gap")) -- it has not started
 			world.frame = 2 * MINUTE
 			labstm:t2Created(ids.armalab)
 			now = "ours=1100 theirs=1300 dark=550 share=0.373 oursmin=50.0 theirsmin=150.0 minutes=2.0 "
-			local start = "event=start " .. HEAD .. now .. "sharemake=0.338 sharenot=0.353"
+			local start = "event=start "
+				.. HEAD
+				.. now
+				.. "sharemake=0.338 sharenot=0.353 make2=0.338 not2=0.353 make4=0.310 not4=0.338 make6=0.286 not6=0.326"
 			assert.equal(start, lines("t2gap")[2])
 			labstm:gapTurn(3 * MINUTE)
 			labstm:t2Created(ids.armalab)
@@ -74,7 +82,9 @@ describe("SGO LabsTM, what a choice may give", function()
 		it("the growth is the one of the last five minutes; without an older count nothing is foretold", function()
 			builds()
 			labstm:gapTurn(0)
-			assert.truthy(lines("t2gap")[1]:find("minutes=0.0 sharemake=%-1.000 sharenot=%-1.000$"))
+			assert.truthy(
+				lines("t2gap")[1]:find("minutes=0.0 sharemake=%-1.000 sharenot=%-1.000 make2=%-1.000 not2=%-1.000 ")
+			)
 			for minute = 1, 7 do
 				ours = minute < 3 and 0 or 100 * minute
 				labstm:gapTurn(minute * MINUTE)
@@ -89,12 +99,12 @@ describe("SGO LabsTM, what a choice may give", function()
 				return 0
 			end
 			labstm:gapTurn(MINUTE)
-			assert.truthy(lines("t2gap")[2]:find(" secs=%-1.0 .* sharemake=%-1.000 sharenot=%-1.000$"))
+			assert.truthy(lines("t2gap")[2]:find(" secs=%-1.0 .* sharemake=%-1.000 sharenot=%-1.000 make2=0.500 "))
 			world.ai.economytm.Now = function(_, _, field)
 				return field == "level" and 5000 or 0
 			end
 			labstm:gapTurn(2 * MINUTE)
-			assert.truthy(lines("t2gap")[3]:find(" secs=0.0 .* sharemake=0.500 sharenot=0.500$"))
+			assert.truthy(lines("t2gap")[3]:find(" secs=0.0 .* sharemake=0.500 sharenot=0.500 "))
 		end)
 
 		it("with the black box off nothing is counted", function()

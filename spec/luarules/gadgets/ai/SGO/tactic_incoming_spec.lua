@@ -121,6 +121,18 @@ describe("SGO TacticTM:incomingTurn", function()
 		end)
 	end)
 
+	-- order 147 (pandaro): 717 trips of 980 ended at the turn after, the group was on the line already
+	it("not one that is on our line already, at another point of it: its trip starts once it has left it", function()
+		tactictm.FRONT_X[2], tactictm.FRONT_Z[2], tactictm.frontCount = 700, 700, 2
+		turn(750, 600, -50, 0)
+		turn(700)
+		turn(650)
+		assert.same({}, texts())
+		turn(1020, 100)
+		turn(1000)
+		assert.equal(1, #texts())
+	end)
+
 	it(
 		"not one that stands, goes along the line, out of our section or away, nor with nothing for the ground",
 		function()

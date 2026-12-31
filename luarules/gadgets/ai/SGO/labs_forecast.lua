@@ -5,10 +5,12 @@ shard_include("debug_gm")
 --choice reads it.
 --The gap of the level 2: a line t2gap a minute from when a builder of ours can build the advanced lab (T2Lab) until it
 --starts, and one when it starts. In how many seconds the metal pays it, and the share of the army (ControlAM:ArmyShare) then: making
---it our army stays and theirs grows as in the last GAP_MINUTES, not making it both grow. The metal only: the build power is
---not counted
+--it our army stays and theirs grows as in the last GAP_MINUTES, not making it both grow. The same after each of
+--GAP_AFTER, for the bottom of the gap comes after the lab (order 147, pandaro): making it our army stays for all that
+--time, as if the metal went on to the level 2. The metal only: the build power is not counted
 
 local GAP_MINUTES = 5 --the second window of the trends of EconomyTM
+local GAP_AFTER = { 2, 4, 6 } ---@type integer[] minutes from now (pandaro)
 
 local spGetGameFrame = Spring.GetGameFrame
 
@@ -47,10 +49,12 @@ function LabsTM:gapStart(defId) --from t2Created: an advanced building of ours s
 end
 
 --"[SGO bb] <frame> <team> t2gap event=wait lab=armalab cost=2900 stored=500 income=20.0 secs=120.0 ours=3000 theirs=2500
---dark=600 share=0.492 oursmin=250.0 theirsmin=200.0 minutes=5.0 sharemake=0.459 sharenot=0.492": event=wait, or start; the metal stored and its
+--dark=600 share=0.492 oursmin=250.0 theirsmin=200.0 minutes=5.0 sharemake=0.459 sharenot=0.492
+--make2=0.459 not2=0.492 make4=0.426 not4=0.493 make6=0.397 not6=0.494": event=wait, or start; the metal stored and its
 --income (EconomyTM) and the seconds to pay the lab (-1 with no income); the armies now and what ArmyShare adds to theirs
 --for the dark, and the share; how much each army grew a minute in the last minutes (as many as minutes says, 0 without
---an older count); the share when the lab is paid, making it and not (-1 if not known). The dark is made again by our army then
+--an older count); the share when the lab is paid, making it and not, and the
+--same after 2, 4 and 6 minutes (-1 if not known). The dark is made again by our army then
 function LabsTM:gapLine(event, defId, frame)
 	local economytm, UNIT = self.ai.economytm, self.ai.armygm.DEFS[defId]
 	local stored, income = economytm:Now("metal", "level"), economytm:Now("metal", "income")
@@ -64,15 +68,21 @@ function LabsTM:gapLine(event, defId, frame)
 	local minutes = OLD and (frame - OLD.frame) / Toolbox.MINUTE or 0
 	local oursMin = OLD and (ours - OLD.ours) / minutes or 0
 	local theirsMin = OLD and (theirs - OLD.theirs) / minutes or 0
-	local make, no = -1, -1
-	if OLD and seconds >= 0 then
-		local after, unseen = seconds * Toolbox.SECOND / Toolbox.MINUTE, (1 - cover) * (1 - certainty)
+	local function sharesAfter(after) --minutes; making it and not
+		if not OLD then
+			return -1, -1
+		end
+		local unseen = (1 - cover) * (1 - certainty)
 		local theirsThen, oursThen = math.max(0, theirs + theirsMin * after), math.max(0, ours + oursMin * after)
 		local function shareOf(metal) --as ArmyShare: 0.5 with no army
 			local all = metal + theirsThen + metal * unseen
 			return all > 0 and metal / all or 0.5
 		end
-		make, no = shareOf(ours), shareOf(oursThen)
+		return shareOf(ours), shareOf(oursThen)
+	end
+	local make, no = -1, -1
+	if seconds >= 0 then
+		make, no = sharesAfter(seconds * Toolbox.SECOND / Toolbox.MINUTE)
 	end
 	local text = "event=%s lab=%s cost=%d stored=%d income=%.1f secs=%.1f ours=%d theirs=%d dark=%d share=%.3f"
 		.. " oursmin=%.1f theirsmin=%.1f minutes=%.1f sharemake=%.3f sharenot=%.3f"
@@ -94,5 +104,9 @@ function LabsTM:gapLine(event, defId, frame)
 		make,
 		no
 	)
+	for _, after in ipairs(GAP_AFTER) do
+		local made, notMade = sharesAfter(after)
+		text = text .. string.format(" make%d=%.3f not%d=%.3f", after, made, after, notMade)
+	end
 	DebugGM.BB(frame, self.teamId, "t2gap", text)
 end

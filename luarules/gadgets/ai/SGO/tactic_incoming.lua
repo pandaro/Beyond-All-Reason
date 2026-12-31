@@ -4,7 +4,7 @@ shard_include("debug_gm")
 --the enemy groups that come to our line, foretold (order 146, 6, pandaro), methods of TacticTM: the black box only, no choice
 --reads it. A group is a blob of the ground of EnemyAM that hits the ground. It comes when it is ahead of the line and, at
 --its velocity of now, crosses our section of it, at two turns of the army in a row and closer at the second: its trip
---starts, a line incoming event=start, with where and when it gets there, what we have there by then and whether we
+--starts, if it is not on our line already (onOurLine: it would arrive at once), a line incoming event=start, with where and when it gets there, what we have there by then and whether we
 --hold by the count of the line (fallenLook: ControlAM:LocalRatio over holdAt). It ends, a line event=end, when the group:
 --  arrive: is behind the line, or a cell from a cell of our section, its radius less;
 --  back: goes away, a cell farther from the line than it had come;
@@ -76,7 +76,10 @@ function TacticTM:incomingTurn(frame)
 					self:tripEnd(BLOB.id, TRIP, "back", frame)
 				end
 			elseif ahead > 0 and ahead >= TRIP.farthest then
-				local toX, toZ, seconds = self:crossing(POS.x, POS.z, VELOCITY.x, VELOCITY.z)
+				local toX, toZ, seconds = nil, nil, 0 ---@type number?, number?, number
+				if not self:onOurLine(BLOB, ahead) then
+					toX, toZ, seconds = self:crossing(POS.x, POS.z, VELOCITY.x, VELOCITY.z)
+				end
 				if toX and TRIP.state == "seen" and ahead < TRIP.last then
 					self:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
 				else
