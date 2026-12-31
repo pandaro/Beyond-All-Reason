@@ -34,6 +34,7 @@ function TacticTM:Init()
 	self:initVictory()
 	self:initReinforce()
 	self:initLeaks()
+	self:initFronts()
 end
 
 -- the turn
@@ -117,4 +118,5 @@ shard_include("tactic_commander")
 shard_include("tactic_victory")
 shard_include("tactic_reinforce")
 shard_include("tactic_leak")
+shard_include("tactic_fronts")
 shard_include("tactic_line")

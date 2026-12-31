@@ -207,6 +207,16 @@ describe("SGO PathGM", function()
 			assert.equal(9 * STRAIGHT + 9, path:AStar(links(1), from, to, COSTS))
 		end)
 
+		-- order 149, 5: from every part of a stretch of the middle line at once
+		it("from more parts at once: each part from the closest of them", function()
+			new(5, 1)
+			local CLASS = { CELL = { 1, 2, 3, 4, 5 }, NEAR = { { 2 }, { 1, 3 }, { 2, 4 }, { 3 }, {} } }
+			assert.equal(4, path:FromParts(CLASS, { 1, 4 })) -- the fifth is cut off
+			assert.same({ 0, STRAIGHT, STRAIGHT, 0 }, { unpack(path.DISTANCE, 1, 4) })
+			assert.equal(5, path:FromParts(CLASS, { 5, 2 }))
+			assert.same({ STRAIGHT, 0, STRAIGHT, 2 * STRAIGHT, 0 }, { unpack(path.DISTANCE, 1, 5) })
+		end)
+
 		it("stays on the cells of its component", function()
 			new(5, 5)
 			for X = 1, 5 do -- a wall of the component 2 across the middle, with a gap of 1 at X = 5

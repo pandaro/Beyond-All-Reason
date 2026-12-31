@@ -247,6 +247,24 @@ function PathGM:Fan(mtype, x, z, COSTS)
 	self.fanFrom, self.fanClass, self.fanCosts = from, CLASS, COSTS
 end
 
+--one search from all the PARTS of CLASS to every part, with no costs: how many it
+--reached, in TOUCHED, and the length to the closest of PARTS of each in DISTANCE, till the next search
+function PathGM:FromParts(CLASS, PARTS)
+	self:reset(2 * DIAGONAL + 1)
+	self.endX, self.endZ = nil, nil
+	for _, part in ipairs(PARTS) do
+		self.ESTIMATE[part] = 0
+		self:push(part, 0, 0, 0)
+	end
+	local length, empty = 0, 0
+	while empty < self.ring do
+		local done = self.COUNTS[length % self.ring] > 0 and self:lookStar(CLASS.NEAR, length, 0, nil, CLASS.CELL) or 0
+		empty = done > 0 and 0 or empty + 1
+		length = length + 1
+	end
+	return self.touched
+end
+
 function PathGM:FanOver()
 	self.fanFrom = nil
 end

@@ -194,6 +194,7 @@ function TacticTM:armyTurn(frame)
 	self:fallenLines()
 	self:boldnessLine(frame)
 	self.ai.forecasttm:IncomingTurn(frame)
+	self:frontsTurn(frame)
 end
 
 function TacticTM:armyReturns(LINE, frame) --the army back from a push: until its middle is behind the line (order 88)

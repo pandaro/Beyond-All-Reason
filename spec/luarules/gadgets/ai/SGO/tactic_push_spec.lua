@@ -16,6 +16,7 @@ describe("SGO tactic_push", function()
 			"labs_t2", -- as well
 			"tactic_push",
 			"tactic_leak",
+			"tactic_fronts",
 			"forecast_tm",
 			"forecast_exchange",
 			"forecast_target",

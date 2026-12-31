@@ -12,6 +12,7 @@ shard_include("allies_am")
 shard_include("eco_am")
 shard_include("control_am")
 shard_include("static_am")
+shard_include("fronts_am")
 shard_include("damage_am")
 shard_include("scouted_am")
 shard_include("signals_am")
@@ -56,6 +57,7 @@ return {
 	EcoAM,
 	ControlAM,
 	StaticAM,
+	FrontsAM,
 	DamageAM,
 	ScoutedAM,
 	SignalsAM,
