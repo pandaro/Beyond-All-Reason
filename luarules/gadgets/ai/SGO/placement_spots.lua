@@ -35,7 +35,8 @@ function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
 	self.EMPTY_LIST = {} ---@type integer[] the empty spots of Mex2 (order 58)
 	self.OPEN_LIST = {} ---@type integer[] the spots not ours of nextMex (order 111)
-	self.MEX_VALUE = {} ---@type table<integer, number> their value, by spot
+	self.MEX_VALUE = {} ---@type table<integer, number> the value of each spot (takeBest)
+	self.MEX_LOST = {} ---@type table<integer, number?> the metal lost on its road; nil: not looked at yet
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
 	self.SAFE_LIST = {} ---@type integer[] the free and safe spots at the last SafeSpots
@@ -68,41 +69,73 @@ function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	if count == 0 then
 		return nil
 	end
-	return self:takeSpot(builder, defID, x, z, count, "TakeSpot")
+	return self:takeSpot(builder, defID, x, z, count)
 end
 
 --the next extractor of a builder (order 111, pandaro): of the spots not ours that it reaches (BuildingsTM:OpenSpots) the
---one of the highest value, (1 - p) over the distance from it, p how far the spot is between us and them
---(ControlAM:Advance): near it and toward home. It takes it if it may
---(mayMex), else it looks at the next one; none, and the builder does something else. One that the engine refuses, where we
---know of nothing, is taken all the same (order 135, pandaro: an extractor of the enemy never seen, that the builder
+--one of the highest value (takeBest) that it may take (mayMex); none, and the builder does something else. One that the
+--engine refuses, where we know of nothing, is taken all the same (order 135, pandaro: an extractor of the enemy never
+--seen, that the builder
 --reclaims: BuildersTM:lookMex), and true comes after x, z; only once, till who failed there is forgiven (TakeSpot). The
 --commander by its own rule (frontMex)
 function PlacementTM:nextMex(builder, defID)
 	if builder.isCommander then
 		return self:frontMex(builder, defID)
 	end
-	local buildingstm, controlam, OPEN, VALUES = self.ai.buildingstm, self.ai.controlam, self.OPEN_LIST, self.MEX_VALUE
+	local OPEN = self.OPEN_LIST
 	local x, _, z = Spring.GetUnitPosition(builder.id)
-	local count = x and buildingstm:OpenSpots(builder.UNIT, x, z, OPEN) or 0
+	local count = x and self.ai.buildingstm:OpenSpots(builder.UNIT, x, z, OPEN) or 0
+	return self:takeBest(builder, defID, x, z, OPEN, count, "mayMex")
+end
+
+--of the first count spots of LIST, the one of the highest value that the builder at x, z may take (may: the method that
+--says it, mayMex or safeSpot, with the turns of its safe road), promised to it: its key and x, z, true if the engine
+--refuses it; nil if none. The value, one for the builders of level 1 and 2 (orders 111 and 147, pandaro):
+--  (1 - p) / (distance * (1 + lost / metal))
+--near it and toward home, p how far the spot is between us and them (ControlAM:Advance), and by a road where we lose
+--little: lost, the metal that the alliance lost lately on the cells it crosses (ControlAM:RoadLost), metal, the one of the
+--builder. A road where a builder as it fell counts as twice as long; no spot is ever forbidden for it. The losses only
+--lower a value: the spots are looked at from the highest value without them, and once the best one with them is not under
+--the next one without, no other road is searched. LIST loses the spots looked at
+function PlacementTM:takeBest(builder, defID, x, z, LIST, count, may)
+	local buildingstm, controlam, VALUES, LOST = self.ai.buildingstm, self.ai.controlam, self.MEX_VALUE, self.MEX_LOST
 	for n = 1, count do
-		local spotX, spotZ = buildingstm:SpotAt(OPEN[n])
+		local k = LIST[n]
+		local spotX, spotZ = buildingstm:SpotAt(k)
 		local p = controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
-		VALUES[OPEN[n]] = (1 - p) / math.max(Toolbox.Distance(x, z, spotX, spotZ), 1)
+		VALUES[k], LOST[k] = (1 - p) / math.max(Toolbox.Distance(x, z, spotX, spotZ), 1), nil
 	end
-	for denied = 0, count - 1 do
+	local denied, plain = 0, nil ---@type integer, integer? the first that it may take: the one without the losses
+	while count > 0 do
 		local best = 1
-		for n = 2, count - denied do
-			if VALUES[OPEN[n]] > VALUES[OPEN[best]] then
+		for n = 2, count do
+			if VALUES[LIST[n]] > VALUES[LIST[best]] then
 				best = n
 			end
 		end
-		local k = table.remove(OPEN, best) ---@type integer
-		if self:mayMex(builder, x, z, k) then
-			local key, spotX, spotZ, refused = buildingstm:TakeSpot(k, defID, builder.id, true)
+		local k = LIST[best]
+		local road = not LOST[k] and self[may](self, builder, x, z, k)
+		if road then
+			local spotX, spotZ = buildingstm:SpotAt(k)
+			LOST[k] = controlam:RoadLost(x, z, spotX, spotZ, road > 0 and road or #controlam.ROAD / 2).lost
+			VALUES[k] = VALUES[k] / (1 + LOST[k] / builder.UNIT.metalCost)
+			plain = plain or k
+		else
+			table.remove(LIST, best)
+			count = count - 1
+			local key, spotX, spotZ, refused = nil, nil, nil, nil ---@type integer?, number?, number?, boolean?
+			if not LOST[k] then
+				denied = denied + 1
+			elseif buildingstm.SPOT_STATE[k] == 0 then
+				key, spotX, spotZ, refused = buildingstm:TakeSpot(k, defID, builder.id, may == "mayMex")
+			else
+				key, spotX, spotZ = buildingstm:TakeUpgrade(k, defID, builder.id)
+			end
 			if key then
-				self:mexLine(builder, x, z, k, VALUES[k], denied, refused)
+				self:mexLine(builder, x, z, k, denied, refused, plain or k)
 				return key, spotX, spotZ, refused
+			elseif k == plain then
+				plain = nil
 			end
 		end
 	end
@@ -110,7 +143,7 @@ function PlacementTM:nextMex(builder, defID)
 end
 
 --the builder at x, z may take the spot k now: where the team may work (TacticTM:MexMayWork), behind the line or as far ahead
---as the boldness lets (BoldReach), and free, safe and with a safe road (freeSpot)
+--as the boldness lets (BoldReach), and free, safe and with a safe road (freeSpot): the turns of this
 function PlacementTM:mayMex(builder, x, z, k)
 	local tactictm, spotX, spotZ = self.ai.tactictm, self.ai.buildingstm:SpotAt(k)
 	return tactictm:MexMayWork(spotX, spotZ)
@@ -124,10 +157,12 @@ function PlacementTM:freeSpot(builder, x, z, k)
 	return self.ai.buildingstm:SpotFree(k, builder.UNIT, x, z) and self:safeSpot(builder, x, z, k)
 end
 
---"[SGO bb] <frame> <team> nextmex unit=20 spot=12 x=3000 z=2500 value=0.000912 advance=0.31 distance=760 side=behind
---denied=2 refused=no" at every extractor that nextMex takes: its value, p and distance, whether it is behind the line or
---ahead of it (none: no line), how many of a higher value the builder might not take, and yes if the engine refuses it
-function PlacementTM:mexLine(builder, x, z, k, value, denied, refused)
+--"[SGO bb] <frame> <team> nextmex unit=20 level=1 spot=12 x=3000 z=2500 value=0.000912 advance=0.31 distance=760 lost=40
+--side=behind denied=2 refused=no plain=9 plainlost=800" at every extractor that takeBest takes: the level of the builder,
+--the value of the spot, p, distance and lost, whether it is behind the line or ahead of it (none: no line), how many of
+--a higher value the builder might not take, and yes if the engine refuses it; the spot that it would have taken
+--without the losses on the roads (the same one: spot) and its losses
+function PlacementTM:mexLine(builder, x, z, k, denied, refused, plain)
 	if not DebugGM.BLACKBOX then
 		return
 	end
@@ -135,10 +170,25 @@ function PlacementTM:mexLine(builder, x, z, k, value, denied, refused)
 	local p = self.ai.controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
 	local behind = self.ai.tactictm:BehindLine(spotX, spotZ)
 	local side = behind and "behind" or behind == false and "ahead" or "none"
-	local text = "unit=%d spot=%d x=%d z=%d value=%.6f advance=%.2f distance=%d side=%s denied=%d refused=%s"
-	local distance = Toolbox.Distance(x, z, spotX, spotZ)
-	local answer = refused and "yes" or "no"
-	text = string.format(text, builder.id, k, spotX, spotZ, value, p, distance, side, denied, answer)
+	local text = "unit=%d level=%d spot=%d x=%d z=%d value=%.6f advance=%.2f distance=%d lost=%d side=%s denied=%d refused=%s"
+		.. " plain=%d plainlost=%d"
+	text = string.format(
+		text,
+		builder.id,
+		builder.UNIT.techLevel or 1,
+		k,
+		spotX,
+		spotZ,
+		self.MEX_VALUE[k],
+		p,
+		Toolbox.Distance(x, z, spotX, spotZ),
+		self.MEX_LOST[k],
+		side,
+		denied,
+		refused and "yes" or "no",
+		plain,
+		self.MEX_LOST[plain]
+	)
 	DebugGM.BB(Spring.GetGameFrame(), self.teamId, "nextmex", text)
 end
 
@@ -181,52 +231,32 @@ function PlacementTM:frontMex(builder, defID)
 	return buildingstm:TakeSpot(best, defID, builder.id)
 end
 
-local function spotDistance(buildingstm, k, x, z) --squared
-	local spotX, spotZ = buildingstm:SpotAt(k)
-	return (spotX - x) ^ 2 + (spotZ - z) ^ 2
-end
-
---the spot for the advanced extractor defID of the builder at x, z (order 58, pandaro: the closest, no precedence): on an
---extractor of ours (BuildingsTM:Upgrades), or empty by the permissions of the expander of level 1 (nextMex: free and safe,
+--the spot for the advanced extractor defID of the builder at x, z: of the ones with an extractor of ours to upgrade
+--(BuildingsTM:Upgrades) and of the empty ones by the permissions of the expander of level 1 (free and safe,
 --BuildingsTM:Spots; where the team may work, keepArea; behind the line or as far ahead as the boldness lets,
---behindLine), in one list by their distance; the closest by road of the closest ones in a straight line. Promised to
+--behindLine), in one list (order 58, pandaro: no precedence; of two as good, ours), the one of the highest value with a
+--safe road (takeBest; order 147, pandaro: the count of level 1, in place of the closest). Promised to
 --it: its key and x, z, and true if empty; nil if none
 function PlacementTM:Mex2(builder, defID, x, z)
 	local buildingstm, SPOTS, EMPTY = self.ai.buildingstm, self.SPOT_LIST, self.EMPTY_LIST
 	local empty = self:behindLine(EMPTY, self:keepArea(EMPTY, buildingstm:Spots(builder.UNIT, x, z, EMPTY)))
-	local count = buildingstm:Upgrades(defID, builder.UNIT, x, z, SPOTS)
-	local ours = count
-	count = count + empty
-	for n = count, 1, -1 do --the two lists, each by distance, in one from its end; of two as far, ours first
-		if empty == 0 then
-			break
-		elseif
-			ours > 0
-			and spotDistance(buildingstm, SPOTS[ours], x, z) > spotDistance(buildingstm, EMPTY[empty], x, z)
-		then
-			SPOTS[n], ours = SPOTS[ours], ours - 1
-		else
-			SPOTS[n], empty = EMPTY[empty], empty - 1
-		end
+	local ours = buildingstm:Upgrades(defID, builder.UNIT, x, z, SPOTS)
+	for n = 1, empty do
+		SPOTS[ours + n] = EMPTY[n]
 	end
-	if count == 0 then
-		return nil
-	end
-	local key, spotX, spotZ = self:takeSpot(builder, defID, x, z, count, nil)
+	local key, spotX, spotZ = self:takeBest(builder, defID, x, z, SPOTS, ours + empty, "safeSpot")
 	return key, spotX, spotZ, key ~= nil and buildingstm.SPOT_STATE[-key] == -builder.id
 end
 
 --of the first count spots of SPOT_LIST, the closest by road of the ROAD_CHOICES first, then the others in order, the
---first that BuildingsTM promises to the builder (take: TakeSpot or TakeUpgrade; nil: TakeSpot for a spot without an
---extractor, else TakeUpgrade): its key and x, z; nil if none
-function PlacementTM:takeSpot(builder, defID, x, z, count, take)
+--first that BuildingsTM promises to the builder: its key and x, z; nil if none
+function PlacementTM:takeSpot(builder, defID, x, z, count)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local first = self:closestByRoad(builder, x, z, math.min(count, ROAD_CHOICES))
 	for attempt = 0, count - 1 do
 		local n = attempt == 0 and first or attempt < first and attempt or attempt + 1
 		if n <= count and self:safeSpot(builder, x, z, SPOTS[n]) then
-			local how = take or buildingstm.SPOT_STATE[SPOTS[n]] == 0 and "TakeSpot" or "TakeUpgrade"
-			local key, spotX, spotZ = buildingstm[how](buildingstm, SPOTS[n], defID, builder.id)
+			local key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[n], defID, builder.id)
 			if key then
 				return key, spotX, spotZ
 			end
@@ -271,10 +301,10 @@ function PlacementTM:behindLine(SPOTS, count)
 	return kept
 end
 
---the builder at x, z reaches the spot k, safe (BuildingsTM), by a safe road too (ControlAM:SafeRoad)
+--the builder at x, z reaches the spot k, safe (BuildingsTM), by a safe road too: its turns (ControlAM:SafeRoad), else nil
 function PlacementTM:safeSpot(builder, x, z, k)
 	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
-	return self.ai.controlam:SafeRoad(builder.UNIT, x, z, spotX, spotZ, builder.id) ~= nil
+	return (self.ai.controlam:SafeRoad(builder.UNIT, x, z, spotX, spotZ, builder.id))
 end
 
 --of the first count spots of the list, in order, the ones where the team may work (TacticTM:MayWork, order 43: the

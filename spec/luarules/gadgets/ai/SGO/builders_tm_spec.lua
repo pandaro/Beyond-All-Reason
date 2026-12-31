@@ -734,14 +734,14 @@ describe("SGO BuildersTM and BuildersB", function()
 					{ "seemex", "expansion", -20 },
 					{ builder.job, builder.need, buildingstm.SPOT_STATE[3] }
 				)
-				assert.is_truthy(lineOf("nextmex"):find("^unit=20 spot=3 .* refused=yes$"))
+				assert.is_truthy(lineOf("nextmex"):find("^unit=20 level=1 spot=3 .* refused=yes "))
 				assert.equal(20, world.ai.alliesam:PromiseOn(THIRD.x, THIRD.z, 0, 0, SgoTeam.TEAM + 1).builder)
 				SgoTeam.place(world, 21, "armck", cell(4, 2), 1000, 350)
 				local other = SgoTeam.behaviour(world, 21)
 				other.post = "expansion"
 				other:OwnerBuilt()
 				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(21) })
-				assert.is_truthy(lineOf("nextmex"):find("^unit=21 spot=2 .* refused=no$"))
+				assert.is_truthy(lineOf("nextmex"):find("^unit=21 level=1 spot=2 .* refused=no "))
 			end)
 
 			it("with an extractor of the enemy there: reclaimed, then ours", function()

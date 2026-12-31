@@ -1226,61 +1226,41 @@ describe("SGO BuildingsTM", function()
 		end
 
 		-- the empty spots put one by one in the list of the ones to upgrade, after the ones as far
-		local function oldMex2(defID, UNIT, x, z)
-			local WANTED, DISTANCES = oldUpgrades(defID, UNIT, x, z), {}
-			local function distanceOf(k)
-				return (LIST[k].x - x) ^ 2 + (LIST[k].z - z) ^ 2
-			end
-			for n, k in ipairs(WANTED) do
-				DISTANCES[n] = distanceOf(k)
-			end
-			for _, k in ipairs(oldSpots(UNIT, x, z)) do
-				local n = #WANTED + 1
-				while n > 1 and DISTANCES[n - 1] > distanceOf(k) do
-					WANTED[n], DISTANCES[n] = WANTED[n - 1], DISTANCES[n - 1]
-					n = n - 1
-				end
-				WANTED[n], DISTANCES[n] = k, distanceOf(k)
-			end
-			return WANTED
-		end
-
-		local GOT ---@type integer[]? the list that Mex2 gives to takeSpot
+		local GOT ---@type integer[]? the list that Mex2 gives to takeBest
 		local function mex2(x, z)
 			local placementtm = world.ai.placementtm
 			GOT = nil
-			placementtm.takeSpot = function(_, _, _, _, _, count)
-				GOT = { unpack(placementtm.SPOT_LIST) }
+			placementtm.takeBest = function(_, _, _, _, _, SPOTS, count)
+				GOT = { unpack(SPOTS) }
 				assert.equal(#GOT, count)
 			end
 			placementtm:Mex2({ id = 60, UNIT = CON }, ids.armmoho, x, z)
 			return GOT or {}
 		end
 
-		it("and the ones to upgrade are the same, in the same order, alone and in the one list of Mex2", function()
-			local both, ties = 0, 0
-			for case = 1, 300 do
-				if case % 20 == 1 then
-					loadSpots(case == 1 and 0 or math.random(1, 60))
+		it(
+			"and the ones to upgrade are the same, in the same order, alone and before the empty ones for Mex2",
+			function()
+				local both = 0
+				for case = 1, 300 do
+					if case % 20 == 1 then
+						loadSpots(case == 1 and 0 or math.random(1, 60))
+					end
+					change(case % 4 / 8)
+					extractors(case % 6 / 5)
+					local x, z = 32 * math.random(1, 31), 32 * math.random(1, 23)
+					local UPGRADES, EMPTY = oldUpgrades(ids.armmoho, CON, x, z), oldSpots(CON, x, z)
+					assert.equal(#UPGRADES, buildingstm:Upgrades(ids.armmoho, CON, x, z, OUT), "case " .. case)
+					assert.same(UPGRADES, OUT, "case " .. case)
+					for _, k in ipairs(EMPTY) do
+						UPGRADES[#UPGRADES + 1] = k
+					end
+					assert.same(UPGRADES, mex2(x, z), "case " .. case)
+					both = both + (#EMPTY > 0 and #UPGRADES > #EMPTY and 1 or 0)
 				end
-				change(case % 4 / 8)
-				extractors(case % 6 / 5)
-				local x, z = 32 * math.random(1, 31), 32 * math.random(1, 23)
-				local UPGRADES, EMPTY = oldUpgrades(ids.armmoho, CON, x, z), oldSpots(CON, x, z)
-				assert.equal(#UPGRADES, buildingstm:Upgrades(ids.armmoho, CON, x, z, OUT), "case " .. case)
-				assert.same(UPGRADES, OUT, "case " .. case)
-				local WANTED = oldMex2(ids.armmoho, CON, x, z)
-				assert.same(WANTED, mex2(x, z), "case " .. case)
-				both = both + (#UPGRADES > 0 and #EMPTY > 0 and 1 or 0)
-				for n = 2, #WANTED do
-					local A, B = LIST[WANTED[n - 1]], LIST[WANTED[n]]
-					local as = (A.x - x) ^ 2 + (A.z - z) ^ 2 == (B.x - x) ^ 2 + (B.z - z) ^ 2
-					local ours = buildingstm.SPOT_STATE[WANTED[n - 1]] > 0
-					ties = ties + (as and ours and buildingstm.SPOT_STATE[WANTED[n]] == 0 and 1 or 0)
-				end
+				assert.is_true(both >= 100)
 			end
-			assert.is_true(both >= 100 and ties >= 100) -- one of ours before an empty one as far
-		end)
+		)
 
 		it("of freeSpot is the only one looked at", function()
 			loadSpots(40)

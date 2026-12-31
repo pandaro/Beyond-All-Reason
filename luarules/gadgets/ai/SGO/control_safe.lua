@@ -7,7 +7,7 @@ shard_include("toolbox")
 --in place of ours. The type of the builder, its unit ID and where it is are given by who asks. For many places at once the
 --cells that it reaches in safety, by one search (SafeCells). And if it holds where it
 --is (StayRatio): who asks says under what it flees; if an enemy tower covers the base of a team (LookHome); and the
---threat on what is ours (BaseThreat)
+--threat on what is ours (BaseThreat). And what the alliance lost on the road that SafeRoad has just found (RoadLost)
 
 local SAFE_ENTER = 1.2 --@tune 1 1.5 ours over the enemy from which a builder goes there; over 1, where it is lost
 ControlAM.SAFE_ENTER = SAFE_ENTER
@@ -22,6 +22,10 @@ function ControlAM:initSafe()
 	self.UNSAFE_FRAME = {} ---@type table<integer, integer> cell -> the frame it was asked
 	self.SHUT = nil ---@type table? a dense layer: 1 in a cell that SafeCells does not enter
 	self.SAFE_FROM = {} ---@type integer[] the cell where the search of SafeCells starts
+	self.CROSSED = {} ---@type table<integer, integer?> cell -> the last look of RoadLost that crossed it
+	self.looked = 0 ---@type integer how many looks so far
+	--of the last RoadLost: the metal lost on the cells, the most of a cell and which (-1 none), how many cells, elmos
+	self.LOSSES = { lost = 0, worst = 0, worstCell = -1, cells = 0, length = 0 } ---@type table
 	self.HOME_FIRED = {} ---@type table<integer, boolean> team of SGO -> LookHome, as it was last looked at
 end
 
@@ -181,6 +185,43 @@ function ControlAM:roadThreat(UNIT, x, z, count, strength)
 		lastX, lastZ = pointX, pointZ
 	end
 	return found
+end
+
+--the metal that the alliance lost lately (DamageAM:LostAt: it fades) on the cells of a road from x, z to toX, toZ, by the
+--first count turns of ROAD, the last one toX, toZ (0: the straight line),
+--through freeX, freeZ first if given: each cell once, the ones of the two ends too. In LOSSES, used again by every call
+function ControlAM:RoadLost(x, z, toX, toZ, count, freeX, freeZ)
+	local LOSSES, ROAD = self.LOSSES, self.ROAD
+	LOSSES.lost, LOSSES.worst, LOSSES.worstCell, LOSSES.cells, LOSSES.length = 0, 0, -1, 0, 0
+	self.looked = self.looked + 1
+	if freeX then
+		self:lostAlong(x, z, freeX, freeZ)
+		x, z = freeX, freeZ
+	end
+	for k = 1, count - 1 do
+		self:lostAlong(x, z, ROAD[2 * k - 1], ROAD[2 * k])
+		x, z = ROAD[2 * k - 1], ROAD[2 * k]
+	end
+	self:lostAlong(x, z, toX, toZ)
+	return LOSSES
+end
+
+function ControlAM:lostAlong(x, z, toX, toZ) --a straight part of the road of RoadLost, looked at every half cell as roadThreat
+	local grid, damageam, LOSSES = self.ai.gridgm, self.ai.damageam, self.LOSSES
+	local length = Toolbox.Distance(x, z, toX, toZ)
+	LOSSES.length = LOSSES.length + length
+	local steps = math.max(1, math.ceil(length / grid.gridSizeHalf))
+	for s = 0, steps do
+		local i = grid:RawPosToIndex(x + (toX - x) * s / steps, z + (toZ - z) * s / steps)
+		if i and self.CROSSED[i] ~= self.looked then
+			self.CROSSED[i] = self.looked
+			local lost = damageam:LostAt(i)
+			LOSSES.cells, LOSSES.lost = LOSSES.cells + 1, LOSSES.lost + lost
+			if lost > LOSSES.worst then
+				LOSSES.worst, LOSSES.worstCell = lost, i
+			end
+		end
+	end
 end
 
 --ours, or the strength of the commander, are under SAFE_ENTER times the mobile enemies, the ones remembered too, at the

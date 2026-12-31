@@ -404,7 +404,7 @@ describe("SGO TacticTM", function()
 				return bold
 			end
 			placementtm.safeSpot = function(_, _, _, _, k)
-				return k ~= blocked
+				return k ~= blocked and 0 or nil
 			end
 			local EXPANDER = { id = 301, UNIT = world.ai.armygm.UNITS.armck, post = "expansion" }
 			local function next(x)
@@ -416,7 +416,7 @@ describe("SGO TacticTM", function()
 				end
 				for n = before + 1, #world.echoes do
 					local side, denied =
-						world.echoes[n]:match(" nextmex unit=301 .* side=(%a+) denied=(%d+) refused=no$")
+						world.echoes[n]:match(" nextmex unit=301 level=1 .* side=(%a+) denied=(%d+) refused=no ")
 					if side then
 						return { key, side, tonumber(denied) }
 					end

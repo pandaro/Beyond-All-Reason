@@ -306,9 +306,107 @@ describe("SGO PlacementTM", function()
 		it("leaves a spot that it reaches only through a threat", function()
 			local x, z = world.units[20].x, world.units[20].z
 			local builder = world.ai.builderstm.BUILDERS[20]
-			assert.is_true(placementtm:safeSpot(builder, x, z, 3))
+			assert.equal(0, placementtm:safeSpot(builder, x, z, 3))
 			threatAt((x + 1000) / 2, (z + 700) / 2)
-			assert.is_false(placementtm:safeSpot(builder, x, z, 3))
+			assert.is_nil(placementtm:safeSpot(builder, x, z, 3))
+		end)
+	end)
+
+	-- order 147 (pandaro): (1 - p) / (distance * (1 + lost / metal)), for the levels 1 and 2; no spot is forbidden
+	describe("the losses on the road to an extractor", function()
+		local LOST, buildingstm, roads ---@type table<integer, number>, table, integer
+
+		local function cell(x, z)
+			return world.grid:RawPosToIndex(x, z)
+		end
+
+		local function line(name) -- the value of the last line nextmex
+			local text = nil
+			for _, echo in ipairs(world.echoes) do
+				text = echo:match(" nextmex (.*)$") or text
+			end
+			return text and (" " .. text):match(" " .. name .. "=(%S+)")
+		end
+
+		-- a new builder at 511, 100: the spot 1 to the west, 2 to the east, as far, 3 farther
+		local function takes(name, method, defID)
+			world.units[20] = nil
+			SgoTeam.place(world, 21, name, 1, 511, 100)
+			local builder = SgoTeam.behaviour(world, 21)
+			world.echoes, roads = {}, 0
+			local key = placementtm[method](placementtm, builder, defID, 511, 100)
+			if key then
+				buildingstm:Release(key, 21)
+			end
+			return key and -key
+		end
+
+		before_each(function()
+			world = SgoTeam.new({
+				{ x = 100, y = 10, z = 100 },
+				{ x = 922, y = 10, z = 100 },
+				{ x = 511, y = 10, z = 600 },
+			})
+			ids = world.ids
+			SgoTeam.load(world)
+			SgoTeam.loadLabs(world)
+			SgoTeam.place(world, 20, "armck", 1)
+			SgoTeam.behaviour(world, 20)
+			placementtm, buildingstm = world.ai.placementtm, world.ai.buildingstm
+			LOST = {}
+			world.ai.damageam = {
+				LostAt = function(_, i)
+					return LOST[i] or 0
+				end,
+			}
+			local safeRoad = world.ai.controlam.SafeRoad
+			world.ai.controlam.SafeRoad = function(...)
+				roads = roads + 1
+				return safeRoad(...)
+			end
+			world.ai.controlam.Advance = function()
+				return 0
+			end
+			world.env.DebugGM.BLACKBOX = true
+		end)
+
+		for _, step in ipairs({ { "armck", "nextMex", "armmex" }, { "armack", "Mex2", "armmoho" } }) do
+			local name, method, mex = step[1], step[2], step[3]
+
+			it("of two as good the one with no losses on the way, a builder of the kind " .. name, function()
+				local metal = world.ai.armygm.UNITS[name].metalCost
+				assert.equal(1, takes(name, method, ids[mex])) -- no losses: the first
+				assert.same({ 1, "0", "1" }, { roads, line("lost"), line("plain") }) -- one road only
+				LOST[cell(100, 100)] = 0.1 * metal -- on the way to 1
+				assert.equal(2, takes(name, method, ids[mex]))
+				assert.same({ 2, "2", "0", "1" }, { roads, line("spot"), line("lost"), line("plain") })
+				assert.equal(tostring(math.floor(0.1 * metal)), line("plainlost"))
+				assert.equal(tostring(world.ai.armygm.UNITS[name].techLevel), line("level"))
+			end)
+
+			it(
+				"a gradient: farther counts as much as the losses, and one alone is taken all the same, " .. name,
+				function()
+					local metal = world.ai.armygm.UNITS[name].metalCost
+					LOST[cell(100, 100)], LOST[cell(922, 100)] = 0.1 * metal, 0.1 * metal
+					assert.equal(1, takes(name, method, ids[mex])) -- 411 * 1.1 is less than 500
+					LOST[cell(100, 100)], LOST[cell(922, 100)] = 0.3 * metal, 0.3 * metal
+					assert.equal(3, takes(name, method, ids[mex]))
+					LOST[cell(511, 400)] = metal
+					assert.equal(1, takes(name, method, ids[mex]))
+					buildingstm:TakeSpot(2, ids.armmex, 98)
+					buildingstm:TakeSpot(3, ids.armmex, 99)
+					LOST[cell(100, 100)] = 100 * metal
+					assert.equal(1, takes(name, method, ids[mex]))
+				end
+			)
+		end
+
+		it("the level 2 weighs p too, as the level 1", function()
+			world.ai.controlam.Advance = function(_, i)
+				return i == cell(100, 100) and 0.5 or 0.2
+			end
+			assert.equal(2, takes("armack", "Mex2", ids.armmoho))
 		end)
 	end)
 end)

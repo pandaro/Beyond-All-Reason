@@ -160,7 +160,6 @@ function BuildersTM:Init()
 	self.homeX, self.homeZ = nil, nil ---@type number?, number? the middle of our base at the last turn (fleesAt)
 	self:initPosts() --builders_posts.lua
 	self:initVictory() --builders_victory.lua
-	self:initForecast() --builders_forecast.lua
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.nextStats = Toolbox.MINUTE ---@type integer the next lines [SGO builders]
 	self.turnFrame = 0 ---@type integer the frame of the last line buildms

@@ -797,7 +797,7 @@ end
 
 -- the part of ControlAM that says where a place is for a team of SGO (WhereFor), the count of the armies (Armies,
 -- ArmyRatio, ArmyShare), the balance (MetalAt, FoesAt, MayFire, LocalRatio, RatioAt), if a place is safe and a builder holds there (SafeAt, SafeTo,
--- SafeRoad, LookHome, StayRatio, Strength), the boldness (lookBold), how much we know of the enemy (KnownPart) and the lengths on foot
+-- SafeRoad, RoadLost, LookHome, StayRatio, Strength), the boldness (lookBold), how much we know of the enemy (KnownPart) and the lengths on foot
 -- (FootFrom, Advance), the real ones, on CONTROL, a made-up ControlAM of ai
 local PLACES = {
 	"WhereFor",
@@ -820,6 +820,8 @@ local PLACES = {
 	"SafeRoad",
 	"BaseThreat",
 	"roadThreat",
+	"RoadLost",
+	"lostAlong",
 	"initSafe",
 	"initKnown",
 	"KnownPart",
@@ -846,6 +848,11 @@ local function withPlaces(world, ai, CONTROL)
 	function CONTROL.cellUnsafe(_, i, strength)
 		CONTROL.UNSAFE_FRAME[i] = nil
 		return world.env.ControlAM.cellUnsafe(CONTROL, i, strength)
+	end
+	function CONTROL.lostAlong(_, ...) -- nothing lost in a world with no DamageAM
+		if ai.damageam then
+			world.env.ControlAM.lostAlong(CONTROL, ...)
+		end
 	end
 	function CONTROL.MetalDue() -- a second, to the team
 		return world.metalDue or 30

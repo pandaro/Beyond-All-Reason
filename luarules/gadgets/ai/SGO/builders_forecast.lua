@@ -11,31 +11,6 @@ shard_include("debug_gm")
 
 local spGetGameFrame = Spring.GetGameFrame
 
-function BuildersTM:initForecast()
-	self.CROSSED = {} ---@type table<integer, integer?> the cells on the road of the last look (crossed)
-	self.looked = 0 ---@type integer how many looks so far
-end
-
---on the way from x, z to toX, toZ, looked at every half cell as ControlAM:roadThreat: the cells not crossed before in this
---look are added to SUM: cells, lost, the worst of them and its cell; and the length
-function BuildersTM:crossed(SUM, x, z, toX, toZ)
-	local grid, damageam = self.ai.gridgm, self.ai.damageam
-	local length = Toolbox.Distance(x, z, toX, toZ)
-	SUM.length = SUM.length + length
-	local steps = math.max(1, math.ceil(length / grid.gridSizeHalf))
-	for s = 0, steps do
-		local i = grid:RawPosToIndex(x + (toX - x) * s / steps, z + (toZ - z) * s / steps)
-		if i and self.CROSSED[i] ~= self.looked then
-			self.CROSSED[i] = self.looked
-			local lost = damageam:LostAt(i)
-			SUM.cells, SUM.lost = SUM.cells + 1, SUM.lost + lost
-			if lost > SUM.worst then
-				SUM.worst, SUM.worstCell = lost, i
-			end
-		end
-	end
-end
-
 --"[SGO bb] <frame> <team> placelook unit=20 by=armck job=mex def=armmex cell=212 x=1000 z=700 base=2100 lostcell=40 lostnear=90
 --traffic=0.3 trafficnear=0.5 tower=0 mobile=120 foes=130 ours=0 road=safe roadlost=60 worst=40 worstcell=198 cells=9
 --length=2200 secs=48.1": of the builder unit the order for def at x, z; base: elmos from the middle of the base (-1 not
@@ -64,18 +39,7 @@ function BuildersTM:placeLook(builder, x, z, freeX, freeZ, safe, turns)
 	elseif safe == 0 and #ROAD > 0 then
 		road, turns = "short", #ROAD / 2
 	end
-	self.looked = self.looked + 1
-	local SUM = { cells = 0, lost = 0, worst = 0, worstCell = -1, length = 0 }
-	local lastX, lastZ = x, z
-	if freeX then
-		self:crossed(SUM, lastX, lastZ, freeX, freeZ)
-		lastX, lastZ = freeX, freeZ
-	end
-	for k = 1, turns - 1 do --the last turn is the place
-		self:crossed(SUM, lastX, lastZ, ROAD[2 * k - 1], ROAD[2 * k])
-		lastX, lastZ = ROAD[2 * k - 1], ROAD[2 * k]
-	end
-	self:crossed(SUM, lastX, lastZ, toX, toZ)
+	local SUM = ai.controlam:RoadLost(x, z, toX, toZ, turns, freeX, freeZ)
 	local traffic = ai.staticam:Traffic(i)
 	local most = traffic
 	for _, j in ipairs(ai.gridgm.NEIGHBOURS[i]) do
