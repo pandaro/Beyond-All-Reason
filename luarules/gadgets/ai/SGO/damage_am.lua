@@ -19,8 +19,6 @@ local WORTH_HALF_LIFE = 5400 --@tune 2700 10800
 local END_FRAMES = 100
 --order 144, the black box only, no choice reads it: who hits what (pairHit). Every minute a line pair for each pair with
 --damage in it, both ways: the team and the type that hit, the team and the type hit, the damage in metal (metalOf)
---order 146, 8, the black box only, no choice reads it: the same hits, of who is known, by the type of ours since the start of
---the game, with the metal spent by the alliance on it (TRADES, TradeOf): not the units given nor the ones resurrected
 local UNKNOWN = "from=-1 by=?" --who hit is not known: it died before its shot arrived
 
 local spGetUnitDefID = Spring.GetUnitDefID
@@ -76,8 +74,6 @@ function DamageAM:Init()
 	--the damage in metal of the minute pairMinute: a team of ours (-1: an enemy hit by who is not known) -> the pair as
 	--the line pair says it -> metal
 	self.PAIRS, self.pairMinute = {}, 0 ---@type table<integer, table<string, number>>, integer
-	--the black box: the unit def ID of ours -> dealt and taken (the one of the enemy -> metal), spent (tradeOf)
-	self.TRADES = {} ---@type table<integer, table?>
 end
 
 function DamageAM:Update()
@@ -109,12 +105,6 @@ function DamageAM:LostNear(i) --in it and in the cells around it
 		metal = metal + self:LostAt(j)
 	end
 	return metal
-end
-
---what the type defID of ours has done so far, with the black box: dealt and taken (unit def ID of the enemy -> damage in
---metal) and spent, the metal of the ones that the alliance has made; nil if nothing. Read only
-function DamageAM:TradeOf(defID)
-	return self.TRADES[defID]
 end
 
 -- the events
@@ -209,9 +199,6 @@ end
 
 --a tower of the ground of ours finished: its metal (towerworth), and it is counted for its line towerdealt
 function DamageAM:UnitBuilt(unit, unitDefId, teamId)
-	if DebugGM.BLACKBOX and unit:AllyTeam() == self.ai.allyId then
-		self:tradeSpent(unit:ID(), unitDefId)
-	end
 	local WORTH = DebugGM.BLACKBOX and self:worthOf(teamId, unitDefId)
 	if WORTH then
 		WORTH.spent = WORTH.spent + self.ai.armygm.DEFS[unitDefId].metalCost
@@ -282,26 +269,6 @@ function DamageAM:pairHit(unit, attacker, damage)
 	local SUMS = self.PAIRS[side] or {}
 	self.PAIRS[side] = SUMS
 	SUMS[pair] = (SUMS[pair] or 0) + metal
-	if ATTACKER then
-		local TRADE = self:tradeOf(ours and UNIT.defId or ATTACKER.defId)
-		local BY_FOE, foe = ours and TRADE.taken or TRADE.dealt, ours and ATTACKER.defId or UNIT.defId
-		BY_FOE[foe] = (BY_FOE[foe] or 0) + metal
-	end
-end
-
-function DamageAM:tradeOf(defID) --of TRADES, a new one if it is not there
-	local TRADE = self.TRADES[defID] or { dealt = {}, taken = {}, spent = 0 }
-	self.TRADES[defID] = TRADE
-	return TRADE
-end
-
-function DamageAM:tradeSpent(unitID, defID) --a unit of the alliance finished: its metal, if it was made
-	local UNIT, alliesam = self.ai.armygm.DEFS[defID], self.ai.alliesam ---@type table?, table?
-	local CARD = alliesam and alliesam:Unit(unitID) ---@type table?
-	if UNIT and CARD and not CARD.given and not CARD.whole then
-		local TRADE = self:tradeOf(defID)
-		TRADE.spent = TRADE.spent + UNIT.metalCost
-	end
 end
 
 --"[SGO bb] <frame> <team of ours> pair minute=12 from=0 by=armham to=3 def=corak metal=85.2": the ones of the minute that

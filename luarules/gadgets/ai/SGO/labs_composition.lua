@@ -143,7 +143,6 @@ function LabsTM:Choose(rec, purpose)
 	local chosen = purpose == "army" and not air and UnitRoles.ON and self:fromRoles(rec, CANDIDATES)
 	if chosen then
 		self:unreached(rec, purpose, false)
-		self:yieldLines(rec, CANDIDATES, chosen)
 		return chosen, self:CountOf(self.ai.armygm.DEFS[chosen])
 	end
 	self:heavyOf(CANDIDATES)

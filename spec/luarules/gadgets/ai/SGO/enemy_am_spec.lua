@@ -41,20 +41,6 @@ describe("SGO EnemyAM", function()
 		return CELL and SgoAlly.gas(CELL[kind]) or { 0, 0, 0 }
 	end
 
-	it("MetalByType: every type known, the buildings and the ones out of sight too (order 146)", function()
-		seen(40, "tank", LAND)
-		seen(41, "tank", LAND)
-		seen(42, "mex", LAND)
-		seen(43, "commander", LAND)
-		onRadar(44, "tank", LAND) -- of no known type
-		see("UnitLeftLos", 41)
-		see("UnitLeftLos", 43)
-		local ids, DEFS, OUT = world.ids, world.DEFS, { [99] = 5 }
-		local mex, commander = DEFS[ids.mex].metalCost, DEFS[ids.commander].metalCost
-		assert.equal(200 + mex + commander, enemyam:MetalByType(OUT))
-		assert.same({ [ids.tank] = 200, [ids.mex] = mex, [ids.commander] = commander }, OUT)
-	end)
-
 	describe("the black box", function()
 		local zone ---@type integer the zone of every place but the start of the team 1, in the zone 3
 
