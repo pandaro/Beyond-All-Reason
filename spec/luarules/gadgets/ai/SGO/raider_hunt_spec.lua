@@ -969,7 +969,7 @@ describe("SGO raider_hunt", function()
 			M.moveTo(list, 640, 684, 2, 2) -- at 300
 			look()
 			look(110)
-			local HUNT = "leak event=hunt key=%-3 blob=7 why=mine units=2 metal=108 secs=2.0 frames=0$"
+			local HUNT = "leak event=hunt key=%-3 blob=7 why=mine units=2 metal=108 secs=2.0 frames=0 harm=0 reach="
 			assert.equal(1, #M.lines(HUNT))
 			local GO = "event=go key=%%-3 blob=7 unit=%d def=armpw from=mine secs=%.1f$"
 			assert.equal(1, #M.lines(GO:format(list[1].id, 2)))

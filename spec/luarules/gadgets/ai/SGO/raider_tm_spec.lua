@@ -208,6 +208,68 @@ describe("SGO raider_tm", function()
 			assert.equal(8, (look()))
 		end)
 
+		-- order 148, 3 (pandaro)
+		describe("of ours, by the damage it may do for every second to meet it", function()
+			local nextID ---@type integer
+
+			before_each(function()
+				nextID = 11
+			end)
+
+			local function group(id, x, z, count, name) -- a blob of count units at x, z, of the type name (nil: dots)
+				local BLOB = blob(id, x, z, 54 * count, count)
+				for _ = 1, count do
+					local ENEMY =
+						{ id = nextID, INDEX = world.grid:RawPosToIndex(x, z), layer = "G", set = "los", x = x, z = z }
+					ENEMY.UNIT = name and world.DEFS[world.ids[name]] or nil
+					world.enemies[#world.enemies + 1], world.enemyUnits[nextID] = ENEMY, ENEMY
+					SgoTeam.place(world, nextID, name or "armpw", 1, x, z, SgoTeam.ENEMY_TEAM)
+					nextID = nextID + 1
+				end
+				return BLOB
+			end
+
+			it("a big group a little farther than a lone unit: the group, all of ours", function()
+				group(7, 300, 700, 1, "armpw") -- 200 from us, 90 of damage: 39 a second at 87
+				group(8, 700, 700, 6, "armpw") -- 447, 540: 105
+				assert.same({ 8, "mine" }, { look() })
+				local text =
+					"event=hunt key=%-4 blob=8 why=mine units=2 .* harm=540 reach=5.1 worth=105.05 leaks=2 before=%-3$"
+				assert.equal(1, #M.lines(text))
+			end)
+
+			it("one that is never met, very far: the lone unit", function()
+				M.moveTo(list, 300, 100)
+				group(7, 300, 300, 1, "armpw") -- 200: 39 a second
+				local FAR = group(8, 900, 700, 3, "armpw") -- 270 at 849, that goes away faster than us: 28
+				FAR.VELOCITY.x, FAR.VELOCITY.z = 80, 80
+				assert.equal(7, (look()))
+			end)
+
+			it("the one that comes to us is met sooner", function()
+				M.moveTo(list, 500, 500)
+				group(7, 200, 500, 2, "armpw")
+				local COMES = group(8, 900, 500, 2, "armpw") -- 400 at 137 a second, not 300 at 87
+				COMES.VELOCITY.x = -50
+				assert.equal(8, (look()))
+			end)
+
+			it("none may do any, builders and dots: the closest, however many", function()
+				group(7, 300, 700, 1, "armck")
+				group(8, 700, 700, 6)
+				assert.equal(7, (look()))
+				assert.equal(1, #M.lines("event=hunt .* harm=0 reach=2.3 worth=0.00 leaks=2 before=%-3$"))
+			end)
+
+			it("in sight before lost, whatever it may do", function()
+				group(8, 300, 700, 6, "armpw")
+				assert.equal(8, (look()))
+				table.remove(world.blobs.G, 1) -- lost
+				group(7, 800, 700, 1, "armpw")
+				assert.equal(7, (look()))
+			end)
+		end)
+
 		describe("that the group cannot get to (order 128)", function()
 			before_each(function()
 				world.ai.mapgm.Reachable = function(_, mtype, _, _, x)

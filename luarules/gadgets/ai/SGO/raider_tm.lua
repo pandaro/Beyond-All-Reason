@@ -11,7 +11,9 @@ shard_include("schedule")
 --LabsTM:guardLot) and the ones that come out join the group (GuardOpen, RaiderB.Takes); who is in the line never
 --does. With the income down no more are made, and nobody leaves the group.
 --Where it goes (guardChoose). A leak is ours if it is across in our section (InPart; where two sections overlap, of both).
---One of ours: at once, always, the closest one, what is in sight before what is lost (the executor). None of ours: one of
+--One of ours: at once, always, what is in sight before what is lost (the executor); of them the one with the most damage
+--that its units may do to us on the land or the water (EnemyAM:Harm) for every second to meet it (order 148, pandaro: a lone
+--unit that draws them does not move them all; leakWorth), the closest where none may do any; the whole group. None of ours: one of
 --an ally that is closer to the base of the ally than to the line, always; one closer to the line, only if our group is
 --closer to it than the group of the ally (SignalsAM: GUARD_X), from where they are. Once gone for an ally it is not
 --weighed again: it leaves only when that leak is over, or for one of ours. Then back to where it waits. A leak that no unit
@@ -264,18 +266,57 @@ function RaiderTM:guardReaches(LEAK)
 	return #GUARDS == 0
 end
 
---the leak the group goes to and why (see the top), from x, z, the middle of its guards units; nil if none
-function RaiderTM:guardChoose(x, z, guards)
-	local tactictm = self.ai.tactictm
-	local BEST, least, seen = nil, HUGE, false ---@type table?, number, boolean
+--the leak for the group, from x, z, at speed, elmos a second: the damage of its units, the seconds to meet it
+--(EnemyAM:MeetPoint; of one never met, or lost, to where it is or was last) and the damage over them. With no unit in the
+--group the elmos are the seconds
+function RaiderTM:leakWorth(LEAK, x, z, speed)
+	local enemyam, secs = self.ai.enemyam, nil ---@type table, number?
+	local harm = enemyam:Harm(LEAK.IDS, LEAK.idCount)
+	local BLOB = enemyam:BlobByID(LEAK.blobId)
+	if BLOB and not LEAK.inside then --inside: they are not at the middle of the blob
+		local _, _, meets = enemyam:MeetPoint(BLOB, x, z, speed)
+		secs = meets
+	end
+	secs = secs or Toolbox.Distance(x, z, LEAK.blobX, LEAK.blobZ) / speed
+	return harm, secs, harm > 0 and harm / math.max(secs, 1 / Toolbox.SECOND) or 0
+end
+
+function RaiderTM:guardSpeed() --of its slowest unit: the whole group goes; 1 with none
+	local least = HUGE
+	for _, behaviour in ipairs(self.GUARDS) do
+		least = math.min(least, behaviour.UNIT.speed or 0)
+	end
+	return least < HUGE and math.max(least, 1) or 1
+end
+
+--of the leaks in our section that the group reaches, from x, z: the one it goes to (see the top), nil if none. With
+--closest the one it would go to by the distance alone, and how many there are: the black box
+function RaiderTM:ourLeak(x, z, closest)
+	local tactictm, speed = self.ai.tactictm, self:guardSpeed()
+	local BEST, most, least, seen, count = nil, 0, HUGE, false, 0 ---@type table?, number, number, boolean, integer
 	for _, LEAK in ipairs(tactictm.LEAKS) do
 		if tactictm:InPart(LEAK.blobX, LEAK.blobZ) then
 			local distance, attack = Toolbox.DistanceSquared(x, z, LEAK.blobX, LEAK.blobZ), LEAK.control == "attack"
-			if (attack and not seen or attack == seen and distance < least) and self:guardReaches(LEAK) then
-				BEST, least, seen = LEAK, distance, attack
+			local worth = 0
+			if not closest then
+				_, _, worth = self:leakWorth(LEAK, x, z, speed)
+			end
+			local better = attack and not seen
+				or attack == seen and (worth > most or worth == most and distance < least)
+			local reached = (better or closest) and self:guardReaches(LEAK)
+			count = count + (reached and 1 or 0)
+			if better and reached then
+				BEST, most, least, seen = LEAK, worth, distance, attack
 			end
 		end
 	end
+	return BEST, count
+end
+
+--the leak the group goes to and why (see the top), from x, z, the middle of its guards units; nil if none
+function RaiderTM:guardChoose(x, z, guards)
+	local tactictm, least = self.ai.tactictm, HUGE
+	local BEST = self:ourLeak(x, z)
 	if BEST then
 		return BEST, "mine"
 	elseif guards == 0 then
@@ -400,9 +441,11 @@ function RaiderTM:guardLine(frame)
 	DebugGM.BB(frame, self.teamId, "guard", line)
 end
 
---"[SGO bb] <frame> <team> leak event=hunt key=-3 blob=12 why=mine units=3 metal=162 secs=7.4 frames=0": the group goes to
---the leak, or goes on for another why; the seconds till the first of its units meets it (never: none does), and how long
---after the start of the leak
+--"[SGO bb] <frame> <team> leak event=hunt key=-3 blob=12 why=mine units=3 metal=162 secs=7.4 frames=0 harm=270
+--reach=8.1 worth=33.3 leaks=2 before=-4": the group goes to the leak, or goes on for another why; the seconds till the
+--first of its units meets it (never: none does), and how long after the start of the leak; what it is worth by leakWorth: the
+--damage of its units, the seconds of the group, the one over the other; how many leaks of ours the group reaches and which
+--one it would go to by the distance alone (the same, for one of an ally)
 function RaiderTM:huntLine(LEAK, guards, frame)
 	if not DebugGM.BLACKBOX then
 		return
@@ -412,6 +455,13 @@ function RaiderTM:huntLine(LEAK, guards, frame)
 	local time = secs and string.format("%.1f", secs) or "never"
 	local metal = self:GuardForce()
 	local line = string.format(text, LEAK.key, LEAK.blobId, self.guardWhy, guards, metal, time, frame - LEAK.frame)
+	local x, z = self:GuardMiddle()
+	x, z = x or self.waitX or LEAK.blobX, z or self.waitZ
+	local harm, reach, worth = self:leakWorth(LEAK, x, z, self:guardSpeed())
+	local CLOSEST, count = self:ourLeak(x, z, true)
+	local before = self.guardWhy == "mine" and CLOSEST or LEAK
+	text = " harm=%d reach=%.1f worth=%.2f leaks=%d before=%d"
+	line = line .. string.format(text, harm, math.min(reach, 9999), worth, count, before.key)
 	DebugGM.BB(frame, self.teamId, "leak", line)
 end
 
