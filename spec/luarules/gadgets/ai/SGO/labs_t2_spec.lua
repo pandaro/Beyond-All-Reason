@@ -1109,6 +1109,36 @@ describe("SGO the level 2", function()
 			assert.equal(world.env.BuildersB, BEHAVIOURS.armack[1])
 		end)
 
+		-- order 147 (pandaro)
+		it("BuildersB on the builders of the lab of planes only with the air on", function()
+			local UNITS = {
+				armcom = { name = "armcom", BUILDS = { "armap" } },
+				armap = { defId = 1, name = "armap", isFactory = true, techLevel = 1, BUILDS = { "armca" } },
+				armca = { defId = 2, name = "armca", mtype = "air", BUILDS = { "armmex" } },
+			}
+			local include, found = world.env.shard_include, {}
+			for _, on in ipairs({ false, true }) do
+				world.env.ai = {
+					armygm = { UNITS = UNITS, DEFS = { UNITS.armap, UNITS.armca } },
+					lotsgm = {
+						PURPOSE_OF = {},
+						Candidates = function(_, defId, purpose)
+							return defId == 1 and purpose == "builder" and { 2 } or nil
+						end,
+					},
+				}
+				world.env.shard_include = function(name)
+					include(name)
+					world.env.AirSwitch.ON = on
+				end
+				local BEHAVIOURS = world.env.VFS.Include("luarules/gadgets/ai/SGO/behaviours.lua")
+				world.env.shard_include, world.env.ai = include, nil
+				found[#found + 1] = BEHAVIOURS.armca ~= nil and BEHAVIOURS.armca[1] == world.env.BuildersB
+				assert.equal(world.env.LabsB, BEHAVIOURS.armap[1])
+			end
+			assert.same({ false, true }, found)
+		end)
+
 		it("is the lab of level 3 that the builder of level 2 builds; none for a builder of level 1", function()
 			assert.are.equal(T3, labstm:T3Lab(builder("armack", 400, 300)))
 			assert.is_nil(labstm:T3Lab(builder("armck", 400, 300)))

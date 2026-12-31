@@ -845,9 +845,9 @@ local function withPlaces(world, ai, CONTROL)
 	CONTROL:initKnown()
 	CONTROL.BALANCE = world.env.ControlAM.NewBalance({})
 	-- read at every call, not once a frame: a spec moves the units within a frame
-	function CONTROL.cellUnsafe(_, i, strength)
-		CONTROL.UNSAFE_FRAME[i] = nil
-		return world.env.ControlAM.cellUnsafe(CONTROL, i, strength)
+	function CONTROL.cellUnsafe(_, i, strength, air)
+		CONTROL.UNSAFE_FRAME[air and -i or i] = nil
+		return world.env.ControlAM.cellUnsafe(CONTROL, i, strength, air)
 	end
 	function CONTROL.lostAlong(_, ...) -- nothing lost in a world with no DamageAM
 		if ai.damageam then
@@ -857,8 +857,8 @@ local function withPlaces(world, ai, CONTROL)
 	function CONTROL.MetalDue() -- a second, to the team
 		return world.metalDue or 30
 	end
-	function CONTROL.balance()
-		world.env.ControlAM.BalanceUnits(ai, CONTROL.BALANCE)
+	function CONTROL.balance(_, air)
+		world.env.ControlAM.BalanceUnits(ai, CONTROL.BALANCE, air)
 		return CONTROL.BALANCE
 	end
 	function CONTROL.SafeCells(_, _, _, x, z, OUT) -- every cell, the closest first: the real one is in control_am_spec.lua

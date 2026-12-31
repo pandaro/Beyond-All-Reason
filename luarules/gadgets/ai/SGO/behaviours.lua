@@ -8,6 +8,7 @@ shard_include("scout_b")
 shard_include("raider_b")
 shard_include("faction_lists")
 shard_include("toolbox")
+shard_include("air_switch")
 
 -- the behaviours of a unit, by unit name: CommanderB (a BuildersB) on the commanders of every side, BuildersB on the
 -- builders of the labs that they build but the ones of planes (LabsTM chooses the kind), LabsB on those labs, NanosB
@@ -48,13 +49,16 @@ local function addLabs(BUILDER, advanced) --the labs that BUILDER builds, of lev
 	end
 end
 
---the labs of planes of level 1 that BUILDER builds: LabsB; their builders have none, the lab makes only army and
---scouts
+--the labs of planes of level 1 that BUILDER builds: LabsB; and BuildersB on their builders with AirSwitch.ON (order 147,
+--pandaro). Off they have none: the lab makes only army and scouts
 local function addAirLabs(BUILDER)
 	for _, name in ipairs(BUILDER and BUILDER.BUILDS or {}) do
 		local LAB = ai.armygm.UNITS[name]
 		if LAB and LAB.isFactory and (LAB.techLevel or 1) < 2 and Toolbox.MakesAir(LAB, ai.armygm.UNITS) then
 			BEHAVIOURS[name] = { LabsB }
+			for _, defId in ipairs(AirSwitch.ON and ai.lotsgm:Candidates(LAB.defId, "builder") or {}) do
+				BEHAVIOURS[ai.armygm.DEFS[defId].name] = { BuildersB }
+			end
 		end
 	end
 end

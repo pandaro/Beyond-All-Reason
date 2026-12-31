@@ -7,3 +7,10 @@ local AIR_FORCED = 0 --@tune 0 1 1: for the tests, an alliance has its airport f
 AirSwitch = {}
 AirSwitch.ON = AIR_ON > 0 ---@type boolean
 AirSwitch.FORCED = AIR_FORCED > 0 ---@type boolean
+
+--the danger of a unit of type UNIT is who fires in the air, not who fires at the ground (ControlAM, EnemyAM:RoadCosts)
+---@param UNIT table?
+---@return boolean
+function AirSwitch.Flies(UNIT)
+	return AirSwitch.ON and UNIT ~= nil and UNIT.mtype == "air"
+end

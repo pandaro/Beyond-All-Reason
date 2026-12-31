@@ -296,14 +296,14 @@ function BuildersB:Bind(buildingID) --its building is there: the place is no mor
 end
 
 --a builder in a block of ours that goes to another cell leaves it first, to the corridor; one just out of the lab always,
---or it would build from the yard and the lab could not go on. To build, or to a spot of SeeMex, it goes by the road
+--or it would build from the yard and the lab could not go on; not one that flies: it is over the yard. To build, or to a spot of SeeMex, it goes by the road
 --with no threat of ControlAM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first;
 --in flight (order 95) wherever it goes, and when no road is without threat by the one with the least. The
 --frame it arrives, by all the turns, and where it is now (order 57: BuildersTM:stuck)
 function BuildersB:order(cmdID, params, toX, toZ)
 	local x, _, z = spGetUnitPosition(self.id)
 	local buildingstm = self.ai.buildingstm
-	local i = x and buildingstm:BlockAt(x, z)
+	local i = x and self.UNIT.mtype ~= "air" and buildingstm:BlockAt(x, z)
 	local freeX, freeZ ---@type number?, number?
 	if i and (self.leaving or i ~= self.ai.gridgm:RawPosToIndex(toX, toZ)) then
 		local corridorX, corridorZ = buildingstm:Corridor(i, x, z)

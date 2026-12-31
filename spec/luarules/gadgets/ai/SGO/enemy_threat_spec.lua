@@ -548,6 +548,20 @@ describe("SGO EnemyAM, the threat", function()
 			assert.equal(0, enemyam:RoadCosts(unitOf("con")):Get(LAND))
 		end)
 
+		-- order 147 (pandaro)
+		it("RoadCosts: for a plane around who is remembered and hits the air, not a tank", function()
+			world.env.AirSwitch.ON = true
+			unitOf("plane").mtype = "air"
+			enemyam.THREAT_MOBILE.A:Set(LAND, 0)
+			enemyam.THREAT_STATIC.A:Set(LAND, 0)
+			local GONE = { id = 95, UNIT = { RANGE = { G = 300, A = 0 } }, layer = "G", INDEX = LAND }
+			enemyam.MEMORY[95] = GONE
+			assert.equal(0, enemyam:RoadCosts(unitOf("plane")):Get(LAND))
+			GONE.UNIT.RANGE.A = 300
+			enemyam.roadCostsFrame = nil
+			assert.equal(enemyam.AVOID_COST, enemyam:RoadCosts(unitOf("plane")):Get(LAND))
+		end)
+
 		it("gives a plane what hits the air, and a submarine what hits the submerged", function()
 			assert.same({ A, A }, { threatFor("plane", LAND), threatFor("plane", DEEP) })
 			assert.equal(S, threatFor("sub", DEEP))

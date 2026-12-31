@@ -1,6 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("faction_lists")
+shard_include("air_switch")
 
 --the territory and the quotas of the alliance (order 83, pandaro: every team knows how much is due to it, not where),
 --methods of ControlAM.
@@ -37,7 +38,9 @@ shard_include("faction_lists")
 --level of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1
 --with none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
 --of a player do not fear more than one).
---The balance: who may fire at a point, of the alliance and of the enemy (MetalAt, RatioAt); if a builder may go there is in control_safe.lua.
+--The balance: who may fire at a point, of the alliance and of the enemy (MetalAt, RatioAt). There are two: of who fires at
+--the ground, and of who fires in the air, for a builder that flies (AirSwitch.Flies; order 147, pandaro: danger is who can
+--hit it), read only when one asks. A unit that fires at both is in both. If a builder may go there is in control_safe.lua.
 --Estimate: how much our metal is worth over theirs in a fight, by force, circle and layer, with the armies of the other
 --teams of the alliance there if who asks wants them; who asks keeps the result. CloserEnemies: the mobile enemies out of
 --that fight that are closer to it than a point of who asks
@@ -78,7 +81,7 @@ ControlAM.ReachPart = reachPart
 --a dot of the radar), OURS_TEAM (the team of a mobile unit, NONE of a tower), FOES_*, oursCount, foesCount; of the enemies the first
 --foesMobile are the mobile ones, then up to foesMoving the ones remembered, the towers after. FOES_ID: their unit ID;
 --FOES_DOT_V: FOES_V, but of a dot its speed now, if the engine gives it: for the commander, and for FoesAt with ahead;
---FOES_ARMY: FOES_M for the army, 0 of a tower under way in our sight (EnemyAM:UnderWay): it does not fire yet;
+--frame: when it was read (balance); FOES_ARMY: FOES_M for the army, 0 of a tower under way in our sight (EnemyAM:UnderWay): it does not fire yet;
 --FOES_WAY_X, FOES_WAY_Z: where a mobile one goes now (0, 0: still), false if not known: for the commander
 function ControlAM.NewBalance(B)
 	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
@@ -98,18 +101,20 @@ end
 --ground and their metal; not the bombers, that pass and hit only what is under them), or dots not of the air (range
 --EnemyAM.UNKNOWN_RANGE); the ones remembered where they were last (order 95, EnemyAM.GoneRange); and the known enemy
 --towers of the ground (order 50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
---the ground finished
-function ControlAM.BalanceUnits(ai, B)
+--the ground finished. With air, of who fires in the air, by its range there: every mobile enemy known, the planes too,
+--the dots of the air, the ones remembered, the towers; and what of ours hits those: the army, the planes too, and the towers
+function ControlAM.BalanceUnits(ai, B, air)
+	local layer = air and "A" or "G"
 	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
 	local FX, FZ, FM, FR, foes = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, 0
 	local OV, FV, FD, FI = B.OURS_V, B.FOES_V, B.FOES_DOT_V, B.FOES_ID
 	local WX, WZ, FA = B.FOES_WAY_X, B.FOES_WAY_Z, B.FOES_ARMY
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
-		local fires = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT) and UNIT.category ~= "bomber")
-		local range = fires and UNIT.RANGE.G or 0
-		local ground = range > 0 and not UNIT.isImmobile
-		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
+		local fires = UNIT and (air or UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT) and UNIT.category ~= "bomber")
+		local range = fires and UNIT.RANGE[layer] or 0
+		local mobile = range > 0 and not UNIT.isImmobile
+		if ENEMY.x and (mobile or not UNIT and (ENEMY.layer == "A") == (air == true)) then
 			foes = foes + 1
 			FX[foes], FZ[foes], FI[foes] = ENEMY.x, ENEMY.z, ENEMY.id
 			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
@@ -123,7 +128,7 @@ function ControlAM.BalanceUnits(ai, B)
 	end
 	B.foesMobile = foes
 	for unitID, GONE in pairs(enemyam.MEMORY or {}) do
-		local range = EnemyAM.GoneRange(GONE)
+		local range = EnemyAM.GoneRange(GONE, air)
 		if range > 0 then
 			foes = foes + 1
 			FX[foes], FZ[foes], FM[foes], FR[foes] = GONE.x, GONE.z, GONE.metal, range
@@ -135,9 +140,9 @@ function ControlAM.BalanceUnits(ai, B)
 	B.foesMoving = foes
 	for _, BUILDING in pairs(enemyam.STATICS or {}) do --a building seen is not in LIST
 		local UNIT, POS = BUILDING.UNIT, BUILDING.POS
-		if UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0 then
+		if UNIT.category == "turret" and (UNIT.RANGE[layer] or 0) > 0 then
 			foes = foes + 1
-			FX[foes], FZ[foes], FM[foes], FR[foes] = POS.x, POS.z, UNIT.metalCost, UNIT.RANGE.G
+			FX[foes], FZ[foes], FM[foes], FR[foes] = POS.x, POS.z, UNIT.metalCost, UNIT.RANGE[layer]
 			FV[foes], FD[foes], FI[foes] = 0, 0, BUILDING.id
 			FA[foes] = enemyam:UnderWay(BUILDING.id) and 0 or UNIT.metalCost
 			WX[foes], WZ[foes] = false, false
@@ -145,18 +150,18 @@ function ControlAM.BalanceUnits(ai, B)
 	end
 	for _, CARD in ipairs(ai.alliesam.ALL) do
 		local UNIT, x, z = CARD.UNIT, nil, nil
-		if CARD.finished and (UNIT.RANGE.G or 0) > 0 then
+		if CARD.finished and (UNIT.RANGE[layer] or 0) > 0 then
 			if UNIT.isImmobile then
 				if UNIT.category == "turret" then
 					x, z = CARD.x, CARD.z
 				end
-			elseif not UNIT.isBuilder and UNIT.mtype ~= "air" then
+			elseif not UNIT.isBuilder and (air or UNIT.mtype ~= "air") then
 				x, _, z = spGetUnitPosition(CARD.id)
 			end
 		end
 		if x then
 			ours = ours + 1
-			OX[ours], OZ[ours], OM[ours], OR[ours] = x, z, UNIT.metalCost, UNIT.RANGE.G
+			OX[ours], OZ[ours], OM[ours], OR[ours] = x, z, UNIT.metalCost, UNIT.RANGE[layer]
 			OV[ours] = not UNIT.isImmobile and UNIT.speed or 0
 			B.OURS_TEAM[ours] = UNIT.isImmobile and NONE or CARD.team
 		end
@@ -189,11 +194,13 @@ local function metalAt(XS, ZS, MS, RS, VS, first, last, x, z, margin, ahead, WAY
 	return metal
 end
 
-function ControlAM:balance() --the units of the balance now, once a frame for all the teams that ask
-	local frame, B = self.game:Frame(), self.BALANCE
-	if self.balanceFrame ~= frame then
-		self.balanceFrame = frame
-		ControlAM.BalanceUnits(self.ai, B)
+--the units of the balance now, once a frame for all the teams that ask; with air of the one of who fires in the air
+function ControlAM:balance(air)
+	local frame = self.game:Frame()
+	local B = air and self.BALANCE_AIR or self.BALANCE
+	if B.frame ~= frame then
+		B.frame = frame
+		ControlAM.BalanceUnits(self.ai, B, air)
 	end
 	return B
 end
@@ -216,9 +223,9 @@ local function oursAt(B, x, z, ahead) --and of the alliance
 end
 
 --who may fire at x, z: the metal of the enemies (which: see foesAt; without, army) and of ours; with no enemy there
---ours is not counted, 0: nobody weighs it alone
-function ControlAM:MetalAt(x, z, which)
-	local B = self:balance()
+--ours is not counted, 0: nobody weighs it alone. air: for one that flies (balance)
+function ControlAM:MetalAt(x, z, which, air)
+	local B = self:balance(air)
 	local foes = foesAt(B, x, z, which or "army", 0, 0)
 	return foes, foes > 0 and oursAt(B, x, z, 0) or 0
 end
@@ -260,9 +267,9 @@ end
 --the enemies is longer by it: for one that may stand anywhere so far from x, z. Both sides as they may be in FLEE_AHEAD
 --seconds, for one that leaves before the hits (order 95). With strength (Strength), for the commander: ours is that
 --alone, the enemies as they may be in COMMANDER_AHEAD seconds, the ones that come closer to x, z (order 132, pandaro).
---Ours and theirs too
-function ControlAM:RatioAt(x, z, which, margin, strength)
-	local B = self:balance()
+--Ours and theirs too. air: for one that flies (balance)
+function ControlAM:RatioAt(x, z, which, margin, strength, air)
+	local B = self:balance(air)
 	local ahead, SPEEDS = strength and COMMANDER_AHEAD or FLEE_AHEAD, strength and B.FOES_DOT_V or B.FOES_V
 	local foes = foesAt(B, x, z, which, margin or 0, ahead, SPEEDS, strength ~= nil)
 	if foes <= 0 then
@@ -496,8 +503,8 @@ function ControlAM:initQuota()
 	self.spotIncome = nil ---@type number? the metal a second of all the spots with extractors of level 1, once asked
 	self.quotaLineFrame = -HUGE ---@type number of the last lines quota
 	self.allyMex, self.allyArea = 0, 0 ---@type number, number held by the alliance
-	self.BALANCE = ControlAM.NewBalance({}) ---@type table the units of the balance (balance)
-	self.balanceFrame = nil ---@type integer? the frame they were read
+	self.BALANCE = ControlAM.NewBalance({}) ---@type table the units of the balance (balance), read at its frame
+	self.BALANCE_AIR = ControlAM.NewBalance({}) ---@type table the same, of who fires in the air
 	self.BOLD = {} ---@type table<integer, table> team -> the signals of its boldness (BoldOf)
 end
 

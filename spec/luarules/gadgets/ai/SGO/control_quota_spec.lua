@@ -759,6 +759,86 @@ describe("SGO ControlAM, the territory and the quotas", function()
 			assert.same({ false, "mobile" }, safe())
 		end)
 
+		-- order 147 (pandaro): danger is who can hit it
+		describe("for a builder that flies", function()
+			local PLANE = { mtype = "air", buildDistance = 100 }
+
+			before_each(function()
+				world.env.AirSwitch.ON = true
+			end)
+
+			local function foe(mtype, category, G, A)
+				local UNIT = { mtype = mtype, category = category, metalCost = 200, RANGE = { G = G, A = A } }
+				UNIT.DPS = { G = G, A = A }
+				enemyam.LIST[1] = { x = 1000, z = 100, UNIT = UNIT }
+			end
+
+			-- at 1000, 100: if it may go there, if it stays there, if the cell is on a safe road
+			local function safeFor(BUILDER)
+				world.frame = world.frame + 1
+				local ratio = control:StayRatio(BUILDER, 1000, 100, OURS)
+				local i, flies = world.grid:RawPosToIndex(1000, 100), world.env.AirSwitch.Flies(BUILDER)
+				local may = control:SafeAt(BUILDER, 1000, 100)
+				return may, ratio == nil, not control:cellUnsafe(i, nil, flies)
+			end
+
+			it("a tank on the place does not stop it, a mobile antiair and a fighter do, one of both both", function()
+				for _, CASE in ipairs({
+					{ "bot", "attack", 300, 0, false, true },
+					{ "bot", "antiair", 0, 300, true, false },
+					{ "air", "fighter", 0, 300, true, false },
+					{ "bot", "attack", 300, 300, false, false },
+				}) do
+					foe(CASE[1], CASE[2], CASE[3], CASE[4])
+					local walks, flies = CASE[5], CASE[6]
+					assert.same({ walks, walks, walks }, { safeFor(UNIT) })
+					assert.same({ flies, flies, flies }, { safeFor(PLANE) })
+				end
+			end)
+
+			it("ours are the ones that hit those: an antiair, a fighter, not a tank", function()
+				foe("bot", "antiair", 0, 300)
+				army(31, OURS, 950, 1000, { RANGE = { G = 300, A = 0 } })
+				assert.is_false((safeFor(PLANE)))
+				army(32, OURS, 950, 100, { RANGE = { G = 0, A = 300 } })
+				army(33, OURS, 950, 140, { RANGE = { G = 0, A = 300 }, mtype = "air" })
+				assert.is_true((safeFor(PLANE)))
+			end)
+
+			it("a dot of the air, a fighter remembered and an antiair tower count, a dot of the ground not", function()
+				enemyam.LIST[1] = { x = 1000, z = 100, layer = "G" }
+				assert.is_true((safeFor(PLANE)))
+				enemyam.LIST[1].layer = "A"
+				assert.is_false((safeFor(PLANE)))
+				enemyam.LIST[1] = nil
+				local FIGHTER = { RANGE = { G = 0, A = 300 } }
+				enemyam.MEMORY[95] = { id = 95, metal = 200, UNIT = FIGHTER, layer = "A", INDEX = 1, x = 1000, z = 100 }
+				assert.is_false((safeFor(PLANE)))
+				assert.is_true((safeFor(UNIT)))
+				enemyam.MEMORY[95] = nil
+				enemyam.STATICS[900] = {
+					POS = { x = 1000, z = 100 },
+					UNIT = { category = "turret", metalCost = 300, RANGE = { G = 0, A = 600 } },
+				}
+				assert.is_false((safeFor(PLANE)))
+				enemyam.STATICS[900] = nil
+			end)
+
+			it("with the switch off nothing is counted apart: the same as for the others", function()
+				world.env.AirSwitch.ON = false
+				local asked = 0
+				local BalanceUnits = world.env.ControlAM.BalanceUnits
+				world.env.ControlAM.BalanceUnits = function(ai, B, air)
+					asked = asked + (air and 1 or 0)
+					return BalanceUnits(ai, B, air)
+				end
+				foe("bot", "attack", 300, 0)
+				assert.is_false((safeFor(PLANE)))
+				world.env.ControlAM.BalanceUnits = BalanceUnits
+				assert.equal(0, asked)
+			end)
+		end)
+
 		it("never where an enemy tower covers it, however strong ours", function()
 			tower[world.grid:RawPosToIndex(1000, 100)] = 100
 			army(31, OURS, 950, 1000)

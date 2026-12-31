@@ -2,6 +2,7 @@ shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
 shard_include("faction_lists")
+shard_include("air_switch")
 
 --where the enemies shoot, in metal, by the layer they hit, methods of EnemyAM: the buildings by the events, the mobile
 --enemies in the steps of UpdateThreat, a turn of its own in the calendar (ai.lua). A building fires at a cell if the centre
@@ -70,7 +71,8 @@ end
 --the costs of a road of a unit of type UNIT (order 33, pandaro), for the second road of ControlAM:SafeRoad (PathGM:
 --added to a step into the cell, a straight step is 12): in a cell, the metal of the enemy turrets that cover it
 --(THREAT_STATIC); in a cell with only mobile enemies that shoot there, AVOID_COST; else 0. And
---AVOID_COST more for every enemy remembered on the ground that reaches the cell (order 95, GoneRange).
+--AVOID_COST more for every enemy remembered on the ground that reaches the cell (order 95, GoneRange); for one that flies
+--(AirSwitch.Flies) every one remembered that reaches it in the air.
 --Made again at another frame or for another type
 function EnemyAM:RoadCosts(UNIT)
 	local frame = self.game:Frame()
@@ -86,9 +88,9 @@ function EnemyAM:RoadCosts(UNIT)
 		local static = STATIC[layer]:Get(i)
 		COSTS:Set(i, static >= 1 and math.floor(static) or MOBILE[layer]:Get(i) > 0 and AVOID_COST or 0)
 	end
-	local grid = self.ai.gridgm
+	local grid, air = self.ai.gridgm, AirSwitch.Flies(UNIT)
 	for _, GONE in pairs(self.MEMORY) do
-		local range = EnemyAM.GoneRange(GONE)
+		local range = EnemyAM.GoneRange(GONE, air)
 		if range > 0 then --whole numbers, as PathGM wants: THREAT_EDGE is 1
 			grid:Spread(COSTS, GONE.INDEX, AVOID_COST, grid:RangeInCells(range), Toolbox.THREAT_EDGE)
 		end

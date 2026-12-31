@@ -166,6 +166,43 @@ describe("SGO the labs, the air and the gifts of the team", function()
 				assert.same({}, { labstm:nextBatch(AIR) }) -- nothing: the lab stops
 			end
 		)
+
+		-- order 147 (pandaro): its builders, as every lab
+		it("makes its builders by the cadence with the air on, a fighter between the first ones", function()
+			addPlanes()
+			local DEFS, conId = world.DEFS, #world.DEFS + 1
+			DEFS[conId] = { defId = conId, name = "armca", mtype = "air", category = "con", techLevel = 1 }
+			DEFS[conId].BUILDS, DEFS[conId].metalCost = { "armmex" }, 110
+			ids.armca, world.ai.armygm.UNITS.armca = conId, DEFS[conId]
+			world.ai.lotsgm.CANDIDATES[ids.armap] = { builder = { conId }, army = { ids.armfig } }
+			local AIR = lab("armap", cell(3, 2))
+			labstm.scoutLab = false
+			local want, alive = "fighter", 0 ---@type string?, integer
+			world.ai.airtm.AirWant = function()
+				return want
+			end
+			labstm.Builders = function()
+				return alive
+			end
+			labstm.Choose = function() -- the fighter always finds its unit
+				return ids.armfig, 1
+			end
+			local function next(since)
+				AIR.sinceBuilder = since
+				return (labstm:nextBatch(AIR))
+			end
+			assert.equal("army", next(0)) -- off
+			world.env.AirSwitch.ON = true
+			assert.equal("builder", next(0)) -- none: at once
+			alive = 1
+			assert.same({ "army", "builder" }, { next(0), next(1) })
+			want = nil -- no fighter wanted: the builder at once
+			assert.same({ "builder", 0 }, { next(0), AIR.sinceBuilder })
+			alive = 3
+			assert.is_nil(next(0))
+			want = "fighter"
+			assert.same({ "army", "builder" }, { next(5), next(6) })
+		end)
 	end)
 
 	describe("the gift of an advanced builder", function()

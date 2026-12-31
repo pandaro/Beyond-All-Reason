@@ -4,6 +4,7 @@ shard_include("faction_lists")
 shard_include("openings")
 shard_include("debug_gm")
 shard_include("schedule")
+shard_include("air_switch")
 
 --who builds and where each builder goes: the builders of the team, the job of each, the constructions they help. A free
 --builder does the first job of the opening that it can do (ManagementTM:OpeningJobs), else the first intent to build of
@@ -2084,7 +2085,8 @@ function BuildersTM:flee(frame)
 				local here = controlam:StayRatio(builder.UNIT, x, z, self.teamId, builder.id)
 				local fledX, fledZ = alliesam:FledFrom(builder.id)
 				local strength = controlam:Strength(builder.UNIT, builder.id)
-				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile", nil, strength) or nil
+				local air = AirSwitch.Flies(builder.UNIT)
+				ratio = fledX and controlam:RatioAt(fledX, fledZ, "mobile", nil, strength, air) or nil
 				back = (not here or here >= enter) and (not ratio or ratio >= enter)
 			end
 			if why then
@@ -2148,7 +2150,7 @@ function BuildersTM:dropLost(builder, x, z, frame)
 	end
 	local controlam = self.ai.controlam
 	local strength = controlam:Strength(builder.UNIT, builder.id)
-	local ratio, ours, foes = controlam:RatioAt(askX, askZ, nil, nil, strength)
+	local ratio, ours, foes = controlam:RatioAt(askX, askZ, nil, nil, strength, AirSwitch.Flies(builder.UNIT))
 	if not ratio or ratio > 1 or ratio == 1 and not strength then
 		return
 	end

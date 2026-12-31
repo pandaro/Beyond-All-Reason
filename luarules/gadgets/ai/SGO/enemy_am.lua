@@ -316,8 +316,11 @@ function EnemyAM.Gunship(UNIT)
 end
 
 --the range on the ground of GONE, a unit of the memory, that may still be where it was last; 0 if it is out (that place
---was seen empty), not on the ground, or does not shoot there
-function EnemyAM.GoneRange(GONE)
+--was seen empty), not on the ground, or does not shoot there; with air its range on the air, wherever it is
+function EnemyAM.GoneRange(GONE, air)
+	if air then
+		return GONE.INDEX and not GONE.out and GONE.UNIT.RANGE.A or 0
+	end
 	return GONE.layer == "G" and not GONE.out and GONE.UNIT.RANGE.G or 0
 end
 

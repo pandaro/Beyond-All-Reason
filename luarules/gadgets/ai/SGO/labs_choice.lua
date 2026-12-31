@@ -373,13 +373,24 @@ end
 
 local AIR_BATCH = { type = "army", size = 1 } ---@type table the batch of AirBatch, used again
 
---the batch of a lab of planes: one unit of the kind that AirTM wants (AirWant: a scout is a batch of scouts, a
---fighter or a bomber of the army, airArmy) if executor:Accept takes it; false if none (the lab stops);
---nil for a lab that makes no planes
+--the batch of a lab of planes: with AirSwitch.ON a builder by the cadence of every lab, or the plane before it
+--(BuilderBatch; order 147, pandaro); else a plane that AirTM wants (planeBatch), false if none (the lab stops); nil for a
+--lab that makes no planes
 function LabsTM:AirBatch(rec, executor)
 	if not Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
 		return nil
 	end
+	local BUILDER = AirSwitch.ON and self:BuilderBatch(rec, executor)
+	if BUILDER then
+		rec.sinceBuilder = BUILDER.type ~= "builder" and rec.sinceBuilder or 0
+		return BUILDER
+	end
+	return self:planeBatch(rec, executor)
+end
+
+--one unit of the kind that AirTM wants (AirWant: a scout is a batch of scouts, a fighter or a bomber of the army,
+--airArmy) if executor:Accept takes it; false if none
+function LabsTM:planeBatch(rec, executor)
 	local kind = self.ai.airtm:AirWant()
 	if not kind then
 		return false
@@ -460,12 +471,19 @@ end
 
 --a batch of one builder if one is due (BuildersDue) and executor:Accept takes it; a line builder (alive, units since
 --the last). Before each of the first ones (firstBuilders) but the first a soldier, whatever the vote and the group of
---raiders want; a lab that can make no soldier (its army reaches nothing) makes the builder. nil else: the vote
+--raiders want (of a lab of planes, the plane that the air wants: planeBatch); a lab that can make no soldier (its army
+--reaches nothing) makes the builder. nil else: the vote
 function LabsTM:BuilderBatch(rec, executor)
 	local due, alive, since = self:BuildersDue(rec)
 	if not due and alive and alive < firstBuilders(rec) then
-		if executor:Accept(SOLDIER_BATCH, rec) then
-			return SOLDIER_BATCH
+		local SOLDIER = nil ---@type table|false|nil
+		if Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
+			SOLDIER = self:planeBatch(rec, executor)
+		else
+			SOLDIER = executor:Accept(SOLDIER_BATCH, rec) and SOLDIER_BATCH
+		end
+		if SOLDIER then
+			return SOLDIER
 		end
 		due = true
 	end

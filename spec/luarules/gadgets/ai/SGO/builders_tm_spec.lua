@@ -2402,6 +2402,12 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armsolar }, { (orderOf(21, 2)) })
 			other:Build("solar", 1, ids.armsolar, x + 8, z)
 			assert.are.same({ -ids.armsolar }, { (orderOf(21)) })
+			-- order 147: one that flies goes at once
+			local WALKS = other.UNIT
+			other.UNIT = setmetatable({ mtype = "air" }, { __index = WALKS })
+			other.leaving = true
+			other:Build("solar", 1, ids.armsolar, x + 8, z)
+			assert.are.same({ -ids.armsolar }, { (orderOf(21)) })
 		end)
 
 		-- order 52: the two energy buildings before the lab always; after it the rule of the energy

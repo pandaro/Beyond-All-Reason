@@ -1,7 +1,8 @@
 shard_include("toolbox")
 
 --is a place safe for a builder (order 95, pandaro: one answer for an extractor, a geothermal, a tower, a radar), methods
---of ControlAM, on the balance of control_quota.lua: no tower of the enemy known covers the place nor the road to it
+--of ControlAM, on the balance of control_quota.lua, for a builder that flies the one of who fires in the air
+--(AirSwitch.Flies): no tower of the enemy known covers the place nor the road to it
 --(order 43), and the units and the towers of the alliance that may fire there are worth SAFE_ENTER times the enemies
 --that may, the ones remembered too (EnemyAM.MEMORY: who goes there would find them); for the commander its own Strength
 --in place of ours. The type of the builder, its unit ID and where it is are given by who asks. For many places at once the
@@ -52,7 +53,8 @@ end
 --the base of teamId too (LookHome): no shelter from it
 function ControlAM:StayRatio(UNIT, x, z, teamId, unitID)
 	local covered = not self.HOME_FIRED[teamId] and self.ai.enemyam:TowersAt(x, z, UNIT) > 0
-	return self:RatioAt(x, z, covered and "seen" or "mobile", nil, self:Strength(UNIT, unitID))
+	local which, strength = covered and "seen" or "mobile", self:Strength(UNIT, unitID)
+	return self:RatioAt(x, z, which, nil, strength, AirSwitch.Flies(UNIT))
 end
 
 --the builder unitID of type UNIT (nil: any one of it) may work at x, z: true; else false and what is in the way: tower,
@@ -65,12 +67,12 @@ function ControlAM:SafeAt(UNIT, x, z, unitID)
 	if self.ai.enemyam:ThreatParts(UNIT, i) > 0 then
 		return false, "tower"
 	end
-	local margin, strength = UNIT.buildDistance or 0, self:Strength(UNIT, unitID)
-	local ratio = self:RatioAt(x, z, nil, margin, strength)
+	local margin, strength, air = UNIT.buildDistance or 0, self:Strength(UNIT, unitID), AirSwitch.Flies(UNIT)
+	local ratio = self:RatioAt(x, z, nil, margin, strength, air)
 	if not ratio or ratio >= SAFE_ENTER then
 		return true
 	end
-	ratio = self:RatioAt(x, z, "moving", margin, strength)
+	ratio = self:RatioAt(x, z, "moving", margin, strength, air)
 	return false, ratio and ratio < SAFE_ENTER and "mobile" or "tower"
 end
 
@@ -101,11 +103,11 @@ function ControlAM:SafeCells(UNIT, unitID, x, z, OUT)
 	local count = 0
 	if start then
 		local SHUT, COSTS = self.SHUT or grid:NewDense(0), enemyam:RoadCosts(UNIT)
-		local strength = self:Strength(UNIT, unitID)
+		local strength, air = self:Strength(UNIT, unitID), AirSwitch.Flies(UNIT)
 		self.SHUT = SHUT
 		for i = 1, SHUT.size do
 			local threat = i ~= start and COSTS:Get(i) > 0
-			threat = threat and (enemyam:ThreatParts(UNIT, i) > 0 or self:cellUnsafe(i, strength))
+			threat = threat and (enemyam:ThreatParts(UNIT, i) > 0 or self:cellUnsafe(i, strength, air))
 			SHUT:Set(i, threat and 1 or 0)
 		end
 		self.SAFE_FROM[1] = start
@@ -166,7 +168,7 @@ end
 function ControlAM:roadThreat(UNIT, x, z, count, strength)
 	local grid, enemyam, ROAD = self.ai.gridgm, self.ai.enemyam, self.ROAD
 	local start, step = grid:RawPosToIndex(x, z), grid.gridSizeHalf
-	local found = false ---@type string|false
+	local found, air = false, AirSwitch.Flies(UNIT) ---@type string|false, boolean
 	local lastX, lastZ = x, z
 	for k = 1, count do
 		local pointX = ROAD[2 * k - 1] --[[@as number]]
@@ -177,7 +179,7 @@ function ControlAM:roadThreat(UNIT, x, z, count, strength)
 			if i and i ~= start then
 				if enemyam:ThreatParts(UNIT, i) > 0 then
 					return "static"
-				elseif not found and self:cellUnsafe(i, strength) then
+				elseif not found and self:cellUnsafe(i, strength, air) then
 					found = "mobile"
 				end
 			end
@@ -226,14 +228,14 @@ end
 
 --ours, or the strength of the commander, are under SAFE_ENTER times the mobile enemies, the ones remembered too, at the
 --centre of the cell i, where they are now (MetalAt: the second road passes close to them too); both sides counted once a
---frame, whoever asks
-function ControlAM:cellUnsafe(i, strength)
-	local frame = self.game:Frame()
-	if self.UNSAFE_FRAME[i] ~= frame then
+--frame, whoever asks. air: for one that flies (balance)
+function ControlAM:cellUnsafe(i, strength, air)
+	local frame, k = self.game:Frame(), air and -i or i --what is for one that flies is kept at the index below zero
+	if self.UNSAFE_FRAME[k] ~= frame then
 		local POS = self.ai.gridgm.CELLS[i].POS
-		self.CELL_FOES[i], self.CELL_OURS[i] = self:MetalAt(POS.x, POS.z, "moving")
-		self.UNSAFE_FRAME[i] = frame
+		self.CELL_FOES[k], self.CELL_OURS[k] = self:MetalAt(POS.x, POS.z, "moving", air)
+		self.UNSAFE_FRAME[k] = frame
 	end
-	local foes = self.CELL_FOES[i]
-	return foes > 0 and (strength or self.CELL_OURS[i]) < SAFE_ENTER * foes
+	local foes = self.CELL_FOES[k]
+	return foes > 0 and (strength or self.CELL_OURS[k]) < SAFE_ENTER * foes
 end

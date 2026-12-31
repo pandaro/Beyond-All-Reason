@@ -338,7 +338,7 @@ end
 
 --the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: the scouts of the
 --opening, of the first lab (ScoutBatch, order 120), or the mobile radar (RadarBatch, order 105), or of the advanced lab (T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
---wants, else nothing), or of a T1 lab with an advanced lab of ours finished (T1Batch, order 60: no army), or a builder by
+--wants, else nothing; order 147: its builders too, by the cadence), or of a T1 lab with an advanced lab of ours finished (T1Batch, order 60: no army), or a builder by
 --the cadence, or the soldier before one of the first (BuilderBatch, orders 63, 89), else the intent that Pick gives
 --it
 function LabsTM:nextBatch(rec)
@@ -373,8 +373,8 @@ end
 --the batch that is asked next. A lab of level 2 or more makes no scouts (order 34)
 function LabsTM:Accept(INTENT, rec)
 	local purpose = INTENT.type
-	if purpose == "builder" and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
-		return false --a lab of planes makes the army of the role of the air, its builders have no behaviour
+	if purpose == "builder" and not AirSwitch.ON and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
+		return false --a lab of planes makes the army of the role of the air, its builders have no behaviour (behaviours.lua)
 	elseif purpose == "scout" and (rec.UNIT.techLevel or 1) >= 2 then
 		return false
 	elseif not COMPOSED[purpose] then
