@@ -822,18 +822,18 @@ describe("SGO LabsTM and LabsB", function()
 				end
 			end
 
-			it("are from 1 to 5, each of them drawn", function()
+			it("are from 2 to 4, each of them drawn (order 147)", function()
 				world.env.math.random = math.random
 				local DRAWN = {}
 				for _ = 1, 500 do
 					labstm:initLabs()
 					DRAWN[labstm.openingScouts] = true
 				end
-				assert.are.same({ true, true, true, true, true }, DRAWN)
+				assert.are.same({ [2] = true, [3] = true, [4] = true }, DRAWN)
 			end)
 
 			it("are the scouts drawn, in one batch, then the units of before", function()
-				for count = 1, 5 do
+				for count = 2, 4 do
 					world.orders, labstm.LABS = {}, {}
 					world.units = {}
 					world.ai.alliesam:ClearPurposes(SgoTeam.TEAM)
@@ -845,7 +845,7 @@ describe("SGO LabsTM and LabsB", function()
 					assert.are.same(FIRST, { unpack(LIST, 2, 6) })
 					assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=" .. count .. " born=" .. count))
 				end
-				assert.are.equal(5, #lines("openscouts"))
+				assert.are.equal(3, #lines("openscouts"))
 			end)
 
 			it("are none for a lab that makes no scout: a builder first, not the cheapest of its army", function()

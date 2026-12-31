@@ -34,7 +34,8 @@ function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
 	self.newLabId = nil ---@type integer? the other lab of the last choice
 	self.newLabKnown = false ---@type boolean it is chosen since the last ChoiceTurn
 	self.newLabWritten = false ---@type boolean its line is written
-	self.openingScouts = math.random(Openings.SCOUTS) ---@type integer the scouts of ScoutBatch, one draw a team
+	--the scouts of ScoutBatch, one draw a team
+	self.openingScouts = math.random(Openings.SCOUTS_LEAST, Openings.SCOUTS_MOST) ---@type integer
 	self.scoutLab = nil ---@type table|false|nil the first lab of the team while it makes them; nil before, false after
 end
 
