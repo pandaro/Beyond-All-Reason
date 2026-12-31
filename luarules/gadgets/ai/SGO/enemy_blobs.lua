@@ -1,6 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
+shard_include("air_switch")
 
 --the enemies in lumps, methods of EnemyAM: the mobile ones by layer, and all that is immobile in one kind; made in
 --UpdateBlobs, a turn of its own in the calendar (ai.lua)
@@ -43,12 +44,15 @@ function EnemyAM:lookBlobs() --the immobile ones when they changed, and the grou
 		self:makeStatics()
 	end
 	self:makeMobiles(GROUND)
+	if AirSwitch.ON then --the fighters hunt its blobs (air_hunt.lua): 11 s old, a plane is on the other side of the map
+		self:makeMobiles("A")
+	end
 end
 
 function EnemyAM:blobsStep() --a kind of the other layers, or nothing
 	self.blobsPlace = self.blobsPlace % ROUND + 1
 	local layer = OTHER_LAYERS[self.blobsPlace]
-	if layer then
+	if layer and not (layer == "A" and AirSwitch.ON) then
 		self:makeMobiles(layer)
 	end
 end

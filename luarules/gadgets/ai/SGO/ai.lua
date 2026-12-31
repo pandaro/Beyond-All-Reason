@@ -1,4 +1,5 @@
 shard_include("profile") --first: the count of the calls to the engine starts before the other files
+shard_include("air_switch")
 
 SGO = class(ShardAI)
 
@@ -33,6 +34,9 @@ SGO.SCHEDULE = {
 	{ "AirTM", "Update", 57 },
 	{ "ScoutTM", "Update", 57 },
 }
+if AirSwitch.ON then
+	table.insert(SGO.SCHEDULE, { "AirTM", "Hunt", 15 }) --as RaiderTM:Hunt; the last: the phases of the others do not move
+end
 
 function SGO:Name()
 	return "SGO"

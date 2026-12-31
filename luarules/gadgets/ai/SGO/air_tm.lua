@@ -1,6 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("order_queue")
+shard_include("air_switch")
 
 --the air of the team (order 146: a module of its own; its units are AirB): the planes of the enemy in sight, the
 --antiair of the enemy, the air of the team (order 77, pandaro): the modes, the rally point, what the lab of planes
@@ -14,6 +15,8 @@ shard_include("order_queue")
 --of its sides: the T1 one and the flak, from the data); then LINE_STEP more at a time while the antiair of the enemy
 --(EnemyAM, layer A, with what hit our units unseen: EnemyAM:HitAt) reaches a fighter there, the base at most. Looked at
 --every AIR_LOOK_FRAMES; given again only when a point changed. The black box: a line airline a minute
+--With AirSwitch.ON (order 147, pandaro) no modes, no strike and no patrol: the fighters intercept from the rally point, and
+--how many they are is another count (air_hunt.lua)
 AirTM = class(Module)
 
 --TEMPORARY: the numbers of the air. Metal as EnemyAM counts
@@ -96,12 +99,16 @@ function AirTM:Init()
 	self.bombs, self.bombed = 0, 0 ---@type integer, integer the strikes, and their targets killed (order 77, air_bomb.lua)
 	self:initAir()
 	self:initBombs()
+	self:initHunt()
 end
 
 --its turn: the look of the air, the failures past their frame, of every kind, once a minute, the line air of the black box
 function AirTM:Update()
 	local frame = spGetGameFrame()
 	self:turnAir(frame)
+	if AirSwitch.ON then
+		self:turnHunt(frame)
+	end
 	if frame >= self.nextForget then
 		self.nextForget = frame + Toolbox.MINUTE
 		for _, kind in ipairs(TRACE_KINDS) do
@@ -111,6 +118,9 @@ function AirTM:Update()
 	if DebugGM.BLACKBOX and frame >= self.nextLine then
 		self.nextLine = self.nextLine + Toolbox.MINUTE
 		DebugGM.BB(frame, self.teamId, "air", self:AirText())
+		if AirSwitch.ON then
+			DebugGM.BB(frame, self.teamId, "fighters", self:fightersText())
+		end
 	end
 end
 
@@ -319,7 +329,9 @@ end
 function AirTM:Add(plane) --it is there: in the group, and where the mode wants it
 	local PLANES = self.PLANES
 	PLANES[#PLANES + 1] = plane
-	self:AirMode()
+	if not AirSwitch.ON then
+		self:AirMode()
+	end
 	self:toRally(plane)
 end
 
@@ -376,9 +388,11 @@ function AirTM:AirMade()
 end
 
 --the kind of plane that a lab of planes makes now: hidden, the first of GROUP that we have fewer of (fighters, the
---scout, bombers), nil with all of them; line, a fighter; nil with AirGo at 0
+--scout, bombers), nil with all of them; line, a fighter; nil with AirGo at 0. With AirSwitch.ON fighters alone, as many as FightersDue says
 function AirTM:AirWant()
-	if self:AirGo() <= 0 then
+	if AirSwitch.ON then
+		return self:FightersDue() and "fighter" or nil
+	elseif self:AirGo() <= 0 then
 		return nil
 	elseif self:AirMode() == "line" then
 		return "fighter"
@@ -401,7 +415,7 @@ function AirTM:turnAir(frame)
 		return
 	end
 	self.airLook = frame
-	local mode = self:AirMode()
+	local mode = AirSwitch.ON and "hunt" or self:AirMode()
 	if self:lookRally() then
 		for _, plane in ipairs(self.PLANES) do
 			if plane.airAt == "rally" then
@@ -409,7 +423,9 @@ function AirTM:turnAir(frame)
 			end
 		end
 	end
-	if mode == "line" then
+	if mode == "hunt" then
+		return
+	elseif mode == "line" then
 		self:turnAirLine(frame)
 	elseif self.STRIKE.on then
 		local how = self:strikeOver(frame)
@@ -636,3 +652,4 @@ function AirTM:airLineText()
 end
 
 shard_include("air_bomb")
+shard_include("air_hunt")

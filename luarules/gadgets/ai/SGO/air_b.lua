@@ -16,7 +16,7 @@ end
 
 function AirB:Enlist()
 	self.airKind = AirTM.PlaneKind(self) ---@type string
-	self.airAt = "" ---@type string where its last order sent it: rally, strike, line
+	self.airAt = "" ---@type string where its last order sent it: rally, strike, line, hunt
 	self.airIdle, self.airIdleFrame = false, 0 ---@type boolean, integer idle since its last order (AirIdle), when
 	self.ai.airtm:Add(self)
 end

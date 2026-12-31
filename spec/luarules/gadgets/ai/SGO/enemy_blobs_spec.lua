@@ -99,6 +99,20 @@ describe("SGO EnemyAM, the blobs", function()
 			assert.same({ { { 1, 1 }, { 3, 3 }, { 5, 2 } } }, cells("G"))
 		end)
 
+		it("with the air switched on, the ones in the air are made at every turn, and only there", function()
+			local env = getfenv(enemyam.lookBlobs)
+			seen(11, "plane", 1)
+			enemyam:Update()
+			enemyam:lookBlobs()
+			assert.is_nil(blobAt("A", 1)) -- off: a step of the round
+			env.AirSwitch.ON = true
+			enemyam:lookBlobs()
+			local BLOB = blobAt("A", 1)
+			assert.is_not_nil(BLOB)
+			enemyam:blobsStep() -- the step of A
+			assert.equal(BLOB, blobAt("A", 1))
+		end)
+
 		it("has the blobs of each layer apart, the dots of the radar by their height", function()
 			seen(10, "tank", 1)
 			seen(11, "plane", 1)
