@@ -6,10 +6,14 @@
 --  arrive: is behind the line, or a cell from a cell of our section, its radius less;
 --  back: goes away, a cell farther from the line than it had come;
 --  joined, gone: is no more, with another group on its last cell or with none; noline: there is no line of ours.
+--A group is taken as one unit (order 148, pandaro): from its centre, in the direction of its velocity, at the speed halfway
+--from that of its velocity and that of the fastest unit seen in it (EnemyAM:Speed). How long it takes is counted again at every
+--turn of the trip (foretell): at its end, what was foretold AGES seconds before
 --The same group again only once it has been as far from the line as at the start of its trip.
 --The line of TacticTM is read as it is: asking for it (Line, Ahead) may make it again
 
 local NONE = {} ---@type table[]
+local AGES = { 15, 30 } ---@type integer[] seconds before the end (pandaro)
 
 function ForecastTM:initIncoming()
 	self.TRIPS = {} ---@type table<integer, table?> blob id of a group -> its trip, or what is known before it and after it
@@ -34,6 +38,16 @@ function ForecastTM:crossing(x, z, vx, vz)
 		end
 	end
 	return atX, atZ, first
+end
+
+--of a trip, at a turn: the seconds to the line, and with the speed of its velocity alone (-1: it does not cross it now), in
+--TOLD, the last one first in time
+function ForecastTM:foretell(BLOB, TRIP, seconds, frame)
+	local mean = Toolbox.Distance(0, 0, BLOB.VELOCITY.x, BLOB.VELOCITY.z)
+	TRIP.pace = (mean + math.max(mean, self.ai.enemyam:Speed(BLOB))) / 2
+	local told = seconds >= 0 and mean > 0
+	TRIP.TOLD[#TRIP.TOLD + 1] =
+		{ frame = frame, seconds = told and seconds * mean / TRIP.pace or -1, mean = told and seconds or -1 }
 end
 
 function ForecastTM:onOurLine(BLOB, ahead) --see arrive at the top
@@ -74,6 +88,9 @@ function ForecastTM:IncomingTurn(frame)
 					self:tripEnd(BLOB.id, TRIP, "arrive", frame)
 				elseif away and ahead > TRIP.least + grid.gridSize then
 					self:tripEnd(BLOB.id, TRIP, "back", frame)
+				else
+					local toX, _, seconds = self:crossing(POS.x, POS.z, VELOCITY.x, VELOCITY.z)
+					self:foretell(BLOB, TRIP, toX and seconds or -1, frame)
 				end
 			elseif ahead > 0 and ahead >= TRIP.farthest then
 				local toX, toZ, seconds = nil, nil, 0 ---@type number?, number?, number
@@ -101,14 +118,18 @@ function ForecastTM:IncomingTurn(frame)
 end
 
 --"[SGO bb] <frame> <team> incoming event=start group=812 metal=1500 threat=1400 units=9 fromcell=212 cell=198 x=3000 z=2500
---secs=24.0 ahead=1300 speed=55 state=line ours=2000 intime=1500 theirs=1600 ratio=1.25 holdratio=0.80 holds=yes": the group (the id of its
+--secs=24.0 meansecs=30.0 ahead=1300 speed=55 pace=69 state=line ours=2000 intime=1500 theirs=1600 ratio=1.25 holdratio=0.80 holds=yes": the group (the id of its
 --blob), its metal, what of it hits the ground and its units (seen, or guessed), its cell; the cell and the
---place where it crosses the line and after how many seconds; how far ahead of the line it is, elmos, and its
---speed; the state of the army (TacticTM:State); there, after those seconds, ours, theirs and their ratio as the line counts them (99 at
+--place where it crosses the line and after how many seconds, and with the speed of its velocity alone; how far ahead of the
+--line it is, elmos, that speed and the one it is taken to go at; the state of the army (TacticTM:State); there, after those seconds, ours, theirs and their ratio as the line counts them (99 at
 --most), and of our army the metal that gets there by then; holdRatio there and if the ratio is not under it
 function ForecastTM:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
 	local grid, ARMY = self.ai.gridgm, self.ai.militarytm.LINES[Toolbox.FRONT_KEY] ---@type table, table?
 	TRIP.state, TRIP.frame, TRIP.farthest, TRIP.least = "coming", frame, ahead, ahead
+	TRIP.TOLD = {}
+	self:foretell(BLOB, TRIP, seconds, frame)
+	local meanSeconds = seconds
+	seconds = TRIP.TOLD[1].seconds
 	TRIP.toCell, TRIP.seconds = grid:RawPosToIndex(toX, toZ) or -1, seconds
 	local force, inTime = ARMY and MilitaryTM.LineMetal(ARMY) or 0, 0
 	for n = 1, ARMY and ARMY.count or 0 do
@@ -120,7 +141,8 @@ function ForecastTM:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
 	end
 	local ratio, ours, theirs = self.ai.controlam:LocalRatio(toX, toZ, self.teamId, force, seconds, true)
 	local holdRatio = self.ai.tactictm:holdAt(toX, toZ)
-	local text = "event=start group=%d metal=%d threat=%d units=%d fromcell=%d cell=%d x=%d z=%d secs=%.1f ahead=%d speed=%d"
+	local text = "event=start group=%d metal=%d threat=%d units=%d fromcell=%d cell=%d x=%d z=%d secs=%.1f meansecs=%.1f"
+		.. " ahead=%d speed=%d pace=%d"
 		.. " state=%s ours=%d intime=%d theirs=%d ratio=%.2f holdratio=%.2f holds=%s"
 	text = string.format(
 		text,
@@ -133,8 +155,10 @@ function ForecastTM:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
 		toX,
 		toZ,
 		seconds,
+		meanSeconds,
 		ahead,
 		Toolbox.Distance(0, 0, BLOB.VELOCITY.x, BLOB.VELOCITY.z),
+		TRIP.pace,
 		self.ai.tactictm:State(),
 		ours,
 		inTime,
@@ -146,13 +170,26 @@ function ForecastTM:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
 	DebugGM.BB(frame, self.teamId, "incoming", text)
 end
 
---"[SGO bb] <frame> <team> incoming event=end group=812 metal=1450 cell=199 x=3050 z=2480 secs=26.0 end=arrive tocell=198 tosecs=24.0": how
+--"[SGO bb] <frame> <team> incoming event=end group=812 metal=1450 cell=199 x=3050 z=2480 secs=26.0 end=arrive tocell=198 tosecs=24.0
+--age15=16.0 told15=15.2 mean15=19.0 age30=-1.0 told30=-1.0 mean30=-1.0": how
 --it ended (see the top), where the group is or was last, its metal then, the seconds from the start of the trip; and the
---cell and the seconds foretold
+--cell and the seconds foretold; of the last turn at least 15 and 30 seconds before: how many before, the seconds to the line
+--foretold then, and with the speed of its velocity alone (-1: no such turn, or it did not cross the line then)
 function ForecastTM:tripEnd(id, TRIP, why, frame)
 	TRIP.state = "far"
 	local text = "event=end group=%d metal=%d cell=%d x=%d z=%d secs=%.1f end=%s tocell=%d tosecs=%.1f"
 	local seconds = (frame - TRIP.frame) / Toolbox.SECOND
 	text = string.format(text, id, TRIP.metal, TRIP.cell, TRIP.x, TRIP.z, seconds, why, TRIP.toCell, TRIP.seconds)
+	for _, age in ipairs(AGES) do
+		local FOUND = nil ---@type table?
+		for n = #TRIP.TOLD, 1, -1 do
+			if not FOUND and frame - TRIP.TOLD[n].frame >= age * Toolbox.SECOND then
+				FOUND = TRIP.TOLD[n]
+			end
+		end
+		local before = FOUND and (frame - FOUND.frame) / Toolbox.SECOND or -1
+		local told, mean = FOUND and FOUND.seconds or -1, FOUND and FOUND.mean or -1
+		text = text .. string.format(" age%d=%.1f told%d=%.1f mean%d=%.1f", age, before, age, told, age, mean)
+	end
 	DebugGM.BB(frame, self.teamId, "incoming", text)
 end

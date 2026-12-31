@@ -62,8 +62,8 @@ describe("SGO ForecastTM:IncomingTurn", function()
 		assert.same({}, texts()) -- seen once: it may turn
 		turn(950)
 		local metal = world.ai.armygm.UNITS.armpw.metalCost
-		local start = "event=start group=7 metal=400 threat=400 units=1 fromcell=%d cell=%d x=300 z=400 secs=13.0 ahead=650"
-			.. " speed=50 state=line ours=%d intime=%d theirs=400 ratio=%.2f holdratio=0.80 holds=no"
+		local start = "event=start group=7 metal=400 threat=400 units=1 fromcell=%d cell=%d x=300 z=400 secs=13.0 meansecs=13.0 ahead=650"
+			.. " speed=50 pace=50 state=line ours=%d intime=%d theirs=400 ratio=%.2f holdratio=0.80 holds=no"
 		local function cell(x)
 			return world.grid:RawPosToIndex(x, 400)
 		end
@@ -75,6 +75,7 @@ describe("SGO ForecastTM:IncomingTurn", function()
 		BLOB.metal = 300
 		turn(550) -- a cell from ours
 		local over = "event=end group=7 metal=300 cell=%d x=550 z=400 secs=8.0 end=arrive tocell=%d tosecs=13.0"
+			.. " age15=-1.0 told15=-1.0 mean15=-1.0 age30=-1.0 told30=-1.0 mean30=-1.0"
 		assert.equal(over:format(cell(550), cell(300)), texts()[2])
 		turn(700, nil, -50)
 		turn(650)
@@ -83,6 +84,38 @@ describe("SGO ForecastTM:IncomingTurn", function()
 		turn(950)
 		assert.equal(3, #texts())
 	end)
+
+	-- order 148 (pandaro): a group is one unit, halfway from its mean speed to that of its fastest
+	it(
+		"at the speed halfway to the fastest seen in it, and at the end what it foretold 15 and 30 seconds before",
+		function()
+			world.ai.enemyam.Speed = function()
+				return 30
+			end
+			turn(1000, 400, -10, 0)
+			turn(990) -- frame 60; at 20 elmos a second, not 10
+			assert.truthy(texts()[1]:find(" secs=34.5 meansecs=69.0 ahead=690 speed=10 pace=20 ", 1, true), texts()[1])
+			frame = 10 * 30
+			turn(800) -- 11 s: 25 from the line, 50
+			turn(790, nil, 0, 10) -- 12 s: it goes along the line
+			frame = 26 * 30
+			turn(550, nil, -10, 0) -- 27 s: there
+			local over = texts()[2]
+			assert.truthy(over:find(" secs=25.0 end=arrive .* tosecs=34.5 "), over)
+			assert.truthy(over:find(" age15=15.0 told15=-1.0 mean15=-1.0 age30=-1.0 ", 1, true), over)
+			world.ai.forecasttm.TRIPS, world.echoes, frame = {}, {}, 0
+			turn(1000)
+			turn(990) -- 2 s
+			frame = 16 * 30
+			turn(800) -- 17 s
+			frame = 32 * 30
+			turn(550) -- 33 s
+			assert.truthy(
+				texts()[2]:find(" age15=16.0 told15=25.0 mean15=50.0 age30=31.0 told30=34.5 mean30=69.0$"),
+				texts()[2]
+			)
+		end
+	)
 
 	it("holds with the ratio at holdRatio or over it", function()
 		world.ai.controlam.LocalRatio = function()
