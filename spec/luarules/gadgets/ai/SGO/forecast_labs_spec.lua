@@ -61,7 +61,8 @@ describe("SGO ForecastTM, what a choice of the labs may give", function()
 				"event=wait "
 					.. HEAD
 					.. now
-					.. "sharemake=0.367 sharenot=0.406 make2=0.367 not2=0.406 make4=0.306 not4=0.375 make6=0.262 not6=0.354",
+					.. "sharemake=0.367 sharenot=0.406 make2=0.367 not2=0.406 make4=0.306 not4=0.375 make6=0.262 not6=0.354"
+					.. " theirsmade=300.0 ourslost=0.0 warminutes=1.0 war2=0.367 war4=0.306",
 			}, lines("t2gap"))
 			cover = 0.5 -- they have half of ours more
 			forecasttm:GapStart(ids.armalab)
@@ -73,6 +74,7 @@ describe("SGO ForecastTM, what a choice of the labs may give", function()
 				.. HEAD
 				.. now
 				.. "sharemake=0.338 sharenot=0.353 make2=0.338 not2=0.353 make4=0.310 not4=0.338 make6=0.286 not6=0.326"
+				.. " theirsmade=150.0 ourslost=0.0 warminutes=2.0 war2=0.338 war4=0.310"
 			assert.equal(start, lines("t2gap")[2])
 			forecasttm:GapTurn(3 * MINUTE)
 			labstm:t2Created(ids.armalab)
@@ -90,6 +92,42 @@ describe("SGO ForecastTM, what a choice of the labs may give", function()
 				forecasttm:GapTurn(minute * MINUTE)
 			end
 			assert.truthy(lines("t2gap")[8]:find(" ours=700 .* oursmin=140.0 theirsmin=0.0 minutes=5.0 ")) -- from the minute 2
+		end)
+
+		-- order 148 (pandaro)
+		it("the war goes on: they make what they have made, dead or not, and we lose what we have lost", function()
+			builds()
+			local SCOUT, COM = world.DEFS[ids.armpw], world.DEFS[ids.armcom]
+			forecasttm:GapTurn(0)
+			forecasttm:GapKilled(SCOUT, 900) -- before the last three minutes
+			forecasttm:GapLost(900)
+			forecasttm:GapTurn(MINUTE)
+			ours, theirs = 800, 1300
+			forecasttm:GapKilled(SCOUT, 600)
+			forecasttm:GapKilled(COM, 2500) -- not of the army
+			forecasttm:GapLost(300)
+			forecasttm:GapTurn(4 * MINUTE)
+			-- theirs 300 more and 600 dead in 3 minutes; ours 800 - 200 and 1300 + 600, 800 - 400 and 1300 + 1200
+			assert.truthy(
+				lines("t2gap")[3]:find(" theirsmade=300.0 ourslost=100.0 warminutes=3.0 war2=0.240 war4=0.138$"),
+				lines("t2gap")[3]
+			)
+		end)
+
+		it("an enemy dead and a unit of the army of ours dead are counted, over the enemy teams alive", function()
+			local enemyam = world.ai.enemyam
+			enemyam.TeamsAlive = function()
+				return 2
+			end
+			forecasttm:GapKilled(world.DEFS[ids.armpw], 100)
+			assert.equal(50, forecasttm.gapKilled)
+			SgoTeam.place(world, 30, "armpw", world.grid:GridToIndex(3, 3))
+			local unit = SgoTeam.behaviour(world, 30).unit:Internal()
+			world.ai.alliesam:SetPurpose(world.ai.id, 30, ids.armpw, "army")
+			labstm:UnitDead(unit)
+			assert.equal(world.DEFS[ids.armpw].metalCost, forecasttm.gapLost)
+			labstm:UnitDead(unit)
+			assert.equal(world.DEFS[ids.armpw].metalCost, forecasttm.gapLost)
 		end)
 
 		it("with no income it is never paid: -1; with the metal there at once", function()

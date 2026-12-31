@@ -1402,12 +1402,14 @@ local function newAI(world)
 		end,
 		-- the army of an enemy team, on average, as EnemyAM:ArmyPerTeam: over the teams of ENEMY_LIST alive
 		ArmyPerTeam = function(self, pile)
-			local metal = (world.enemyArmy or 0) + (pile and world.enemyPile or 0)
+			return ((world.enemyArmy or 0) + (pile and world.enemyPile or 0)) / self:TeamsAlive()
+		end,
+		TeamsAlive = function(self)
 			local alive = 0
 			for _, team in ipairs(self.ENEMY_LIST) do
 				alive = alive + (self.DEAD[team] and 0 or 1)
 			end
-			return metal / math.max(alive, 1)
+			return math.max(alive, 1)
 		end,
 	})
 	-- no purposes, no lab and no army until loadLabs and loadMilitary

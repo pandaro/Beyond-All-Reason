@@ -540,6 +540,9 @@ end
 function LabsTM:UnitDead(unit)
 	local unitID, alliesam = unit:ID(), self.ai.alliesam
 	local purpose = alliesam:PurposeOfUnit(self.teamId, unitID)
+	if purpose == "army" then
+		self.ai.forecasttm:GapLost(alliesam:Unit(unitID).UNIT.metalCost)
+	end
 	if purpose then
 		alliesam:PurposeGone(self.teamId, unitID)
 	end

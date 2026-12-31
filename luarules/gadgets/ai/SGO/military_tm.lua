@@ -206,6 +206,7 @@ end
 function MilitaryTM:UnitDead(unit)
 	local UNIT, metal, x, z = self.ai.enemyam:DeadWorth(unit)
 	if UNIT then
+		self.ai.forecasttm:GapKilled(UNIT, metal)
 		self:LineKill(UNIT, metal, x, z)
 	end
 end
