@@ -81,6 +81,7 @@ function CommanderB:Init()
 	self.CARD = self.ai.commandertm:Add(id, self) ---@type table read here, written by CommanderTM
 	--the dgun: the shot given, for its line (dgunLine)
 	self.DGUN_PARAMS = { 0, CMD.MANUALFIRE, 0, 0 } ---@type number[] of CMD.INSERT: first, the command, no option, target
+	self.DGUN_REMOVE = { CMD.MANUALFIRE } ---@type integer[] of CMD.REMOVE with alt: every order of that command
 	self.dgunID = nil ---@type integer? the target of the shot given
 	self.dgunFrame, self.dgunSeen = 0, false ---@type integer, boolean when given, and its command or its shot seen
 	self.dgunLast = 0 ---@type integer the frame it was given, or last seen firing
@@ -250,7 +251,8 @@ end
 --a shot given waits for its command (CMD.MANUALFIRE) to come and go, then for the shot on its way: true, no second one
 --at the same enemy, until its target is dead, BuildersTM.ORDER_GRACE frames at most since it was given or last seen
 --firing; then its line dgun, and false. A command that comes and goes between two looks is not seen: the dgun that loads
---again since the shot was given says that it fired
+--again since the shot was given says that it fired. A command still there after a whole turn (Schedule.STEP) has not fired:
+--it is taken away, fleeing too, and the commander goes on with the orders behind it (order 147, pandaro); true at this look
 function CommanderB:Shooting(frame)
 	if not self.dgunID then
 		return false
@@ -263,6 +265,11 @@ function CommanderB:Shooting(frame)
 	end
 	self.dgunSeen = self.dgunSeen or firing or fired
 	self.dgunLast = (firing or fired) and frame or self.dgunLast
+	if firing and frame - self.dgunFrame >= Schedule.STEP then
+		self.game:GiveOrder(self.id, CMD.REMOVE, self.DGUN_REMOVE, CMD.OPT_ALT, "1-1") --with alt, by its command
+		self:dgunLine(frame)
+		return true
+	end
 	--given and not come yet, or fired and still on its way
 	if firing or self.ai.enemyam:Alive(self.dgunID) and frame - self.dgunLast <= BuildersTM.ORDER_GRACE then
 		return true

@@ -125,7 +125,8 @@ end
 --alliance than it; the first of two. Where it is now (EnemyAM:Where): its place in LIST is of the last turn of EnemyAM,
 --and says only whose place to ask (MayBeNear). The allies are looked at with the first enemy in range.
 --It (nil: none), its metal, the one of the alliance in its strip, the energy stored, the allies near (AlliesAM:Near), why
---none: energy, look
+--none: energy, water, look. None with the commander under the water (Toolbox.LayerAt): there its dgun does not fire
+--(firesubmersed), and the shot would hold it still (order 147, pandaro)
 function CommanderTM:dgunTarget(CARD)
 	local enemyam, alliesam, UNIT = self.ai.enemyam, self.ai.alliesam, CARD.B.UNIT
 	local range, half, cost = UNIT.dgunRange or 0, UNIT.dgunHalf or 0, UNIT.dgunCost or 0
@@ -133,6 +134,8 @@ function CommanderTM:dgunTarget(CARD)
 	local x, _, z = spGetUnitPosition(CARD.id)
 	if energy <= cost or not x then
 		return nil, 0, 0, energy, 0, "energy"
+	elseif Toolbox.LayerAt(UNIT, -Spring.GetGroundHeight(x, z)) == "S" then
+		return nil, 0, 0, energy, 0, "water"
 	end
 	local near = nil ---@type integer?
 	local BEST, most, allies = nil, 0, 0 ---@type table?, number, number
@@ -156,7 +159,7 @@ end
 
 --order 53, the black box only: a line dgunno for every real enemy (the engine, not EnemyAM) mobile of the ground, not
 --a commander, that comes within the range of the dgun (it was not there at the look before) while no shot is given:
---why (pending: a shot waits for its command; energy: not more than a shot costs; with look, of the enemy: type, EnemyAM
+--why (pending: a shot waits for its command; energy: not more than a shot costs; water: it is under the water; with look, of the enemy: type, EnemyAM
 --does not know its type; allies, the metal of the alliance in its strip is more than its own; other). why nil: a shot
 --is given, no line; near: the allies of AlliesAM:Near
 function CommanderTM:dgunNo(CARD, frame, why, energy, near)

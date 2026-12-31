@@ -1284,6 +1284,44 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, #world.orders)
 		end)
 
+		-- order 147 (pandaro): the dgun does not fire under the water
+		it("none while it is under the water", function()
+			local depth = 21
+			local UNIT = world.ai.armygm.UNITS.armcom
+			UNIT.LAYER = "X"
+			world.env.Spring.GetGroundHeight = function()
+				return -depth
+			end
+			enemy(901, "armwar", 584, 384)
+			assert.is_nil(shot())
+			assert.equal("water", (select(6, world.ai.commandertm:dgunTarget(commander.CARD))))
+			depth = 20
+			assert.equal(901, shot())
+			UNIT.LAYER = nil
+		end)
+
+		it("a shot that has not fired after a turn is taken away, fleeing too", function()
+			enemy(901, "armwar", 584, 384)
+			SgoTeam.fled(world, 10, true)
+			assert.equal(901, shot())
+			local given = world.frame
+			world.units[10].cmd = CMD.MANUALFIRE
+			world.orders = {}
+			world.frame = given + 56
+			world.ai.commandertm:LookDgun()
+			assert.equal(0, #world.orders)
+			world.frame = given + 57
+			world.ai.commandertm:LookDgun()
+			assert.equal(1, #world.orders)
+			local ORDER = world.orders[1]
+			assert.same(
+				{ { CMD.REMOVE }, { { CMD.MANUALFIRE } }, { CMD.OPT_ALT } },
+				{ ORDER.commands, ORDER.params, ORDER.options }
+			)
+			assert.is_nil(commander.dgunID)
+			assert.equal(1, lines("dgun unit=10 target=901 def=armwar metal=270 allies=0 energy=501 given=1 hit=0"))
+		end)
+
 		it("none while it is not ready", function()
 			enemy(901, "armwar", 584, 384)
 			commander.ready = false
