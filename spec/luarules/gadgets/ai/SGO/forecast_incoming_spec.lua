@@ -63,7 +63,7 @@ describe("SGO ForecastTM:IncomingTurn", function()
 		turn(950)
 		local metal = world.ai.armygm.UNITS.armpw.metalCost
 		local start = "event=start group=7 metal=400 threat=400 units=1 fromcell=%d cell=%d x=300 z=400 secs=13.0 meansecs=13.0 ahead=650"
-			.. " speed=50 pace=50 state=line ours=%d intime=%d theirs=400 ratio=%.2f holdratio=0.80 holds=no"
+			.. " speed=50 pace=50 state=line ours=%d intime=%d theirs=400 ratio=%.2f holdratio=0.80 holds=no edgesecs=7.9"
 		local function cell(x)
 			return world.grid:RawPosToIndex(x, 400)
 		end
@@ -75,7 +75,7 @@ describe("SGO ForecastTM:IncomingTurn", function()
 		BLOB.metal = 300
 		turn(550) -- a cell from ours
 		local over = "event=end group=7 metal=300 cell=%d x=550 z=400 secs=8.0 end=arrive tocell=%d tosecs=13.0"
-			.. " age15=-1.0 told15=-1.0 mean15=-1.0 age30=-1.0 told30=-1.0 mean30=-1.0"
+			.. " age15=-1.0 told15=-1.0 mean15=-1.0 age30=-1.0 told30=-1.0 mean30=-1.0 toedge=7.9 edge15=-1.0 edge30=-1.0"
 		assert.equal(over:format(cell(550), cell(300)), texts()[2])
 		turn(700, nil, -50)
 		turn(650)
@@ -111,11 +111,36 @@ describe("SGO ForecastTM:IncomingTurn", function()
 			frame = 32 * 30
 			turn(550) -- 33 s
 			assert.truthy(
-				texts()[2]:find(" age15=16.0 told15=25.0 mean15=50.0 age30=31.0 told30=34.5 mean30=69.0$"),
+				texts()[2]:find(" age15=16.0 told15=25.0 mean15=50.0 age30=31.0 told30=34.5 mean30=69.0 "),
 				texts()[2]
 			)
 		end
 	)
+
+	-- order 149, 3 (pandaro)
+	it("the seconds of its edge: its radius and a cell less, 0 at least, at the speed halfway", function()
+		local cell = world.grid.gridSize
+		world.ai.enemyam.Speed = function()
+			return 30
+		end
+		BLOB.radius = 100
+		turn(1000, 400, -10, 0)
+		turn(990) -- 690 from the line, at 20 a second
+		local edge = string.format("%.1f", (690 - 100 - cell) / 20)
+		assert.truthy(texts()[1]:find(" secs=34.5 .* edgesecs=" .. edge .. "$"), texts()[1])
+		frame = 16 * 30
+		turn(400, nil, -10) -- 100 from the line, and its edge is on it; not on a cell of ours yet
+		assert.truthy(
+			texts()[2]:find(" end=arrive .* toedge=" .. edge .. " edge15=" .. edge .. " edge30=%-1.0$"),
+			texts()[2]
+		)
+		world.ai.forecasttm.TRIPS, world.echoes, frame, tactictm.FRONT_Z[1] = {}, {}, 0, 5000 -- our cell far
+		turn(1000)
+		turn(990)
+		BLOB.radius = 2000
+		turn(900)
+		assert.equal(0, world.ai.forecasttm.TRIPS[7].TOLD[2].edge)
+	end)
 
 	it("holds with the ratio at holdRatio or over it", function()
 		world.ai.controlam.LocalRatio = function()
@@ -123,7 +148,7 @@ describe("SGO ForecastTM:IncomingTurn", function()
 		end
 		turn(1000, 400, -50, 0)
 		turn(950)
-		assert.truthy(texts()[1]:find(" ours=500 .* theirs=0 ratio=99.00 holdratio=0.80 holds=yes$"))
+		assert.truthy(texts()[1]:find(" ours=500 .* theirs=0 ratio=99.00 holdratio=0.80 holds=yes edgesecs="))
 	end)
 
 	it("turns back, joins another group, is gone, or there is no line of ours any more", function()
