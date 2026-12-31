@@ -10,6 +10,8 @@
 --from that of its velocity and that of the fastest unit seen in it (EnemyAM:Speed). How long it takes is counted again at every
 --turn of the trip (foretell): at its end, what was foretold AGES seconds before. Beside it the seconds till its edge is
 --there, as at its arrival, not its centre (edgeReach; order 149, pandaro)
+--A group is believed (order 149 bis, pandaro) from the first turn when it has been coming for at least as long as its edge still
+--needs to be there: the line comes, at the end of the trip, tells whether that is better than believing every one at its start.
 --The same group again only once it has been as far from the line as at the start of its trip.
 --The line of TacticTM is read as it is: asking for it (Line, Ahead) may make it again
 
@@ -57,6 +59,10 @@ function ForecastTM:foretell(BLOB, TRIP, seconds, frame)
 		mean = told and seconds or -1,
 		edge = told and math.max(0, seconds * mean - self:edgeReach(BLOB)) / TRIP.pace or -1,
 	}
+	local edge = TRIP.TOLD[#TRIP.TOLD].edge
+	if not TRIP.SURE and edge >= 0 and (frame - TRIP.since) / Toolbox.SECOND >= edge then
+		TRIP.SURE = { frame = frame, edge = edge, metal = BLOB.metal }
+	end
 end
 
 function ForecastTM:onOurLine(BLOB, ahead) --see arrive at the top
@@ -106,6 +112,9 @@ function ForecastTM:IncomingTurn(frame)
 				if not self:onOurLine(BLOB, ahead) then
 					toX, toZ, seconds = self:crossing(POS.x, POS.z, VELOCITY.x, VELOCITY.z)
 				end
+				if toX and TRIP.state ~= "seen" then
+					TRIP.since = frame --of its coming
+				end
 				if toX and TRIP.state == "seen" and ahead < TRIP.last then
 					self:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
 				else
@@ -136,7 +145,7 @@ end
 function ForecastTM:tripStart(BLOB, TRIP, ahead, toX, toZ, seconds, frame)
 	local grid, ARMY = self.ai.gridgm, self.ai.militarytm.LINES[Toolbox.FRONT_KEY] ---@type table, table?
 	TRIP.state, TRIP.frame, TRIP.farthest, TRIP.least = "coming", frame, ahead, ahead
-	TRIP.TOLD = {}
+	TRIP.TOLD, TRIP.SURE = {}, nil
 	self:foretell(BLOB, TRIP, seconds, frame)
 	local meanSeconds = seconds
 	seconds, TRIP.edge = TRIP.TOLD[1].seconds, TRIP.TOLD[1].edge
@@ -206,4 +215,25 @@ function ForecastTM:tripEnd(id, TRIP, why, frame)
 		edges = edges .. string.format(" edge%d=%.1f", age, FOUND and FOUND.edge or -1)
 	end
 	DebugGM.BB(frame, self.teamId, "incoming", text .. edges)
+	self:comesLine(id, TRIP, why, frame)
+end
+
+--"[SGO bb] <frame> <team> comes group=812 end=arrive metal=1450 secs=26.0 sure=yes surefor=9.0 sureedge=8.0 suremetal=1400": how the
+--trip ended, the metal of the group then, the seconds of the trip; if it was believed (see the top), how many seconds before the
+--end, how many its edge had to do then, and its metal then (-1: never believed)
+function ForecastTM:comesLine(id, TRIP, why, frame)
+	local SURE = TRIP.SURE
+	local text = "group=%d end=%s metal=%d secs=%.1f sure=%s surefor=%.1f sureedge=%.1f suremetal=%d"
+	text = string.format(
+		text,
+		id,
+		why,
+		TRIP.metal,
+		(frame - TRIP.frame) / Toolbox.SECOND,
+		SURE and "yes" or "no",
+		SURE and (frame - SURE.frame) / Toolbox.SECOND or -1,
+		SURE and SURE.edge or -1,
+		SURE and SURE.metal or -1
+	)
+	DebugGM.BB(frame, self.teamId, "comes", text)
 end

@@ -77,6 +77,11 @@ describe("SGO ForecastTM:IncomingTurn", function()
 		local over = "event=end group=7 metal=300 cell=%d x=550 z=400 secs=8.0 end=arrive tocell=%d tosecs=13.0"
 			.. " age15=-1.0 told15=-1.0 mean15=-1.0 age30=-1.0 told30=-1.0 mean30=-1.0 toedge=7.9 edge15=-1.0 edge30=-1.0"
 		assert.equal(over:format(cell(550), cell(300)), texts()[2])
+		-- order 149 bis: believed once it has come for 5 seconds and its edge needs 3.9
+		local COMES = M.lines(" comes ")
+		assert.equal(1, #COMES)
+		local comes = " comes group=7 end=arrive metal=300 secs=8.0 sure=yes surefor=4.0 sureedge=3.9 suremetal=400"
+		assert.truthy(COMES[1]:find(comes, 1, true), COMES[1])
 		turn(700, nil, -50)
 		turn(650)
 		assert.equal(2, #texts()) -- not as far as at the start: still the same trip
