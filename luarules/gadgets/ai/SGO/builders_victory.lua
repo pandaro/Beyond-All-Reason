@@ -36,6 +36,7 @@ function BuildersTM:VictoryBuilder(x, z)
 	for _, builder in ipairs(self.LIST) do
 		local unitX, _, unitZ = spGetUnitPosition(builder.id)
 		local may = builder.ready and unitX and self:DefOf(builder, "llt") ~= nil
+		may = may and self.ai.tactictm:FlyerMay(builder.UNIT, x, z)
 		may = may and mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, x, z)
 		local busy = builder.buildingID ~= nil and builder.job ~= "assist" and builder.job ~= "reclaim"
 		if may and builder.isCommander then

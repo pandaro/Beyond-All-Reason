@@ -1446,10 +1446,11 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 	return true
 end
 
---a place promised to the builder, for a job that does not ask ControlAM:SafeTo, where it would flee (fleesAt)
+--a place promised to the builder, for a job that does not ask ControlAM:SafeTo, where it would flee (fleesAt), or past the
+--line if it flies (TacticTM:FlyerMay),
 --is let go: true if so (order 95: it would flee, come back and be sent there again)
 function BuildersTM:dropUnsafe(builder, key, x, z)
-	if not self:fleesAt(builder, x, z) then
+	if not self:fleesAt(builder, x, z) and self.ai.tactictm:FlyerMay(builder.UNIT, x, z) then
 		return false
 	end
 	self.ai.buildingstm:Release(key, builder.id)
@@ -1642,12 +1643,14 @@ function BuildersTM:reclaimLine(builder, i, room, why, panel)
 end
 
 --the builder may make the tower defID at x, z: it builds it and reaches it; the commander in its lane (order 43: the
---towers go with the line)
+--towers go with the line), one that flies behind the line
 function BuildersTM:mayDefend(builder, defID, x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not builderX or not self:builds(builder, defID) then
 		return false
 	elseif builder.isCommander and not self.ai.tactictm:InLane(x, z) then
+		return false
+	elseif not self.ai.tactictm:FlyerMay(builder.UNIT, x, z) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
@@ -1844,11 +1847,13 @@ function BuildersTM:closestByRoadOf(builder, x, z, count) --of the count in HELP
 end
 
 --the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only where it may work
---(TacticTM:MayWork); an eco
+--(TacticTM:MayWork), one that flies behind the line (FlyerMay); an eco
 --builder only what is of ECO_HELP, wherever (order 14), one of the expansion or a static only out of the base
 --(limitOf); they help only a builder of their role (sameRole, order 39). Not where it would flee (fleesAt, order 95)
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 	if builder.isCommander and not self.ai.tactictm:MayWork(targetX, targetZ) then
+		return false
+	elseif not self.ai.tactictm:FlyerMay(builder.UNIT, targetX, targetZ) then
 		return false
 	end
 	local limit = self:limitOf(builder)
@@ -2139,7 +2144,7 @@ function BuildersTM:flee(frame)
 				self:posts(nil)
 			elseif builder.shelterID and frame - builder.orderFrame > ORDER_GRACE and not commandOf(builder.id) then
 				self:goHome(builder)
-			elseif not fled and x then
+			elseif not fled and x and not self:dropPast(builder) then
 				self:dropLost(builder, x, z, frame)
 			end
 		end
@@ -2154,6 +2159,7 @@ function BuildersTM:takeUp(builder, x, z)
 	local left = CARD and CARD.team == self.teamId and CARD.defId == SITE.defID and not CARD.finished and not CARD.dead
 	if
 		left
+		and self.ai.tactictm:FlyerMay(builder.UNIT, CARD.x, CARD.z)
 		and controlam:SafeAt(builder.UNIT, CARD.x, CARD.z, builder.id)
 		and controlam:SafeRoad(builder.UNIT, x, z, CARD.x, CARD.z, builder.id) == 0
 	then
@@ -2161,6 +2167,18 @@ function BuildersTM:takeUp(builder, x, z)
 		return true
 	end
 	return false
+end
+
+--a builder that flies, whose job is past the line now, or that follows one that has its own there, leaves it and goes home
+--(order 148, pandaro: it works only behind our line); true if so
+function BuildersTM:dropPast(builder)
+	local WHO = builder.job == "follow" and self.BUILDERS[builder.leaderID] or builder
+	if not builder.job or not WHO.x or self.ai.tactictm:FlyerMay(builder.UNIT, WHO.x, WHO.z) then
+		return false
+	end
+	self:release(builder)
+	self:goHome(builder)
+	return true
 end
 
 --a builder at x, z on its way to a place of SAFE_JOBS, nothing begun there, leaves the job if ours over the enemies known
@@ -2631,7 +2649,7 @@ shard_include("builders_posts")
 shard_include("builders_victory")
 
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
---the commander; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
+--the commander; order 72: not of level 2; order 148: none that flies) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
 --once the place moved, or when it stands still with work in its reach (EcoAM:WorkNear); with a job they leave it. After the push one still without a job goes back to the cell of its
 --section of the line closest to it (TacticTM:ClosestFront). Order 95: not to a place where it would flee (fleesAt), or it goes back and forth: it waits
 function BuildersTM:pushRepair()
@@ -2648,6 +2666,7 @@ function BuildersTM:pushRepair()
 			and not self.ai.alliesam:Fled(builder.id)
 			and not LotsGM.IsAdvanced(builder.UNIT) --order 72: a builder of level 2 waits where it is
 			and builder.post ~= "expansion"
+			and not AirSwitch.Flies(builder.UNIT) --only behind the line (order 148, pandaro)
 		local front = free
 			and unitX
 			and (

@@ -362,13 +362,18 @@ function BuildersTM:needOf(kind, leader)
 	return math.max(short, still, 0)
 end
 
+--a builder that flies follows none whose job is past the line (order 148, pandaro: TacticTM:FlyerMay)
+function BuildersTM:mayFollow(builder, leader)
+	return not leader.x or self.ai.tactictm:FlyerMay(builder.UNIT, leader.x, leader.z)
+end
+
 --the one a helper follows (see the top): the builder, and its kind (static, mex, eco, expansion); nil if none
 function BuildersTM:helpTarget(builder)
 	local best, bestKind, bestValue, bestHelp = nil, nil, -1, math.huge ---@type table?, string?, number, number
 	local enough = true
 	for _, kind in ipairs(NEEDS) do
 		local leader = self:leaderOf(kind, builder)
-		if leader and leader ~= builder then
+		if leader and leader ~= builder and self:mayFollow(builder, leader) then
 			local need, power = self:needOf(kind, leader), math.max(leader.UNIT.buildSpeed or 0, 1)
 			local help = self:helpPower(leader, builder)
 			local value = need / (1 + help / power)
@@ -390,7 +395,8 @@ function BuildersTM:expanderToHelp(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local best, bestHelp, least = nil, math.huge, math.huge ---@type table?, number, number
 	for _, other in ipairs(self.LIST) do
-		if other ~= builder and other.post == "expansion" and levelOf(other) == 1 and self:leads(other) then
+		local expander = other ~= builder and other.post == "expansion" and levelOf(other) == 1
+		if expander and self:leads(other) and self:mayFollow(builder, other) then
 			local help = self:helpPower(other, builder)
 			local ox, _, oz = spGetUnitPosition(other.id)
 			local distance = x and ox and (ox - x) ^ 2 + (oz - z) ^ 2 or math.huge

@@ -375,7 +375,7 @@ function BuildingsTM:StartSpots(UNIT, most)
 end
 
 --the spot k is free for the builder unitID (nil: any one) of type UNIT at x, z: free for EcoAM and for us, safe for it
---(ControlAM:SafeAt), with no building of another team on it nor promised to a builder of another team that arrives first
+--(ControlAM:SafeAt), behind the line if it flies (TacticTM:FlyerMay), with no building of another team on it nor promised to a builder of another team that arrives first
 --(EcoAM:SpotTaken), where it arrives, and not before the door of a lab (spotAtDoor). The cheap questions first: the registers of the buildings are asked only for a safe
 --spot
 function BuildingsTM:SpotFree(k, UNIT, x, z, unitID)
@@ -383,6 +383,7 @@ function BuildingsTM:SpotFree(k, UNIT, x, z, unitID)
 	return self.SPOT_STATE[k] == 0
 		and ecoam:SpotState(spot) == "free"
 		and not self:isFailed(-k)
+		and self.ai.tactictm:FlyerMay(UNIT, spot.x, spot.z)
 		and self.ai.controlam:SafeAt(UNIT, spot.x, spot.z, unitID)
 		and not ecoam:SpotTaken(self.teamId, UNIT, x, z, spot, spGetGameFrame())
 		and self.ai.mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
@@ -592,6 +593,7 @@ function BuildingsTM:Upgrades(defID, UNIT, x, z, OUT)
 		local BELOW = state > 0 and self.FINISHED[state] and DEFS[spGetUnitDefID(state) or 0] ---@type table?
 		local lower = BELOW and (BELOW.techLevel or 1) < level
 		local free = lower and not self.UPGRADING[k] and not self:isFailed(-k)
+		free = free and self.ai.tactictm:FlyerMay(UNIT, spot.x, spot.z)
 		if free and controlam:SafeAt(UNIT, spot.x, spot.z) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 			count = count + 1
 			OUT[count], DISTANCES[k] = k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2

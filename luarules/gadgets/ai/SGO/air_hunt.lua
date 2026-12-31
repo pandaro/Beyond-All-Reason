@@ -4,9 +4,10 @@ shard_include("air_switch")
 --air_tm.lua (the patrol of the line, the strike). As the raiders on a leak (raider_hunt.lua), but in the air, and with
 --all our land for theirs: a group in the air (a blob of the layer A) that passed the line of the alliance is a prey, of
 --whichever ally it is behind, and only its planes past the line are.
---The prey is the group with the most damage on the ground (UNIT.DPS.G, from the data of its types: 0 for who is only a
---dot) over its distance from the base of an ally closest to it; of two worth the same (fighters, scouts, dots: 0) the one
---closer to that base. Chosen at every turn. Then, in a turn of its own (Hunt, ai.lua), each fighter on its own: to where it
+--The prey is the group with the most damage on the land or the water (EnemyAM:Harm, from the data of its types: of each plane the
+--higher of its dps and of the damage of one pass; 0 for who is only a dot) over its distance from the base of an ally
+--closest to it; if no group has any, the one with the most damage in the air over that distance; of two worth the same
+--(scouts, dots: 0) the one closer to that base (order 148, pandaro). Chosen at every turn. Then, in a turn of its own (Hunt, ai.lua), each fighter on its own: to where it
 --meets the plane of the prey closest to it (EnemyAM:MeetPoint), ATTACK with that in its range; never sent ahead of our
 --line, nor after who went back over it. With no prey they wait at the rally point (lookRally).
 --How many (fightersWanted): the metal of the fighters of the alliance up to SAFE_ENTER times the ones of the enemy: seen and
@@ -23,7 +24,7 @@ local stringFormat = string.format
 local spGetGameFrame = Spring.GetGameFrame
 
 local function newPrey() --id: of the blob; IDS: its planes past the line, the first count; x, z: their middle
-	return { id = nil, IDS = {}, count = 0, damage = 0, metal = 0, x = 0, z = 0, distance = 0 }
+	return { id = nil, IDS = {}, count = 0, harm = 0, airHarm = 0, metal = 0, x = 0, z = 0, distance = 0 }
 end
 
 function AirTM:initHunt()
@@ -32,11 +33,11 @@ function AirTM:initHunt()
 	self.PREY_LOG = {} ---@type table the black box: of the prey of now, what the line of its end says
 end
 
---in PREY the planes of the blob past our line, with their damage on the ground, metal, middle and the distance from
+--in PREY the planes of the blob past our line, with their damage on the land or the water and in the air, metal, middle and the distance from
 --the base of an ally closest to it; whether there is one
 function AirTM:pastLine(BLOB, PREY)
 	local enemyam, tactictm, IDS = self.ai.enemyam, self.ai.tactictm, PREY.IDS ---@type table, table, integer[]
-	local count, damage, metal, x, z = 0, 0, 0, 0, 0
+	local count, metal, x, z = 0, 0, 0, 0
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		if
 			ENEMY.layer == "A"
@@ -48,14 +49,14 @@ function AirTM:pastLine(BLOB, PREY)
 			local UNIT = ENEMY.UNIT
 			count = count + 1
 			IDS[count], x, z = ENEMY.id, x + ENEMY.x, z + ENEMY.z
-			damage = damage + (UNIT and UNIT.DPS.G or 0)
 			metal = metal + (UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY))
 		end
 	end
-	PREY.id, PREY.count, PREY.damage, PREY.metal = BLOB.id, count, damage, metal
+	PREY.id, PREY.count, PREY.metal = BLOB.id, count, metal
 	if count == 0 then
 		return false
 	end
+	PREY.harm, PREY.airHarm = enemyam:Harm(IDS, count)
 	PREY.x, PREY.z = x / count, z / count
 	local _, _, least = self.ai.alliesam:ClosestBase(PREY.x, PREY.z)
 	PREY.distance = mathMax(1, math.sqrt(least or HUGE))
@@ -63,7 +64,10 @@ function AirTM:pastLine(BLOB, PREY)
 end
 
 local function isWorthMore(PREY, BEST)
-	local worth, best = PREY.damage / PREY.distance, BEST.damage / BEST.distance
+	local worth, best = PREY.harm / PREY.distance, BEST.harm / BEST.distance
+	if worth == 0 and best == 0 then
+		worth, best = PREY.airHarm / PREY.distance, BEST.airHarm / BEST.distance
+	end
 	return worth > best or worth == best and PREY.distance < BEST.distance
 end
 
@@ -227,8 +231,8 @@ function AirTM:fightersText()
 	)
 end
 
---"airhunt event=start key=3 blob=12 planes=4 metal=600 dps=310 distance=900 bx=384 bz=384 fighters=5 x=500 z=384 cell=17
---secs=6.2": the prey (its damage on the ground, how far from the base of an ally), our fighters, and where and in how
+--"airhunt event=start key=3 blob=12 planes=4 metal=600 harm=310 airharm=0 distance=900 bx=384 bz=384 fighters=5 x=500 z=384 cell=17
+--secs=6.2": the prey (its damage on the land or the water, and in the air, how far from the base of an ally), our fighters, and where and in how
 --many seconds the first of them meets it (secs=never)
 function AirTM:huntStart(frame)
 	local PREY, LOG, enemyam = self.PREY, self.PREY_LOG, self.ai.enemyam
@@ -247,7 +251,8 @@ function AirTM:huntStart(frame)
 	self.preyKey = self.preyKey + 1
 	LOG.on, LOG.frame, LOG.x, LOG.z, LOG.secs = true, frame, bestX, bestZ, least
 	LOG.dead, LOG.why, LOG.metFrame = 0, "lost", nil
-	local text = "event=start key=%d blob=%d planes=%d metal=%d dps=%d distance=%d bx=%d bz=%d fighters=%d %s"
+	local text =
+		"event=start key=%d blob=%d planes=%d metal=%d harm=%d airharm=%d distance=%d bx=%d bz=%d fighters=%d %s"
 	DebugGM.BB(
 		frame,
 		self.teamId,
@@ -258,7 +263,8 @@ function AirTM:huntStart(frame)
 			PREY.id,
 			PREY.count,
 			PREY.metal,
-			PREY.damage,
+			PREY.harm,
+			PREY.airHarm,
 			PREY.distance < HUGE and PREY.distance or -1,
 			PREY.x,
 			PREY.z,

@@ -96,10 +96,27 @@ describe("SGO air_hunt", function()
 			assert.equal(4, prey())
 		end)
 
-		it("of two worth the same, dots and fighters, is the closest to a base", function()
-			group(1, 896, 128, { "armfig" })
+		it("of two worth the same, dots, is the closest to a base", function()
+			group(1, 896, 128, { false })
 			group(2, 640, 128, { false })
 			assert.equal(2, prey())
+		end)
+
+		-- order 148, 7 (pandaro)
+		it("counts what a plane does in a pass, on the water too; in the air only if none does any below", function()
+			group(1, 640, 128, { false })
+			group(2, 896, 128, { "armfig" })
+			assert.equal(2, prey()) -- none does any below: the most in the air, before the closest
+			world.DEFS[world.ids.armfig].airHarm = 100000
+			group(3, 896, 384, { "armthund" })
+			assert.equal(3, prey())
+			local BOMBER = world.DEFS[world.ids.armthund]
+			local harm = BOMBER.harm
+			BOMBER.harm = 0
+			assert.equal(2, prey())
+			BOMBER.harm = 1 -- of a pass, or on the water: no dps on the ground
+			assert.equal(3, prey())
+			BOMBER.harm, world.DEFS[world.ids.armfig].airHarm = harm, nil
 		end)
 
 		it("is only of who passed the line; none beyond it, none without a line", function()
@@ -175,7 +192,7 @@ describe("SGO air_hunt", function()
 			assert.equal(
 				1,
 				#M.lines(
-					" airhunt event=start key=1 blob=1 planes=1 metal=145 dps=300 distance=256 bx=128 bz=384 "
+					" airhunt event=start key=1 blob=1 planes=1 metal=145 harm=300 airharm=0 distance=256 bx=128 bz=384 "
 						.. "fighters=1 x=200 z=384 cell=%d+ secs=2%.5$"
 				)
 			)

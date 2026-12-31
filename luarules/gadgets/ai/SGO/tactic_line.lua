@@ -270,6 +270,12 @@ function TacticTM:BehindLine(x, z)
 	return ahead < 0
 end
 
+--order 148 (pandaro): a builder of type UNIT that flies (AirSwitch.Flies) works only behind the line: it may at x, z; any other
+--type may as far as this goes, and all of them without a line
+function TacticTM:FlyerMay(UNIT, x, z)
+	return not AirSwitch.Flies(UNIT) or self:BehindLine(x, z) ~= false
+end
+
 --order 88 (pandaro), one rule for all: out of a push nothing of ours stands or works beyond the line, but the scouts.
 --x, z is beyond it: ahead of it by more than MilitaryTM.LINE_MOVE (on the line one stands and builds); false without a
 --line
