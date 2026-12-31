@@ -306,17 +306,25 @@ function ArmyGM:weapons(UNIT, unitDef)
 	UNIT.shieldRadius = 0
 	UNIT.carries = false --it launches drones or units
 	local SETS = {} --the weapons of a unit that changes weapons: layer -> number of the set -> dps
+	--the same, of a plane: the damage of a pass, each weapon its salvo once. A bomber turns back long after it reloads
+	local PASS_SETS = unitDef.canFly and {} or nil ---@type table?
 	for number, weapon in ipairs(unitDef.weapons) do
-		self:weapon(UNIT, weapon, WeaponDefs[weapon.weaponDef], SETS, number)
+		self:weapon(UNIT, weapon, WeaponDefs[weapon.weaponDef], SETS, number, PASS_SETS)
 	end
 	for _, layer in ipairs(LAYERS) do
 		UNIT.DPS[layer] = self:dpsOfSets(SETS[layer])
 	end
+	--what it does to us, the higher of its dps and of a pass: on the land or the water, the layer it hurts the most, and in
+	--the air (order 148, pandaro: EnemyAM:Harm)
+	local function harmAt(layer)
+		return math.max(UNIT.DPS[layer], self:dpsOfSets(PASS_SETS and PASS_SETS[layer]))
+	end
+	UNIT.harm, UNIT.airHarm = math.max(harmAt("G"), harmAt("S"), harmAt("W")), harmAt("A")
 	UNIT.maxRange = math.max(UNIT.RANGE.G, UNIT.RANGE.A, UNIT.RANGE.S, UNIT.RANGE.W)
 	perMetal(UNIT)
 end
 
-function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS, number)
+function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS, number, PASS_SETS)
 	local PARAMS = weaponDef.customParams
 	local set = tonumber(PARAMS.weapons_group) or 0 --0 always on, less never, more only when the unit chooses that set
 	if PARAMS.carried_unit then
@@ -336,7 +344,7 @@ function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS, number)
 		UNIT.strikeRange = math.max(UNIT.strikeRange, weaponDef.range)
 		UNIT.strikeDamage = math.max(UNIT.strikeDamage, damageAt("G", weaponDef, PARAMS))
 	else
-		self:armament(UNIT, weapon, weaponDef, PARAMS, set, SETS)
+		self:armament(UNIT, weapon, weaponDef, PARAMS, set, SETS, PASS_SETS)
 	end
 end
 
@@ -348,7 +356,12 @@ local function arcs(weaponDef)
 		or weaponDef.type == "Cannon" and not weaponDef.impactOnly
 end
 
-function ArmyGM:armament(UNIT, weapon, weaponDef, PARAMS, set, SETS) --a weapon that shoots by itself
+local function addTo(SETS, layer, set, amount)
+	SETS[layer] = SETS[layer] or {}
+	SETS[layer][set] = (SETS[layer][set] or 0) + amount
+end
+
+function ArmyGM:armament(UNIT, weapon, weaponDef, PARAMS, set, SETS, PASS_SETS) --a weapon that shoots by itself
 	local targets = weapon.onlyTargets or {}
 	for _, layer in ipairs(LAYERS) do
 		local damage = hits(layer, weaponDef, targets) and damageAt(layer, weaponDef, PARAMS) or 0
@@ -358,8 +371,11 @@ function ArmyGM:armament(UNIT, weapon, weaponDef, PARAMS, set, SETS) --a weapon 
 				UNIT.arcRange = math.max(UNIT.arcRange, weaponDef.range)
 			end
 			UNIT.paralyzer = UNIT.paralyzer or weaponDef.paralyzer
-			SETS[layer] = SETS[layer] or {}
-			SETS[layer][set] = (SETS[layer][set] or 0) + dpsOf(damage, weaponDef)
+			addTo(SETS, layer, set, dpsOf(damage, weaponDef))
+			if PASS_SETS and not weaponDef.paralyzer then
+				local shots = WeaponInfo.GetFiringCycle(weaponDef)
+				addTo(PASS_SETS, layer, set, damage * shots)
+			end
 		end
 	end
 end

@@ -390,6 +390,7 @@ local function newDefs()
 		UNIT.RANGE = UNIT.RANGE or { G = 0, A = 0, S = 0, W = 0 }
 		UNIT.metalCost, UNIT.hp = UNIT.metalCost or 0, UNIT.hp or 0
 		UNIT.THREAT, UNIT.maxRange = {}, UNIT.maxRange or 0
+		UNIT.harm, UNIT.airHarm = UNIT.harm or math.max(UNIT.DPS.G, UNIT.DPS.S, UNIT.DPS.W), UNIT.airHarm or UNIT.DPS.A
 		for layer, range in pairs(UNIT.RANGE) do
 			UNIT.THREAT[layer] = range > 0 and UNIT.metalCost or 0
 			UNIT.maxRange = math.max(UNIT.maxRange, range)
@@ -1821,6 +1822,7 @@ function SgoTeam.loadMilitary(world)
 		"military",
 		"DeadWorth",
 		"Where",
+		"Harm",
 		"Alive",
 		"Health",
 		"InSight",

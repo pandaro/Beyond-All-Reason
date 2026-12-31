@@ -426,6 +426,22 @@ function EnemyAM:PlaceOf(unitID)
 	return nil
 end
 
+--the damage that the first count enemies of IDS may do (order 148, pandaro: one count for who chooses a prey, the raiders
+--and the fighters): on the land or the water, and in the air, from the data of their types (ArmyGM: harm, airHarm); the
+--remembered ones too, 0 for the dead and for a dot of no known type
+function EnemyAM:Harm(IDS, count)
+	local harm, airHarm = 0, 0
+	for n = 1, count do
+		local id = IDS[n]
+		local ENEMY = self.ENEMIES[id] or self.MEMORY[id]
+		local UNIT = ENEMY and ENEMY.UNIT
+		if UNIT and self:Alive(id) then
+			harm, airHarm = harm + UNIT.harm, airHarm + UNIT.airHarm
+		end
+	end
+	return harm, airHarm
+end
+
 --where an enemy commander is as far as we know, as PlaceOf: x, z, and true if it is only remembered; nil if it was never
 --seen, or its last place was seen empty. A dot of the radar of no known type may be one: nobody can tell
 function EnemyAM:CommanderAt(unitID)

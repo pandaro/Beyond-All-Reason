@@ -307,6 +307,27 @@ describe("SGO ArmyGM", function()
 			assert.equal(700, UNIT.maxRange)
 		end)
 
+		-- order 148, 3 and 7 (pandaro)
+		it(
+			"the harm: the layer of land and water it hurts the most, and the air; of a plane its dps or a pass",
+			function()
+				local bombs = gun({ type = "AircraftBomb", reload = 7, salvoSize = 5 }) -- 50 each
+				local tank = known(unit("armx", { weapons = { bombs, torpedo(), flak() } }))
+				assert.same({ tank.DPS.W, tank.DPS.A }, { tank.harm, tank.airHarm }) -- the bombs and the torpedo
+				local plane = known(unit("army", { canFly = true, weapons = { bombs } }))
+				assert.same({ 250, 0 }, { plane.harm, plane.airHarm })
+				assert.near(50 * 5 / 7, plane.DPS.G, 1e-9)
+				local fish =
+					known(unit("armz", { canFly = true, weapons = { torpedo({ reload = 5, salvoSize = 3 }) } }))
+				assert.equal(0, fish.DPS.G) -- 50 each
+				assert.equal(150, fish.harm)
+				local fast = known(unit("armq", { canFly = true, weapons = { gun({ reload = 0.5 }) } }))
+				assert.equal(100, fast.harm) -- the dps is the higher
+				local emp = known(unit("arme", { canFly = true, weapons = { gun({ paralyzer = true }) } }))
+				assert.equal(0, emp.harm)
+			end
+		)
+
 		it(
 			"takes the firing cycle of BAR: a salvo or a beam longer than the reload, the reload in whole frames",
 			function()
