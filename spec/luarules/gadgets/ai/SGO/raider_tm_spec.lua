@@ -267,6 +267,21 @@ describe("SGO raider_tm", function()
 				assert.equal(2, #M.lines("leakvote"))
 			end)
 
+			it("the line leakrich: who has the most metal for the seconds to meet it", function()
+				M.moveTo(list, 500, 500)
+				group(7, 300, 500, 1, "armpw") -- 200 from the group
+				group(8, 800, 500, 6, "armpw") -- 300
+				assert.equal(7, (look()))
+				local metal = world.DEFS[world.ids.armpw].metalCost
+				local LINES = M.lines("leakrich ")
+				assert.equal(1, #LINES)
+				local text =
+					"leakrich now=%%-3 nowsecs=2.%%d nowmetal=%d nowdone=%%d+ rich=%%-4 richsecs=3.%%d richmetal=%d richdone=%%d+ force=%%d+ leaks=2$"
+				assert.truthy(LINES[1]:find(text:format(metal, 6 * metal)), LINES[1])
+				look(200)
+				assert.equal(1, #M.lines("leakrich ")) -- the same two: no line
+			end)
+
 			it("one that is never met, and the closest: that one", function()
 				M.moveTo(list, 300, 100)
 				local FAR = group(8, 500, 100, 3, "armpw") -- 200, that goes away faster than us
