@@ -111,6 +111,7 @@ end
 
 function TacticTM:leakNew(BLOB, frame) --a leak starts
 	local LEAK = { key = self.nextLeak, frame = frame, units = 0, killed = 0, lost = 0, dead = 0 }
+	LEAK.born = BLOB.metal --what it was worth when it started, for good (order 150, pandaro: RaiderTM:ourLeak)
 	LEAK.IDS, LEAK.idCount, LEAK.HAD = {}, 0, {}
 	self:leakBlob(LEAK, BLOB)
 	self.nextLeak = self.nextLeak - 1

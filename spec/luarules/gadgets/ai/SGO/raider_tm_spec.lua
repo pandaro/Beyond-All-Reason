@@ -311,6 +311,46 @@ describe("SGO raider_tm", function()
 			end)
 		end)
 
+		-- order 150 (pandaro)
+		describe("of ours, with BIGGEST, the one with the most metal when it started", function()
+			before_each(function()
+				raidertm.BIGGEST = true
+			end)
+
+			it("far and stronger than the group, before one that is close", function()
+				blob(7, 300, 600, 54)
+				blob(8, 900, 900, 5000, 30)
+				assert.same({ 8, "mine" }, { look() })
+				assert.equal(1, #M.lines("event=hunt key=%-4 .* leaks=2 before=%-3 ")) -- before is still the closest
+			end)
+
+			it("as it was when it started: what it is worth later does not count", function()
+				local BIG = blob(7, 300, 900, 500)
+				local SMALL = blob(8, 900, 900, 400)
+				assert.equal(7, (look()))
+				BIG.metal, SMALL.metal = 54, 900
+				assert.equal(7, (look(200)))
+			end)
+
+			it("the oldest of two alike; a bigger one later is taken at once; not one of an ally", function()
+				blob(7, 900, 900, 100)
+				blob(8, 300, 600, 100)
+				assert.equal(7, (look()))
+				blob(9, 1500, 900, 900)
+				assert.equal(7, (look(200)))
+				blob(10, 100, 900, 101)
+				assert.equal(10, (look(300)))
+			end)
+
+			it("in sight before lost", function()
+				blob(7, 300, 600, 500)
+				look()
+				table.remove(world.blobs.G, 1)
+				blob(8, 900, 900, 54)
+				assert.equal(8, (look(200)))
+			end)
+		end)
+
 		describe("that the group cannot get to (order 128)", function()
 			before_each(function()
 				world.ai.mapgm.Reachable = function(_, mtype, _, _, x)

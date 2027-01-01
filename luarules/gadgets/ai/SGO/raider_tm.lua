@@ -11,7 +11,8 @@ shard_include("schedule")
 --LabsTM:guardLot) and the ones that come out join the group (GuardOpen, RaiderB.Takes); who is in the line never
 --does. With the income down no more are made, and nobody leaves the group.
 --Where it goes (guardChoose). A leak is ours if it is across in our section (InPart; where two sections overlap, of both).
---One of ours: at once, always, the closest one now, in a straight line (order 149 bis, pandaro), what is in sight before
+--One of ours: at once, always, the closest one now, in a straight line (order 149 bis, pandaro), or with BIGGEST the one
+--with the most metal when it started, even if it is stronger than the group (order 150, pandaro); what is in sight before
 --what is lost (the executor); the whole group. None of ours: one of
 --an ally that is closer to the base of the ally than to the line, always; one closer to the line, only if our group is
 --closer to it than the group of the ally (SignalsAM: GUARD_X), from where they are. Once gone for an ally it is not
@@ -28,10 +29,13 @@ RaiderTM = class(Module)
 
 local GUARD_KEY = Toolbox.GUARD_KEY
 local QUOTA_SECONDS = 15 --of the metal income, the quota: a quarter of what comes in in a minute (pandaro)
+local BIGGEST_LEAK = 0 --@tune 0 1 1: of our leaks the group goes to the biggest, 0: to the closest (order 150)
 local WAIT_PART = 0.5 --of the way from the base to the front, where it waits (pandaro)
 
 local HUGE = math.huge
 local spGetGameFrame = Spring.GetGameFrame
+
+RaiderTM.BIGGEST = BIGGEST_LEAK > 0 ---@type boolean
 
 function RaiderTM:Name()
 	return "RaiderTM"
@@ -285,20 +289,20 @@ function RaiderTM:guardSpeed() --of its slowest unit: the whole group goes; 1 wi
 	return least < HUGE and math.max(least, 1) or 1
 end
 
---of the leaks in our section that the group reaches, the one it goes to from x, z (see the top), nil if none. With all
---also how many there are: the black box
-function RaiderTM:ourLeak(x, z, all)
+--of the leaks in our section that the group reaches, the closest to x, z, or the biggest when it started (of two the
+--oldest); what is in sight first (see the top); nil if none. With all also how many there are: the black box
+function RaiderTM:ourLeak(x, z, biggest, all)
 	local tactictm = self.ai.tactictm
 	local BEST, least, seen, count = nil, HUGE, false, 0 ---@type table?, number, boolean, integer
 	for _, LEAK in ipairs(tactictm.LEAKS) do
 		if tactictm:InPart(LEAK.blobX, LEAK.blobZ) then
 			local attack = LEAK.control == "attack"
-			local distance = Toolbox.DistanceSquared(x, z, LEAK.blobX, LEAK.blobZ)
-			local better = attack and not seen or attack == seen and distance < least
+			local cost = biggest and -LEAK.born or Toolbox.DistanceSquared(x, z, LEAK.blobX, LEAK.blobZ)
+			local better = attack and not seen or attack == seen and cost < least
 			local reached = (better or all) and self:guardReaches(LEAK)
 			count = count + (reached and 1 or 0)
 			if better and reached then
-				BEST, least, seen = LEAK, distance, attack
+				BEST, least, seen = LEAK, cost, attack
 			end
 		end
 	end
@@ -308,7 +312,7 @@ end
 --the leak the group goes to and why (see the top), from x, z, the middle of its guards units; nil if none
 function RaiderTM:guardChoose(x, z, guards)
 	local tactictm, least = self.ai.tactictm, HUGE
-	local BEST = self:ourLeak(x, z)
+	local BEST = self:ourLeak(x, z, self.BIGGEST)
 	if BEST then
 		return BEST, "mine"
 	elseif guards == 0 then
@@ -454,7 +458,7 @@ function RaiderTM:huntLine(LEAK, guards, frame, LEFT)
 	local speed, harm = self:guardSpeed(), self.ai.enemyam:Harm(LEAK.IDS, LEAK.idCount)
 	local reach = self:leakSeconds(LEAK, x, z, speed)
 	local worth = harm > 0 and harm / math.max(reach, 1 / Toolbox.SECOND) or 0
-	local CLOSEST, count = self:ourLeak(x, z, true)
+	local CLOSEST, count = self:ourLeak(x, z, false, true)
 	local before = self.guardWhy == "mine" and CLOSEST or LEAK
 	text = " harm=%d reach=%.1f worth=%.2f leaks=%d before=%d"
 	line = line .. string.format(text, harm, math.min(reach, 9999), worth, count, before.key)
