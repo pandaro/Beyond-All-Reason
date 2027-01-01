@@ -550,9 +550,13 @@ ManagementTM.GROUP_INPUTS = {
 	mayLeave = true,
 }
 
-function INPUTS.labs(self) --the labs of ours, promised, under way and given too
+function ManagementTM:LabCount() --the labs of ours, promised, under way and given too
 	local LIST = self.ai.alliesam:List(self.teamId, "factory") ---@type table[]
 	return math.max((self.ai.buildingstm:Count("lab")), #LIST)
+end
+
+function INPUTS.labs(self)
+	return self:LabCount()
 end
 
 function INPUTS.labMaker(self) --S8: 1 if the lab is of a builder: one can make it, or there is no commander; else 0

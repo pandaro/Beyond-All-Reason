@@ -918,6 +918,7 @@ end
 ---@return string? why
 ---@return string? by the name of what is there, or of the unit closed in
 function BuildingsTM:refusal(i, CELL, n, x, z, defID, facing)
+	facing = facing or FACING
 	if self:onDeadly(x, z, defID, facing) then
 		return "deadly"
 	elseif spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then

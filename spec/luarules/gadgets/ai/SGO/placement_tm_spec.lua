@@ -358,6 +358,104 @@ describe("SGO PlacementTM", function()
 		end)
 	end)
 
+	-- order 153 (pandaro): the energy buildings and the first lab of the opening where the builder walks the least
+	describe("the place by the road, in the opening", function()
+		local buildingstm, builder, managementtm
+		local ASKED ---@type table[] x, z of the roads asked
+
+		local function wallAt(wall) -- a place past the column wall is a long way around
+			world.ai.pathgm.RoadLength = function(_, _, _, x, z, toX, toZ)
+				ASKED[#ASKED + 1] = { toX, toZ }
+				return math.sqrt((toX - x) ^ 2 + (toZ - z) ^ 2) + (wall(toX, toZ) and 5000 or 0)
+			end
+		end
+
+		local function straight(x, z)
+			return math.sqrt((world.units[20].x - x) ^ 2 + (world.units[20].z - z) ^ 2)
+		end
+
+		before_each(function()
+			ASKED = {}
+			buildingstm, managementtm = world.ai.buildingstm, world.ai.managementtm
+			builder = world.ai.builderstm.BUILDERS[20]
+			managementtm.OPENING.over = false
+			world.units[20].x, world.units[20].z = 600, 384
+		end)
+
+		for name, job in pairs({ armsolar = "solar", armlab = "lab" }) do
+			it("the closest in a straight line behind a wall: another (" .. name .. ")", function()
+				local function place()
+					assert.is_true(world.ai.builderstm:tryPlace(builder, job, ids[name]))
+					local x, z = builder.x, builder.z
+					builder:Clear()
+					for _, i in ipairs(buildingstm.OPEN.LIST) do -- as if never asked
+						buildingstm.OPEN:Get(i).STATE[1] = 1
+					end
+					return x, z
+				end
+				wallAt(function()
+					return false
+				end)
+				local x, z = place()
+				local asked = #ASKED
+				assert.is_true(asked <= 4) -- a few of them, in the open
+				SgoTeam.load(world)
+				SgoTeam.loadLabs(world)
+				buildingstm, placementtm = world.ai.buildingstm, world.ai.placementtm
+				world.ai.managementtm.OPENING.over = false
+				SgoTeam.place(world, 20, "armck", 1)
+				builder = SgoTeam.behaviour(world, 20)
+				world.units[20].x, world.units[20].z = 600, 384
+				wallAt(function(toX)
+					return toX >= 512
+				end)
+				local otherX, otherZ = place()
+				assert.is_true(x >= 512)
+				assert.is_true(otherX < 512)
+				assert.is_true(straight(otherX, otherZ) > straight(x, z))
+			end)
+		end
+
+		it("over, the energy goes by the base as before", function()
+			managementtm.OPENING.over = true
+			wallAt(function()
+				return false
+			end)
+			assert.is_true(world.ai.builderstm:tryPlace(builder, "solar", ids.armsolar))
+			assert.same({}, ASKED)
+		end)
+
+		it("the closest refused: the next one by road; no road at all: the closest in a straight line", function()
+			wallAt(function()
+				return false
+			end)
+			local refused
+			world.blocked = function(_, x, z)
+				refused = refused or { x, z }
+				return x == refused[1] and z == refused[2]
+			end
+			local key, x, z = placementtm:RoadPlace("solar", ids.armsolar, builder, true)
+			assert.is_truthy(key)
+			assert.is_true(straight(x, z) >= straight(unpack(refused)))
+			buildingstm:Release(key, 20)
+			world.blocked = function()
+				return false
+			end
+			world.ai.pathgm.RoadLength = function()
+				return math.huge
+			end
+			buildingstm.traps = function() -- the builder stands in the block
+				return false
+			end
+			key, x, z = placementtm:RoadPlace("solar", ids.armsolar, builder, true)
+			assert.is_truthy(key)
+			for k = 1, placementtm:roadList("solar", ids.armsolar, builder, true) do
+				local PLACE = placementtm.ROAD_PLACES[k]
+				assert.is_true(straight(x, z) <= straight(PLACE.x, PLACE.z))
+			end
+		end)
+	end)
+
 	describe("the road of a builder (order 31)", function()
 		local function threatAt(x, z)
 			world.threat[world.grid:RawPosToIndex(x, z)] = 10

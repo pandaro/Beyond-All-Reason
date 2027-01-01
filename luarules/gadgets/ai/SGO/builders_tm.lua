@@ -1428,9 +1428,12 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 	local placementtm = self.ai.placementtm
 	local key, x, z ---@type integer?, number?, number?
 	local eco = ECO_PLACED[kind]
-	if eco then --order 73 (pandaro): the economy on the place closest to a nano turret finished, if there is one
+	if ASSIST_KINDS.energy[kind] then --order 153 (pandaro): in the opening the place with the shortest road
+		key, x, z = placementtm:RoadPlace(role or kind, defID, builder, role == nil)
+	end
+	if not key and eco then --order 73 (pandaro): the economy on the place closest to a nano turret finished, if there is one
 		key, x, z = placementtm:EcoPlace(role or kind, defID, builder.id, builder.UNIT, role == nil)
-	elseif kind == "lab" then
+	elseif not key and kind == "lab" then
 		key, x, z = placementtm:LabPlace(defID, builder)
 	end
 	if not key and role then

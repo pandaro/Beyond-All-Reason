@@ -2253,6 +2253,28 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("lab", commander.need)
 		end)
 
+		-- order 153 (pandaro): the road on foot counts, not the straight line
+		it("makes the energy and the first lab where the road is the shortest", function()
+			start()
+			world.env.DebugGM.BLACKBOX = true
+			commander:OwnerBuilt()
+			done(10)
+			local x, z ---@type number?, number? the first place asked, behind a wall
+			world.ai.pathgm.RoadLength = function(_, _, _, fromX, fromZ, toX, toZ)
+				x, z = x or toX, z or toZ
+				return math.sqrt((toX - fromX) ^ 2 + (toZ - fromZ) ^ 2) + (toX == x and toZ == z and 5000 or 0)
+			end
+			done(10)
+			for _, name in ipairs({ "armsolar", "armsolar", "armlab" }) do
+				local cmdID, placeX, placeZ = jobOf(10)
+				assert.are.equal(-ids[name], cmdID)
+				assert.matches("placeroad def=" .. name .. " unit=10 ", table.concat(world.echoes, "\n"))
+				assert.is_false(placeX == x and placeZ == z)
+				x, z, world.echoes = nil, nil, {}
+				done(10)
+			end
+		end)
+
 		-- order 145, S6: the order of the lab is given for failed, then its yard is there all the same (7b8438)
 		it("makes the lab again when the yard of an order given for failed dies", function()
 			start()

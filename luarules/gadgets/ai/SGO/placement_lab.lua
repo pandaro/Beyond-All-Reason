@@ -9,7 +9,7 @@ local spGetGameFrame = Spring.GetGameFrame
 local KEY_STEP = BuildingsTM.KEY_STEP ---@type integer
 
 --a place for the lab defID for the builder, promised to it: the one free of the cells open for that lab, else of the cells
---that may open, from the best one (bestCandidate), the first place that is not refused (labRefused). Its key and x, z; nil
+--that may open, from the best one (bestCandidate; of the first lab, the shortest road: placement_road.lua), the first place that is not refused (labRefused). Its key and x, z; nil
 --with every one refused
 function PlacementTM:freeLab(defID, builder)
 	local buildingstm, REFUSED = self.ai.buildingstm, self.LAB_REFUSED
@@ -26,7 +26,9 @@ function PlacementTM:freeLab(defID, builder)
 	for i in pairs(REFUSED) do
 		REFUSED[i] = nil
 	end
-	local i, near = self:bestCandidate("lab", defID, builder.UNIT, REFUSED)
+	local first = self.ai.managementtm:LabCount() == 0 and self.ai.labstm:LabKind(defID) ~= "air"
+	local count = first and self:roadList("lab", defID, builder) or 0
+	local i, near = self:nextLab(defID, builder, count, REFUSED)
 	while i do
 		local PLACES = self.ai.placesgm:Places("lab", defID, i)
 		local n = buildingstm:labOpens(i, defID)
@@ -38,8 +40,18 @@ function PlacementTM:freeLab(defID, builder)
 			n = buildingstm:labOpens(i, defID, n)
 		end
 		REFUSED[i] = true
-		i, near = self:bestCandidate("lab", defID, builder.UNIT, REFUSED)
+		i, near = self:nextLab(defID, builder, count, REFUSED)
 	end
+end
+
+--the next cell where the lab may go, and the role that chose it: of the count places by road (nextByRoad), then by the base
+--(bestCandidate), not one of REFUSED
+function PlacementTM:nextLab(defID, builder, count, REFUSED)
+	local PLACE = self:nextByRoad(count, defID, builder)
+	if PLACE then
+		return PLACE.i, "road"
+	end
+	return self:bestCandidate("lab", defID, builder.UNIT, REFUSED)
 end
 
 --the place n of the cell i, at x, z, is not for the lab defID of the builder now: BuildingsTM:refusal says why, or it would
