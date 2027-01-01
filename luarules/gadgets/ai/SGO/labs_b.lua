@@ -1,6 +1,7 @@
 shard_include("places_gm")
 shard_include("debug_gm")
 shard_include("order_queue")
+shard_include("build_priority")
 
 --how a lab works: the rally point of the engine in front of its door, and the orders of a batch, all at once. What to
 --make and when is for LabsTM, which hears of the events of the lab, and of the units it makes, from here and from the
@@ -35,6 +36,7 @@ function LabsB:Init()
 	self.COMMANDS = {} ---@type integer[]
 	self.RALLY_PARAMS = { 0, 0, 0 } ---@type number[]
 	self.WAIT_PARAMS = {} ---@type number[]
+	BuildPriority.Born(self)
 	self:SetPriority(PRIORITY)
 	self.ai.labstm:Add(self)
 end

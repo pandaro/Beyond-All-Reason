@@ -30,3 +30,4 @@ end
 shard_include("placement_places")
 shard_include("placement_spots")
 shard_include("placement_radar")
+shard_include("placement_left")

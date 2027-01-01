@@ -461,6 +461,7 @@ local function withCards(world, alliesam)
 		"AntiairMetal",
 		"ArtilleryMetal",
 		"AirMetal",
+		"LivingMetal",
 		"SetFled",
 		"FledOver",
 		"Fled",
@@ -675,6 +676,11 @@ local function newSpring(world)
 				local vx, vz = unit.vx or 0, unit.vz or 0
 				return vx, 0, vz, math.sqrt(vx * vx + vz * vz)
 			end
+		end,
+		-- the rules params of the unit: world.units[unitID].RULES (name -> value), none without
+		GetUnitRulesParam = function(unitID, name)
+			local unit = world.units[unitID]
+			return unit and unit.RULES and unit.RULES[name]
 		end,
 		-- nil for a unit that is not there, true while it dies (world.units[id].dying), else false
 		GetUnitIsDead = function(unitID)

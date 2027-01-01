@@ -8,6 +8,20 @@ shard_include("unit_roles")
 
 ---@type table<string, boolean> the purposes that count as fighting
 local FIGHTING = { scout = true, army = true }
+---@type table<string, boolean> the categories of ArmyGM of the economy (LivingMetal)
+local ECONOMY = {
+	mex = true,
+	solar = true,
+	wind = true,
+	tidal = true,
+	fusion = true,
+	geo = true,
+	estor = true,
+	mstor = true,
+	converter = true,
+}
+---@type table<string, boolean> the mobile units that shoot and are no army (LivingMetal): a drone lives by its carrier
+local NO_ARMY = { commander = true, drone = true }
 
 function AlliesAM:initPurposes()
 	self.PURPOSES = {} ---@type table<integer, table> team -> its counts
@@ -126,6 +140,23 @@ function AlliesAM:ArmyOfLevel(teamId, level)
 		end
 	end
 	return metal
+end
+
+--the metal alive of the team, finished and not dead, whoever made it (order 152, pandaro): of its army, the mobile units
+--that shoot but the commander, and of its economy, the extractors, the energy, the storages and the converters
+function AlliesAM:LivingMetal(teamId)
+	local army, economy = 0, 0
+	for _, CARD in ipairs(self.ALL) do
+		if CARD.team == teamId and CARD.finished then
+			local UNIT = CARD.UNIT
+			if ECONOMY[UNIT.category] then
+				economy = economy + UNIT.metalCost
+			elseif not UNIT.isImmobile and UNIT.maxRange > 0 and not NO_ARMY[UNIT.category] then
+				army = army + UNIT.metalCost
+			end
+		end
+	end
+	return army, economy
 end
 
 --unit def ID -> the metal of the units of the army of the team, alive or in a lab (0 when they are all dead). Read only,

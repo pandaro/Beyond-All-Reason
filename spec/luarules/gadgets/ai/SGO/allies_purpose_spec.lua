@@ -113,6 +113,56 @@ describe("SGO AlliesAM: the units by purpose", function()
 		assert.same({ 250, 540 }, { alliesam:ArmyMetal(1, ids.bot2) })
 	end)
 
+	-- order 152 (pandaro)
+	it(
+		"has the metal alive of the army and of the economy of a team: finished, not dead, no commander, no tower",
+		function()
+			local ECONOMY = { "mex", "solar", "wind", "tidal", "fusion", "geo", "estor", "mstor", "converter" }
+			local DEF = world.DEFS[ids.armck]
+			local function add(unitID, category, fields) -- a unit of 110 metal of the category
+				local UNIT = {
+					defId = 900 + unitID,
+					name = "made" .. unitID,
+					category = category,
+					metalCost = 110,
+					maxRange = 0,
+				}
+				for name, value in pairs(fields or {}) do
+					UNIT[name] = value
+				end
+				world.DEFS[UNIT.defId] = setmetatable(UNIT, { __index = DEF })
+				alliesam.ALL[#alliesam.ALL + 1] = { id = unitID, team = 1, finished = true, UNIT = UNIT }
+			end
+			for n, category in ipairs(ECONOMY) do
+				add(n, category, { isImmobile = true, metalCost = 10 })
+			end
+			assert.same({ 0, 90 }, { alliesam:LivingMetal(1) })
+			add(20, "attack", { maxRange = 200 })
+			add(21, "antiair", { maxRange = 200 })
+			add(22, "fighter", { maxRange = 200 })
+			assert.same({ 330, 90 }, { alliesam:LivingMetal(1) })
+			for n, category in ipairs({ "commander", "drone", "turret", "con", "rez", "factory", "nano" }) do
+				local shoots = n <= 3 and 200 or 0
+				add(30 + n, category, { maxRange = shoots, isImmobile = category == "turret" or n > 5 })
+			end
+			assert.same({ 330, 90 }, { alliesam:LivingMetal(1) })
+			alliesam.ALL[10].finished = false
+			alliesam.ALL[11].team = 2
+			assert.same({ 110, 90 }, { alliesam:LivingMetal(1) })
+			assert.same({ 110, 0 }, { alliesam:LivingMetal(2) })
+		end
+	)
+
+	it("loses the metal of a unit dead from that", function()
+		created(10, "tank", 1, "army")
+		assert.same({ 0, 0 }, { alliesam:LivingMetal(1) })
+		world.units[10].nanoframe = nil
+		alliesam:UnitBuilt(world:engineUnit(10), ids.tank, 1)
+		assert.same({ 100, 0 }, { alliesam:LivingMetal(1) })
+		dead(10)
+		assert.same({ 0, 0 }, { alliesam:LivingMetal(1) })
+	end)
+
 	it("has the metal of the army alive of a level: not in a lab, not the scouts, nor of another team", function()
 		for unitID, name in pairs({ [10] = "bot2", [11] = "tank2", [12] = "tank", [13] = "bot2" }) do
 			created(unitID, name, 1, "army")

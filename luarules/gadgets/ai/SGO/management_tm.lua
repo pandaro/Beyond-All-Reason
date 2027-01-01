@@ -4,13 +4,14 @@ shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("chooser")
 shard_include("faction_lists")
+shard_include("build_priority")
 
 --what the team does with its economy (order 89, pandaro: "they are not tactical choices, they are merely economic ones"),
 --as a utility AI (Chooser). The economy is split in three: EconomyTM measures, ManagementTM chooses what, BuildersTM decides who
 --and how (and PlacementTM where). Here: the options of the extractors, the energy, the storages, the converters and the nano
 --turrets; the opening (Openings), all of it; which energy, and when a builder of level 1 makes it (RoleEnergy); the
---order of the economy of level 2 (T2EcoJobs), the advanced fusion and the big yards (YardFree). The old energy to
---reclaim: NanosTM
+--order of the economy of level 2 (T2EcoJobs), the advanced fusion and the big yards (YardFree); who builds first
+--when the metal is short (management_priority.lua). The old energy to reclaim: NanosTM
 ManagementTM = class(Chooser)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
@@ -214,6 +215,7 @@ function ManagementTM:Init()
 	self.YARD_BLOCKED = {} ---@type table<string, boolean?> unit name -> its line blocked is written, since the last change
 	self.economyEntries = 0 ---@type integer the entries of the history of EconomyTM at the last line [SGO economy]
 	self:initOpening()
+	self:initPriorities() --management_priority.lua
 end
 
 function ManagementTM:Update() --the turn, right before the one of TacticTM
@@ -222,6 +224,7 @@ function ManagementTM:Update() --the turn, right before the one of TacticTM
 	self:lookYards()
 	self:watchOpening()
 	self.ai.nanostm:Watch()
+	self:priorityTurn()
 end
 
 --the line [SGO economy], once when the history has new entries: asked here, as it says what the deciders do too, and
@@ -941,3 +944,5 @@ end
 function ManagementTM:StateText() --"over", or "missing tower+crew": the opening, for the drawing of TacticTM
 	return self.OPENING.over and "over" or "missing " .. self:missingText()
 end
+
+shard_include("management_priority")

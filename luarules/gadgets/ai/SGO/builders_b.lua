@@ -1,4 +1,5 @@
 shard_include("order_queue")
+shard_include("build_priority")
 
 --how a builder works: the orders of the job that BuildersTM gives it, and the building it is bound to. The events of the
 --buildings reach it through BuildersTM: a behaviour hears only the events of its own unit
@@ -65,6 +66,7 @@ function BuildersB:Init()
 	self.mexFrame = nil ---@type integer? when it took the spot of SeeMex, nil once its end is written (MexEnd)
 	--the places where its orders failed since it last had them all to choose from (BuildersTM:assign)
 	self.TRIED = {} ---@type table<integer, true?>
+	BuildPriority.Born(self)
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing
@@ -141,7 +143,10 @@ function BuildersB:ReclaimArea(i, x, z, radius)
 	self.lastOrder = "wrecks " .. i
 end
 
-function BuildersB:GiveTo(team) --the unit is given to an ally (BuildersTM:Ready; which one: LabsTM:GiftOut)
+--the unit is given to an ally (BuildersTM:Ready; which one: LabsTM:GiftOut), at high priority: the game leaves it the one
+--that it has
+function BuildersB:GiveTo(team)
+	BuildPriority.Give(self, false)
 	self.game:GiveOrder(self.id, CMD_SHARE_UNIT, { team }, 0, "1-1")
 end
 
