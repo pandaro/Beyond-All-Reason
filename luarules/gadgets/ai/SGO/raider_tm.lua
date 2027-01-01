@@ -32,8 +32,8 @@ RaiderTM = class(Module)
 local GUARD_KEY = Toolbox.GUARD_KEY
 local QUOTA_SECONDS = 15 --of the metal income, the quota: a quarter of what comes in in a minute (pandaro)
 local BIGGEST_LEAK = 0 --@tune 0 1 1: of our leaks the group goes to the biggest, 0: to the closest (order 150)
-local RAIDS = 1 --@tune 0 1 1: what is over the defence raids (orders 150 and 151)
-local LEAK_QUOTA = 1 --@tune 0 1 1: the quota is made of the leaks; 0: of the income (orders 150 and 151)
+local RAIDS = 0 --@tune 0 1 1: what is over the defence raids (orders 150 and 151)
+local LEAK_QUOTA = 0 --@tune 0 1 1: the quota is made of the leaks; 0: of the income (orders 150 and 151)
 local WAIT_PART = 0.5 --of the way from the base to the front, where it waits (pandaro)
 
 local HUGE = math.huge
