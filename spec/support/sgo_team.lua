@@ -1329,6 +1329,9 @@ local function newAI(world)
 		ArmyLevel = function()
 			return world.armyLevel or 0
 		end,
+		KnownLevel = function() -- order 149 bis: world.knownLevel and world.knownMetal, nil and 0 if not set
+			return world.knownLevel, world.knownMetal or 0
+		end,
 		T3Seen = function() -- order 124: an enemy of level 3 was seen, world.t3Seen
 			return world.t3Seen == true
 		end,

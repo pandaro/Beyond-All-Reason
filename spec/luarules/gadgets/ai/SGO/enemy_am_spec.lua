@@ -507,6 +507,17 @@ describe("SGO EnemyAM", function()
 		end)
 	end)
 
+	-- order 149 bis
+	it("the level of the army known is the average by metal, the memory too, without who is not of the army", function()
+		assert.same({ nil, 0 }, { enemyam:KnownLevel() })
+		local function enemy(metal, level, category, range)
+			return { UNIT = { metalCost = metal, techLevel = level, maxRange = range or 300, category = category } }
+		end
+		enemyam.LIST = { enemy(300, 1.5), enemy(900, 2, "commander"), enemy(900, 2, "con", 0), {} }
+		enemyam.MEMORY = { [7] = enemy(100, 2) }
+		assert.same({ 1.25, 400 }, { enemyam:KnownLevel() })
+	end)
+
 	-- order 124 (pandaro)
 	it("an enemy of level 3 seen once is a fact for the rest of the match", function()
 		world.DEFS[world.ids.tank2].techLevel = 3

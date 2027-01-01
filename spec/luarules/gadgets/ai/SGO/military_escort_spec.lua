@@ -2978,6 +2978,26 @@ describe("SGO military_escort", function()
 				assert.equal(2, #M.lines(" gathered "))
 			end)
 
+			it("foretells the exchange by the levels: of our army over the one of the enemies known", function()
+				goes()
+				assert.equal(
+					"where=push cell=9 ours=1.00 theirs=-1.00 known=0 ratio=-1.00",
+					M.lines(" levels ")[1]:match(" levels (.*)$")
+				)
+				tactictm:pushEnd(LINE, "leave", 1000, 0)
+				world.knownLevel, world.knownMetal = 1.25, 400
+				local UNIT = list[1].UNIT
+				local level = UNIT.techLevel
+				UNIT.techLevel = 2 -- the three are of the same type
+				goes()
+				UNIT.techLevel = level
+				assert.equal(
+					"where=push cell=9 ours=2.00 theirs=1.25 known=400 ratio=1.60",
+					M.lines(" levels ")[2]:match(" levels (.*)$")
+				)
+				assert.equal(2, #M.lines(" levels "))
+			end)
+
 			it("with the black box off the correction of the team is the same, with no line (order 148)", function()
 				world.env.DebugGM.BLACKBOX = false
 				goes()
@@ -2993,6 +3013,7 @@ describe("SGO military_escort", function()
 				assert.near(2 / 3, world.ai.forecasttm.teamFix, 1e-6)
 				assert.equal(0, #M.lines(" forecast "))
 				assert.equal(0, #M.lines(" gathered "))
+				assert.equal(0, #M.lines(" levels "))
 			end)
 
 			it("the enemy of a push is the one guessed there; another target: another forecast", function()

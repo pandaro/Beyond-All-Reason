@@ -965,6 +965,20 @@ function EnemyAM:lookKnown()
 	end
 end
 
+--the level of the army of the enemies known, the average by metal, and its metal; nil with none (order 149 bis, the black box only)
+function EnemyAM:KnownLevel()
+	local levels, metal = 0, 0
+	for pass = 1, 2 do
+		for _, ENEMY in pairs(pass == 1 and self.LIST or self.MEMORY) do
+			local UNIT = ENEMY.UNIT
+			if UNIT and isArmy(UNIT) then
+				levels, metal = levels + levelOf(UNIT) * UNIT.metalCost, metal + UNIT.metalCost
+			end
+		end
+	end
+	return metal > 0 and levels / metal or nil, metal
+end
+
 --what a dot of the radar (ENEMY without UNIT) may cost: the average of the armed mobile units of its team alive and known
 --(lookKnown); DOT_METAL while there is none, and for one that never moved
 function EnemyAM:DotMetal(ENEMY)

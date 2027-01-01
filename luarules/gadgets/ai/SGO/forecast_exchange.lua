@@ -86,6 +86,7 @@ function ForecastTM:Starts(where, LINE, x, z, com, frame)
 		F.halfTeam = self.halfFix
 		F.x, F.z = x, z
 		self:gatheredLine("start", LINE, frame)
+		self:levelsLine(LINE, frame)
 	end
 	self:exchangeLine("start", frame, "")
 end
@@ -154,6 +155,29 @@ function ForecastTM:halfLook(F, dealt, hurt) --the deviation of the exchange hal
 		F.halfDeviation = exchangeOf(F.guess, dealt, hurt) / expected
 		self.halfFix = ForecastTM.Corrected(F.halfTeam, F.halfDeviation)
 	end
+end
+
+--the exchange foretold by the levels alone, when a forecast starts (order 149 bis), the black box only: the level of our army, the average by
+--metal, over the one of the army of the enemies known. Of 2,427 pushes the fifth with the lowest ratio traded 1.1, the one with the
+--highest 2.4. "[SGO bb] <frame> <team> levels where=push cell=812 ours=1.90 theirs=1.20 known=3000 ratio=1.58": known: their metal; theirs and
+--ratio -1 with no enemy known
+function ForecastTM:levelsLine(LINE, frame)
+	if not DebugGM.BLACKBOX or not LINE then
+		return
+	end
+	local F, levels, metal = self.FORECAST, 0, 0 ---@type table, number, number
+	for n = 1, LINE.count do
+		local UNIT = LINE.MEMBERS[n].UNIT
+		levels, metal = levels + math.floor(UNIT.techLevel or 1) * UNIT.metalCost, metal + UNIT.metalCost
+	end
+	if metal == 0 then
+		return
+	end
+	local theirs, known = self.ai.enemyam:KnownLevel()
+	local text = "where=%s cell=%d ours=%.2f theirs=%.2f known=%d ratio=%.2f"
+	text =
+		string.format(text, F.where, F.i, levels / metal, theirs or -1, known, theirs and levels / metal / theirs or -1)
+	DebugGM.BB(frame, self.teamId, "levels", text)
 end
 
 --how the army is, when a forecast starts and when it arrives (order 149 bis, pandaro), the black box only: nothing that the vote of the
