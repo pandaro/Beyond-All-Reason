@@ -983,6 +983,7 @@ end
 local ENERGY_INTENT = { job = "energy", pending = 2 }
 local OPENING_INTENTS = {
 	startEnergy = ENERGY_INTENT,
+	thirdEnergy = ENERGY_INTENT,
 	energyShort = ENERGY_INTENT,
 	energyStall = ENERGY_INTENT,
 }

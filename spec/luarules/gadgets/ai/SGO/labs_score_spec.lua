@@ -547,6 +547,8 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 					"energyLacks",
 					"energyWanted",
 					"mayLeave",
+					"labMade",
+					"metalStalls",
 				}) do
 					managementtm.INPUTS[name] = function()
 						return DATA[name] or 0
@@ -576,6 +578,14 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.equal("energyStall assistLab", jobs(commander, { labs = 1, energyMissing = 1 }))
 			assert.equal("llt expand assistLab", jobs(commander, { labs = 1, energyMissing = 1, mayLeave = 1 }))
 			assert.equal("expand assistLab", jobs(commander, { labs = 1, towers = 1, mayLeave = 1 }))
+			-- order 153 (pandaro): with the lab finished the third energy building first, one, not while the metal stalls
+			local third = { labs = 1, labMade = 1, generators = 2, mayLeave = 1 }
+			assert.equal("thirdEnergy llt expand assistLab", jobs(commander, third))
+			third.metalStalls = 1
+			assert.equal("llt expand assistLab", jobs(commander, third))
+			assert.equal("assistLab", jobs(commander, { labs = 1, labMade = 1, generators = 3 }))
+			assert.equal("assistLab", jobs(commander, { labs = 1, generators = 2 })) -- the lab under way
+			assert.equal("assistLab", jobs(builder, { labs = 1, labMade = 1, generators = 2 }))
 			-- the builders: the energy that is missing, all on one building, else the lab
 			assert.equal("assistLab", jobs(builder, { labs = 1 }))
 			assert.equal("energyStall assistLab", jobs(builder, { labs = 1, energyMissing = 1 }))

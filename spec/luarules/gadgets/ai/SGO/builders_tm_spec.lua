@@ -2199,7 +2199,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			return behaviour
 		end
 
-		-- the start: two extractors, two solars, the lab, then the lab helped; the spot
+		-- the start: two extractors, two solars, the lab, the third solar, then the lab helped; the spot
 		-- left is of another builder, that lets it go at the end if free
 		local function throughStart(free)
 			buildingstm:TakeSpot(3, ids.armmex, 103)
@@ -2208,6 +2208,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				done(10)
 			end
 			done(10, LAB)
+			done(10)
 			world.flows.energy.pull = 50
 			needsAt(30) -- the income of energy is over what is asked: no more is wanted
 			if free then
@@ -2300,17 +2301,68 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		-- order 114 (pandaro): the commander helps the lab with a spot free too: no tower, no radar
-		it("helps the lab after it, whatever energy is wanted", function()
+		it("helps the lab after it and the third energy building, whatever energy is wanted", function()
 			start()
 			commander:OwnerBuilt()
 			for _ = 1, 4 do
 				done(10)
 			end
 			done(10, LAB)
+			done(10)
 			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
 			assert.are.equal("assistLab", commander.need)
 			recheck()
 			assert.are.equal("assistLab", commander.need)
+		end)
+
+		-- order 153 (pandaro): one more energy building as soon as the lab is finished
+		describe("the third energy building", function()
+			local function lab() -- two extractors, two solars, the lab under way
+				start()
+				buildingstm:TakeSpot(3, ids.armmex, 103)
+				world.energy = 990 -- full
+				needsAt(20 * 30)
+				commander:OwnerBuilt()
+				for _ = 1, 4 do
+					done(10)
+				end
+				local _, x, z = jobOf(10)
+				create(LAB, "armlab", x, z, 10)
+			end
+
+			it("is of the commander once the lab is finished, with the storage full too, and only one", function()
+				lab()
+				assert.are.equal("lab", commander.need)
+				SgoTeam.finished(world, LAB)
+				assert.are.same({ -ids.armsolar, "thirdEnergy" }, { (jobOf(10)), commander.need })
+				done(10)
+				assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
+			end)
+
+			it("is not made with a third one promised", function()
+				lab()
+				world.ai.placementtm:Place("solar", ids.armsolar, 99, world.ai.armygm.UNITS.armck)
+				SgoTeam.finished(world, LAB)
+				assert.are.equal("assistLab", commander.need)
+			end)
+
+			it("waits while the metal stalls", function()
+				lab()
+				managementtm.OPENING.pause = "metal"
+				SgoTeam.finished(world, LAB)
+				assert.are.equal("assistLab", commander.need)
+				recheck() -- the metal does not stall: the turn of ManagementTM sees it
+				assert.are.same({ -ids.armsolar, "thirdEnergy" }, { (jobOf(10)), commander.need })
+			end)
+
+			it("is before the tower, with a builder out too", function()
+				lab()
+				managementtm.OPENING.mayLeave = true
+				SgoTeam.finished(world, LAB)
+				assert.are.equal("thirdEnergy", commander.need)
+				done(10)
+				assert.are.equal("llt", commander.need)
+			end)
 		end)
 
 		-- order 114, second trial (pandaro)
@@ -2425,7 +2477,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		-- order 52: the two energy buildings before the lab always; after it the rule of the energy
-		it("with the storage full makes no energy after the lab: it helps the lab", function()
+		it("with the storage full makes no energy after the third building: it helps the lab", function()
 			start()
 			buildingstm:TakeSpot(3, ids.armmex, 103)
 			world.energy = 990
@@ -2438,6 +2490,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armsolar }, { (jobOf(10)) })
 			done(10)
 			done(10, LAB)
+			done(10)
 			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
 			assert.are.equal("assistLab", commander.need)
 		end)
@@ -2505,6 +2558,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.energy = 50
 			needsAt(20 * 30)
 			done(10, LAB)
+			assert.are.equal("thirdEnergy", commander.need)
+			done(10)
 			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
 			world.energy = 500
 			needsAt(40 * 30)

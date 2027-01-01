@@ -271,6 +271,7 @@ local KINDS_OF = {
 --the factor that a job of Openings.OPTIONS makes; not the lab, always waited for (D95-45)
 local FACTOR_OF = {
 	startEnergy = "energy",
+	thirdEnergy = "energy",
 	energyStall = "energy",
 	energyShort = "energy",
 	llt = "tower",
@@ -539,6 +540,8 @@ ManagementTM.GROUP_INPUTS = {
 	labMaker = true,
 	mexes = true,
 	generators = true,
+	labMade = true,
+	metalStalls = true,
 	energyUnderWay = true,
 	crewOut = true,
 	towers = true,
@@ -561,7 +564,15 @@ function INPUTS.mexes(self) --the extractors, promised too
 	return (self.ai.buildingstm:Count())
 end
 
-function INPUTS.generators(self)
+function INPUTS.labMade(self) --one finished
+	return HAS.lab(self) and 1 or 0
+end
+
+function INPUTS.metalStalls(self) --in the opening (watchPause)
+	return self.OPENING.pause == "metal" and 1 or 0
+end
+
+function INPUTS.generators(self) --promised and under way too
 	return countOf(self, "solar") + countOf(self, "wind") + countOf(self, "tide")
 end
 

@@ -9,12 +9,15 @@
 --BuildersTM:tryOpening says how each is done. An option has a job, its weight by who does it (none: it does not), its
 --considerations (their inputs in ManagementTM) and home: made in the base. The jobs:
 --  startMex: the extractors of the start, a short walk away; startEnergy: the first energy buildings; lab: the lab
+--  thirdEnergy: the last of LAB_ENERGY energy buildings, once the first lab is finished (order 153, pandaro), not while
+--  the metal stalls
 --  energyStall: energy while its storage is emptier than the one of the metal; order 83: not while the metal stalls
 --  assistEnergy: help the energy building under way; energyShort: energy up to the income ENERGY
 --  assistLab: help the lab
 --  llt: a light laser tower near the lab the builder came out of (BuildersTM:homeArea)
 --  expand: extractors anywhere
---Who (order 114, second trial, pandaro): the commander helps the lab, and makes energy, till the first builder is out;
+--Who (order 114, second trial, pandaro): the commander makes the third energy building, then helps the lab, and makes
+--energy, till the first builder is out;
 --then it makes the tower and goes to the extractors. The builders do the same job together: the energy that is missing,
 --all on one building, that they finish, else they help the lab. With FIRST_BUILDERS of them out the opening ends, and
 --the posts part them: one eco, the others expand (builders_posts.lua)
@@ -23,6 +26,7 @@
 --TEMPORARY, all the numbers: a first tuning, to be measured
 local START_MEX = 3 --@tune 2 6 extractors of the start at most
 local START_ENERGY = 2 --@tune 1 4 energy buildings before the lab
+local LAB_ENERGY = START_ENERGY + 1 --and with the lab finished (order 153, pandaro: one more)
 local NO_LAB = { input = "labs", curve = "inverse", from = 0, to = 1 } --with a lab, promised too, a veto
 local WITH_LAB = { input = "labs", curve = "linear", from = 0, to = 1 }
 
@@ -42,8 +46,8 @@ Openings = {
 	--extractors, the closest and safest, before anything else; then the lab makes the gifts for the allies, another one at
 	--once by the cadence (LabsTM:BuildersDue), the utility (STAI taskshst.lua, startLabsParams: techs of level 2, min 1 to 3)
 	T2_FIRST_MEX = 3, --@tune 2 6
-	--the weights of the commander before the lab keep its order: the extractors, the energy, the lab; after it the
-	--energy that is missing, then the help to the lab; with a builder out the tower, then the extractors
+	--the weights of the commander before the lab keep its order: the extractors, the energy, the lab; after it the third
+	--energy building and the energy that is missing, then the help to the lab; with a builder out the tower, then the extractors
 	OPTIONS = {
 		{
 			job = "startMex",
@@ -79,6 +83,16 @@ Openings = {
 			home = true,
 			WEIGHT = { builder = 0.9 }, --@tune 0.7 1.2
 			CONSIDERATIONS = { WITH_LAB, { input = "energyMissing", curve = "linear", from = 0, to = 1 } },
+		},
+		{ --before the help to the lab and the tower, a builder out or not
+			job = "thirdEnergy",
+			home = true,
+			WEIGHT = { commander = 1.2 }, --@tune 0.9 1.6
+			CONSIDERATIONS = {
+				{ input = "labMade", curve = "linear", from = 0, to = 1 },
+				{ input = "generators", curve = "inverse", from = START_ENERGY, to = LAB_ENERGY },
+				{ input = "metalStalls", curve = "inverse", from = 0, to = 1 },
+			},
 		},
 		{
 			job = "energyStall",
