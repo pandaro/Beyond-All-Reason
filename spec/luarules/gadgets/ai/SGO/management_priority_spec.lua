@@ -175,63 +175,64 @@ describe("SGO ManagementTM, the priority of who builds (order 152)", function()
 			army = 100
 		end)
 
-		it(
-			"only who builds it and who helps it is high: the commander, the expander and the labs too are low",
-			function()
-				static.job, static.buildingID = "lab", 601
-				local guard, helper = builder(26, "armck", nil), builder(27, "armck", nil)
-				guard.job, guard.leaderID = "follow", 23
-				helper.job, helper.buildingID = "assist", 601
-				local other = builder(28, "armck", nil)
-				other.job, other.leaderID = "follow", 21
-				assert.equal("10=0 21=0 22=0 24=0 28=0 600=0", turn())
-				assert.equal("", turn())
-			end
-		)
-
-		it("the one that helps a builder of it is high; who leaves it is low", function()
-			static.job, static.buildingID = "lab", 601
-			commander.job, commander.buildingID = "assist", 23
-			turn()
-			assert.is_false(commander.lowPriority)
-			commander.job, commander.buildingID = nil, nil
-			assert.equal("10=0", turn())
-			commander.job, commander.leaderID = "follow", 23
-			assert.equal("10=1", turn())
+		it("who builds it and who helps it is high, the others have their rule", function()
+			eco.job, eco.buildingID = "lab", 601
+			local guard, helper = builder(26, "armck", "eco"), builder(27, "armck", "eco")
+			guard.job, guard.leaderID = "follow", 21
+			helper.job, helper.buildingID = "assist", 601
+			local other = builder(28, "armck", "eco")
+			other.job, other.leaderID = "follow", 22
+			assert.equal("28=0", turn())
+			noSpot()
+			assert.equal("22=0 24=0", turn())
 		end)
 
-		it("finished, each one has its rule again", function()
-			assert.equal("10=0 21=0 22=0 23=0 24=0 600=0", turn())
-			SgoTeam.finished(world, 601)
-			yard:OwnerBuilt()
-			assert.equal("10=1 22=1 23=1 24=1 600=1", turn())
+		it("who leaves it has its rule again, and so does the one that helped it", function()
+			local helper = builder(26, "armck", "eco")
+			eco.job, eco.buildingID = "lab", 601
+			helper.job, helper.leaderID = "follow", 21
+			assert.equal("", turn())
+			eco.job, eco.buildingID = nil, nil
+			assert.equal("21=0 26=0", turn())
+			helper.job, helper.leaderID, helper.buildingID = "assist", nil, 601
+			assert.equal("26=1", turn())
 		end)
 
-		it("dead, each one has its rule again", function()
-			turn()
+		it("with nobody at it nothing changes for the others", function()
+			assert.equal("21=0", turn())
+			army = 900
+			assert.equal("21=1 600=0", turn())
+		end)
+
+		it("finished or dead, who built it has its rule again", function()
+			eco.job, eco.buildingID = "lab", 601
+			assert.equal("", turn())
 			yard:OwnerDead()
 			world.units[601] = nil
-			assert.equal("10=1 22=1 23=1 24=1 600=1", turn())
+			assert.equal("21=0", turn())
 		end)
 	end)
 
-	it("with a lab of level 3 under way too; not with one of level 1", function()
+	it("who builds a lab of level 3 is high too; one of level 1 not", function()
+		army = 100
 		world.ai.armygm.UNITS.armlab.techLevel = 1
 		labOf(602, "armlab", true)
-		assert.equal("", turn())
+		eco.job, eco.buildingID = "lab", 602
+		assert.equal("21=0", turn())
 		world.ai.armygm.UNITS.armlab.techLevel = 3
-		assert.equal("10=0 21=0 22=0 23=0 24=0 600=0", turn())
+		assert.equal("21=1", turn())
 	end)
 
 	it("with the opening open no order; open again, every one is high", function()
 		army = 100
+		noSpot()
 		managementtm.OPENING.over = false
 		labOf(601, "armalab", true)
 		assert.equal("", turn())
 		managementtm.OPENING.over = true
 		turn()
 		managementtm.OPENING.over = false
-		assert.equal("10=1 21=1 22=1 23=1 24=1 600=1", turn())
+		assert.equal("21=1 22=1 24=1", turn())
 	end)
 
 	it("a unit not finished gets no order, and a nano turret never", function()
@@ -310,7 +311,7 @@ describe("SGO ManagementTM, the priority of who builds (order 152)", function()
 			labOf(601, "armalab", true)
 			turn()
 			assert.same({
-				"priority army=300 economy=700 share=0.30 eco=1/1 expansion=1/1 t2=1/1 labs=1/1 other=2/2 lab=2",
+				"priority army=300 economy=700 share=0.30 eco=1/1 expansion=0/1 t2=0/1 labs=0/1 other=0/2 lab=2",
 			}, lines("priority"))
 		end)
 
@@ -348,20 +349,14 @@ describe("SGO ManagementTM, the priority of who builds (order 152)", function()
 				"prioritychange group=t2 from=high to=low why=mex low=1/1 army=700 economy=700",
 				"prioritychange group=labs from=low to=high why=even low=0/1 army=700 economy=700",
 			}, lines("prioritychange"))
+			army = 300
+			builder(25, "armck", "eco")
 			labOf(601, "armalab", true)
-			static.job, static.buildingID = "lab", 601
+			eco.job, eco.buildingID = "lab", 601
 			turn()
 			assert.same({
-				"prioritychange group=eco from=high to=low why=lab2 low=1/1 army=700 economy=700",
-				"prioritychange group=labs from=high to=low why=lab2 low=1/1 army=700 economy=700",
-				"prioritychange group=other from=high to=part why=lab2 low=1/2 army=700 economy=700",
+				"prioritychange group=eco from=high to=part why=economy low=1/2 army=300 economy=700",
 			}, lines("prioritychange"))
-			SgoTeam.finished(world, 601)
-			turn()
-			assert.equal(
-				"prioritychange group=other from=part to=high why=rule low=0/2 army=700 economy=700",
-				lines("prioritychange")[3]
-			)
 		end)
 
 		it("a line at the end of a lab of level 2 or 3: finished or dead, its seconds", function()

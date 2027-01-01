@@ -8,9 +8,9 @@
 --  t2         every builder of level 2, whatever its post: low with no extractor left to make or to upgrade
 --             (PlacementTM:MexLeft)
 --  other      the commander, the static and the helpers of level 1, the engineers: always high
---Above all of them: with a lab of ours of level 2 or 3 under way all are low, the commander, the expanders and the labs
---too, but who builds that lab and who helps it. The nano turrets are never touched: always high. The T1 labs wait for
---the advanced lab as before (LabsTM:T1LabsHeld)
+--Who builds a lab of ours of level 2 or 3, and who helps it, is high whatever its group: else with little army a builder
+--of the post eco would leave the metal to the T1 labs, that wait for that lab (LabsTM:T1LabsHeld). The nano turrets are
+--never touched: always high
 local PRIORITIES = 1 --@tune 0 1 1: on; off no command is given
 
 local GROUPS = { "eco", "expansion", "t2", "labs", "other" } ---@type string[] in the order of the line priority
@@ -62,7 +62,7 @@ local function atLabYard(self, builder)
 	return self.LAB_YARDS[target or 0] == true
 end
 
---the rule of the group out of a lab under way (see the top)
+--the rule of the group (see the top)
 local function lowBySide(self, group, builder, army, economy)
 	if group == "eco" then
 		return army < economy
@@ -94,9 +94,7 @@ function ManagementTM:priorityTurn()
 	for _, builder in ipairs(self.ai.builderstm.LIST) do
 		if builder.ready and builder.id ~= gift then
 			local group, low = groupOf(builder), false
-			if rules and level > 0 then
-				low = not atLabYard(self, builder)
-			elseif rules then
+			if rules and not atLabYard(self, builder) then
 				low = lowBySide(self, group, builder, army, economy)
 			end
 			self:givePriority(group, builder, low)
@@ -104,7 +102,7 @@ function ManagementTM:priorityTurn()
 	end
 	for _, rec in pairs(self.ai.labstm:Labs()) do
 		if rec.ready then
-			self:givePriority("labs", rec.b, rules and (level > 0 or lowBySide(self, "labs", nil, army, economy)))
+			self:givePriority("labs", rec.b, rules and lowBySide(self, "labs", nil, army, economy))
 		end
 	end
 	if DebugGM.BLACKBOX then
@@ -114,11 +112,9 @@ end
 
 -- the black box
 
-local function whyOf(self, group, army, economy, level) --what decides for the group now
+local function whyOf(self, group, army, economy) --what decides for the group now
 	if not self:OpeningOver() then
 		return "opening"
-	elseif level > 0 then
-		return "lab" .. level
 	elseif group == "eco" or group == "labs" then
 		return army < economy and "economy" or army > economy and "army" or "even"
 	end
@@ -127,7 +123,7 @@ end
 
 --"[SGO bb] <frame> <team> prioritychange group=eco from=high to=low why=economy low=2/2 army=900 economy=2100" when a
 --group changes: high, low, or part (some of them low); why: economy, army (there is more of it), even, mex (the
---extractors left), lab2 or lab3 (one under way), rule (always high), opening (open again); how many are low, of how many.
+--extractors left), rule (always high), opening (open again); how many are low, of how many.
 --"[SGO bb] <frame> <team> priority army=900 economy=2100 share=0.30 eco=2/2 expansion=0/3 t2=1/2 labs=0/2 other=0/4
 --lab=0" a minute: the metal alive and the part of the army (0.50: as much of each), the low ones of each group, the
 --level of our lab of level 2 or 3 under way, 0 without one. This one with PRIORITIES off too
@@ -138,7 +134,7 @@ function ManagementTM:priorityLines(army, economy, level)
 		local state = low == 0 and "high" or low == all and "low" or "part"
 		if all > 0 and state ~= STATE[group] then
 			local text = "group=%s from=%s to=%s why=%s low=%d/%d army=%d economy=%d"
-			local why = whyOf(self, group, army, economy, level)
+			local why = whyOf(self, group, army, economy)
 			text = string.format(text, group, STATE[group], state, why, low, all, army, economy)
 			STATE[group] = state
 			DebugGM.BB(frame, self.teamId, "prioritychange", text)
