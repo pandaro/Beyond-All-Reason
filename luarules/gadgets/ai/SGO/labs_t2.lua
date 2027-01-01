@@ -617,6 +617,19 @@ function LabsTM:T3Taken(cell, reached) --a builder took the lab of level 3, in t
 	self.T3.cell, self.T3.reached = cell, reached
 end
 
+--"[SGO bb] <frame> <team> labyard unit=12 name=armalab level=2 end=finished seconds=95" when a lab of ours of level 2 or
+--3 under way is finished, or dead (given away too): the seconds since it was begun (order 152, pandaro). Not of one that
+--came to us finished
+function LabsTM:yardOver(rec, how)
+	local frame = spGetGameFrame()
+	if not DebugGM.BLACKBOX or rec.ready or frame == rec.startFrame or not LotsGM.IsAdvanced(rec.UNIT) then
+		return
+	end
+	local level, seconds = LotsGM.IsT3(rec.UNIT) and 3 or 2, (frame - rec.startFrame) / Toolbox.SECOND
+	local text = "unit=%d name=%s level=%d end=%s seconds=%d"
+	DebugGM.BB(frame, self.teamId, "labyard", string.format(text, rec.id, rec.UNIT.name, level, how, seconds))
+end
+
 function LabsTM:t3Line(defId, event) --the lab of level 3 started or finished: a line t3 of the black box
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
 	if UNIT and LotsGM.IsT3(UNIT) and DebugGM.BLACKBOX then

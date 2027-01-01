@@ -247,6 +247,7 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		id = behaviour.id,
 		UNIT = behaviour.UNIT,
 		ready = false, --built
+		startFrame = spGetGameFrame(), --when it was begun, or came to us (yardOver)
 		held = false, --it waits for the advanced lab, or for the one of level 3 (hold)
 		holdLevel = self:holdLevelOf(behaviour.UNIT), --the level of the labs that wait with it (hold)
 		dead = false,
@@ -266,6 +267,7 @@ end
 function LabsTM:Ready(behaviour) --built: the first batch
 	local rec = self.LABS[behaviour.id]
 	if rec then
+		self:yardOver(rec, "finished")
 		rec.ready = true
 		self:ask(rec)
 	end
@@ -274,6 +276,7 @@ end
 function LabsTM:Remove(behaviour) --dead: what was in its queue is gone
 	local rec = self.LABS[behaviour.id]
 	if rec then
+		self:yardOver(rec, "dead")
 		rec.dead = true
 		self:clear(rec)
 		self.LABS[rec.id] = nil

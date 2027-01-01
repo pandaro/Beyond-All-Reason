@@ -281,4 +281,107 @@ describe("SGO ManagementTM, the priority of who builds (order 152)", function()
 		managementtm:Update()
 		assert.is_true(eco.lowPriority)
 	end)
+
+	describe("in the black box", function()
+		local function lines(kind) -- the lines of the kind since the last call, without the frame and the team
+			local FOUND = {}
+			for _, line in ipairs(world.echoes) do
+				FOUND[#FOUND + 1] = line:match("^%[SGO bb%] %d+ 1 (" .. kind .. " .*)$")
+			end
+			world.echoes = {}
+			return FOUND
+		end
+
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			world.frame, world.echoes = 1800, {}
+		end)
+
+		it("a line a minute: the metal alive, the low ones of each group, the lab under way", function()
+			army, economy = 300, 700
+			turn()
+			assert.same({
+				"priority army=300 economy=700 share=0.30 eco=1/1 expansion=0/1 t2=0/1 labs=0/1 other=0/2 lab=0",
+			}, lines("priority"))
+			world.frame = 3599
+			turn()
+			assert.same({}, lines("priority"))
+			world.frame = 3600
+			labOf(601, "armalab", true)
+			turn()
+			assert.same({
+				"priority army=300 economy=700 share=0.30 eco=1/1 expansion=1/1 t2=1/1 labs=1/1 other=2/2 lab=2",
+			}, lines("priority"))
+		end)
+
+		it("that line with the priorities off too, with nobody low and no line of a change", function()
+			managementtm.PRIORITIES = false
+			army, economy = 0, 0
+			turn()
+			assert.same({
+				"priority army=0 economy=0 share=0.50 eco=0/1 expansion=0/1 t2=0/1 labs=0/1 other=0/2 lab=0",
+			}, lines("priority"))
+			army, economy = 300, 700
+			turn()
+			assert.same({}, lines("prioritychange"))
+		end)
+
+		it("a line at every change of a group: which, from what to what, why", function()
+			army, economy = 300, 700
+			turn()
+			assert.same({
+				"prioritychange group=eco from=high to=low why=economy low=1/1 army=300 economy=700",
+			}, lines("prioritychange"))
+			turn()
+			assert.same({}, lines("prioritychange"))
+			army = 800
+			turn()
+			assert.same({
+				"prioritychange group=eco from=low to=high why=army low=0/1 army=800 economy=700",
+				"prioritychange group=labs from=high to=low why=army low=1/1 army=800 economy=700",
+			}, lines("prioritychange"))
+			army = 700
+			noSpot()
+			turn()
+			assert.same({
+				"prioritychange group=expansion from=high to=low why=mex low=1/1 army=700 economy=700",
+				"prioritychange group=t2 from=high to=low why=mex low=1/1 army=700 economy=700",
+				"prioritychange group=labs from=low to=high why=even low=0/1 army=700 economy=700",
+			}, lines("prioritychange"))
+			labOf(601, "armalab", true)
+			static.job, static.buildingID = "lab", 601
+			turn()
+			assert.same({
+				"prioritychange group=eco from=high to=low why=lab2 low=1/1 army=700 economy=700",
+				"prioritychange group=labs from=high to=low why=lab2 low=1/1 army=700 economy=700",
+				"prioritychange group=other from=high to=part why=lab2 low=1/2 army=700 economy=700",
+			}, lines("prioritychange"))
+			SgoTeam.finished(world, 601)
+			turn()
+			assert.equal(
+				"prioritychange group=other from=part to=high why=rule low=0/2 army=700 economy=700",
+				lines("prioritychange")[3]
+			)
+		end)
+
+		it("a line at the end of a lab of level 2 or 3: finished or dead, its seconds", function()
+			local first, second = labOf(601, "armalab", true), labOf(602, "armalab", true)
+			local small = labOf(603, "armlab", true)
+			world.frame = world.frame + 95 * 30
+			first:OwnerBuilt()
+			small:OwnerBuilt()
+			assert.same({ "labyard unit=601 name=armalab level=2 end=finished seconds=95" }, lines("labyard"))
+			world.frame = world.frame + 30
+			second:OwnerDead()
+			first:OwnerDead() -- it was finished
+			assert.same({ "labyard unit=602 name=armalab level=2 end=dead seconds=96" }, lines("labyard"))
+			labOf(604, "armalab", nil) -- given, finished
+			assert.same({}, lines("labyard"))
+			world.ai.armygm.UNITS.armalab.techLevel = 3
+			local third = labOf(605, "armalab", true)
+			world.frame = world.frame + 60
+			third:OwnerBuilt()
+			assert.same({ "labyard unit=605 name=armalab level=3 end=finished seconds=2" }, lines("labyard"))
+		end)
+	end)
 end)
