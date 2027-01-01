@@ -418,6 +418,23 @@ describe("SGO BuildingsTM", function()
 			end
 		)
 
+		it(
+			"the middle closed on its own: a door that reaches the base of an enemy, as our start does (order 149 bis)",
+			function()
+				local baseX, baseZ = 900, 700
+				world.ai.enemyam.ENEMY_TEAMS = { [5] = true }
+				world.ai.enemyam.Base = function()
+					return baseX, baseZ
+				end
+				local stuckX, stuckZ = door(1)
+				world.ai.mapgm.Reachable = function(_, _, x1, z1, x2, z2)
+					return x2 == baseX and z2 == baseZ and not (x1 == stuckX and z1 == stuckZ)
+				end
+				local OPENS = buildingstm:labExits(cell(2, 2), ids.armlab)
+				assert.same({ false, true }, { OPENS[1], OPENS[2] })
+			end
+		)
+
 		it("a door against a slope where the bots of the lab do not pass: the next place, a line labexit", function()
 			local x, z = door(1)
 			CLOSED["bot " .. x .. " " .. z] = true

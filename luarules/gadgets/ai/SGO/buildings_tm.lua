@@ -1255,8 +1255,9 @@ end
 
 --order 61 (pandaro): the places of a lab defID in the cell i (PlacesGM:Places) whose door opens on a way out: from the
 --point just out of the door (one square of PlacesGM past the footprint, on the side of the door) the builder of the lab
---reaches the middle of the map (LotsGM:ExitMtype, order 145; MapGM:Reachable); planes always, and a mobility with no
---component at the middle of the map (a shipyard, the middle on land); and no metal nor geo spot is before the door
+--reaches the base of an enemy that it reaches from our start, or the middle of the map if it reaches none
+--(exitPoint; LotsGM:ExitMtype, order 145; MapGM:Reachable); planes always, and a mobility with no component
+--at the middle of the map either (a shipyard, the middle on land); and no metal nor geo spot is before the door
 --(PlacesGM:SpotInWay, order 145). By place, true if it opens: made once a cell and a lab, a line labexit in the black box
 --for every place that does not (cell, place, lab, the mobility, x and z out of its door, why: spot or exit)
 function BuildingsTM:labExits(i, defID)
@@ -1275,13 +1276,13 @@ function BuildingsTM:labExits(i, defID)
 	local facing = placesgm:FacingOf(i)
 	local halfX, halfZ = placesgm:HalfOf(defID, facing)
 	local doorX, doorZ = PlacesGM.DOOR_X[facing], PlacesGM.DOOR_Z[facing]
-	local middleX, middleZ = self.ai.gridgm.elmoMapSizeX / 2, self.ai.gridgm.elmoMapSizeZ / 2
-	local looked = mtype and mtype ~= "air" and mapgm:ComponentAt(mtype, middleX, middleZ) > 0
+	local outX, outZ = self:exitPoint(mtype)
+	local looked = mtype and mtype ~= "air" and mapgm:ComponentAt(mtype, outX, outZ) > 0
 	for n = 1, #PLACES / 2 do
 		local x = PLACES[2 * n - 1] + doorX * (halfX + SQUARE)
 		local z = PLACES[2 * n] + doorZ * (halfZ + SQUARE)
 		local spot = placesgm:SpotInWay(i, defID, PLACES[2 * n - 1], PLACES[2 * n])
-		OPENS[n] = not spot and (not looked or mapgm:Reachable(mtype, x, z, middleX, middleZ))
+		OPENS[n] = not spot and (not looked or mapgm:Reachable(mtype, x, z, outX, outZ))
 		if not OPENS[n] and DebugGM.BLACKBOX then
 			local name = self.ai.armygm.DEFS[defID].name
 			local text = "cell=%d place=%d lab=%s mtype=%s x=%d z=%d why=%s"
@@ -1293,6 +1294,21 @@ function BuildingsTM:labExits(i, defID)
 		self:labWays(i, defID, mtype, PLACES, OPENS)
 	end
 	return OPENS
+end
+
+--x, z where the door of a lab has to lead: the base of an enemy, the lowest team, that mtype reaches from our start; else
+--the middle of the map, that may be closed on its own (Hide and Seek, Center Command: every lab of bots was refused)
+function BuildingsTM:exitPoint(mtype)
+	local mapgm, enemyam, grid = self.ai.mapgm, self.ai.enemyam, self.ai.gridgm
+	local startX, startZ = self.ai.alliesam:Start(self.teamId)
+	local first, outX, outZ = math.huge, grid.elmoMapSizeX / 2, grid.elmoMapSizeZ / 2
+	for team in pairs(mtype and startX and startZ and enemyam.ENEMY_TEAMS or {}) do
+		local x, z = enemyam:Base(team)
+		if x and z and team < first and mapgm:Reachable(mtype, startX, startZ, x, z) then
+			first, outX, outZ = team, x, z
+		end
+	end
+	return outX, outZ
 end
 
 --order 149 bis (pandaro), the black box only: a lab with no place that opens in the cell i, though the middle of the map may be
