@@ -37,9 +37,25 @@ describe("SGO military_rez", function()
 			assert.equal(2, militarytm:RezWant("bot"))
 		end)
 
-		it("one for every squad at least, and 10 at most", function()
-			M.army(3)
-			assert.equal(1, militarytm:RezWant("bot"))
+		-- order 153 (pandaro): the first one no more with a single unit
+		it("none with few units: the first with seven, few wrecks and no income; the lab makes the rest", function()
+			SgoTeam.place(world, 600, "armlab", M.cell(2, 2), 432, 432).beingBuilt = true -- it asks nothing on its own
+			SgoTeam.arrived(world, 600, "LabsB")
+			local rec = world.ai.labstm.LABS[600]
+			rec.ready = true
+			for id = 701, 703 do -- its first builders
+				SgoTeam.place(world, id, "armck", M.cell(3, 3))
+				SgoTeam.created(world, id)
+			end
+			for units = 1, 7 do
+				M.army(1)
+				assert.equal(units, militarytm.UNITS_OF.bot)
+				local want = units == 7 and 1 or 0
+				assert.same({ want, want }, { militarytm:RezWant("bot"), militarytm:RezLack(rec) })
+			end
+		end)
+
+		it("10 at most", function()
 			M.army(80)
 			world.wreckRez, NOW.income = 3000, 40
 			assert.equal(10, militarytm:RezWant("bot"))

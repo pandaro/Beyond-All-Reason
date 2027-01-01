@@ -7,8 +7,8 @@
 --army (rezBehind), or to the rally point. The engine repairs, then resurrects (only with ALT), then reclaims (with ALT
 --only what cannot be resurrected). It is not in the force of the squad. The layers lay no mine for now: they repair and
 --reclaim the same way.
---How many (RezWant, for the option batch:rez of LabsTM): of every network, one for every squad with units at least,
---and one every so many units of its squads (every), from REZ_EVERY_FEW (few wrecks, tight economy) to REZ_EVERY_MANY
+--How many (RezWant, for the option batch:rez of LabsTM): of every network, one
+--every so many units of its squads (every), none for fewer (order 153, pandaro), from REZ_EVERY_FEW (few wrecks, tight economy) to REZ_EVERY_MANY
 --(many wrecks, rich economy); REZ_MOST at most for the team. The situation s, from 0 to 1, is the simplest curve of the
 --two numbers: the average of min(1, the metal in the wrecks of the map / WRECKS_FULL) (EcoAM:WreckMetal, both kinds)
 --and min(1, our income of metal / INCOME_FULL) (EconomyTM);
@@ -38,12 +38,11 @@ function MilitaryTM:RezSituation()
 	return (wrecks + income) / 2
 end
 
---the rez wanted for the network mtype: one with units of it, the group of raiders too, and one every so many of them
---(every); REZ_MOST at most
+--the rez wanted for the network mtype: one every so many units of it (every), the group of raiders too; REZ_MOST at most
 function MilitaryTM:RezWant(mtype)
 	local units = self.UNITS_OF[mtype] or 0
 	local every = REZ_EVERY_FEW - (REZ_EVERY_FEW - REZ_EVERY_MANY) * self:RezSituation()
-	return math.min(REZ_MOST, math.max(math.min(1, units), math.floor(units / every)))
+	return math.min(REZ_MOST, math.floor(units / every))
 end
 
 --the rez that the lab (rec) lacks: of the network of the rez it makes, the wanted less the ones there (LabsTM:Rez),
