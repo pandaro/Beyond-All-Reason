@@ -2960,6 +2960,24 @@ describe("SGO military_escort", function()
 				end
 			)
 
+			-- order 149 bis
+			it("tells how gathered and how healthy the army is, at the start and when it arrives", function()
+				goes()
+				assert.equal(
+					"event=start where=push cell=9 units=3 metal=162 health=1.00 spread=0 away=141 first=141 last=141 slow=0 level2=0.00",
+					M.lines(" gathered ")[1]:match(" gathered (.*)$")
+				)
+				M.moveTo({ list[1] }, 1000, 500) -- 300 from the other two
+				world.units[list[1].id].health = 40
+				tactictm:pushArrives(LINE, 400)
+				assert.equal(
+					"event=arrive where=push cell=9 units=3 metal=162 health=0.80 spread=133 away=231 first=141 last=412 slow=3 level2=0.00",
+					M.lines(" gathered ")[2]:match(" gathered (.*)$")
+				)
+				tactictm:pushEnd(LINE, "leave", 1000, 0)
+				assert.equal(2, #M.lines(" gathered "))
+			end)
+
 			it("with the black box off the correction of the team is the same, with no line (order 148)", function()
 				world.env.DebugGM.BLACKBOX = false
 				goes()
@@ -2974,6 +2992,7 @@ describe("SGO military_escort", function()
 				militarytm:endLineFight(LINE, "gone", 1000)
 				assert.near(2 / 3, world.ai.forecasttm.teamFix, 1e-6)
 				assert.equal(0, #M.lines(" forecast "))
+				assert.equal(0, #M.lines(" gathered "))
 			end)
 
 			it("the enemy of a push is the one guessed there; another target: another forecast", function()

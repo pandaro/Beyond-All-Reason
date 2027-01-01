@@ -84,6 +84,8 @@ function ForecastTM:Starts(where, LINE, x, z, com, frame)
 		local F = self.FORECAST
 		F.halfGives, F.halfTakes = ForecastTM.Halfway(READ.ours, guess)
 		F.halfTeam = self.halfFix
+		F.x, F.z = x, z
+		self:gatheredLine("start", LINE, frame)
 	end
 	self:exchangeLine("start", frame, "")
 end
@@ -130,6 +132,9 @@ function ForecastTM:Look(where, event, why, LINE, frame)
 	)
 	self:halfLook(F, dealt, hurt)
 	self:exchangeLine(event, frame, text)
+	if event == "arrive" then
+		self:gatheredLine(event, LINE, frame)
+	end
 	if event == "end" then
 		if where == "push" and DebugGM.BLACKBOX then --of PushLook
 			local exchange = exchangeOf(F.guess, dealt, hurt) or -1
@@ -149,6 +154,63 @@ function ForecastTM:halfLook(F, dealt, hurt) --the deviation of the exchange hal
 		F.halfDeviation = exchangeOf(F.guess, dealt, hurt) / expected
 		self.halfFix = ForecastTM.Corrected(F.halfTeam, F.halfDeviation)
 	end
+end
+
+--how the army is, when a forecast starts and when it arrives (order 149 bis, pandaro), the black box only: nothing that the vote of the
+--target has tells how a push will trade (2,200 pushes on 73 maps), so this is what it does not have. "[SGO bb] <frame> <team>
+--gathered event=arrive where=push cell=812 units=20 metal=3000 health=0.85 spread=300 away=900 first=400 last=2500 slow=30 level2=0.20":
+--its units, their metal and the part of their health that they have; by metal, how far they are from their middle and from the target, elmos; how
+--far the closest and the farthest one is; the seconds that the last one needs there after the first; the part of the level 2
+function ForecastTM:gatheredLine(event, LINE, frame)
+	if not DebugGM.BLACKBOX or not LINE then
+		return
+	end
+	local F, metal, health, level2, middleX, middleZ = self.FORECAST, 0, 0, 0, 0, 0 ---@type table, number, number, number, number, number
+	for n = 1, LINE.count do
+		local behaviour = LINE.MEMBERS[n]
+		local x, z = behaviour:Position()
+		if x then
+			local cost = behaviour.UNIT.metalCost
+			local now, most = Spring.GetUnitHealth(behaviour.id)
+			metal = metal + cost
+			health = health + cost * (now and most and most > 0 and now / most or 1)
+			level2 = level2 + ((behaviour.UNIT.techLevel or 1) > 1 and cost or 0)
+			middleX, middleZ = middleX + (x - middleX) * cost / metal, middleZ + (z - middleZ) * cost / metal
+		end
+	end
+	if metal == 0 then
+		return
+	end
+	local spread, away, first, last, soonest, latest = 0, 0, math.huge, 0, math.huge, 0
+	for n = 1, LINE.count do
+		local behaviour = LINE.MEMBERS[n]
+		local x, z = behaviour:Position()
+		if x then
+			local part, distance = behaviour.UNIT.metalCost / metal, Toolbox.Distance(x, z, F.x, F.z)
+			local seconds = distance / math.max(behaviour.UNIT.speed, 1)
+			spread, away = spread + part * Toolbox.Distance(x, z, middleX, middleZ), away + part * distance
+			first, last = math.min(first, distance), math.max(last, distance)
+			soonest, latest = math.min(soonest, seconds), math.max(latest, seconds)
+		end
+	end
+	local text =
+		"event=%s where=%s cell=%d units=%d metal=%d health=%.2f spread=%d away=%d first=%d last=%d slow=%d level2=%.2f"
+	text = string.format(
+		text,
+		event,
+		F.where,
+		F.i,
+		LINE.count,
+		metal,
+		health / metal,
+		spread,
+		away,
+		first,
+		last,
+		latest - soonest,
+		level2 / metal
+	)
+	DebugGM.BB(frame, self.teamId, "gathered", text)
 end
 
 --"[SGO bb] <frame> <team> forecast event=start where=push cell=812 ours=5000 read=2000 guess=3000 expdealt=3000 exptaken=1000
