@@ -3168,12 +3168,18 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		end
 
-		it("a place at half the reach from the closest radar or more, however far; none closer", function()
+		it("a place at two thirds of the reach from the closest radar or more, however far; none closer", function()
 			local function at(d) -- the only extractor at d from the radar of the base
 				MEXES = { 300 + d, 300 }
 				return (first())
 			end
-			assert.same({ nil, "mex", "mex", "mex" }, { at(99), at(100), at(200), at(600) })
+			assert.same({ false, false, "mex", "mex", "mex" }, {
+				at(100) or false,
+				at(133) or false,
+				at(134),
+				at(200),
+				at(600),
+			})
 		end)
 
 		it("an extractor under way is no place, its builder makes the radar once it is done", function()
@@ -3187,6 +3193,34 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ "mex", 650, 300, 350 }, { first() })
 			MEXES = { 650, 300, 550, 300 }
 			assert.are.same({ "mex", 650, 300, 350 }, { first() })
+		end)
+
+		-- order 153 (pandaro): the one of the home goes by the same limit, not by the range of the tower
+		describe("of the home", function()
+			local lab = { x = 500, z = 500 } -- where its lab was
+			before_each(function()
+				SgoTeam.dead(world, 70)
+				world.ai.armygm.DEFS[ids.armrad].radarDistance = 2000
+				builder.labX, builder.labZ = lab.x, lab.z
+			end)
+
+			it("one at 800 from the lab, beyond the range of the tower: none", function()
+				create(71, "armrad", lab.x + 800, lab.z, 99)
+				assert.is_true(800 > world.ai.armygm.UNITS.armllt.RANGE.G)
+				assert.is_true(builderstm:HomeHas(builder, "radar"))
+				assert.is_false(builderstm:tryHome(builder, "radar")) -- asked all the same: no place promised
+				assert.is_nil(builder.key)
+			end)
+
+			it("no radar: near the lab; the one that covered it dead: made", function()
+				create(71, "armrad", lab.x + 800, lab.z, 99)
+				assert.is_true(builderstm:HomeHas(builder, "radar"))
+				SgoTeam.dead(world, 71)
+				assert.is_false(builderstm:HomeHas(builder, "radar"))
+				assert.is_true(builderstm:tryHome(builder, "radar"))
+				local range = world.ai.armygm.UNITS.armllt.RANGE.G
+				assert.is_true((builder.x - lab.x) ^ 2 + (builder.z - lab.z) ^ 2 <= range ^ 2)
+			end)
 		end)
 
 		-- the critique: what limits how many. Extractors in a row at 0.4 of the reach: one in two, no more
@@ -3811,7 +3845,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.energy = 0
 			world.ai.armygm.DEFS[ids.armrad].radarDistance = 400
 			world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
-			create(70, "armrad", 200, 300, 99) -- at 300 from the spot 2, half the reach is 200
+			create(70, "armrad", 200, 300, 99) -- at 300 from the spot 2, two thirds of the reach are 267
 			SgoTeam.finished(world, 70)
 			builder.ready, commander.ready = true, true
 			builder.UNIT.buildDistance, commander.UNIT.buildDistance = 130, 145
@@ -3870,8 +3904,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			radarThere(builder, 500, 300)
 		end)
 
-		it("under half the reach from a radar: none", function()
-			create(71, "armrad", 700 - 1, 300, 99)
+		it("under two thirds of the reach from a radar: none", function()
+			create(71, "armrad", 700 + 60, 300, 99) -- at 260
 			makes(builder, 2)
 			assert.are_not.equal("radar", builder.job)
 		end)
