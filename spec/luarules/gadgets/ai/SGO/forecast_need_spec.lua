@@ -57,19 +57,22 @@ describe("SGO ForecastTM, the leaks to come", function()
 		world.ai.labstm.RaidersMade = function()
 			return 54, 1
 		end
-		raidertm.RAIDS = true
+		raidertm.RAIDS, raidertm.LEAK_QUOTA = true, true
 	end)
 
-	it("half of the mean and of the biggest, or what is open now if it is more; as they were when they started", function()
-		assert.same({ 0, 0 }, turn(0))
-		local BIG = blob(7, 500, 300)
-		assert.same({ 300, 300 }, turn(30))
-		BIG.metal = 900
-		blob(8, 600, 100)
-		assert.same({ 400, 400 }, turn(60))
-		gone()
-		assert.same({ 250, 0 }, turn(90)) -- the mean 200, the biggest 300
-	end)
+	it(
+		"half of the mean and of the biggest, or what is open now if it is more; as they were when they started",
+		function()
+			assert.same({ 0, 0 }, turn(0))
+			local BIG = blob(7, 500, 300)
+			assert.same({ 300, 300 }, turn(30))
+			BIG.metal = 900
+			blob(8, 600, 100)
+			assert.same({ 400, 400 }, turn(60))
+			gone()
+			assert.same({ 250, 0 }, turn(90)) -- the mean 200, the biggest 300
+		end
+	)
 
 	it("only the ones of our section, each once, also one that comes into it later", function()
 		local AWAY = blob(7, 1500, 300)
@@ -83,21 +86,24 @@ describe("SGO ForecastTM, the leaks to come", function()
 		assert.equal(1, forecasttm.NEED.count)
 	end)
 
-	it("the quota: two raiders of the type the labs make, and the forecast by the correction; not the income", function()
-		turn(0)
-		assert.is_true(raidertm:GuardLacks() > 0) -- no type known: the first lot tells it
-		raidertm:RaiderIs(PW)
-		assert.equal(108 - 54, raidertm:GuardLacks())
-		blob(7, 500, 300)
-		turn(30)
-		assert.equal(408 - 54, raidertm:GuardLacks())
-		forecasttm.NEED.fix = 1.5
-		assert.equal(558 - 54, raidertm:GuardLacks())
-		M.guard(M.unit("armpw"))
-		assert.equal(558 - 108, raidertm:GuardLacks())
-		raidertm.RAIDS = false
-		assert.equal(150 - 108, raidertm:GuardLacks())
-	end)
+	it(
+		"the quota: two raiders of the type the labs make, and the forecast by the correction; not the income",
+		function()
+			turn(0)
+			assert.is_true(raidertm:GuardLacks() > 0) -- no type known: the first lot tells it
+			raidertm:RaiderIs(PW)
+			assert.equal(108 - 54, raidertm:GuardLacks())
+			blob(7, 500, 300)
+			turn(30)
+			assert.equal(408 - 54, raidertm:GuardLacks())
+			forecasttm.NEED.fix = 1.5
+			assert.equal(558 - 54, raidertm:GuardLacks())
+			M.guard(M.unit("armpw"))
+			assert.equal(558 - 108, raidertm:GuardLacks())
+			raidertm.LEAK_QUOTA = false
+			assert.equal(150 - 108, raidertm:GuardLacks())
+		end
+	)
 
 	describe("the correction, at every finished minute", function()
 		local function minute(n, ...) -- the minute n: these leaks open together in its middle, none at its end
@@ -154,7 +160,7 @@ describe("SGO ForecastTM, the leaks to come", function()
 	end)
 
 	it("not with the constant and the black box off", function()
-		raidertm.RAIDS = false
+		raidertm.RAIDS, raidertm.LEAK_QUOTA = false, false
 		blob(7, 500, 300)
 		assert.same({ 0, 0 }, turn(0))
 	end)

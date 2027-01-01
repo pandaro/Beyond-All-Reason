@@ -837,8 +837,7 @@ end
 function TacticTM:pushLearns()
 	local most, known = self.FOUND.most, self:lookKnown()
 	if self.phase == "arrive" or most > 0 then
-		local share = most < known and most / known or most > 0 and 1 or 0
-		self.memory = ForecastTM.Corrected(self.memory, share)
+		self.memory = ForecastTM.Corrected(self.memory, ForecastTM.PartFound(most, known))
 	end
 end
 

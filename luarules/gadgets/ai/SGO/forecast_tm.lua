@@ -16,7 +16,7 @@ shard_include("debug_gm")
 --  forecast_need.lua: how much metal of raiders the leaks will ask for (leakneed);
 --  forecast_towers.lua: the tower of a smaller vote (towersmall).
 --With the black box off none of them counts anything, but the exchange, for the start of a push goes by its correction, and
---with RaiderTM.RAIDS the leaks, that the quota of the raiders is made of
+--with RaiderTM.LEAK_QUOTA the leaks, that the quota of the raiders is made of
 ForecastTM = class(Module)
 
 function ForecastTM:Name()
@@ -46,6 +46,12 @@ end
 --the one way an estimate learns from how it went: half of what it was and half of the last one, all of it the first time
 function ForecastTM.Corrected(before, last)
 	return before and (before + last) / 2 or last
+end
+
+--the part of the army of the enemy known that was found, 1 at most; with none known, 1 if any was: what the memory of the
+--pushes (TacticTM:pushLearns) and the one of the raids (RaiderTM:raidLearns) learn
+function ForecastTM.PartFound(found, known)
+	return found < known and found / known or found > 0 and 1 or 0
 end
 
 shard_include("forecast_exchange")

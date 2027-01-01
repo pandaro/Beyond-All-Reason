@@ -230,11 +230,11 @@ function ControlAM:MetalAt(x, z, which, air)
 	return foes, foes > 0 and oursAt(B, x, z, 0) or 0
 end
 
---only the enemies of MetalAt, as the army counts them; with ahead, the ones that may be there in so many seconds too,
---a dot of the radar at the speed it has now
-function ControlAM:FoesAt(x, z, ahead)
+--only the enemies of MetalAt, as the army counts them (or which: see foesAt); with ahead, the ones that may be there in so
+--many seconds too, a dot of the radar at the speed it has now
+function ControlAM:FoesAt(x, z, ahead, which)
 	local B = self:balance()
-	return foesAt(B, x, z, "army", 0, ahead or 0, B.FOES_DOT_V)
+	return foesAt(B, x, z, which or "army", 0, ahead or 0, B.FOES_DOT_V)
 end
 
 --an enemy known, but the unit ID but, may fire at x, z

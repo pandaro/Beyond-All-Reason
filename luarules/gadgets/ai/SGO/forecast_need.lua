@@ -3,7 +3,7 @@
 --the sum of the mean of the leaks so far and of the biggest one. RaiderTM makes its quota of it (guardWants), by the
 --correction: at every finished minute, the most metal of leaks open together in it, without the two raiders that are always
 --there, over the forecast at its start, half with the correction before (Corrected), never under 1. Worked out with
---RaiderTM.RAIDS, and for the black box: a line leakneed a minute
+--RaiderTM.LEAK_QUOTA, with RAIDS for the leaks open, and for the black box: a line leakneed a minute
 
 function ForecastTM:initNeed()
 	self.NEED = {
@@ -38,7 +38,7 @@ end
 --at every turn of RaiderTM, once the leaks are looked at
 function ForecastTM:NeedTurn(frame)
 	local raidertm, tactictm, NEED = self.ai.raidertm, self.ai.tactictm, self.NEED
-	if not (raidertm.RAIDS or DebugGM.BLACKBOX) then
+	if not (raidertm.RAIDS or raidertm.LEAK_QUOTA or DebugGM.BLACKBOX) then
 		return
 	end
 	local open = 0
@@ -111,7 +111,7 @@ function ForecastTM:needMinute(frame)
 		NEED.count > 0 and NEED.sum / NEED.count or 0,
 		NEED.most,
 		(raidertm:incomeWants()),
-		raidertm.RAIDS and "yes" or "no"
+		raidertm.LEAK_QUOTA and "yes" or "no"
 	)
 	DebugGM.BB(frame, self.teamId, "leakneed", text)
 end

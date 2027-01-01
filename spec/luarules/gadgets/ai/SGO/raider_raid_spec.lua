@@ -1,6 +1,6 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- raider_raid.lua (order 150, pandaro): the raid of what the team has over its defence. The map 3072 x 1536; our base at 128,
+-- raider_raid.lua (orders 150 and 151, pandaro): the raid of what the team has over its defence. The map 3072 x 1536; our base at 128,
 -- 640 and theirs at 2944, 640; our line at x 1000, theirs at x 2000. The searches are of the real PathGM, every cell open
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
@@ -11,6 +11,8 @@ describe("SGO raider_raid", function()
 	local M, world, raidertm, tactictm, signalsam, enemyam ---@type table, table, table, table, table, table
 	local list ---@type table[] the armpw of the group, 54 metal each, at 500, 640
 	local FOES ---@type table<string, number> "x z" -> the metal of the enemy that may fire there
+	local TOWERS ---@type number[][] x, z, range and metal of the ones known, over FOES
+	local army ---@type number the metal of the army of the enemy known
 	local PW ---@type table
 	local out ---@type boolean our push is out
 	local frame ---@type integer
@@ -69,22 +71,27 @@ describe("SGO raider_raid", function()
 		world.env.Game.mapSizeX, world.env.Game.mapSizeZ = 3072, 1536
 		world.grid:Init()
 		world.env.DebugGM.BLACKBOX = true
-		out, frame, FOES = true, 3000, {}
+		out, frame, FOES, TOWERS, army = true, 3000, {}, {}, 0
 		tactictm.Out = function()
 			return out
 		end
 		tactictm.Ahead = function(_, x)
 			return x - 1000
 		end
-		tactictm.holdAt = function()
-			return 0.5 -- the bar is 1
-		end
 		world.ai.controlam.EnemyWay = function()
 			return 1, 0, 2944, 640, true, 2816
 		end
-		world.ai.controlam.LocalRatio = function(_, x, z, _, force)
+		world.ai.controlam.FoesAt = function(_, x, z, _, which)
 			local theirs = FOES[x .. " " .. z] or 0
-			return theirs > 0 and force / theirs or math.huge, force, theirs
+			for _, TOWER in ipairs(which ~= "moving" and TOWERS or {}) do
+				if (x - TOWER[1]) ^ 2 + (z - TOWER[2]) ^ 2 <= TOWER[3] ^ 2 then
+					theirs = theirs + TOWER[4]
+				end
+			end
+			return theirs
+		end
+		enemyam.KnownMetal = function()
+			return army
 		end
 		world.enemyAhead = function(x)
 			return 2000 - x
@@ -136,7 +143,10 @@ describe("SGO raider_raid", function()
 			assert.same({ 6 * 54, 6 }, { raidertm:RaidersAlive() })
 			assert.is_true(list[1].raid and list[2].raid and list[3].raid and not list[4].raid)
 			assert.equal(list[4], raidertm.GUARDS[1])
-			assert.equal(1, #M.lines(" raid event=start raid=1 why=%- metal=162 units=3 home=162 keep=162 x=490 z=640 "))
+			assert.equal(
+				1,
+				#M.lines(" raid event=start raid=1 why=%- metal=162 units=3 home=162 keep=162 x=490 z=640 ")
+			)
 		end)
 
 		it("not with the constant off, nor without a line", function()
@@ -148,29 +158,32 @@ describe("SGO raider_raid", function()
 			assert.is_nil(raidertm.RAID)
 		end)
 
-		it("votes again only when what it has or what is known of their buildings changes", function()
-			local votes, raidVote = 0, raidertm.raidVote
-			raidertm.raidVote = function(...)
-				votes = votes + 1
-				return raidVote(...)
+		it(
+			"votes again only when what it has or what is known of their buildings changes, or while an army is why",
+			function()
+				local votes, raidVote = 0, raidertm.raidVote
+				raidertm.raidVote = function(...)
+					votes = votes + 1
+					return raidVote(...)
+				end
+				world.env.DebugGM.BLACKBOX = false
+				turn()
+				turn()
+				assert.equal(1, votes)
+				building(900, "armmex", 2500, 640, 5000)
+				turn()
+				turn()
+				assert.equal(3, votes)
+				FOES["2500 640"] = nil
+				assert.equal(cell(2500, 640), target())
+				assert.equal(4, votes)
 			end
-			world.env.DebugGM.BLACKBOX = false
-			turn()
-			turn()
-			assert.equal(1, votes)
-			building(900, "armmex", 2500, 640, 5000)
-			turn()
-			turn()
-			assert.equal(2, votes)
-			world.ai.forecasttm.NEED.open = 54
-			turn()
-			assert.equal(3, votes)
-		end)
+		)
 	end)
 
 	describe("the vote", function()
 		it("a bare extractor before one with a tower by it, as far", function()
-			building(900, "armmex", 2500, 400, 100)
+			building(900, "armmex", 2500, 400, 20)
 			building(901, "armmex", 2500, 880)
 			assert.equal(cell(2500, 880), target())
 		end)
@@ -192,18 +205,18 @@ describe("SGO raider_raid", function()
 			signalsam:StackIs(ALLIED, STACK)
 			assert.is_nil(turn())
 			assert.equal("stacks", raidertm.raidWhy)
-			building(901, "armmex", 1400, 1400, 200) -- worse
+			building(901, "armmex", 1400, 1400, 30) -- worse
 			assert.equal(cell(1400, 1400), target())
 			raidertm.RAID, world.ai.alliesam.DEAD[ALLIED] = nil, true
 			group(6)
 			assert.equal(cell(2500, 640), target())
 		end)
 
-		it("never where it does not win by the bar, with the metal that it has", function()
-			building(900, "armmex", 2500, 640, 4 * 54)
+		it("never with less than five times the enemy there, with the metal that it has", function()
+			building(900, "armmex", 2500, 640, 4 * 54 / 5 + 1)
 			assert.is_nil(turn())
 			assert.equal("loses", raidertm.raidWhy)
-			FOES["2500 640"] = 4 * 54 - 1
+			FOES["2500 640"] = 4 * 54 / 5 - 1
 			enemyam.staticVersion = enemyam.staticVersion + 1
 			assert.equal(cell(2500, 640), target())
 		end)
@@ -316,13 +329,15 @@ describe("SGO raider_raid", function()
 			destroyed(901)
 			assert.equal(cell(2500, 1200), target())
 			assert.equal(1, votes)
-			assert.equal(1, #M.lines(" raid event=done raid=1 how=done cell=%d+ secs=5.7 dealt=0 hurt=0 metal=216$"))
+			local text =
+				" raid event=done raid=1 how=done cell=%d+ secs=5.7 dealt=0 hurt=0 metal=216 celldealt=0 cellhurt=0 share=1.00$"
+			assert.equal(1, #M.lines(text))
 			assert.equal(1, #M.lines(" raid event=target raid=1 why=done "))
 		end)
 
 		it("another one when it does not win there any more", function()
 			building(902, "armmex", 2500, 1200)
-			FOES["2500 1200"] = 50
+			FOES["2500 1200"] = 10
 			assert.equal(cell(2500, 640), target())
 			FOES["2500 640"] = 900
 			assert.equal(cell(2500, 1200), target())
@@ -356,9 +371,183 @@ describe("SGO raider_raid", function()
 			end
 			assert.is_nil(raidertm.RAID)
 			assert.same({ 2 * 54, 2 }, { raidertm:RaidersAlive() })
-			local dealt = 25
-			assert.equal(1, #M.lines(" raid event=done raid=1 how=dead .* dealt=" .. dealt .. " hurt=27 metal=0$"))
-			assert.equal(1, #M.lines(" raid event=end raid=1 how=dead .* dealt=" .. dealt .. " hurt=27 targets=1$"))
+			local text =
+				" raid event=done raid=1 how=dead .* dealt=25 hurt=27 metal=0 celldealt=25 cellhurt=27 share=0.48$"
+			assert.equal(1, #M.lines(text))
+			assert.equal(
+				1,
+				#M.lines(" raid event=end raid=1 how=dead .* dealt=25 hurt=27 targets=1 expect=0 found=50 ")
+			)
+		end)
+	end)
+
+	describe("the enemy expected", function()
+		before_each(function()
+			building(900, "armmex", 2500, 640)
+		end)
+
+		local function kill() -- the raid, all of it
+			for _, behaviour in ipairs({ unpack(raidertm.RAID.UNITS) }) do
+				behaviour:OwnerDead()
+			end
+			assert.is_nil(raidertm.RAID)
+		end
+
+		it("two raiders go where nobody is expected, one alone does not", function()
+			raidertm.GUARDS = {}
+			group(4)
+			assert.equal(cell(2500, 640), target())
+			assert.same({ 2 * 54, 2 }, { raidertm:RaidForce() })
+			raidertm.RAID, raidertm.GUARDS = nil, {}
+			group(3)
+			assert.is_nil(turn())
+			assert.equal("units", raidertm.raidWhy)
+		end)
+
+		it("two raiders do not go against a tower known", function()
+			raidertm.GUARDS = {}
+			group(4)
+			TOWERS[1] = { 2500, 700, 300, 90 }
+			assert.is_nil(turn())
+			assert.equal("loses", raidertm.raidWhy)
+		end)
+
+		it("the one that fires at the road counts too, where no other road is", function()
+			world.costPaths["2500 640"] = { 1000, 640, 1500, 640, 2000, 640 }
+			TOWERS[1] = { 1500, 700, 200, 90 }
+			assert.is_nil(turn())
+			assert.equal("road", raidertm.raidWhy)
+			TOWERS[1][4] = 40
+			assert.equal(cell(2500, 640), target())
+			assert.equal(1, #M.lines(" known=1 expect=40 there=0 road=40 guess=0 memory=%-1.000 army=0 ratio=5.40$"))
+		end)
+
+		it("the next one is more after a raid dead on its road: what hit it, each once, of the army known", function()
+			army = 1000
+			SgoTeam.place(world, 910, "armpw", 1, 1500, 640, ENEMY)
+			SgoTeam.place(world, 911, "armmex", 1, 1500, 640, ENEMY) -- does not hit
+			world.ai.damageam = {
+				isHit = function()
+					return true
+				end,
+				metalOf = function()
+					return 10
+				end,
+			}
+			turn()
+			local HIT = {
+				Damage = function()
+					return 50
+				end,
+			}
+			for _ = 1, 3 do
+				raidertm:UnitDamaged(SgoTeam.engineUnit(world, list[1].id), SgoTeam.engineUnit(world, 910), HIT)
+			end
+			kill()
+			assert.equal(0.054, signalsam.raidMemory)
+			assert.equal(1, #M.lines(" raid event=end .* expect=0 found=54 foundunits=1 army=1000 memory=0.054$"))
+			-- 54 expected everywhere, 270 asked: over what is left, and no one asks for more raiders
+			local lacks = raidertm:GuardLacks()
+			raidertm.GUARDS = {}
+			group(6)
+			assert.is_nil(turn())
+			assert.equal("memory", raidertm.raidWhy)
+			assert.equal(lacks - 4 * 54, raidertm:GuardLacks()) -- the four dead are there again
+			raidertm.GUARDS = {}
+			group(7)
+			assert.equal(cell(2500, 640), target())
+			-- half with the last one, that met nobody
+			kill()
+			assert.equal(0.027, signalsam.raidMemory)
+		end)
+
+		it("a target with 50 done and 150 taken is worth a quarter of one never tried", function()
+			turn()
+			local before = raidertm.RAID.TARGET.vote
+			raidertm.RAID, raidertm.GUARDS = nil, {}
+			group(6)
+			signalsam:RaidHits(cell(2500, 640), 50, 150)
+			turn()
+			assert.is_true(math.abs(before / 4 - raidertm.RAID.TARGET.vote) < 1e-6)
+			raidertm.RAID, raidertm.GUARDS = nil, {}
+			group(6)
+			signalsam.RAID_DEALT[cell(2500, 640)] = 0
+			building(901, "armmex", 1400, 1400)
+			assert.equal(cell(1400, 1400), target())
+		end)
+	end)
+
+	describe("flees", function()
+		local function step() -- a turn, with the raid where it was told to go, of 150 at most
+			for n = 1, 4 do
+				local x, z = list[n]:Position()
+				local toX, toZ = list[n].lineX, list[n].lineZ
+				if toX then
+					local part = math.min(1, 150 / math.max(1, math.sqrt((toX - x) ^ 2 + (toZ - z) ^ 2)))
+					M.moveTo({ list[n] }, x + (toX - x) * part, z + (toZ - z) * part)
+				end
+			end
+			return target()
+		end
+
+		before_each(function()
+			building(900, "armmex", 2500, 640)
+			world.costPaths["2500 640"] = { 700, 640, 1000, 640, 1300, 640, 1600, 640, 1900, 640, 2200, 640 }
+		end)
+
+		it("from a tower that comes in sight ahead: another road, never in its range", function()
+			turn()
+			step()
+			TOWERS[1] = { 1300, 640, 300, 90 }
+			world.costPaths["2500 640"] = { 700, 900, 900, 1100, 1300, 1100, 1700, 1100, 2000, 900 }
+			for _ = 1, 20 do
+				assert.equal(cell(2500, 640), step())
+				for n = 1, 4 do
+					local x, z = list[n]:Position()
+					assert.is_true((x - 1300) ^ 2 + (z - 640) ^ 2 > 300 ^ 2)
+				end
+			end
+			assert.equal(
+				1,
+				#M.lines(" raid event=flee raid=1 at=ahead .* foes=90 towers=90 mobile=0 ratio=2.40 metal=216 units=4$")
+			)
+			assert.equal(1, #M.lines(" raid event=target raid=1 why=flees "))
+			assert.is_true((list[1]:Position()) > 2300)
+		end)
+
+		it("from an enemy that reaches where it is: to the closest place where it wins, then it votes again", function()
+			turn()
+			M.moveTo(list, 1300, 640, 1, 4)
+			local FOE = { 1500, 640, 300, 90 }
+			TOWERS[1] = FOE
+			assert.equal(cell(2500, 640), target())
+			local FLEE = raidertm.RAID.FLEE
+			assert.is_true((FLEE.x - 1500) ^ 2 + (FLEE.z - 640) ^ 2 > 300 ^ 2)
+			assert.same({ FLEE.x, FLEE.z }, { list[1].lineX, list[1].lineZ })
+			assert.equal(1, #M.lines(" raid event=flee raid=1 at=here "))
+			M.moveTo(list, FLEE.x, FLEE.z, 1, 4)
+			building(901, "armmex", 2500, 1200)
+			FOES["2500 640"] = 90
+			assert.equal(cell(2500, 1200), target())
+			assert.is_nil(raidertm.RAID.FLEE)
+			assert.equal(1, #M.lines(" raid event=fled raid=1 how=out secs=1.9 metal=216 units=4$"))
+			assert.equal(1, #M.lines(" raid event=done raid=1 how=flees "))
+		end)
+
+		it("in the turn of the hunt when an enemy that fires comes in sight by it, not one far", function()
+			enemyam.ENEMY_TEAMS = { [ENEMY] = true }
+			turn()
+			local function seen(id, x)
+				SgoTeam.place(world, id, "armpw", 1, x, 640, ENEMY)
+				raidertm:UnitEnteredLos(id, ENEMY, world.ai.allyId, PW.defId)
+			end
+			seen(910, 2900)
+			assert.is_false(raidertm.RAID.alarm)
+			seen(911, 700)
+			assert.is_true(raidertm.RAID.alarm)
+			TOWERS[1] = { 700, 640, 300, 90 }
+			raidertm:raidHunt(frame + 15)
+			assert.truthy(raidertm.RAID.FLEE)
 		end)
 	end)
 
@@ -390,20 +579,24 @@ describe("SGO raider_raid", function()
 	end)
 
 	describe("the black box", function()
-		it("once a minute with the push out, why no raid starts, and the metal missing for the best target", function()
-			turn()
-			assert.equal(1, #M.lines(" raid event=no why=target home=324 keep=108 cell=0 missing=%-1$"))
-			building(900, "armmex", 2500, 640, 540)
-			turn()
-			assert.equal(1, #M.lines(" raid event=no "))
-			frame = frame + 1800
-			turn()
-			local i = cell(2500, 640)
-			assert.equal(1, #M.lines(" raid event=no why=loses home=324 keep=108 cell=" .. i .. " missing=324$"))
-			out, frame = false, frame + 1800
-			turn()
-			assert.equal(2, #M.lines(" raid event=no "))
-		end)
+		it(
+			"once a minute with the push out, why no raid starts, and what it has over what it expects at the best target",
+			function()
+				turn()
+				assert.equal(1, #M.lines(" raid event=no why=target home=324 keep=108 metal=216 units=4 cell=0$"))
+				building(900, "armmex", 2500, 640, 540)
+				turn()
+				assert.equal(1, #M.lines(" raid event=no "))
+				frame = frame + 1800
+				turn()
+				local text = " raid event=no why=loses home=324 keep=108 metal=216 units=4 cell=" .. cell(2500, 640)
+				text = text .. " expect=540 there=540 road=0 guess=0 memory=%-1.000 army=0 ratio=0.40 most=0.40$"
+				assert.equal(1, #M.lines(text))
+				out, frame = false, frame + 1800
+				turn()
+				assert.equal(2, #M.lines(" raid event=no "))
+			end
+		)
 
 		it("of every leak the raid that was out and the raiders at home when it started, and what it did", function()
 			building(900, "armmex", 2500, 640)

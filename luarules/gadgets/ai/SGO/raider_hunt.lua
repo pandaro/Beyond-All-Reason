@@ -155,9 +155,10 @@ function RaiderTM:RaiderDead(behaviour)
 end
 
 --the turn of the hunt (SCHEDULE of ai.lua; order 115, pandaro), more often than the one of the army: a new MOVE to every
---unit that hunts already. Who goes, to which leak and how many are of the turn of the army
+--unit that hunts already, and the raid that flees or has an enemy new to it (raidHunt). Who goes, to which leak and how many are of the turn of the army
 function RaiderTM:Hunt()
 	local frame = spGetGameFrame()
+	self:raidHunt(frame)
 	local LINE, BLOB = self.LINE, self:LeakPrey()
 	if LINE and BLOB then
 		self:huntPlaces(LINE, BLOB, frame, false)

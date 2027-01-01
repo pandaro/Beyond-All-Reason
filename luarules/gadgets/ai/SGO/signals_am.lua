@@ -44,6 +44,10 @@ function SignalsAM:Init()
 	--order 150: where the army of every team of SGO is, its middle, nil without one (ArmyAt); and the targets of its push (StackIs)
 	self.ARMY_X, self.ARMY_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
 	self.STACKS = {} ---@type table<integer, table[]> team -> its TacticTM.STACK
+	--order 151: what the raids of the alliance learned (RaidLearns), nil before the end of the first; and the metal of the
+	--damage that they did and took while the cell was their target (RaidHits)
+	self.raidMemory = nil ---@type number?
+	self.RAID_DEALT, self.RAID_HURT = {}, {} ---@type table<integer, number?>, table<integer, number?> cell -> metal
 	self.T2_LAB = {} ---@type table<integer, boolean?> team of SGO -> it has an advanced lab, or a builder took one
 	self.airTeam = nil ---@type integer|false|nil the team that starts with the lab of planes (AirTeam); nil before the draw
 	self.TEAM_PLACES = {} ---@type table<integer, table?> team of SGO -> what it told of its places (teamPlaces)
@@ -209,6 +213,23 @@ function SignalsAM:InStacks(i) --the cell i is a target of the push of a team al
 		end
 	end
 	return false
+end
+
+-- the raids (raider_raid.lua; order 151, pandaro), of all the teams together
+
+function SignalsAM:RaidLearns(memory) --a raid is over: the part of the army of the enemy known that a raid finds, 0 to 1
+	self.raidMemory = memory
+end
+
+function SignalsAM:RaidHits(i, dealt, hurt) --of a raid that has the cell i for target, wherever it is; it never fades
+	self.RAID_DEALT[i] = (self.RAID_DEALT[i] or 0) + dealt
+	self.RAID_HURT[i] = (self.RAID_HURT[i] or 0) + hurt
+end
+
+--the metal done over the one done and taken with the cell i for target, 1 with neither; and the two
+function SignalsAM:RaidShare(i)
+	local dealt, hurt = self.RAID_DEALT[i] or 0, self.RAID_HURT[i] or 0
+	return dealt + hurt > 0 and dealt / (dealt + hurt) or 1, dealt, hurt
 end
 
 -- the advanced labs of the teams, for the gifts of the others (LabsTM)
