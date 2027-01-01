@@ -56,6 +56,7 @@ function ControlAM:Init()
 	self:initQuota() --order 83: the territory and the quotas (control_quota.lua)
 	self:initSafe() --control_safe.lua
 	self:initKnown() --control_known.lua
+	self:initEnemyLine() --control_line.lua
 end
 
 function ControlAM:Update() --the steps owed since the last turn, the lengths on foot, the extractors held (order 83), the boldness
@@ -515,3 +516,4 @@ end
 shard_include("control_quota")
 shard_include("control_safe")
 shard_include("control_known")
+shard_include("control_line")

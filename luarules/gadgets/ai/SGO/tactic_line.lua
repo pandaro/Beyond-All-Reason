@@ -11,7 +11,7 @@
 --metal of its army, as if it were there, with our towers and allies there, over the enemy that may fire there within the
 --seconds the army takes to come, not under holdRatio (fallenLook, once a turn). Under it the point is out for good. All
 --the teams read the same answer (SignalsAM.FALLEN). Not one reclaimed, given or upgraded, nor one of an ally not of SGO.
---A point is on
+--The algorithm is of FrontLine, the same for the line of the enemy (order 150). A point is on
 --the line if no other point is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a
 --ahead of it is at least a across. The line joins them in order across, and its two ends go on across to the edge of
 --the map. It is cut across, a section a team (order 43; order 88, makeCuts): a team on a side has the line up to the
@@ -36,6 +36,8 @@
 --its first one. So the two overlap, and no stretch is of nobody; where both have a point of their own ahead (their
 --lines are not the same there) each has at least the section it has without the points (makeLine). The first team
 --begins at the edge of the map, the last one ends there
+
+shard_include("front_line")
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
@@ -246,18 +248,8 @@ function TacticTM:Ahead(x, z)
 	return self:aheadOfLine(x, z)
 end
 
-function TacticTM:aheadOfLine(x, z) --of the line as it is now (Ahead); it has a point at least
-	local LX, LZ, wayX, wayZ = self.LINE_X, self.LINE_Z, self.wayX, self.wayZ
-	local across, last = z * wayX - x * wayZ, self.lineCount - 1
-	for n = 1, last do
-		local ax, az, bx, bz = LX[n], LZ[n], LX[n + 1], LZ[n + 1]
-		local from, to = az * wayX - ax * wayZ, bz * wayX - bx * wayZ
-		if across <= to or n == last then
-			local s = to > from and math.max(0, math.min(1, (across - from) / (to - from))) or 0
-			return (x - ax - s * (bx - ax)) * wayX + (z - az - s * (bz - az)) * wayZ
-		end
-	end
-	return 0
+function TacticTM:aheadOfLine(x, z) --of the line as it is now (Ahead)
+	return FrontLine.Ahead(self.LINE_X, self.LINE_Z, self.lineCount, self.wayX, self.wayZ, x, z)
 end
 
 --x, z is behind the line of the alliance (order 41), at the same across: true on our side of it (toward our starts),
@@ -319,10 +311,7 @@ function TacticTM:LineEvent(unit)
 end
 
 local function isPoint(CARD) --a building of the alliance is a point of the line
-	local UNIT = CARD.UNIT
-	return CARD.finished
-		and CARD.x
-		and (UNIT.category == "mex" or UNIT.category == "turret" and Toolbox.GuardRange(UNIT) > 0)
+	return CARD.finished and CARD.x and FrontLine.IsPoint(CARD.UNIT)
 end
 
 --a building of the team is dead, if it was a point on the line of the alliance and was destroyed: with no health left,
@@ -482,33 +471,11 @@ function TacticTM:commanderPoints()
 	return count
 end
 
---the points on the line, in ON in order across: no other point ahead within 45 degrees; how many
-function TacticTM:onLine(count)
-	local XS, ZS, ON, ACROSS = self.POINT_X, self.POINT_Z, self.ON, self.ACROSS
-	local wayX, wayZ = self.wayX, self.wayZ
-	local on = 0
-	for p = 1, count do
-		local front = true
-		for q = 1, count do
-			local dx, dz = XS[q] - XS[p], ZS[q] - ZS[p]
-			local ahead = dx * wayX + dz * wayZ
-			if ahead > 0 and math.abs(dz * wayX - dx * wayZ) < ahead then
-				front = false
-				break
-			end
-		end
-		if front then
-			on = on + 1
-			ON[on] = p
-		end
-		ACROSS[p] = ZS[p] * wayX - XS[p] * wayZ
-	end
-	Toolbox.ClearTail(ON, on)
-	Toolbox.ClearTail(ACROSS, count)
-	table.sort(ON, function(a, b)
-		return ACROSS[a] < ACROSS[b] or ACROSS[a] == ACROSS[b] and a < b
-	end)
-	return on
+--the line of the first count points, its two ends on the edge, and the ones on it in ON; how many points it is of
+function TacticTM:joinPoints(count)
+	local XS, ZS, ON, wayX, wayZ = self.POINT_X, self.POINT_Z, self.ON, self.wayX, self.wayZ
+	local on = FrontLine.On(XS, ZS, count, wayX, wayZ, ON, self.ACROSS)
+	return FrontLine.Join(self.ai.gridgm, XS, ZS, ON, on, wayX, wayZ, self.LINE_X, self.LINE_Z)
 end
 
 function TacticTM:markOnLine() --the buildings whose points are in ON now, in ON_LINE
@@ -522,48 +489,6 @@ function TacticTM:markOnLine() --the buildings whose points are in ON now, in ON
 			ON_LINE[id] = true
 		end
 	end
-end
-
---how far from x, z along dx, dz to the edge of the map (just inside it)
-function TacticTM:toEdge(x, z, dx, dz)
-	local grid = self.ai.gridgm
-	local far = math.huge
-	local maxX, maxZ = grid.elmoMapSizeX - 1, grid.elmoMapSizeZ - 1
-	if dx > 0 then
-		far = math.min(far, (maxX - x) / dx)
-	elseif dx < 0 then
-		far = math.min(far, (1 - x) / dx)
-	end
-	if dz > 0 then
-		far = math.min(far, (maxZ - z) / dz)
-	elseif dz < 0 then
-		far = math.min(far, (1 - z) / dz)
-	end
-	return math.max(far, 0)
-end
-
---the line: the points on it in order across, the two ends on the edge; how many points
-function TacticTM:joinLine(on)
-	local LX, LZ = self.LINE_X, self.LINE_Z
-	local count = 0
-	if on > 0 then
-		local acrossX, acrossZ = -self.wayZ, self.wayX
-		local first, last = self.ON[1], self.ON[on]
-		local x, z = self.POINT_X[first], self.POINT_Z[first]
-		local far = self:toEdge(x, z, -acrossX, -acrossZ)
-		LX[1], LZ[1], count = x - far * acrossX, z - far * acrossZ, 1
-		for n = 1, on do
-			count = count + 1
-			LX[count], LZ[count] = self.POINT_X[self.ON[n]], self.POINT_Z[self.ON[n]]
-		end
-		x, z = self.POINT_X[last], self.POINT_Z[last]
-		far = self:toEdge(x, z, acrossX, acrossZ)
-		count = count + 1
-		LX[count], LZ[count] = x + far * acrossX, z + far * acrossZ
-	end
-	Toolbox.ClearTail(LX, count)
-	Toolbox.ClearTail(LZ, count)
-	return count
 end
 
 --the edge between the section of the team and the one of other (order 88, see the top): from the start across from to the
@@ -677,7 +602,7 @@ function TacticTM:makeLine()
 	self.pointCount, self.lineCount, self.homeCount = 0, 0, 0
 	if self:lineWay() then
 		self.pointCount = self:linePoints()
-		self.lineCount = self:joinLine(self:onLine(self.pointCount))
+		self.lineCount = self:joinPoints(self.pointCount)
 		self:markOnLine()
 		local before, after = self:makeCuts() --without the points ahead: the same line for every team of the alliance
 		self:allyCuts()
@@ -692,7 +617,7 @@ function TacticTM:makeLine()
 			local low = before and (self:commanderAhead(before) or self:pushAhead(before)) and self.cutLow
 			local high = after and (self:commanderAhead(after) or self:pushAhead(after)) and self.cutHigh
 			self.pointCount = points
-			self.lineCount = self:joinLine(self:onLine(points))
+			self.lineCount = self:joinPoints(points)
 			self:makeCuts()
 			self.cutLow = low and math.min(low, self.cutLow) or self.cutLow
 			self.cutHigh = high and math.max(high, self.cutHigh) or self.cutHigh

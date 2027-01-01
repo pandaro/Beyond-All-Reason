@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("front_line")
 shard_include("debug_gm")
 shard_include("schedule")
 shard_include("players")
@@ -825,6 +826,7 @@ end
 function EnemyAM:static() --the buildings seen, until they die: only the events change it
 	self.STATICS = {} ---@type table<integer, table?> unit ID -> BUILDING
 	self.staticVersion = 0 ---@type integer another number when ENEMY_STATIC or UNKNOWN_STATIC changes
+	self.pointVersion = 0 ---@type integer another number when a point of the line of the enemy comes or goes (ControlAM)
 	self.towerChanges = 0 ---@type integer the armed buildings that came to STATICS or left it so far (towerChanged)
 	self.ENEMY_STATIC = self.ai.gridgm:NewLayer(resetStatic)
 end
@@ -854,7 +856,7 @@ function EnemyAM:addStatic(unitID, UNIT, team) --once
 	self.ENEMY_STATIC:Mark(i)
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
 	CELL.metal = CELL.metal + UNIT.metalCost
-	self:staticChanged()
+	self:staticChanged(UNIT)
 	self:AddStaticThreat(BUILDING)
 end
 
@@ -867,7 +869,7 @@ function EnemyAM:removeStatic(unitID)
 	self.STATICS[unitID] = nil
 	self:towerChanged(BUILDING.UNIT)
 	self:offBase(BUILDING.team, unitID)
-	self:staticChanged()
+	self:staticChanged(BUILDING.UNIT)
 	self:RemoveStaticThreat(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
 	for n, OTHER in ipairs(CELL.BUILDINGS) do
@@ -885,8 +887,11 @@ end
 
 local MAX_VERSION = Toolbox.MAX_VERSION
 
-function EnemyAM:staticChanged()
+function EnemyAM:staticChanged(UNIT) --UNIT: a building of that type came or went; nil: a dot of the radar
 	self.staticVersion = self.staticVersion % MAX_VERSION + 1
+	if UNIT and FrontLine.IsPoint(UNIT) then
+		self.pointVersion = self.pointVersion % MAX_VERSION + 1
+	end
 end
 
 -- UNKNOWN_STATIC: the dots of the radar that never moved. What moves once is mobile until it dies, even if the radar loses it

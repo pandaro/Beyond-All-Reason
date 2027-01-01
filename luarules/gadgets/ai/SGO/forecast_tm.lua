@@ -8,6 +8,7 @@ shard_include("debug_gm")
 --  forecast_exchange.lua: the exchange of a push and of a fight on the line (lines forecast, pushlook);
 --  forecast_target.lua: the target of a push with the exchange in its vote (targetways);
 --  forecast_incoming.lua: the enemy groups that come to our line (incoming);
+--  forecast_crossing.lua: who passes the line of the enemy toward us (crossing);
 --  forecast_labs.lua: the share of the army while the level 2 is made (t2gap);
 --  forecast_builders.lua: the place and the road of a builder (placelook);
 --  forecast_raiders.lua: where the group of raiders meets a leak (intercept);
@@ -33,6 +34,7 @@ function ForecastTM:Init()
 	self:initExchange()
 	self:initTarget()
 	self:initIncoming()
+	self:initCrossing()
 	self:initGap()
 	self:initMeet()
 	self:initLeakVote()
@@ -46,6 +48,7 @@ end
 shard_include("forecast_exchange")
 shard_include("forecast_target")
 shard_include("forecast_incoming")
+shard_include("forecast_crossing")
 shard_include("forecast_labs")
 shard_include("forecast_builders")
 shard_include("forecast_raiders")

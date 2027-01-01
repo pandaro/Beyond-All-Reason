@@ -951,6 +951,9 @@ local function newAI(world)
 	ai.buildgm = newBuildGM(world)
 	ai.mapgm = newMapGM(world)
 	ai.ecoam = withEco(world, ai, {
+		isOurs = function(_, team)
+			return team == SgoTeam.TEAM
+		end,
 		StartOf = function(_, teamId)
 			local POS = world.starts[teamId]
 			return POS and world.grid:RawPosToIndex(POS.x, POS.z)
@@ -1039,6 +1042,9 @@ local function newAI(world)
 		end,
 		Alliances = function()
 			return world.alliances or 2
+		end,
+		EnemyAhead = function(_, x, z) -- the line of the enemy (control_line.lua): world.enemyAhead(x, z), nil with no line
+			return world.enemyAhead and world.enemyAhead(x, z)
 		end,
 	}
 	-- the turrets of the alliance (TURRET: id, UNIT) and whether an ally makes planes
@@ -2174,6 +2180,9 @@ function SgoTeam.military()
 		end,
 		Alliances = function()
 			return world.alliances or 2
+		end,
+		EnemyAhead = function(_, x, z) -- the line of the enemy (control_line.lua): world.enemyAhead(x, z), nil with no line
+			return world.enemyAhead and world.enemyAhead(x, z)
 		end,
 	})
 	world.ai.scoutedam = withCovered(world, {

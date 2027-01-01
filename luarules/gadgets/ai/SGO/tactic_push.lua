@@ -194,6 +194,7 @@ function TacticTM:armyTurn(frame)
 	self:fallenLines()
 	self:boldnessLine(frame)
 	self.ai.forecasttm:IncomingTurn(frame)
+	self.ai.forecasttm:CrossTurn(frame)
 	self:frontsTurn(frame)
 end
 
