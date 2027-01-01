@@ -25,6 +25,18 @@ describe("SGO military_rez", function()
 		world.DEFS[world.ids.armrectr].canResurrect = true
 	end)
 
+	it(
+		"the line has the metal and the energy of the objects of the map, and of our cells and the contested (order 153)",
+		function()
+			world.objects = { [1] = { 10, 200 }, [2] = { 5, 0 }, [3] = { 100, 7 }, [4] = { 1000, 1000 } }
+			local STATES = { "ours", "contested", "enemy", "neutral" }
+			world.ai.controlam.TerritoryAt = function(_, class, i)
+				return class == "G" and STATES[i] or "neutral"
+			end
+			assert.matches(" map_metal=1115 map_energy=1207 ours_metal=15 ours_energy=200$", militarytm:RezText())
+		end
+	)
+
 	describe("how many", function()
 		it("one every 7 units of the squads of the network with few wrecks and no income, every 5 with many", function()
 			M.army(15)

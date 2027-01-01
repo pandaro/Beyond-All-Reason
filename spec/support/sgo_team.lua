@@ -965,6 +965,18 @@ local function newAI(world)
 		WreckMetal = function()
 			return world.wreckRez or 0, world.wreckReclaim or 0
 		end,
+		-- the objects of the map that are no wrecks: world.objects[i] = { metal, energy }
+		Ground = function(_, i)
+			local OBJECT = world.objects and world.objects[i] or { 0, 0 }
+			return OBJECT[1], OBJECT[2]
+		end,
+		GroundSum = function()
+			local metal, energy = 0, 0
+			for _, OBJECT in pairs(world.objects or {}) do
+				metal, energy = metal + OBJECT[1], energy + OBJECT[2]
+			end
+			return metal, energy
+		end,
 		-- the metal in the wrecks of a cell: world.wrecks[i] = { rez, reclaim }
 		Wrecks = function(_, i)
 			local WRECK = world.wrecks and world.wrecks[i]

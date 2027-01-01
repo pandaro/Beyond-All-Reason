@@ -17,7 +17,8 @@
 --energy short (EconomyTM:EnergyShort); else on.
 --The black box has a line rez every minute (RezText): the rez alive,
 --wanted, ALT on or off and why, the metal in the wrecks, the FIGHTs given and the metal of the units resurrected (the
---UnitCreated of a unit whose builder is a rez of ours: a rez builds nothing else). What a rez reclaims the engine does
+--UnitCreated of a unit whose builder is a rez of ours: a rez builds nothing else); order 153, the metal and the energy of
+--the other objects of the map (EcoAM:Ground), of all of it and of the cells ours or contested now. What a rez reclaims the engine does
 --not tell: only the rate of a unit now (GetUnitResources), no total
 
 --TEMPORARY, the numbers of the rez (the user: 1 every 7 to 1 every 5 units of the army, 10 at most)
@@ -86,11 +87,26 @@ function MilitaryTM:RezAlt(support, x, z)
 	return true, "on"
 end
 
+function MilitaryTM:groundOurs() --the metal and the energy of the objects of the map in the cells ours or contested now
+	local ecoam, controlam = self.ai.ecoam, self.ai.controlam
+	local oursMetal, oursEnergy = 0, 0
+	for i = 1, self.ai.gridgm.gridArea do
+		local metal, energy = ecoam:Ground(i)
+		if metal > 0 or energy > 0 then
+			local territory = controlam:TerritoryAt("G", i)
+			if territory == "ours" or territory == "contested" then
+				oursMetal, oursEnergy = oursMetal + metal, oursEnergy + energy
+			end
+		end
+	end
+	return oursMetal, oursEnergy
+end
+
 --the line rez of the black box (planEnd, every minute): the rez alive (the layers too) and wanted (RezWant of the
 --networks of the rez of our labs), by the why of their last ALT, the metal in the wrecks of the map (EcoAM), the FIGHTs
 --given since the last line and the metal resurrected since the start; order 59: the rez that reclaims (0 or 1) and its
 --RECLAIMs given since the last line (what it reclaimed the engine does not tell); order 95: heals, the wounded of the
---line taken since the start
+--line taken since the start; order 153: map_, of all the map, and ours_ (groundOurs)
 function MilitaryTM:RezText()
 	local WHY = self.REZ_WHY
 	for why in pairs(WHY) do
@@ -115,11 +131,13 @@ function MilitaryTM:RezText()
 		end
 	end
 	local rez, reclaim = self.ai.ecoam:WreckMetal()
+	local mapMetal, mapEnergy = self.ai.ecoam:GroundSum()
+	local oursMetal, oursEnergy = self:groundOurs()
 	local counts = self.counts
 	local fights, reclaims = counts.rezFights - self.rezFightsLine, counts.reclaims - self.reclaimsLine
 	self.rezFightsLine, self.reclaimsLine = counts.rezFights, counts.reclaims
 	return string.format(
-		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d reclaimer=%d reclaims=%d heals=%d",
+		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d reclaimer=%d reclaims=%d heals=%d map_metal=%d map_energy=%d ours_metal=%d ours_energy=%d",
 		alive,
 		want,
 		WHY.on or 0,
@@ -134,7 +152,11 @@ function MilitaryTM:RezText()
 		self.rezMetal,
 		self:Reclaimer() and 1 or 0,
 		reclaims,
-		counts.rezHeals
+		counts.rezHeals,
+		mapMetal,
+		mapEnergy,
+		oursMetal,
+		oursEnergy
 	)
 end
 

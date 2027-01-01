@@ -4,7 +4,7 @@ shard_include("schedule")
 
 --what the teams of SGO of the alliance share about the economy: the anchor of every team (ControlAM), the starts, and who
 --has every metal spot; and the metal in the wrecks on the map, by cell of GridGM (order 30: how many rez,
---MilitaryTM:RezWant; for the others too: Wrecks, WreckMetal). For one of them, what stands on a place or who arrives
+--MilitaryTM:RezWant; for the others too: Wrecks, WreckMetal), and in its other objects (eco_ground.lua). For one of them, what stands on a place or who arrives
 --there first (TakenBy, PromisedFirst, SpotTaken), and the work near a unit that repairs (WorkNear), read when asked
 EcoAM = class(Module)
 
@@ -49,9 +49,11 @@ function EcoAM:Init()
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self:wreckInit()
+	self:groundInit()
 end
 
-function EcoAM:Update() --the steps owed since the last turn
+function EcoAM:Update() --what was born on the ground, and the steps owed since the last turn
+	self:lookGround()
 	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
 		self:step()
 	end
@@ -140,6 +142,8 @@ end
 function EcoAM:WreckMetal() --the metal in the wrecks of the map: resurrectable, only to reclaim
 	return self.WRECK.rezMetal, self.WRECK.reclaimMetal
 end
+
+shard_include("eco_ground")
 
 -- what the others ask
 
