@@ -7,8 +7,8 @@ shard_include("schedule")
 --TacticTM (tactic_leak.lua). It is the only answer to who passes the line: no unit of the line, of a push, or on its way
 --to the line goes, not even with the enemy in the base.
 --The quota (guardWants, order 116, pandaro) is metal: a part of the metal that comes in, whatever the enemy has; with
---LEAK_QUOTA (order 150, pandaro), whatever comes in, two raiders of the type that the labs make now (Pair) and the leaks foretold by
---their correction (ForecastTM:LeakForecast, LeakFix). A raider of any level counts for what it costs. Under it (the dead are replaced) the labs make raiders (GuardLacks,
+--LEAK_QUOTA (order 150, pandaro), whatever comes in, two raiders of the type that the labs make now (Pair) and the leaks foretold,
+--ForecastTM:LeakForecast. A raider of any level counts for what it costs. Under it (the dead are replaced) the labs make raiders (GuardLacks,
 --LabsTM:guardLot) and the ones that come out join the group (GuardOpen, RaiderB.Takes); who is in the line never
 --does. With the income down no more are made, and nobody leaves the group.
 --Where it goes (guardChoose). A leak is ours if it is across in our section (InPart; where two sections overlap, of both).
@@ -33,7 +33,7 @@ local GUARD_KEY = Toolbox.GUARD_KEY
 local QUOTA_SECONDS = 15 --of the metal income, the quota: a quarter of what comes in in a minute (pandaro)
 local BIGGEST_LEAK = 0 --@tune 0 1 1: of our leaks the group goes to the biggest, 0: to the closest (order 150)
 local RAIDS = 1 --@tune 0 1 1: what is over the defence raids (orders 150 and 151)
-local LEAK_QUOTA = 0 --@tune 0 1 1: the quota is made of the leaks; 0: of the income (order 150)
+local LEAK_QUOTA = 1 --@tune 0 1 1: the quota is made of the leaks; 0: of the income (orders 150 and 151)
 local WAIT_PART = 0.5 --of the way from the base to the front, where it waits (pandaro)
 
 local HUGE = math.huge
@@ -255,9 +255,8 @@ function RaiderTM:incomeWants() --the quota by the metal income, and that income
 	return income * QUOTA_SECONDS, income
 end
 
-function RaiderTM:ForecastQuota() --the quota by the leaks (order 150)
-	local forecasttm = self.ai.forecasttm
-	return self:Pair() + forecasttm:LeakForecast() * forecasttm:LeakFix()
+function RaiderTM:ForecastQuota() --the quota by the leaks (orders 150 and 151)
+	return self:Pair() + (self.ai.forecasttm:LeakForecast())
 end
 
 --the metal of raiders wanted. With LEAK_QUOTA and no raider made yet, huge: two of a type not known, that the first lot tells

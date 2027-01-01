@@ -87,7 +87,7 @@ describe("SGO ForecastTM, the leaks to come", function()
 	end)
 
 	it(
-		"the quota: two raiders of the type the labs make, and the forecast by the correction; not the income",
+		"the quota: two raiders of the type the labs make, and the forecast, not by the correction nor the income",
 		function()
 			turn(0)
 			assert.is_true(raidertm:GuardLacks() > 0) -- no type known: the first lot tells it
@@ -97,9 +97,9 @@ describe("SGO ForecastTM, the leaks to come", function()
 			turn(30)
 			assert.equal(408 - 54, raidertm:GuardLacks())
 			forecasttm.NEED.fix = 1.5
-			assert.equal(558 - 54, raidertm:GuardLacks())
+			assert.equal(408 - 54, raidertm:GuardLacks())
 			M.guard(M.unit("armpw"))
-			assert.equal(558 - 108, raidertm:GuardLacks())
+			assert.equal(408 - 108, raidertm:GuardLacks())
 			raidertm.LEAK_QUOTA = false
 			assert.equal(150 - 108, raidertm:GuardLacks())
 		end
@@ -116,11 +116,12 @@ describe("SGO ForecastTM, the leaks to come", function()
 			gone()
 			turn(base + 930)
 			turn(base + MINUTE)
-			return forecasttm:LeakFix()
+			return forecasttm.NEED.fix
 		end
 
 		before_each(function()
 			raidertm:RaiderIs(PW) -- two are 108
+			world.env.DebugGM.BLACKBOX = true
 			turn(0)
 		end)
 

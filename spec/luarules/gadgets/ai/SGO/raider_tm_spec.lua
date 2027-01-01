@@ -100,7 +100,11 @@ describe("SGO raider_tm", function()
 		end
 	)
 
-	describe("the quota", function()
+	describe("the quota by the income, with LEAK_QUOTA off", function()
+		before_each(function()
+			raidertm.LEAK_QUOTA = false
+		end)
+
 		local function lacks(perSecond) -- with this income: the metal it lacks, if one that comes out joins
 			income = perSecond
 			return { raidertm:GuardLacks(), raidertm:GuardOpen() }
@@ -504,6 +508,7 @@ describe("SGO raider_tm", function()
 	end)
 
 	it("writes a line guard a minute", function()
+		raidertm.LEAK_QUOTA = false
 		world.frame, income = 1800, 14.5
 		look(1800)
 		look(2000)
