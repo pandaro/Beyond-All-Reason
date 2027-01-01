@@ -109,7 +109,7 @@ end
 --safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
 --x, z; nil if none. A line towervote. With the
 --black box, the sums of the line towertry: reach and unsafe by cell (and why unsafe: SafeTo), room and noplace by
---pair (order 45), and the milliseconds of the vote, of the roads and of the places (lap)
+--pair (order 45), and the milliseconds of the vote, of the roads and of the places (lap); of a static shadowVote, too
 function StaticTM:LineTower(builder, urgent)
 	local start = DebugGM.BLACKBOX and spGetTimerMicros() or nil
 	local own = self.ai.builderstm:Expands(builder) and self:expanderTower(builder) or nil ---@type integer?
@@ -145,6 +145,9 @@ function StaticTM:LineTower(builder, urgent)
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 				mark = self:lap("placeMs", mark)
 				if key then
+					if bb and not own then
+						self:shadowVote(builder, V)
+					end
 					self:voteLine(n, count, urgent, builder)
 					if bb then
 						TRY.made = TRY.made + 1
@@ -573,5 +576,6 @@ end
 
 shard_include("static_vote")
 shard_include("static_light")
+shard_include("static_shadow")
 shard_include("static_big")
 shard_include("static_air")

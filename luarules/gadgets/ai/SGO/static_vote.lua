@@ -73,7 +73,11 @@ function StaticTM:initVote() --tables used again by every vote
 	self.ownCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the place the tower covers (PushTower, PairTower)
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
+	--for shadowVote: the part of the traffic on our section on its cells not covered (treadCells), and of the red extractors
+	--the ones not covered (redExtractors)
+	self.treadNeed, self.mexNeed = 0, 0 ---@type number, number
 	self:initLight() --static_light.lua
+	self:initShadow() --static_shadow.lua
 end
 
 -- the candidates
@@ -187,20 +191,21 @@ end
 function StaticTM:treadCells()
 	local staticam, grid, XS, ZS, VS = self.ai.staticam, self.ai.gridgm, self.TREAD_X, self.TREAD_Z, self.TREAD_V
 	local CELLS, cells = self.ai.tactictm:LineCells()
-	local count, most = 0, 0
+	local count, most, open, all = 0, 0, 0, 0
 	for n = 1, cells do
 		local POS = grid.CELLS[CELLS[n]].POS
 		local metal = staticam:TrafficMetal(CELLS[n])
+		all = all + metal
 		if metal > 0 and not self.ai.alliesam:Covered(self.teamId, "G", POS.x, POS.z, true) then
 			count = count + 1
 			XS[count], ZS[count], VS[count] = POS.x, POS.z, metal
-			most = math.max(most, metal)
+			most, open = math.max(most, metal), open + metal
 		end
 	end
 	for k = 1, count do
 		VS[k] = VS[k] / most
 	end
-	self.treadCount = count
+	self.treadCount, self.treadNeed = count, all > 0 and open / all or 0
 end
 
 --wet: a torpedo launcher, that covers only what is in the water; as in the items below
@@ -217,7 +222,7 @@ end
 --the extractors and geothermals of ours not covered and red in MEX_X, MEX_Z (see the top); how many
 function StaticTM:redExtractors()
 	local buildingstm, alliesam = self.ai.buildingstm, self.ai.alliesam
-	local spots, count = buildingstm:SpotCount(), 0
+	local spots, count, red = buildingstm:SpotCount(), 0, 0
 	for k = 1, spots + buildingstm:GeoCount() do
 		local x, z ---@type number?, number?
 		if k <= spots then
@@ -225,12 +230,15 @@ function StaticTM:redExtractors()
 		else
 			x, z = buildingstm:Geo(k - spots)
 		end
-		if x and self:isRed(x, z) and not alliesam:Covered(self.teamId, "G", x, z) then
-			count = count + 1
-			self.MEX_X[count], self.MEX_Z[count] = x, z
+		if x and self:isRed(x, z) then
+			red = red + 1
+			if not alliesam:Covered(self.teamId, "G", x, z) then
+				count = count + 1
+				self.MEX_X[count], self.MEX_Z[count] = x, z
+			end
 		end
 	end
-	self.mexCount = count
+	self.mexCount, self.mexNeed = count, red > 0 and count / red or 0
 	return count
 end
 

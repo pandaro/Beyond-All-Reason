@@ -10,6 +10,7 @@ describe("SGO StaticTM", function()
 			"static_tm",
 			"static_vote",
 			"static_light",
+			"static_shadow",
 			"static_big",
 			"static_air",
 		}) do
@@ -764,7 +765,7 @@ describe("SGO StaticTM", function()
 				end
 				return #world.ai.gridgm.CELLS
 			end
-			statictm.voteLine = function() end
+			statictm.voteLine, statictm.shadowVote = function() end, function() end
 			reads = 0
 		end)
 
