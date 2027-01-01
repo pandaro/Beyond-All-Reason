@@ -328,6 +328,7 @@ function TacticTM:leakEnd(n, how, frame)
 	if DebugGM.BLACKBOX then
 		local text = "event=end key=%d how=%s x=%d z=%d passed=%s units=%d frames=%d killed=%d lost=%d"
 			.. " blob=%d left=%d dead=%d hits=%s inbase=%s destroyed=%d dmetal=%d"
+		self.ai.forecasttm:leakTolls(LEAK)
 		local destroyed, metal = self:leakDestroyed(LEAK)
 		local line = string.format(
 			text,

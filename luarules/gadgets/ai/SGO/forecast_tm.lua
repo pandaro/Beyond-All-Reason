@@ -13,8 +13,10 @@ shard_include("debug_gm")
 --  forecast_builders.lua: the place and the road of a builder (placelook);
 --  forecast_raiders.lua: where the group of raiders meets a leak (intercept);
 --  forecast_leaks.lua: the leak that other rules would choose, how a chase went (leakvote, chase);
+--  forecast_need.lua: how much metal of raiders the leaks will ask for (leakneed);
 --  forecast_towers.lua: the tower of a smaller vote (towersmall).
---With the black box off none of them counts anything, but the exchange: the start of a push goes by its correction
+--With the black box off none of them counts anything, but the exchange, for the start of a push goes by its correction, and
+--with RaiderTM.RAIDS the leaks, that the quota of the raiders is made of
 ForecastTM = class(Module)
 
 function ForecastTM:Name()
@@ -38,6 +40,7 @@ function ForecastTM:Init()
 	self:initGap()
 	self:initMeet()
 	self:initLeakVote()
+	self:initNeed()
 end
 
 --the one way an estimate learns from how it went: half of what it was and half of the last one, all of it the first time
@@ -53,4 +56,5 @@ shard_include("forecast_labs")
 shard_include("forecast_builders")
 shard_include("forecast_raiders")
 shard_include("forecast_leaks")
+shard_include("forecast_need")
 shard_include("forecast_towers")

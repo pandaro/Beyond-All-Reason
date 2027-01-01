@@ -126,6 +126,25 @@ describe("SGO LabsTM, the composition of a lot", function()
 		assert.same({ "armpw", 5 }, { choose() })
 	end)
 
+	-- order 150 (pandaro): two raiders of the type that the labs make are in the quota
+	it("tells the group the type of the raiders, and fills what it lacks once it knows it", function()
+		local HAM = world.DEFS[ids.armham]
+		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
+			world.DEFS[ids[name]].raider = name == "armham"
+		end
+		local TOLD, after = nil, 2 * HAM.metalCost ---@type table?, number
+		world.ai.raidertm.RaiderIs = function(_, UNIT)
+			TOLD = UNIT
+		end
+		world.ai.raidertm.GuardLacks = function()
+			return TOLD and after or math.huge
+		end
+		assert.same({ "armham", 2 }, { choose() })
+		assert.equal(HAM, TOLD)
+		TOLD, after = nil, 0 -- of that type it lacks none: a lot of the army
+		assert.equal("armpw", (choose()))
+	end)
+
 	describe("the units", function()
 		it("are the army of the lab: with nothing seen, the cheap raider that has the most dps per metal", function()
 			assert.same({ "armpw", 5 }, { choose() })

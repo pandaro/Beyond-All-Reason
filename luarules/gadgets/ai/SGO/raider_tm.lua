@@ -6,8 +6,9 @@ shard_include("schedule")
 --it, how many it wants, which leak it goes to, where it waits; how it goes there is in raider_hunt.lua. The leaks are of
 --TacticTM (tactic_leak.lua). It is the only answer to who passes the line: no unit of the line, of a push, or on its way
 --to the line goes, not even with the enemy in the base.
---The quota (guardWants, order 116, pandaro) is metal: a part of the metal that comes in, whatever the enemy has; a raider
---of any level counts for what it costs. Under it (the dead are replaced) the labs make raiders (GuardLacks,
+--The quota (guardWants, order 116, pandaro) is metal: a part of the metal that comes in, whatever the enemy has; with RAIDS
+--(order 150, pandaro), whatever comes in, two raiders of the type that the labs make now (Pair) and the leaks foretold by
+--their correction (ForecastTM:LeakForecast, LeakFix). A raider of any level counts for what it costs. Under it (the dead are replaced) the labs make raiders (GuardLacks,
 --LabsTM:guardLot) and the ones that come out join the group (GuardOpen, RaiderB.Takes); who is in the line never
 --does. With the income down no more are made, and nobody leaves the group.
 --Where it goes (guardChoose). A leak is ours if it is across in our section (InPart; where two sections overlap, of both).
@@ -30,12 +31,14 @@ RaiderTM = class(Module)
 local GUARD_KEY = Toolbox.GUARD_KEY
 local QUOTA_SECONDS = 15 --of the metal income, the quota: a quarter of what comes in in a minute (pandaro)
 local BIGGEST_LEAK = 0 --@tune 0 1 1: of our leaks the group goes to the biggest, 0: to the closest (order 150)
+local RAIDS = 0 --@tune 0 1 1: the quota is made of the leaks, and what is over the defence raids; 0: of the income (order 150)
 local WAIT_PART = 0.5 --of the way from the base to the front, where it waits (pandaro)
 
 local HUGE = math.huge
 local spGetGameFrame = Spring.GetGameFrame
 
 RaiderTM.BIGGEST = BIGGEST_LEAK > 0 ---@type boolean
+RaiderTM.RAIDS = RAIDS > 0 ---@type boolean
 
 function RaiderTM:Name()
 	return "RaiderTM"
@@ -57,6 +60,7 @@ function RaiderTM:Init()
 	self.guardX, self.guardZ = nil, 0 ---@type number?, number its post: of its leak, or where it waits; nil without a line
 	self.waitX, self.waitZ, self.waitCell = nil, 0, 0 ---@type number?, number, integer where it waits, for which cell
 	self.waitDefence = 0 ---@type number the defence of that cell
+	self.RAIDER = nil ---@type table? the UNIT of the raider that the labs make now (RaiderIs); nil before the first
 	self.guardFrame = 0 ---@type integer the frame of the last line guard of the minute
 end
 
@@ -114,6 +118,7 @@ function RaiderTM:Update()
 	local frame, tactictm = spGetGameFrame(), self.ai.tactictm
 	local _, _, fronts = tactictm:Line()
 	tactictm:leakLook(frame)
+	self.ai.forecasttm:NeedTurn(frame)
 	self:guardLook(fronts, frame)
 	self:lend(fronts)
 	self:turnLine(frame)
@@ -215,18 +220,43 @@ end
 
 -- the quota
 
-function RaiderTM:guardWants() --the metal of raiders wanted, and the metal income a second that it comes from
+function RaiderTM:RaiderIs(UNIT) --a lab makes a lot of raiders, of that type (LabsTM:guardLot)
+	self.RAIDER = UNIT
+end
+
+function RaiderTM:Pair() --the metal of two raiders of the type that the labs make now; 0 before the first
+	return self.RAIDER and 2 * self.RAIDER.metalCost or 0
+end
+
+function RaiderTM:RaidersAlive() --the metal and the number of the raiders of the team
+	return self:GuardForce()
+end
+
+function RaiderTM:incomeWants() --the quota by the metal income, and that income, a second
 	local income = self.ai.economytm:Now("metal", "income")
 	return income * QUOTA_SECONDS, income
 end
 
+function RaiderTM:ForecastQuota() --the quota by the leaks (order 150)
+	local forecasttm = self.ai.forecasttm
+	return self:Pair() + forecasttm:LeakForecast() * forecasttm:LeakFix()
+end
+
+--the metal of raiders wanted. With RAIDS and no raider made yet, huge: two of a type not known, that the first lot tells
+function RaiderTM:guardWants()
+	if self.RAIDS then
+		return self.RAIDER and self:ForecastQuota() or HUGE
+	end
+	return (self:incomeWants())
+end
+
 function RaiderTM:GuardOpen() --the group is under its quota: a raider out of a lab joins it
-	return self:GuardForce() < self:guardWants()
+	return self:RaidersAlive() < self:guardWants()
 end
 
 --the metal of raiders that the group lacks, with the ones that our labs make already; not over 0: it lacks none
 function RaiderTM:GuardLacks()
-	local metal, making = self:GuardForce(), self.ai.labstm:RaidersMade()
+	local metal, making = self:RaidersAlive(), self.ai.labstm:RaidersMade()
 	return self:guardWants() - metal - making
 end
 
@@ -418,13 +448,13 @@ function RaiderTM:guardLine(frame)
 	end
 	local metal, count = self:GuardForce()
 	local making, units = self.ai.labstm:RaidersMade()
-	local want, income = self:guardWants()
+	local _, income = self:incomeWants()
 	local text = "event=minute income=%.1f want=%.0f metal=%d units=%d making=%d makingunits=%d"
 		.. " x=%d z=%d cell=%d defence=%d leak=%d"
 	local line = string.format(
 		text,
 		income,
-		want,
+		math.min(self:guardWants(), 99999),
 		metal,
 		count,
 		making,

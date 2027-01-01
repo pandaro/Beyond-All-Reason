@@ -1482,6 +1482,7 @@ local function newAI(world)
 		GuardLacks = function()
 			return 0
 		end,
+		RaiderIs = function() end,
 		GuardForce = function()
 			return 0, 0
 		end,
