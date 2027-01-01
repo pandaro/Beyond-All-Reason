@@ -73,14 +73,16 @@ function DamageAM:Init()
 	self.worthFrame = 0 ---@type integer the frame of the last lines towerworth
 	--the damage in metal of the minute pairMinute: a team of ours (-1: an enemy hit by who is not known) -> the pair as
 	--the line pair says it -> metal
+	self:initEver() --damage_ever.lua
 	self.PAIRS, self.pairMinute = {}, 0 ---@type table<integer, table<string, number>>, integer
 end
 
 function DamageAM:Update()
-	self:fade(self.DAMAGE)
-	self:fade(self.DEALT)
+	self.MOST.lost = self:fade(self.DAMAGE)
+	self.MOST.dealt = self:fade(self.DEALT)
 	self:DrawDebug()
 	self:worthLines()
+	self:tollLines("look")
 	self:pairLines(math.floor(self.game:Frame() / Toolbox.MINUTE))
 	if self.quitFrame and self.game:Frame() >= self.quitFrame - END_FRAMES then
 		self:towersEnd()
@@ -154,7 +156,7 @@ function DamageAM:received(unit, attacker, damage)
 	end
 	local metal = self:metalOf(UNIT, unitID, damage:Damage())
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-	self:addTo(self.DAMAGE, i, layer, metal)
+	self:everHit("lost", i, self:addTo(self.DAMAGE, i, layer, metal), metal)
 	local ATTACKER = attackerDef and self.ai.armygm.DEFS[attackerDef] ---@type table?
 	if DebugGM.BLACKBOX then
 		self.HIT_KNOWN[unitID] = ATTACKER and ATTACKER.isImmobile and self:towerKnown(attacker:ID()) or nil
@@ -181,6 +183,7 @@ function DamageAM:dealt(unit, damage, attacker) --by us to an enemy
 	if i then
 		local CELL = self:addTo(self.DEALT, i, Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i)), metal)
 		CELL.tower = CELL.tower + (tower and metal or 0)
+		self:everHit("dealt", i, CELL, metal)
 	end
 	local TOWER = self.TOWERS[attackerID]
 	if TOWER then
@@ -439,8 +442,8 @@ function DamageAM:addTo(LAYER, i, layer, metal) --of DAMAGE or DEALT: the cell, 
 	return CELL
 end
 
-function DamageAM:fade(LAYER) --of DAMAGE or DEALT: lower the cells whose time has come, drop the empty ones
-	local frame = self.game:Frame()
+function DamageAM:fade(LAYER) --of DAMAGE or DEALT: lower the cells whose time has come, drop the empty ones; the most of any cell
+	local frame, most = self.game:Frame(), 0 ---@type integer, number
 	local LIST = LAYER.LIST
 	for n = #LIST, 1, -1 do --backward: Unmark takes the cell out of LIST
 		local CELL = LAYER:Get(LIST[n])
@@ -451,7 +454,9 @@ function DamageAM:fade(LAYER) --of DAMAGE or DEALT: lower the cells whose time h
 				LAYER:Unmark(LIST[n])
 			end
 		end
+		most = math.max(most, CELL.G + CELL.A + CELL.S)
 	end
+	return most
 end
 
 function DamageAM:fadeCell(CELL) --return what is left
@@ -480,12 +485,13 @@ function DamageAM:towerLine(unitID, event)
 	DebugGM.BB(frame, TOWER.team, "towerdealt", text)
 end
 
-function DamageAM:towersEnd() --the lines towerdealt of the towers alive, once, and the lines pair of the last minute
+function DamageAM:towersEnd() --the lines towerdealt of the towers alive, once, the lines pair of the last minute, and toll
 	if self.endDone then
 		return
 	end
 	self.endDone = true
 	self:pairLines(nil)
+	self:tollLines("end")
 	local IDS = {}
 	for unitID in pairs(self.TOWERS) do
 		IDS[#IDS + 1] = unitID
@@ -495,6 +501,8 @@ function DamageAM:towersEnd() --the lines towerdealt of the towers alive, once, 
 		self:towerLine(unitID, "end")
 	end
 end
+
+shard_include("damage_ever")
 
 -- debug drawing
 

@@ -247,6 +247,72 @@ describe("SGO DamageAM", function()
 		end
 	)
 
+	describe("of the whole game (order 151)", function()
+		before_each(function()
+			SgoAlly.add(world, "enemy_am", "EnemyAM")
+			world:place(10, "tank", 1, LAND)
+			world:place(11, "tank", 1, DEEP)
+			world:place(42, "tank", 2, LAND)
+		end)
+
+		it("what fades and what does not, with the part of the most of any cell, and the most of each", function()
+			hit(10, 100) -- 20
+			hit(11, 50) -- 10
+			hit(1, 250, 42) -- 50
+			assert.same({ 20, 1 }, { damageam:TollAt("lost", LAND) })
+			assert.same({ 10, 0.5 }, { damageam:TollAt("lostever", DEEP) })
+			assert.same({ 50, 1 }, { damageam:TollAt("dealtever", 5) })
+			assert.same({ 0, 0 }, { damageam:TollAt("dealt", LAND) })
+			for n = 1, 60 do
+				turnAt(300 * n)
+			end
+			assert.same({ 0, 0 }, { damageam:TollAt("lost", LAND) })
+			assert.same({ 20, 1 }, { damageam:TollAt("lostever", LAND) })
+			assert.same({ lost = 0, dealt = 0, lostever = 20, dealtever = 50 }, damageam.MOST)
+		end)
+
+		it("the most of the ones that fade goes down with them", function()
+			hit(10, 100)
+			turnAt(300)
+			assert.same({ 18, 1 }, { damageam:TollAt("lost", LAND) })
+			assert.equal(18, damageam.MOST.lost)
+		end)
+
+		it("dealt over dealt and lost, of the whole values; nil with neither", function()
+			world:place(1, "tank", ENEMY, LAND)
+			assert.is_nil(damageam:ExchangeAt(LAND))
+			hit(10, 150)
+			hit(1, 50, 42)
+			assert.equal(0.25, damageam:ExchangeAt(LAND))
+			assert.equal(0.25, damageam:ExchangeAt(LAND, true))
+		end)
+
+		it("every cell with something and the four most, every five minutes and at the end", function()
+			world.env.DebugGM.BLACKBOX = true
+			world.ally.AIs = { { id = 1 } }
+			hit(10, 100)
+			hit(11, 50)
+			turnAt(300)
+			local function count(text)
+				local found = 0
+				for _, line in ipairs(world.echoes) do
+					found = found + (line:find(text, 1, true) and 1 or 0)
+				end
+				return found
+			end
+			assert.equal(0, count(" toll "))
+			turnAt(9000)
+			assert.equal(2, count(" toll event=look "))
+			assert.equal(2, count(" lost=16.0 dealt=0.0 lostever=20.0 dealtever=0.0")) -- of the cell, and the most
+			assert.equal(1, count("9000 1 tollmost event=look cells=2 lost=16.0 dealt=0.0 lostever=20.0 dealtever=0.0"))
+			turnAt(9300)
+			damageam:GameEnd()
+			damageam:GameEnd()
+			assert.equal(2, count(" toll event=end "))
+			assert.equal(1, count(" tollmost event=end "))
+		end)
+	end)
+
 	describe("the black box", function()
 		local least ---@type number how far the closest tower of the ground finished is, for AlliesAM
 		local zone ---@type integer the zone of every place but the start of the team 1, in the zone 3
