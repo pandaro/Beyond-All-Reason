@@ -950,8 +950,8 @@ end
 
 --"[SGO bb] <frame> <team> mextower event=taken unit=20 who=expander level=1 job=mex mex=armmex x=1500 z=2300 tower=yes
 --why=breach first=mex def=armllt metal=40 cost=85": an extractor or a geothermal taken by who expands (expanderPair): if
---with a tower, what it closes (breach, choke, both; none, or noplace: it would close something, in no place it may
---make), which of the two comes first (- with none), the metal stored and the cost of the tower
+--with a tower, what it closes (breach, choke, both; none; low, its best vote is under LIGHT_LEAST; or noplace: it would
+--close something, in no place it may make), which of the two comes first (- with none), the metal stored and the cost of the tower
 function BuildersTM:pairLine(builder, tower, why, first, defID)
 	if not DebugGM.BLACKBOX then
 		return

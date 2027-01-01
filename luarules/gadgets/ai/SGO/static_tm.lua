@@ -10,7 +10,7 @@ shard_include("debug_gm")
 --AreaTower: of the commander with the army;
 --RetreatTower: its one at a retreat; BaseTower: of the opening; Antiair: of the air (static_air.lua); GunPlace: only the
 --place, of a gun of who has nothing to do. The ones of the
---ground by a vote (static_vote.lua), one heavy at a time (static_big.lua). PlacementTM finds the exact place in the cell,
+--ground by a vote (static_vote.lua; the light ones and the popup of who expands static_light.lua), one heavy at a time (static_big.lua). PlacementTM finds the exact place in the cell,
 --and asks TowerRoom if it is far enough from the other towers; BuildersTM, BuildersB and CommanderB make the tower. It
 --gives no order. Not here: the radars and the nano turrets of the front (not armed: builders_static.lua), when the
 --commander and an expander go to a place
@@ -102,7 +102,7 @@ end
 -- the answers to who builds
 
 --a tower of the ground on the line by the vote (order 44), of the classes of a static, or with who expands now
---(BuildersTM:Expands) only its own (expanderTower; order 96): the pairs from the best, only the ones that cover something
+--(BuildersTM:Expands) only its own (expanderTower; order 96) by its vote (OwnVote; order 154): the pairs from the best, only the ones that cover something
 --not covered (covers; with none, no tower: an answer as another), only the urgent ones with urgent; of
 --a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (ControlAM:SafeTo, order 43), the free
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
@@ -112,7 +112,8 @@ end
 --pair (order 45), and the milliseconds of the vote, of the roads and of the places (lap)
 function StaticTM:LineTower(builder, urgent)
 	local start = DebugGM.BLACKBOX and spGetTimerMicros() or nil
-	local count = self:Vote(builder, self.ai.builderstm:Expands(builder) and self:expanderTower(builder) or nil)
+	local own = self.ai.builderstm:Expands(builder) and self:expanderTower(builder) or nil ---@type integer?
+	local count = own and self:OwnVote(builder, own, urgent and "hole" or "line") or self:Vote(builder)
 	local mark = self:lap("voteMs", start)
 	local placementtm, grid, LEFT, TRY = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT, self.TOWER_TRY
 	local builderstm = self.ai.builderstm
@@ -231,17 +232,17 @@ end
 --pandaro: not one for every extractor): its own one (expanderTower), from the best vote of the cells that cover x, z,
 --ahead of the line too, only of those from which it closes an open breach or choke of our lane; a cell allowed as in
 --LineTower. The key of the place promised, the tower, x, z, why (breach, choke or both) and its cell; else nil, and as
---why, the last, none (it closes nothing) or noplace. A line towervote
+--why, the last, none (it closes nothing), low (the best vote under LIGHT_LEAST) or noplace. A line towervote
 function StaticTM:PairTower(builder, x, z)
 	local staticam, defID = self.ai.staticam, self:expanderTower(builder)
 	local breach, chokes = staticam:OpenBreach(self.teamId).count, staticam:OpenChokes(self.teamId).count
-	if not defID or breach + chokes == 0 then
+	if not defID or not self.LIGHT_VOTE and breach + chokes == 0 then
 		return nil, defID, nil, nil, "none"
 	end
 	self.voteMexX, self.voteMexZ = x, z
-	local count = self:Vote(builder, defID)
+	local count = self:OwnVote(builder, defID, "pair")
 	self.voteMexX, self.voteMexZ = nil, nil
-	local why = "none"
+	local why = self.voteLight and count == 0 and self.voteCount > 0 and "low" or "none"
 	for n = 1, count do
 		local PAIR = self.VOTES[n]
 		if PAIR.breach > 0 or PAIR.choke > 0 then
@@ -270,7 +271,7 @@ function StaticTM:PairPlace(builder, defID, i)
 	return key, x, z, "noplace"
 end
 
---an LLT by the vote in the area of the commander (order 59): the pairs from the best (Vote, only the LLT) of the cells
+--an LLT by the vote in the area of the commander (order 59): the pairs from the best (OwnVote, only the LLT) of the cells
 --whose middle is within radius of x, z (order 60: the others never voted, addCell); as LineTower, only a pair that covers
 --something not covered (covers), a cell it may make
 --(mayDefend), safe (SafeTo), where it may work (CommanderTM:MayWork), with a free place (PlacementTM:PlaceInCell):
@@ -283,7 +284,7 @@ function StaticTM:AreaTower(builder, x, z, radius)
 		return nil
 	end
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = x, z, radius
-	local count = self:Vote(builder, defID)
+	local count = self:OwnVote(builder, defID, "area")
 	self.voteAreaR = nil
 	for n = 1, count do
 		local V = self.VOTES[n]
@@ -571,5 +572,6 @@ function StaticTM:byCost(BUILDER, layer)
 end
 
 shard_include("static_vote")
+shard_include("static_light")
 shard_include("static_big")
 shard_include("static_air")

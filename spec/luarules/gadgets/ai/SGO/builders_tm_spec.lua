@@ -3755,6 +3755,14 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal("mex", builder.job)
 			end)
 
+			-- order 154 (pandaro): under the least vote no tower, and the builder goes on with its extractor alone
+			it("its best vote under the least: the extractor alone, why=low", function()
+				statictm.LIGHT_LEAST = 9
+				takes(builder, 2)
+				assert.same({ "mex", nil }, { builder.job, builder.pairNext })
+				assert.truthy(told():find("tower=no why=low first=- ", 1, true))
+			end)
+
 			it("not of the eco nor of the start; of the commander that expands", function()
 				builder.post = "eco"
 				takes(builder, 2)
@@ -4683,6 +4691,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					return IN
 				end
 				income = 1000
+				world.breaches[1001] = { cell(3, 3) } -- who expands votes only the cells that close something (order 154)
 				assert.same({ armbeamer = true, armhlt = true }, types(builder))
 				SgoTeam.place(world, 40, "armack", cell(3, 3))
 				local t2 = SgoTeam.behaviour(world, 40)

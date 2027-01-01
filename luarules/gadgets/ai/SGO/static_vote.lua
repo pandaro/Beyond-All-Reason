@@ -1,5 +1,6 @@
 --the towers of the ground by a vote (order 44, pandaro): every pair of a cell and a tower gets one, and the best that can
---be made is. Methods of StaticTM (static_tm.lua), for its answers (LineTower, PushTower, AreaTower).
+--be made is. Methods of StaticTM (static_tm.lua), for its answers: LineTower of a static and PushTower. Of who expands, and
+--of the commander with the army (AreaTower), only with LIGHT_VOTE off: else static_light.lua, with the same candidates.
 --Which towers: the classes of who builds, or the only one asked (Vote); a heavy one not while another is under way
 --(heavyBlocked), nor if the income does not hold it (held: static_big.lua).
 --Which cells: the ones of our lane as far from our section of the line (TacticTM:LineCells) as the longest range of those
@@ -72,6 +73,7 @@ function StaticTM:initVote() --tables used again by every vote
 	self.ownCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the place the tower covers (PushTower, PairTower)
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
+	self:initLight() --static_light.lua
 end
 
 -- the candidates
@@ -340,6 +342,7 @@ local function better(A, B)
 	end
 	return A.i < B.i
 end
+StaticTM.Better = better
 
 --how close: 1 at 0, 0 at the metre far, the farthest place voted, and past it; 1 with a metre of 0 (order 96, pandaro)
 local function nearItem(distance, far)
@@ -348,6 +351,7 @@ local function nearItem(distance, far)
 	end
 	return far > 0 and 1 - distance / far or 1
 end
+StaticTM.NearItem = nearItem
 
 --from the centre of the closest group of the enemies of the ground known to x, z, whatever it carries; nil with none
 function StaticTM:enemyAway(x, z)
@@ -355,11 +359,21 @@ function StaticTM:enemyAway(x, z)
 	return BLOB and math.sqrt(squared)
 end
 
+--the candidates of this vote may be past the line (voteFree): of a tower asked at a place (order 96), and of the commander
+--that follows a push (order 64)
+function StaticTM:lookFree(builder)
+	self.voteFree = self.voteMexX ~= nil or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
+end
+
+function StaticTM.PostOf(builder) --the post of who builds, for the lines
+	return builder.isCommander and "commander" or builder.post or "helper"
+end
+
 --the vote of every candidate (see the top), in VOTES the best first; only defID if given, else the classes of a static,
 --every one of TowerClasses of the ground it makes but the light (order 96, pandaro). How many: 0 at once with no tower to
 --vote, and then no cell is counted in voteStrong
 function StaticTM:Vote(builder, onlyDefID)
-	self.voteCount, self.voteStrong = 0, 0
+	self.voteCount, self.voteStrong, self.voteLight = 0, 0, false
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	local here = builderX and self.ai.gridgm:RawPosToIndex(builderX, builderZ)
 	if not here then
@@ -385,8 +399,7 @@ function StaticTM:Vote(builder, onlyDefID)
 	self:treadCells()
 	self:redExtractors()
 	self:ownTowers(builder.id)
-	--order 64: the push it follows; order 96: the tower of an extractor
-	self.voteFree = self.voteMexX ~= nil or builder.isCommander and self.ai.commandertm:Pushing(builder.id)
+	self:lookFree(builder)
 	self:candidates(longest)
 	local grid = self.ai.gridgm
 	local VOTES, count, FORT, fortMost = self.VOTES, 0, self.VOTE_FORT, 0
@@ -492,7 +505,7 @@ function StaticTM:towerVeto(builder, cell, p)
 		B.tech
 	)
 	local text = "unit=%d post=%s cells=%d voted=%d cell=%d p=%.2f balance=%.2f enemy=%d ours=%d bold=%s"
-	local post = builder.isCommander and "commander" or builder.post or "helper"
+	local post = StaticTM.PostOf(builder)
 	local balance = ours > 0 and foes / ours or 99
 	local line = string.format(
 		text,
@@ -518,8 +531,10 @@ end
 function StaticTM:voteLine(n, count, urgent, builder)
 	if not DebugGM.BLACKBOX then
 		return
+	elseif self.voteLight then
+		return self:lightChosen(n, count, urgent, builder)
 	end
-	local post = builder.isCommander and "commander" or builder.post or "helper"
+	local post = StaticTM.PostOf(builder)
 	self.ai.forecasttm:SmallVote(n, count, post, spGetGameFrame())
 	local DEFS, V = self.ai.armygm.DEFS, self.VOTES[n]
 	local SECOND = self.VOTES[n == 1 and 2 or 1]

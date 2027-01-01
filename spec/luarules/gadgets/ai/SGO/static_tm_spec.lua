@@ -6,7 +6,13 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 -- the towers of the commander in commander_b_spec.lua: here what is of the module itself
 describe("SGO StaticTM", function()
 	it("gives no order: neither to the engine nor to a builder", function()
-		for _, name in ipairs({ "static_tm", "static_vote", "static_big", "static_air" }) do
+		for _, name in ipairs({
+			"static_tm",
+			"static_vote",
+			"static_light",
+			"static_big",
+			"static_air",
+		}) do
 			local source = VFS.LoadFile("luarules/gadgets/ai/SGO/" .. name .. ".lua")
 			assert.is_string(source, name)
 			assert.is_nil(source:find("GiveOrder", 1, true), name)
@@ -671,7 +677,8 @@ describe("SGO StaticTM", function()
 		)
 	end)
 
-	-- order 122 (pandaro): no tower when none would cover something not covered
+	-- order 122 (pandaro): no tower when none would cover something not covered; the vote of the statics, and every one with
+	-- LIGHT_VOTE off
 	describe("the pairs that cover nothing (order 122)", function()
 		local world, statictm, builder ---@type table, table, table
 		local PAIRS ---@type table[] the pairs voted, the best first
@@ -699,6 +706,7 @@ describe("SGO StaticTM", function()
 				PAIRS[i] = { i = i, defID = world.ids.armllt, breach = 0, choke = 0, tread = 0, mex = 0 }
 				PAIRS[i].line, PAIRS[i].fort, PAIRS[i].nano = 1, 1, 1
 			end
+			statictm.LIGHT_VOTE = false
 			statictm.Vote = function(self)
 				self.VOTES = PAIRS
 				return #PAIRS
