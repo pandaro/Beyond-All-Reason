@@ -1483,6 +1483,10 @@ local function newAI(world)
 			return 0
 		end,
 		RaiderIs = function() end,
+		RaidForce = function()
+			return 0, 0
+		end,
+		RaidLeak = function() end,
 		GuardForce = function()
 			return 0, 0
 		end,

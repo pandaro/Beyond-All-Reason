@@ -24,6 +24,7 @@ function TacticTM:initStack()
 	--another came on top of it, estimate and lookFrame the last stackEstimate; com the commander, if the target is one: i, x,
 	--z and fromD are where he was last known (comPlace: at every look)
 	self.STACK = {} ---@type table[]
+	self.ai.signalsam:StackIs(self.teamId, self.STACK)
 	self.fromX, self.fromZ = 0, 0 ---@type number, number
 	self.STACK_OUT = {} ---@type table<integer, boolean?> the cells that left the stack in this push
 	self.STACK_NO = {} ---@type table<integer, boolean?> the cells of this push with a line no: the black box

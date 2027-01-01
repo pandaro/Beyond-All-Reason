@@ -41,6 +41,9 @@ function SignalsAM:Init()
 	self.commanderVersion = 0 ---@type integer one more at every change of a commander, of a push or of FALLEN
 	--order 112: where the group of raiders of every team of SGO is, its middle; nil without one (GuardAt)
 	self.GUARD_X, self.GUARD_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
+	--order 150: where the army of every team of SGO is, its middle, nil without one (ArmyAt); and the targets of its push (StackIs)
+	self.ARMY_X, self.ARMY_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
+	self.STACKS = {} ---@type table<integer, table[]> team -> its TacticTM.STACK
 	self.T2_LAB = {} ---@type table<integer, boolean?> team of SGO -> it has an advanced lab, or a builder took one
 	self.airTeam = nil ---@type integer|false|nil the team that starts with the lab of planes (AirTeam); nil before the draw
 	self.TEAM_PLACES = {} ---@type table<integer, table?> team of SGO -> what it told of its places (teamPlaces)
@@ -72,6 +75,7 @@ function SignalsAM:TeamGone(teamId)
 	end
 	self.FREED[teamId] = FREED
 	self:GuardAt(teamId, nil, nil)
+	self:ArmyAt(teamId, nil, nil)
 	self:GatherEnds(teamId, "dead")
 	for n = #self.FALLEN, 1, -1 do
 		if self.FALLEN[n].team == teamId then
@@ -184,6 +188,27 @@ end
 --which is closer to a leak (TacticTM:helpWhy); nil, nil with none
 function SignalsAM:GuardAt(team, x, z)
 	self.GUARD_X[team], self.GUARD_Z[team] = x, z
+end
+
+-- the armies, for the raids of the others (raider_raid.lua; order 150, pandaro)
+
+function SignalsAM:ArmyAt(team, x, z) --the middle of the army of the team now (TacticTM:armyTurn); nil, nil with none
+	self.ARMY_X[team], self.ARMY_Z[team] = x, z
+end
+
+function SignalsAM:StackIs(team, STACK) --once: the table that the team keeps the targets of its push in, empty out of one
+	self.STACKS[team] = STACK
+end
+
+function SignalsAM:InStacks(i) --the cell i is a target of the push of a team alive
+	for team, STACK in pairs(self.STACKS) do
+		for n = 1, self.ai.alliesam.DEAD[team] and 0 or #STACK do
+			if STACK[n].i == i then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 -- the advanced labs of the teams, for the gifts of the others (LabsTM)

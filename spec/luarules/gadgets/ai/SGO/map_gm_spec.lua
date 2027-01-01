@@ -1992,6 +1992,17 @@ describe("SGO PathGM on MapGM", function()
 			end
 		end)
 
+		it("how long they are, in elmos with their costs, to any place; huge where it does not get", function()
+			local _, gridgm, ai = boot({})
+			local pathgm, COSTS = ai.pathgm, gridgm:NewDense(0)
+			pathgm:Fan("veh", 128, 384, COSTS)
+			assert.equal(512, pathgm:FanLength(640, 384))
+			COSTS:Set(gridgm:RawPosToIndex(640, 384), 12)
+			pathgm:Fan("veh", 128, 384, COSTS)
+			assert.equal(768, pathgm:FanLength(640, 384))
+			assert.equal(math.huge, pathgm:FanLength(-10, 384))
+		end)
+
 		it("are read only from its part, class and costs, till another search or FanOver", function()
 			local _, gridgm, ai = boot({})
 			local pathgm, searches, AStar = ai.pathgm, 0, ai.pathgm.AStar

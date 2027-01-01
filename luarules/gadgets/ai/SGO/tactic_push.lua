@@ -176,6 +176,7 @@ end
 function TacticTM:armyTurn(frame)
 	local ARMY = self.ai.militarytm.LINES[FRONT_KEY]
 	self.COUNTS = ARMY and ARMY.PHASE or self.COUNTS
+	self.ai.signalsam:ArmyAt(self.teamId, ARMY and ARMY.x, ARMY and ARMY.z)
 	if self.PUSH and not ARMY then --order 57-bis: nobody goes there
 		self:pushEnd(nil, "dead", frame, 0)
 	end
@@ -1036,12 +1037,12 @@ end
 
 -- who may pass the line
 
---the unit may go beyond the line to x, z: a plane; a scout, one that goes to see a leak too (scoutLeak: from its own
+--the unit may go beyond the line to x, z: a plane; a raid (raider_raid.lua); a scout, one that goes to see a leak too (scoutLeak: from its own
 --side of it); the army that pushes, of one unit too, and the block that goes to
 --it (BLOCK_KEY); a rez or a radar behind it (rezBehind, radarBehind); who comes back from a push, only to a point no farther ahead than where it is
 --(waitPlace: all together); a called unit, only to the place given beyond the line (arcPlaces)
 function TacticTM:mayPass(behaviour, x, z)
-	if behaviour.UNIT.mtype == "air" or behaviour.isScout then
+	if behaviour.UNIT.mtype == "air" or behaviour.isScout or behaviour.raid then
 		return true
 	elseif self:Out() then
 		return Toolbox.GoesOut(behaviour.post) or behaviour.support and behaviour.pushX ~= nil

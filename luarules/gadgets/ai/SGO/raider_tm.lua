@@ -21,6 +21,7 @@ shard_include("schedule")
 --of the group can get to (ships, a land apart) is skipped (guardReaches).
 --Where it waits (guardWait): half of the way (order 141, pandaro: they work better there than at three quarters) from the
 --middle of our base to the cell of our section with the least defence (uncoveredCell). In a row: guardPlaces.
+--With RAIDS what is over the defence leaves the group for a raid while our push is out (order 150, pandaro): raider_raid.lua.
 --With no line there is no post: the group is with the army (MilitaryTM:enlist), its units still of it, till there is one
 --(lend). The army counts them as its own network (MilitaryTM:Muster), for its rally point, Force and RezWant.
 --The black box: a line guard a minute (guardLine); a line leak event=hunt when the group
@@ -35,6 +36,7 @@ local RAIDS = 0 --@tune 0 1 1: the quota is made of the leaks, and what is over 
 local WAIT_PART = 0.5 --of the way from the base to the front, where it waits (pandaro)
 
 local HUGE = math.huge
+local NONE = {} ---@type table[]
 local spGetGameFrame = Spring.GetGameFrame
 
 RaiderTM.BIGGEST = BIGGEST_LEAK > 0 ---@type boolean
@@ -61,6 +63,7 @@ function RaiderTM:Init()
 	self.waitX, self.waitZ, self.waitCell = nil, 0, 0 ---@type number?, number, integer where it waits, for which cell
 	self.waitDefence = 0 ---@type number the defence of that cell
 	self.RAIDER = nil ---@type table? the UNIT of the raider that the labs make now (RaiderIs); nil before the first
+	self:initRaid()
 	self.guardFrame = 0 ---@type integer the frame of the last line guard of the minute
 end
 
@@ -79,7 +82,11 @@ end
 
 function RaiderTM:Remove(behaviour) --it is dead
 	local militarytm = self.ai.militarytm
-	if behaviour.squad then --with the army
+	if behaviour.raid then
+		militarytm:Dismiss(behaviour)
+		self:raidDead(behaviour, spGetGameFrame())
+		return
+	elseif behaviour.squad then --with the army
 		militarytm:Remove(behaviour)
 	else
 		if self.LINE then
@@ -119,6 +126,7 @@ function RaiderTM:Update()
 	local _, _, fronts = tactictm:Line()
 	tactictm:leakLook(frame)
 	self.ai.forecasttm:NeedTurn(frame)
+	self:raidTurn(frame, fronts)
 	self:guardLook(fronts, frame)
 	self:lend(fronts)
 	self:turnLine(frame)
@@ -140,8 +148,8 @@ function RaiderTM:turnLine(frame)
 	if LINE then
 		LINE.leak, LINE.postX, LINE.postZ = true, self.guardX, self.guardZ
 		self:turnGroup(LINE, frame)
-		self:overLook(frame)
 	end
+	self:overLook(frame)
 end
 
 function RaiderTM:turnGroup(LINE, frame)
@@ -161,10 +169,16 @@ function RaiderTM:turnGroup(LINE, frame)
 end
 
 function RaiderTM:overLook(frame) --the black box only: who of the group is beyond the line (military_over.lua)
-	for _, behaviour in ipairs(DebugGM.BLACKBOX and self.GUARDS or {}) do
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	for _, behaviour in ipairs(self.GUARDS) do
 		if not behaviour.squad then
 			self.ai.militarytm:overUnit(behaviour, frame)
 		end
+	end
+	for _, behaviour in ipairs(self.RAID and self.RAID.UNITS or NONE) do
+		self.ai.militarytm:overUnit(behaviour, frame)
 	end
 end
 
@@ -228,8 +242,10 @@ function RaiderTM:Pair() --the metal of two raiders of the type that the labs ma
 	return self.RAIDER and 2 * self.RAIDER.metalCost or 0
 end
 
-function RaiderTM:RaidersAlive() --the metal and the number of the raiders of the team
-	return self:GuardForce()
+function RaiderTM:RaidersAlive() --the metal and the number of the raiders of the team, the group and the raid
+	local metal, count = self:GuardForce()
+	local raidMetal, raidCount = self:RaidForce()
+	return metal + raidMetal, count + raidCount
 end
 
 function RaiderTM:incomeWants() --the quota by the metal income, and that income, a second
@@ -498,3 +514,4 @@ function RaiderTM:huntLine(LEAK, guards, frame, LEFT)
 end
 
 shard_include("raider_hunt")
+shard_include("raider_raid")

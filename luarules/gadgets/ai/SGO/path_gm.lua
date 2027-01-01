@@ -265,6 +265,13 @@ function PathGM:FromParts(CLASS, PARTS)
 	return self.touched
 end
 
+--elmos, its costs in them, from where the last Fan was made to x, z; huge if it does not get there
+function PathGM:FanLength(x, z)
+	local part = self.ai.mapgm:PartAt(self.fanClass.mtype, x, z)
+	local length = part > 0 and self.DISTANCE[part] or FAR
+	return length < FAR and length * self.ai.gridgm.gridSize / STRAIGHT or math.huge
+end
+
 function PathGM:FanOver()
 	self.fanFrom = nil
 end

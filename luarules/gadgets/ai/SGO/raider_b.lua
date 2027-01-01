@@ -21,6 +21,7 @@ end
 function RaiderB:Enlist()
 	self.leakKey = nil ---@type integer? the key of the leak it went to (GuardGo)
 	self.guard = true ---@type boolean of the group, for good
+	self.raid = false ---@type boolean gone from the group with a raid, for good (raider_raid.lua)
 	self.ai.raidertm:Add(self)
 end
 
@@ -32,14 +33,18 @@ function RaiderB:Discharge()
 end
 
 function RaiderB:Place()
-	if self.post ~= GUARD_KEY then
+	if self.raid then
+		return "raid"
+	elseif self.post ~= GUARD_KEY then
 		return self.ai.militarytm:placeOf(self)
 	end
 	return self:PlaceWhy()
 end
 
 function RaiderB:PlaceWhy() --the why of its MOVE to its place (MilitaryTM:linePlace)
-	if self.post ~= GUARD_KEY then
+	if self.raid then
+		return "raid"
+	elseif self.post ~= GUARD_KEY then
 		return MilitaryB.PlaceWhy(self)
 	end
 	return self.ai.raidertm.guardTarget and "leak" or "guard"
