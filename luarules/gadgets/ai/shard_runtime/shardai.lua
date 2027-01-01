@@ -37,6 +37,8 @@ local EVENTS = {
 	"UnitLeftLos",
 	"UnitEnteredRadar",
 	"UnitLeftRadar",
+	"FeatureCreated",
+	"FeatureDestroyed",
 	"GameEnd",
 }
 local EVENTS_CALLED = {

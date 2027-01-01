@@ -165,6 +165,96 @@ describe("SGO PlacementTM", function()
 			assert.same({}, TRIED)
 		end)
 
+		-- order 153 (pandaro): one refused, the next one at once
+		describe("refused", function()
+			local first, x, z ---@type integer, number, number
+
+			local function opened()
+				return #buildingstm.OPEN.LIST
+			end
+
+			local function lines()
+				local LINES = {}
+				for _, line in ipairs(world.echoes) do
+					LINES[#LINES + 1] = string.match(line, "labrefused (.*)")
+				end
+				return LINES
+			end
+
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+				x, z = placementtm:LabSite(ids.armlab, builder.UNIT)
+				first = world.grid:RawPosToIndex(x, z)
+			end)
+
+			it(
+				"by the engine: another place in the same turn, its cell alone opened, a line with what is there",
+				function()
+					world.blocked = function(defID, placeX, placeZ)
+						return defID == ids.armlab and world.grid:RawPosToIndex(placeX, placeZ) == first
+					end
+					local before = opened()
+					local i, reached, placeX, placeZ, key = labPlace("armlab")
+					assert.are_not.equal(first, i)
+					assert.same({ false, before + 1 }, { reached, opened() })
+					assert.is_nil(buildingstm.OPEN:GetMarked(first))
+					assert.equal(-20, buildingstm.OPEN:Get(i).STATE[1])
+					assert.same({ key % 256, placeX, placeZ }, { 1, unpack(buildingstm.OPEN:Get(i).PLACES) })
+					local text =
+						"^cell=%d+ place=%d+ x=%d+ z=%d+ lab=armlab unit=20 open=no why=engine cause=none fits="
+					assert.is_true(#lines() > 0)
+					for _, line in ipairs(lines()) do
+						assert.matches(text, line)
+					end
+					assert.matches(string.format("^cell=%d place=1 x=%d z=%d ", first, x, z), lines()[1])
+					world.ai.alliesam.BuildingOn = function()
+						return { UNIT = { name = "armmex" } }
+					end
+					world.blocked = function()
+						return true
+					end
+					buildingstm.labOpens = function(_, _, _, after)
+						return not after and 1 or nil
+					end
+					assert.is_nil(placementtm:LabPlace(ids.armlab, builder))
+					assert.matches(" why=engine by=armmex$", lines()[#lines()])
+				end
+			)
+
+			it("for who it closes in, and for the danger: the unit, or none", function()
+				buildingstm.traps = function(_, i)
+					return i == first, "armcom"
+				end
+				assert.are_not.equal(first, (labPlace("armlab")))
+				assert.matches(" why=trap by=armcom$", lines()[#lines()])
+				buildingstm.traps = function()
+					return false
+				end
+				first = world.grid:RawPosToIndex(placementtm:LabSite(ids.armlab, builder.UNIT))
+				world.ai.builderstm.fleesAt = function(_, _, placeX, placeZ)
+					return world.grid:RawPosToIndex(placeX, placeZ) == first
+				end
+				assert.are_not.equal(first, (labPlace("armlab")))
+				assert.matches(" why=danger by=%-$", lines()[#lines()])
+			end)
+
+			it("everywhere: none, and no cell opened; the place of a cell open already is told too", function()
+				local _, _, placeX, placeZ, key = labPlace("armlab")
+				buildingstm:Release(key, 20)
+				world.blocked = function(defID)
+					return defID == ids.armlab
+				end
+				local before = opened()
+				assert.is_nil(placementtm:LabPlace(ids.armlab, builder))
+				assert.equal(before, opened())
+				assert.matches(string.format("x=%d z=%d .* open=yes why=engine", placeX, placeZ), lines()[1])
+				world.blocked = function()
+					return false
+				end
+				assert.same(key, select(5, labPlace("armlab"))) -- the place is asked again
+			end)
+		end)
+
 		-- order 145, S2 (pandaro)
 		it("is behind the base for a lab of planes, on the side far from the enemies", function()
 			local POS = world.grid.CELLS[world.grid:GridToIndex(2, 2)].POS
@@ -265,6 +355,104 @@ describe("SGO PlacementTM", function()
 			assert.is_true(reached)
 			assert.is_true(away(701, x, z) <= 400)
 			assert.are_not.equal(key, other)
+		end)
+	end)
+
+	-- order 153 (pandaro): the energy buildings and the first lab of the opening where the builder walks the least
+	describe("the place by the road, in the opening", function()
+		local buildingstm, builder, managementtm
+		local ASKED ---@type table[] x, z of the roads asked
+
+		local function wallAt(wall) -- a place past the column wall is a long way around
+			world.ai.pathgm.RoadLength = function(_, _, _, x, z, toX, toZ)
+				ASKED[#ASKED + 1] = { toX, toZ }
+				return math.sqrt((toX - x) ^ 2 + (toZ - z) ^ 2) + (wall(toX, toZ) and 5000 or 0)
+			end
+		end
+
+		local function straight(x, z)
+			return math.sqrt((world.units[20].x - x) ^ 2 + (world.units[20].z - z) ^ 2)
+		end
+
+		before_each(function()
+			ASKED = {}
+			buildingstm, managementtm = world.ai.buildingstm, world.ai.managementtm
+			builder = world.ai.builderstm.BUILDERS[20]
+			managementtm.OPENING.over = false
+			world.units[20].x, world.units[20].z = 600, 384
+		end)
+
+		for name, job in pairs({ armsolar = "solar", armlab = "lab" }) do
+			it("the closest in a straight line behind a wall: another (" .. name .. ")", function()
+				local function place()
+					assert.is_true(world.ai.builderstm:tryPlace(builder, job, ids[name]))
+					local x, z = builder.x, builder.z
+					builder:Clear()
+					for _, i in ipairs(buildingstm.OPEN.LIST) do -- as if never asked
+						buildingstm.OPEN:Get(i).STATE[1] = 1
+					end
+					return x, z
+				end
+				wallAt(function()
+					return false
+				end)
+				local x, z = place()
+				local asked = #ASKED
+				assert.is_true(asked <= 4) -- a few of them, in the open
+				SgoTeam.load(world)
+				SgoTeam.loadLabs(world)
+				buildingstm, placementtm = world.ai.buildingstm, world.ai.placementtm
+				world.ai.managementtm.OPENING.over = false
+				SgoTeam.place(world, 20, "armck", 1)
+				builder = SgoTeam.behaviour(world, 20)
+				world.units[20].x, world.units[20].z = 600, 384
+				wallAt(function(toX)
+					return toX >= 512
+				end)
+				local otherX, otherZ = place()
+				assert.is_true(x >= 512)
+				assert.is_true(otherX < 512)
+				assert.is_true(straight(otherX, otherZ) > straight(x, z))
+			end)
+		end
+
+		it("over, the energy goes by the base as before", function()
+			managementtm.OPENING.over = true
+			wallAt(function()
+				return false
+			end)
+			assert.is_true(world.ai.builderstm:tryPlace(builder, "solar", ids.armsolar))
+			assert.same({}, ASKED)
+		end)
+
+		it("the closest refused: the next one by road; no road at all: the closest in a straight line", function()
+			wallAt(function()
+				return false
+			end)
+			local refused
+			world.blocked = function(_, x, z)
+				refused = refused or { x, z }
+				return x == refused[1] and z == refused[2]
+			end
+			local key, x, z = placementtm:RoadPlace("solar", ids.armsolar, builder, true)
+			assert.is_truthy(key)
+			assert.is_true(straight(x, z) >= straight(unpack(refused)))
+			buildingstm:Release(key, 20)
+			world.blocked = function()
+				return false
+			end
+			world.ai.pathgm.RoadLength = function()
+				return math.huge
+			end
+			buildingstm.traps = function() -- the builder stands in the block
+				return false
+			end
+			key, x, z = placementtm:RoadPlace("solar", ids.armsolar, builder, true)
+			assert.is_truthy(key)
+			for k = 1, placementtm:roadList("solar", ids.armsolar, builder, true) do
+				local PLACE = placementtm.ROAD_PLACES[k]
+				assert.is_true(straight(x, z) <= straight(PLACE.x, PLACE.z))
+			end
 		end)
 	end)
 

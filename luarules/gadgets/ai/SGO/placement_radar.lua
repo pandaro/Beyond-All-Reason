@@ -1,6 +1,9 @@
 --where the next radar goes: the middle of the base, an extractor or a tower of ours, the place of the push. Methods of PlacementTM (placement_tm.lua). Who makes it, and when, is for BuildersTM
 --(builders_static.lua) and CommanderTM
 
+--order 153 (pandaro; half before): the part of its reach that a radar keeps from every other one of the alliance
+local RADAR_GAP = 2 / 3 --@tune 0.5 1
+
 local function fartherFirst(A, B) --of the places of RadarPlaces; of two as far (all, with no radar) the first found
 	if A.distance ~= B.distance then
 		return A.distance > B.distance
@@ -8,12 +11,12 @@ local function fartherFirst(A, B) --of the places of RadarPlaces; of two as far 
 	return A.n < B.n
 end
 
---a radar of type defID may go at x, z: how far the closest radar of the alliance is (AlliesAM:RadarDistance), if at half
---its reach or more (block 2, pandaro: no radar closer than that to another), else nil
+--a radar of type defID may go at x, z: how far the closest radar of the alliance is (AlliesAM:RadarDistance), if at
+--RADAR_GAP of its reach or more (block 2, pandaro: no radar closer than that to another), else nil
 function PlacementTM:RadarGap(defID, x, z)
 	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
 	local distance = self.ai.alliesam:RadarDistance(x, z)
-	return reach > 0 and distance >= reach / 2 and distance or nil
+	return reach > 0 and distance >= reach * RADAR_GAP and distance or nil
 end
 
 --where the next radar may go (order 58), in order, for who asks to take the first that it can: the middle of the base if

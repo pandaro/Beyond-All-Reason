@@ -293,6 +293,8 @@ The engine's events reach the AI as method calls. `ShardAI` forwards each one to
 | `UnitIdle(unit)` | | The unit has no more orders. |
 | `UnitDamaged(unit, attacker, damage)` | `damage` is a damage object | The damage object is the same for every event, filled again each time: read it during the event, copy what you keep. `Direction()` and `WeaponType()` are `nil` when the event has no projectile or weapon. |
 | `UnitEnteredLos`, `UnitLeftLos`, `UnitEnteredRadar`, `UnitLeftRadar` | `(unitID, unitTeam, allyTeam, unitDefID)` | Raw engine IDs, not `ShardUnit` objects. |
+| `FeatureCreated` | `(featureID, allyTeam, sourceID)` | A feature is born (a wreck, a tree), for every object, seen or not; `sourceID` is the unit it comes from, `nil` if none. Raw ID. In the same frame other gadgets may still change its metal and energy: read them a turn later. Not for the features of the map: the ones made before the first frame reach nobody, read `Spring.GetAllFeatures()` once. |
+| `FeatureDestroyed` | `(featureID, allyTeam)` | It goes (reclaimed, destroyed, resurrected), for every object. Raw ID, that the engine gives again to another feature. |
 
 There is no `UnitMoveFailed` (nor `OwnerMoveFailed` for behaviours): the engine does not send it to BAR's gadgets. A unit whose move fails ends up idle: watch `UnitIdle`.
 

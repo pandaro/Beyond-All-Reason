@@ -867,6 +867,11 @@ function BuildingsTM:tryPlace(i, CELL, n, builderID)
 	if not self:allowed(i, CELL, n, x, z, defID) then
 		return
 	end
+	return self:promise(i, CELL, n, builderID)
+end
+
+function BuildingsTM:promise(i, CELL, n, builderID) --the place n of the cell i to builderID: its key and x, z
+	local x, z = placeAt(CELL, n)
 	CELL.STATE[n] = -builderID
 	self:DrawDebug()
 	return i * KEY_STEP + n, x, z
@@ -897,29 +902,42 @@ function BuildingsTM:tryExtra(i, CELL, defID, m, builderID)
 	return i * KEY_STEP + n, x, z
 end
 
---defID may stand on the place n of the cell i at x, z: not where a building of ours was destroyed by an enemy that may still
---hit it (onDeadly), the engine says yes, no building of another team is there (see
---EcoAM:TakenBy), it is on no other place taken of the cell, not before the door of a lab (AlliesAM:BeforeDoor), nor a lab
---with something before its own (wayClear), and it closes in nobody
-function BuildingsTM:allowed(i, CELL, n, x, z, defID)
-	local facing = facingAt(CELL, n)
-	if self:onDeadly(x, z, defID, facing) then
-		return false
-	elseif spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
-		return false
-	elseif self.ai.ecoam:TakenBy(self.teamId, x, z, defID, facing) then
-		return false
-	elseif self:overlaps(CELL, n, x, z, defID) then
-		return false
-	elseif self.ai.alliesam:BeforeDoor(x, z, self.ai.placesgm:HalfOf(defID, facing)) then
-		return false
-	elseif CELL.role == "lab" and n <= CELL.base and not self:wayClear(defID, x, z, facing) then
-		return false
-	elseif self:traps(i, x, z, defID, facing) then
+function BuildingsTM:allowed(i, CELL, n, x, z, defID) --defID may stand on the place n of the cell i (refusal)
+	local why = self:refusal(i, CELL, n, x, z, defID, facingAt(CELL, n))
+	if why == "trap" then
 		self.stats.skipped = self.stats.skipped + 1
-		return false
 	end
-	return true
+	return why == nil
+end
+
+--why defID may not stand on the place n of the cell i at x, z, and by what, nil if it may: not where a building of ours was destroyed by an enemy that may still
+--hit it (deadly: onDeadly), the engine says yes (engine), no building of another team is there (ally, enemy: see
+--EcoAM:TakenBy), it is on no other place taken of the cell (overlap), not before the door of a lab (door:
+--AlliesAM:BeforeDoor), nor a lab with something before its own (way: wayClear), and it closes in nobody (trap). CELL nil:
+--a cell not opened, where nothing is taken, for a lab whose way out was asked (labOpens)
+---@return string? why
+---@return string? by the name of what is there, or of the unit closed in
+function BuildingsTM:refusal(i, CELL, n, x, z, defID, facing)
+	facing = facing or FACING
+	if self:onDeadly(x, z, defID, facing) then
+		return "deadly"
+	elseif spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
+		return "engine"
+	end
+	local name, whose = self.ai.ecoam:TakenBy(self.teamId, x, z, defID, facing)
+	if name then
+		return whose, name
+	elseif CELL and self:overlaps(CELL, n, x, z, defID) then
+		return "overlap"
+	elseif self.ai.alliesam:BeforeDoor(x, z, self.ai.placesgm:HalfOf(defID, facing)) then
+		return "door"
+	elseif CELL and CELL.role == "lab" and n <= CELL.base and not self:wayClear(defID, x, z, facing) then
+		return "way"
+	end
+	local trapped, by = self:traps(i, x, z, defID, facing)
+	if trapped then
+		return "trap", by
+	end
 end
 
 --the way out of the lab defID at x, z (PlacesGM:WayOut) has nothing of the alliance on it, there or promised
@@ -954,11 +972,11 @@ end
 -- the cells
 
 --the cell i for the role, with the places of defID all free: at most ROLE_LIMIT of them. A lab faces the middle of the
---map (PlacesGM:FacingOf), on the first of its places whose door opens on a way out (labOpens). A cell of the
+--map (PlacesGM:FacingOf), on its place labPlace, or the first whose door opens on a way out (labOpens). A cell of the
 --energy joins the cells of the same building next to it in one block: the sides
 --between them open, and the cells next to it are laid out again. near: the role of the cell next to it that chose it
 --(PlacementTM:bestCandidate), for the line
-function BuildingsTM:open(i, role, defID, near)
+function BuildingsTM:open(i, role, defID, near, labPlace)
 	local CELL = self.OPEN:Get(i)
 	local placesgm = self.ai.placesgm
 	self.OPEN:Mark(i)
@@ -970,7 +988,7 @@ function BuildingsTM:open(i, role, defID, near)
 	CELL.mask = JOINED and JOINED.mask or 0
 	local PLACES, nanoX, nanoZ = placesgm:Places(role, defID, i, CELL.mask, withNano)
 	CELL.PLACES = PLACES --[[@as number[] ]]
-	local n = role == "lab" and self:labOpens(i, defID)
+	local n = role == "lab" and (labPlace or self:labOpens(i, defID))
 	if n and n > 1 then
 		CELL.PLACES = { PLACES[2 * n - 1], PLACES[2 * n] }
 	end
@@ -1335,12 +1353,12 @@ function BuildingsTM:labWays(i, defID, mtype, PLACES, OPENS)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "labways", text)
 end
 
---the first place of the lab defID in the cell i that opens on a way out (labExits) with nothing of ours on it now
---(wayClear); nil if none
-function BuildingsTM:labOpens(i, defID)
+--the first place of the lab defID in the cell i, after the place after if given, that opens on a way out (labExits) with
+--nothing of ours on it now (wayClear); nil if none
+function BuildingsTM:labOpens(i, defID, after)
 	local PLACES, facing = self.ai.placesgm:Places("lab", defID, i), self.ai.placesgm:FacingOf(i)
 	for n, opens in ipairs(self:labExits(i, defID)) do
-		if opens and self:wayClear(defID, PLACES[2 * n - 1], PLACES[2 * n], facing) then
+		if opens and n > (after or 0) and self:wayClear(defID, PLACES[2 * n - 1], PLACES[2 * n], facing) then
 			return n
 		end
 	end
@@ -1374,8 +1392,9 @@ end
 -- the trap test: a flood on the squares of the cell, from its corridor
 
 --true if defID at x, z in the cell i, with its facing, would close in a unit of ours that is in the block: tried only
---when one is there
----@return boolean
+--when one is there. And the name of the first one closed in
+---@return boolean trapped
+---@return string? by
 function BuildingsTM:traps(i, x, z, defID, facing)
 	local left, top = self.ai.placesgm:CornerOf(i)
 	local size = self.ai.gridgm.gridSize ---@type number
@@ -1408,19 +1427,20 @@ function BuildingsTM:traps(i, x, z, defID, facing)
 		2 * halfZ / SQUARE
 	)
 	self:flood(unitSize)
-	local trapped = false
+	local trapped, by = false, nil ---@type boolean, string?
 	for _, unitID in ipairs(units) do
 		local UNIT = DEFS[spGetUnitDefID(unitID)]
-		if UNIT and not UNIT.isImmobile then
+		if UNIT and not UNIT.isImmobile and not trapped then
 			local unitX, _, unitZ = spGetUnitPosition(unitID)
-			trapped = trapped or not self:canLeave(unitX, unitZ, unitSize, left, top)
+			trapped = not self:canLeave(unitX, unitZ, unitSize, left, top)
+			by = trapped and UNIT.name or nil
 		end
 	end
 	self.stats.floods = self.stats.floods + 1
 	if start then
 		self.stats.ms = self.stats.ms + Spring.DiffTimers(Spring.GetTimerMicros(), start, true, true)
 	end
-	return trapped
+	return trapped, by
 end
 
 function BuildingsTM:squareOf(coordinate, origin) --the square from 0 of a coordinate on a side of the cell

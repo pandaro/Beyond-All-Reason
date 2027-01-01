@@ -13,6 +13,7 @@ function PlacementTM:initPlaces() --tables used again by every call
 	self.NEAR_CELLS = {} ---@type integer[] the cells where PlaceNear looks
 	self.FREE_PLACES = {} ---@type table[] the free places of BuildingsTM:FreePlaces and NanoPlaces: i, n, x, z, score
 	self.ECO_CELLS = {} ---@type integer[] the cells that may open for EcoPlace
+	self.LAB_REFUSED = {} ---@type table<integer, boolean?> cell -> refused now for the lab of freeLab
 	self.LAB_NANOS = {} ---@type table[] the nano turrets of labNanos: id, x, z, reach, score
 end
 
@@ -164,8 +165,9 @@ end
 --promised, within the build distance of a nano turret that builds it (labNanos). The nano turrets are tried from the
 --closest to the middle of them and of the base; for each the cell already open for that lab with its place free, but
 --where the builder would flee (fleesAt: tryPlace lets that place go, and it would be given again at every try), else a new
---one (openLab). Without any, or with no room by any, the free place near the base (Place). Its key, x, z, and true if
---a nano turret reaches it; nil if none
+--one (openLab). Without any, or with no room by any, the free place near the base (freeLab). Its key, x, z, and true if
+--a nano turret reaches it; nil if none. Order 153 (pandaro): a place refused is no end, the next one is tried at once
+--(freeLab)
 function PlacementTM:LabPlace(defID, builder)
 	local buildingstm, builderstm, LIST = self.ai.buildingstm, self.ai.builderstm, self.LAB_NANOS
 	local OPEN = buildingstm.OPEN
@@ -191,7 +193,7 @@ function PlacementTM:LabPlace(defID, builder)
 			break --one new cell at most at every try
 		end
 	end
-	local key, x, z = self:Place("lab", defID, builder.id, builder.UNIT)
+	local key, x, z = self:freeLab(defID, builder)
 	return key, x, z, false
 end
 
@@ -414,8 +416,9 @@ end
 --prefers, the closest; without a cell next to the base that may open, the closest of the ones around the middle of the
 --base. The first cell of the base, around the start, the closest to the start and its extractors. A lab of planes goes
 --behind: the closest to the point as far from the base as the enemies are, on the other side of it (order 145, pandaro).
---The cell and the role of the cell next to it that chose it ("start" for the first one, nil without one)
-function PlacementTM:bestCandidate(role, defID, UNIT)
+--The cell and the role of the cell next to it that chose it ("start" for the first one, nil without one). Not one of SKIP
+---@param SKIP table<integer, boolean?>?
+function PlacementTM:bestCandidate(role, defID, UNIT, SKIP)
 	local buildingstm = self.ai.buildingstm
 	local first = buildingstm:firstCell() == nil
 	local baseX, baseZ ---@type number?, number?
@@ -434,20 +437,20 @@ function PlacementTM:bestCandidate(role, defID, UNIT)
 			x, z = 2 * baseX - enemyX, 2 * baseZ - enemyZ
 		end
 	end
-	local best, near = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role), x, z)
+	local best, near = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role), x, z, SKIP)
 	if not best and not first then
-		best = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role, baseX, baseZ, true), x, z)
+		best = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role, baseX, baseZ, true), x, z, SKIP)
 	end
 	return best, first and "start" or near
 end
 
-function PlacementTM:closestCandidate(role, defID, UNIT, count, baseX, baseZ)
+function PlacementTM:closestCandidate(role, defID, UNIT, count, baseX, baseZ, SKIP)
 	local buildingstm = self.ai.buildingstm
 	local CELLS = self.ai.gridgm.CELLS ---@type table<integer, table>
 	local best, near, least, bestRank = nil, nil, math.huge, math.huge ---@type integer?, string?, number, number
 	for k = 1, count do
 		local i = buildingstm.CANDIDATES[k] --[[@as integer]]
-		if buildingstm:canOpen(i, role, defID, UNIT) then
+		if not (SKIP and SKIP[i]) and buildingstm:canOpen(i, role, defID, UNIT) then
 			local POS = CELLS[i].POS ---@type table
 			local distance = (POS.x - baseX) ^ 2 + (POS.z - baseZ) ^ 2
 			local other, rank = buildingstm:NearRole(i, role)

@@ -2199,7 +2199,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			return behaviour
 		end
 
-		-- the start: two extractors, two solars, the lab, then the lab helped; the spot
+		-- the start: two extractors, two solars, the lab, the third solar, then the lab helped; the spot
 		-- left is of another builder, that lets it go at the end if free
 		local function throughStart(free)
 			buildingstm:TakeSpot(3, ids.armmex, 103)
@@ -2208,6 +2208,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				done(10)
 			end
 			done(10, LAB)
+			done(10)
 			world.flows.energy.pull = 50
 			needsAt(30) -- the income of energy is over what is asked: no more is wanted
 			if free then
@@ -2250,6 +2251,28 @@ describe("SGO BuildersTM and BuildersB", function()
 			done(10)
 			assert.are.same({ -ids.armlab }, { (jobOf(10)) })
 			assert.are.equal("lab", commander.need)
+		end)
+
+		-- order 153 (pandaro): the road on foot counts, not the straight line
+		it("makes the energy and the first lab where the road is the shortest", function()
+			start()
+			world.env.DebugGM.BLACKBOX = true
+			commander:OwnerBuilt()
+			done(10)
+			local x, z ---@type number?, number? the first place asked, behind a wall
+			world.ai.pathgm.RoadLength = function(_, _, _, fromX, fromZ, toX, toZ)
+				x, z = x or toX, z or toZ
+				return math.sqrt((toX - fromX) ^ 2 + (toZ - fromZ) ^ 2) + (toX == x and toZ == z and 5000 or 0)
+			end
+			done(10)
+			for _, name in ipairs({ "armsolar", "armsolar", "armlab" }) do
+				local cmdID, placeX, placeZ = jobOf(10)
+				assert.are.equal(-ids[name], cmdID)
+				assert.matches("placeroad def=" .. name .. " unit=10 ", table.concat(world.echoes, "\n"))
+				assert.is_false(placeX == x and placeZ == z)
+				x, z, world.echoes = nil, nil, {}
+				done(10)
+			end
 		end)
 
 		-- order 145, S6: the order of the lab is given for failed, then its yard is there all the same (7b8438)
@@ -2300,17 +2323,68 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		-- order 114 (pandaro): the commander helps the lab with a spot free too: no tower, no radar
-		it("helps the lab after it, whatever energy is wanted", function()
+		it("helps the lab after it and the third energy building, whatever energy is wanted", function()
 			start()
 			commander:OwnerBuilt()
 			for _ = 1, 4 do
 				done(10)
 			end
 			done(10, LAB)
+			done(10)
 			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
 			assert.are.equal("assistLab", commander.need)
 			recheck()
 			assert.are.equal("assistLab", commander.need)
+		end)
+
+		-- order 153 (pandaro): one more energy building as soon as the lab is finished
+		describe("the third energy building", function()
+			local function lab() -- two extractors, two solars, the lab under way
+				start()
+				buildingstm:TakeSpot(3, ids.armmex, 103)
+				world.energy = 990 -- full
+				needsAt(20 * 30)
+				commander:OwnerBuilt()
+				for _ = 1, 4 do
+					done(10)
+				end
+				local _, x, z = jobOf(10)
+				create(LAB, "armlab", x, z, 10)
+			end
+
+			it("is of the commander once the lab is finished, with the storage full too, and only one", function()
+				lab()
+				assert.are.equal("lab", commander.need)
+				SgoTeam.finished(world, LAB)
+				assert.are.same({ -ids.armsolar, "thirdEnergy" }, { (jobOf(10)), commander.need })
+				done(10)
+				assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
+			end)
+
+			it("is not made with a third one promised", function()
+				lab()
+				world.ai.placementtm:Place("solar", ids.armsolar, 99, world.ai.armygm.UNITS.armck)
+				SgoTeam.finished(world, LAB)
+				assert.are.equal("assistLab", commander.need)
+			end)
+
+			it("waits while the metal stalls", function()
+				lab()
+				managementtm.OPENING.pause = "metal"
+				SgoTeam.finished(world, LAB)
+				assert.are.equal("assistLab", commander.need)
+				recheck() -- the metal does not stall: the turn of ManagementTM sees it
+				assert.are.same({ -ids.armsolar, "thirdEnergy" }, { (jobOf(10)), commander.need })
+			end)
+
+			it("is before the tower, with a builder out too", function()
+				lab()
+				managementtm.OPENING.mayLeave = true
+				SgoTeam.finished(world, LAB)
+				assert.are.equal("thirdEnergy", commander.need)
+				done(10)
+				assert.are.equal("llt", commander.need)
+			end)
 		end)
 
 		-- order 114, second trial (pandaro)
@@ -2425,7 +2499,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		-- order 52: the two energy buildings before the lab always; after it the rule of the energy
-		it("with the storage full makes no energy after the lab: it helps the lab", function()
+		it("with the storage full makes no energy after the third building: it helps the lab", function()
 			start()
 			buildingstm:TakeSpot(3, ids.armmex, 103)
 			world.energy = 990
@@ -2438,6 +2512,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armsolar }, { (jobOf(10)) })
 			done(10)
 			done(10, LAB)
+			done(10)
 			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
 			assert.are.equal("assistLab", commander.need)
 		end)
@@ -2505,6 +2580,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.energy = 50
 			needsAt(20 * 30)
 			done(10, LAB)
+			assert.are.equal("thirdEnergy", commander.need)
+			done(10)
 			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
 			world.energy = 500
 			needsAt(40 * 30)
@@ -3168,12 +3245,18 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		end
 
-		it("a place at half the reach from the closest radar or more, however far; none closer", function()
+		it("a place at two thirds of the reach from the closest radar or more, however far; none closer", function()
 			local function at(d) -- the only extractor at d from the radar of the base
 				MEXES = { 300 + d, 300 }
 				return (first())
 			end
-			assert.same({ nil, "mex", "mex", "mex" }, { at(99), at(100), at(200), at(600) })
+			assert.same({ false, false, "mex", "mex", "mex" }, {
+				at(100) or false,
+				at(133) or false,
+				at(134),
+				at(200),
+				at(600),
+			})
 		end)
 
 		it("an extractor under way is no place, its builder makes the radar once it is done", function()
@@ -3187,6 +3270,34 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ "mex", 650, 300, 350 }, { first() })
 			MEXES = { 650, 300, 550, 300 }
 			assert.are.same({ "mex", 650, 300, 350 }, { first() })
+		end)
+
+		-- order 153 (pandaro): the one of the home goes by the same limit, not by the range of the tower
+		describe("of the home", function()
+			local lab = { x = 500, z = 500 } -- where its lab was
+			before_each(function()
+				SgoTeam.dead(world, 70)
+				world.ai.armygm.DEFS[ids.armrad].radarDistance = 2000
+				builder.labX, builder.labZ = lab.x, lab.z
+			end)
+
+			it("one at 800 from the lab, beyond the range of the tower: none", function()
+				create(71, "armrad", lab.x + 800, lab.z, 99)
+				assert.is_true(800 > world.ai.armygm.UNITS.armllt.RANGE.G)
+				assert.is_true(builderstm:HomeHas(builder, "radar"))
+				assert.is_false(builderstm:tryHome(builder, "radar")) -- asked all the same: no place promised
+				assert.is_nil(builder.key)
+			end)
+
+			it("no radar: near the lab; the one that covered it dead: made", function()
+				create(71, "armrad", lab.x + 800, lab.z, 99)
+				assert.is_true(builderstm:HomeHas(builder, "radar"))
+				SgoTeam.dead(world, 71)
+				assert.is_false(builderstm:HomeHas(builder, "radar"))
+				assert.is_true(builderstm:tryHome(builder, "radar"))
+				local range = world.ai.armygm.UNITS.armllt.RANGE.G
+				assert.is_true((builder.x - lab.x) ^ 2 + (builder.z - lab.z) ^ 2 <= range ^ 2)
+			end)
 		end)
 
 		-- the critique: what limits how many. Extractors in a row at 0.4 of the reach: one in two, no more
@@ -3811,7 +3922,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.energy = 0
 			world.ai.armygm.DEFS[ids.armrad].radarDistance = 400
 			world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
-			create(70, "armrad", 200, 300, 99) -- at 300 from the spot 2, half the reach is 200
+			create(70, "armrad", 200, 300, 99) -- at 300 from the spot 2, two thirds of the reach are 267
 			SgoTeam.finished(world, 70)
 			builder.ready, commander.ready = true, true
 			builder.UNIT.buildDistance, commander.UNIT.buildDistance = 130, 145
@@ -3870,8 +3981,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			radarThere(builder, 500, 300)
 		end)
 
-		it("under half the reach from a radar: none", function()
-			create(71, "armrad", 700 - 1, 300, 99)
+		it("under two thirds of the reach from a radar: none", function()
+			create(71, "armrad", 700 + 60, 300, 99) -- at 260
 			makes(builder, 2)
 			assert.are_not.equal("radar", builder.job)
 		end)
@@ -4165,7 +4276,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					-26,
 					168,
 					88,
-					"T2Lab() LabPlace(26,table) Place(lab,26,46,table) T2LabTaken(table,26,table)",
+					"T2Lab() LabPlace(26,table) T2LabTaken(table,26,table)",
 				},
 				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,50,table,384,384)" },
 				{ "mstorage", true, 522, -14, 224, 384, "NearBase(mix,14,table) PlaceNear(mix,14,51,table,384,384)" },
@@ -4173,7 +4284,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
 				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,54,table)" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
-				{ "lab", true, 769, -5, 192, 576, "LabPlace(5,table) Place(lab,5,60,table)" },
+				{ "lab", true, 769, -5, 192, 576, "LabPlace(5,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
 				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil)" },
 				{ "llt", true, 258, 10, 8, 384, "NanoCentre(1,384,384) BaseTower(table,9,384,384,430)" },

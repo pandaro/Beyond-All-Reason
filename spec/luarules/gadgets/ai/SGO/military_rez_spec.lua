@@ -25,6 +25,18 @@ describe("SGO military_rez", function()
 		world.DEFS[world.ids.armrectr].canResurrect = true
 	end)
 
+	it(
+		"the line has the metal and the energy of the objects of the map, and of our cells and the contested (order 153)",
+		function()
+			world.objects = { [1] = { 10, 200 }, [2] = { 5, 0 }, [3] = { 100, 7 }, [4] = { 1000, 1000 } }
+			local STATES = { "ours", "contested", "enemy", "neutral" }
+			world.ai.controlam.TerritoryAt = function(_, class, i)
+				return class == "G" and STATES[i] or "neutral"
+			end
+			assert.matches(" map_metal=1115 map_energy=1207 ours_metal=15 ours_energy=200$", militarytm:RezText())
+		end
+	)
+
 	describe("how many", function()
 		it("one every 7 units of the squads of the network with few wrecks and no income, every 5 with many", function()
 			M.army(15)
@@ -37,9 +49,25 @@ describe("SGO military_rez", function()
 			assert.equal(2, militarytm:RezWant("bot"))
 		end)
 
-		it("one for every squad at least, and 10 at most", function()
-			M.army(3)
-			assert.equal(1, militarytm:RezWant("bot"))
+		-- order 153 (pandaro): the first one no more with a single unit
+		it("none with few units: the first with seven, few wrecks and no income; the lab makes the rest", function()
+			SgoTeam.place(world, 600, "armlab", M.cell(2, 2), 432, 432).beingBuilt = true -- it asks nothing on its own
+			SgoTeam.arrived(world, 600, "LabsB")
+			local rec = world.ai.labstm.LABS[600]
+			rec.ready = true
+			for id = 701, 703 do -- its first builders
+				SgoTeam.place(world, id, "armck", M.cell(3, 3))
+				SgoTeam.created(world, id)
+			end
+			for units = 1, 7 do
+				M.army(1)
+				assert.equal(units, militarytm.UNITS_OF.bot)
+				local want = units == 7 and 1 or 0
+				assert.same({ want, want }, { militarytm:RezWant("bot"), militarytm:RezLack(rec) })
+			end
+		end)
+
+		it("10 at most", function()
 			M.army(80)
 			world.wreckRez, NOW.income = 3000, 40
 			assert.equal(10, militarytm:RezWant("bot"))

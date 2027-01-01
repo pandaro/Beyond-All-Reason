@@ -158,7 +158,7 @@ end
 
 local function newSpring(world)
 	return {
-		-- the features: world.features, feature ID -> { defId, metal, x, z, rez = the unit it resurrects as, or "" }
+		-- the features: world.features, feature ID -> { defId, metal, energy, x, z, rez = the unit it resurrects as, or "" }
 		GetAllFeatures = function()
 			local list = {}
 			for featureID in pairs(world.features) do
@@ -171,7 +171,11 @@ local function newSpring(world)
 			return world.features[featureID] and world.features[featureID].defId
 		end,
 		GetFeatureResources = function(featureID)
-			return world.features[featureID] and world.features[featureID].metal
+			local FEATURE = world.features[featureID]
+			if FEATURE then
+				local energy = FEATURE.energy or 0
+				return FEATURE.metal, FEATURE.metal, energy, energy, 1, 1
+			end
 		end,
 		GetFeatureResurrect = function(featureID)
 			return world.features[featureID] and world.features[featureID].rez

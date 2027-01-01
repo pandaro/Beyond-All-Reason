@@ -983,6 +983,7 @@ end
 local ENERGY_INTENT = { job = "energy", pending = 2 }
 local OPENING_INTENTS = {
 	startEnergy = ENERGY_INTENT,
+	thirdEnergy = ENERGY_INTENT,
 	energyShort = ENERGY_INTENT,
 	energyStall = ENERGY_INTENT,
 }
@@ -1097,16 +1098,21 @@ function BuildersTM:homeArea(builder)
 	return x, z, defID and Toolbox.GuardRange(self.ai.armygm.DEFS[defID]) or 0
 end
 
-function BuildersTM:HomeHas(builder, kind) --a tower of the ground (llt) or a radar is there, or promised, in homeArea
+--a tower of the ground (llt) is there, or promised, in homeArea; of a radar (order 153, pandaro), one of the alliance too
+--close to its middle for another (PlacementTM:RadarGap): it covers the home
+function BuildersTM:HomeHas(builder, kind)
 	local x, z, range = self:homeArea(builder)
-	local alliesam = self.ai.alliesam
 	if not x then
 		return false
+	elseif kind == "radar" then
+		local defID = self:DefOf(builder, kind, x, z)
+		return defID ~= nil and not self.ai.placementtm:RadarGap(defID, x, z)
 	end
-	return (kind == "radar" and alliesam:RadarDistance(x, z) or alliesam:TowerDistance(x, z)) <= range
+	return self.ai.alliesam:TowerDistance(x, z) <= range
 end
 
---the light tower (llt) or the radar of the eco, in homeArea: true if taken
+--the light tower (llt) or the radar of the eco, in homeArea, the radar not on a place too close to another (RadarGap):
+--true if taken
 function BuildersTM:tryHome(builder, kind)
 	local x, z, range = self:homeArea(builder)
 	local defID = self:DefOf(builder, kind, x, z)
@@ -1121,6 +1127,9 @@ function BuildersTM:tryHome(builder, kind)
 	end
 	self.noPlace = not key
 	if not key or self:dropUnsafe(builder, key, placeX, placeZ) then
+		return false
+	elseif kind == "radar" and not self.ai.placementtm:RadarGap(defID, placeX, placeZ) then
+		self.ai.buildingstm:Release(key, builder.id)
 		return false
 	end
 	builder:Build(kind, key, defID, placeX, placeZ)
@@ -1419,9 +1428,12 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 	local placementtm = self.ai.placementtm
 	local key, x, z ---@type integer?, number?, number?
 	local eco = ECO_PLACED[kind]
-	if eco then --order 73 (pandaro): the economy on the place closest to a nano turret finished, if there is one
+	if ASSIST_KINDS.energy[kind] then --order 153 (pandaro): in the opening the place with the shortest road
+		key, x, z = placementtm:RoadPlace(role or kind, defID, builder, role == nil)
+	end
+	if not key and eco then --order 73 (pandaro): the economy on the place closest to a nano turret finished, if there is one
 		key, x, z = placementtm:EcoPlace(role or kind, defID, builder.id, builder.UNIT, role == nil)
-	elseif kind == "lab" then
+	elseif not key and kind == "lab" then
 		key, x, z = placementtm:LabPlace(defID, builder)
 	end
 	if not key and role then

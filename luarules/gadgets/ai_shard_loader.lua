@@ -309,10 +309,23 @@ else
 		end
 	end
 
-	function gadget:FeatureDestroyed(featureID)
-		if IsHosting() then
-			Shard:unshardify_feature(featureID)
+	-- features go by their raw ID. The ones made before the first frame reach no AI: a module that wants them reads the map
+	function gadget:FeatureCreated(featureID, allyTeam, sourceID)
+		if IsHosting() and spGetGameFrame() > 0 then
+			StartAIsOnce()
+			DeliverToAll("FeatureCreated", featureID, allyTeam, sourceID)
 		end
+	end
+
+	function gadget:FeatureDestroyed(featureID, allyTeam)
+		if not IsHosting() then
+			return
+		end
+		if spGetGameFrame() > 0 then
+			StartAIsOnce()
+			DeliverToAll("FeatureDestroyed", featureID, allyTeam)
+		end
+		Shard:unshardify_feature(featureID)
 	end
 
 	function gadget:GameProgress(serverFrameNum)
