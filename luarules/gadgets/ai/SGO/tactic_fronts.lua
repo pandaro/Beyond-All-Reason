@@ -1,5 +1,5 @@
 --what one line for the whole map costs where the map has more than one front (order 149, 5, pandaro; FrontsAM), methods of
---TacticTM: the black box only, no choice reads it. Once a minute, the lines frontside and frontcost
+--TacticTM: the black box only, no choice reads it. Once a minute, the lines frontside, frontcost and reach
 
 function TacticTM:initFronts()
 	self.frontsMinute = 0 ---@type integer of the last lines
@@ -36,6 +36,7 @@ function TacticTM:frontsTurn(frame)
 		alone = alone + (FRONT.allies == 0 and FRONT.theirs or 0)
 	end
 	self:frontCostLine(FRONTS, alone, frame)
+	self:reachLine(frame)
 	frontsam:AreasLook(self.teamId, minute, frame)
 end
 
@@ -102,4 +103,51 @@ function TacticTM:frontCostLine(FRONTS, alone, frame)
 	local text = "fronts=%d army=%d cannot=%d other=%d push=%s pushfront=%d armyfront=%d pushmetal=%d alone=%d"
 	text = string.format(text, #FRONTS, army, cannot, other, apart, target, most, away, alone)
 	DebugGM.BB(frame, self.teamId, "frontcost", text)
+end
+
+--the metal spots to take ahead of the line that UNIT reaches from our lab (raceCells)
+function TacticTM:spotsAhead(UNIT, baseX, baseZ)
+	local buildingstm, OUT, ahead = self.ai.buildingstm, {}, 0 ---@type table, integer[], integer
+	local x, z = self:roadStart(UNIT, baseX, baseZ)
+	for n = 1, buildingstm:OpenSpots(UNIT, x, z, OUT) do
+		local spot = buildingstm.SPOTS[OUT[n]]
+		ahead = ahead + (self:BehindLine(spot.x, spot.z) == false and 1 or 0)
+	end
+	return ahead
+end
+
+--"[SGO bb] <frame> <team> reach army=5000 nopost=3000 could=2500 mtype=amp spots=0 armyspots=12" (order 149 bis): the army that
+--cannot fight for where it is sent. Of its units on the ground the metal; of the ones with no post (MilitaryTM:postOf: the one point of the
+--front closest to the enemy, that they do not reach) the metal, and the part that reaches another point of the line; the mobility with most of
+--the metal; the metal spots to take ahead of the line that the builder of the faction reaches, the only ones in the race of the targets,
+--and the ones that a unit of that mobility reaches
+function TacticTM:reachLine(frame)
+	local ai = self.ai
+	local baseX, baseZ = ai.alliesam:Base(self.teamId)
+	local FACTION = ai.builderstm and ai.builderstm.FACTION ---@type table?
+	local BUILDER = FACTION and ai.armygm.UNITS[FACTION.builder] ---@type table?
+	if not baseX or not BUILDER then
+		return
+	end
+	local XS, ZS, count = self:Line()
+	local army, nopost, could, METAL, most = 0, 0, 0, {}, nil ---@type number, number, number, table<string, number>, table?
+	for _, SQUAD in ipairs(ai.militarytm.SQUADS) do
+		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or {}) do
+			local UNIT, x, z = behaviour.UNIT, behaviour:Position()
+			local cost, mtype, reaches = UNIT.metalCost, UNIT.mtype, false
+			army, METAL[mtype] = army + cost, (METAL[mtype] or 0) + cost
+			most = (not most or METAL[mtype] > METAL[most.mtype]) and UNIT or most
+			for n = 1, x and not behaviour.post and count or 0 do
+				reaches = reaches or ai.mapgm:Reachable(mtype, x, z, XS[n], ZS[n])
+			end
+			nopost = nopost + (behaviour.post and 0 or cost)
+			could = could + (reaches and cost or 0)
+		end
+	end
+	if not most then
+		return
+	end
+	local text = "army=%d nopost=%d could=%d mtype=%s spots=%d armyspots=%d"
+	local spots, armySpots = self:spotsAhead(BUILDER, baseX, baseZ), self:spotsAhead(most, baseX, baseZ)
+	DebugGM.BB(frame, self.teamId, "reach", string.format(text, army, nopost, could, most.mtype, spots, armySpots))
 end

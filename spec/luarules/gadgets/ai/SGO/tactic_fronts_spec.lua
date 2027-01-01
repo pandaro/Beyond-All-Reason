@@ -93,6 +93,45 @@ describe("SGO TacticTM:frontsTurn", function()
 		assert.equal(cost:format(5 * metal, metal, metal, "none", 0, 0), texts("frontcost")[3])
 	end)
 
+	-- order 149 bis: reachable up to x 900, the line at 950 and 800; the spots at 850, 1000 (ahead) and 100 (behind)
+	it("reach: the army with no post, who of it reaches another point of the line, the spots ahead", function()
+		local metal = world.ai.armygm.UNITS.armpw.metalCost
+		world.ai.alliesam.Base = function()
+			return 100, 100
+		end
+		world.ai.builderstm = { FACTION = { builder = "armpw" } }
+		tactictm.Line = function()
+			return { 950, 800 }, { 100, 100 }, 2
+		end
+		tactictm.BehindLine = function(_, x)
+			return x < 500
+		end
+		tactictm.roadStart = function()
+			return 100, 100
+		end
+		world.ai.buildingstm.SPOTS = { { x = 850, z = 0 }, { x = 1000, z = 0 }, { x = 100, z = 0 } }
+		world.ai.buildingstm.OpenSpots = function(_, UNIT, _, _, OUT)
+			OUT[1], OUT[2], OUT[3] = 1, 3, 2
+			return UNIT.mtype == "amp" and 3 or 2
+		end
+		local posted, AMPHIBIAN = member(100, 200), member(300)
+		posted.post = 0
+		AMPHIBIAN.UNIT = { metalCost = 10 * metal, mtype = "amp" }
+		world.ai.militarytm.SQUADS = {
+			{ mtype = "bot", MEMBERS = { posted, member(100) } },
+			{ mtype = "amp", MEMBERS = { AMPHIBIAN } },
+			{ mtype = "air", MEMBERS = { member(100) } },
+		}
+		tactictm:frontsTurn(1800)
+		local text = "army=%d nopost=%d could=%d mtype=amp spots=1 armyspots=2"
+		assert.same({ text:format(12 * metal, 11 * metal, 11 * metal) }, texts("reach"))
+		tactictm.Line = function()
+			return { 950 }, { 100 }, 1
+		end
+		tactictm:frontsTurn(3600)
+		assert.equal(text:format(12 * metal, 11 * metal, 0), texts("reach")[2])
+	end)
+
 	it("with the black box off nothing is counted", function()
 		world.env.DebugGM.BLACKBOX = false
 		tactictm:frontsTurn(1800)
