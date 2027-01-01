@@ -32,9 +32,11 @@ Openings = {
 	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST
 	ENERGY = 40, --@tune 20 80 the energy income of a team out of its opening (STAI: energy over 40)
 	FIRST_BUILDERS = 3, --@tune 2 4 the builders of level 1 out together that end the opening (pandaro)
-	--the scouts that the first lab of a team makes before anything else, drawn between the two (pandaro; order 147)
+	--the scouts that the first lab of a team makes before anything else, drawn between the two (pandaro; order 147), and not
+	--over the metal of SCOUTS_TICKS armflea (order 151, pandaro), one at least
 	SCOUTS_LEAST = 2,
 	SCOUTS_MOST = 4,
+	SCOUTS_TICKS = 5, --@tune 2 10
 	FAR = 0.1, --@tune 0.05 0.3 the part of the weight of a job of the base for who is far, with another builder there
 	--the level 2 (LabsTM, labs_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes the gifts for the allies, another one at

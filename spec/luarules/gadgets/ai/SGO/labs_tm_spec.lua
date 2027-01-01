@@ -843,17 +843,60 @@ describe("SGO LabsTM and LabsB", function()
 					local LIST = asked(6)
 					assert.are.equal("armflea " .. count, LIST[1])
 					assert.are.same(FIRST, { unpack(LIST, 2, 6) })
-					assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=" .. count .. " born=" .. count))
+					assert.are.equal(
+						1,
+						#lines(
+							"openscouts lab=600 name=armlab drawn=" .. count .. " asked=" .. count .. " born=" .. count
+						)
+					)
 				end
 				assert.are.equal(3, #lines("openscouts"))
 			end)
 
-			it("are none for a lab that makes no scout: a builder first, not the cheapest of its army", function()
-				draw(3)
+			-- order 151 (pandaro)
+			it("are the one of its army with that role for a lab without scouts, scouts as the others", function()
+				local RolesOf = world.env.UnitRoles.Sign
+				world.env.UnitRoles.Sign = function(UNIT, role)
+					return role == "scout" and UNIT.name == "armpw" and "standin" or RolesOf(UNIT, role)
+				end
+				draw(4)
+				world.DEFS[ids.armpw].raider = true
 				world.ai.lotsgm.CANDIDATES[ids.armlab].scout = nil
 				finishLab()
+				assert.are.equal(0, (labstm:RaidersMade())) -- not in the quota of the raiders
+				assert.are.same({ "armpw 1", "armck 1" }, { unpack(asked(2), 1, 2) }) -- 105 over 54: one
+				assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=4 asked=1 born=1"))
+				assert.are.equal(1, (world.ai.alliesam:Alive(SgoTeam.TEAM, "scout")))
+			end)
+
+			it("cost no more than five armflea, one at least", function()
+				for _, CASE in ipairs({
+					{ 21, 4, 4 },
+					{ 26, 4, 4 },
+					{ 30, 4, 3 },
+					{ 30, 2, 2 },
+					{ 43, 4, 2 },
+					{ 200, 3, 1 },
+				}) do
+					local rec = { id = LAB_ID, UNIT = world.DEFS[ids.armlab], chosenDefId = ids.armrock }
+					world.DEFS[ids.armrock].metalCost = CASE[1]
+					labstm.scoutLab, labstm.openingScouts = nil, CASE[2]
+					local BATCH = labstm:ScoutBatch(rec, {
+						Accept = function()
+							return true
+						end,
+					})
+					assert.are.same({ "scout", CASE[3] }, { BATCH.type, BATCH.size })
+				end
+			end)
+
+			it("are none for a lab where nobody takes them: a builder first", function()
+				draw(3)
+				world.ai.lotsgm.CANDIDATES[ids.armlab].scout = nil
+				labstm.standScout = function() end
+				finishLab()
 				assert.are.same(FIRST, asked(5))
-				assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=3 born=0"))
+				assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=3 asked=0 born=0"))
 			end)
 
 			it("are none for the second lab, while the first makes them", function()
@@ -872,7 +915,7 @@ describe("SGO LabsTM and LabsB", function()
 				produce("armflea")
 				assert.are.equal(0, #lines("openscouts"))
 				labB:OwnerDead()
-				assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=3 born=1"))
+				assert.are.equal(1, #lines("openscouts lab=600 name=armlab drawn=3 asked=3 born=1"))
 				assert.are.same({ -ids.armck, 1 }, { secondLab() })
 				assert.are.equal(1, #lines("openscouts"))
 			end)

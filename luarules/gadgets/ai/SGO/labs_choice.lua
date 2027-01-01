@@ -40,6 +40,7 @@ function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
 	self.newLabWritten = false ---@type boolean its line is written
 	--the scouts of ScoutBatch, one draw a team
 	self.openingScouts = math.random(Openings.SCOUTS_LEAST, Openings.SCOUTS_MOST) ---@type integer
+	self.scoutsAsked = 0 ---@type integer of them, what the metal buys
 	self.scoutLab = nil ---@type table|false|nil the first lab of the team while it makes them; nil before, false after
 end
 
@@ -404,14 +405,18 @@ end
 local SCOUT_BATCH = { type = "scout", size = 1 } ---@type table the batch of ScoutBatch, used again
 
 --the scouts of the opening, one batch, before any other unit of the first lab of the team that is ready; nil for the labs
---after it, and for a lab that makes no scout by itself (LotsGM: the cheapest of its army, of Candidates, is none here)
+--after it. Of a lab without scouts the one of its army with that role (standScout: corak, leggob; order 151, pandaro). The
+--ones drawn, but no more than the metal of Openings.SCOUTS_TICKS armflea buys, one at least
 function LabsTM:ScoutBatch(rec, executor)
 	if self.scoutLab ~= nil then
 		return nil
 	end
 	self.scoutLab = rec
-	SCOUT_BATCH.size = self.openingScouts
-	if self.ai.lotsgm:Candidates(rec.UNIT.defId, "scout") and executor:Accept(SCOUT_BATCH, rec) then
+	if executor:Accept(SCOUT_BATCH, rec) then
+		local UNITS, UNIT = self.ai.armygm.UNITS, self.ai.armygm.DEFS[rec.chosenDefId]
+		local most = Openings.SCOUTS_TICKS * UNITS.armflea.metalCost
+		SCOUT_BATCH.size = math.min(self.openingScouts, math.max(1, math.floor(most / math.max(UNIT.metalCost, 1))))
+		self.scoutsAsked = SCOUT_BATCH.size
 		return SCOUT_BATCH
 	end
 	self:scoutsOver(rec, 0)
@@ -419,14 +424,16 @@ function LabsTM:ScoutBatch(rec, executor)
 end
 
 --the lab rec makes no more scouts of the opening, if it was making them: all are out, or its queue is gone (it is dead, or
---idle), or it makes none. "[SGO bb] <frame> <team> openscouts lab=600 name=armlab drawn=4 born=4", once a team
+--idle), or it makes none. "[SGO bb] <frame> <team> openscouts lab=600 name=armlab drawn=4 asked=4 born=4", once a
+--team; asked: what the metal leaves of the ones drawn
 function LabsTM:scoutsOver(rec, born)
 	if self.scoutLab ~= rec then
 		return
 	end
 	self.scoutLab = false
 	if DebugGM.BLACKBOX then
-		local text = string.format("lab=%d name=%s drawn=%d born=%d", rec.id, rec.UNIT.name, self.openingScouts, born)
+		local text = "lab=%d name=%s drawn=%d asked=%d born=%d"
+		text = string.format(text, rec.id, rec.UNIT.name, self.openingScouts, self.scoutsAsked, born)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "openscouts", text)
 	end
 end

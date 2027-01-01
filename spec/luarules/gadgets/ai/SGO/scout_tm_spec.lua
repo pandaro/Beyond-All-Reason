@@ -2063,6 +2063,30 @@ describe("SGO scout_tm", function()
 				assert.equal(1, scouttm:Known())
 			end
 		)
+
+		-- order 151 (pandaro)
+		it(
+			"ScoutWant: fewer with the metal of the raiders alive, half with as much, never under SCOUTS_LEAST",
+			function()
+				sighted(true, true)
+				world.seen = 1
+				local raiders = 0
+				world.ai.raidertm.RaidersAlive = function()
+					return raiders, 9
+				end
+				local function want(metal)
+					raiders, scouttm.scoutWantFrame = metal, -math.huge
+					return scouttm:ScoutWant()
+				end
+				local cost = scout.UNIT.metalCost
+				assert.equal(3, want(0))
+				assert.equal(3 / 2, want(3 * cost))
+				assert.is_near(3 * 3 / 4, want(cost), 1e-9)
+				assert.equal(1, want(100 * cost))
+				scouttm.scoutCost = nil -- no scout was ever there: as before
+				assert.equal(3, want(100 * cost))
+			end
+		)
 	end)
 
 	describe("the record", function()
@@ -2098,7 +2122,7 @@ describe("SGO scout_tm", function()
 			assert.equal(
 				1,
 				#M.lines(
-					" know area=.* age=100 unscouted=0.25 want=.* scouts=1 loss=0.00 dangers=0 radars=1 radar_cover=0.250 arrived:0,"
+					" know area=.* age=100 unscouted=0.25 want=.* before=.* raiders=0 scouts=1 loss=0.00 dangers=0 radars=1 radar_cover=0.250 arrived:0,"
 				)
 			)
 			world.DEFS[world.ids.armrad].radarDistance = 600 -- too short to be a radar of the cover

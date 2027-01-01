@@ -79,6 +79,27 @@ describe("SGO raider_tm", function()
 		M.guard(list[2])
 	end)
 
+	it(
+		"a raider made for a lot of scouts is a scout: not of the group, nor of the raiders alive (order 151)",
+		function()
+			raidertm.guardWants = function()
+				return math.huge
+			end
+			local function out(purpose) -- an armpw of a lot of that purpose, out of its lab: what it is, and the raiders alive
+				local PurposeOfUnit = world.ai.alliesam.PurposeOfUnit
+				world.ai.alliesam.PurposeOfUnit = function()
+					return purpose
+				end
+				world.ai.armygm.UNITS.armpw.raider = true
+				local behaviour = M.unit("armpw", 300, 500)
+				world.ai.alliesam.PurposeOfUnit = PurposeOfUnit
+				return behaviour:internalName(), (raidertm:RaidersAlive())
+			end
+			assert.same({ "scoutb", 2 * 54 }, { out("scout") })
+			assert.same({ "raiderb", 3 * 54 }, { out("army") })
+		end
+	)
+
 	describe("the quota", function()
 		local function lacks(perSecond) -- with this income: the metal it lacks, if one that comes out joins
 			income = perSecond

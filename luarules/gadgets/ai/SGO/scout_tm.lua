@@ -48,9 +48,10 @@ shard_include("schedule")
 --December 2026: "they decrease with the part of the area scouted and with the sighting of commanders and labs"):
 --  known = the area reached that was seen and the commanders and labs seen (ControlAM:KnownPart), push = 1 - known
 --  loss = the scouts dead in the last SCOUT_LOSS_FRAMES over the scouts alive (1 at least)
---  wanted = max(SCOUTS_LEAST, (SCOUTS_BASE + SCOUTS_PUSH * push) / (1 + SCOUT_LOSS_WEIGHT * loss)): 7 at the start, 3
---  once we know enough; half as many when as many died lately as are alive: those that die faster than they see are
---  not made again
+--  before = (SCOUTS_BASE + SCOUTS_PUSH * push) / (1 + SCOUT_LOSS_WEIGHT * loss): 7 at the start, 3 once we know enough;
+--  half as many when as many died lately as are alive: those that die faster than they see are not made again
+--  wanted = max(SCOUTS_LEAST, before * C / (C + R)), C the metal of before scouts, R the one of the raiders of the team
+--  alive, the raid too (order 151, pandaro: the raiders see too): half as many with as much metal in raiders
 --The ones that see a leak are in scout_leak.lua
 ScoutTM = class(Module)
 
@@ -160,6 +161,8 @@ function ScoutTM:Init()
 	self.AGGRESS_ENDS = {} ---@type table<string, integer> how their attacks ended
 	--of the last ScoutWant: the push, what we know, the area and the sight, the scouts wanted, when
 	self.scoutPush, self.scoutKnown, self.scoutArea, self.scoutSight = 0, 0, 0, 0 ---@type number, number, number, number
+	self.scoutBefore, self.scoutRaiders = SCOUTS_BASE + SCOUTS_PUSH, 0 ---@type number, number of the last ScoutWant
+	self.scoutCost = nil ---@type number? the metal of our last scout of the ground (of the air with none yet)
 	self.scoutWant, self.scoutWantFrame = SCOUTS_BASE + SCOUTS_PUSH, -SCOUT_LOOK_FRAMES ---@type number, integer
 	self.SCOUT_DEATHS = {} ---@type integer[] the frames our scouts died at, the oldest first
 	self.scoutLoss = 0 ---@type number of the last ScoutWant
@@ -187,6 +190,9 @@ function ScoutTM:Add(scout) --it is there
 	scout.radarPlane = LotsGM.ScoutKind(scout.UNIT) == "radar" ---@type boolean
 	scout.radarLook, scout.radarX, scout.radarZ = 0, nil, nil ---@type integer, number?, number?
 	scout.leak = false ---@type table|false the leak it is on (order 71: it does not scout)
+	if scout.UNIT.mtype ~= "air" or not self.scoutCost then
+		self.scoutCost = scout.UNIT.metalCost
+	end
 end
 
 function ScoutTM:release(scout) --the cell of the scout is free for the others
@@ -1462,8 +1468,10 @@ function ScoutTM:ScoutWant()
 		table.remove(DEATHS, 1)
 	end
 	self.scoutLoss = #DEATHS / mathMax(#self.SCOUTS, 1)
-	local want = (SCOUTS_BASE + SCOUTS_PUSH * self.scoutPush) / (1 + SCOUT_LOSS_WEIGHT * self.scoutLoss)
-	self.scoutWant = mathMax(SCOUTS_LEAST, want)
+	local before = (SCOUTS_BASE + SCOUTS_PUSH * self.scoutPush) / (1 + SCOUT_LOSS_WEIGHT * self.scoutLoss)
+	local metal, raiders = before * (self.scoutCost or 0), self.ai.raidertm:RaidersAlive()
+	self.scoutBefore, self.scoutRaiders = before, raiders
+	self.scoutWant = mathMax(SCOUTS_LEAST, metal > 0 and before * metal / (metal + raiders) or before)
 	return self.scoutWant
 end
 
@@ -1486,7 +1494,7 @@ function ScoutTM:scoutType()
 end
 
 --the line know of the black box: what we know, the mean age of the cells in seconds and over the time of the game, the
---scouts, the radars of the alliance (AlliesAM) and the part of the cells of the map that they reach
+--scouts wanted, without the raiders too, and their metal; the scouts, the radars of the alliance (AlliesAM) and the part of the cells of the map that they reach
 function ScoutTM:knowLine(frame)
 	self:ScoutWant()
 	local alliesam, gridgm, scoutedam = self.ai.alliesam, self.ai.gridgm, self.ai.scoutedam ---@type table, table, table
@@ -1498,13 +1506,15 @@ function ScoutTM:knowLine(frame)
 		end
 	end
 	local text = string.format(
-		"area=%.2f sight=%.2f known=%.2f age=%.0f unscouted=%.2f want=%.1f scouts=%d loss=%.2f dangers=%d radars=%d radar_cover=%.3f %s",
+		"area=%.2f sight=%.2f known=%.2f age=%.0f unscouted=%.2f want=%.1f before=%.1f raiders=%d scouts=%d loss=%.2f dangers=%d radars=%d radar_cover=%.3f %s",
 		self.scoutArea,
 		self.scoutSight,
 		self.scoutKnown,
 		scoutedam:MeanAge() / Toolbox.SECOND,
 		scoutedam:Unscouted(),
 		self.scoutWant,
+		self.scoutBefore,
+		self.scoutRaiders,
 		#self.SCOUTS,
 		self.scoutLoss,
 		#self.DANGERS,

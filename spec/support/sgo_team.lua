@@ -1490,6 +1490,9 @@ local function newAI(world)
 		GuardForce = function()
 			return 0, 0
 		end,
+		RaidersAlive = function()
+			return 0, 0
+		end,
 		OnLeak = function()
 			return false
 		end,
