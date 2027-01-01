@@ -181,6 +181,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.is_true(contested > 0)
 		assert.is_true(value < contested) -- none of ours: 0 each
 		local certainties = {}
+		control.linesLines = function() end -- control_line_spec.lua
 		control.certaintyLine = function(_, frame, team)
 			certainties[#certainties + 1] = { frame, team }
 		end

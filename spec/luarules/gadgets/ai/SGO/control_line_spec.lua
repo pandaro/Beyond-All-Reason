@@ -39,12 +39,15 @@ describe("SGO ControlAM, the line of the enemy", function()
 		enemyam:addStatic(id, world.DEFS[world.ids[name]], ENEMY)
 	end
 
-	it("through their base, square to the way, with no building seen: behind it, on it, ahead of it toward us", function()
-		assert.equal(-100, control:EnemyAhead(2020, 640))
-		assert.equal(0, control:EnemyAhead(1920, 1500))
-		assert.equal(920, control:EnemyAhead(1000, 100))
-		assert.equal(1, made)
-	end)
+	it(
+		"through their base, square to the way, with no building seen: behind it, on it, ahead of it toward us",
+		function()
+			assert.equal(-100, control:EnemyAhead(2020, 640))
+			assert.equal(0, control:EnemyAhead(1920, 1500))
+			assert.equal(920, control:EnemyAhead(1000, 100))
+			assert.equal(1, made)
+		end
+	)
 
 	it("through the extractors and the towers of the ground seen, the closest to us at their place", function()
 		seen(10, "mex", 6, 2) -- 1408, 384
@@ -83,6 +86,38 @@ describe("SGO ControlAM, the line of the enemy", function()
 		assert.equal(220, control:EnemyAhead(1200, 400))
 		control:EnemyAhead(1300, 400)
 		assert.equal(5, made)
+	end)
+
+	it("the black box: how our line and theirs are made, and the land between (order 151)", function()
+		local function card(name, x, z, finished)
+			return { UNIT = world.DEFS[world.ids[name]], x = x, z = z, finished = finished }
+		end
+		local LISTS = {
+			mex = { card("mex", 576, 128, true), card("mex", 576, 640, true), card("mex", 900, 640, false) },
+			turret = { card("turret", 576, 1152, true), card("flak", 800, 640, true) },
+		}
+		local ally = world.ally
+		ally.alliesam.TEAMS, ally.alliesam.DEAD = { 1, 2 }, { [2] = true }
+		ally.alliesam.List = function(_, team, class)
+			assert.equal(1, team)
+			return LISTS[class]
+		end
+		control:linesLines(1800, 1)
+		local function line(side)
+			for n = #world.echoes, 1, -1 do
+				if world.echoes[n]:find(" lines side=" .. side, 1, true) then
+					return world.echoes[n]:match("side=.*")
+				end
+			end
+		end
+		assert.equal("side=theirs points=0 on=0 towers=0 ahead=- widest=- bare=- gap=-", line("theirs"))
+		assert.equal("side=ours points=3 on=3 towers=1 ahead=0.250 widest=0.286 bare=1.000 gap=-", line("ours"))
+		seen(10, "turret", 6, 2) -- 1408, 384
+		seen(11, "turret", 6, 5) -- 1408, 1152
+		seen(12, "mex", 8, 3) -- behind
+		control:linesLines(3600, 1)
+		assert.equal("side=theirs points=3 on=2 towers=2 ahead=0.286 widest=0.429 bare=0.000 gap=0.464", line("theirs"))
+		assert.truthy(line("ours"):find("gap=0.464", 1, true))
 	end)
 
 	it("none without a base of ours", function()

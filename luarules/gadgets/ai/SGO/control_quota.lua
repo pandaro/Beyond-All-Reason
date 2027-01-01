@@ -858,7 +858,7 @@ end
 --"[SGO bb] 3600 1 quota mex=5 mexdue=4.3 mexq=1.15 area=80.5 areadue=42.7 areaq=1.89 allymex=9
 --allymexdue=13.0 allymexq=0.69 allyarea=200.0 allyareadue=128.0 allyareaq=1.56 contested=12 contestedvalue=7.30": held,
 --due and quota of the team and of the alliance, and the cells contested and what they are worth; for every team of
---SGO here (EcoAM:isOurs), once a minute, with the black box (DebugGM.BLACKBOX); the line certainty with it
+--SGO here (EcoAM:isOurs), once a minute, with the black box (DebugGM.BLACKBOX); the lines certainty and lines (linesLines) with it
 function ControlAM:quotaLines(frame)
 	local alliesam, ecoam = self.ai.alliesam, self.ai.ecoam
 	if
@@ -872,8 +872,13 @@ function ControlAM:quotaLines(frame)
 	local mexDue, areaDue = self:AllyDue()
 	local alive = self:alive()
 	local contested, contestedValue = self:contested()
+	local told = false --the lines of the alliance, by its first team of SGO alive
 	for _, team in ipairs(alliesam.TEAMS) do
 		if not alliesam.DEAD[team] and ecoam:isOurs(team) then
+			if not told then
+				self:linesLines(frame, team)
+				told = true
+			end
 			local mexQ, areaQ, allyMexQ, allyAreaQ = self:Quotas(team)
 			local text = "mex=%d mexdue=%.1f mexq=%.2f area=%.1f areadue=%.1f areaq=%.2f allymex=%d allymexdue=%.1f"
 				.. " allymexq=%.2f allyarea=%.1f allyareadue=%.1f allyareaq=%.2f contested=%d contestedvalue=%.2f"
