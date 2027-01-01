@@ -49,22 +49,53 @@ describe("SGO EcoAM", function()
 	end
 
 	describe("the wrecks", function()
-		it("are the metal of the wrecks of units by cell, resurrectable or not, read in a round: no rock", function()
-			local POS = world.grid.CELLS[cell(3, 4)].POS
-			world.features[11] = { defId = 1, metal = 100, x = POS.x, z = POS.z, rez = "armpw" }
-			world.features[12] = { defId = 1, metal = 40, x = POS.x, z = POS.z, rez = "" }
-			world.features[13] = { defId = 2, metal = 500, x = POS.x, z = POS.z, rez = "" } -- a rock
+		local i ---@type integer
+
+		local function wreck(featureID, metal, rez, defId)
+			local POS = world.grid.CELLS[i].POS
+			world.features[featureID] = { defId = defId or 1, metal = metal, x = POS.x, z = POS.z, rez = rez }
+		end
+
+		local function gone(featureID)
+			world.features[featureID] = nil
+			ecoam:FeatureDestroyed(featureID, 0)
+		end
+
+		before_each(function()
+			i = cell(3, 4)
+			wreck(11, 100, "armpw")
+			wreck(12, 40, "")
+			wreck(13, 500, "", 2) -- a rock
 			load()
 			assert.same({ 0, 0 }, { ecoam:WreckMetal() })
-			round()
-			assert.same({ 100, 40 }, { ecoam:WreckMetal() })
-			assert.same({ 100, 40 }, { ecoam:Wrecks(cell(3, 4)) })
-			assert.same({ 0, 0 }, { ecoam:Wrecks(cell(1, 1)) })
-			world.features[11] = nil -- resurrected: gone at the end of the next round
-			turns(ROUND - 1)
-			assert.same({ 100, 40 }, { ecoam:WreckMetal() })
 			turns(1)
-			assert.same({ 0, 40 }, { ecoam:WreckMetal() })
+		end)
+
+		it("are the metal of the wrecks of units by cell, resurrectable or not: no rock", function()
+			assert.same({ 100, 40 }, { ecoam:WreckMetal() })
+			assert.same({ 100, 40 }, { ecoam:Wrecks(i) })
+			assert.same({ 0, 0 }, { ecoam:Wrecks(cell(1, 1)) })
+			assert.same({ 500, 0 }, { ecoam:Ground(i) })
+		end)
+
+		it("one born counts at the next turn, gone its cell is as before (order 153)", function()
+			wreck(14, 70.5, "armpw")
+			ecoam:FeatureCreated(14, 0)
+			assert.same({ 100, 40 }, { ecoam:Wrecks(i) })
+			turns(1)
+			assert.same({ 171, 40 }, { ecoam:Wrecks(i) })
+			gone(14) -- resurrected
+			assert.same({ 100, 40 }, { ecoam:Wrecks(i) })
+			assert.same({ 100, 40 }, { ecoam:WreckMetal() })
+		end)
+
+		it("one turned to a heap goes from a layer to the other (order 153)", function()
+			gone(11)
+			wreck(15, 60, "")
+			ecoam:FeatureCreated(15, 0)
+			assert.same({ 0, 40 }, { ecoam:Wrecks(i) })
+			turns(1)
+			assert.same({ 0, 100 }, { ecoam:Wrecks(i) })
 		end)
 	end)
 
@@ -158,7 +189,7 @@ describe("SGO EcoAM", function()
 			end
 			start(OURS, 10, 10)
 			turns(2)
-			assert.matches(" ground read=5 kept=3 ms=1.50$", table.concat(world.echoes, "\n"))
+			assert.matches(" ground read=5 kept=4 ms=1.50$", table.concat(world.echoes, "\n"))
 		end)
 	end)
 
@@ -514,7 +545,8 @@ describe("SGO EcoAM", function()
 		rez.cmd, other.x = nil, x + 101 -- out of its reach
 		assert.is_false(near())
 		world.features[11] = { defId = 1, metal = 100, x = x, z = z, rez = "" }
-		round()
+		ecoam:FeatureCreated(11, 0)
+		turns(1)
 		assert.is_true(near())
 		rez.cmd = 16
 		assert.is_false(near())
