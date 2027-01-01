@@ -68,6 +68,7 @@ describe("SGO ManagementTM, the priority of who builds (order 152)", function()
 		SgoTeam.load(world)
 		labstm = SgoTeam.loadLabs(world)
 		managementtm, buildingstm = world.ai.managementtm, world.ai.buildingstm
+		managementtm.PRIORITIES = true -- off in the game since order 154
 		world.ai.alliesam.LivingMetal = function()
 			return army, economy
 		end
@@ -267,6 +268,24 @@ describe("SGO ManagementTM, the priority of who builds (order 152)", function()
 		local given = SgoTeam.behaviour(world, 31)
 		given.ready, given.exit = true, 31
 		assert.equal("31=1", turn())
+	end)
+
+	it("is off in the game: no order and no look for an extractor left, with the black box too (order 154)", function()
+		managementtm:initPriorities()
+		assert.is_false(managementtm.PRIORITIES)
+		local asked = 0
+		world.ai.placementtm.MexLeft = function()
+			asked = asked + 1
+			return false
+		end
+		for _, blackbox in ipairs({ false, true }) do
+			world.env.DebugGM.BLACKBOX = blackbox
+			army, economy = 100, 500
+			assert.equal("", turn())
+			army = 900
+			assert.equal("", turn())
+		end
+		assert.equal(0, asked)
 	end)
 
 	it("switched off gives no order", function()

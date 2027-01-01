@@ -11,7 +11,7 @@
 --Who builds a lab of ours of level 2 or 3, and who helps it, is high whatever its group: else with little army a builder
 --of the post eco would leave the metal to the T1 labs, that wait for that lab (LabsTM:T1LabsHeld). The nano turrets are
 --never touched: always high
-local PRIORITIES = 1 --@tune 0 1 1: on; off no command is given
+local PRIORITIES = 0 --@tune 0 1 1: on; off (order 154, pandaro) no command is given and nobody looks for an extractor left
 
 local GROUPS = { "eco", "expansion", "t2", "labs", "other" } ---@type string[] in the order of the line priority
 local PARITY = 0.5 --the part of the army with as much army as economy, written without either
