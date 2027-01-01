@@ -165,6 +165,96 @@ describe("SGO PlacementTM", function()
 			assert.same({}, TRIED)
 		end)
 
+		-- order 153 (pandaro): one refused, the next one at once
+		describe("refused", function()
+			local first, x, z ---@type integer, number, number
+
+			local function opened()
+				return #buildingstm.OPEN.LIST
+			end
+
+			local function lines()
+				local LINES = {}
+				for _, line in ipairs(world.echoes) do
+					LINES[#LINES + 1] = string.match(line, "labrefused (.*)")
+				end
+				return LINES
+			end
+
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+				x, z = placementtm:LabSite(ids.armlab, builder.UNIT)
+				first = world.grid:RawPosToIndex(x, z)
+			end)
+
+			it(
+				"by the engine: another place in the same turn, its cell alone opened, a line with what is there",
+				function()
+					world.blocked = function(defID, placeX, placeZ)
+						return defID == ids.armlab and world.grid:RawPosToIndex(placeX, placeZ) == first
+					end
+					local before = opened()
+					local i, reached, placeX, placeZ, key = labPlace("armlab")
+					assert.are_not.equal(first, i)
+					assert.same({ false, before + 1 }, { reached, opened() })
+					assert.is_nil(buildingstm.OPEN:GetMarked(first))
+					assert.equal(-20, buildingstm.OPEN:Get(i).STATE[1])
+					assert.same({ key % 256, placeX, placeZ }, { 1, unpack(buildingstm.OPEN:Get(i).PLACES) })
+					local text =
+						"^cell=%d+ place=%d+ x=%d+ z=%d+ lab=armlab unit=20 open=no why=engine cause=none fits="
+					assert.is_true(#lines() > 0)
+					for _, line in ipairs(lines()) do
+						assert.matches(text, line)
+					end
+					assert.matches(string.format("^cell=%d place=1 x=%d z=%d ", first, x, z), lines()[1])
+					world.ai.alliesam.BuildingOn = function()
+						return { UNIT = { name = "armmex" } }
+					end
+					world.blocked = function()
+						return true
+					end
+					buildingstm.labOpens = function(_, _, _, after)
+						return not after and 1 or nil
+					end
+					assert.is_nil(placementtm:LabPlace(ids.armlab, builder))
+					assert.matches(" why=engine by=armmex$", lines()[#lines()])
+				end
+			)
+
+			it("for who it closes in, and for the danger: the unit, or none", function()
+				buildingstm.traps = function(_, i)
+					return i == first, "armcom"
+				end
+				assert.are_not.equal(first, (labPlace("armlab")))
+				assert.matches(" why=trap by=armcom$", lines()[#lines()])
+				buildingstm.traps = function()
+					return false
+				end
+				first = world.grid:RawPosToIndex(placementtm:LabSite(ids.armlab, builder.UNIT))
+				world.ai.builderstm.fleesAt = function(_, _, placeX, placeZ)
+					return world.grid:RawPosToIndex(placeX, placeZ) == first
+				end
+				assert.are_not.equal(first, (labPlace("armlab")))
+				assert.matches(" why=danger by=%-$", lines()[#lines()])
+			end)
+
+			it("everywhere: none, and no cell opened; the place of a cell open already is told too", function()
+				local _, _, placeX, placeZ, key = labPlace("armlab")
+				buildingstm:Release(key, 20)
+				world.blocked = function(defID)
+					return defID == ids.armlab
+				end
+				local before = opened()
+				assert.is_nil(placementtm:LabPlace(ids.armlab, builder))
+				assert.equal(before, opened())
+				assert.matches(string.format("x=%d z=%d .* open=yes why=engine", placeX, placeZ), lines()[1])
+				world.blocked = function()
+					return false
+				end
+				assert.same(key, select(5, labPlace("armlab"))) -- the place is asked again
+			end)
+		end)
+
 		-- order 145, S2 (pandaro)
 		it("is behind the base for a lab of planes, on the side far from the enemies", function()
 			local POS = world.grid.CELLS[world.grid:GridToIndex(2, 2)].POS

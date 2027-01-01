@@ -3,7 +3,7 @@ shard_include("utility")
 shard_include("debug_gm")
 
 --where a building goes: the exact place, in the cells that BuildingsTM gives (placement_places.lua), the metal spots
---(placement_spots.lua) and the next radar (placement_radar.lua). BuildingsTM is of the same family: the register of the
+--(placement_spots.lua), the free place of a lab (placement_lab.lua) and the next radar (placement_radar.lua). BuildingsTM is of the same family: the register of the
 --places, that says which are free, promised or taken. Who builds it is for BuildersTM; whether to make an
 --armed tower, which one, in what cell and with how much room from the others (TowerRoom) for StaticTM (order 91: the
 --points to defend that were here are gone, the tag tolto/difesa-vecchia)
@@ -28,5 +28,6 @@ function PlacementTM:Init()
 end
 
 shard_include("placement_places")
+shard_include("placement_lab")
 shard_include("placement_spots")
 shard_include("placement_radar")

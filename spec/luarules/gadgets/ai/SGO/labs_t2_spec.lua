@@ -1162,8 +1162,12 @@ describe("SGO the level 2", function()
 				buildingstm.open = function(_, i)
 					OPENED = i
 				end
-				buildingstm.takePlace = function(_, i)
+				local function taken(_, i)
 					return i * 256 + 1, 10, 20
+				end
+				buildingstm.takePlace, buildingstm.promise = taken, taken
+				buildingstm.labOpens = function(_, _, _, after)
+					return not after and 1 or nil
 				end
 			end)
 
@@ -1174,17 +1178,13 @@ describe("SGO the level 2", function()
 				end
 				local con = builder("armack", 400, 300)
 				builderstm:setPost(con, "eco", "spec")
-				local fleesAt, Release, freed = builderstm.fleesAt, buildingstm.Release, nil
+				local fleesAt = builderstm.fleesAt
 				builderstm.fleesAt = function()
 					return true
 				end
-				buildingstm.Release = function(_, key)
-					freed = key
-				end
-				assert.is_false(builderstm:tryT3(con)) -- where it would flee: the place let go (order 95)
-				assert.are.equal(A * 256 + 1, freed)
+				assert.is_false(builderstm:tryT3(con)) -- where it would flee: no place (orders 95 and 153)
 				assert.are_not.equal("lab", con.job)
-				builderstm.fleesAt, buildingstm.Release = fleesAt, Release
+				builderstm.fleesAt = fleesAt
 				assert.is_true(builderstm:tryT3(con))
 				assert.are.same({ "lab", T3, "t3lab" }, { con.job, con.defID, con.need })
 				assert.equal(1, labstm:T3Labs())

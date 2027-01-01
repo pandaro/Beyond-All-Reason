@@ -666,6 +666,9 @@ describe("SGO BuildingsTM", function()
 			local key = world.ai.placementtm:Place("solar", ids.armsolar, 104, COMMANDER)
 			assert.are_not.equal(cell(2, 2), math.floor(key / 256))
 			assert.are.equal(1, buildingstm:Stats().skipped)
+			local CELL = buildingstm.OPEN:Get(cell(2, 2))
+			local x, z = CELL.PLACES[7], CELL.PLACES[8]
+			assert.same({ "trap", "armck" }, { buildingstm:refusal(cell(2, 2), CELL, 4, x, z, ids.armsolar, 0) })
 			assert.is_false(buildingstm:Trapped(448, 384, ids.armck))
 			world.units[700] = nil -- the cell is laid out again with the next one, west of it: a new place there
 			assert.are.equal(
