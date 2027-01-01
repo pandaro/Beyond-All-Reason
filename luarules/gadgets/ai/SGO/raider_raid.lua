@@ -320,7 +320,8 @@ function RaiderTM:raidVote(RAID, frame, guess)
 	return nil, why
 end
 
-function RaiderTM:raidExplore(RAID, frame) --the cell to look at (see the top), its road in TRY_ROAD; nil if none
+--the cell to look at (see the top), its road in TRY_ROAD; nil if none. By the search of raidVote, just before it
+function RaiderTM:raidExplore(RAID, frame)
 	local ai, LOOK, VOTE, LENGTH, count = self.ai, self.LOOK, self.LOOK_VOTE, self.LOOK_ROAD, 0
 	local controlam, scoutedam = ai.controlam, ai.scoutedam
 	local wayX, _, baseX, baseZ, _, length = controlam:EnemyWay()
@@ -329,7 +330,6 @@ function RaiderTM:raidExplore(RAID, frame) --the cell to look at (see the top), 
 		return nil
 	end
 	local COSTS = ai.scouttm:ScoutCosts(frame, RAID.UNIT)
-	ai.pathgm:Fan(RAID.UNIT.mtype, x, z, COSTS)
 	local function deep(POS)
 		return 1 - math.min(1, Toolbox.Distance(POS.x, POS.z, baseX, baseZ) / length)
 	end
@@ -519,14 +519,20 @@ function RaiderTM:raidFlees(RAID, frame)
 	return nil
 end
 
---where the raid flees to: the closest cell, by the road with the costs of the scouts, that leaves the fire as soon as
---it can, where it wins; looked for once a turn of Schedule.STEP
+--where the raid flees to: the closest cell, by the road with the costs of the scouts, that leaves the fire as soon as it
+--can, where it wins; another one only when it does not win there any more or is there, once a turn of Schedule.STEP
 function RaiderTM:raidAway(RAID, frame)
 	local FLEE, _, _, x, z = RAID.FLEE, self:raidPlace(RAID)
 	if not x or FLEE.lookFrame and frame - FLEE.lookFrame < Schedule.STEP then
 		return
 	end
-	FLEE.lookFrame, FLEE.x, FLEE.z = frame, nil, nil
+	FLEE.lookFrame = frame
+	local size = self.ai.gridgm.gridSize
+	local there = not FLEE.x or Toolbox.DistanceSquared(x, z, FLEE.x, FLEE.z) < size * size
+	if not there and wins(RAID, self:raidFoes(FLEE.x, FLEE.z)) then
+		return
+	end
+	FLEE.x, FLEE.z = nil, nil
 	local pathgm, gridgm, COSTS = self.ai.pathgm, self.ai.gridgm, self.ai.scouttm:ScoutCosts(frame, RAID.UNIT)
 	pathgm:Fan(RAID.UNIT.mtype, x, z, COSTS)
 	local least = HUGE
@@ -630,8 +636,8 @@ end
 
 -- the black box
 
-local function ratioOf(metal, foes) --999 with no enemy
-	return foes > 0 and math.min(metal / foes, 999) or 999
+local function ratioOf(metal, foes) --999 with no enemy, 0 with nobody that goes
+	return metal == 0 and 0 or foes > 0 and math.min(metal / foes, 999) or 999
 end
 
 --"[SGO bb] <frame> <team> raid event=start raid=1 why=- metal=540 units=10 home=162 keep=108 x=3000 z=2500 cell=812
