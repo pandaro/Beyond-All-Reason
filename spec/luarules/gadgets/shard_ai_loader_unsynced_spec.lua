@@ -477,6 +477,24 @@ describe("Shard AI loader unsynced side", function()
 		assert.same({ [o.ally0] = 1, [o.team0] = 1, [o.team1] = 1, [o.team2] = 1 }, counts)
 	end)
 
+	it("hands the features that are born and go to every object by their raw ID, from the first frame on", function()
+		local loader = started()
+		loader.gadget:FeatureCreated(70, 2, 100) -- of the map
+		loader.gadget:FeatureDestroyed(70, 2)
+		assert.same({ 0, 0 }, { #heard(loader, "FeatureCreated"), #heard(loader, "FeatureDestroyed") })
+
+		loader.world.frame = 1
+		loader.gadget:FeatureCreated(70, 2, 100)
+		loader.gadget:FeatureDestroyed(70, 2)
+
+		local o = objects(loader)
+		local all = { [o.global] = 1, [o.ally0] = 1, [o.ally1] = 1, [o.team0] = 1, [o.team1] = 1, [o.team2] = 1 }
+		assert.same(all, countBy(heard(loader, "FeatureCreated"), "owner"))
+		assert.same(all, countBy(heard(loader, "FeatureDestroyed"), "owner"))
+		assert.same({ 70, 2, 100 }, heard(loader, "FeatureCreated")[1].args)
+		assert.same({ 70, 2 }, heard(loader, "FeatureDestroyed")[1].args)
+	end)
+
 	it("keeps the unit tables of each AI through creation, transfer and death", function()
 		local loader = started()
 		local o = objects(loader)

@@ -15,6 +15,8 @@ local EVENTS = {
 	"UnitLeftLos",
 	"UnitEnteredRadar",
 	"UnitLeftRadar",
+	"FeatureCreated",
+	"FeatureDestroyed",
 }
 
 local function recordingModule(className, internalName, scope)

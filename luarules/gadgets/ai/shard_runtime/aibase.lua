@@ -71,6 +71,10 @@ function AIBase:UnitEnteredRadar(unitID, unitTeam, allyTeam, unitDefID) end
 
 function AIBase:UnitLeftRadar(unitID, unitTeam, allyTeam, unitDefID) end
 
+function AIBase:FeatureCreated(featureID, allyTeam, sourceID) end
+
+function AIBase:FeatureDestroyed(featureID, allyTeam) end
+
 function AIBase:SetAI(ai)
 	self.ai = ai
 	self.game = ai.game
