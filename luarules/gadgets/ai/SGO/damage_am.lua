@@ -79,7 +79,9 @@ end
 
 function DamageAM:Update()
 	self.MOST.lost = self:fade(self.DAMAGE)
-	self.MOST.dealt = self:fade(self.DEALT)
+	if self:showsDealt() then
+		self.MOST.dealt = self:fade(self.DEALT)
+	end
 	self:DrawDebug()
 	self:worthLines()
 	self:tollLines("look")
@@ -117,7 +119,7 @@ function DamageAM:UnitDamaged(unit, attacker, damage)
 	end
 	if unit:AllyTeam() == self.ai.allyId then
 		self:received(unit, attacker, damage)
-	elseif attacker and attacker:AllyTeam() == self.ai.allyId then
+	elseif self:showsDealt() and attacker and attacker:AllyTeam() == self.ai.allyId then
 		self:dealt(unit, damage, attacker)
 	end
 end
@@ -162,6 +164,10 @@ function DamageAM:received(unit, attacker, damage)
 		self.HIT_KNOWN[unitID] = ATTACKER and ATTACKER.isImmobile and self:towerKnown(attacker:ID()) or nil
 		self:bbHit(unitID, unit:Team(), UNIT, x, z, ATTACKER or false, attacker and attacker:ID(), damage:Damage())
 	end
+end
+
+function DamageAM:showsDealt() --somebody looks at DEALT, the black box or the drawing: else it is not counted
+	return DebugGM.BLACKBOX or self.drawDebug
 end
 
 function DamageAM:dealt(unit, damage, attacker) --by us to an enemy

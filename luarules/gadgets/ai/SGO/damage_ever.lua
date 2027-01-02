@@ -21,8 +21,12 @@ local function sumOf(CELL) --all its layers
 	return CELL.G + CELL.A + CELL.S
 end
 
---a hit in the cell i, CELL of DAMAGE (lost) or of DEALT with its metal already; side: lost or dealt
+--a hit in the cell i, CELL of DAMAGE (lost) or of DEALT with its metal already; side: lost or dealt. Only with the black
+--box
 function DamageAM:everHit(side, i, CELL, metal)
+	if not DebugGM.BLACKBOX then
+		return
+	end
 	local MOST, LOST, DEALT = self.MOST, self.LOST_EVER, self.DEALT_EVER
 	if not LOST[i] then
 		self.EVER[#self.EVER + 1] = i
@@ -44,14 +48,6 @@ function DamageAM:TollAt(name, i)
 		metal = (name == "lostever" and self.LOST_EVER or self.DEALT_EVER)[i] or 0
 	end
 	return metal, most > 0 and metal / most or 0
-end
-
---what was dealt in the cell i over what was dealt and lost there, of the whole game or (fading) of late; nil with
---neither
-function DamageAM:ExchangeAt(i, fading)
-	local lost = self:TollAt(fading and "lost" or "lostever", i)
-	local dealt = self:TollAt(fading and "dealt" or "dealtever", i)
-	return lost + dealt > 0 and dealt / (lost + dealt) or nil
 end
 
 --every TOLL_FRAMES and at the end (event=end), by the first team of SGO for the alliance: for every cell with something

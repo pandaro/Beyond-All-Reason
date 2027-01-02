@@ -232,6 +232,7 @@ describe("SGO DamageAM", function()
 		"adds up the damage dealt by the alliance in the cell and the layer of the enemy hit; tower: by towers",
 		function()
 			SgoAlly.add(world, "enemy_am", "EnemyAM")
+			damageam.drawDebug = true
 			world.DEFS[world.ids.turret].category = "turret"
 			world:place(40, "turret", 1, LAND)
 			world:place(42, "tank", 2, LAND) -- of an ally
@@ -241,15 +242,28 @@ describe("SGO DamageAM", function()
 			assert.same({ { 70, 0, 0 }, 50, {} }, { gas(CELL), CELL.tower, damageam.DAMAGE.LIST })
 			turnAt(300) -- it fades as DAMAGE
 			assert.same({ { 63, 0, 0 }, 45 }, { gas(CELL), CELL.tower })
-			damageam.drawDebug = true
+			world.drawings = {}
 			damageam:Update()
 			assert.equal(2, #world.drawings)
 		end
 	)
 
+	it("with the black box and the drawing off counts what we lose, not what we deal nor the whole game", function()
+		SgoAlly.add(world, "enemy_am", "EnemyAM")
+		world:place(10, "tank", 1, LAND)
+		world:place(42, "tank", 2, LAND)
+		hit(10, 100)
+		hit(1, 250, 42)
+		assert.same({ 20, {}, {} }, { damageam:LostAt(LAND), damageam.DEALT.LIST, damageam.EVER })
+		world.env.DebugGM.BLACKBOX = true
+		hit(1, 250, 42)
+		assert.same({ { 5 }, { 5 } }, { damageam.DEALT.LIST, damageam.EVER })
+	end)
+
 	describe("of the whole game (order 151)", function()
 		before_each(function()
 			SgoAlly.add(world, "enemy_am", "EnemyAM")
+			world.env.DebugGM.BLACKBOX = true
 			world:place(10, "tank", 1, LAND)
 			world:place(11, "tank", 1, DEEP)
 			world:place(42, "tank", 2, LAND)
@@ -278,17 +292,7 @@ describe("SGO DamageAM", function()
 			assert.equal(18, damageam.MOST.lost)
 		end)
 
-		it("dealt over dealt and lost, of the whole values; nil with neither", function()
-			world:place(1, "tank", ENEMY, LAND)
-			assert.is_nil(damageam:ExchangeAt(LAND))
-			hit(10, 150)
-			hit(1, 50, 42)
-			assert.equal(0.25, damageam:ExchangeAt(LAND))
-			assert.equal(0.25, damageam:ExchangeAt(LAND, true))
-		end)
-
 		it("every cell with something and the four most, every five minutes and at the end", function()
-			world.env.DebugGM.BLACKBOX = true
 			world.ally.AIs = { { id = 1 } }
 			hit(10, 100)
 			hit(11, 50)

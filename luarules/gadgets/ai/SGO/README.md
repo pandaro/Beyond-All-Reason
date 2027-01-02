@@ -499,8 +499,8 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 | `ENEMY_MOBILE`, `ALLY` | `EnemyAM`, `AlliesAM` | ally | metal of the mobile enemies, and of the ally units, armed and unarmed: made only while their drawing is on, no choice reads them |
 | `THREAT_STATIC`, `THREAT_MOBILE` | `EnemyAM` | ally | metal that can hit each cell, by layer `G`, `A`, `S`, `W` |
 | `COVER` | `AlliesAM` | ally | the same, from our turrets |
-| `DAMAGE`, `DEALT` | `DamageAM` | ally | damage taken by our units, and dealt by them, in metal; both fade |
-| `LOST_EVER`, `DEALT_EVER` | `DamageAM` | ally | the same two, that never fade (`damage_ever.lua`; order 151, pandaro); of all the four the value of a cell and its part of the most of any cell (`TollAt`), and dealt over dealt and lost (`ExchangeAt`). No choice reads them: the black box does |
+| `DAMAGE`, `DEALT` | `DamageAM` | ally | damage taken by our units, and dealt by them, in metal; both fade. `DEALT` is counted only with the black box or the drawing on: no choice reads it |
+| `LOST_EVER`, `DEALT_EVER` | `DamageAM` | ally | the same two, that never fade (`damage_ever.lua`; order 151, pandaro); of all the four the value of a cell and its part of the most of any cell (`TollAt`). No choice reads them: they are counted only with the black box on |
 | `SCOUTED`, `SEEN` | `ScoutedAM` | ally | last frame the cell was in line of sight; `SCOUTED` older for a cell to explore again |
 | `COVERED` | `ScoutedAM` | ally | 1 if the cell was in our sight or radar at its last look, else 0 |
 | `AT` | `AlliesAM` | ally | the cards of the buildings of the alliance, by cell |
