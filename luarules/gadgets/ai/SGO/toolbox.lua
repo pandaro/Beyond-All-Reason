@@ -209,6 +209,13 @@ function Toolbox.ThreatLayerAt(UNIT, depth) --the layer of threat for a unit of 
 	return layer
 end
 
+function Toolbox.ThreatKind(UNIT) --two types of the same kind have the same layer of threat, whatever the depth
+	if UNIT.LAYER ~= "G" then
+		return UNIT.LAYER
+	end
+	return isAfloat(UNIT, 0) and "W" or isAfloat(UNIT, 1) and "floats" or "G"
+end
+
 --where a dot of the radar is -> the layers it may hit: on the ground G, on the water W, under it S and W, in the air A
 local DOT_HITS = { G = { "G" }, W = { "W" }, A = { "A" }, S = { "S", "W" } } ---@type table<string, string[]>
 

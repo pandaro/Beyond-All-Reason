@@ -619,6 +619,7 @@ function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell i
 	GONE.memory = true
 	GONE.STRUCK = ENEMY.STRUCK
 	self.MEMORY[unitID] = GONE
+	self:threatChanged()
 	self.pileCount, self.pileMetal = self.pileCount + 1, self.pileMetal + UNIT.metalCost
 	if not i then
 		return
@@ -652,6 +653,9 @@ function EnemyAM:lookMemory()
 			local GONE = MEMORY[IDS[n]]
 			if GONE and not GONE.out then
 				GONE.out = seenEmpty(GONE.x, GONE.z, allyId)
+				if GONE.out then
+					self:threatChanged()
+				end
 			end
 			if GONE and GONE.out then
 				out = out + 1
@@ -670,6 +674,7 @@ function EnemyAM:unpile(unitID) --seen again, on the radar, hitting us, or dead:
 		return
 	end
 	self.MEMORY[unitID] = nil
+	self:threatChanged()
 	self.pileCount, self.pileMetal = self.pileCount - 1, self.pileMetal - GONE.metal
 	local i = GONE.INDEX
 	if not i then

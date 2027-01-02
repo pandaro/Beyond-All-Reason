@@ -153,7 +153,8 @@ function ControlAM:SafeRoad(UNIT, x, z, toX, toZ, unitID)
 	if not first then
 		return 0
 	end
-	count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, self.ai.enemyam:RoadCosts(UNIT), true)
+	local COSTS = UNIT.mtype ~= "air" and self.ai.enemyam:RoadCosts(UNIT) or nil --the air goes straight, whatever it costs
+	count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, COSTS, true)
 	local threat = count > 0 and self:roadThreat(UNIT, x, z, count, strength)
 	if count > 0 and not threat then
 		return count

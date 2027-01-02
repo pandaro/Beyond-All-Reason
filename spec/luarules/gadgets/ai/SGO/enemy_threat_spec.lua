@@ -80,6 +80,108 @@ describe("SGO EnemyAM, the threat", function()
 		assert.is_nil(enemyam:YardFire())
 	end)
 
+	-- order 157, item 12
+	describe("RoadCosts, kept while the threat does not change", function()
+		local TYPES = { "tank", "con", "commander", "hover", "ship", "sub", "amphibious", "plane", "torpedoes" }
+
+		before_each(function()
+			unitOf("hover").floats, unitOf("plane").mtype = true, "air"
+			world.inLos = function()
+				return world.lit == true
+			end
+		end)
+
+		local function same(event) -- of every type what is made from nothing, asked twice
+			for _ = 1, 2 do
+				for _, name in ipairs(TYPES) do
+					local again = setmetatable({ ROAD_COSTS = {} }, { __index = enemyam })
+					local NEW = again:RoadCosts(unitOf(name))
+					assert.same(NEW.VALUES, enemyam:RoadCosts(unitOf(name)).VALUES, event .. ": " .. name)
+				end
+			end
+		end
+
+		local function lost(unitID)
+			enemyam:UnitLeftLos(unitID, ENEMY, ALLY, world.ids[world.units[unitID].name])
+		end
+
+		it("is what is made from nothing, after every thing that changes it", function()
+			for _, air in ipairs({ false, true }) do
+				world.env.AirSwitch.ON = air
+				same("the start")
+				seen(20, "turret", LAND)
+				same("a tower")
+				seen(21, "flak", 5)
+				same("a tower against the air")
+				seen(22, "torpedoes", DEEP)
+				same("one in the water")
+				dead(21)
+				same("a tower dead")
+				seen(30, "tank", 6)
+				seen(31, "fighter", 7)
+				seen(32, "ship", DEEP)
+				same("the mobile ones, not counted yet")
+				enemyam:Update()
+				for step = 1, 5 do
+					enemyam:threatStep()
+					same("step " .. step)
+				end
+				world:place(30, "tank", ENEMY, LAND)
+				round()
+				same("one that moved")
+				lost(30)
+				same("one lost")
+				enemyam:Update()
+				same("in the memory")
+				seen(30, "tank", LAND)
+				same("out of it")
+				lost(30)
+				same("in it again")
+				enemyam:Update()
+				lost(32)
+				enemyam:Update()
+				same("a ship in the memory")
+				world.lit = true
+				enemyam:Update()
+				same("their places seen empty")
+				world.lit = false
+				seen(30, "tank", 3)
+				same("seen again")
+				for _, unitID in ipairs({ 20, 22, 30, 31, 32 }) do
+					dead(unitID)
+					same("dead " .. unitID)
+				end
+				round()
+				same("nobody")
+			end
+			world.env.AirSwitch.ON = false
+		end)
+
+		it("is made once for the types of a kind, and not again in another frame", function()
+			seen(20, "turret", LAND)
+			local read, ThreatLayerAt = 0, world.env.Toolbox.ThreatLayerAt
+			world.env.Toolbox.ThreatLayerAt = function(...)
+				read = read + 1
+				return ThreatLayerAt(...)
+			end
+			finally(function()
+				world.env.Toolbox.ThreatLayerAt = ThreatLayerAt
+			end)
+			enemyam:RoadCosts(unitOf("tank"))
+			assert.equal(world.grid.gridArea, read)
+			world.frame = 100
+			enemyam:RoadCosts(unitOf("con"))
+			round() -- no mobile enemy: nothing changed
+			enemyam:RoadCosts(unitOf("tank"))
+			assert.equal(world.grid.gridArea, read)
+			enemyam:RoadCosts(unitOf("ship"))
+			assert.equal(2 * world.grid.gridArea, read)
+			dead(20)
+			enemyam:RoadCosts(unitOf("tank"))
+			assert.equal(3 * world.grid.gridArea, read)
+		end)
+	end)
+
 	it("does a step every Schedule.STEP frames, whatever the period of its turns", function()
 		assert.equal(57, world.env.Schedule.STEP) -- a turn of the 8v8 before the calendar
 		local stepsAt = SgoAlly.stepsAt
@@ -530,10 +632,13 @@ describe("SGO EnemyAM, the threat", function()
 			"RoadCosts: the metal of the turrets that cover a cell, AVOID_COST where only mobiles shoot (order 33)",
 			function()
 				enemyam.THREAT_STATIC.G:Set(LAND, 300.7)
+				enemyam:threatChanged()
 				assert.equal(300, enemyam:RoadCosts(unitOf("tank")):Get(LAND))
 				enemyam.THREAT_STATIC.G:Set(LAND, 0.4) -- what the floats leave: only the mobiles
+				enemyam:threatChanged()
 				assert.equal(enemyam.AVOID_COST, enemyam:RoadCosts(unitOf("con")):Get(LAND))
 				enemyam.THREAT_MOBILE.G:Set(LAND, 0)
+				enemyam:threatChanged()
 				assert.equal(0, enemyam:RoadCosts(unitOf("commander")):Get(LAND))
 			end
 		)
@@ -543,8 +648,10 @@ describe("SGO EnemyAM, the threat", function()
 			enemyam.THREAT_MOBILE.G:Set(LAND, 0)
 			enemyam.THREAT_STATIC.G:Set(LAND, 0)
 			enemyam.MEMORY[95] = GONE
+			enemyam:threatChanged()
 			assert.equal(enemyam.AVOID_COST, enemyam:RoadCosts(unitOf("tank")):Get(LAND))
 			GONE.out = true
+			enemyam:threatChanged()
 			assert.equal(0, enemyam:RoadCosts(unitOf("con")):Get(LAND))
 		end)
 
@@ -558,7 +665,7 @@ describe("SGO EnemyAM, the threat", function()
 			enemyam.MEMORY[95] = GONE
 			assert.equal(0, enemyam:RoadCosts(unitOf("plane")):Get(LAND))
 			GONE.UNIT.RANGE.A = 300
-			enemyam.roadCostsFrame = nil
+			enemyam:threatChanged()
 			assert.equal(enemyam.AVOID_COST, enemyam:RoadCosts(unitOf("plane")):Get(LAND))
 		end)
 

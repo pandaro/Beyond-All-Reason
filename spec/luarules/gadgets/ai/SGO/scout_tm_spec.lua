@@ -872,6 +872,7 @@ describe("SGO scout_tm", function()
 						"initThreat",
 						"makeThreatMobile",
 						"fireCells",
+						"threatChanged",
 						"AddStaticThreat",
 						"RemoveStaticThreat",
 						"ThreatFor",

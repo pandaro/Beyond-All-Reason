@@ -27,8 +27,8 @@ function EnemyAM:initThreat()
 	self.REACH_CELLS = {} ---@type integer[] of fireCells, used again
 	self.YARD_FIRE = nil ---@type table? the dense layer of YardFire, used again
 	self.THREAT_CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
-	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
-	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
+	self.ROAD_COSTS = {} ---@type table<string, table> kind of a type -> COSTS, a dense layer, and the version (RoadCosts)
+	self.threatVersion = 0 ---@type integer another number when what RoadCosts reads changes (threatChanged)
 	self.lightRange = nil ---@type number? the least range of the light towers (TowerMayCover)
 	self:makeThreatMobile()
 end
@@ -45,8 +45,17 @@ function EnemyAM:threatStep()
 		self:groupMobiles()
 	end
 	local layer = TURNS[self.threatPlace] --[[@as string]]
+	local before = #self.TOUCHED[layer]
 	self:clearThreat(layer)
 	self:spreadMobiles(layer)
+	if before + #self.TOUCHED[layer] > 0 then
+		self:threatChanged()
+	end
+end
+
+--THREAT_STATIC, THREAT_MOBILE or who is in the memory and where (toMemory, unpile, lookMemory) changed
+function EnemyAM:threatChanged()
+	self.threatVersion = self.threatVersion % Toolbox.MAX_VERSION + 1
 end
 
 -- what the others ask
@@ -73,22 +82,24 @@ end
 --(THREAT_STATIC); in a cell with only mobile enemies that shoot there, AVOID_COST; else 0. And
 --AVOID_COST more for every enemy remembered on the ground that reaches the cell (order 95, GoneRange); for one that flies
 --(AirSwitch.Flies) every one remembered that reaches it in the air.
---Made again at another frame or for another type
+--One layer for all the types of a kind (Toolbox.ThreatKind, or the ones that fly), made again when the threat changed
 function EnemyAM:RoadCosts(UNIT)
-	local frame = self.game:Frame()
-	local COSTS = self.ROAD_COSTS or self.ai.gridgm:NewDense(0)
-	self.ROAD_COSTS = COSTS
-	if self.roadCostsFrame == frame and self.roadCostsUNIT == UNIT then
+	local air = AirSwitch.Flies(UNIT)
+	local kind = air and "air" or Toolbox.ThreatKind(UNIT)
+	local KEPT = self.ROAD_COSTS[kind] or { COSTS = self.ai.gridgm:NewDense(0), version = -1 }
+	self.ROAD_COSTS[kind] = KEPT
+	local COSTS = KEPT.COSTS
+	if KEPT.version == self.threatVersion then
 		return COSTS
 	end
-	self.roadCostsFrame, self.roadCostsUNIT = frame, UNIT
+	KEPT.version = self.threatVersion
 	local DEPTH, STATIC, MOBILE = self.ai.mapgm.TERRAIN.DEPTH, self.THREAT_STATIC, self.THREAT_MOBILE
 	for i = 1, COSTS.size do
 		local layer = Toolbox.ThreatLayerAt(UNIT, DEPTH:Get(i))
 		local static = STATIC[layer]:Get(i)
 		COSTS:Set(i, static >= 1 and math.floor(static) or MOBILE[layer]:Get(i) > 0 and AVOID_COST or 0)
 	end
-	local grid, air = self.ai.gridgm, AirSwitch.Flies(UNIT)
+	local grid = self.ai.gridgm
 	for _, GONE in pairs(self.MEMORY) do
 		local range = EnemyAM.GoneRange(GONE, air)
 		if range > 0 then --whole numbers, as PathGM wants: THREAT_EDGE is 1
@@ -265,6 +276,7 @@ end
 
 function EnemyAM:AddStaticThreat(BUILDING) --whole while it is being built: destroy it, or it will hurt
 	BUILDING.seen = self.game:Frame() ---@type integer when it was found (MilitaryTM:towerSeen)
+	self:threatChanged()
 	for _, layer in ipairs(LAYERS) do
 		local LAYER, CHANGED, threat =
 			self.THREAT_STATIC[layer], self.THREAT_CHANGED[layer], BUILDING.UNIT.THREAT[layer]
@@ -279,6 +291,7 @@ function EnemyAM:AddStaticThreat(BUILDING) --whole while it is being built: dest
 end
 
 function EnemyAM:RemoveStaticThreat(BUILDING) --what AddStaticThreat added, in the same cells
+	self:threatChanged()
 	for _, layer in ipairs(LAYERS) do
 		local LAYER, CHANGED, threat =
 			self.THREAT_STATIC[layer], self.THREAT_CHANGED[layer], BUILDING.UNIT.THREAT[layer]
