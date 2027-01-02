@@ -388,6 +388,29 @@ describe("SGO LabsTM, the kind of lab", function()
 			assert.are.same({ 0, 4, lines + 2 }, { newLab(), asked, #world.labLines })
 		end)
 
+		it("is chosen in ChoiceTurn, with no question, and by what is there at that moment", function()
+			unreached("reaches")
+			labstm:ChoiceTurn()
+			world.stuck = { veh = true } -- before anybody asks
+			assert.are.equal(ids.armvp, labstm:NewLab())
+		end)
+
+		it("is not looked for at the turn while a lab of ours reaches a target, nor with no lab ready", function()
+			local asked = 0
+			labstm.ChooseLab = function()
+				asked = asked + 1
+				return nil, {}
+			end
+			unreached(false)
+			labstm:ChoiceTurn()
+			unreached("reaches")
+			LAB.ready = false
+			labstm:ChoiceTurn()
+			assert.are.same({ 0, false }, { asked, labstm.newLabKnown })
+			LAB.ready = true -- between two turns: at the first question
+			assert.are.same({ 0, 1 }, { newLab(), asked })
+		end)
+
 		it("is not wanted when no other kind reaches a target", function()
 			unreached("hits")
 			world.stuck = { veh = true, hov = true }

@@ -1284,16 +1284,38 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.same({ 1, 60 }, { calls, labstm.valuesFrame })
 		end)
 
-		it("are worked out for the line", function()
+		it("are not worked out for the lines nor for the drawing, that read them as last asked", function()
 			LINES.tacticStats = true
+			local tactictm, LINE = world.ai.tactictm, {}
+			for _, module in ipairs({ managementtm, labstm }) do
+				module.writeLine = function(_, _, RECORD)
+					LINE[#LINE + 1] = RECORD.name
+				end
+			end
+			assert.matches(" | build %- 0.00 | advantage 0.00$", tactictm:stateText()) -- nobody asked yet
+			managementtm:look()
 			labstm:look()
-			assert.same({ 1, 57 }, { calls, labstm.valuesFrame })
+			assert.same({ 0, -1, -1, 0 }, { calls, labstm.valuesFrame, managementtm.valuesFrame, #LINE })
+			managementtm:Intents()
+			labstm:Intents()
+			world.frame = 60
+			managementtm:look()
+			managementtm:look()
+			labstm:ChoiceTurn()
+			assert.same({ managementtm:firstBuild().name }, LINE) -- once, till it changes
+			assert.matches(" | build " .. LINE[1] .. " %d+%.%d%d | advantage 1.00$", tactictm:stateText())
+			assert.same({ 1, 57, 57 }, { calls, labstm.valuesFrame, managementtm.valuesFrame })
 		end)
 
-		it("are asked by the drawing, not read as they were", function()
-			LINES.tacticStats = false
-			world.ai.tactictm:stateText()
-			assert.same({ 1, 57, 57 }, { calls, labstm.valuesFrame, managementtm.valuesFrame })
+		it("are not worked out for the summary, that has the ones of the last question", function()
+			LINES.tacticStats = true
+			world.frame = MINUTE
+			labstm:Intents()
+			managementtm.Input = function()
+				error("a line asks an input")
+			end
+			labstm:ChoiceTurn()
+			assert.same({ 1, 2 * MINUTE }, { calls, labstm.nextSummary })
 		end)
 	end)
 

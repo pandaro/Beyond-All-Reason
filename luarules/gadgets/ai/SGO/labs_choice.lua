@@ -289,8 +289,8 @@ end
 
 --the unit def ID of another T1 lab to build: the lab of planes (AirLab), first; when every lab of ours that is ready
 --has no army that reaches a target or hits the enemies (labs_composition.lua: the lines "none reaches" and "none hits"), the
---best of the other kinds that reaches; nil if none. Chosen once a turn at most, at the first question after ChoiceTurn: the builders and the labs ask in any
---frame, and ChooseLab looks for the place of every kind. Its line is written when the choice changes
+--best of the other kinds that reaches; nil if none. Chosen once a turn at most, in ChoiceTurn, or at the first question
+--after it if the labs stop reaching between two turns: the builders and the labs ask in any frame, and ChooseLab looks for the place of every kind. Its line is written when the choice changes
 function LabsTM:NewLab()
 	local air = self:AirLab()
 	if air then

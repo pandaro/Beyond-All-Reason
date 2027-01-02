@@ -37,6 +37,7 @@ function Chooser:initChoices()
 	end
 	self.WEIGHTS = WEIGHTS
 	self.BUILDERS = { who = "builders" } --who the line of the builders is about
+	self.LOOKED = nil ---@type table? the first intent to build at the last look
 end
 
 function Chooser:newRecord(OPTION, rank)
@@ -75,18 +76,17 @@ end
 
 -- the turn
 
---in the turn, only with DebugGM.LINES.tacticStats: the inputs and the intents again, and a line when the first intent to
---build changes. Who asks for them (Intents, Input) has them worked out in its frame
+--in the turn, only with DebugGM.LINES.tacticStats: a line when the first intent to build has changed, by the intents as
+--last worked out for who asked them (Intents, Input): a line works out nothing, as an input may choose (LabsTM:NewLab)
 function Chooser:look()
 	if not DebugGM.LINES.tacticStats then
 		return
 	end
-	local first = self:firstBuild()
-	self:refresh(true)
 	local now = self:firstBuild()
-	if now and now ~= first then
+	if now and now ~= self.LOOKED then
 		self:writeLine(self.BUILDERS, now, self.INTENTS, "build")
 	end
+	self.LOOKED = now
 end
 
 --before any input of the frame is read: what the module drops first (LabsTM: the spending out of its window)
@@ -127,6 +127,10 @@ function Chooser:Input(name)
 		self.INPUT_FRAME[name] = frame
 	end
 	return self.VALUES[name]
+end
+
+function Chooser:Last(name) --the input as last worked out, 0 if never: for a line or a drawing
+	return self.VALUES[name] or 0
 end
 
 --the datum of an input for a consideration (Utility.Consider): of the group or the lab CONTEXT for the inputs of a

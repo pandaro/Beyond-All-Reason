@@ -93,11 +93,9 @@ function TacticTM:DrawDebug()
 	end
 end
 
---"opening missing tower+crew | build mex 0.80 | advantage 1.20"
+--"opening missing tower+crew | build mex 0.80 | advantage 1.20": the intents as last worked out for who asked them
 function TacticTM:stateText()
 	local managementtm, labstm = self.ai.managementtm, self.ai.labstm
-	managementtm:Intents() --worked out in this frame, for firstBuild
-	labstm:Intents()
 	local first, other = managementtm:firstBuild(), labstm:firstBuild()
 	if not first or other and other.score > first.score then
 		first = other
@@ -107,7 +105,7 @@ function TacticTM:stateText()
 		managementtm:StateText(),
 		first and first.name or "-",
 		first and first.score or 0,
-		labstm:Input("advantage")
+		labstm:Last("advantage")
 	)
 end
 

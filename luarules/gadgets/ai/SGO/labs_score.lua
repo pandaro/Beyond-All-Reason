@@ -170,10 +170,11 @@ end
 
 -- the turn
 
---in the turn of TacticTM, that calls it once the front line is made: another lab may be chosen again, the gift, and the
+--in the turn of TacticTM, that calls it once the front line is made: another lab is chosen again, the gift, and the
 --lines. The inputs and the intents are worked out when a builder or a lab asks for them (Chooser)
 function LabsTM:ChoiceTurn()
-	self.newLabKnown = false --NewLab chooses again, when it is asked
+	self.newLabKnown = false
+	self:NewLab() --here, not at the first question: the moment does not depend on who asks
 	self:look()
 	self:watchGift() --it gives a builder its work again
 	self.ai.forecasttm:GapTurn(spGetGameFrame())
@@ -346,15 +347,15 @@ function LabsTM:writeSummary() --the inputs that tell how the team goes
 			#self.ai.alliesam:List(self.teamId, "turret"),
 			VALUES.advantage,
 			VALUES.scouts,
-			managementtm:Input("nanos"),
+			managementtm:Last("nanos"),
 			VALUES.baseThreat,
 			VALUES.unscouted,
-			managementtm:Input("metalLevel"),
-			managementtm:Input("energyLevel"),
-			managementtm:Input("energyAsk"),
-			managementtm:Input("storages"),
-			managementtm:Input("mstorages"),
-			math.min(managementtm:Input("converted"), 99)
+			managementtm:Last("metalLevel"),
+			managementtm:Last("energyLevel"),
+			managementtm:Last("energyAsk"),
+			managementtm:Last("storages"),
+			managementtm:Last("mstorages"),
+			math.min(managementtm:Last("converted"), 99)
 		)
 	)
 end
