@@ -99,7 +99,6 @@ local function newMapGM(world)
 	mapgm:drawLayers()
 	mapgm.map = world.grid.map
 	mapgm.METALS, mapgm.GEOS, mapgm.metalMap = world.spots, {}, false
-	mapgm.BUILDABLE, mapgm.BUILDABLE_SUB = grid:NewDense(1), grid:NewDense(0)
 	mapgm.TERRAIN = { DEPTH = grid:NewDense(0) }
 	mapgm.RESOURCES = grid:NewLayer(function(CELL)
 		CELL.METALS, CELL.GEOS, CELL.metal = {}, {}, 0

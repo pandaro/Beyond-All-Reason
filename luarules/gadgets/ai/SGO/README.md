@@ -492,7 +492,7 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 | `TERRAIN` | `MapGM` | global | depth, passable part for each movement type |
 | `NETWORKS` | `MapGM` | global | the connected network of each movement type |
 | `RESOURCES`, `SPOT_GROUPS` | `MapGM` | global | metal and geo spots, groups of spots |
-| `BUILDABLE`, `BUILDABLE_SUB` | `MapGM` | global | room for a large lab, on land and under water |
+| `BUILDABLE`, `BUILDABLE_SUB` | `MapGM` | global | room for a large lab, on land and under water: made at the first question (`buildable`), of a metal map or of a drawing |
 | zones, chokes | `ZonesGM` | global | see above |
 | `ENEMY_STATIC` | `EnemyAM` | ally | enemy buildings, in metal |
 | `MOBILE_CELLS` | `EnemyAM` | ally | the cells with mobile enemies |

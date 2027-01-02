@@ -1645,16 +1645,28 @@ describe("SGO MapGM", function()
 
 	describe("buildable", function()
 		it("is 1 everywhere on good ground, the edges and the corners of the map too", function()
-			local mapgm = boot({})
+			local BUILDABLE, BUILDABLE_SUB = (boot({})):buildable()
 
-			assert.same({ [1] = 24 }, count(mapgm.BUILDABLE))
-			assert.same({ [0] = 24 }, count(mapgm.BUILDABLE_SUB))
+			assert.same({ [1] = 24 }, count(BUILDABLE))
+			assert.same({ [0] = 24 }, count(BUILDABLE_SUB))
+		end)
+
+		it("is made at the first question, once; on a metal map at once", function()
+			local mapgm, _, _, recorded = boot({})
+			assert.equal(0, #recorded.buildCalls)
+			local BUILDABLE = mapgm:buildable()
+			local calls = #recorded.buildCalls
+			assert.is_true(calls > 0)
+			assert.equal(BUILDABLE, (mapgm:buildable()))
+			assert.equal(calls, #recorded.buildCalls)
+			assert.is_table((boot({ mexCount = -1, metal = flat })).BUILDABLE)
 		end)
 
 		it(
 			"tries only the points where the footprint is all in the map: 5 inside, 3 on an edge, 2 in a corner",
 			function()
-				local _, gridgm, _, recorded = boot({})
+				local mapgm, gridgm, _, recorded = boot({})
+				mapgm:buildable()
 				local tried = {}
 				for _, call in ipairs(recorded.buildCalls) do
 					if call[1] == EXAMPLES.armshltx.id then
@@ -1699,6 +1711,7 @@ describe("SGO MapGM", function()
 			local mapgm, gridgm = boot(wallAndWater())
 			local land, wall, water = gridgm:GridToIndex(2, 2), gridgm:GridToIndex(3, 2), gridgm:GridToIndex(6, 2)
 
+			mapgm:buildable()
 			assert.same({ 0, 0 }, { mapgm.BUILDABLE:Get(water), mapgm.BUILDABLE:Get(wall) })
 			assert.same({ 0, 0 }, { mapgm.BUILDABLE_SUB:Get(land), mapgm.BUILDABLE_SUB:Get(wall) })
 			assert.equal(3 / 5, mapgm.BUILDABLE:Get(land)) --the 2 points next to the wall do not fit
@@ -1709,6 +1722,7 @@ describe("SGO MapGM", function()
 	it("leaves a room layer empty without its example unit, with a warning", function()
 		local mapgm, _, _, recorded = boot({ missing = "armshltxuw" })
 
+		mapgm:buildable()
 		assert.equal(1, #warnings(recorded.lines))
 		assert.same({ [0] = 24 }, count(mapgm.BUILDABLE_SUB))
 		assert.same({ [1] = 24 }, count(mapgm.BUILDABLE))

@@ -70,7 +70,6 @@ function MapGM:Init()
 	self.EXAMPLES = MTYPE_EXAMPLES
 	self:terrain()
 	self:passable()
-	self:buildable() --before the resources: on a metal map the spots are chosen among the cells to build on
 	self:resources()
 	self:spotGroups()
 	self:networks()
@@ -1266,13 +1265,14 @@ local function gameSeed()
 	return seed + 1
 end
 
---in every square of 2 x 2 cells one cell at random among those of HAS where we build (BUILDABLE, BUILDABLE_SUB); the
+--in every square of 2 x 2 cells one cell at random among those of HAS where we build (buildable); the
 --chance from the GameID (gameSeed), for the whole game. A new set of the cells chosen, and their count
 function MapGM:chooseCells(HAS)
 	local grid = self.ai.gridgm
+	local BUILDABLE, BUILDABLE_SUB = self:buildable()
 	local SQUARES, ORDER = {}, {} ---@type table<integer, integer[]>, integer[] the cells of a square, the squares
 	for i = 1, grid.gridArea do
-		if HAS[i] and (self.BUILDABLE:Get(i) > 0 or self.BUILDABLE_SUB:Get(i) > 0) then
+		if HAS[i] and (BUILDABLE:Get(i) > 0 or BUILDABLE_SUB:Get(i) > 0) then
 			local CELL = grid.CELLS[i]
 			local square = math.floor((CELL.X - 1) / 2) * grid.gridSideZ + math.floor((CELL.Z - 1) / 2)
 			local CELLS = SQUARES[square]
@@ -1552,9 +1552,14 @@ end
 
 -- BUILDABLE
 
-function MapGM:buildable() --the room of every cell, on land and under water
-	self.BUILDABLE = self:footprintRoom(BUILD_EXAMPLE)
-	self.BUILDABLE_SUB = self:footprintRoom(BUILD_SUB_EXAMPLE)
+--the room of every cell, on land and under water, made at the first question: only a metal map (chooseCells) and the
+--drawings ask it
+function MapGM:buildable()
+	if not self.BUILDABLE then
+		self.BUILDABLE = self:footprintRoom(BUILD_EXAMPLE)
+		self.BUILDABLE_SUB = self:footprintRoom(BUILD_SUB_EXAMPLE)
+	end
+	return self.BUILDABLE, self.BUILDABLE_SUB
 end
 
 function MapGM:footprintRoom(unitName) --a new dense layer: the part of every cell where unitName fits, from 0 to 1
@@ -1625,10 +1630,10 @@ function MapGM:DrawDebug()
 		self:drawSpots()
 	end
 	if LAYERS.buildable then
-		self:drawRoom(self.BUILDABLE, COLOURS.greenGlass)
+		self:drawRoom((self:buildable()), COLOURS.greenGlass)
 	end
 	if LAYERS.buildablesub then
-		self:drawRoom(self.BUILDABLE_SUB, COLOURS.blueGlass)
+		self:drawRoom(select(2, self:buildable()), COLOURS.blueGlass)
 	end
 	self:drawNetworks()
 end

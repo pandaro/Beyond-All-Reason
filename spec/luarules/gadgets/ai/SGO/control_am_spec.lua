@@ -73,7 +73,6 @@ describe("SGO ControlAM", function()
 		mapgm.Linked = linked
 		mapgm.TERRAIN.PASSABLE, mapgm.NETWORKS = {}, {}
 		mapgm.EXAMPLES = EXAMPLES
-		mapgm.BUILDABLE = world.grid:NewDense(1)
 		mapgm.SPOT_GROUPS, mapgm.METALS, mapgm.GEOS = {}, {}, {}
 		mapgm.RESOURCES = world.grid:NewLayer(function(CELL)
 			CELL.METALS, CELL.GEOS, CELL.metal = {}, {}, 0
