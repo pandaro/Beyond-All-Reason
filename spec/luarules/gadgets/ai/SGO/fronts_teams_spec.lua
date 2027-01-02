@@ -86,6 +86,71 @@ describe("SGO FrontsAM, the front of each team", function()
 		end)
 	end
 
+	describe("a team with no lab that gets to its front", function()
+		local JUNGLE = { { 306, 819 }, { 318, 138 }, { 191, 602 } } -- south, north, sea
+
+		before_each(function()
+			load(MAPS.jungle, JUNGLE)
+			goes(3)
+			world.env.DebugGM.BLACKBOX, world.echoes = true, {}
+		end)
+
+		local function fronted()
+			return { fronts:OfTeam(1), fronts:OfTeam(2), fronts:OfTeam(3) }
+		end
+
+		it("takes the closest where one does, and its seat stays empty if nobody gets there", function()
+			fronts:TeamReaches(1, { true, true })
+			fronts:TeamReaches(2, { true, true })
+			assert.same({ 2, 1, 3 }, fronted())
+			assert.equal(0, fronts.frontVersion)
+			fronts:TeamReaches(3, { true, true })
+			assert.same({ 2, 1, 2 }, fronted())
+			assert.equal(1, fronts.frontVersion)
+			assert.same({ "[SGO bb] 0 3 frontmove from=3 to=2 why=reach vote=0.33" }, world.echoes)
+			fronts:TeamReaches(3, { true, true })
+			assert.equal(1, fronts.frontVersion) -- nothing new, nothing dealt
+		end)
+
+		it("leaves its seat to the first by vote that gets there, whoever tells first", function()
+			fronts:TeamReaches(3, { true, true })
+			fronts:TeamReaches(2, { true, true, true })
+			assert.same({ 2, 3, 2 }, fronted()) -- not known yet of the first one
+			fronts:TeamReaches(1, { true, true, true }) -- closer to the sea than the second
+			assert.same({ 3, 1, 2 }, fronted())
+			assert.equal("[SGO bb] 0 2 frontmove from=3 to=1 why=back vote=0.47", world.echoes[#world.echoes - 1])
+			assert.equal("[SGO bb] 0 1 frontmove from=2 to=3 why=seat vote=0.35", world.echoes[#world.echoes])
+		end)
+
+		it("stays where it is if none of its labs gets anywhere, and so does a player that tells nothing", function()
+			fronts:TeamReaches(3, {})
+			assert.same({ 2, 1, 3 }, fronted())
+			assert.same({}, world.echoes)
+		end)
+	end)
+
+	it("is reached by who goes to its line, or, of the ones that only swim, has it within range", function()
+		world = SgoFronts.new({
+			"...........",
+			".a...^...b.", -- the vehicles do not pass
+			"~~~~~~~~~~~",
+			"...........",
+			"...........",
+			"~~~~~~~~~~~", -- another water
+		})
+		fronts = world.ally.frontsam
+		fronts:OfTeam(1)
+		local function arrives(front, mtype, X, Z, range)
+			return fronts:Arrives(front, mtype, (X - 0.5) * 256, (Z - 0.5) * 256, range or 300)
+		end
+		assert.same({ "land", "sea", "sea" }, { fronts.FRONTS[1].kind, fronts.FRONTS[2].kind, fronts.FRONTS[3].kind })
+		assert.same({ true, true }, { arrives(1, "bot", 2, 2), arrives(1, "veh", 2, 2) }) -- by the first row
+		assert.same({ false, false }, { arrives(1, "bot", 2, 4), arrives(2, "bot", 2, 2) }) -- cut off; the sea
+		assert.same({ true, false }, { arrives(2, "shp", 2, 3), arrives(3, "shp", 2, 3) })
+		assert.same({ true, false }, { arrives(1, "shp", 2, 3, 300), arrives(1, "shp", 2, 3, 100) })
+		assert.is_false(arrives(2, "shp", 2, 2)) -- a ship from the land
+	end)
+
 	it("is worth the mean of its part of the ground and of the spots; with no spot, of the ground alone", function()
 		load({ { LAND, 300, 10, 0, 0 }, { SEA, 100, 30, 0, 4096 } }, { { 0, 0 } })
 		fronts:OfTeam(1)

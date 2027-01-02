@@ -42,9 +42,9 @@ end
 function FrontsAM:Init()
 	self:initTeams()
 	--the fronts, the ones of the land first: kind, stretches, width (elmos), vehicles (the part of it where they pass too),
-	--x, z (its middle), home and road (elmos: back home, to the closest other front; huge with none), cells, metals, value
-	--and seats (fronts_teams.lua); and of the last minute army, mexes (team -> metal, extractors), allies, theirs (metal),
-	--allyMexes, theirMexes
+	--x, z (its middle), home and road (elmos: back home, to the closest other front; huge with none), cells, metals, LINE
+	--(x, z of every point of its stretches), value, seats and ARRIVES (fronts_teams.lua); and of the last minute army, mexes
+	--(team -> metal, extractors), allies, theirs (metal), allyMexes, theirMexes
 	self.FRONTS = nil ---@type table[]? nil before the count
 	self.MULTILINE = MULTILINE > 0 ---@type boolean
 	self.writer = nil ---@type integer? the team that writes for the alliance (Writes)
@@ -101,7 +101,8 @@ function FrontsAM:componentsOf(CLASS, mtype, PLAYERS, x, z)
 end
 
 --the stretches of the line through x, z along acrossX, acrossZ where mtype passes, on the components that MAY says (nil:
---any): component, points, vehicles, x, z (their sums), PARTS. One that begins on a part where another has been is that one
+--any): component, points, vehicles, x, z (their sums), PARTS, LINE (x, z of every point). One that begins on a part
+--where another has been is that one
 function FrontsAM:stretches(CLASS, mtype, MAY, x, z, acrossX, acrossZ)
 	local grid, mapgm, LIST, OF_PART, NOW = self.ai.gridgm, self.ai.mapgm, {}, {}, nil ---@type table, table, table[], table<integer, table>, table?
 	local reach = math.ceil((grid.elmoMapSizeX + grid.elmoMapSizeZ) / STEP)
@@ -115,7 +116,7 @@ function FrontsAM:stretches(CLASS, mtype, MAY, x, z, acrossX, acrossZ)
 			if not NOW or NOW.component ~= component then
 				NOW = OF_PART[part]
 				if not NOW then
-					NOW = { component = component, points = 0, vehicles = 0, x = 0, z = 0, PARTS = {} }
+					NOW = { component = component, points = 0, vehicles = 0, x = 0, z = 0, PARTS = {}, LINE = {} }
 					LIST[#LIST + 1] = NOW
 				end
 			end
@@ -124,6 +125,7 @@ function FrontsAM:stretches(CLASS, mtype, MAY, x, z, acrossX, acrossZ)
 				NOW.PARTS[#NOW.PARTS + 1] = part
 			end
 			NOW.points, NOW.x, NOW.z = NOW.points + 1, NOW.x + pointX, NOW.z + pointZ
+			NOW.LINE[2 * NOW.points - 1], NOW.LINE[2 * NOW.points] = pointX, pointZ
 			NOW.vehicles = NOW.vehicles + (mapgm:ComponentAt("veh", pointX, pointZ) > 0 and 1 or 0)
 		end
 	end
@@ -183,14 +185,26 @@ function FrontsAM:addFronts(kind, LIST, OWNER)
 	for place, STRETCH in ipairs(LIST) do
 		local first = FRONT_OF[place]
 		if first == place then
-			FRONTS[#FRONTS + 1] =
-				{ kind = kind, stretches = 0, points = 0, vehicles = 0, x = 0, z = 0, home = HUGE, road = HUGE }
+			FRONTS[#FRONTS + 1] = {
+				kind = kind,
+				stretches = 0,
+				points = 0,
+				vehicles = 0,
+				x = 0,
+				z = 0,
+				home = HUGE,
+				road = HUGE,
+				LINE = {},
+			}
 			PLACE[place] = #FRONTS
 		end
 		local FRONT = FRONTS[PLACE[first]]
 		FRONT.stretches, FRONT.home = FRONT.stretches + 1, math.min(FRONT.home, STRETCH.home)
 		FRONT.points, FRONT.vehicles = FRONT.points + STRETCH.points, FRONT.vehicles + STRETCH.vehicles
 		FRONT.x, FRONT.z = FRONT.x + STRETCH.x, FRONT.z + STRETCH.z
+		for _, coordinate in ipairs(STRETCH.LINE) do
+			FRONT.LINE[#FRONT.LINE + 1] = coordinate
+		end
 		for other, road in ipairs(STRETCH.ROADS) do
 			FRONT.road = FRONT_OF[other] ~= first and math.min(FRONT.road, road) or FRONT.road
 		end
@@ -245,11 +259,6 @@ function FrontsAM:Fronts(team, frame)
 		self:frontLines(team, frame, spDiffTimers(spGetTimerMicros(), start, true, true))
 	end
 	return self.FRONTS
-end
-
-function FrontsAM:AtSea(team) --the front of the team is of the sea
-	local front = self:OfTeam(team)
-	return front ~= nil and self.FRONTS[front].kind == "sea"
 end
 
 function FrontsAM:HasTeam(front) --a team of the alliance alive has that front

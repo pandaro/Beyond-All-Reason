@@ -56,6 +56,8 @@ local ALL_POINTS = 0 --the key of the line of every point in FRONT_LINES
 
 function TacticTM:initLine()
 	self.front = nil ---@type integer? the front of the team, with a line for each (order 155); nil: one line for the map
+	self.frontBefore = nil ---@type integer? the last front of the team (frontLines): its line has our tables
+	self.lineFronts = 0 ---@type integer the frontVersion of FrontsAM the line was made at
 	self.frontsChanged = false ---@type boolean the cells of a line of a front changed since the last drawing
 	self.FRONT_LINES = {} ---@type table<integer, table> front, or ALL_POINTS -> its line (newFrontLine), with self.front
 	self.lineDirty = true ---@type boolean an extractor or an armed building of the alliance came or went
@@ -348,8 +350,10 @@ end
 --turn: pushEnd takes the spot of its push away and asks at once if the army is beyond the line without it
 function TacticTM:lineCheck()
 	local round, commanders = self.ai.alliesam.round, self.ai.signalsam.commanderVersion
-	if self.lineDirty or round ~= self.lineRound or commanders ~= self.lineCommanders then
-		self.lineRound, self.lineCommanders = round, commanders
+	local frontsam = self.ai.frontsam ---@type table? none in some specs
+	local fronts = frontsam and frontsam.frontVersion or 0
+	if self.lineDirty or round ~= self.lineRound or commanders ~= self.lineCommanders or fronts ~= self.lineFronts then
+		self.lineRound, self.lineCommanders, self.lineFronts = round, commanders, fronts
 		self:makeLine()
 	end
 end
@@ -722,6 +726,10 @@ end
 function TacticTM:frontLines()
 	local frontsam = self.ai.frontsam ---@type table? none in some specs
 	self.front = frontsam and frontsam:OfTeam(self.teamId) or nil
+	if self.front ~= self.frontBefore then
+		self.FRONT_LINES[self.frontBefore or ALL_POINTS], self.FRONT_LINES[self.front or ALL_POINTS] = nil, nil
+		self.frontBefore = self.front
+	end
 	if self.front then
 		for front = ALL_POINTS, #frontsam.FRONTS do
 			if front ~= self.front then

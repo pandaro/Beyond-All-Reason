@@ -103,24 +103,74 @@ describe("SGO LabsTM, the kind of lab", function()
 		assert.are.equal("armap", world.DEFS[labstm:FirstLab("arm")].name)
 	end)
 
-	for name, CASE in pairs({
-		armsy = { front = "sea", sea = true, place = "a place" },
-		armlab = { front = "land", sea = false, place = "a place" },
-		armvp = { front = "sea", sea = true, place = "no place", siteless = true },
-	}) do
-		it("is " .. name .. ", the front of the " .. CASE.front .. ", " .. CASE.place .. " for a shipyard", function()
-			local bots, vehicles = name == "armlab" and 1 or 0.5, 0.8 -- order 155: whatever the vote of the shipyard
-			world.shares = { bot = { bots, bots }, veh = { vehicles, vehicles }, hov = { 1, 1 }, shp = { 0.1, 0.1 } }
-			world.stuck = { shp = true }
-			world.siteless[ids.armsy] = CASE.siteless
+	-- order 156 (pandaro)
+	describe("the front of the team", function()
+		local GETS ---@type table<string, boolean[]> mtype -> by front (1 north, 2 plain, 3 sea), a lab of it gets there
+		local told, front ---@type table?, integer
+
+		before_each(function()
+			GETS = { bot = { true, true, false }, veh = { false, true, false }, hov = { true, true, true } }
+			GETS.shp = { false, false, true }
+			front, told = 1, nil
+			world.shares = { bot = { 0.8, 0.8 }, veh = { 1, 1 }, hov = { 1, 1 }, shp = { 0.1, 0.1 } }
 			world.ai.frontsam = {
-				AtSea = function()
-					return CASE.sea
+				FRONTS = { {}, {}, {} },
+				OfTeam = function()
+					return front
+				end,
+				Arrives = function(_, at, mtype)
+					return GETS[mtype][at]
+				end,
+				TeamReaches = function(_, team, REACHES)
+					told = { team, REACHES[1] or false, REACHES[2] or false, REACHES[3] or false }
+					front = front == 3 and not REACHES[3] and 2 or front
 				end,
 			}
-			assert.are.equal(name, world.DEFS[labstm:FirstLab("arm")].name)
 		end)
-	end
+
+		local function first()
+			return world.DEFS[labstm:FirstLab("arm")].name
+		end
+
+		it("leaves out the labs that do not get there, the best vote too, and only for the first lab", function()
+			assert.are.equal("armlab", first())
+			assert.matches(" out=armsy:front,armvp:front ", world.labLines[1])
+			assert.are.same({ SgoTeam.TEAM, true, true, true }, told)
+			front = 2
+			assert.are.equal("armvp", first())
+			assert.are.equal("armvp", (choose()))
+		end)
+
+		it("of the sea has a shipyard whatever its vote, if it reaches a target", function()
+			front = 3
+			assert.are.equal("armsy", first())
+			world.stuck = { shp = true }
+			assert.are.equal("armvp", first())
+			assert.are.same({ SgoTeam.TEAM, true, true, false }, told) -- not the hovers, that get there
+			assert.are.equal(2, front)
+		end)
+
+		it("is reached by a lab if most of its army gets there", function()
+			local Candidates, both = world.ai.lotsgm.Candidates, { ids.armflash, ids.armsh } -- half of them by water
+			world.ai.lotsgm.Candidates = function(self, labDefId, purpose)
+				return purpose == "army" and labDefId == ids.armvp and both or Candidates(self, labDefId, purpose)
+			end
+			world.siteless[ids.armsy] = true
+			front = 3
+			first()
+			assert.are.same({ SgoTeam.TEAM, true, true, false }, told)
+			both[3] = ids.armsh
+			GETS.hov = { true, true, true }
+			first()
+			assert.are.same({ SgoTeam.TEAM, true, true, false }, told) -- now it is a lab of hovers
+		end)
+
+		it("leaves no lab out if none gets anywhere", function()
+			GETS = { bot = {}, veh = {}, hov = {}, shp = {} }
+			assert.are.equal("armvp", first())
+			assert.are.same({ SgoTeam.TEAM, false, false, false }, told)
+		end)
+	end)
 
 	-- order 147 (pandaro): the team that starts with the lab of planes
 	describe("the lab of planes of the alliance", function()

@@ -3,10 +3,15 @@
 --  what a front is worth: the mean of its part of the cells and its part of the metal spots, over all the fronts;
 --  its seats: the players of the alliance, of SGO or not, in proportion to it, by the largest remainder; it may have none;
 --  who goes there: the vote of a player for a front is one over the distance from its start to the middle of the front,
---  the votes of a player one in all; the seats are given from the highest vote of all down
+--  the votes of a player one in all; the seats are given from the highest vote of all down.
+--A team of SGO tells the fronts where a lab of its own gets (TeamReaches, LabsTM:labFronts). One whose front is not among
+--them takes the closest to it that is, seat or not; the seat that it leaves goes to the first by vote that gets there, else
+--nobody has it. What a player not of SGO reaches is not known: it stays where it is, and is called to no seat
 
 function FrontsAM:initTeams()
 	self.TEAM_FRONT = {} ---@type table<integer, integer> team of the alliance -> its front (OfTeam)
+	self.TEAM_REACHES = {} ---@type table<integer, table<integer, boolean>?> team of SGO -> the fronts where it gets
+	self.frontVersion = 0 ---@type integer one more when a team has another front than before
 end
 
 function FrontsAM:frontWorth() --the value of every front
@@ -62,6 +67,33 @@ function FrontsAM:frontVotes()
 	return LIST, count
 end
 
+--the teams that do not get to their front (see the top), after the seats are given: OF, team -> front, and LEFT, front ->
+--seats nobody has, change. Why each one moved: reach, its front is out of reach, or seat, called to the one left
+function FrontsAM:moveTeams(LIST, OF, LEFT)
+	local REACHES, MOVED, EMPTY = self.TEAM_REACHES, {}, {} ---@type table, table<integer, string>, integer[]
+	local function move(team, front, why)
+		OF[team], LEFT[front], MOVED[team] = front, LEFT[front] - 1, why
+	end
+	for _, VOTE in ipairs(LIST) do --of a team, its fronts from the closest
+		local team, REACH = VOTE.team, REACHES[VOTE.team]
+		if REACH and not REACH[OF[team]] and REACH[VOTE.front] then
+			EMPTY[#EMPTY + 1] = OF[team]
+			LEFT[OF[team]] = LEFT[OF[team]] + 1
+			move(team, VOTE.front, "reach")
+		end
+	end
+	for _, front in ipairs(EMPTY) do
+		for _, VOTE in ipairs(LIST) do
+			local team, REACH = VOTE.team, REACHES[VOTE.team]
+			local comes = VOTE.front == front and OF[team] ~= front and not MOVED[team] and REACH and REACH[front]
+			if comes and LEFT[front] > 0 then
+				move(team, front, "seat")
+			end
+		end
+	end
+	return MOVED
+end
+
 function FrontsAM:dealFronts(asking) --the front of every team whose start is known, again from nothing
 	local LIST, players = self:frontVotes()
 	self:frontSeats(players)
@@ -74,10 +106,54 @@ function FrontsAM:dealFronts(asking) --the front of every team whose start is kn
 			OF[VOTE.team], LEFT[VOTE.front] = VOTE.front, LEFT[VOTE.front] - 1
 		end
 	end
+	local MOVED = self:moveTeams(LIST, OF, LEFT)
 	self.TEAM_FRONT = OF
-	if DebugGM.BLACKBOX and not next(BEFORE) then
+	for team, front in pairs(BEFORE) do
+		self.frontVersion = self.frontVersion + (OF[team] ~= front and 1 or 0)
+	end
+	if not DebugGM.BLACKBOX then
+		return
+	elseif next(BEFORE) then
+		self:moveLines(LIST, BEFORE, MOVED)
+	else
 		self:seatLines(asking, LIST)
 	end
+end
+
+--the fronts where a lab of the team gets, front -> true (LabsTM:labFronts); with others than before the fronts are dealt again
+function FrontsAM:TeamReaches(team, REACHES)
+	local BEFORE, same = self.TEAM_REACHES[team], true
+	for front in ipairs(self.FRONTS) do
+		same = same and BEFORE ~= nil and BEFORE[front] == REACHES[front]
+	end
+	self.TEAM_REACHES[team] = REACHES
+	if not same then
+		self:dealFronts(team)
+	end
+end
+
+--who goes as mtype gets from x, z to the front: to a point of its stretches, or, if it only swims, to water within range
+--(elmos) of one (MapGM:InReach). Looked at once for each water or ground that it may start from
+function FrontsAM:Arrives(front, mtype, x, z, range)
+	local mapgm, FRONT = self.ai.mapgm, self.FRONTS[front]
+	local component, swims = mapgm:ComponentAt(mtype, x, z), mapgm:Swims(mtype)
+	if component == 0 then
+		return false
+	end
+	local KNOWN, LINE = FRONT.ARRIVES or {}, FRONT.LINE
+	FRONT.ARRIVES = KNOWN
+	local key = mtype .. " " .. component .. (swims and " " .. range or "")
+	if KNOWN[key] == nil then
+		KNOWN[key] = false
+		for n = 1, #LINE, 2 do
+			KNOWN[key] = KNOWN[key] or mapgm:Reachable(mtype, x, z, LINE[n], LINE[n + 1])
+		end
+		local step = 2 * math.max(1, math.floor(self.ai.gridgm.gridSize / Game.squareSize / 4)) --four a cell: InReach is slow
+		for n = 1, swims and #LINE or 0, step do
+			KNOWN[key] = KNOWN[key] or mapgm:InReach(mtype, x, z, LINE[n], LINE[n + 1], range)
+		end
+	end
+	return KNOWN[key]
 end
 
 --the front of a team of the alliance (see the top), for a line for each front: nil with one front or none, with MULTILINE
@@ -110,5 +186,18 @@ function FrontsAM:seatLines(asking, LIST)
 		local text = "front=%d fronts=%d kind=%s value=%.2f seats=%d teams=%s"
 		text = string.format(text, front, #self.FRONTS, FRONT.kind, FRONT.value, FRONT.seats, GO[front] or "none")
 		DebugGM.BB(Spring.GetGameFrame(), asking, "frontseat", text)
+	end
+end
+
+--"[SGO bb] <frame> <team> frontmove from=3 to=2 why=reach vote=0.33": the team has another front than before, and its vote
+--for it. why: as moveTeams; back, neither: what moved it before is no more
+function FrontsAM:moveLines(LIST, BEFORE, MOVED)
+	for _, VOTE in ipairs(LIST) do
+		local team, front = VOTE.team, VOTE.front
+		if self.TEAM_FRONT[team] == front and (BEFORE[team] or front) ~= front then
+			local text = "from=%d to=%d why=%s vote=%.2f"
+			text = string.format(text, BEFORE[team], front, MOVED[team] or "back", VOTE.vote)
+			DebugGM.BB(Spring.GetGameFrame(), team, "frontmove", text)
+		end
 	end
 end

@@ -84,6 +84,7 @@ end
 ---@field spots number
 ---@field reach number
 ---@field weight number
+---@field hovers boolean? most of its army
 ---@field score number
 ---@field vote number
 ---@field VALUES number[] of the considerations
@@ -91,9 +92,11 @@ end
 ---@field x number? its place
 ---@field z number?
 ---@field out string? why it is out
+---@field FRONTS number[]? of the first lab, by front: the part of its army that gets there (labFronts)
+---@field front integer? and the front of the team
 
 --the data of a lab at its place: the means over its army of the part of the map, of the spots and of the targets
---reached; its weight; why it is out ("place", "army"), nil if it is not
+--reached; its weight; why it is out ("place", "army"; of the first lab also "front", labFronts), nil if it is not
 function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 	local mapgm = self.ai.mapgm
 	local DEFS = self.ai.armygm.DEFS
@@ -133,8 +136,45 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 		hovers = hovers + (mtype == "hov" and 1 or 0)
 	end
 	REC.area, REC.spots, REC.reach = REC.area / #ARMY, REC.spots / #ARMY, REC.reach / #ARMY
-	REC.weight = hovers * 2 > #ARMY and HOVER_WEIGHT or 1
+	REC.hovers = hovers * 2 > #ARMY
+	REC.weight = REC.hovers and HOVER_WEIGHT or 1
 	return REC
+end
+
+--order 156 (pandaro): a lab is in the vote of the first one only if it gets to the front of the team (FrontsAM:OfTeam) and
+--to some targets. It gets to a front if most of its army does from its place (Arrives): one tank in five that swims does not
+--take a lab of vehicles to the sea. The front of a team is one where a lab gets, but one of hovers, that are avoided
+--(TeamReaches); with no such front every lab stays in the vote. In REC.FRONTS the part of the army that gets to each front;
+--out "front" the ones that do not get to ours. Nothing with one front
+function LabsTM:labFronts(RECORDS)
+	local frontsam, lotsgm = self.ai.frontsam, self.ai.lotsgm ---@type table?, table none in some specs
+	if not frontsam or not frontsam:OfTeam(self.teamId) then
+		return
+	end
+	local DEFS, REACHES = self.ai.armygm.DEFS, {} ---@type table<integer, table>, table<integer, boolean>
+	for _, REC in ipairs(RECORDS) do
+		REC.FRONTS = {}
+		local ARMY = not REC.out and lotsgm:Candidates(REC.UNIT.defId, "army") or {}
+		for front in ipairs(frontsam.FRONTS) do
+			local arrive = 0
+			for _, defId in ipairs(ARMY) do
+				local UNIT = DEFS[defId]
+				arrive = arrive + (frontsam:Arrives(front, UNIT.mtype, REC.x, REC.z, UNIT.RANGE.G) and 1 or 0)
+			end
+			REC.FRONTS[front] = #ARMY > 0 and arrive / #ARMY or 0
+			if REC.FRONTS[front] > 0.5 and REC.reach > 0 and not REC.hovers then
+				REACHES[front] = true
+			end
+		end
+	end
+	frontsam:TeamReaches(self.teamId, REACHES)
+	local front = frontsam:OfTeam(self.teamId)
+	for _, REC in ipairs(RECORDS) do
+		REC.front = front
+		if REACHES[front] and not REC.out and REC.FRONTS[front] <= 0.5 then
+			REC.out = "front"
+		end
+	end
 end
 
 local function lowerDefId(a, b) --of two labs as high, the lower unit def ID first
@@ -142,8 +182,9 @@ local function lowerDefId(a, b) --of two labs as high, the lower unit def ID fir
 end
 
 --the lab of side to build: its unit def ID, nil if none reaches a target (with fallback, the best vote then: a team
---needs a lab), and the records of the labs scored, the best first. EXCEPT: unit def IDs left out
-function LabsTM:ChooseLab(side, EXCEPT, fallback)
+--needs a lab), and the records of the labs scored, the best first. EXCEPT: unit def IDs left out. first: the first lab of
+--the team, that goes by its front too (labFronts)
+function LabsTM:ChooseLab(side, EXCEPT, fallback, first)
 	local FACTION = FactionLists[side]
 	local COMMANDER = FACTION and self.ai.armygm.UNITS[FACTION.commander] ---@type table?
 	if not COMMANDER then
@@ -158,6 +199,9 @@ function LabsTM:ChooseLab(side, EXCEPT, fallback)
 			RECORDS[#RECORDS + 1] = REC
 			bestArea, bestSpots = math.max(bestArea, REC.area), math.max(bestSpots, REC.spots)
 		end
+	end
+	if first then
+		self:labFronts(RECORDS)
 	end
 	for _, REC in ipairs(RECORDS) do
 		REC.vote = (Utility.OverBest(REC.area, bestArea) + Utility.OverBest(REC.spots, bestSpots)) / 2
@@ -180,24 +224,12 @@ function LabsTM:ChooseLab(side, EXCEPT, fallback)
 	return chosen, RECORDS
 end
 
---order 155 (pandaro, for now): with a line for each front (FrontsAM), the team whose front is of the sea starts with a
---shipyard, the best of the ones with a place, whatever their vote; nil with none placed: it starts as the others
-local function shipyard(self, RECORDS)
-	local frontsam = self.ai.frontsam ---@type table? none in some specs
-	for _, REC in ipairs(frontsam and frontsam:AtSea(self.teamId) and RECORDS or {}) do
-		if REC.x and self:LabKind(REC.UNIT.defId) == "water" then
-			return REC.UNIT.defId
-		end
-	end
-end
-
 --the first lab of the team, for BuildersTM when the side is known: the one of ChooseLab; where no lab of the land has a
 --place and no shipyard reaches a target, the lab of planes, behind the base (PlacementTM:bestCandidate; order 145,
 --pandaro), and for the team that starts with it (drawAir), if it has a place for it; the lab of FactionLists if no lab is
---placed. Before all of them the shipyard of shipyard. Its line is
---written always
+--placed. Its line is written always
 function LabsTM:FirstLab(side)
-	local defId, RECORDS = self:ChooseLab(side, nil, true)
+	local defId, RECORDS = self:ChooseLab(side, nil, true, true)
 	local FACTION = FactionLists[side]
 	local COMMANDER = FACTION and self.ai.armygm.UNITS[FACTION.commander] ---@type table?
 	local kept = not COMMANDER or RECORDS[1] ~= nil and RECORDS[1].score > 0
@@ -209,7 +241,7 @@ function LabsTM:FirstLab(side)
 		self:drawAir(airId ~= nil)
 		airId = airId or self.ai.signalsam.airTeam == self.teamId and self:airPlaced(COMMANDER) or nil
 	end
-	defId = shipyard(self, RECORDS) or airId or defId
+	defId = airId or defId
 	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
 	defId = defId or DEFAULT and DEFAULT.defId
 	self:labLine("first", defId, RECORDS)

@@ -105,7 +105,7 @@ describe("SGO, a line for each front", function()
 		it("is one each here, the closest to its start; of the sea for the one in the middle", function()
 			load(TWO_LANDS)
 			assert.same({ 1, 3, 2 }, { frontsam:OfTeam(1), frontsam:OfTeam(2), frontsam:OfTeam(3) })
-			assert.same({ false, true, false }, { frontsam:AtSea(1), frontsam:AtSea(2), frontsam:AtSea(3) })
+			assert.equal("sea", frontsam.FRONTS[frontsam:OfTeam(2)].kind)
 			assert.equal(0, #world.echoes) -- with the black box off too, and then no line
 		end)
 
@@ -216,6 +216,29 @@ describe("SGO, a line for each front", function()
 			point(1, 4, 1)
 			point(2, 4, 4)
 			assert.same({ "1 2 3", "2 3 4" }, { rows(TEAMS[1]), rows(TEAMS[2]) })
+		end)
+
+		it("follows the team to another front, and the one that it leaves is as if it had never been there", function()
+			load(TWO_LANDS)
+			point(1, 4, 2)
+			point(2, 4, 5)
+			point(3, 4, 8)
+			for _, tactictm in ipairs(TEAMS) do
+				tactictm:lineTurn()
+			end
+			assert.same({ "1 2 3", "4 5 6" }, { rows(TEAMS[1]), rows(TEAMS[2]) })
+			frontsam:TeamReaches(2, { true }) -- no lab of the one of the sea gets to the sea
+			assert.equal(1, frontsam:OfTeam(2))
+			local LINES = {}
+			for team, tactictm in ipairs(TEAMS) do
+				LINES[team] = rows(tactictm)
+			end
+			assert.same({ "1 2 3", "2 3", "7 8 9" }, LINES) -- the one of the first, from its extractor on
+			local L = TEAMS[2].FRONT_LINES[3]
+			assert.are_not.equal(TEAMS[2].LINE_X, L.X)
+			assert.equal(TEAMS[2].LINE_X, TEAMS[2].FRONT_LINES[1].X)
+			local x, z = at(4, 5)
+			assert.same({ x, z }, { L.X[2], L.Z[2] })
 		end)
 
 		it("is written for its team when it changes, and by one team where no team is", function()

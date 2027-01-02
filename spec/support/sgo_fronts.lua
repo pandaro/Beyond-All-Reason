@@ -78,6 +78,21 @@ function SgoFronts.new(ROWS, METALS)
 	function mapgm:Swims(mtype)
 		return mtype == "shp"
 	end
+	function mapgm:Reachable(mtype, x1, z1, x2, z2)
+		return self:ComponentAt(mtype, x1, z1) > 0
+			and self:ComponentAt(mtype, x1, z1) == self:ComponentAt(mtype, x2, z2)
+	end
+	function mapgm:InReach(mtype, x1, z1, x2, z2, range) -- by the centres of the cells
+		local component = self:ComponentAt(mtype, x1, z1)
+		for i = 1, self:Reachable(mtype, x1, z1, x2, z2) and 0 or grid.gridArea do
+			local POS = grid.CELLS[i].POS
+			local near = (POS.x - x2) ^ 2 + (POS.z - z2) ^ 2 <= range * range
+			if component > 0 and near and self:ComponentAt(mtype, POS.x, POS.z) == component then
+				return true
+			end
+		end
+		return self:Reachable(mtype, x1, z1, x2, z2)
+	end
 	ally.mapgm = mapgm
 	pathgm:Init() -- as many nodes as the parts
 	local function side(STARTS)
