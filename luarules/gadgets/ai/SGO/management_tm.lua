@@ -77,9 +77,19 @@ local NANO_BY_INCOME = {
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how
 --many make it at once: every role by the rule of the energy (order 52, pandaro: energyWanted). And every role, the user
 --(decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL and the energy level
---under WALL_ENERGY_LEVEL
+--under WALL_ENERGY_LEVEL. Only with ENERGY_LEVELS off
 local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
 local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
+--order 155 (pandaro): after the opening a level of the storage of the energy for every role, so they do not all make energy
+--at once. The eco, of level 1 and 2 (ecoEnergy): under ECO_ENERGY_LOW always, up to ENERGY_ENOUGH only with the energy asked
+--at least ENERGY_ASK times the income. Who expands under EXPANSION_ENERGY_LOW and a static under STATIC_ENERGY_LOW, only the
+--solar and with the metal over ROLE_METAL_LEAST. A helper never, nor one of level 2 that is not the eco
+local ENERGY_LEVELS = 1 --@tune 0 1 1: on; off every role by energyWanted, and the metal high with the energy low
+local ECO_ENERGY_LOW = 0.5 --@tune 0.3 0.7
+local EXPANSION_ENERGY_LOW = 0.1 --@tune 0.05 0.25
+local STATIC_ENERGY_LOW = 0.05 --@tune 0.02 0.15
+local ROLE_METAL_LEAST = 0.05 --@tune 0.02 0.2
+local ROLE_ENERGY_LOW = { expansion = EXPANSION_ENERGY_LOW, static = STATIC_ENERGY_LOW } ---@type table<string, number?>
 --which energy (EnergyKind): FIRST_SOLARS solars, then wind generators if the average wind of the map (EconomyTM) is over
 --WIND_AVERAGE, else solars; wind generators from the start over WIND_EARLY
 local WIND_AVERAGE = 7.5 --@tune 3.75 15
@@ -210,6 +220,7 @@ end
 
 function ManagementTM:Init()
 	self:initChoices()
+	self.ENERGY_LEVELS = ENERGY_LEVELS > 0 ---@type boolean
 	self.T2_JOBS = {} ---@type string[] what T2EcoJobs gives
 	self.YARDS = {} ---@type SgoYard[] the big yards open (lookYards), the first opened first
 	self.YARD_BLOCKED = {} ---@type table<string, boolean?> unit name -> its line blocked is written, since the last change
@@ -709,15 +720,70 @@ ManagementTM.lineFamily = "management"
 --the builder of level 1, of role (BuildersTM:BuilderRole), makes energy now: by the rule of the energy (energyWanted, order 52),
 --or with the metal high and the energy low. Never an advanced builder: its energy is the option energy. With a fusion
 --of ours finished, only by the rule of the energy (order 58: the storage under FUSION_ENERGY_LOW, as the option energy)
+--With ENERGY_LEVELS by the level of its role instead (roleLevel); of the commander the role of its step (CommanderTM).
+--And the rule that wants it, for the line energybuild
 function ManagementTM:RoleEnergy(role)
-	if role == "advanced" then
+	if self.ENERGY_LEVELS then
+		local rule = self:roleLevel(role)
+		return rule ~= nil, rule
+	elseif role == "advanced" or role == "static" then
 		return false
 	elseif self:Input("fusions") > 0 then
-		return self:Input("energyWanted") == 1
+		return self:Input("energyWanted") == 1, "fusion"
 	elseif self:Input("metalLevel") > WALL_METAL_LEVEL and self:Input("energyLevel") < WALL_ENERGY_LEVEL then
-		return true
+		return true, "wall"
 	end
-	return self:Input("energyWanted") == 1
+	return self:Input("energyWanted") == 1, "ask"
+end
+
+--the rule by which a builder of level 1 of the role makes energy now (see ENERGY_LEVELS), nil if none: low or ask of the eco
+--(ecoEnergy), level of the others; fusion, with one of ours finished: never over FUSION_ENERGY_LOW, whatever the role
+function ManagementTM:roleLevel(role)
+	local energy, fusion = self:Input("energyLevel"), self:Input("fusions") > 0
+	if fusion and energy >= FUSION_ENERGY_LOW then
+		return nil
+	elseif role == "eco" then
+		return fusion and "fusion" or self:ecoEnergy()
+	end
+	local low = ROLE_ENERGY_LOW[role]
+	if not low or energy >= low or self:Input("metalLevel") <= ROLE_METAL_LEAST then
+		return nil
+	end
+	return fusion and "fusion" or "level"
+end
+
+function ManagementTM:ecoEnergy() --the eco of level 1 or 2 makes energy now: low, ask, or nil (see ENERGY_LEVELS)
+	local energy = self:Input("energyLevel")
+	if energy < ECO_ENERGY_LOW then
+		return "low"
+	end
+	return energy <= ENERGY_ENOUGH and self:Input("energyAsk") >= ENERGY_ASK and "ask" or nil
+end
+
+--"[SGO bb] <frame> <team> energybuild unit=12 who=commander role=opening def=armsolar rule=startEnergy energy=0.450
+--metal=0.020 ask=1.20 levels=1": a generator ordered, in the opening too. role: opening, else of who builds (BuilderRole, of
+--level 2 its post, of the commander its step); rule: the job of the opening, or intent (its option energy), or of RoleEnergy
+--and T2EcoJobs, or spot (a geothermal of who expands); the parts of the storages full; ask, what is consumed, with what the
+--converters may eat, over what is made (energyAsk)
+function ManagementTM:EnergyLine(builder, role, rule)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local level2 = LotsGM.IsAdvanced(builder.UNIT) and not builder.isCommander
+	local text = "unit=%d who=%s role=%s def=%s rule=%s energy=%.3f metal=%.3f ask=%.2f levels=%d"
+	text = string.format(
+		text,
+		builder.id,
+		builder.isCommander and "commander" or level2 and "t2" or "t1",
+		(self.OPENING.over or level2) and role or "opening",
+		self.ai.armygm.DEFS[builder.defID].name,
+		rule or "-",
+		self:Input("energyLevel"),
+		self:Input("metalLevel"),
+		self:Input("energyAsk"),
+		self.ENERGY_LEVELS and 1 or 0
+	)
+	DebugGM.BB(spGetGameFrame(), self.teamId, "energybuild", text)
 end
 
 --what makes the energy of the team on land now: solar or wind (FIRST_SOLARS, WIND_AVERAGE, WIND_EARLY); solar where the
@@ -745,7 +811,8 @@ end
 --what the eco of level 2 makes (orders 72, 109, pandaro), by the storage of the energy and nothing else. Over
 --ENERGY_ENOUGH (stored): the advanced converter. Else the fusion (or the advanced one, AdvancedFusion; with the yard free,
 --YardFree), then the advanced geothermal. After either the advanced extractors. BuildersTM:t2EcoJob tries them in this
---order. The list, how many, and stored
+--order. With ENERGY_LEVELS under ENERGY_ENOUGH the energy only by ecoEnergy, else the advanced extractors alone. The list,
+--how many, stored, and the rule of the energy
 function ManagementTM:T2EcoJobs()
 	local JOBS = self.T2_JOBS
 	local stored = self:Input("energyLevel") > ENERGY_ENOUGH
@@ -753,8 +820,13 @@ function ManagementTM:T2EcoJobs()
 		JOBS[1], JOBS[2] = "aconverter", "mex2"
 		return JOBS, 2, stored
 	end
+	local rule = self.ENERGY_LEVELS and self:ecoEnergy() or nil
+	if self.ENERGY_LEVELS and not rule then
+		JOBS[1] = "mex2"
+		return JOBS, 1, stored
+	end
 	JOBS[1], JOBS[2], JOBS[3] = "fusion", "ageo", "mex2"
-	return JOBS, 3, stored
+	return JOBS, 3, stored, rule or "stored"
 end
 
 -- the big yards (see YARD_METAL)

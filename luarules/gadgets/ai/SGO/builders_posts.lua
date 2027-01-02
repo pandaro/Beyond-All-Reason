@@ -718,11 +718,14 @@ local T2_ECO = {
 --of level 2 may assist the economy of level 2), and looks at its own jobs again as every one that helps; with nobody to
 --follow it waits (t2idle why=noeco)
 function BuildersTM:t2EcoJob(builder)
-	local JOBS, count, stored = self.ai.managementtm:T2EcoJobs()
+	local JOBS, count, stored, rule = self.ai.managementtm:T2EcoJobs()
 	for n = 1, count do
 		local JOB = T2_ECO[JOBS[n]] ---@type table
 		if self[JOB.try](self, builder, ONE_UNDER_WAY) then
 			builder.need = JOB.need
+			if JOB.need == "t2eco:energy" then
+				self.ai.managementtm:EnergyLine(builder, "eco", rule)
+			end
 			return true
 		end
 	end

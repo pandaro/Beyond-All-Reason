@@ -173,6 +173,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		-- order 52: the energy of level 1 by one rule, for every role
 		it("are left for the energy by the rule: asked 1.2 times the income, the storage at half", function()
+			world.ai.managementtm.ENERGY_LEVELS = false -- the rule of before order 155: energy_levels_spec.lua has the one of now
 			energyAsked(1.2, 0.5)
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
@@ -190,6 +191,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("are left for solars by every builder of level 1 with the metal high and the energy low, no cap", function()
+			world.ai.managementtm.ENERGY_LEVELS = false -- the rule of before order 155: energy_levels_spec.lua has the one of now
 			world.energy, world.metal = 200, 900
 			needsAt(0)
 			builder:OwnerBuilt()
@@ -204,6 +206,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("are left for the energy by every builder of level 1 by the rule, the eco and the expansion", function()
+			world.ai.managementtm.ENERGY_LEVELS = false -- the rule of before order 155: energy_levels_spec.lua has the one of now
 			energyAsked(1.2, 0.5)
 			ecoBuilder:OwnerDead()
 			builder.post = nil -- order 49: the eco is the first out
@@ -414,6 +417,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
+				world.ai.managementtm.ENERGY_LEVELS = false -- the rule of before order 155: energy_levels_spec.lua has the one of now
 				eco20()
 				world.ai.managementtm:Intents()
 				world.ai.managementtm.VALUES.energyWanted = 1 -- in the frame: the rule of the energy (order 52)
@@ -4643,6 +4647,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local income
 			before_each(function()
 				income = 18 -- over 440 / 25: it holds the armhlt
+				statictm.STATIC_VOTE = false -- the vote of before order 155: static_post_spec.lua has the one of now
 				world.ai.economytm.Now = function(_, resource, what)
 					return resource == "metal" and what == "income" and income or 0
 				end

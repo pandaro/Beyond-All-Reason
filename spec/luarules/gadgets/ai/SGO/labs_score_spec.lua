@@ -187,6 +187,10 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 	describe("the energy of a builder by its role", function()
 		local frame = 0
 
+		before_each(function()
+			managementtm.ENERGY_LEVELS = false -- the rule of before order 155: energy_levels_spec.lua has the one of now
+		end)
+
 		-- RoleEnergy with the levels over storages of 1000, the income and what is spent of the energy (asked: spent, or
 		-- pull)
 		local function roleEnergy(role, energy, metal, income, expense, pull)

@@ -115,6 +115,7 @@ describe("SGO ManagementTM", function()
 		it(
 			"finished: another advanced one under 80% of the energy, with little consumed; never a normal one",
 			function()
+				managementtm.ENERGY_LEVELS = false -- the rule of before order 155: energy_levels_spec.lua has the one of now
 				SgoTeam.finished(world, advanced)
 				stored(0.5, 0.77, 100) -- order 109 (pandaro): the consumption does not count, nor do the converters
 				assert.is_true(builderstm:t2EcoJob(eco))

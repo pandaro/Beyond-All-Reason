@@ -12,6 +12,8 @@ CommanderTM = class(Module)
 local STEPS = { "expansion", "front", "t2mex", "home", "t2lab", "t2eco" } --the names of the steps, for the lines
 --order 64 (pandaro): behind the row of the army and in from its flanks by this part of its build distance (ArmyPlace)
 local BEHIND_PART = 0.75
+--order 155 (pandaro): the role whose level of the energy (ManagementTM:RoleEnergy) it has at a step; none: it only helps
+local ENERGY_ROLES = { expansion = "expansion", front = "static", home = "eco" } ---@type table<string, string?>
 --order 87 (pandaro: in the first minutes the cloak may choke us): the energy income of the team from which it hides
 local CLOAK_INCOME = 1000 --@tune 500 2000
 --pandaro: the part of its health under which it flees, with no enemy too, and always home (order 132)
@@ -437,7 +439,7 @@ end
 -- its job (order 64)
 
 --its job after the opening, out of home (CommanderB:Job), given to its behaviour: true. First the T1 lab
---(tryT1Again), out of the expansion without an eco (order 60); with no lab of ours at all it is of a builder, or the
+--(tryT1Again), out of the expansion without an eco (order 60), then the energy (energyJob); with no lab of ours at all it is of a builder, or the
 --opening is open again and the commander plays it (S8, ManagementTM:LookOpening).
 --Expander its extractor (BuildersTM:expanderMex), else the towers of the line as before (order 44: frontNano,
 --frontTower); t2mex it follows the T2 of
@@ -455,6 +457,9 @@ function CommanderTM:Job(id)
 	end
 	local builderstm, step = self.ai.builderstm, CARD.step
 	if step ~= 1 and not builderstm:EcoAlive() and builderstm:tryT1Again(B, false) then
+		CARD.armyX = nil
+		return true
+	elseif self:energyJob(B, STEPS[step]) then
 		CARD.armyX = nil
 		return true
 	elseif step == 1 then
@@ -497,6 +502,12 @@ function CommanderTM:Job(id)
 	end
 	B.need = "commander:wait"
 	return true
+end
+
+--order 155 (pandaro): the energy by the role of its step (ENERGY_ROLES), before the other jobs of it: true if taken
+function CommanderTM:energyJob(B, name)
+	local role = self.ai.managementtm.ENERGY_LEVELS and ENERGY_ROLES[name]
+	return role and self.ai.builderstm:energyJob(B, role) or false
 end
 
 --order 95: it may go to wait at x, z: its strength over the enemies there is SAFE_ENTER or more (it would flee at 1,

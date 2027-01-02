@@ -565,6 +565,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			managementtm.T2EcoJobs = function()
 				return { "fusion" }, 1, false
 			end
+			managementtm.EnergyLine = function() end
 			for unitID = 41, 45 do
 				out(unitID, "armack")
 			end
@@ -610,6 +611,8 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 
 	-- orders 72 and 109 (pandaro): the eco of level 2
 	it("of level 2 on the eco: converters with the storage over 80%, else energy; then extractors", function()
+		managementtm.ENERGY_LEVELS = false -- the rule of before order 155: energy_levels_spec.lua has the one of now
+		managementtm.EnergyLine = function() end
 		outMany(21, 26)
 		out(41, "armack")
 		out(42, "armack") -- the eco

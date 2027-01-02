@@ -604,7 +604,7 @@ end
 
 --the job of the post (builders_posts.lua), taken: true if so. An advanced builder its own jobs
 --(advancedJob). In the opening, the first intent it can do; after it, a static its own jobs
---(staticJob); energy if its role wants it (ManagementTM:RoleEnergy); then an eco builder another T1 lab or the nano
+--(staticJob); before, energy if its role wants it (energyJob); then an eco builder another T1 lab or the nano
 --turret if one is wanted (order 14, pandaro: no energy, no nano), before the storages, else the intents but the
 --extractors; an expander its own jobs (expansionJob); a helper helps (helpJob)
 function BuildersTM:roleJob(builder)
@@ -620,17 +620,28 @@ function BuildersTM:roleJob(builder)
 		return builder:Job() --CommanderB
 	end
 	local role = self:BuilderRole(builder)
-	if role == "static" then
-		return self:staticJob(builder)
-	elseif managementtm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
-		builder.need = "energy:" .. role
+	if self:energyJob(builder, role) then
 		return true
+	elseif role == "static" then
+		return self:staticJob(builder)
 	elseif role == "eco" then --order 58: with no job of its own it helps as a helper (helpJob)
 		return self:ecoJob(builder) or self:helpJob(builder)
 	elseif role == "expansion" then
 		return self:expansionJob(builder)
 	end
 	return self:helpJob(builder)
+end
+
+--the energy of who has the role, before its other jobs, if its role wants it (ManagementTM:RoleEnergy): true if taken
+function BuildersTM:energyJob(builder, role)
+	local managementtm = self.ai.managementtm
+	local wanted, rule = managementtm:RoleEnergy(role)
+	if not wanted or not self:tryEnergy(builder, ROLE_ENERGY, managementtm.ENERGY_LEVELS and role or nil) then
+		return false
+	end
+	builder.need = "energy:" .. role
+	managementtm:EnergyLine(builder, role, rule)
+	return true
 end
 
 --the jobs of its own of an eco builder of level 1 after the opening (roleJob): the advanced lab when it is due (order
@@ -828,6 +839,7 @@ function BuildersTM:tryGeo(builder)
 	end
 	builder:Build("geo", key, defID, placeX, placeZ)
 	builder.need = "geo"
+	self.ai.managementtm:EnergyLine(builder, "expansion", "spot")
 	return true
 end
 
@@ -1012,6 +1024,8 @@ function BuildersTM:openingJob(builder, before)
 			builder.need, builder.opening = builder.need or job, true
 			if ASSISTS[job] then
 				builder.helping, builder.checkFrame = true, spGetGameFrame()
+			elseif OPENING_INTENTS[job] then
+				managementtm:EnergyLine(builder, "opening", job)
 			end
 			managementtm:OpeningLine(builder, builder.need)
 			return true
@@ -1286,6 +1300,9 @@ function BuildersTM:intentJob(builder, noMex)
 			and limit ~= "static"
 		if allowed and self:tryIntent(builder, INTENT) then
 			builder.need = INTENT.name
+			if job == "energy" then
+				self.ai.managementtm:EnergyLine(builder, self:BuilderRole(builder), "intent")
+			end
 			return true
 		end
 	end
@@ -1473,8 +1490,9 @@ end
 --wind generator (ManagementTM:EnergyKind), the advanced solar instead of them if due (advancedSolar: on Isidis the wind falls to 4
 --a generator for minutes, order 15); while fewer energy buildings than pending are under way. A builder of the expansion makes it where it is, in a cell of the role outpost
 --(order 15; STAI: the role expansion builds it by itself), else in the base. With a fusion of ours finished (order 58)
---only the solar, wherever the wind
-function BuildersTM:tryEnergy(builder, INTENT)
+--only the solar, wherever the wind. Order 155 (pandaro): role, of roleJob with the levels of the energy: but the eco only the
+--solar; a static (the commander at the front) only where it is, it does not walk back to the base for it
+function BuildersTM:tryEnergy(builder, INTENT, role)
 	local managementtm = self.ai.managementtm
 	local pending = 0
 	for _, kind in ipairs(ENERGY_KINDS) do
@@ -1485,24 +1503,26 @@ function BuildersTM:tryEnergy(builder, INTENT)
 		return false
 	end
 	local fusion = managementtm:Input("fusions") > 0 --order 58: with a fusion of ours, only the solar
+	local plain = fusion or role ~= nil and role ~= "eco" --only the solar
 	local tide = self:DefOf(builder, "tide")
-	if not fusion and self.ai.economytm:Tidal() and tide and self:tryPlace(builder, "tide", tide, "mix") then
+	if not plain and self.ai.economytm:Tidal() and tide and self:tryPlace(builder, "tide", tide, "mix") then
 		return true
 	end
-	local advsol = not fusion and self:advancedSolar(builder)
+	local advsol = not plain and self:advancedSolar(builder)
 	if advsol and self:tryPlace(builder, "advsol", advsol, "mix") then
 		return true
 	end
-	local kind = fusion and "solar" or managementtm:EnergyKind()
+	local kind = plain and "solar" or managementtm:EnergyKind()
 	local defID = self:DefOf(builder, kind)
 	if not defID then
 		return false
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
-	if x and self:limitOf(builder) == "expansion" and self:tryOutpost(builder, kind, x, z) then
+	local there = role == "expansion" or role == "static" or self:limitOf(builder) == "expansion"
+	if x and there and self:tryOutpost(builder, kind, x, z) then
 		return true
 	end
-	return self:tryPlace(builder, kind, defID)
+	return role ~= "static" and self:tryPlace(builder, kind, defID)
 end
 
 --the advanced solar of an eco builder that makes it, the incomes over its costs in ADVSOL_SECONDS, no advanced lab under
