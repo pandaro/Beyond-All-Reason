@@ -84,7 +84,8 @@ function SgoFronts.new(ROWS, METALS)
 	end
 	function mapgm:InReach(mtype, x1, z1, x2, z2, range) -- by the centres of the cells
 		local component = self:ComponentAt(mtype, x1, z1)
-		for i = 1, self:Reachable(mtype, x1, z1, x2, z2) and 0 or grid.gridArea do
+		local looks = self:Swims(mtype) and not self:Reachable(mtype, x1, z1, x2, z2)
+		for i = 1, looks and grid.gridArea or 0 do
 			local POS = grid.CELLS[i].POS
 			local near = (POS.x - x2) ^ 2 + (POS.z - z2) ^ 2 <= range * range
 			if component > 0 and near and self:ComponentAt(mtype, POS.x, POS.z) == component then

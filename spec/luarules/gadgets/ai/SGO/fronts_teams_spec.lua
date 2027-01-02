@@ -143,6 +143,7 @@ describe("SGO FrontsAM, the front of each team", function()
 	it("is reached by who goes to its line, or, of the ones that only swim, has it within range", function()
 		world = SgoFronts.new({
 			"...........",
+			"...........",
 			".a...^...b.", -- the vehicles do not pass
 			"~~~~~~~~~~~",
 			"...........",
@@ -152,14 +153,25 @@ describe("SGO FrontsAM, the front of each team", function()
 		fronts = world.ally.frontsam
 		fronts:OfTeam(1)
 		local function arrives(front, mtype, X, Z, range)
-			return fronts:Arrives(front, mtype, (X - 0.5) * 256, (Z - 0.5) * 256, range or 300)
+			return fronts:Arrives(front, mtype, (X - 0.5) * 256, (Z + 0.5) * 256, range or 300)
 		end
 		assert.same({ "land", "sea", "sea" }, { fronts.FRONTS[1].kind, fronts.FRONTS[2].kind, fronts.FRONTS[3].kind })
-		assert.same({ true, true }, { arrives(1, "bot", 2, 2), arrives(1, "veh", 2, 2) }) -- by the first row
+		assert.same({ true, true }, { arrives(1, "bot", 2, 2), arrives(1, "veh", 2, 2) }) -- by the first rows
 		assert.same({ false, false }, { arrives(1, "bot", 2, 4), arrives(2, "bot", 2, 2) }) -- cut off; the sea
 		assert.same({ true, false }, { arrives(2, "shp", 2, 3), arrives(3, "shp", 2, 3) })
-		assert.same({ true, false }, { arrives(1, "shp", 2, 3, 300), arrives(1, "shp", 2, 3, 100) })
+		assert.same({ true, false }, { arrives(1, "shp", 2, 3, 600), arrives(1, "shp", 2, 3, 100) })
 		assert.is_false(arrives(2, "shp", 2, 2)) -- a ship from the land
+		local DRY, WET = { 1000, 640 }, { 1000, 896 } -- the shallows of a sea, as on Supreme Isthmus: most of the points
+		for count, ANSWER in pairs({ [1] = { false, true }, [2] = { true, false } }) do
+			local LINE = {}
+			for n = 1, 3 do
+				local POINT = n <= count and DRY or WET
+				LINE[2 * n - 1], LINE[2 * n] = POINT[1], POINT[2]
+			end
+			fronts.FRONTS[2].LINE, fronts.FRONTS[2].ARRIVES = LINE, nil
+			world.env.Game.squareSize = 256 -- every point looked at for a ship
+			assert.same(ANSWER, { arrives(2, "bot", 2, 2), arrives(2, "shp", 2, 3, 0) })
+		end
 	end)
 
 	it("is worth the mean of its part of the ground and of the spots; with no spot, of the ground alone", function()

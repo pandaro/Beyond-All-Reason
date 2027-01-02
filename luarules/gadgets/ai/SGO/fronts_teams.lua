@@ -140,8 +140,9 @@ function FrontsAM:Settles(team) --its first lab is ordered, for the front that i
 	self.SETTLED[team] = true
 end
 
---who goes as mtype gets from x, z to the front: to a point of its stretches, or, if it only swims, to water within range
---(elmos) of one (MapGM:InReach). Looked at once for each water or ground that it may start from
+--who goes as mtype gets from x, z to the front: to most of the points of its stretches, or, if it only swims, to water
+--within range (elmos) of them (MapGM:InReach). Most, and not one: who walks gets to the shallows of a sea too. Looked at
+--once for each water or ground that it may start from
 function FrontsAM:Arrives(front, mtype, x, z, range)
 	local mapgm, FRONT = self.ai.mapgm, self.FRONTS[front]
 	local component, swims = mapgm:ComponentAt(mtype, x, z), mapgm:Swims(mtype)
@@ -152,14 +153,14 @@ function FrontsAM:Arrives(front, mtype, x, z, range)
 	FRONT.ARRIVES = KNOWN
 	local key = mtype .. " " .. component .. (swims and " " .. range or "")
 	if KNOWN[key] == nil then
-		KNOWN[key] = false
-		for n = 1, #LINE, 2 do
-			KNOWN[key] = KNOWN[key] or mapgm:Reachable(mtype, x, z, LINE[n], LINE[n + 1])
+		local perCell = swims and 4 or math.huge --the points looked at: four a cell, InReach is slow; all for who walks
+		local step = 2 * math.max(1, math.floor(self.ai.gridgm.gridSize / Game.squareSize / perCell))
+		local points, reached = 0, 0
+		for n = 1, #LINE, step do
+			points = points + 1
+			reached = reached + (mapgm:InReach(mtype, x, z, LINE[n], LINE[n + 1], range) and 1 or 0)
 		end
-		local step = 2 * math.max(1, math.floor(self.ai.gridgm.gridSize / Game.squareSize / 4)) --four a cell: InReach is slow
-		for n = 1, swims and #LINE or 0, step do
-			KNOWN[key] = KNOWN[key] or mapgm:InReach(mtype, x, z, LINE[n], LINE[n + 1], range)
-		end
+		KNOWN[key] = reached * 2 > points
 	end
 	return KNOWN[key]
 end
