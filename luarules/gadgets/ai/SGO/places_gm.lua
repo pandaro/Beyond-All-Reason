@@ -2,8 +2,8 @@ shard_include("toolbox")
 shard_include("faction_lists")
 
 --where a building of a role may stand in a cell of GridGM, the same for every team: the places of a cell in a row, made
---once for the game from the terrain (BuildGM), the metal and geo spots (MapGM) and the footprints (ArmyGM). Who takes
---a place is the business of BuildingsTM
+--once, the first time asked for (Places), from the terrain (BuildGM), the metal and geo spots (MapGM) and the footprints
+--(ArmyGM), that do not change in a game: whenever asked, they are the same. Who takes a place is the business of BuildingsTM
 PlacesGM = class(Module)
 
 --a cell opened for a role is a block filled without gaps, with a corridor of CORRIDOR elmos on every side that nothing
@@ -18,10 +18,6 @@ PlacesGM.WEST, PlacesGM.EAST, PlacesGM.NORTH, PlacesGM.SOUTH = 1, 2, 4, 8
 --the side of the door for each facing (south, east, north, west), as a step on x and on z
 PlacesGM.DOOR_X = { [0] = 0, 1, 0, -1 } ---@type table<integer, integer>
 PlacesGM.DOOR_Z = { [0] = 1, 0, -1, 0 } ---@type table<integer, integer>
---role -> the building of FactionLists that its places are for, made in Init for every cell without open sides. The
---places of a role that is not here (lab, mix: single buildings of BuildingsTM, of any footprint), of open sides or with
---a nano turret are made the first time asked for
-PlacesGM.ROLES = { solar = "solar", wind = "wind", nano = "nano" } ---@type table<string, string>
 local NANO_DROPS = 2 --@tune 1 4 places of the energy that a block may give up to make room for a nano turret
 
 local CORRIDOR, SQUARE, FACING = PlacesGM.CORRIDOR, PlacesGM.SQUARE, PlacesGM.FACING
@@ -61,7 +57,6 @@ function PlacesGM:Init()
 		self.TAKEN[k] = false
 	end
 	self:clearOfSpots()
-	self:allCells()
 end
 
 function PlacesGM:clearOfSpots()
@@ -70,19 +65,6 @@ function PlacesGM:clearOfSpots()
 		local UNIT = self.ai.armygm.UNITS[FACTION.mex] ---@type table?
 		if UNIT then
 			self.SPOT_CLEAR = math.max(self.SPOT_CLEAR, UNIT.xsize * 4, UNIT.zsize * 4)
-		end
-	end
-end
-
-function PlacesGM:allCells() --the places of every cell, for the buildings of every side
-	for role, kind in pairs(PlacesGM.ROLES) do
-		for _, FACTION in pairs(FactionLists) do
-			local UNIT = self.ai.armygm.UNITS[FACTION[kind]] ---@type table?
-			if UNIT then
-				for i = 1, self.ai.gridgm.gridArea do
-					self:Places(role, UNIT.defId, i)
-				end
-			end
 		end
 	end
 end

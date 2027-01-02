@@ -135,12 +135,37 @@ describe("SGO BuildingsTM", function()
 			end
 		end)
 
-		it("are made in Init of PlacesGM for every cell, once", function()
-			local BY_CLASS = world.ai.placesgm.PLACES.solar[world.ai.buildgm:ClassOf(ids.armsolar)]
-			for i = 1, world.grid.gridArea do
-				assert.is_not_nil(BY_CLASS[i * 32]) -- the key of a cell without open sides nor nano turret
+		it("are made the first time asked for, once, and are the same whatever was asked before", function()
+			local buildgm, asked = world.ai.buildgm, 0
+			local SitesIn = buildgm.SitesIn
+			buildgm.SitesIn = function(...)
+				asked = asked + 1
+				return SitesIn(...)
 			end
-			assert.are.equal(BY_CLASS[cell(2, 2) * 32], world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
+			local KINDS = { solar = ids.armsolar, wind = ids.armwin, nano = ids.armnanotc, lab = ids.armlab }
+			local function all(from, to, step, withNano) -- of every cell in that order, by a new PlacesGM
+				local placesgm = setmetatable({}, { __index = world.env.PlacesGM })
+				placesgm.ai = world.ai
+				placesgm:Init()
+				assert.equal(0, asked)
+				local ALL = {}
+				for i = from, to, step do
+					for role, defID in pairs(KINDS) do
+						if withNano then
+							placesgm:Places(role, defID, i, 0, true)
+						end
+						ALL[role .. i] = { unpack(placesgm:Places(role, defID, i)) }
+						local before = asked
+						assert.same(ALL[role .. i], placesgm:Places(role, defID, i))
+						assert.equal(before, asked)
+					end
+				end
+				asked = 0
+				return ALL
+			end
+			local area = world.grid.gridArea
+			assert.same(all(1, area, 1, false), all(area, 1, -1, true))
+			buildgm.SitesIn = SitesIn
 		end)
 
 		it("are shared by the teams: taking one changes the state of the team, not the list", function()
