@@ -266,6 +266,24 @@ function GridGM:AreaCells(X, Z, R, out) --the indexes of the square of cells wit
 	return n
 end
 
+--the cells whose centre is within range of x, z in out, in the order of AreaCells; return the count, 0 out of the map
+function GridGM:DiscCells(x, z, range, out)
+	local here = self:RawPosToIndex(x, z)
+	if not here then
+		return 0
+	end
+	local X, Z = self:IndexToGrid(here)
+	local n = 0
+	for k = 1, self:AreaCells(X, Z, math.ceil(range / self.gridSize), out) do
+		local POS = self.CELLS[out[k]].POS
+		if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range then
+			n = n + 1
+			out[n] = out[k]
+		end
+	end
+	return n
+end
+
 -- spread with decay
 
 local function spreadWeight(dX, dZ, range, edge) --from 1 in the centre to edge at range, 0 out of it; d in cells between centres

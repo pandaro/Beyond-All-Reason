@@ -7,6 +7,7 @@
 --or a promise of one came or went (AlliesAM.towerVersion)
 
 local TURRET_KEY = "turret"
+local DISC = {} ---@type integer[] of shut, used again
 
 function StaticAM:initReach()
 	local grid = self.ai.gridgm
@@ -100,21 +101,8 @@ function StaticAM:shutCells()
 end
 
 function StaticAM:shut(x, z, range) --the cells whose centre is within range of x, z
-	local grid, SHUT, LIST = self.ai.gridgm, self.SHUT, self.SHUT_LIST
-	local here = range > 0 and grid:RawPosToIndex(x, z)
-	if not here then
-		return
-	end
-	local X, Z = grid:IndexToGrid(here)
-	local R = math.ceil(range / grid.gridSize)
-	for cellX = math.max(1, X - R), math.min(grid.gridSideX, X + R) do
-		for cellZ = math.max(1, Z - R), math.min(grid.gridSideZ, Z + R) do
-			local i = grid:GridToIndex(cellX, cellZ)
-			local POS = grid.CELLS[i].POS
-			if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range then
-				mark(SHUT, LIST, i)
-			end
-		end
+	for k = 1, range > 0 and self.ai.gridgm:DiscCells(x, z, range, DISC) or 0 do
+		mark(self.SHUT, self.SHUT_LIST, DISC[k])
 	end
 end
 

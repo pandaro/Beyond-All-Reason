@@ -260,6 +260,23 @@ describe("SGO GridGM", function()
 			assert.equal(1, grid:AreaCells(6, 4, 0, out))
 			assert.same({ 24 }, out)
 		end)
+
+		it("DiscCells: of the square the cells whose centre is within the range, in the same order", function()
+			local DISC = {}
+			for _, AT in ipairs({ { 600, 400 }, { 10, 10 }, { 1500, 1000 }, { 512, 512 } }) do
+				for _, range in ipairs({ 0, 100, 256, 430, 900, 5000 }) do
+					local WANTED = {}
+					for i = 1, grid.gridArea do -- the index goes up in Z, then in X, as the square
+						local POS = grid.CELLS[i].POS
+						local near = (POS.x - AT[1]) ^ 2 + (POS.z - AT[2]) ^ 2 <= range * range
+						WANTED[#WANTED + 1] = near and i or nil
+					end
+					local n = grid:DiscCells(AT[1], AT[2], range, DISC)
+					assert.same(WANTED, { unpack(DISC, 1, n) }, AT[1] .. " " .. range)
+				end
+			end
+			assert.equal(0, grid:DiscCells(-1, 10, 500, DISC)) -- out of the map
+		end)
 	end)
 
 	describe("distances", function()

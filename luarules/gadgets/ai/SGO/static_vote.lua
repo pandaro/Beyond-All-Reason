@@ -49,6 +49,7 @@ function StaticTM:initVote() --tables used again by every vote
 	self.VOTE_CELLS = {} ---@type integer[] the candidate cells
 	self.VOTES = {} ---@type table[] the pairs voted, the best first: i, defID, score, cost, distance, the items
 	self.voteCount = 0 ---@type integer
+	self.DISC_CELLS = {} ---@type integer[] of addReaching, used again
 	self.BREACH = nil ---@type table the open breach of the last Vote (StaticAM:OpenBreach)
 	self.CHOKES = nil ---@type table the open chokes of the last Vote (StaticAM:OpenChokes)
 	self.VOTE_LEFT = {} ---@type table<integer, boolean?> the cells left by the last LineTower
@@ -120,20 +121,12 @@ end
 --the cells where the team may work (anywhere with anywhere) from which a tower of range reaches x, z, as candidates
 function StaticTM:addReaching(x, z, range, CELLS, count, anywhere)
 	local grid, tactictm = self.ai.gridgm, self.ai.tactictm
-	local here = grid:RawPosToIndex(x, z)
-	if not here then
-		return
-	end
-	local X, Z = grid:IndexToGrid(here)
-	local R = math.ceil(range / grid.gridSize)
-	for cellX = math.max(1, X - R), math.min(grid.gridSideX, X + R) do
-		for cellZ = math.max(1, Z - R), math.min(grid.gridSideZ, Z + R) do
-			local i = grid:GridToIndex(cellX, cellZ)
-			local POS = grid.CELLS[i].POS
-			local may = anywhere or tactictm:MayWork(POS.x, POS.z)
-			if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range and may then
-				self:addCell(i, fromSection(grid, i, CELLS, count), anywhere)
-			end
+	local DISC = self.DISC_CELLS
+	for k = 1, grid:DiscCells(x, z, range, DISC) do
+		local i = DISC[k]
+		local POS = grid.CELLS[i].POS
+		if anywhere or tactictm:MayWork(POS.x, POS.z) then
+			self:addCell(i, fromSection(grid, i, CELLS, count), anywhere)
 		end
 	end
 end
