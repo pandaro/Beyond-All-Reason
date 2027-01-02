@@ -774,7 +774,7 @@ describe("SGO EnemyAM", function()
 			assert.same({ "ghost", "tank", 1 }, { setOf(40), enemyam.ENEMIES[40].UNIT.name, #enemyam.LIST })
 			assert.same({ 0, 0, 0 }, mobile("UNKNOWN", LAND))
 			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
-			assert.is_nil(enemyam.PLAYERS[ENEMY].HITS[world.ids.tank]) -- unknownHit is of one off radar
+			assert.is_nil(enemyam.PLAYERS[ENEMY].DEFS[world.ids.tank]) -- not counted: that is of one off radar
 			see("UnitLeftRadar", 40)
 			assert.equal("tank", enemyam.MEMORY[40].UNIT.name)
 		end)
@@ -1348,7 +1348,7 @@ describe("SGO EnemyAM", function()
 		end)
 
 		it("has a card for every enemy team, none for gaia", function()
-			assert.equal(ENEMY, enemyam:Player(ENEMY).team)
+			assert.equal("arm", enemyam:Player(ENEMY).side)
 			assert.is_nil(enemyam:Player(GAIA))
 			assert.is_nil(enemyam:Player(1))
 		end)
@@ -1357,7 +1357,7 @@ describe("SGO EnemyAM", function()
 			seen(10, "ship", DEEP)
 			seen(11, "ship", DEEP)
 
-			local LAB = enemyam:Player(ENEMY).LABS.naval1
+			local LAB = enemyam.SHOWN[ENEMY].LABS.naval1
 			assert.same({ "naval", 1, "deduced", 0 }, { LAB.kind, LAB.level, LAB.state, LAB.alive })
 			assert.same({ "class", "lab" }, kinds())
 			assert.equal("kind=naval level=1 name=ship state=deduced", last())
@@ -1367,45 +1367,45 @@ describe("SGO EnemyAM", function()
 			world.DEFS[world.ids.ship].side = "cor" -- the enemy plays armada
 			seen(10, "ship", DEEP)
 
-			assert.is_nil(enemyam:Player(ENEMY).LABS.naval1)
+			assert.is_nil(enemyam.SHOWN[ENEMY].LABS.naval1)
 			assert.same({ "class" }, kinds())
 		end)
 
 		it("deduces no lab from a unit of its side resurrected, or given by another team", function()
 			world:place(10, "ship", ENEMY, DEEP).RULES = { resurrected = 1 }
 			see("UnitEnteredLos", 10)
-			assert.is_nil(enemyam:Player(ENEMY).LABS.naval1)
+			assert.is_nil(enemyam.SHOWN[ENEMY].LABS.naval1)
 
 			world.frame = 300
 			world:place(11, "ship", ENEMY, DEEP)
 			enemyam:UnitCreated(world:engineUnit(11), world.ids.ship, ENEMY) -- finished: from another team
 			enemyam:UnitDead(world:engineUnit(10))
 			see("UnitEnteredLos", 11)
-			assert.is_nil(enemyam:Player(ENEMY).LABS.naval1)
+			assert.is_nil(enemyam.SHOWN[ENEMY].LABS.naval1)
 
 			world:place(12, "ship", ENEMY, DEEP).nanoframe = true
 			enemyam:UnitCreated(world:engineUnit(12), world.ids.ship, ENEMY) -- a nanoframe: from a lab
 			world.units[12].nanoframe = false
 			see("UnitEnteredLos", 12)
-			assert.equal("deduced", enemyam:Player(ENEMY).LABS.naval1.state)
+			assert.equal("deduced", enemyam.SHOWN[ENEMY].LABS.naval1.state)
 		end)
 
 		it("sees a lab started, then finished in the los, and forgets it when it dies", function()
 			world:place(10, "shipyard", ENEMY, DEEP).nanoframe = true
 			see("UnitEnteredLos", 10)
-			assert.same({ "started", 1 }, { enemyam:Player(ENEMY).LABS.naval1.state, #kinds() })
+			assert.same({ "started", 1 }, { enemyam.SHOWN[ENEMY].LABS.naval1.state, #kinds() })
 
 			world.units[10].nanoframe = false
 			enemyam:UnitBuilt(world:engineUnit(10), world.ids.shipyard, ENEMY)
 			assert.same(
 				{ "finished", "kind=naval level=1 state=finished" },
-				{ enemyam:Player(ENEMY).LABS.naval1.state, last() }
+				{ enemyam.SHOWN[ENEMY].LABS.naval1.state, last() }
 			)
 
 			enemyam:UnitDead(world:engineUnit(10))
 			assert.same(
 				{ "finished", 0 },
-				{ enemyam:Player(ENEMY).LABS.naval1.state, enemyam:Player(ENEMY).LABS.naval1.alive }
+				{ enemyam.SHOWN[ENEMY].LABS.naval1.state, enemyam.SHOWN[ENEMY].LABS.naval1.alive }
 			)
 		end)
 
@@ -1415,7 +1415,7 @@ describe("SGO EnemyAM", function()
 			world.units[10].hidden = true
 			enemyam:UnitBuilt(world:engineUnit(10), world.ids.shipyard, ENEMY)
 
-			assert.equal("started", enemyam:Player(ENEMY).LABS.naval1.state)
+			assert.equal("started", enemyam.SHOWN[ENEMY].LABS.naval1.state)
 		end)
 
 		it("knows a big project from its fields, and counts it while it lives", function()
@@ -1423,10 +1423,10 @@ describe("SGO EnemyAM", function()
 
 			assert.same({ "tier", "class", "bigProject", "bigProject" }, kinds())
 			assert.matches("^kind=nuke name=silo state=finished ", last())
-			assert.same({ 1, 1 }, { enemyam:Player(ENEMY).bigProjects, enemyam:Player(ENEMY).BIG.nuke })
+			assert.same({ 1, 1 }, { enemyam.SHOWN[ENEMY].bigProjects, enemyam.SHOWN[ENEMY].BIG.nuke })
 
 			enemyam:UnitDead(world:engineUnit(10))
-			assert.same({ 0, 0 }, { enemyam:Player(ENEMY).bigProjects, enemyam:Player(ENEMY).BIG.nuke })
+			assert.same({ 0, 0 }, { enemyam.SHOWN[ENEMY].bigProjects, enemyam.SHOWN[ENEMY].BIG.nuke })
 		end)
 
 		it("tells the first level 2 and each class once", function()
@@ -1434,9 +1434,9 @@ describe("SGO EnemyAM", function()
 			seen(11, "fusion", LAND)
 
 			assert.same({ "tier", "class", "eco", "energyTier", "energyTier" }, kinds())
-			assert.same({ 2, 2 }, { enemyam:Player(ENEMY).level, enemyam:Player(ENEMY).ECO.fusion })
-			assert.equal(2, enemyam:Player(ENEMY).energyTier) -- 1500 energy
-			assert.equal(1500, enemyam:Player(ENEMY).energy)
+			assert.same({ 2, 2 }, { enemyam:Player(ENEMY).level, enemyam.SHOWN[ENEMY].ECO.fusion })
+			assert.equal(2, enemyam.SHOWN[ENEMY].energyTier) -- 1500 energy
+			assert.equal(1500, enemyam.SHOWN[ENEMY].energy)
 		end)
 
 		it("tells a concentration of the economy in a zone, and again when it grows enough", function()
@@ -1496,10 +1496,30 @@ describe("SGO EnemyAM", function()
 			assert.equal("class=antiair name=flak x=100 z=200", last())
 		end)
 
+		it("with the lines off keeps the level of a team and its types, and nothing else", function()
+			world.env.DebugGM.LINES.event = false
+			local spring = world.env.Spring
+			local asked = 0
+			local GetUnitRulesParam = spring.GetUnitRulesParam
+			spring.GetUnitRulesParam = function(...)
+				asked = asked + 1
+				return GetUnitRulesParam(...)
+			end
+			seen(10, "fusion", LAND)
+			world:place(30, "ship", ENEMY, DEEP)
+			enemyam:UnknownHit(30, ENEMY, world.ids.ship)
+			local CARD, SHOWN = enemyam:Player(ENEMY), enemyam.SHOWN[ENEMY]
+			assert.same({ 2, { [world.ids.fusion] = true, [world.ids.ship] = true } }, { CARD.level, CARD.DEFS })
+			assert.same({ {}, {}, {}, {} }, { SHOWN.LABS, SHOWN.CLASSES, SHOWN.ECO, SHOWN.HITS })
+			assert.same({ {}, {} }, { enemyam.TRACKED, enemyam.ZONE_ECO })
+			assert.is_nil(enemyam.DEDUCED)
+			assert.same({ 0, {} }, { asked, kinds() })
+		end)
+
 		it("gives no class of the sea to a building in the water", function()
 			world.DEFS[world.ids.torpedoes].mtype = "sub"
 			seen(10, "torpedoes", DEEP)
-			assert.same({}, enemyam:Player(ENEMY).CLASSES)
+			assert.same({}, enemyam.SHOWN[ENEMY].CLASSES)
 		end)
 
 	end)

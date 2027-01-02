@@ -586,7 +586,7 @@ describe("SGO AlliesAM", function()
 			end)
 		end)
 
-		it("reads the place of a building once, and none at the counts (order 128)", function()
+		it("reads the place of a building once, of a mobile unit never, and none at the counts (order 128)", function()
 			world:place(10, "turret", 1, LAND)
 			world:place(11, "tank", 1, LAND)
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
@@ -594,7 +594,7 @@ describe("SGO AlliesAM", function()
 			for _ = 1, 3 do
 				round()
 			end
-			assert.same({ 1, 1 }, { world.positionReads[10], world.positionReads[11] })
+			assert.same({ 1, 0 }, { world.positionReads[10], world.positionReads[11] or 0 })
 		end)
 
 		it("the footprint of a building as it faces", function()
@@ -814,12 +814,12 @@ describe("SGO AlliesAM", function()
 			alliesam:UnitCreated(world:engineUnit(12), world.ids.tank, ENEMY)
 
 			assert.same({ "lab 2", "lab 2", "tier 1", "class 1", "eco 1" }, kinds())
-			assert.same({ "finished", 1 }, { alliesam:Player(2).LABS.bot1.state, alliesam:Player(2).LABS.bot1.alive })
-			assert.same({ 2, 1 }, { alliesam:Player(1).level, alliesam:Player(1).ECO.fusion })
+			assert.same({ "finished", 1 }, { alliesam.SHOWN[2].LABS.bot1.state, alliesam.SHOWN[2].LABS.bot1.alive })
+			assert.same({ 2, 1 }, { alliesam:Player(1).level, alliesam.SHOWN[1].ECO.fusion })
 			assert.is_nil(alliesam:Player(ENEMY))
 
 			alliesam:UnitDead(world:engineUnit(11))
-			assert.equal(0, alliesam:Player(1).ECO.fusion)
+			assert.equal(0, alliesam.SHOWN[1].ECO.fusion)
 		end)
 
 		it("takes a lab given finished as it came: finished, with no event of a start", function()
@@ -828,7 +828,7 @@ describe("SGO AlliesAM", function()
 
 			assert.same({ "lab 2" }, kinds())
 			assert.equal("kind=bot level=1 state=finished", SgoAlly.events(world)[1].text)
-			assert.same({ "finished", 1 }, { alliesam:Player(2).LABS.bot1.state, alliesam:Player(2).LABS.bot1.alive })
+			assert.same({ "finished", 1 }, { alliesam.SHOWN[2].LABS.bot1.state, alliesam.SHOWN[2].LABS.bot1.alive })
 		end)
 
 		local function build(unitID, name, team) -- created and finished
@@ -853,14 +853,14 @@ describe("SGO AlliesAM", function()
 			build(12, "fusion", 2)
 			build(13, "fusion", 2)
 
-			assert.same({ 1, 3 }, { alliesam:Player(1).energyTier, alliesam:Player(2).energyTier })
-			assert.same({ 750, 2250 }, { alliesam:Player(1).energy, alliesam:Player(2).energy })
+			assert.same({ 1, 3 }, { alliesam.SHOWN[1].energyTier, alliesam.SHOWN[2].energyTier })
+			assert.same({ 750, 2250 }, { alliesam.SHOWN[1].energy, alliesam.SHOWN[2].energy })
 			assert.same({ "1:1", "2:1", "2:2", "2:3" }, tiers())
 
 			alliesam:UnitDead(world:engineUnit(13))
 			alliesam:UnitDead(world:engineUnit(12))
 			alliesam:UnitDead(world:engineUnit(11))
-			assert.same({ 1, 0 }, { alliesam:Player(1).energyTier, alliesam:Player(2).energyTier })
+			assert.same({ 1, 0 }, { alliesam.SHOWN[1].energyTier, alliesam.SHOWN[2].energyTier })
 			assert.same({ "2:2", "2:1", "2:0" }, { tiers()[5], tiers()[6], tiers()[7] })
 		end)
 
@@ -900,10 +900,11 @@ describe("SGO AlliesAM", function()
 
 		it("puts an enemy in a tier of the energy of its buildings seen", function()
 			local enemyam = SgoAlly.add(world, "enemy_am", "EnemyAM")
+			world.env.DebugGM.LINES.event = true -- the file of EnemyAM read debug_gm.lua again
 			world:place(20, "fusion", ENEMY, LAND)
 			enemyam:UnitEnteredLos(20, ENEMY, SgoAlly.ALLY, world.ids.fusion)
 
-			assert.same({ 0, 1 }, { alliesam:Player(1).energyTier, enemyam:Player(ENEMY).energyTier })
+			assert.same({ 0, 1 }, { alliesam.SHOWN[1].energyTier, enemyam.SHOWN[ENEMY].energyTier })
 		end)
 	end)
 end)

@@ -712,7 +712,7 @@ describe("SGO DamageAM", function()
 
 			local EVENTS = SgoAlly.events(world)
 			assert.same({ "unknownHit", "lab" }, { EVENTS[1].kind, EVENTS[2].kind })
-			assert.equal("deduced", enemyam:Player(ENEMY).LABS.bot1.state) -- the lab that makes it
+			assert.equal("deduced", enemyam.SHOWN[ENEMY].LABS.bot1.state) -- the lab that makes it
 			local POS = world.grid.CELLS[LAND].POS
 			assert.equal(string.format("hit=1 level=1 name=tank x=%.4g z=%.4g", POS.x, POS.z), EVENTS[1].text)
 		end)

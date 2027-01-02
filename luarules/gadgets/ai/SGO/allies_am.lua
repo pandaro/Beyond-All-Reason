@@ -717,9 +717,7 @@ function AlliesAM:UnitBuilt(unit, unitDefId, teamId)
 	elseif self.LISTS[teamId] then --its creation went unheard
 		self:entered(unitID, unitDefId, teamId, false)
 	end
-	if self.PLAYERS[teamId] then
-		self:unitFinished(unitID)
-	end
+	self:unitFinished(unitID)
 end
 
 function AlliesAM:UnitDead(unit)
@@ -731,27 +729,13 @@ function AlliesAM:UnitDead(unit)
 	self:unitGone(unitID)
 end
 
---the player of the team learns of the unit; the place of a building from its card
+--the player of the team learns of the unit
 function AlliesAM:playerUnit(unitID, unitDefId, teamId, UNIT_CARD)
 	local CARD = self.PLAYERS[teamId] ---@type PlayerCard?
 	local FACTS = CARD and self:factsOf(unitDefId)
-	if not CARD or not FACTS then
-		return
-	end
-	local x, z ---@type number?, number?
-	if UNIT_CARD and UNIT_CARD.UNIT.isImmobile then
-		x, z = UNIT_CARD.x, UNIT_CARD.z
-	else
-		local unitX, _, unitZ = spGetUnitPosition(unitID)
-		x, z = unitX, unitZ
-	end
-	if not CARD.DEFS[unitDefId] then
-		self:seeDef(CARD, unitDefId, FACTS, nil, x, z)
-	end
-	if FACTS.tracked and not self.TRACKED[unitID] then --a unit given is there as it came: finished, or not
-		local given = UNIT_CARD ~= nil and UNIT_CARD.given
-		local verb, built = given and "given" or "placed", given and UNIT_CARD.finished
-		self:unitStarted(unitID, CARD, self.ai.armygm.DEFS[unitDefId], FACTS, verb, built, x, z)
+	if CARD and FACTS then
+		self:showOwn(unitID, unitDefId, teamId, UNIT_CARD)
+		self:seeDef(CARD, unitDefId, FACTS)
 	end
 end
 

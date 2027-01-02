@@ -378,19 +378,11 @@ end
 
 local GIFT_BATCH = { type = "builder", size = 1 }
 
---the ally has level 2 (AlliesAM): a lab of level 2 or more, known and alive, or a unit of level 2 ever seen, as the
+--the ally has level 2 (AlliesAM): a unit of level 2 was ever seen, a lab of it or the
 --builder that another team of ours gave it; or a builder of it took the advanced lab (known of a team of SGO only)
 function LabsTM:hasAdvanced(team)
 	local CARD = self.ai.alliesam:Player(team)
-	if CARD and CARD.level >= 2 or self.ai.signalsam:HasT2Lab(team) then
-		return true
-	end
-	for _, LAB in pairs(CARD and CARD.LABS or NONE) do
-		if LAB.level >= 2 and LAB.alive > 0 then
-			return true
-		end
-	end
-	return false
+	return CARD ~= nil and CARD.level >= 2 or self.ai.signalsam:HasT2Lab(team)
 end
 
 --an extractor of the team that a unit of mtype reaches from its start, and the start from x, z (MapGM:Reachable: the

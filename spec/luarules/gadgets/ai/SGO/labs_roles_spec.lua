@@ -198,7 +198,7 @@ describe("SGO the labs, the air and the gifts of the team", function()
 			SgoTeam.place(world, 2004, "armmex", cell(3, 1), nil, nil, 4)
 			SgoTeam.place(world, 2005, "armmex", cell(4, 1), nil, nil, 5)
 			SgoTeam.place(world, 2006, "armmex", cell(1, 3), nil, nil, 6)
-			CARDS[5] = { level = 2, LABS = { armalab = { kind = "land", level = 2, state = "built", alive = 1 } } }
+			CARDS[5] = { level = 2 }
 			local MEX = world.units[2006]
 			world.unreachable[MEX.x .. " " .. MEX.z] = true
 		end)
@@ -243,7 +243,7 @@ describe("SGO the labs, the air and the gifts of the team", function()
 
 		it("is not given to an ally that has level 2 meanwhile: the builder of another team of ours", function()
 			first()
-			CARDS[4] = { level = 2, LABS = {} }
+			CARDS[4] = { level = 2 }
 			local first = builder("armack", 700, 600)
 			assert.are_not.equal(SHARE_UNIT, (orderOf(first.id)))
 			assert.are.equal(0, #lines("gift armack"))
