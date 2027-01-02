@@ -298,7 +298,8 @@ function BuildersTM:isLab(defID) --a lab, of any kind
 	return UNIT ~= nil and UNIT.isFactory == true
 end
 
-function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (builders_posts.lua)
+function BuildersTM:Remove(builder) --dead, or no longer ours: its flight is over, its post left (builders_posts.lua)
+	self.ai.alliesam:FledOver(builder.id)
 	if builder.post then
 		self:leavePost(builder, "dead")
 	end
@@ -463,9 +464,9 @@ end
 --a builder of ours is dead: the line bdead of the black box, with its job and need then, its role, and how far it was
 --from the base centre, in elmos and in parts of the diagonal of the map (-1 without a base centre), and if it fled
 function BuildersTM:BBDead(builder)
-	local fled = self.ai.alliesam:Fled(builder.id) --before FleeEnd, that takes the flight away
+	local fled = self.ai.alliesam:Fled(builder.id) --till Remove, that takes the flight away
 	if fled then
-		self:FleeEnd(builder, "dead", spGetGameFrame())
+		self:fleeEndLine(builder, "dead", spGetGameFrame())
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
 	local baseX, baseZ = self.ai.alliesam:Base(self.teamId)
@@ -2126,10 +2127,10 @@ end
 --that place do not keep it away: a tower does not go away, and it would never come back. They do count for where its
 --next job is (ControlAM:SafeAt), so it is not sent there. The building it had begun first (takeUp), then the posts: it may
 --have lost its own.
---The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd): who asks if a builder
+--The flight, and from where, is on its card (AlliesAM:SetFled in leave, FledOver in FleeEnd and Remove): who asks if a builder
 --fled asks AlliesAM:Fled.
 --One that does not flee, on its way to a place that is lost, leaves the job (dropLost).
---A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy);
+--A line bflee of the black box when it leaves, and when it is back or dies (fleeEndLine), with the ratio (-1 with no enemy);
 --when it leaves with what fires there (danger: tower, mobile or none; - if not known) and how far it goes: to its
 --nano turret or to the middle of the base, -1 to the army; of the commander also its strength (ours) and the metal of the
 --enemy (foes), its step (order 114) and why (CommanderTM:Flees)
@@ -2319,12 +2320,15 @@ function BuildersTM:goHome(builder) --a job of the base (of level 2 none: advanc
 	end
 end
 
+function BuildersTM:FleeEnd(builder, how, frame) --the end of a flight of a builder alive (back), with its line
+	self:fleeEndLine(builder, how, frame) --before FledOver, that takes away since when
+	self.ai.alliesam:FledOver(builder.id)
+end
+
 --the end of a flight, how (back, dead): a line bflee of the black box, ratio of RatioAt (-1 with no enemy)
-function BuildersTM:FleeEnd(builder, how, frame)
-	local alliesam = self.ai.alliesam
-	local _, _, fledFrame = alliesam:FledFrom(builder.id) --before FledOver, that takes it away
-	alliesam:FledOver(builder.id)
+function BuildersTM:fleeEndLine(builder, how, frame)
 	if DebugGM.BLACKBOX then
+		local _, _, fledFrame = self.ai.alliesam:FledFrom(builder.id)
 		local text = string.format(
 			"unit=%d def=%s event=%s to=%s job=%s seconds=%d ratio=%.2f",
 			builder.id,

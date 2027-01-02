@@ -1619,6 +1619,24 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.truthy(world.echoes[#world.echoes]:find(" bdead unit=10 .* step=1 fled=yes$"))
 		end)
 
+		it("end its flight, with the black box and without it; the line of its end has its seconds", function()
+			local alliesam = world.ai.alliesam
+			for _, on in ipairs({ true, false }) do
+				world.env.DebugGM.BLACKBOX = on
+				SgoTeam.place(world, 20, "armck", 1, 300, 300)
+				local builder = SgoTeam.behaviour(world, 20)
+				SgoTeam.fled(world, 20, true)
+				world.frame, world.echoes = world.frame + 90, {}
+				builder:OwnerDead()
+				assert.same({ false, {} }, { alliesam:Fled(20), { alliesam:FledFrom(20) } })
+				assert.equal(on, world.echoes[1] ~= nil)
+				if on then
+					assert.truthy(world.echoes[1]:find(" bflee unit=20 def=armck event=dead .* seconds=3 "))
+					assert.truthy(world.echoes[2]:find(" bdead unit=20 .* fled=yes$"))
+				end
+			end
+		end)
+
 		it("of another building of the builder do not bind it", function()
 			create(500, "armsolar", 328, 328, 10)
 			assert.is_nil(commander.buildingID)
