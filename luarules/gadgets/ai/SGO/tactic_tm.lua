@@ -28,6 +28,7 @@ function TacticTM:Init()
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
 	self:initPush()
 	self:initTargets()
+	self:initRoads()
 	self:initStack()
 	self:initCover()
 	self:initCommander()
@@ -112,6 +113,7 @@ end
 
 shard_include("tactic_push")
 shard_include("tactic_target")
+shard_include("tactic_roads")
 shard_include("tactic_stack")
 shard_include("tactic_cover")
 shard_include("tactic_commander")

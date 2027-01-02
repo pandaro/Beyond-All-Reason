@@ -1,116 +1,16 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
 -- fronts_am.lua (order 149, 5, pandaro): how many fronts a map has, and what the two sides have on each; the black box alone.
--- The maps are drawn by cells of 256 elmos: "." land, "~" deep water, "#" where nobody goes, "^" a slope for bots alone; "a"
--- and "b" are land with our base and theirs, so the middle line goes from north to south
-local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
-
-local PASSES = { bot = { ["."] = true, ["^"] = true }, veh = { ["."] = true }, shp = { ["~"] = true } }
+-- The maps are drawn, see sgo_fronts.lua: the middle line goes from north to south
+local SgoFronts = VFS.Include("spec/support/sgo_fronts.lua")
 
 describe("SGO FrontsAM", function()
 	local world, ally, fronts ---@type table, table, table
 
-	-- the class of a mtype as MapGM makes it, with one part for each cell where it passes
-	local function classOf(grid, GROUND, mtype)
-		local CLASS = { nodes = 0, CELL = {}, COMP = {}, NEAR = {} }
-		local PART = {} ---@type table<integer, integer>
-		for i = 1, grid.gridArea do
-			if PASSES[mtype][GROUND[i]] then
-				CLASS.nodes = CLASS.nodes + 1
-				CLASS.CELL[CLASS.nodes], PART[i] = i, CLASS.nodes
-			end
-		end
-		local function passes(X, Z)
-			return PART[grid:GridToIndex(X, Z)] ~= nil
-		end
-		for part = 1, CLASS.nodes do
-			local X, Z = grid:IndexToGrid(CLASS.CELL[part])
-			CLASS.NEAR[part] = {}
-			for _, j in ipairs(grid.NEIGHBOURS[CLASS.CELL[part]]) do
-				local nextX, nextZ = grid:IndexToGrid(j)
-				if PART[j] and (X == nextX or Z == nextZ or passes(X, nextZ) or passes(nextX, Z)) then
-					table.insert(CLASS.NEAR[part], PART[j])
-				end
-			end
-		end
-		local count = 0
-		for part = 1, CLASS.nodes do
-			local QUEUE = not CLASS.COMP[part] and { part } or {}
-			count = count + #QUEUE
-			for _, node in ipairs(QUEUE) do
-				CLASS.COMP[node] = CLASS.COMP[node] or count
-				for _, near in ipairs(CLASS.NEAR[node]) do
-					if not CLASS.COMP[near] then
-						CLASS.COMP[near], QUEUE[#QUEUE + 1] = count, near
-					end
-				end
-			end
-		end
-		return CLASS, PART
-	end
-
 	local function map(ROWS, METALS)
-		local pathgm
-		pathgm, world = SgoAlly.new("path_gm", "PathGM", #ROWS[1], #ROWS)
-		assert.is_table(pathgm)
-		ally = world.ally
-		local grid, GROUND, BASES = world.grid, {}, {}
-		for Z, row in ipairs(ROWS) do
-			for X = 1, #row do
-				local char, i = row:sub(X, X), grid:GridToIndex(X, Z)
-				if char == "a" or char == "b" then
-					BASES[char] = grid.CELLS[i].POS
-					char = "."
-				end
-				GROUND[i] = char
-			end
-		end
-		local mapgm, PARTS = { CLASSES = {}, METALS = METALS or {} }, {}
-		for mtype in pairs(PASSES) do
-			mapgm.CLASSES[mtype], PARTS[mtype] = classOf(grid, GROUND, mtype)
-		end
-		function mapgm:PartAt(mtype, x, z)
-			return PARTS[mtype][grid:RawPosToIndex(x, z) or 0] or 0
-		end
-		function mapgm:ComponentAt(mtype, x, z)
-			return self.CLASSES[mtype] and self.CLASSES[mtype].COMP[self:PartAt(mtype, x, z)] or 0
-		end
-		function mapgm:Swims(mtype)
-			return mtype == "shp"
-		end
-		ally.mapgm = mapgm
-		pathgm:Init() -- as many nodes as the parts
-		local function side(POS)
-			return {
-				STARTS = { POS },
-				DEAD = {},
-				ALL = {},
-				LIST = {},
-				MEMORY = {},
-				Base = function()
-					return POS.x, POS.z
-				end,
-				MiddleBase = function()
-					return POS.x, POS.z
-				end,
-			}
-		end
-		ally.alliesam, ally.enemyam = side(BASES.a), side(BASES.b)
-		ally.controlam.EnemyWay = function()
-			local dx, dz = BASES.b.x - BASES.a.x, BASES.b.z - BASES.a.z
-			local length = math.sqrt(dx * dx + dz * dz)
-			return dx / length, dz / length, BASES.b.x, BASES.b.z, true, length
-		end
-		local clock = 0
-		world.env.Spring.GetTimerMicros = function()
-			clock = clock + 1
-			return clock
-		end
-		world.env.Spring.DiffTimers = function(to, from)
-			return to - from
-		end
-		world.env.Game.squareSize = 8
-		fronts = SgoAlly.add(world, "fronts_am", "FrontsAM")
+		world = SgoFronts.new(ROWS, METALS)
+		ally, fronts = world.ally, world.ally.frontsam
+		world.env.DebugGM.BLACKBOX = true
 		return fronts:Fronts(1, 57)
 	end
 

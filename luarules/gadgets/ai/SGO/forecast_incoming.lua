@@ -90,7 +90,7 @@ function ForecastTM:IncomingTurn(frame)
 	local noLine = tactictm.frontCount == 0
 	for _, BLOB in ipairs(noLine and NONE or self.ai.enemyam:Blobs("G")) do
 		local POS, VELOCITY = BLOB.POS, BLOB.VELOCITY
-		if EnemyAM.BlobThreat(BLOB, "G") > 0 then
+		if EnemyAM.BlobThreat(BLOB, "G") > 0 and tactictm:OnFront(POS.x, POS.z) then
 			local TRIP = TRIPS[BLOB.id] or { state = "far", farthest = 0 }
 			TRIPS[BLOB.id] = TRIP
 			local ahead = tactictm:aheadOfLine(POS.x, POS.z)

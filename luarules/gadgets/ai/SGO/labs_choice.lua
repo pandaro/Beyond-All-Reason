@@ -180,10 +180,22 @@ function LabsTM:ChooseLab(side, EXCEPT, fallback)
 	return chosen, RECORDS
 end
 
+--order 155 (pandaro, for now): with a line for each front (FrontsAM), the team whose front is of the sea starts with a
+--shipyard, the best of the ones with a place, whatever their vote; nil with none placed: it starts as the others
+local function shipyard(self, RECORDS)
+	local frontsam = self.ai.frontsam ---@type table? none in some specs
+	for _, REC in ipairs(frontsam and frontsam:AtSea(self.teamId) and RECORDS or {}) do
+		if REC.x and self:LabKind(REC.UNIT.defId) == "water" then
+			return REC.UNIT.defId
+		end
+	end
+end
+
 --the first lab of the team, for BuildersTM when the side is known: the one of ChooseLab; where no lab of the land has a
 --place and no shipyard reaches a target, the lab of planes, behind the base (PlacementTM:bestCandidate; order 145,
 --pandaro), and for the team that starts with it (drawAir), if it has a place for it; the lab of FactionLists if no lab is
---placed. Its line is written always
+--placed. Before all of them the shipyard of shipyard. Its line is
+--written always
 function LabsTM:FirstLab(side)
 	local defId, RECORDS = self:ChooseLab(side, nil, true)
 	local FACTION = FactionLists[side]
@@ -197,7 +209,7 @@ function LabsTM:FirstLab(side)
 		self:drawAir(airId ~= nil)
 		airId = airId or self.ai.signalsam.airTeam == self.teamId and self:airPlaced(COMMANDER) or nil
 	end
-	defId = airId or defId
+	defId = shipyard(self, RECORDS) or airId or defId
 	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
 	defId = defId or DEFAULT and DEFAULT.defId
 	self:labLine("first", defId, RECORDS)

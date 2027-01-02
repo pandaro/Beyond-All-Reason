@@ -90,7 +90,7 @@ function PlacementTM:pushRadar(defID, reach)
 	end
 	local frontX, frontZ = nil, nil ---@type number?, number?
 	if bestX then
-		frontX, frontZ = tactictm:ClosestFront(bestX, bestZ)
+		frontX, frontZ = tactictm:ClosestAt(bestX, bestZ)
 	end
 	if not frontX then
 		return nil

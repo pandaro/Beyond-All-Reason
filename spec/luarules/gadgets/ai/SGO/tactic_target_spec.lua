@@ -54,7 +54,7 @@ describe("SGO tactic_target", function()
 
 	local function vote(x, z) -- the items of the cells X 1 to 4 of the row 3, for an army at x, z; nil one not in the race
 		race()
-		tactictm:voteCells(tactictm.RACE, tactictm.raceCount, x, z)
+		tactictm:voteCells(tactictm.RACE, tactictm.raceCount, { x = x, z = z })
 		local OUT = {}
 		for X = 1, 4 do
 			local T = tactictm:raceAt(cell(X, 3))
@@ -193,7 +193,7 @@ describe("SGO tactic_target", function()
 			assert.same({}, race())
 			spot(5, 640, 640)
 			assert.same({ cell(3, 3) }, race())
-			tactictm:voteCells({ tactictm.CELL_TARGETS[cell(4, 3)] }, 1, 384, 640)
+			tactictm:voteCells({ tactictm.CELL_TARGETS[cell(4, 3)] }, 1, { x = 384, z = 640 })
 			assert.is_true(tactictm.CELL_TARGETS[cell(4, 3)].ITEMS.cover > 0)
 			CHOKES.X[1], CHOKES.Z[1], CHOKES.W[1], CHOKES.count = 896, 640, 300, 1
 			BREACH.X[1], BREACH.Z[1] = centre(2, 3)
@@ -241,6 +241,31 @@ describe("SGO tactic_target", function()
 			assert.same({ ALL, 400, 400 }, { race(), from, openFrom })
 		end)
 
+		it("from our shipyard for a builder that swims, with a line for each front (order 155)", function()
+			SgoTeam.place(world, 701, "armlab", cell(1, 1), 400, 300)
+			SgoTeam.place(world, 702, "armsy", cell(1, 1), 500, 300)
+			local LABS = {
+				[701] = { id = 701, ready = true, UNIT = { defId = world.ids.armlab } },
+				[702] = { id = 702, ready = true, UNIT = { defId = -1 } },
+			}
+			world.ai.labstm.Labs = function()
+				return LABS
+			end
+			world.ai.labstm.LabKind = function(_, defId)
+				return defId == -1 and "water" or "land"
+			end
+			world.ai.mapgm.Swims = function(_, mtype)
+				return mtype == "shp"
+			end
+			local SHIP, BOT = { mtype = "shp" }, { mtype = "bot" }
+			local function from(UNIT)
+				return (tactictm:roadStart(UNIT, 300, 300))
+			end
+			assert.same({ 400, 400 }, { from(SHIP), from(BOT) })
+			tactictm.front = 1
+			assert.same({ 500, 400 }, { from(SHIP), from(BOT) })
+		end)
+
 		it("without the builder of the faction or a base: none", function()
 			builderstm.FACTION = nil
 			assert.same({}, race())
@@ -276,7 +301,7 @@ describe("SGO tactic_target", function()
 					LIST[#LIST + 1] = OTHER ~= T and #LIST < count and OTHER or nil
 				end
 				assert.equal(count, #LIST)
-				tactictm:voteCells(LIST, count, 384, 640)
+				tactictm:voteCells(LIST, count, { x = 384, z = 640 })
 				local V = T.ITEMS
 				return { V.near, V.line, V.choke, V.breach, V.cover, V.home }
 			end

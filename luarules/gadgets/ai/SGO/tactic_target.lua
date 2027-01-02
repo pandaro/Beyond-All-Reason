@@ -8,7 +8,8 @@
 --(order 142, pandaro: tactic_commander.lua)
 --The vote (voteCells) is the sum of the items of ITEMS, each from 0 to 1, all of weight 1. Near is 1 - the distance / how
 --far our bases are from theirs (order 141, pandaro: ControlAM:EnemyWay, read once a vote), 0 at least: a cell is as near
---whatever is voted with it. The highest, and the farthest of away, are among the cells voted together:
+--whatever is voted with it. Where the map has more than one front near is told by the road of the army, of near, line, home,
+--choke, breach and cover (order 155, pandaro: tactic_roads.lua); half stays straight. The highest, and the farthest of away, are among the cells voted together:
 --  near     near the army
 --  line     near our section of the line
 --  half     half way from the army to the goal: 1 - |2r - 1|, r the distance from the army over it and the one from the
@@ -104,14 +105,16 @@ end
 -- the race
 
 --where the roads to the cells and to the safe spots (PlacementTM:SafeSpots) start (order 124): our lab of the land ready
---closest to the middle of the base baseX, baseZ, on ground where UNIT walks; without one our start. The middle of the
+--closest to the middle of the base baseX, baseZ, on ground where UNIT walks; with a line for each front (order 155) and a
+--UNIT that swims our shipyard, so the targets are where the ships get; without one our start. The middle of the
 --base is a mean: no unit may be able to stand there
 function TacticTM:roadStart(UNIT, baseX, baseZ)
 	local labstm, mapgm = self.ai.labstm, self.ai.mapgm
 	local START = self.ai.alliesam.STARTS[self.teamId]
 	local startX, startZ, least = START.x, START.z, HUGE
+	local kind = self.front and mapgm:Swims(UNIT.mtype) and "water" or "land"
 	for _, rec in pairs(labstm:Labs()) do
-		if rec.ready and labstm:LabKind(rec.UNIT.defId) == "land" then
+		if rec.ready and labstm:LabKind(rec.UNIT.defId) == kind then
 			local x, _, z = spGetUnitPosition(rec.id)
 			local far = x and distance(x, z, baseX, baseZ)
 			if far and far < least and mapgm:Reachable(UNIT.mtype, x, z, x, z) then
@@ -312,8 +315,8 @@ local function part(value, most)
 end
 
 --the spots not ours covered by the first count cells of LIST (see the top): coverD of every cell, how far from x, z the
---closest one it covers is
-function TacticTM:coverCells(LIST, count, x, z)
+--closest one it covers is; by: by the road (RoadFrom)
+function TacticTM:coverCells(LIST, count, x, z, by)
 	local pass, grid, SPOTS = self.votePass + 1, self.ai.gridgm, self.ai.buildingstm.SPOTS
 	self.votePass = pass
 	for n = 1, count do
@@ -323,7 +326,8 @@ function TacticTM:coverCells(LIST, count, x, z)
 		local spot = SPOTS[self.OPEN_SPOTS[n]]
 		local i = grid:RawPosToIndex(spot.x, spot.z)
 		local POS, NEXT = grid.CELLS[i].POS, grid.NEIGHBOURS[i]
-		local goal, far = distance(POS.x, POS.z, self.enemyX, self.enemyZ), distance(x, z, spot.x, spot.z)
+		local goal = distance(POS.x, POS.z, self.enemyX, self.enemyZ)
+		local far = by and self:RoadFrom("near", spot.x, spot.z) or distance(x, z, spot.x, spot.z)
 		for k = 0, #NEXT do
 			local T = self.CELL_TARGETS[k == 0 and i or NEXT[k]]
 			if T and T.pass == pass and T.goalD <= goal then
@@ -333,26 +337,42 @@ function TacticTM:coverCells(LIST, count, x, z)
 	end
 end
 
---the vote of the first count cells of LIST, in the race, for an army at x, z: their items and vote (see the top)
-function TacticTM:voteCells(LIST, count, x, z)
+--of the cell T, for an army at x, z: how far it is from the army (armyD straight, nearD as the vote takes it), its choke
+--from the army, and it from our section and our base as the vote takes them (fromLine, fromHome); by: by the road
+function TacticTM:cellFar(T, x, z, by)
+	T.armyD = distance(x, z, T.x, T.z)
+	if by then
+		local inCell = not T.open
+		T.nearD, T.fromHome = self:RoadFrom("near", T.x, T.z, inCell), self:RoadFrom("home", T.x, T.z, inCell)
+		T.fromLine = self.frontCount > 0 and self:RoadFrom("line", T.x, T.z, inCell) or T.lineD
+		T.chokeD = T.choke and self:RoadFrom("near", T.chokeX, T.chokeZ, true) or nil
+	else
+		T.nearD, T.fromLine, T.fromHome = T.armyD, T.lineD, T.homeD
+		T.chokeD = T.choke and distance(x, z, T.chokeX, T.chokeZ) or nil
+	end
+end
+
+--the vote of the first count cells of LIST, in the race, for the army of LINE, at its middle: their items and vote (see the top)
+function TacticTM:voteCells(LIST, count, LINE)
+	local x, z = LINE.x, LINE.z
+	local by = self:lookRoads(LINE, x, z)
 	local bold = mathMin(1, self.ai.controlam:BoldNow(self.teamId))
 	local bases = select(6, self.ai.controlam:EnemyWay()) or 1 ---@type number
 	local commander = self:comWeight()
 	local awayMost, fireMost, armedMost, unarmedMost = 0, 0, 0, 0
 	for n = 1, count do
 		local T = LIST[n]
-		T.armyD = distance(x, z, T.x, T.z)
+		self:cellFar(T, x, z, by)
 		awayMost, fireMost = mathMax(awayMost, T.awayD or 0), mathMax(fireMost, T.fire)
 		armedMost, unarmedMost = mathMax(armedMost, T.armed), mathMax(unarmedMost, T.unarmed)
-		T.chokeD = T.choke and distance(x, z, T.chokeX, T.chokeZ) or nil
 	end
-	self:coverCells(LIST, count, x, z)
+	self:coverCells(LIST, count, x, z, by)
 	for n = 1, count do
 		local T = LIST[n]
 		local V, way = T.ITEMS, T.armyD + T.goalD
-		V.near, V.line, V.home = near(T.armyD, bases), near(T.lineD, bases), near(T.homeD, bases)
+		V.near, V.line, V.home = near(T.nearD, bases), near(T.fromLine, bases), near(T.fromHome, bases)
 		V.half = way > 0 and 1 - mathAbs(2 * T.armyD / way - 1) or 0
-		V.choke, V.breach = near(T.chokeD, bases), near(T.breach and T.armyD, bases)
+		V.choke, V.breach = near(T.chokeD, bases), near(T.breach and T.nearD, bases)
 		V.cover = near(T.coverD, bases)
 		V.traffic, V.nano, V.holds = T.traffic, T.nano, T.holds
 		V.commander = T.com and commander or 0
@@ -379,7 +399,7 @@ TacticTM.ByVote = byVote
 function TacticTM:voteOn(LINE, LIST, count)
 	self.VOTED, self.votedCount, self.checked = LIST, count, 0
 	if count > 0 then
-		self:voteCells(LIST, count, LINE.x, LINE.z)
+		self:voteCells(LIST, count, LINE)
 		table.sort(LIST, byVote)
 	end
 end
@@ -633,9 +653,37 @@ function TacticTM.KindOf(T, FROM)
 	return name == "" and "empty" or (name:gsub("^%+", ""))
 end
 
+--" ourfront=1 front=1 firstfront=1 straightnear=0.80 straightline=0.90 straighthome=0.70 bests=1:812:8.21,3:455:5.10"
+--(order 155): our front, the one of the target and of the first of the vote (0: none); of that one the three items told
+--straight; of every front that has one its best cell, with its vote: front:cell:vote
+function TacticTM:frontsText(T, FIRST)
+	local frontsam, BESTS, LIST = self.ai.frontsam, {}, {} ---@type table, table<integer, table>, string[]
+	for n = 1, self.votedCount do
+		local VOTED = self.VOTED[n]
+		local front = frontsam:At(nil, VOTED.x, VOTED.z)
+		BESTS[front] = BESTS[front] or VOTED
+	end
+	for front = 0, #frontsam.FRONTS do
+		local BEST = BESTS[front]
+		LIST[#LIST + 1] = BEST and string.format("%d:%d:%.2f", front, BEST.i, BEST.vote) or nil
+	end
+	local bases = select(6, self.ai.controlam:EnemyWay()) or 1 ---@type number
+	return string.format(
+		" ourfront=%d front=%d firstfront=%d straightnear=%.2f straightline=%.2f straighthome=%.2f bests=%s",
+		self.front,
+		frontsam:At(nil, T.goX, T.goZ),
+		frontsam:At(nil, FIRST.x, FIRST.z),
+		near(FIRST.armyD, bases),
+		near(FIRST.lineD, bases),
+		near(FIRST.homeD, bases),
+		table.concat(LIST, ",")
+	)
+end
+
 --"[SGO bb] <frame> <team> pushvote event=gather cells=412 checked=2 winner=812 kind=mex+enemy ratio=1.60 first=813 vote=8.21
 --near=0.80 line=0.90 ..." at every choice of the target (event: gather, switch, start, onward): the cells in the race, the ones
---looked at, the target, what it has and its targetRatio; the first of the vote, its vote and its items (ITEMS)
+--looked at, the target, what it has and its targetRatio; the first of the vote, its vote and its items (ITEMS). With more
+--than one front also frontsText
 function TacticTM:pushVoteLine(event, frame)
 	local T, FIRST = self.PUSH or self.GATHER, self.VOTED[1]
 	if not DebugGM.BLACKBOX or not FIRST then
@@ -647,7 +695,7 @@ function TacticTM:pushVoteLine(event, frame)
 	for _, item in ipairs(ITEMS) do
 		text = text .. string.format(" %s=%.2f", item, FIRST.ITEMS[item])
 	end
-	DebugGM.BB(frame, self.teamId, "pushvote", text)
+	DebugGM.BB(frame, self.teamId, "pushvote", text .. (self.front and self:frontsText(T, FIRST) or ""))
 	if event ~= "switch" then
 		self:comVoteLines(event, frame)
 	end

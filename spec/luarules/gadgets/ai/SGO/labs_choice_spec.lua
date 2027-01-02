@@ -103,6 +103,25 @@ describe("SGO LabsTM, the kind of lab", function()
 		assert.are.equal("armap", world.DEFS[labstm:FirstLab("arm")].name)
 	end)
 
+	for name, CASE in pairs({
+		armsy = { front = "sea", sea = true, place = "a place" },
+		armlab = { front = "land", sea = false, place = "a place" },
+		armvp = { front = "sea", sea = true, place = "no place", siteless = true },
+	}) do
+		it("is " .. name .. ", the front of the " .. CASE.front .. ", " .. CASE.place .. " for a shipyard", function()
+			local bots, vehicles = name == "armlab" and 1 or 0.5, 0.8 -- order 155: whatever the vote of the shipyard
+			world.shares = { bot = { bots, bots }, veh = { vehicles, vehicles }, hov = { 1, 1 }, shp = { 0.1, 0.1 } }
+			world.stuck = { shp = true }
+			world.siteless[ids.armsy] = CASE.siteless
+			world.ai.frontsam = {
+				AtSea = function()
+					return CASE.sea
+				end,
+			}
+			assert.are.equal(name, world.DEFS[labstm:FirstLab("arm")].name)
+		end)
+	end
+
 	-- order 147 (pandaro): the team that starts with the lab of planes
 	describe("the lab of planes of the alliance", function()
 		local TEAM = SgoTeam.TEAM

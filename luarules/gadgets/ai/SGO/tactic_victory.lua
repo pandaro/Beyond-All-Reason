@@ -244,7 +244,7 @@ function TacticTM:aloneTarget(won)
 		VOTED[n] = self.RACE[n]
 	end
 	if count > 0 then
-		self:voteCells(VOTED, count, LINE.x, LINE.z)
+		self:voteCells(VOTED, count, LINE)
 		table.sort(VOTED, TacticTM.ByVote)
 	end
 	for n = 1, count do

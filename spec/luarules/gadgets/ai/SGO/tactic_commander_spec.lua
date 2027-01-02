@@ -277,7 +277,7 @@ describe("SGO tactic_commander", function()
 	describe("the vote", function()
 		local function item(X) -- commander of the cell X
 			race()
-			tactictm:voteCells(tactictm.RACE, tactictm.raceCount, 128, 640)
+			tactictm:voteCells(tactictm.RACE, tactictm.raceCount, { x = 128, z = 640 })
 			local V = tactictm:raceAt(cell(X)).ITEMS
 			return math.floor(V.commander * 100) / 100
 		end
@@ -299,7 +299,7 @@ describe("SGO tactic_commander", function()
 		it("of one at the start: 1; it is in the vote with weight 1", function()
 			spot(5, 700, 640)
 			race()
-			tactictm:voteCells(tactictm.RACE, tactictm.raceCount, 128, 640)
+			tactictm:voteCells(tactictm.RACE, tactictm.raceCount, { x = 128, z = 640 })
 			local T = tactictm:raceAt(cell(3))
 			local before = T.vote - T.ITEMS.unarmed - T.ITEMS.armed
 			seen(COM, 700, 650)

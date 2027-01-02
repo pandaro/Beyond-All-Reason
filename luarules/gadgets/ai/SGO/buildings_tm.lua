@@ -544,7 +544,7 @@ function BuildingsTM:boldLine(spot, k)
 		return
 	end
 	local grid, controlam = self.ai.gridgm, self.ai.controlam
-	local lineX, lineZ = tactictm:ClosestFront(spot.x, spot.z)
+	local lineX, lineZ = tactictm:ClosestAt(spot.x, spot.z)
 	local pHere = controlam:Advance(grid:RawPosToIndex(spot.x, spot.z))
 	local pLine = controlam:Advance(grid:RawPosToIndex(lineX, lineZ))
 	DebugGM.BB(

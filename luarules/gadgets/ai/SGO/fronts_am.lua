@@ -1,8 +1,9 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
---how many fronts the map has, and what the two sides have on each (order 149, 5, pandaro): the black box only, no choice
---reads it. It is a measure, to know what a line for each front would be worth: the line of the game is one (TacticTM).
+--how many fronts the map has, and which one is of a team (orders 149 and 155, pandaro): with more than one there is a line
+--for each (MULTILINE, TacticTM). And what the two sides have on each: the black box only, no choice reads it.
+--The front of a team (OfTeam), once: the closest to its start, across; of a front the middle of its stretches counts.
 --The count, once, at the start (Fronts):
 --  the middle line: straight, square to the way from the middle of our bases to the middle of theirs and half way
 --  (ControlAM:EnemyWay), from edge to edge. It is walked for the land, where the bots pass, and for the sea, where the
@@ -16,6 +17,7 @@ shard_include("debug_gm")
 --(of the enemy the ones known, as EnemyAM), and the extractors finished
 FrontsAM = class(Module)
 
+local MULTILINE = 1 --@tune 0 1 1: with more than one front a line for each; off one line for the map, whatever the fronts
 local MEDIUMS = { { kind = "land", mtype = "bot" }, { kind = "sea", mtype = "shp" } } ---@type table[]
 local WALKERS = { bot = true, veh = true, spider = true } ---@type table<string, boolean>
 local STEP = Game.squareSize --elmos between two points of the middle line
@@ -42,6 +44,10 @@ function FrontsAM:Init()
 	--x, z (its middle), home and road (elmos: back home, to the closest other front; huge with none), cells, metals; and
 	--of the last minute army, mexes (team -> metal, extractors), allies, theirs (metal), allyMexes, theirMexes
 	self.FRONTS = nil ---@type table[]? nil before the count
+	self.MULTILINE = MULTILINE > 0 ---@type boolean
+	self.acrossX, self.acrossZ = 0, 0 ---@type number, number along the middle line, at the count
+	self.TEAM_FRONT = {} ---@type table<integer, integer> team of the alliance -> its front (OfTeam)
+	self.writer = nil ---@type integer? the team that writes for the alliance (Writes)
 	self.OF_CELL = { land = {}, sea = {} } ---@type table<string, table<integer, integer?>> kind -> cell -> its place in FRONTS
 	self.METAL_FRONT = {} ---@type integer[] by place in MapGM.METALS: the front of the spot, 0 with none
 	self.minute = -1 ---@type integer of the last Look
@@ -66,6 +72,11 @@ local function closestParts(CLASS, CELLS, x, z) --component -> its part closest 
 		end
 	end
 	return PARTS, closest
+end
+
+--of every component of CLASS the part closest to x, z, by the centre of its cell
+function FrontsAM:ClosestParts(CLASS, x, z)
+	return (closestParts(CLASS, self.ai.gridgm.CELLS, x, z))
 end
 
 --the components where the bases alive of PLAYERS are, or the point x, z where none is known: the closest one to each
@@ -207,6 +218,7 @@ function FrontsAM:Fronts(team, frame)
 	local mapgm, alliesam = self.ai.mapgm, self.ai.alliesam
 	local baseX, baseZ = alliesam:MiddleBase()
 	self.FRONTS = {}
+	self.acrossX, self.acrossZ = -wayZ, wayX
 	for _, MEDIUM in ipairs(MEDIUMS) do
 		local mtype, MAY = MEDIUM.mtype, nil ---@type string, table<integer, boolean>?
 		local CLASS = mapgm.CLASSES[mtype]
@@ -230,8 +242,55 @@ function FrontsAM:Fronts(team, frame)
 			self.FRONTS[front].metals = self.FRONTS[front].metals + 1
 		end
 	end
-	self:frontLines(team, frame, spDiffTimers(spGetTimerMicros(), start, true, true))
+	if DebugGM.BLACKBOX then
+		self:frontLines(team, frame, spDiffTimers(spGetTimerMicros(), start, true, true))
+	end
 	return self.FRONTS
+end
+
+--the front of a team of the alliance (see the top), for a line for each front: nil with one front or none, with MULTILINE
+--off, or while no start of it is known
+function FrontsAM:OfTeam(team)
+	local front = self.TEAM_FRONT[team]
+	if front or not self.MULTILINE then
+		return front
+	end
+	local FRONTS = self:Fronts(team, Spring.GetGameFrame())
+	local startX, startZ = self.ai.alliesam:Start(team)
+	if not FRONTS or #FRONTS < 2 or not startX then
+		return nil
+	end
+	local least = HUGE
+	for n, FRONT in ipairs(FRONTS) do
+		local away = math.abs((FRONT.x - startX) * self.acrossX + (FRONT.z - startZ) * self.acrossZ)
+		if away < least then
+			front, least = n, away
+		end
+	end
+	self.TEAM_FRONT[team] = front
+	return front
+end
+
+function FrontsAM:AtSea(team) --the front of the team is of the sea
+	local front = self:OfTeam(team)
+	return front ~= nil and self.FRONTS[front].kind == "sea"
+end
+
+function FrontsAM:HasTeam(front) --a team of the alliance alive has that front
+	local alliesam = self.ai.alliesam
+	for _, team in ipairs(alliesam.TEAMS) do
+		if not alliesam.DEAD[team] and self:OfTeam(team) == front then
+			return true
+		end
+	end
+	return false
+end
+
+function FrontsAM:Writes(team) --the team writes and draws what is of no team: one of the alliance alive that asks
+	if not self.writer or self.ai.alliesam.DEAD[self.writer] then
+		self.writer = team
+	end
+	return self.writer == team
 end
 
 --"[SGO bb] <frame> <team> front front=1 fronts=3 kind=sea width=2100 vehicles=0.00 metals=12 road=-1 home=3400 stretches=2
