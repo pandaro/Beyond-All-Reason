@@ -893,14 +893,10 @@ end
 --SGO here (EcoAM:isOurs), once a minute, with the black box (DebugGM.BLACKBOX); the lines certainty and lines (linesLines) with it
 function ControlAM:quotaLines(frame)
 	local alliesam, ecoam = self.ai.alliesam, self.ai.ecoam
-	if
-		not DebugGM.BLACKBOX
-		or frame < self.quotaLineFrame + Toolbox.MINUTE
-		or not (alliesam and self.ai.enemyam and ecoam)
-	then
+	local all = alliesam and self.ai.enemyam and ecoam
+	if not all or not DebugGM.EachMinute(self, "quotaLineFrame", frame) then
 		return
 	end
-	self.quotaLineFrame = frame
 	local mexDue, areaDue = self:AllyDue()
 	local alive = self:alive()
 	local contested, contestedValue = self:contested()

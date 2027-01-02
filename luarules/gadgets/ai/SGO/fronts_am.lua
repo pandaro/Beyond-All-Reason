@@ -24,8 +24,6 @@ local STEP = Game.squareSize --elmos between two points of the middle line
 local HUGE = math.huge
 
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetTimerMicros = Spring.GetTimerMicros
-local spDiffTimers = Spring.DiffTimers
 
 function FrontsAM:Name()
 	return "FrontsAM"
@@ -228,7 +226,7 @@ function FrontsAM:Fronts(team, frame)
 	if self.FRONTS or not wayX then
 		return self.FRONTS
 	end
-	local start = spGetTimerMicros()
+	local start = DebugGM.Clock()
 	local mapgm, alliesam = self.ai.mapgm, self.ai.alliesam
 	local baseX, baseZ = alliesam:MiddleBase()
 	self.FRONTS = {}
@@ -255,8 +253,8 @@ function FrontsAM:Fronts(team, frame)
 			self.FRONTS[front].metals = self.FRONTS[front].metals + 1
 		end
 	end
-	if DebugGM.BLACKBOX then
-		self:frontLines(team, frame, spDiffTimers(spGetTimerMicros(), start, true, true))
+	if start then
+		self:frontLines(team, frame, (DebugGM.Since(start)))
 	end
 	return self.FRONTS
 end

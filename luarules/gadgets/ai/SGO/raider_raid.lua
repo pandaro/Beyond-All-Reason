@@ -172,8 +172,7 @@ function RaiderTM:raidMay(frame)
 		end
 		self.raidWhy = why
 	end
-	if DebugGM.BLACKBOX and frame >= self.raidFrame + Toolbox.MINUTE then
-		self.raidFrame = frame
+	if DebugGM.EachMinute(self, "raidFrame", frame) then
 		self:raidNo(frame, over, guess)
 	end
 end

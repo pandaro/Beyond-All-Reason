@@ -26,7 +26,7 @@ local TOWER_KEYS = { TOWER_KEY, "gun" } ---@type string[] of all of ours: the gu
 StaticTM.TOWER_KEYS = TOWER_KEYS --for BuildersTM:resumeTower
 
 local spGetUnitPosition, spGetGameFrame = Spring.GetUnitPosition, Spring.GetGameFrame
-local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
+local spDiffTimers = Spring.DiffTimers
 
 function StaticTM.IsTower(UNIT) --the towers are the buildings of the category TOWER_KEY of ArmyGM
 	return UNIT.isImmobile and UNIT.category == TOWER_KEY
@@ -110,9 +110,9 @@ end
 --safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
 --x, z; nil if none. A line towervote. With the
 --black box, the sums of the line towertry: reach and unsafe by cell (and why unsafe: SafeTo), room and noplace by
---pair (order 45), and the milliseconds of the vote, of the roads and of the places (lap)
+--pair (order 45), and the milliseconds of the vote, of the roads and of the places (DebugGM.Lap)
 function StaticTM:LineTower(builder, urgent)
-	local start = DebugGM.BLACKBOX and spGetTimerMicros() or nil
+	local start, TRY = DebugGM.Clock(), self.TOWER_TRY
 	local own = self.ai.builderstm:Expands(builder) and self:expanderTower(builder) or nil ---@type integer?
 	local count = 0 ---@type integer
 	if own then
@@ -120,8 +120,8 @@ function StaticTM:LineTower(builder, urgent)
 	else
 		count = self.STATIC_VOTE and self:StaticVote(builder) or self:Vote(builder)
 	end
-	local mark = self:lap("voteMs", start)
-	local placementtm, grid, LEFT, TRY = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT, self.TOWER_TRY
+	local mark = DebugGM.Lap(TRY, "voteMs", start)
+	local placementtm, grid, LEFT = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT
 	local builderstm = self.ai.builderstm
 	local bb = DebugGM.BLACKBOX
 	for i in pairs(LEFT) do
@@ -135,13 +135,13 @@ function StaticTM:LineTower(builder, urgent)
 		local i, defID = V.i, V.defID
 		local POS = grid.CELLS[i].POS
 		if not LEFT[i] and self:covers(V) and (not urgent or self:urgent(V)) then
-			mark = self:lap("voteMs", mark)
+			mark = DebugGM.Lap(TRY, "voteMs", mark)
 			local why, safe, cause = nil, nil, nil ---@type string?, boolean?, string?
 			local may = builderstm:mayDefend(builder, defID, POS.x, POS.z)
 			if may then
 				safe, cause = self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z)
 			end
-			mark = self:lap("safeMs", mark)
+			mark = DebugGM.Lap(TRY, "safeMs", mark)
 			if not may then
 				LEFT[i], why = true, "reach"
 			elseif not safe then
@@ -149,7 +149,7 @@ function StaticTM:LineTower(builder, urgent)
 			else
 				self.roomRefused = 0
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
-				mark = self:lap("placeMs", mark)
+				mark = DebugGM.Lap(TRY, "placeMs", mark)
 				if key then
 					self:voteLine(n, count, urgent, builder)
 					if bb then
@@ -168,22 +168,11 @@ function StaticTM:LineTower(builder, urgent)
 			end
 		end
 	end
-	mark = self:lap("voteMs", mark)
+	mark = DebugGM.Lap(TRY, "voteMs", mark)
 	if bb then
 		TRY.maxMs = math.max(TRY.maxMs, spDiffTimers(mark, start, true, true))
 	end
 	return nil
-end
-
---the stopwatch of LineTower: the milliseconds since start summed in key of the line towertry, and the clock now; nil
---with no start (the black box off). Never read by a choice
-function StaticTM:lap(key, start)
-	if not start then
-		return nil
-	end
-	local now, TRY = spGetTimerMicros(), self.TOWER_TRY
-	TRY[key] = TRY[key] + spDiffTimers(now, start, true, true)
-	return now
 end
 
 --a tower of the pair covers something not covered: the open breach, an open choke, a way of the enemy over the line or an
@@ -379,7 +368,7 @@ function StaticTM:GunPlace(builder, defID)
 	if cell and MISSING[unitID] == cell then
 		return nil
 	end
-	local start = DebugGM.BLACKBOX and spGetTimerMicros()
+	local start = DebugGM.Clock()
 	local placementtm, controlam, builderstm = self.ai.placementtm, self.ai.controlam, self.ai.builderstm
 	local range, CELLS, tactictm = self.ai.armygm.DEFS[defID].RANGE.G, self.GUN_CELLS, self.ai.tactictm
 	local count, reached = self:gunCells(UNIT, unitID, range, builderX, builderZ)
@@ -400,8 +389,7 @@ function StaticTM:GunPlace(builder, defID)
 	MISSING[unitID] = cell
 	if start then
 		local text = "unit=%d def=%s reached=%d cells=%d ms=%.2f"
-		local ms = spDiffTimers(spGetTimerMicros(), start, true, true)
-		text = string.format(text, unitID, self.ai.armygm.DEFS[defID].name, reached, count, ms)
+		text = string.format(text, unitID, self.ai.armygm.DEFS[defID].name, reached, count, (DebugGM.Since(start)))
 		DebugGM.BB(spGetGameFrame(), self.teamId, "gunmiss", text)
 	end
 	return nil

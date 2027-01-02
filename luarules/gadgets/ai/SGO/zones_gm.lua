@@ -112,10 +112,10 @@ function ZonesGM:Init()
 	local MAP = self.ai.mapgm.PROFILE or REF
 	self.PROFILE = { steep = MAP.steep, area = MAP.area, width = 0 } ---@type table<string, number>
 	self.slopeLimit = parameter("slope", self.PROFILE)
-	local start = DebugGM.LINES.zonesStats and Spring.GetTimer and Spring.GetTimer()
+	local start = DebugGM.Clock(DebugGM.LINES.zonesStats)
 	local WORK = self:distances(FINE, bit, WIDTH_SLOPE, true) ---@type table
 	self.PROFILE.width = self:medianWidth(WORK)
-	self.widthMs = start and Spring.DiffTimers(Spring.GetTimer(), start, true) or 0 ---@type number of the pass for the width
+	self.widthMs = start and DebugGM.Since(start) or 0 ---@type number of the pass for the width
 	self.mergeRatio, self.minZone = parameter("merge", self.PROFILE), parameter("minZone", self.PROFILE)
 	WORK = self:distances(FINE, bit, self.slopeLimit, false, WORK.DIST)
 	self:flood(WORK)

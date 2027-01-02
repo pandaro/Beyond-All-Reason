@@ -778,7 +778,7 @@ function BuildingsTM:Trapped(x, z, unitDefID)
 	return not self:canLeave(x, z, size, left, top)
 end
 
-function BuildingsTM:Stats() --of the trap test: floods, places skipped, milliseconds (DebugGM.LINES.buildingsMeasure)
+function BuildingsTM:Stats() --of the trap test: floods, places skipped, milliseconds (with the black box)
 	return self.stats
 end
 
@@ -1418,7 +1418,7 @@ function BuildingsTM:traps(i, x, z, defID, facing)
 	if largest == 0 then
 		return false
 	end
-	local start = DebugGM.LINES.buildingsMeasure and Spring.GetTimerMicros() or nil
+	local start = DebugGM.Clock()
 	local unitSize = math.ceil(largest * 8 / SQUARE)
 	self:blockSquares(i, left, top)
 	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, facing)
@@ -1440,9 +1440,7 @@ function BuildingsTM:traps(i, x, z, defID, facing)
 		end
 	end
 	self.stats.floods = self.stats.floods + 1
-	if start then
-		self.stats.ms = self.stats.ms + Spring.DiffTimers(Spring.GetTimerMicros(), start, true, true)
-	end
+	DebugGM.Lap(self.stats, "ms", start)
 	return trapped, by
 end
 

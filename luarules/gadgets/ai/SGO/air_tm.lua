@@ -38,7 +38,6 @@ AirTM.GROUP = GROUP
 --order 77 (pandaro): the antiair of the enemy that the line of the fighters keeps from, by side: the T1 one, the flak
 local LINE_AA = { arm = { "armrl", "armflak" }, cor = { "corrl", "corflak" }, leg = { "legrl", "legflak" } }
 local LINE_STEP = 64 --@tune 32 256 elmos a point of the line steps back at a time while the antiair reaches it
-local MINUTE = 1800 --frames between two lines airline
 
 --the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. bomb: a target whose
 --bombers retreated, died or did not arrive (air_bomb.lua)
@@ -615,8 +614,7 @@ function AirTM:turnAirLine(frame)
 			self:toAirLine(plane)
 		end
 	end
-	if DebugGM.BLACKBOX and frame - self.airLineMinute >= MINUTE then
-		self.airLineMinute = frame
+	if DebugGM.EachMinute(self, "airLineMinute", frame) then
 		DebugGM.BB(frame, self.teamId, "airline", self:airLineText())
 	end
 end

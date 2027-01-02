@@ -326,7 +326,7 @@ function PlacementTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIS
 	if count == 1 then
 		return 1
 	end
-	local start = DebugGM.LINES.buildersMeasure and Spring.GetTimerMicros() or nil
+	local start = DebugGM.Clock()
 	local XS, ZS = self.ROAD_XS, self.ROAD_ZS
 	for n = 1, count do
 		XS[n], ZS[n] = self.ai.buildingstm:SpotAt(self.SPOT_LIST[n])
@@ -336,9 +336,7 @@ function PlacementTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIS
 	local counts = self.ROAD_COUNTS
 	counts.paths = counts.paths + count
 	counts.roadDiffers = counts.roadDiffers + (best == 1 and 0 or 1)
-	if start then
-		counts.pathMs = counts.pathMs + Spring.DiffTimers(Spring.GetTimerMicros(), start, true, true)
-	end
+	DebugGM.Lap(counts, "pathMs", start)
 	return best
 end
 

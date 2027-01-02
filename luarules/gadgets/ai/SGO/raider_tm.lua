@@ -399,8 +399,7 @@ function RaiderTM:guardLook(fronts, frame)
 		self.ai.forecasttm:MeetStart(LEAK, why, frame)
 	end
 	self.ai.forecasttm:LeakVotes(LEAK, x, z, guards, frame)
-	if frame >= self.guardFrame + Toolbox.MINUTE then
-		self.guardFrame = frame
+	if DebugGM.EachMinute(self, "guardFrame", frame) then
 		self:guardLine(frame)
 	end
 end

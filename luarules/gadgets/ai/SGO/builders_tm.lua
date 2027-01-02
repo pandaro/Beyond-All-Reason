@@ -119,7 +119,6 @@ local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
 local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
 local spGetFeaturesInRectangle = Spring.GetFeaturesInRectangle
 local spGetFeatureDefID = Spring.GetFeatureDefID
-local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 
 --the command that the builder carries out, nil if none: a WAIT is only the marker of BuildersB:Mark
 local function commandOf(unitID)
@@ -887,10 +886,10 @@ end
 --the tower of the extractor of who expands (pairStart), if it closes something: first, or after in the same cell. The
 --place of what comes after is let go: taken again then (pairJob)
 function BuildersTM:expanderPair(builder, mexFirst)
-	local start = self:clock()
+	local start = DebugGM.Clock()
 	local statictm, buildingstm, mexKey = self.ai.statictm, self.ai.buildingstm, builder.key
 	local key, defID, x, z, why, cell = statictm:PairTower(builder, builder.x, builder.z)
-	self:lap("pair", start)
+	DebugGM.Lap(self.TURN_MS, "pair", start)
 	local first = key and not mexFirst and self:paysTower(defID)
 	self:pairLine(builder, key ~= nil, why, key and (first and "tower" or "mex") or "-", defID)
 	if not key then
@@ -1387,9 +1386,9 @@ function BuildersTM:tryMex2(builder)
 	if not defID or not x then
 		return false
 	end
-	local start = self:clock()
+	local start = DebugGM.Clock()
 	local key, spotX, spotZ, empty = self.ai.placementtm:Mex2(builder, defID, x, z)
-	self:lap("mex", start)
+	DebugGM.Lap(self.TURN_MS, "mex", start)
 	if not key then
 		return false
 	end
@@ -1735,9 +1734,9 @@ function BuildersTM:tryMex(builder, centreX, centreZ, reach)
 	if not defID then
 		return false
 	end
-	local start = self:clock()
+	local start = DebugGM.Clock()
 	local key, spotX, spotZ, refused = self.ai.placementtm:Mex(builder, defID, centreX, centreZ, reach)
-	self:lap("mex", start)
+	DebugGM.Lap(self.TURN_MS, "mex", start)
 	if not key then
 		return false
 	elseif refused then
@@ -1931,22 +1930,22 @@ end
 -- the turn: the orders that failed, the builders without a job or that help, the stats
 
 function BuildersTM:Update()
-	local frame, start = spGetGameFrame(), self:clock()
+	local frame, start = spGetGameFrame(), DebugGM.Clock()
 	self.ai.buildingstm:deadlyTurn()
 	self:flee(frame)
-	local mark = self:lap("flee", start)
+	local mark = DebugGM.Lap(self.TURN_MS, "flee", start)
 	self:postsTurn(frame)
 	self:victoryTurn(frame)
-	mark = self:lap("posts", mark)
+	mark = DebugGM.Lap(self.TURN_MS, "posts", mark)
 	self:pushRepair()
-	mark = self:lap("push", mark)
+	mark = DebugGM.Lap(self.TURN_MS, "push", mark)
 	local commander = self:Commander()
 	if commander then
 		commander:Turn(frame) --CommanderB
 	end
-	self:lap("commander", mark)
+	DebugGM.Lap(self.TURN_MS, "commander", mark)
 	self.ai.statictm:lookLine(frame)
-	mark = self:clock()
+	mark = DebugGM.Clock()
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
 	local LIST, last = self.LIST, self.retryLast
@@ -1958,7 +1957,7 @@ function BuildersTM:Update()
 		if builder.ready and builder.waiting then
 			if retries < allowed then
 				retries, self.retryLast = retries + 1, place
-				local try = self:clock()
+				local try = DebugGM.Clock()
 				self:assign(builder)
 				self:tried(try)
 			end
@@ -1969,12 +1968,12 @@ function BuildersTM:Update()
 			local due = frame - builder.checkFrame > recheck and retries < allowed
 			if builder.helping and due then
 				retries, self.retryLast = retries + 1, place
-				local try = self:clock()
+				local try = DebugGM.Clock()
 				self:recheck(builder, frame)
 				self:tried(try)
 			elseif due and builder.job == "follow" and self:limitOf(builder) == "eco" then
 				retries, self.retryLast = retries + 1, place
-				local try = self:clock()
+				local try = DebugGM.Clock()
 				self:ecoRecheck(builder, frame)
 				self:tried(try)
 			end
@@ -1983,7 +1982,7 @@ function BuildersTM:Update()
 			end
 		end
 	end
-	self:lap("loop", mark)
+	DebugGM.Lap(self.TURN_MS, "loop", mark)
 	if DebugGM.LINES.buildersStats and frame >= self.nextStats then
 		self.nextStats = self.nextStats + Toolbox.MINUTE
 		self:writeStats(frame)
@@ -1991,23 +1990,8 @@ function BuildersTM:Update()
 	self:turnLine(frame, start)
 end
 
---the stopwatch of the turn: the clock now, nil with the black box off. Never read by a choice
-function BuildersTM:clock()
-	return DebugGM.BLACKBOX and spGetTimerMicros() or nil
-end
-
---the milliseconds since start summed in key of the line buildms, and the clock now; nil with no start
-function BuildersTM:lap(key, start)
-	if not start then
-		return nil
-	end
-	local now, SUM = spGetTimerMicros(), self.TURN_MS
-	SUM[key] = SUM[key] + spDiffTimers(now, start, true, true)
-	return now
-end
-
 function BuildersTM:tried(start) --a builder looked for a job in the turn, since start
-	if self:lap("assign", start) then
+	if DebugGM.Lap(self.TURN_MS, "assign", start) then
 		self.TURN_MS.tries = self.TURN_MS.tries + 1
 	end
 end
@@ -2059,12 +2043,11 @@ function BuildersTM:turnLine(frame, start)
 	end
 	local SUM = self.TURN_MS
 	local before = SUM.turn
-	self:lap("turn", start)
+	DebugGM.Lap(self.TURN_MS, "turn", start)
 	SUM.turns, SUM.max = SUM.turns + 1, math.max(SUM.max, SUM.turn - before)
-	if frame < self.turnFrame + Toolbox.MINUTE then
+	if not DebugGM.EachMinute(self, "turnFrame", frame) then
 		return
 	end
-	self.turnFrame = frame
 	local text = string.format(
 		"turns=%d tries=%d turn=%.1f max=%.1f flee=%.1f posts=%.1f push=%.1f commander=%.1f loop=%.1f assign=%.1f"
 			.. " mex=%.1f pair=%.1f resume=%.1f nano=%.1f",

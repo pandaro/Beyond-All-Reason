@@ -105,7 +105,10 @@ describe("SGO DebugGM", function()
 		for _, name in ipairs({ "class", "aibase", "module" }) do
 			env.VFS.Include(ROOT .. "shard_runtime/" .. name .. ".lua")
 		end
-		env.VFS.Include(ROOT .. "SGO/debug_gm.lua")
+		env.shard_include = function(name)
+			env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
+		end
+		env.shard_include("debug_gm")
 		debuggm = env.DebugGM()
 		local global, ally = { modules = { debuggm } }, { modules = { { drawDebug = nil } } }
 		local teamA = { id = 1, ally = ally, global = global, modules = {} }
@@ -127,6 +130,54 @@ describe("SGO DebugGM", function()
 	local function run(...)
 		registered.sgodebug("sgodebug", "", { ... }, 0)
 	end
+
+	describe("what the lines share", function()
+		local DebugGM ---@type table
+
+		before_each(function()
+			load(true)
+			DebugGM = env.DebugGM
+			DebugGM.BLACKBOX = true
+		end)
+
+		it("EachMinute: a minute after the last one, at once with none; never with the black box off", function()
+			local OWNER = { first = 0 }
+			local function at(key, ...)
+				local SAID = {}
+				for n, now in ipairs({ ... }) do
+					SAID[n] = DebugGM.EachMinute(OWNER, key, now)
+				end
+				return SAID
+			end
+			assert.same({ false, true, false, true }, at("first", 1799, 1824, 3600, 3624))
+			assert.same({ true, false, true }, at("none", 10, 1809, 1810))
+			DebugGM.BLACKBOX = false
+			assert.same({ false }, at("none", 9000))
+			assert.same({ first = 3624, none = 1810 }, OWNER)
+		end)
+
+		it("the stopwatch: nil when it is off, and then it reads nothing; the milliseconds in the sums", function()
+			local reads = 0
+			env.Spring.GetTimerMicros = function()
+				reads = reads + 1
+				return 10 * reads
+			end
+			env.Spring.DiffTimers = function(now, start, ms, micros)
+				assert.is_true(ms and micros)
+				return now - start
+			end
+			local SUMS = { vote = 5 }
+			local start = DebugGM.Clock()
+			assert.same({ 10, 20 }, { start, DebugGM.Lap(SUMS, "vote", start) })
+			assert.same({ 15, 20, 30 }, { SUMS.vote, DebugGM.Since(start) })
+			assert.equal(40, DebugGM.Clock(true))
+			assert.is_nil(DebugGM.Clock(false))
+			DebugGM.BLACKBOX = false
+			assert.is_nil(DebugGM.Clock())
+			assert.is_nil(DebugGM.Lap(SUMS, "vote", nil))
+			assert.same({ 15, 4 }, { SUMS.vote, reads })
+		end)
+	end)
 
 	describe("the black box", function()
 		before_each(function()
@@ -251,9 +302,7 @@ describe("SGO DebugGM", function()
 				"tactic",
 			}, ON)
 			assert.same({
-				"buildersMeasure",
 				"buildersStats",
-				"buildingsMeasure",
 				"compositionStats",
 				"economyStats",
 				"event",

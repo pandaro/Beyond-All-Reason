@@ -469,10 +469,9 @@ end
 --hstatic=1/0 hexp=0/0 heco=2/0 ht2mex=1/1 ht2eco=0/0 ht2static=0/0 hcommander=0/0 commander=expansion" a minute: the
 --posts (0 if none), the helpers of level 1/2 of each (hexp: of all the expanders of level 1), what the commander does
 function BuildersTM:postsMinute(frame)
-	if not DebugGM.BLACKBOX or frame < self.postsFrame + Toolbox.MINUTE then
+	if not DebugGM.EachMinute(self, "postsFrame", frame) then
 		return
 	end
-	self.postsFrame = frame
 	local EXPANDERS, HELP = {}, { 0, 0 }
 	for _, builder in ipairs(self.LIST) do
 		if builder.post == "expansion" and levelOf(builder) == 1 then

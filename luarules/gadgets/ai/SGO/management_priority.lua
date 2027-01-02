@@ -140,10 +140,9 @@ function ManagementTM:priorityLines(army, economy, level)
 			DebugGM.BB(frame, self.teamId, "prioritychange", text)
 		end
 	end
-	if frame < self.priorityFrame + Toolbox.MINUTE then
+	if not DebugGM.EachMinute(self, "priorityFrame", frame) then
 		return
 	end
-	self.priorityFrame = frame
 	local share = army + economy > 0 and army / (army + economy) or PARITY
 	local text = string.format("army=%d economy=%d share=%.2f", army, economy, share)
 	for _, group in ipairs(GROUPS) do

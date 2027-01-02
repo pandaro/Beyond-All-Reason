@@ -363,8 +363,7 @@ function TacticTM:lineTurn()
 	self:fallenTurn()
 	self:lineCheck()
 	local frame = spGetGameFrame()
-	if frame >= self.areaFrame + Toolbox.MINUTE then
-		self.areaFrame = frame
+	if DebugGM.EachMinute(self, "areaFrame", frame) then
 		self:areaLine()
 	end
 end

@@ -953,10 +953,9 @@ end
 --signals of the boldness; the quotas of the team and of the alliance of mex and area (order 83), as
 --ControlAM has them (BoldOf); only with the black box (DebugGM.BLACKBOX)
 function TacticTM:boldnessLine(frame)
-	if not DebugGM.BLACKBOX or frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
+	if not DebugGM.EachMinute(self, "boldLineFrame", frame) then
 		return
 	end
-	self.boldLineFrame = frame
 	local controlam = self.ai.controlam
 	local B = controlam:BoldOf(self.teamId)
 	local text = "mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f boldness=%.2f"

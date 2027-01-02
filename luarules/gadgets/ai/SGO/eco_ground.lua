@@ -57,15 +57,14 @@ end
 --the objects of the map; in the black box, of one team for the alliance, how many, how many of them hold something (wrecks too) and the
 --milliseconds: "[SGO bb] <frame> <team> ground read=812 kept=790 ms=1.25"
 function EcoAM:readGround()
-	local start = DebugGM.BLACKBOX and Spring.GetTimerMicros() or nil
+	local start = DebugGM.Clock()
 	local FEATURES, kept = spGetAllFeatures() or {}, 0
 	for _, featureID in ipairs(FEATURES) do
 		kept = kept + (self:readObject(featureID) and 1 or 0)
 	end
 	local AI = self.ai.AIs and self.ai.AIs[1]
 	if start and AI then
-		local ms = Spring.DiffTimers(Spring.GetTimerMicros(), start, true, true)
-		local text = string.format("read=%d kept=%d ms=%.2f", #FEATURES, kept, ms)
+		local text = string.format("read=%d kept=%d ms=%.2f", #FEATURES, kept, (DebugGM.Since(start)))
 		DebugGM.BB(self.game:Frame(), AI.id, "ground", text)
 	end
 end

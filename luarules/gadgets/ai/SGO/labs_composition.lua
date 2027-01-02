@@ -123,7 +123,7 @@ function LabsTM:Choose(rec, purpose)
 	if air then
 		CANDIDATES, bombers = self:airArmy(rec.UNIT.defId, CANDIDATES)
 	end
-	local start = DebugGM.LINES.compositionStats and Spring.GetTimerMicros() or 0 ---@type any
+	local start = DebugGM.Clock(DebugGM.LINES.compositionStats)
 	local labX, _, labZ = spGetUnitPosition(rec.id)
 	if not labX then
 		return nil
@@ -154,15 +154,8 @@ function LabsTM:Choose(rec, purpose)
 	end
 	self:unreached(rec, purpose, false)
 	local count = self:CountOf(RECORD.UNIT)
-	if DebugGM.LINES.compositionStats then
-		self:unitLine(
-			rec,
-			purpose,
-			RECORD,
-			count,
-			CONSIDER,
-			Spring.DiffTimers(Spring.GetTimerMicros(), start, true, true)
-		)
+	if start then
+		self:unitLine(rec, purpose, RECORD, count, CONSIDER, (DebugGM.Since(start)))
 	end
 	return RECORD.UNIT.defId, count
 end

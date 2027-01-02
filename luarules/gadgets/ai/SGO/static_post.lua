@@ -18,7 +18,6 @@ local STATIC_VOTE = 1 --@tune 0 1 1: on; off the tower is the one of Vote, that 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight
-local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 
 function StaticTM:initPost()
 	self.STATIC_VOTE = STATIC_VOTE > 0 ---@type boolean
@@ -34,7 +33,7 @@ end
 
 --the vote (see the top) in VOTES, the best first: how many, all over 0
 function StaticTM:StaticVote(builder)
-	local start = DebugGM.BLACKBOX and spGetTimerMicros()
+	local start = DebugGM.Clock()
 	self.voteCount, self.voteStrong, self.voteLight, self.voteStatic = 0, 0, false, true
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not builderX then
@@ -65,7 +64,7 @@ function StaticTM:StaticVote(builder)
 	end
 	if start then
 		local TRY = self.TOWER_TRY
-		self.staticMs = spDiffTimers(spGetTimerMicros(), start, true, true)
+		self.staticMs = DebugGM.Since(start)
 		TRY.staticCalls, TRY.staticMs = TRY.staticCalls + 1, TRY.staticMs + self.staticMs
 	end
 	return self.voteCount

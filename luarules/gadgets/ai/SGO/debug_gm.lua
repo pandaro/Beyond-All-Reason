@@ -1,3 +1,5 @@
+shard_include("toolbox")
+
 DebugGM = class(Module) --the chat command that switches the drawings of the modules on and off while the game runs
 
 --the channel of every module that draws, by its internal name: the widget "Shard Help: Draw and timer"
@@ -53,9 +55,7 @@ DebugGM.LINES = {
 	tacticStats = false, --[SGO tactic], [SGO management] every choice, a summary; [SGO opening] (LabsTM, ManagementTM)
 	compositionStats = false, --[SGO composition] every unit chosen, with the time of the choice (LabsTM)
 	economyStats = false, --[SGO economy] every entry of the history, with the trends and the intents (EconomyTM, asked by ManagementTM)
-	buildersStats = false, --[SGO builders] what the builders did, every minute (BuildersTM)
-	buildersMeasure = false, --the milliseconds of the paths of the choice of the spots, in [SGO builders] (BuildersTM)
-	buildingsMeasure = false, --the milliseconds of the trap test, in [SGO builders] (BuildingsTM)
+	buildersStats = false, --[SGO builders] what the builders did, every minute (BuildersTM); its milliseconds with the black box
 	labsStats = false, --[SGO labs] what the labs did, every minute, with their events (LabsTM)
 	staticStats = false, --[SGO static] entries, weakest choke and breaches at 5, 10 and 20 minutes (StaticAM)
 	militaryStats = false, --[SGO military] a summary every minute (MilitaryTM)
@@ -102,6 +102,40 @@ end
 
 function DebugGM.BB(frame, team, kind, text) --a line of the black box
 	Spring.Echo(string.format("[SGO bb] %d %d %s %s", frame, team, kind, text))
+end
+
+--a line a minute: true if a minute passed since the frame in the field key of OWNER, or there is none, and then it is this
+--one; false with the black box off
+function DebugGM.EachMinute(OWNER, key, frame)
+	if not DebugGM.BLACKBOX or frame < (OWNER[key] or -math.huge) + Toolbox.MINUTE then
+		return false
+	end
+	OWNER[key] = frame
+	return true
+end
+
+-- the stopwatch: for the lines only, never read by a choice
+
+function DebugGM.Clock(on) --the clock now; nil with on false, or if it is not given with the black box off
+	if on == nil then
+		on = DebugGM.BLACKBOX
+	end
+	return on and Spring.GetTimerMicros() or nil
+end
+
+function DebugGM.Since(start) --the milliseconds since start (Clock), and the clock now
+	local now = Spring.GetTimerMicros()
+	return Spring.DiffTimers(now, start, true, true), now
+end
+
+--the milliseconds since start summed in key of SUMS, and the clock now; nil with no start
+function DebugGM.Lap(SUMS, key, start)
+	if not start then
+		return nil
+	end
+	local ms, now = DebugGM.Since(start)
+	SUMS[key] = SUMS[key] + ms
+	return now
 end
 
 --the frame of "<frame>:quitforce" in the debug commands of the game, nil if none: the timed games end there with no

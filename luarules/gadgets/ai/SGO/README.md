@@ -559,8 +559,7 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `tacticStats` | `[SGO tactic]`, `[SGO management]`, `[SGO opening]` | every choice made for a builder or a lab, a summary every minute | no |
 | `compositionStats` | `[SGO composition]` | every unit chosen | no |
 | `economyStats` | `[SGO economy]` | every entry of the history of `EconomyTM`; `ManagementTM` asks for it, with what the builders do | no |
-| `buildersStats` | `[SGO builders]` | what the builders did, every minute | no |
-| `buildersMeasure`, `buildingsMeasure` | `[SGO builders]` | milliseconds of the choice of spots and of the trap test, in the line of `buildersStats`: they need it on too | no |
+| `buildersStats` | `[SGO builders]` | what the builders did, every minute; the milliseconds of the choice of spots and of the trap test only with the black box on too | no |
 | `labsStats` | `[SGO labs]` | what the labs did, every minute | no |
 | `staticStats` | `[SGO static]` | entries, weakest choke, breaches at 5, 10 and 20 minutes | no |
 | `militaryStats` | `[SGO military]` | a summary every minute | no |

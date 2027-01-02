@@ -13,7 +13,6 @@ local NANO_SEEN = {} ---@type table<integer, true?> the cells looked at by nanoC
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
-local spGetTimerMicros, spDiffTimers = Spring.GetTimerMicros, Spring.DiffTimers
 
 --the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
 --the radar first (order 54: with the breach open almost always it would do nothing else); the radar, whatever the
@@ -25,9 +24,9 @@ function BuildersTM:staticJob(builder)
 		self:staticLine(builder, "antiair")
 		return true
 	end
-	local start = self:clock()
+	local start = DebugGM.Clock()
 	local nano = self:frontNano(builder)
-	self:lap("nano", start)
+	DebugGM.Lap(self.TURN_MS, "nano", start)
 	if nano then
 		self:staticLine(builder, "frontnano")
 		return true
@@ -191,9 +190,9 @@ end
 
 --the tower of the place won by the army (StaticTM:PushTower) at x, z made by the builder (victoryTower): true if taken
 function BuildersTM:mexTower(builder, x, z)
-	local start = self:clock()
+	local start = DebugGM.Clock()
 	local key, defID, placeX, placeZ = self.ai.statictm:PushTower(builder, x, z)
-	self:lap("pair", start)
+	DebugGM.Lap(self.TURN_MS, "pair", start)
 	if not key then
 		return false
 	end
@@ -203,9 +202,9 @@ end
 
 --the big tower left alone (resumeTower), else the tower of StaticTM:LineTower, made by the builder: true if taken
 function BuildersTM:frontTower(builder, urgent)
-	local start = self:clock()
+	local start = DebugGM.Clock()
 	local resumed = self:resumeTower(builder)
-	self:lap("resume", start)
+	DebugGM.Lap(self.TURN_MS, "resume", start)
 	if resumed then
 		return true
 	end
@@ -234,7 +233,7 @@ function BuildersTM:gunJob(builder, kind)
 	if not defID then
 		return false
 	end
-	local start = self:clock()
+	local start = DebugGM.Clock()
 	self.ai.buildingstm:LastChoice(0)
 	local key, x, z, metal = self.ai.statictm:GunPlace(builder, defID)
 	if not key then
@@ -245,16 +244,7 @@ function BuildersTM:gunJob(builder, kind)
 	if start then
 		local text = "unit=%d level=%d def=%s x=%d z=%d metal=%d ms=%.2f"
 		local level, name = LotsGM.IsAdvanced(builder.UNIT) and 2 or 1, self.ai.armygm.DEFS[defID].name
-		text = string.format(
-			text,
-			builder.id,
-			level,
-			name,
-			x,
-			z,
-			metal,
-			spDiffTimers(spGetTimerMicros(), start, true, true)
-		)
+		text = string.format(text, builder.id, level, name, x, z, metal, (DebugGM.Since(start)))
 		DebugGM.BB(spGetGameFrame(), self.teamId, "plasma", text)
 	end
 	return true

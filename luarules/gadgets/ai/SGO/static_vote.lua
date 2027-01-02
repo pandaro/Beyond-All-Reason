@@ -59,7 +59,7 @@ function StaticTM:initVote() --tables used again by every vote
 	--strong (order 46): the cells left by the balance; tower, mobile, road: why unsafe (ControlAM:SafeTo)
 	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, number>
 	self.TOWER_TRY.tower, self.TOWER_TRY.mobile, self.TOWER_TRY.road = 0, 0, 0
-	--its milliseconds (lap): in the vote, in the roads, in the places, and of the longest call
+	--its milliseconds (DebugGM.Lap): in the vote, in the roads, in the places, and of the longest call
 	self.TOWER_TRY.voteMs, self.TOWER_TRY.safeMs, self.TOWER_TRY.placeMs, self.TOWER_TRY.maxMs = 0, 0, 0, 0
 	self.TOWER_TRY.staticCalls, self.TOWER_TRY.staticMs = 0, 0 --the calls of StaticVote and their milliseconds, in voteMs too
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
@@ -595,10 +595,9 @@ end
 --(order 45; strong by cell, order 46); tower, mobile and road say why unsafe, and make it; then the milliseconds in the
 --vote, in the roads and in the places, and of the longest call; the calls of StaticVote and their milliseconds, in vote_ms too
 function StaticTM:lookLine(frame)
-	if not DebugGM.BLACKBOX or frame < self.lookFrame + Toolbox.MINUTE then
+	if not DebugGM.EachMinute(self, "lookFrame", frame) then
 		return
 	end
-	self.lookFrame = frame
 	local BREACH = self.ai.staticam:OpenBreach(self.teamId)
 	local CHOKES = self.ai.staticam:OpenChokes(self.teamId)
 	local text = string.format(
