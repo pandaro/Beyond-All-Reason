@@ -2003,7 +2003,7 @@ function BuildersTM:tried(start) --a builder looked for a job in the turn, since
 end
 
 --every minute with no lab of ours: "[SGO bb] <frame> <team> nolab over=yes missing=lab noplace=lab why=nolab makes=no
---builders=0 job=tide failed=3 cells=1": what the opening says, if a lab is to be made (LabsTM:T1Again) and a builder can
+--builders=0 job=tide badplaces=3 cells=1": what the opening says, if a lab is to be made (LabsTM:T1Again) and a builder can
 --(MakesLab), the job of the commander (none: dead), the places where an order failed, the cells opened for a lab
 function BuildersTM:noLabLine(frame)
 	if next(self.ai.labstm:Labs()) then
@@ -2021,7 +2021,7 @@ function BuildersTM:noLabLine(frame)
 	local _, alive = self:LegalBuilders()
 	local B = self:Commander()
 	local text = string.format(
-		"over=%s missing=%s noplace=%s why=%s makes=%s builders=%d job=%s failed=%d cells=%d",
+		"over=%s missing=%s noplace=%s why=%s makes=%s builders=%d job=%s badplaces=%d cells=%d",
 		managementtm:OpeningOver() and "yes" or "no",
 		managementtm:missingText(),
 		managementtm:NoPlaceText(),
@@ -2639,7 +2639,7 @@ function BuildersTM:writeStats(frame)
 			"[SGO builders] team=%d frame=%d side=%s lab=%s mex=%d+%d solar=%s wind=%s tide=%s storage=%s"
 				.. " mstorage=%s converter=%s radar=%s nano=%s llt=%s"
 				.. " builders=%d working=%d waiting=%d helping=%d on=%s idle_lines=%d left_help=%d"
-				.. " idle=%d in_flight=%d failed=%d stalled=%d exits=%d floods=%d skipped=%d flood_ms=%.3f paths=%d"
+				.. " idle=%d in_flight=%d badplaces=%d stalled=%d exits=%d floods=%d skipped=%d flood_ms=%.3f paths=%d"
 				.. " path_ms=%.3f road_differs=%d trapped=%s eco=%s",
 			self.teamId,
 			frame,

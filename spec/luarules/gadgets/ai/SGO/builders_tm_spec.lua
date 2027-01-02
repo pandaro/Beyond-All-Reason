@@ -5822,6 +5822,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.truthy(
 				world.echoes[1]:find(" nolab over=%a+ missing=%S+ noplace=%S+ why=%a+ makes=%a+ builders=%d+ job=")
 			)
+			builderstm:writeStats(1800)
+			assert.equal(2, #world.echoes)
+			assert.truthy(world.echoes[2]:find("^%[SGO builders%] "))
+			for _, line in ipairs(world.echoes) do
+				assert.truthy(line:find(" badplaces=%d+ "))
+				assert.is_nil(line:find("failed", 1, true)) -- the suite counts a line with this word as an error
+			end
 		end)
 
 		it("writes a line buildms a minute with the sums, then they start from zero", function()
