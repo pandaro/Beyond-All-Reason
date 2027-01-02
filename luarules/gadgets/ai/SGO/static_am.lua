@@ -83,6 +83,7 @@ function StaticAM:Init()
 	--the free paths (order 54): the closed cells now and the ones of the last paths, by cell and in a list
 	self.CLOSED, self.NEXT_CLOSED = grid:NewDense(), grid:NewDense()
 	self.CLOSED_LIST, self.NEXT_CLOSED_LIST = {}, {} ---@type integer[], integer[]
+	self.closedBases = nil ---@type integer? the version of our bases they are out of
 	self.FREE = {} ---@type table<integer, integer[]?> base target cell -> its free path from the entry, the entry first
 	self.freeStale = true ---@type boolean the free paths are to make again
 	self.freeSearches = 0 ---@type integer
@@ -101,11 +102,11 @@ function StaticAM:Update()
 		if self:entriesDue() then
 			self:lookEntries(GROUND)
 		end
-		self:shutCells()
-		if self:closedChanged() or self.freeStale then
+		local shut = self:shutCells()
+		if self:closedChanged(shut) or self.freeStale then
 			self:freePaths(GROUND)
 		end
-		self:reachLook(GROUND)
+		self:reachLook(GROUND, shut)
 	end
 	self:stats()
 	self:DrawDebug()
@@ -506,8 +507,14 @@ end
 -- the free paths (order 54, see the top)
 
 --the closed cells in NEXT_CLOSED: the cells in the range of the towers (SHUT_LIST, made just before by shutCells) out of
---the bases as they are now; true if they are not the ones of the last free paths, and then they are
-function StaticAM:closedChanged()
+--the bases as they are now; true if they are not the ones of the last free paths, and then they are. shut: those cells
+--changed (shutCells): if not, and the bases are where they were, nothing did
+function StaticAM:closedChanged(shut)
+	local bases = self.ai.alliesam:BaseVersion()
+	if not shut and bases == self.closedBases then
+		return false
+	end
+	self.closedBases = bases
 	local NEXT, LIST = self.NEXT_CLOSED, self.NEXT_CLOSED_LIST
 	for n = #LIST, 1, -1 do
 		NEXT:Set(LIST[n], 0)

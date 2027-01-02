@@ -495,6 +495,7 @@ function ControlAM:initQuota()
 	self.ENEMY_SOURCES = { count = -1, at = 0, changed = false } ---@type table
 	self.HELD = {} ---@type boolean[] cell -> it is held
 	self.LANE_CODE = {} ---@type table<integer, integer[]> team -> cell -> 0 out, 1 its, 2 of another on its border, 3 its on the border
+	self.laneVersion = 0 ---@type integer another number when the territory is made again (lanes)
 	self.TEAM_CELLS, self.TEAM_BORDER = {}, {} ---@type table<integer, integer>, table<integer, integer> held, of a bot
 	self.HOLD_MEX, self.HOLD_AREA = {}, {} ---@type table<integer, number>, table<integer, number> team -> held
 	self.AREA_TEAM = {} ---@type (integer|false)[] cell -> the team it counts for in HOLD_AREA, false for none
@@ -623,6 +624,7 @@ end
 
 --the cells of every lane (see the top), its border with the other teams, and the cells held of a bot of each
 function ControlAM:lanes()
+	self.laneVersion = self.laneVersion % Toolbox.MAX_VERSION + 1
 	local grid, LABEL, HELD, CODES = self.ai.gridgm, self.LABEL, self.HELD, self.LANE_CODE
 	local NETWORKS, CELLS, BORDER = self.ai.mapgm.NETWORKS[QUOTA_FOOT], self.TEAM_CELLS, self.TEAM_BORDER
 	for team, CODE in pairs(CODES) do
@@ -703,6 +705,11 @@ function ControlAM:LaneCode(team, i)
 	self:territoryCheck()
 	local CODE = self.LANE_CODE[team]
 	return CODE and CODE[i] or 0
+end
+
+function ControlAM:LaneVersion() --another number when a LaneCode may be another
+	self:territoryCheck()
+	return self.laneVersion
 end
 
 function ControlAM:Held(i) --the closest building of the cell is of the alliance, not of the enemy

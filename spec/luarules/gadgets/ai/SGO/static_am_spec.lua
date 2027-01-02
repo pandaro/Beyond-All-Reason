@@ -82,9 +82,13 @@ describe("SGO StaticAM", function()
 		ally.alliesam = {
 			COVER = { G = world.grid:NewDense() },
 			coverVersion = 0,
+			towerVersion = 0 / 0, -- equal to nothing: the towers change with no event here
+			baseVersion = 0,
 			TEAMS = { OURS, 2 },
 			STARTS = {},
 			BASES = {},
+			BASE_X = {},
+			BASE_Z = {},
 			FIXED = { [OURS] = {}, [2] = {} },
 			START_SEEN = { [OURS] = true, [2] = true },
 			DEAD = {},
@@ -126,7 +130,16 @@ describe("SGO StaticAM", function()
 		SgoAlly.add(world, "path_gm", "PathGM")
 		world.env.VFS.Include("luarules/gadgets/ai/SGO/allies_am.lua")
 		-- the real ones: the cover on towers and PROMISE_OF, the bases on STARTS and FIXED
-		for _, name in ipairs({ "TeamCovers", "Planned", "Covered", "Base", "ClosestBase", "toBase", "offBase" }) do
+		for _, name in ipairs({
+			"TeamCovers",
+			"Planned",
+			"Covered",
+			"Base",
+			"BaseVersion",
+			"ClosestBase",
+			"toBase",
+			"offBase",
+		}) do
 			ally.alliesam[name] = world.env.AlliesAM[name]
 		end
 		ally.alliesam.ai = ally

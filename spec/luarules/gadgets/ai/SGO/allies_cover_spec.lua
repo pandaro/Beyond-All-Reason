@@ -209,8 +209,8 @@ describe("SGO AlliesAM, the cover", function()
 		local turret, POS = world.ids.turret, world.grid.CELLS[LAND].POS
 		world.DEFS[turret].category = "turret"
 		world.env.VFS.Include("luarules/gadgets/ai/SGO/static_am.lua")
-		local staticam = { SHUT = world.grid:NewDense(0), SHUT_LIST = {}, ai = world.ally }
-		setmetatable(staticam, { __index = world.env.StaticAM })
+		local staticam = setmetatable({ ai = world.ally }, { __index = world.env.StaticAM })
+		staticam:initReach()
 		world.ally.alliesam = alliesam
 		local function defends() -- by cell: COVER (ControlAM:TerritoryAt), CellDefence, Covered (OpenBreach, OpenChokes)...
 			local SEEN = { version = alliesam.coverVersion, told = #world.changed, turrets = #alliesam.TURRET_LIST }

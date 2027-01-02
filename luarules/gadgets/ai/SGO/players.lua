@@ -75,6 +75,8 @@ function Players:initPlayers(TEAMS) --a card for every team
 	self.START_SEEN = {} ---@type table<integer, true?> team -> the place of its start was in our sight (lookStarts)
 	self.BASES = {} ---@type table<integer, table?> team -> { x, z }, its base; nil: to be made again (Base)
 	self.DEAD = {} ---@type table<integer, true?> team -> it is dead (lookDead); never false
+	self.BASE_X, self.BASE_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> as BaseVersion saw it
+	self.baseVersion = 0 ---@type integer
 	self.LIVING_DEF = {} ---@type table<integer, integer?> team -> the type that kept it alive at the last look (hasLiving)
 	local dealt = startsDealt()
 	for _, teamId in ipairs(TEAMS) do
@@ -234,6 +236,21 @@ function Players:Base(team)
 		self.BASES[team] = BASE
 	end
 	return BASE.x, BASE.z
+end
+
+function Players:BaseVersion() --another number when the base of a team alive is not where it was, or there is another one
+	local XS, ZS = self.BASE_X, self.BASE_Z
+	for team in pairs(self.STARTS) do
+		local x, z = nil, nil ---@type number?, number?
+		if not self.DEAD[team] then
+			x, z = self:Base(team)
+		end
+		if x ~= XS[team] or z ~= ZS[team] then
+			XS[team], ZS[team] = x, z
+			self.baseVersion = self.baseVersion % Toolbox.MAX_VERSION + 1
+		end
+	end
+	return self.baseVersion
 end
 
 --the base of a team alive closest to x, z: its x, z, and that distance squared; nil if none is known

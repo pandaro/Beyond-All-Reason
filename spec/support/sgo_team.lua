@@ -922,6 +922,7 @@ local function withOpen(world, ai, STATIC)
 	end
 	borrow(STATIC, world.env.StaticAM, { "initOpen", "OpenBreach", "breachPart", "OpenChokes" })
 	STATIC.ai = ai
+	STATIC.kept, STATIC.keep = world.env.StaticAM.kept, world.env.StaticAM.keep
 	STATIC:initOpen()
 	return STATIC
 end
@@ -1072,6 +1073,10 @@ local function newAI(world)
 	ai.alliesam = {
 		-- the cover of the land of the turrets of the alliance: world.cover (cell -> metal)
 		coverVersion = 0,
+		towerVersion = 0 / 0, -- equal to nothing: the specs change the towers with no event
+		BaseVersion = function()
+			return 0
+		end,
 		COVER = {
 			G = {
 				Get = function(_, i)

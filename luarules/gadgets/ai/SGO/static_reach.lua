@@ -3,16 +3,20 @@
 --finished, under way or promised (shutCells); the free paths take of them the ones out of the bases (closedChanged).
 --From the bases of the enemy teams alive (Players:Base; without them, the mirror of our bases through the middle of the
 --map, as the line), the cells a bot reaches without entering a closed cell: reached (Reached, the light of a spot).
---Made again only when the closed cells or the cells of those bases (REACH_FROM) change
+--Made again only when the closed cells or the cells of those bases (REACH_FROM) change; the closed cells only when a tower
+--or a promise of one came or went (AlliesAM.towerVersion)
 
 local TURRET_KEY = "turret"
 
 function StaticAM:initReach()
 	local grid = self.ai.gridgm
 	self.SHUT, self.SHUT_LIST = grid:NewDense(), {} ---@type table, integer[] the closed cells
+	self.OLD_SHUT, self.OLD_SHUT_LIST = grid:NewDense(), {} ---@type table, integer[] before they were drawn last
+	self.shutVersion = nil ---@type integer? the one of the towers they are drawn from
 	self.REACH_FROM = {} ---@type integer[] the enemy bases, or the mirror of our bases, cells of the ground
-	self.OLD_SHUT, self.OLD_FROM = {}, {} ---@type integer[], integer[] of the last look
+	self.OLD_FROM = {} ---@type integer[] of the last look
 	self.REACHED, self.REACHED_LIST = grid:NewDense(), {} ---@type table, integer[]
+	self.reachVersion = 0 ---@type integer another number when they are made again
 end
 
 --a bot comes to the cell i from the enemy bases without entering a closed cell (see the top)
@@ -55,18 +59,25 @@ local function unmark(LAYER, LIST)
 	end
 end
 
---every turn, after reachFrom and shutCells: with the bases or the closed cells changed the reached cells again
-function StaticAM:reachLook(GROUND)
-	if not sameList(self.SHUT_LIST, self.OLD_SHUT) or not sameList(self.REACH_FROM, self.OLD_FROM) then
-		copy(self.SHUT_LIST, self.OLD_SHUT)
+--every turn, after reachFrom and shutCells, that says if the closed cells changed: with them or the bases changed the
+--reached cells again
+function StaticAM:reachLook(GROUND, shut)
+	if shut or not sameList(self.REACH_FROM, self.OLD_FROM) then
 		copy(self.REACH_FROM, self.OLD_FROM)
 		self:reach(GROUND)
 	end
 end
 
---every turn, before closedChanged and reachLook: the closed cells in SHUT, SHUT_LIST (see the top)
+--every turn, before closedChanged and reachLook: the closed cells in SHUT, SHUT_LIST (see the top); true if they are not
+--the ones of before
 function StaticAM:shutCells()
-	local SHUT, LIST, alliesam = self.SHUT, self.SHUT_LIST, self.ai.alliesam
+	local alliesam = self.ai.alliesam
+	if alliesam.towerVersion == self.shutVersion then
+		return false
+	end
+	self.shutVersion = alliesam.towerVersion
+	local OLD, OLD_LIST, SHUT, LIST = self.SHUT, self.SHUT_LIST, self.OLD_SHUT, self.OLD_SHUT_LIST
+	self.SHUT, self.SHUT_LIST, self.OLD_SHUT, self.OLD_SHUT_LIST = SHUT, LIST, OLD, OLD_LIST
 	unmark(SHUT, LIST)
 	for _, team in ipairs(alliesam.TEAMS) do
 		for _, CARD in ipairs(alliesam:List(team, TURRET_KEY)) do
@@ -81,7 +92,11 @@ function StaticAM:shutCells()
 			self:shut(PROMISE.x, PROMISE.z, DEFS[PROMISE.tower].RANGE.G or 0)
 		end
 	end
-	table.sort(LIST)
+	local changed = #LIST ~= #OLD_LIST
+	for n = 1, #LIST do
+		changed = changed or OLD:Get(LIST[n]) == 0
+	end
+	return changed
 end
 
 function StaticAM:shut(x, z, range) --the cells whose centre is within range of x, z
@@ -136,6 +151,7 @@ end
 
 function StaticAM:reach(GROUND) --the cells reached from the enemy bases (see the top)
 	local REACHED, LIST = self.REACHED, self.REACHED_LIST
+	self.reachVersion = self.reachVersion % Toolbox.MAX_VERSION + 1
 	unmark(REACHED, LIST)
 	local pathgm = self.ai.pathgm
 	local ORDER = pathgm.ORDER

@@ -177,6 +177,8 @@ function AlliesAM:register()
 	self.KEYS_OF = {} ---@type table<integer, string[]> unit def ID -> the keys of its lists
 	self.PROMISES = {} ---@type table<integer, table[]?> cell -> the places promised to builders there (Promise)
 	self.PROMISE_OF = {} ---@type table<integer, table?> builder unit ID -> its promise (StaticAM reads the towers)
+	--another number when a tower (the key turret), built or under way, or a promise of one comes or goes, for StaticAM
+	self.towerVersion = 0 ---@type integer
 	self.round = 1 ---@type integer the rounds of the counts, from 1
 	self.NEAR_X, self.NEAR_Z, self.NEAR_M = {}, {}, {} ---@type number[], number[], number[] of the last Near
 	self.NEAR_HX, self.NEAR_HZ = {}, {} ---@type number[], number[] the half sides of their footprints; 0 for a mobile unit
@@ -221,6 +223,10 @@ local function unlinkKey(TEAM_LISTS, key, CARD)
 	CARD.SLOTS[key] = nil
 end
 
+function AlliesAM:towersChanged()
+	self.towerVersion = self.towerVersion % Toolbox.MAX_VERSION + 1
+end
+
 function AlliesAM:linkTeam(CARD) --in the lists of its team
 	local TEAM_LISTS = self.LISTS[CARD.team]
 	for _, key in ipairs(self:keysOf(CARD.UNIT)) do
@@ -229,11 +235,17 @@ function AlliesAM:linkTeam(CARD) --in the lists of its team
 	if not CARD.finished then
 		linkKey(TEAM_LISTS, "UNFINISHED", CARD)
 	end
+	if CARD.SLOTS.turret then
+		self:towersChanged()
+	end
 	self:toBase(CARD.team, CARD.id, CARD.UNIT, CARD.x, CARD.z)
 end
 
 function AlliesAM:unlinkTeam(CARD)
 	local TEAM_LISTS = self.LISTS[CARD.team]
+	if CARD.SLOTS.turret then
+		self:towersChanged()
+	end
 	for _, key in ipairs(self:keysOf(CARD.UNIT)) do
 		unlinkKey(TEAM_LISTS, key, CARD)
 	end
@@ -603,6 +615,9 @@ function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ, arrive, tower, 
 	self.PROMISES[i] = LIST
 	link(LIST, PROMISE, "cellSlot")
 	self.PROMISE_OF[builderID] = PROMISE
+	if PROMISE.tower then
+		self:towersChanged()
+	end
 end
 
 function AlliesAM:Unpromise(builderID)
@@ -610,6 +625,9 @@ function AlliesAM:Unpromise(builderID)
 	if PROMISE then
 		unlink(self.PROMISES[PROMISE.INDEX], PROMISE, "cellSlot")
 		self.PROMISE_OF[builderID] = nil
+		if PROMISE.tower then
+			self:towersChanged()
+		end
 	end
 end
 
