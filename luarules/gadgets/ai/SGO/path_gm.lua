@@ -31,7 +31,7 @@ function PathGM:Init()
 	self.sideZ = grid.gridSideZ ---@type integer a step of this many indexes is a straight one on X
 	self.DISTANCE = {} ---@type table<integer, number> index -> the length of the path from the sources, FAR if there is none
 	self.FROM = {} ---@type table<integer, integer> index -> the cell before in the path, 0 in the sources
-	self.ORDER = {} ---@type table<integer, integer> the cells reached by Dijkstra, the closest first
+	self.ORDER = {} ---@type table<integer, integer> the nodes done by the last search (spread), the closest first
 	self.ESTIMATE = {} ---@type table<integer, number> index -> what A* reckons is left to the end, for the cells it reached
 	self.TOUCHED = {} ---@type table<integer, integer> the cells with a distance, back to FAR at the next search
 	self.touched = 0 ---@type integer how many
@@ -99,89 +99,84 @@ function PathGM:push(i, key, distance, from) --in the bucket of key, with its di
 	self.DISTANCE[i], self.FROM[i] = distance, from
 end
 
---the shortest paths from the cells SOURCES to all the others, on the steps of LINKS (index -> the cells one step from it),
---with COSTS (a dense layer of integers from 0, nil for none) added to every step into a cell; of two paths as long, the
---one by the lowest index. CLOSED (a dense layer, nil for none): a cell over 0 is never entered, nor a source (order 54).
---How many cells it reached: they are the first ones of ORDER
-function PathGM:Dijkstra(LINKS, SOURCES, COSTS, CLOSED)
-	local VALUES, SHUT = COSTS and COSTS.VALUES, CLOSED and CLOSED.VALUES
-	self:reset(DIAGONAL + 1 + (COSTS and COSTS:Max() or 0))
-	for _, i in ipairs(SOURCES) do
-		if self.DISTANCE[i] == FAR and not (SHUT and SHUT[i] > 0) then --a source can be there twice
+function PathGM:start(steps, COSTS) --a search whose keys grow by so many steps and a cost at most; the values of COSTS
+	self:reset(steps * DIAGONAL + 1 + (COSTS and COSTS:Max() or 0))
+	self.endX, self.endZ = nil, nil ---@type integer?, integer? of the end, for the estimate
+	return COSTS and COSTS.VALUES
+end
+
+function PathGM:sources(NODES, SHUT) --the search goes from all of them, but the closed ones; one can be there twice
+	for _, i in ipairs(NODES) do
+		if self.DISTANCE[i] == FAR and not (SHUT and SHUT[i] > 0) then
+			self.ESTIMATE[i] = 0
 			self:push(i, 0, 0, 0)
 		end
 	end
-	local n, distance, empty = 0, 0, 0
-	while empty < self.ring do --after as many empty buckets in a row there is nothing: no step is longer
-		local before = n
-		n = self:lookBucket(LINKS, distance, n, VALUES, SHUT)
-		empty = n > before and 0 or empty + 1
-		distance = distance + 1
-	end
-	return n
 end
 
-function PathGM:lookBucket(LINKS, distance, n, COSTS, SHUT) --the cells at this distance, in order after the n-th; the last
-	local slot = distance % self.ring
-	local bucket, count = self.BUCKETS[slot], self.COUNTS[slot]
-	local DISTANCE, ORDER = self.DISTANCE, self.ORDER
-	self.COUNTS[slot] = 0
-	for k = 1, count do
-		local i = bucket[k]
-		if DISTANCE[i] == distance then --not if a shorter path was found after
-			n = n + 1
-			ORDER[n] = i
-			self:relax(i, LINKS[i], distance, COSTS, SHUT)
+--the search, the one of all: on the steps of NEAR (node -> the nodes one step from it) from the nodes pushed, the first at
+--key, distance and estimate together, until the node to leaves its bucket (true) or nothing is left (false; to = 0: no
+--end). COSTS and SHUT, by cell, are values of dense layers, nil for none; CELL gives the cell of every node, nil if the
+--nodes are cells. The nodes done are the first self.done of ORDER
+function PathGM:spread(NEAR, key, to, COSTS, CELL, SHUT)
+	local empty, ring, COUNTS = 0, self.ring, self.COUNTS
+	self.done = 0 ---@type integer
+	while empty < ring do --after as many empty buckets in a row there is nothing: no step is longer
+		local before = self.done
+		if COUNTS[key % ring] > 0 and self:look(NEAR, key, to, COSTS, CELL, SHUT) then
+			return true
 		end
+		empty = self.done > before and 0 or empty + 1
+		key = key + 1
 	end
-	return n
+	return false
+end
+
+--the nodes with this distance and estimate, the ones that come in meanwhile too; true when it is the end
+function PathGM:look(NEAR, key, to, COSTS, CELL, SHUT)
+	local slot = key % self.ring
+	local bucket, COUNTS = self.BUCKETS[slot], self.COUNTS
+	local DISTANCE, ESTIMATE, ORDER = self.DISTANCE, self.ESTIMATE, self.ORDER
+	local done, k = self.done, 1
+	while k <= COUNTS[slot] do
+		local i = bucket[k]
+		if DISTANCE[i] + ESTIMATE[i] == key then --not if a shorter path was found after
+			if i == to then
+				return true
+			end
+			done = done + 1
+			ORDER[done] = i
+			self:relax(NEAR[i], i, COSTS, CELL, SHUT)
+		end
+		k = k + 1
+	end
+	COUNTS[slot] = 0
+	self.done = done
+	return false
 end
 
 --a step of j - i indexes is straight if it is 1 or sideZ: the cells are next to each other
-function PathGM:relax(i, list, distance, COSTS, SHUT)
-	local DISTANCE, FROM, sideZ = self.DISTANCE, self.FROM, self.sideZ
-	for k = 1, #list do
-		local j = list[k]
-		if not (SHUT and SHUT[j] > 0) then
-			local step = j - i
+function PathGM:relax(near, i, COSTS, CELL, SHUT)
+	local DISTANCE, FROM, ESTIMATE, sideZ = self.DISTANCE, self.FROM, self.ESTIMATE, self.sideZ
+	local distance = DISTANCE[i]
+	local cell = CELL and CELL[i] or i
+	for k = 1, #near do
+		local j = near[k]
+		local nextCell = CELL and CELL[j] or j
+		if not (SHUT and SHUT[nextCell] > 0) then
+			local step = nextCell - cell
 			local straight = step == 1 or step == -1 or step == sideZ or step == -sideZ
-			local next = distance + (straight and STRAIGHT or DIAGONAL) + (COSTS and COSTS[j] or 0)
-			if next < DISTANCE[j] then
-				self:push(j, next, next, i)
-			elseif next == DISTANCE[j] and i < FROM[j] then --of two paths as long, the one by the lowest index
+			local next = distance + (straight and STRAIGHT or DIAGONAL) + (COSTS and COSTS[nextCell] or 0)
+			local before = DISTANCE[j]
+			if next < before then
+				if before == FAR then
+					ESTIMATE[j] = self:estimate(nextCell)
+				end
+				self:push(j, next + ESTIMATE[j], next, i)
+			elseif next == before and i < FROM[j] then --of two paths as long, the one by the lowest index
 				FROM[j] = i
 			end
 		end
-	end
-end
-
---the shortest path from the node from to the node to on the steps of NEAR (node -> the nodes one step from it), with
---COSTS as Dijkstra: its length, nil if there is none. CELL gives the cell of every node, nil if the nodes are cells;
---no step stays in a cell. FROM gives its nodes back from to.
---The estimate is the path on a grid with no walls: never longer than the true one, and it changes by no more than a step
---at a step. So a node is done when it leaves its bucket, and from a node to the next one distance and estimate together
---grow by two steps and the cost at most: the buckets of the circle.
---With to = 0 there is no end: every node that can be reached is done, with an estimate of 0, and it gives nil (Fan)
----@return number?
-function PathGM:AStar(NEAR, from, to, COSTS, CELL)
-	local VALUES = COSTS and COSTS.VALUES
-	self:reset(2 * DIAGONAL + 1 + (COSTS and COSTS:Max() or 0))
-	self.endX, self.endZ = nil, nil ---@type integer?, integer?
-	if to > 0 then
-		self.endX, self.endZ = self.ai.gridgm:IndexToGrid(CELL and CELL[to] or to)
-	end
-	local estimate = self:estimate(CELL and CELL[from] or from)
-	self.ESTIMATE[from] = estimate
-	self:push(from, estimate, 0, 0)
-	local key, empty, ring, COUNTS = estimate, 0, self.ring, self.COUNTS
-	while empty < ring do
-		local slot = key % ring
-		local done = COUNTS[slot] > 0 and self:lookStar(NEAR, key, to, VALUES, CELL) or 0
-		if done < 0 then
-			return self.DISTANCE[to]
-		end
-		empty = done > 0 and 0 or empty + 1
-		key = key + 1
 	end
 end
 
@@ -194,47 +189,34 @@ function PathGM:estimate(i) --of the path from the cell i to the end of A*, 0 wi
 	return STRAIGHT * math.max(dX, dZ) + (DIAGONAL - STRAIGHT) * math.min(dX, dZ)
 end
 
---the nodes with this distance and estimate, the ones that come in meanwhile too: how many, -1 when it is the end
-function PathGM:lookStar(NEAR, key, to, COSTS, CELL)
-	local slot = key % self.ring
-	local bucket, COUNTS = self.BUCKETS[slot], self.COUNTS
-	local DISTANCE, ESTIMATE = self.DISTANCE, self.ESTIMATE
-	local done, k = 0, 1
-	while k <= COUNTS[slot] do
-		local i = bucket[k]
-		if DISTANCE[i] + ESTIMATE[i] == key then --not if a shorter path was found after
-			if i == to then
-				return -1
-			end
-			done = done + 1
-			self:relaxStar(NEAR[i], i, COSTS, CELL)
-		end
-		k = k + 1
-	end
-	COUNTS[slot] = 0
-	return done
+--the shortest paths from the cells SOURCES to all the others, on the steps of LINKS (index -> the cells one step from it),
+--with COSTS (a dense layer of integers from 0, nil for none) added to every step into a cell; of two paths as long, the
+--one by the lowest index. CLOSED (a dense layer, nil for none): a cell over 0 is never entered, nor a source (order 54).
+--How many cells it reached: they are the first ones of ORDER
+function PathGM:Dijkstra(LINKS, SOURCES, COSTS, CLOSED)
+	local VALUES, SHUT = self:start(1, COSTS), CLOSED and CLOSED.VALUES
+	self:sources(SOURCES, SHUT)
+	self:spread(LINKS, 0, 0, VALUES, nil, SHUT)
+	return self.done
 end
 
-function PathGM:relaxStar(near, i, COSTS, CELL)
-	local DISTANCE, FROM, ESTIMATE, sideZ = self.DISTANCE, self.FROM, self.ESTIMATE, self.sideZ
-	local distance = DISTANCE[i]
-	local cell = CELL and CELL[i] or i
-	for k = 1, #near do
-		local j = near[k]
-		local nextCell = CELL and CELL[j] or j
-		local step = nextCell - cell
-		local straight = step == 1 or step == -1 or step == sideZ or step == -sideZ
-		local next = distance + (straight and STRAIGHT or DIAGONAL) + (COSTS and COSTS[nextCell] or 0)
-		local before = DISTANCE[j]
-		if next < before then
-			if before == FAR then
-				ESTIMATE[j] = self:estimate(nextCell)
-			end
-			self:push(j, next + ESTIMATE[j], next, i)
-		elseif next == before and i < FROM[j] then --of two paths as long, the one by the lowest index
-			FROM[j] = i
-		end
+--the shortest path from the node from to the node to on the steps of NEAR (node -> the nodes one step from it), with
+--COSTS as Dijkstra: its length, nil if there is none. CELL gives the cell of every node, nil if the nodes are cells;
+--no step stays in a cell. FROM gives its nodes back from to.
+--The estimate is the path on a grid with no walls: never longer than the true one, and it changes by no more than a step
+--at a step. So a node is done when it leaves its bucket, and from a node to the next one distance and estimate together
+--grow by two steps and the cost at most: the buckets of the circle.
+--With to = 0 there is no end: every node that can be reached is done, with an estimate of 0, and it gives nil (Fan)
+---@return number?
+function PathGM:AStar(NEAR, from, to, COSTS, CELL)
+	local VALUES = self:start(2, COSTS)
+	if to > 0 then
+		self.endX, self.endZ = self.ai.gridgm:IndexToGrid(CELL and CELL[to] or to)
 	end
+	local estimate = self:estimate(CELL and CELL[from] or from)
+	self.ESTIMATE[from] = estimate
+	self:push(from, estimate, 0, 0)
+	return self:spread(NEAR, estimate, to, VALUES, CELL) and self.DISTANCE[to] or nil
 end
 
 --one search from x, z to all the parts of mtype, with COSTS as Dijkstra: the paths of Path from that part with those same
@@ -250,18 +232,9 @@ end
 --one search from all the PARTS of CLASS to every part, with no costs: how many it
 --reached, in TOUCHED, and the length to the closest of PARTS of each in DISTANCE, till the next search
 function PathGM:FromParts(CLASS, PARTS)
-	self:reset(2 * DIAGONAL + 1)
-	self.endX, self.endZ = nil, nil
-	for _, part in ipairs(PARTS) do
-		self.ESTIMATE[part] = 0
-		self:push(part, 0, 0, 0)
-	end
-	local length, empty = 0, 0
-	while empty < self.ring do
-		local done = self.COUNTS[length % self.ring] > 0 and self:lookStar(CLASS.NEAR, length, 0, nil, CLASS.CELL) or 0
-		empty = done > 0 and 0 or empty + 1
-		length = length + 1
-	end
+	self:start(1)
+	self:sources(PARTS)
+	self:spread(CLASS.NEAR, 0, 0, nil, CLASS.CELL)
 	return self.touched
 end
 
