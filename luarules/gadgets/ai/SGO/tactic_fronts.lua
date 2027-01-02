@@ -111,7 +111,7 @@ function TacticTM:spotsAhead(UNIT, baseX, baseZ)
 	local x, z = self:roadStart(UNIT, baseX, baseZ)
 	for n = 1, buildingstm:OpenSpots(UNIT, x, z, OUT) do
 		local spot = buildingstm.SPOTS[OUT[n]]
-		ahead = ahead + (self:BehindLine(spot.x, spot.z) == false and 1 or 0)
+		ahead = ahead + ((self:AheadNow(spot.x, spot.z) or -1) >= 0 and 1 or 0)
 	end
 	return ahead
 end
@@ -129,7 +129,7 @@ function TacticTM:reachLine(frame)
 	if not baseX or not BUILDER then
 		return
 	end
-	local XS, ZS, count = self:Line()
+	local XS, ZS, count = self.FRONT_X, self.FRONT_Z, self.frontCount
 	local army, nopost, could, METAL, most = 0, 0, 0, {}, nil ---@type number, number, number, table<string, number>, table?
 	for _, SQUAD in ipairs(ai.militarytm.SQUADS) do
 		for _, behaviour in ipairs(SQUAD.mtype ~= "air" and SQUAD.MEMBERS or {}) do

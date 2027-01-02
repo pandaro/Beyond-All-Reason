@@ -1316,15 +1316,12 @@ function MilitaryTM:holdLine(frame)
 	end
 	self.holdFrame = frame
 	local LINE, back = self.LINES[FRONT_KEY], tactictm.behind
-	local XS, ZS, cells = tactictm:Line()
+	local XS, ZS, cells = tactictm.FRONT_X, tactictm.FRONT_Z, tactictm.frontCount --as they are: AheadNow
 	local wayX, wayZ = tactictm.wayX, tactictm.wayZ
 	local low, high = 0, 0
 	for k = 1, cells do
 		local across = ZS[k] * wayX - XS[k] * wayZ
 		low, high = k > 1 and mathMin(low, across) or across, k > 1 and mathMax(high, across) or across
-	end
-	if back then
-		self:backPoints() --depth
 	end
 	local WIDE, DEEP, count, inplace = self.HOLD_WIDE, self.HOLD_DEEP, 0, 0
 	for n = 1, LINE and LINE.count or 0 do

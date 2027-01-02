@@ -4318,8 +4318,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			local tactictm = world.ai.tactictm
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
 			world.unknown = { [world.grid:RawPosToIndex(1000, 700)] = true } -- the spot 3, past our side
-			tactictm.Line = function()
-				return { 700 }, { 600 }, 1
+			tactictm.ClosestAt = function()
+				return 700, 600
 			end
 			local x, z = world.ai.placementtm:pushRadar(ids.armrad, 1000)
 			assert.is_true(x <= 700 and z <= 600 and x > 600) -- toward the base, by the radius

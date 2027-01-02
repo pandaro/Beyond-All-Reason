@@ -168,8 +168,8 @@ function PlacementTM:mexLine(builder, x, z, k, denied, refused, plain)
 	end
 	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
 	local p = self.ai.controlam:Advance(self.ai.gridgm:RawPosToIndex(spotX, spotZ)) or 0
-	local behind = self.ai.tactictm:BehindLine(spotX, spotZ)
-	local side = behind and "behind" or behind == false and "ahead" or "none"
+	local ahead = self.ai.tactictm:AheadNow(spotX, spotZ)
+	local side = not ahead and "none" or ahead < 0 and "behind" or "ahead"
 	local text = "unit=%d level=%d spot=%d x=%d z=%d value=%.6f advance=%.2f distance=%d lost=%d side=%s denied=%d refused=%s"
 		.. " plain=%d plainlost=%d"
 	text = string.format(

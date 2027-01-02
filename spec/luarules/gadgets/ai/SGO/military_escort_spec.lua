@@ -932,7 +932,7 @@ describe("SGO military_escort", function()
 		-- order 88 (pandaro: who is beyond the line, and where it comes from); the way +z
 		it("a unit beyond the line by its FIGHT, back; one still, the line back over it: the lines beyond", function()
 			local lineZ = 500
-			tactictm.Ahead = function(_, _, z)
+			tactictm.AheadNow = function(_, _, z)
 				return z - lineZ
 			end
 			militarytm:overLook(100)
@@ -4520,6 +4520,8 @@ describe("SGO military_escort", function()
 				for n = 1, 3 do
 					list[n].lineX, list[n].lineZ = 400, 100 + 200 * n
 				end
+				tactictm.FRONT_X, tactictm.FRONT_Z, tactictm.frontCount = tactictm:Line()
+				militarytm:backPoints() -- as the turn of the army back does
 				militarytm:holdLine(1000)
 				militarytm:holdLine(1000 + 899)
 				local HOLD = "hold state=back units=3 inplace=2 low=300 high=700 cells=3 depth=200 wide=400 deep=300$"

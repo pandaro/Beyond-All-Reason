@@ -175,7 +175,10 @@ function TacticTM:BoldReach(x, z)
 	if not self:InLane(x, z) or self:BehindLine(x, z) ~= false then
 		return false
 	end
-	local lineX, lineZ = self:ClosestAt(x, z)
+	return self:boldPast(x, z, self:ClosestAt(x, z))
+end
+
+function TacticTM:boldPast(x, z, lineX, lineZ) --the boldness lets us take x, z, past the line at lineX, lineZ (BoldReach)
 	local grid = self.ai.gridgm
 	local line = lineX and grid:RawPosToIndex(lineX, lineZ)
 	local here = grid:RawPosToIndex(x, z)
@@ -279,9 +282,13 @@ end
 --the same of the line that says of the place x, z: with one line for the map the section
 function TacticTM:ClosestAt(x, z)
 	self:lineCheck()
+	return self:ClosestNow(x, z)
+end
+
+function TacticTM:ClosestNow(x, z) --so of the line as it is, never made again: for the black box (AheadNow)
 	local L = self.front and self:lineAt(x, z)
 	if not L or L == self.FRONT_LINES[self.front] then
-		return self:ClosestFront(x, z)
+		return closestCell(x, z, self.FRONT_X, self.FRONT_Z, self.frontCount)
 	end
 	return closestCell(x, z, L.CELL_X, L.CELL_Z, L.cells)
 end
@@ -294,6 +301,12 @@ end
 --the same across (past an end of it, from that end); negative on our side; nil without a line
 function TacticTM:Ahead(x, z)
 	self:lineCheck()
+	return self:AheadNow(x, z)
+end
+
+--so of the line as it is, never made again: for who asks only to write a line of the black box, or the game would have
+--its line at another moment than without it
+function TacticTM:AheadNow(x, z)
 	if self.front then
 		local L = self:lineAt(x, z)
 		return L.count > 0 and FrontLine.Ahead(L.X, L.Z, L.count, self.wayX, self.wayZ, x, z) or nil

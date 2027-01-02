@@ -1,6 +1,6 @@
 --who is beyond the line, and why (order 88, pandaro: "when you find units beyond the line alone you must tell me, and
 --tell me where this decision comes from"). The black box only: a line beyond when a unit of the ground of
---ours (the army, the builders, the rez, the commander; no scouts) is found beyond the line (TacticTM:Beyond), one
+--ours (the army, the builders, the rez, the commander; no scouts) is found beyond the line (as TacticTM:Beyond, by AheadNow), one
 --when it is back or dead. why: who gave its last order, written where the order is given (the field why of MilitaryB and
 --BuildersB): place, reinforce (of the block that goes to the army), guard (of the group of raiders, that waits), fight, leak, gather, push, return, mex, geo, tower, help, rez, flee, and what these do not cover: step
 --(the step back out of a range, order 61), rally, lab (no order yet but the one of its lab), the
@@ -64,6 +64,11 @@ function MilitaryTM:overLine(behaviour, event, x, z, frame)
 	DebugGM.BB(frame, self.teamId, "beyond", text)
 end
 
+local function depthAt(tactictm, x, z) --how far beyond the line, as it is, x, z is; nil if it is not (TacticTM:Beyond)
+	local depth = tactictm:AheadNow(x, z)
+	return depth and depth > MilitaryTM.LINE_MOVE and depth or nil
+end
+
 --one unit: beyond the line now or not, as at the look before or not
 function MilitaryTM:overUnit(behaviour, frame)
 	local x, _, z = spGetUnitPosition(behaviour.id)
@@ -71,14 +76,13 @@ function MilitaryTM:overUnit(behaviour, frame)
 		return
 	end
 	local tactictm = self.ai.tactictm
-	local beyond, lastX, lastZ = tactictm:Beyond(x, z), behaviour.overX, behaviour.overZ
-	if beyond then
-		local depth = tactictm:Ahead(x, z)
+	local depth, lastX, lastZ = depthAt(tactictm, x, z), behaviour.overX, behaviour.overZ
+	if depth then
 		if behaviour.overFrame then
 			behaviour.overDepth = math.max(behaviour.overDepth, depth)
 		else
 			behaviour.overFrame, behaviour.overDepth = frame, depth
-			behaviour.overWhy = lastX and tactictm:Beyond(lastX, lastZ) and "line" or behaviour.why
+			behaviour.overWhy = lastX and depthAt(tactictm, lastX, lastZ) and "line" or behaviour.why
 			self:overLine(behaviour, "out", x, z, frame)
 		end
 	elseif behaviour.overFrame then

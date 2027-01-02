@@ -100,11 +100,9 @@ describe("SGO TacticTM:frontsTurn", function()
 			return 100, 100
 		end
 		world.ai.builderstm = { FACTION = { builder = "armpw" } }
-		tactictm.Line = function()
-			return { 950, 800 }, { 100, 100 }, 2
-		end
-		tactictm.BehindLine = function(_, x)
-			return x < 500
+		tactictm.FRONT_X, tactictm.FRONT_Z, tactictm.frontCount = { 950, 800 }, { 100, 100 }, 2
+		tactictm.AheadNow = function(_, x)
+			return x - 500
 		end
 		tactictm.roadStart = function()
 			return 100, 100
@@ -125,9 +123,7 @@ describe("SGO TacticTM:frontsTurn", function()
 		tactictm:frontsTurn(1800)
 		local text = "army=%d nopost=%d could=%d mtype=amp spots=1 armyspots=2"
 		assert.same({ text:format(12 * metal, 11 * metal, 11 * metal) }, texts("reach"))
-		tactictm.Line = function()
-			return { 950 }, { 100 }, 1
-		end
+		tactictm.frontCount = 1
 		tactictm:frontsTurn(3600)
 		assert.equal(text:format(12 * metal, 11 * metal, 0), texts("reach")[2])
 	end)

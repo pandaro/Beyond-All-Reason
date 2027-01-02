@@ -441,7 +441,7 @@ describe("SGO TacticTM", function()
 			for id = 101, 104 do
 				finish(id)
 			end
-			tactictm.BoldReach = function()
+			tactictm.boldPast = function()
 				return true
 			end
 			local function lines() -- the lines mexbold written when the spot 4 is taken
@@ -455,8 +455,32 @@ describe("SGO TacticTM", function()
 			end
 			assert.equal(1, lines())
 			assert.truthy(world.echoes[#world.echoes]:find(" bold=%d%.%d%d ahead=%-?%d+ army=line$"))
+			tactictm.lineDirty = true -- the line is not made again to write it
+			assert.equal(1, lines())
+			local placementtm = world.ai.placementtm
+			placementtm.MEX_VALUE[4], placementtm.MEX_LOST[4] = 0, 0
+			placementtm:mexLine({ id = 301, UNIT = COMMANDER }, 300, 300, 4, 0, false, 4)
+			assert.truthy(world.echoes[#world.echoes]:find(" nextmex unit=301 .* side=ahead "))
+			assert.is_true(tactictm.lineDirty)
 			world.env.DebugGM.BLACKBOX = false
 			assert.equal(0, lines())
+		end)
+
+		it("as it is, for the black box: made again neither by its changes nor by who reads it", function()
+			assert.is_nil(tactictm:AheadNow(900, 600)) -- never made
+			assert.is_nil(tactictm:ClosestNow(900, 600))
+			assert.equal(0, tactictm.frontCount)
+			for id = 101, 104 do
+				finish(id)
+			end
+			local ahead = tactictm:Ahead(900, 600)
+			assert.is_true(ahead > 0)
+			assert.equal(ahead, tactictm:AheadNow(900, 600))
+			assert.same({ tactictm:ClosestAt(900, 600) }, { tactictm:ClosestNow(900, 600) })
+			world.ai.signalsam:PushAt(TEAM, 900, 600) -- a push there: the line of who asks goes on to its spot
+			assert.equal(ahead, tactictm:AheadNow(900, 600))
+			assert.equal(0, tactictm:Ahead(900, 600))
+			assert.equal(0, tactictm:AheadNow(900, 600))
 		end)
 
 		it("takes the spot of a push arrived as a point only ahead of it, until the push ends", function()
@@ -655,7 +679,7 @@ describe("SGO TacticTM", function()
 			world.ai.controlam.Advance = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
 			end
-			tactictm.ClosestFront = function() -- the line in the third column
+			tactictm.ClosestAt = function() -- the line in the third column
 				return 640, 640
 			end
 			world.ai.controlam.BoldNow = function()
@@ -812,6 +836,100 @@ describe("SGO TacticTM", function()
 				last = string.find(line, " area event=minute", 1, true) and line or last
 			end
 			assert.truthy(last and string.find(last, "spots=3 in=0 out=0 cells=9 border=2", 1, true))
+		end)
+	end)
+
+	-- the turns of the black box alone, on a line that is to be made again
+	describe("the black box", function()
+		local M, made, LIST ---@type table, integer, table[]
+
+		before_each(function()
+			M = SgoTeam.military()
+			world, tactictm = M.world, M.world.ai.tactictm
+			world.env.DebugGM.BLACKBOX = true
+			world.ai.alliesam.TEAMS, world.ai.alliesam.DEAD = { TEAM }, {}
+			LIST = M.army(3)
+			M.atBase(LIST)
+			M.guard(M.unit("armpw"))
+			world.ai.raidertm.GUARDS[1].squad = nil
+			tactictm.makeLine = function()
+				made = made + 1
+			end
+			made, tactictm.lineDirty, world.echoes = 0, true, {}
+			world.ai.frontsam = {
+				Fronts = function()
+					return {}
+				end,
+				Look = function() end,
+				AreasLook = function() end,
+				At = function()
+					return 1
+				end,
+			}
+			world.ai.builderstm = { FACTION = { builder = "armck" }, LIST = {} }
+			world.ai.buildingstm.SPOTS = { { x = 700, z = 300 } }
+			world.ai.buildingstm.OpenSpots = function(_, _, _, _, OUT)
+				OUT[1] = 1
+				return 1
+			end
+			tactictm.roadStart = function()
+				return 100, 100
+			end
+			world.enemyAhead = function(x)
+				return 900 - x
+			end
+			SgoTeam.place(world, 900, "armpw", 1, 200, 400, ENEMY)
+			world.ai.enemyam.LIST = {
+				{
+					id = 900,
+					UNIT = world.ai.armygm.UNITS.armpw,
+					layer = "G",
+					set = "los",
+					x = 200,
+					z = 400,
+					INDEX = world.grid:RawPosToIndex(200, 400),
+				},
+			}
+		end)
+
+		-- a line across at x, its section of two cells; nil: none
+		local function line(x)
+			tactictm.LINE_X, tactictm.LINE_Z = { x, x }, { 0, 700 }
+			tactictm.FRONT_X, tactictm.FRONT_Z = { x, x }, { 300, 500 }
+			tactictm.lineCount, tactictm.frontCount = x and 2 or 0, x and 2 or 0
+			tactictm.wayX, tactictm.wayZ = 1, 0
+		end
+
+		local function turns(frame)
+			world.ai.militarytm:holdLine(frame)
+			world.ai.militarytm:overLook(frame)
+			world.ai.raidertm:overLook(frame)
+			world.ai.militarytm:OverDead(LIST[1])
+			world.ai.forecasttm:CrossTurn(frame)
+			tactictm:frontsTurn(frame)
+		end
+
+		it("does not make the line again: it reads it as it is", function()
+			line(300)
+			M.moveTo(LIST, 700, 400)
+			turns(1800)
+			assert.equal(0, made)
+			assert.is_true(tactictm.lineDirty)
+			assert.equal(3, #M.lines(" beyond event=out "))
+			assert.equal(1, #M.lines(" hold .* cells=2 "))
+			assert.equal(1, #M.lines(" crossing event=out .* toours=%-100$"))
+			assert.equal(1, #M.lines(" crossing event=end .* how=in "))
+			assert.equal(1, #M.lines(" reach .* spots=1 "))
+		end)
+
+		it("with no line made yet: no error, nobody beyond it", function()
+			line(nil)
+			turns(1800)
+			assert.equal(0, made)
+			assert.equal(0, #M.lines(" beyond "))
+			assert.equal(1, #M.lines(" hold .* cells=0 "))
+			assert.equal(1, #M.lines(" crossing event=out .* toours=%-1$"))
+			assert.equal(1, #M.lines(" reach .* spots=0 "))
 		end)
 	end)
 end)

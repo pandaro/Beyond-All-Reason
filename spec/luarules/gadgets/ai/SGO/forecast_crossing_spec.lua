@@ -32,7 +32,7 @@ describe("SGO ForecastTM:CrossTurn", function()
 		world.enemyAhead = function(x)
 			return 800 - x
 		end
-		world.ai.tactictm.Ahead = function(_, x)
+		world.ai.tactictm.AheadNow = function(_, x)
 			return x - 300
 		end
 		SgoTeam.place(world, 900, "armpw", 1, 900, 400, SgoTeam.ENEMY_TEAM)
@@ -42,23 +42,27 @@ describe("SGO ForecastTM:CrossTurn", function()
 		frame, world.echoes = 0, {}
 	end)
 
-	it("one that comes out and passes our line: when it was out, with its group, and how long after it is in", function()
-		turn(900)
-		turn(795) -- past it, not by enough
-		assert.same({}, texts())
-		turn(600)
-		local out = "event=out unit=900 def=armpw metal=54 from=behind x=600 z=400 ahead=200 blob=7 bmetal=540 toours=300"
-		assert.same({ out }, texts())
-		turn(400)
-		turn(200)
-		assert.equal("event=end unit=900 how=in secs=2.0 from=behind", texts()[2])
-		turn(400)
-		turn(200)
-		assert.equal(2, #texts()) -- once in, it starts again only from behind their line
-		turn(900)
-		turn(600)
-		assert.equal(3, #texts())
-	end)
+	it(
+		"one that comes out and passes our line: when it was out, with its group, and how long after it is in",
+		function()
+			turn(900)
+			turn(795) -- past it, not by enough
+			assert.same({}, texts())
+			turn(600)
+			local out =
+				"event=out unit=900 def=armpw metal=54 from=behind x=600 z=400 ahead=200 blob=7 bmetal=540 toours=300"
+			assert.same({ out }, texts())
+			turn(400)
+			turn(200)
+			assert.equal("event=end unit=900 how=in secs=2.0 from=behind", texts()[2])
+			turn(400)
+			turn(200)
+			assert.equal(2, #texts()) -- once in, it starts again only from behind their line
+			turn(900)
+			turn(600)
+			assert.equal(3, #texts())
+		end
+	)
 
 	it("one that goes back, one that dies, one found already out", function()
 		turn(600)

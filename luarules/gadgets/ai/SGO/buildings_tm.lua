@@ -540,11 +540,14 @@ end
 --(BoldReach), how far ahead of the line the spot is and the state of the army
 function BuildingsTM:boldLine(spot, k)
 	local tactictm = self.ai.tactictm
-	if not DebugGM.BLACKBOX or not tactictm:BoldReach(spot.x, spot.z) then
+	if not DebugGM.BLACKBOX or not tactictm:InLane(spot.x, spot.z) then
+		return
+	end
+	local ahead, lineX, lineZ = tactictm:AheadNow(spot.x, spot.z), tactictm:ClosestNow(spot.x, spot.z)
+	if not ahead or ahead < 0 or not tactictm:boldPast(spot.x, spot.z, lineX, lineZ) then
 		return
 	end
 	local grid, controlam = self.ai.gridgm, self.ai.controlam
-	local lineX, lineZ = tactictm:ClosestAt(spot.x, spot.z)
 	local pHere = controlam:Advance(grid:RawPosToIndex(spot.x, spot.z))
 	local pLine = controlam:Advance(grid:RawPosToIndex(lineX, lineZ))
 	DebugGM.BB(
@@ -557,7 +560,7 @@ function BuildingsTM:boldLine(spot, k)
 			pHere or -1,
 			pLine or -1,
 			controlam:BoldNow(self.teamId),
-			tactictm:Ahead(spot.x, spot.z) or 0,
+			ahead,
 			tactictm:State()
 		)
 	)

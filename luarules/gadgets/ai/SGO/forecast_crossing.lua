@@ -45,7 +45,7 @@ function ForecastTM:CrossTurn(frame)
 			if not TRIP or TRIP.state == "behind" then
 				TRIP = self:crossStart(ENEMY, TRIP, ahead, frame)
 			end
-			if TRIP.state == "out" and tactictm:BehindLine(x, z) then
+			if TRIP.state == "out" and (tactictm:AheadNow(x, z) or 0) < 0 then
 				self:crossEnd(ENEMY.id, TRIP, "in", frame)
 				TRIP.state = "over"
 			end
@@ -75,7 +75,7 @@ function ForecastTM:crossStart(ENEMY, TRIP, ahead, frame)
 		ahead,
 		BLOB and BLOB.id or 0,
 		BLOB and BLOB.metal or 0,
-		self.ai.tactictm:Ahead(ENEMY.x, ENEMY.z) or -1
+		self.ai.tactictm:AheadNow(ENEMY.x, ENEMY.z) or -1
 	)
 	DebugGM.BB(frame, self.teamId, "crossing", text)
 	return TRIP
