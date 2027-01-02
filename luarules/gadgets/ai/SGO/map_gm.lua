@@ -1255,14 +1255,16 @@ function MapGM:metalSpots() --a new list of the metal spots, with the metal of e
 	return SPOTS
 end
 
---a number from the GameID, the same on every client and different from game to game; 1 without one
+local SEEDS = 65536 --of the chance of chooseCells. CAUTION: the engine's numbers are floats: every product stays under 2^24
+
+--a number under SEEDS from the GameID, the same on every client and different from game to game; 0 without one
 local function gameSeed()
 	local id = tostring(Game.gameID or Spring.GetGameRulesParam("GameID") or "")
 	local seed = 0
 	for k = 1, #id do
-		seed = (seed * 31 + string.byte(id, k)) % 2147483646
+		seed = (seed * 31 + string.byte(id, k)) % SEEDS
 	end
-	return seed + 1
+	return seed
 end
 
 --in every square of 2 x 2 cells one cell at random among those of HAS where we build (buildable); the
@@ -1286,8 +1288,8 @@ function MapGM:chooseCells(HAS)
 	local seed, CHOSEN = gameSeed(), {} ---@type integer, table<integer, true>
 	for _, square in ipairs(ORDER) do
 		local CELLS = SQUARES[square]
-		seed = seed * 16807 % 2147483647 --Park and Miller
-		CHOSEN[CELLS[seed % #CELLS + 1]] = true
+		seed = (seed * 137 + 187) % SEEDS --goes through all of them; the high part is the chance, the low one repeats
+		CHOSEN[CELLS[math.floor(seed / SEEDS * #CELLS) + 1]] = true
 	end
 	return CHOSEN, #ORDER
 end

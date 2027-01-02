@@ -272,6 +272,7 @@ local function boot(world)
 	completed(world)
 	local recorded = { lines = {}, drawings = {}, buildCalls = {}, moveCalls = {}, infoCalls = 0, groundCalls = 0 }
 	local env = newEnv(world, recorded)
+	recorded.env = env
 	env.print = function(...)
 		recorded.lines[#recorded.lines + 1] = table.concat({ tostring((...)), select(2, ...) }, " ")
 	end
@@ -1547,6 +1548,105 @@ describe("SGO MapGM", function()
 				end
 			end
 			assert.is_true(differ)
+		end)
+
+		-- order 157, item 14: the engine's numbers are floats of 32 bits, the ones of a spec have 64
+		describe("the chance of the cells in numbers of 32 bits", function()
+			local function rounded(value) -- to 24 bits, the even one of two as close
+				local part, exponent = math.frexp(value)
+				local scaled = part * 2 ^ 24
+				local whole = math.floor(scaled + 0.5)
+				whole = whole - scaled == 0.5 and whole % 2 == 1 and whole - 1 or whole
+				return math.ldexp(whole / 2 ^ 24, exponent)
+			end
+
+			local FLOAT = {} -- a number that stays a float in every sum, product, quotient and rest
+			local function float(value)
+				return setmetatable({ value = rounded(value) }, FLOAT)
+			end
+			local function valueOf(a)
+				return type(a) == "table" and a.value or rounded(a)
+			end
+			FLOAT.__add = function(a, b)
+				return float(valueOf(a) + valueOf(b))
+			end
+			FLOAT.__mul = function(a, b)
+				return float(valueOf(a) * valueOf(b))
+			end
+			FLOAT.__div = function(a, b)
+				return float(valueOf(a) / valueOf(b))
+			end
+			FLOAT.__mod = function(a, b)
+				return float(valueOf(a) % valueOf(b))
+			end
+
+			local mapgm, gridgm, env ---@type table, table, table
+
+			before_each(function()
+				local _, recorded
+				mapgm, gridgm, _, recorded = boot({})
+				env = recorded.env
+			end)
+
+			-- the place, 1 to 4, of the cell chosen in every square of 2 x 2 in the game of that ID
+			local function places(gameID, floats)
+				local byte, floor = env.string.byte, env.math.floor
+				env.Game.gameID = gameID
+				if floats then
+					env.string.byte = function(...)
+						return float(byte(...))
+					end
+					env.math.floor = function(value)
+						return floor(valueOf(value))
+					end
+				end
+				local HAS, PLACES = {}, {}
+				for i = 1, gridgm.gridArea do
+					HAS[i] = true
+				end
+				local CHOSEN, squares = mapgm:chooseCells(HAS)
+				env.string.byte, env.math.floor = byte, floor
+				for i in pairs(CHOSEN) do
+					local X, Z = gridgm:IndexToGrid(i)
+					PLACES[math.ceil(X / 2) * 10 + math.ceil(Z / 2)] = (X - 1) % 2 * 2 + (Z - 1) % 2 + 1
+				end
+				assert.equal(6, squares)
+				return PLACES
+			end
+
+			local function idOf(n) -- as the engine gives it: 32 digits
+				local PARTS = {}
+				for k = 1, 4 do
+					PARTS[k] = string.format("%08x", (n * 2654435 + k * 40503 * (n + 7)) % 4294967296)
+				end
+				return table.concat(PARTS)
+			end
+
+			it("is the one of 64 bits: no product is too long", function()
+				for n = 1, 100 do
+					assert.same(places(idOf(n), false), places(idOf(n), true), idOf(n))
+				end
+			end)
+
+			it("gives every cell of a square in turn, not always the first", function()
+				local COUNT, SAME = { 0, 0, 0, 0 }, {}
+				for n = 1, 400 do
+					local PLACES, row = places(idOf(n), true), {}
+					for _, square in ipairs({ 11, 12, 21, 22, 31, 32 }) do
+						COUNT[PLACES[square]] = COUNT[PLACES[square]] + 1
+						row[#row + 1] = PLACES[square]
+					end
+					SAME[table.concat(row)] = true
+				end
+				for place = 1, 4 do
+					assert.near(600, COUNT[place], 90, "the place " .. place)
+				end
+				local games = 0
+				for _ in pairs(SAME) do
+					games = games + 1
+				end
+				assert.is_true(games > 200) -- the games differ
+			end)
 		end)
 
 		it("makes a group of every cell kept on a metal map, with more than 1024 spots", function()
