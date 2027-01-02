@@ -58,7 +58,7 @@ describe("SGO LabsTM, the kind of lab", function()
 			local name = NAMES and (purpose == "builder" and NAMES[1] or purpose == "army" and NAMES[2])
 			return name and { ids[name] } or nil
 		end
-		world.shares = { veh = { 0.9, 0.9 } } -- by their weight the vehicles are a little under the bots
+		world.shares = { veh = { 0.9, 0.9 } } -- the vehicles are a little under the bots
 	end)
 
 	local function choose(fallback)
@@ -77,7 +77,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		assert.are.equal("armlab", name)
 		assert.are.equal("place", SCORES.armsy)
 		assert.are.near(0.95, SCORES.armlab, 1e-9)
-		assert.are.near(0.85 * 1.1, SCORES.armvp, 1e-9)
+		assert.are.near(0.85, SCORES.armvp, 1e-9)
 		assert.are.near(0.05, SCORES.armhp, 1e-9)
 	end)
 
@@ -306,7 +306,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		end
 		assert.same({
 			{ "armlab", 0.94999999999999996, false },
-			{ "armvp", 0.93500000000000016, false },
+			{ "armvp", 0.85000000000000009, false },
 			{ "armhp", 0.050000000000000003, false },
 			{ "armsy", 0, "place" },
 		}, LIST)
@@ -356,7 +356,7 @@ describe("SGO LabsTM, the kind of lab", function()
 
 	it("puts the hovers behind at the same vote and reach, and the lower unit def ID first of two as good", function()
 		world.siteless[ids.armsy] = true
-		world.shares = { veh = { 1 / 1.1, 1 / 1.1 } }
+		world.shares = { veh = { 1, 1 } }
 		local name, SCORES = choose()
 		assert.are.equal("armlab", name)
 		assert.are.same({ 1, 1 }, { SCORES.armlab, SCORES.armvp })
@@ -364,16 +364,16 @@ describe("SGO LabsTM, the kind of lab", function()
 	end)
 
 	-- order 156 (pandaro)
-	it("puts the vehicles before the bots if they have at least nine tenths of their vote and reach", function()
+	it("weighs the vehicles as the bots: the best vote is before", function()
 		world.siteless[ids.armsy] = true
 		world.shares = { veh = { 0.97, 0.97 } }
 		local name, SCORES = choose()
-		assert.are.equal("armvp", name)
-		assert.are.near(1.067, SCORES.armvp, 1e-9)
-		world.shares = { veh = { 0.86, 0.86 } }
-		name, SCORES = choose()
 		assert.are.equal("armlab", name)
-		assert.are.near(0.946, SCORES.armvp, 1e-9)
+		assert.are.near(0.97, SCORES.armvp, 1e-9)
+		world.shares = { bot = { 0.97, 0.97 } }
+		name, SCORES = choose()
+		assert.are.equal("armvp", name)
+		assert.are.near(1, SCORES.armvp, 1e-9)
 	end)
 
 	it("vetoes a lab whose army reaches no target: none, or the best vote for the first lab", function()
@@ -426,7 +426,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		local function mixed()
 			return world.DEFS[labstm:ChooseLab("arm", nil, true, COUNT)].name
 		end
-		world.shares = { bot = { 0.5, 0.5 }, veh = { 0.5, 0.5 }, shp = { 0.8, 0.8 }, hov = { 1, 1 } }
+		world.shares = { bot = { 0.5, 0.5 }, veh = { 0.55, 0.55 }, shp = { 0.8, 0.8 }, hov = { 1, 1 } }
 		assert.are.equal("armsy", mixed()) -- five already
 		world.stuck = { bot = true, veh = true, hov = true, shp = true }
 		world.shares.shp = { 0.1, 0.1 }
@@ -465,8 +465,8 @@ describe("SGO LabsTM, the kind of lab", function()
 			return table.concat(KINDS)
 		end
 
-		it("mixes bots and vehicles in the alliance: the table of the order", function()
-			assert.are.same({ "v", "vbv", "vbvbvbvb" }, { line(1, 0.97), line(3, 0.97), line(8, 0.97) }) -- Comet
+		it("mixes bots and vehicles in the alliance: the maps of the order, with the vehicles at 1", function()
+			assert.are.same({ "b", "bvb", "bvbvbvbv" }, { line(1, 0.97), line(3, 0.97), line(8, 0.97) }) -- Comet
 			assert.are.same({ "bvb", "bvbvbvbv" }, { line(3, 0.86), line(8, 0.86) }) -- Ascendancy
 			for north = 1, 7 do
 				local kinds = line(8, 0.86, north)
@@ -520,7 +520,7 @@ describe("SGO LabsTM, the kind of lab", function()
 			signalsam:FirstLab(SgoTeam.TEAM, ids.armvp) -- ours, tried before
 			assert.are.same({ bot = 1, vehicle = 2 }, labstm:knownLabs())
 			assert.is_true(builderstm:tryOpening(commander, "lab"))
-			assert.matches(" bots=1 vehicles=2 mix=armlab:1%.00>0%.50,armvp:0%.99>0%.33$", world.labLines[1])
+			assert.matches(" bots=1 vehicles=2 mix=armlab:1%.00>0%.50,armvp:0%.90>0%.30$", world.labLines[1])
 			signalsam:TeamGone(4)
 			assert.are.same({ bot = 1, vehicle = 1 }, labstm:knownLabs())
 		end)
