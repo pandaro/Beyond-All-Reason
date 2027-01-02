@@ -102,7 +102,7 @@ describe("SGO, a line for each front", function()
 	end
 
 	describe("the front of a team", function()
-		it("is the closest to its start, across; of the sea for the one in the middle", function()
+		it("is one each here, the closest to its start; of the sea for the one in the middle", function()
 			load(TWO_LANDS)
 			assert.same({ 1, 3, 2 }, { frontsam:OfTeam(1), frontsam:OfTeam(2), frontsam:OfTeam(3) })
 			assert.same({ false, true, false }, { frontsam:AtSea(1), frontsam:AtSea(2), frontsam:AtSea(3) })
@@ -211,7 +211,7 @@ describe("SGO, a line for each front", function()
 		end)
 
 		it("is split between two teams of the same front", function()
-			load({ "...........", ".a.......b.", ".a.......b.", "...........", "~~~~~~~~~~~", "~~~~~~~~~~~" })
+			load({ "...........", ".a.......b.", ".a.......b.", "...........", "~~~~~~~~~~~" })
 			assert.same({ 1, 1 }, { frontsam:OfTeam(1), frontsam:OfTeam(2) })
 			point(1, 4, 1)
 			point(2, 4, 4)
