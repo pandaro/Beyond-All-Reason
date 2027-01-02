@@ -11,8 +11,8 @@ shard_include("air_switch")
 --(EnemyAM.STATICS, and the bases of the enemy teams alive, Players:Base: pandaro counts the buildings only; the base is
 --there from the first frame, so that the enemy half is not ours before the enemy is seen). The distances are
 --in a straight line from the centre of the cell, one fill from many sources on the grid (GridGM.NEIGHBOURS): every cell
---takes the source of a neighbour if it is closer, until none changes. Made again every Schedule.STEP frames at most,
---when asked (territoryCheck).
+--takes the source of a neighbour if it is closer, until none changes. Looked at again every Schedule.STEP frames at most,
+--when asked (territoryCheck), and made again only if the sources changed (spread).
 --The lane of a team (LaneCode): its cells (1, 3 on the border), and the cells of another team of the alliance that
 --touch one of its (2); the border is of both (pandaro: the overlaps are wanted). The territory of a team: the cells of
 --its lane that are held.
@@ -489,6 +489,10 @@ function ControlAM:initQuota()
 	self.OUR_D, self.OUR_X, self.OUR_Z, self.LABEL = {}, {}, {}, {} ---@type number[], number[], number[], integer[]
 	self.ENEMY_D, self.ENEMY_X, self.ENEMY_Z = {}, {}, {} ---@type number[], number[], number[]
 	self.FILL = {} ---@type integer[] the queue of the fill
+	--the sources of the two sides at the last look, i, x, z and team of each in a row (source): count of these numbers, -1
+	--before the first look; at, changed: of the look under way
+	self.OUR_SOURCES = { count = -1, at = 0, changed = false } ---@type table
+	self.ENEMY_SOURCES = { count = -1, at = 0, changed = false } ---@type table
 	self.HELD = {} ---@type boolean[] cell -> it is held
 	self.LANE_CODE = {} ---@type table<integer, integer[]> team -> cell -> 0 out, 1 its, 2 of another on its border, 3 its on the border
 	self.TEAM_CELLS, self.TEAM_BORDER = {}, {} ---@type table<integer, integer>, table<integer, integer> held, of a bot
@@ -516,6 +520,15 @@ local function seed(D, SX, SZ, LABEL, i, x, z, label, POS) --x, z the source of 
 			LABEL[i] = label
 		end
 	end
+end
+
+local function source(SOURCES, i, x, z, label) --the next one of the look
+	local n = SOURCES.at
+	if SOURCES[n + 1] ~= i or SOURCES[n + 2] ~= x or SOURCES[n + 3] ~= z or SOURCES[n + 4] ~= label then
+		SOURCES[n + 1], SOURCES[n + 2], SOURCES[n + 3], SOURCES[n + 4] = i, x, z, label
+		SOURCES.changed = true
+	end
+	SOURCES.at = n + 4
 end
 
 --the fill from the sources seeded: a cell takes the source of a neighbour if it is closer, until none changes
@@ -551,19 +564,18 @@ function ControlAM:fill(D, SX, SZ, LABEL)
 end
 
 function ControlAM:seedAllies()
-	local grid, alliesam = self.ai.gridgm, self.ai.alliesam
-	local CELLS, D, SX, SZ, LABEL = grid.CELLS, self.OUR_D, self.OUR_X, self.OUR_Z, self.LABEL
+	local grid, alliesam, SOURCES = self.ai.gridgm, self.ai.alliesam, self.OUR_SOURCES
 	for _, team in ipairs(alliesam.TEAMS) do
 		if not alliesam.DEAD[team] then
 			local START = alliesam.STARTS[team]
 			local i = START and grid:RawPosToIndex(START.x, START.z)
 			if i then
-				seed(D, SX, SZ, LABEL, i, START.x, START.z, team, CELLS[i].POS)
+				source(SOURCES, i, START.x, START.z, team)
 			end
 			for _, CARD in ipairs(alliesam:List(team, "BUILDING")) do
 				i = CARD.x and grid:RawPosToIndex(CARD.x, CARD.z)
 				if i then
-					seed(D, SX, SZ, LABEL, i, CARD.x, CARD.z, team, CELLS[i].POS)
+					source(SOURCES, i, CARD.x, CARD.z, team)
 				end
 			end
 		end
@@ -571,73 +583,86 @@ function ControlAM:seedAllies()
 end
 
 function ControlAM:seedEnemies()
-	local grid, enemyam = self.ai.gridgm, self.ai.enemyam
-	local CELLS, D, SX, SZ = grid.CELLS, self.ENEMY_D, self.ENEMY_X, self.ENEMY_Z
+	local grid, enemyam, SOURCES = self.ai.gridgm, self.ai.enemyam, self.ENEMY_SOURCES
 	for team in pairs(enemyam.STARTS or {}) do
 		if not enemyam.DEAD[team] then
 			local baseX, baseZ = enemyam:Base(team)
 			local i = grid:RawPosToIndex(baseX, baseZ)
 			if i then
-				seed(D, SX, SZ, nil, i, baseX, baseZ, nil, CELLS[i].POS)
+				source(SOURCES, i, baseX, baseZ, NONE)
 			end
 		end
 	end
 	for _, BUILDING in pairs(enemyam.STATICS or {}) do
-		local POS = BUILDING.POS
-		seed(D, SX, SZ, nil, BUILDING.INDEX, POS.x, POS.z, nil, CELLS[BUILDING.INDEX].POS)
+		source(SOURCES, BUILDING.INDEX, BUILDING.POS.x, BUILDING.POS.z, NONE)
 	end
+end
+
+--the end of a look at the sources of a side: the closest one of every cell again if they are not the ones of the look
+--before, in their order; true if so
+function ControlAM:spread(SOURCES, D, SX, SZ, LABEL)
+	local changed = SOURCES.changed or SOURCES.at ~= SOURCES.count
+	SOURCES.count, SOURCES.at, SOURCES.changed = SOURCES.at, 0, false
+	if not changed then
+		return false
+	end
+	local CELLS = self.ai.gridgm.CELLS
+	for i = 1, self.ai.gridgm.gridArea do
+		D[i] = HUGE
+		if LABEL then
+			LABEL[i] = NONE
+		end
+	end
+	for n = 1, SOURCES.count, 4 do
+		local i = SOURCES[n]
+		seed(D, SX, SZ, LABEL, i, SOURCES[n + 1], SOURCES[n + 2], SOURCES[n + 3], CELLS[i].POS)
+	end
+	self:fill(D, SX, SZ, LABEL)
+	return true
 end
 
 --the cells of every lane (see the top), its border with the other teams, and the cells held of a bot of each
 function ControlAM:lanes()
 	local grid, LABEL, HELD, CODES = self.ai.gridgm, self.LABEL, self.HELD, self.LANE_CODE
-	local NETWORKS = self.ai.mapgm.NETWORKS[QUOTA_FOOT]
+	local NETWORKS, CELLS, BORDER = self.ai.mapgm.NETWORKS[QUOTA_FOOT], self.TEAM_CELLS, self.TEAM_BORDER
 	for team, CODE in pairs(CODES) do
 		for i = 1, grid.gridArea do
 			CODE[i] = LABEL[i] == team and 1 or 0
 		end
-		self.TEAM_CELLS[team], self.TEAM_BORDER[team] = 0, 0
+		CELLS[team], BORDER[team] = 0, 0
 	end
 	local NEIGHBOURS = grid.NEIGHBOURS
 	for i = 1, grid.gridArea do
 		local team = LABEL[i]
 		local list = NEIGHBOURS[i]
+		local held = team ~= NONE and HELD[i] and (not NETWORKS or NETWORKS:Get(i) > 0) and 1 or 0
 		for k = 1, team ~= NONE and #list or 0 do
 			local other = LABEL[list[k]]
 			local CODE = other ~= NONE and other ~= team and CODES[other]
 			if CODE and CODE[i] == 0 then --i is on the border of other: of both
 				CODE[i] = 2
 				CODES[team][i] = 3
+				BORDER[other] = BORDER[other] + held
 			end
 		end
-	end
-	for i = 1, grid.gridArea do
-		local foot = not NETWORKS or NETWORKS:Get(i) > 0
-		if HELD[i] and foot then
-			for team, CODE in pairs(CODES) do
-				local code = CODE[i]
-				if code == 1 or code == 3 then
-					self.TEAM_CELLS[team] = self.TEAM_CELLS[team] + 1
-				end
-				if code >= 2 then
-					self.TEAM_BORDER[team] = self.TEAM_BORDER[team] + 1
-				end
-			end
+		if held > 0 then
+			CELLS[team] = CELLS[team] + 1
+			BORDER[team] = BORDER[team] + (CODES[team][i] == 3 and 1 or 0)
 		end
 	end
 end
 
---the territory made again (see the top)
+--the territory made again (see the top), what changed of it: each side if its sources did, the rest if one of them did
 function ControlAM:lookTerritory()
 	local grid = self.ai.gridgm
-	local OD, ED, LABEL, HELD = self.OUR_D, self.ENEMY_D, self.LABEL, self.HELD
-	for i = 1, grid.gridArea do
-		OD[i], ED[i], LABEL[i] = HUGE, HUGE, NONE
-	end
+	local OD, ED, HELD = self.OUR_D, self.ENEMY_D, self.HELD
 	self:seedAllies()
 	self:seedEnemies()
-	self:fill(OD, self.OUR_X, self.OUR_Z, LABEL)
-	self:fill(ED, self.ENEMY_X, self.ENEMY_Z, nil)
+	local ours = self:spread(self.OUR_SOURCES, OD, self.OUR_X, self.OUR_Z, self.LABEL)
+	local theirs = self:spread(self.ENEMY_SOURCES, ED, self.ENEMY_X, self.ENEMY_Z, nil)
+	if not ours and not theirs then
+		return
+	end
 	for i = 1, grid.gridArea do
 		HELD[i] = OD[i] < ED[i]
 	end
@@ -659,7 +684,7 @@ function ControlAM:teamArrays() --the arrays of every team of the alliance, made
 	end
 end
 
---made again if Schedule.STEP frames passed since it was; never without AlliesAM and EnemyAM (some specs)
+--looked at again if Schedule.STEP frames passed since it was; never without AlliesAM and EnemyAM (some specs)
 function ControlAM:territoryCheck()
 	local frame = self.game:Frame()
 	if

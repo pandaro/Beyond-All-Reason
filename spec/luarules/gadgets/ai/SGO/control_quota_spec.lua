@@ -265,6 +265,191 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.is_near(2 * before[1], (control:Quotas(OURS)), 1e-9)
 	end)
 
+	-- order 157, item 9: made again only when the sources changed
+	describe("the territory kept", function()
+		local TEAMS = { OURS, ALLIED, 4, 5 }
+		local fills ---@type integer
+
+		-- the territory from nothing, on what is there now, in tables of its own
+		local function fromNothing()
+			local again = setmetatable({}, { __index = control })
+			again:initQuota()
+			again:teamArrays()
+			again:lookTerritory()
+			return again
+		end
+
+		local function same(event) -- the one kept is the one from nothing, after the event
+			later()
+			control:Held(1)
+			local before = fills
+			local again = fromNothing()
+			fills = before
+			for _, name in ipairs({ "OUR_D", "LABEL", "ENEMY_D", "HELD", "LANE_CODE", "TEAM_CELLS", "TEAM_BORDER" }) do
+				assert.same(again[name], control[name], event .. ": " .. name)
+			end
+			for _, team in ipairs(TEAMS) do -- the cells counted from the codes
+				local cells, border = 0, 0
+				for i, code in ipairs(control.LANE_CODE[team]) do
+					cells = cells + (control.HELD[i] and code % 2 == 1 and 1 or 0)
+					border = border + (control.HELD[i] and code >= 2 and 1 or 0)
+				end
+				assert.same({ cells, border }, { control:TerritoryCells(team) }, event)
+			end
+		end
+
+		before_each(function()
+			local alliesam = SgoAlly.register(world, TEAMS)
+			alliesam.STARTS, alliesam.DEAD = {}, {}
+			world.ally.alliesam = alliesam
+			for n, team in ipairs(TEAMS) do
+				alliesam.STARTS[team] = world.grid.CELLS[cell(1 + n % 2, n + 1)].POS
+			end
+			for team, i in pairs({ [ENEMY] = cell(8, 2), [SgoAlly.ENEMY_TEAM2] = cell(7, 5) }) do
+				enemyam.STARTS[team] = world.grid.CELLS[i].POS
+			end
+			fills = 0
+			control.fill = function(...)
+				fills = fills + 1
+				return world.env.ControlAM.fill(...)
+			end
+		end)
+
+		it("is the one made from nothing after every thing that changes it", function()
+			local alliesam = world.ally.alliesam
+			local function building(unitID, team, i, name) -- a building of the alliance, or of the enemy, seen
+				world:place(unitID, name or "mex", team, i)
+				if team == ENEMY or team == SgoAlly.ENEMY_TEAM2 then
+					enemyam:toBase(team, unitID, world.DEFS[world.ids[name or "mex"]], world.units[unitID].x, 0)
+					enemyam:addStatic(unitID, world.DEFS[world.ids[name or "mex"]], team)
+				end
+			end
+			local EVENTS = {
+				{ "the starts", function() end },
+				{
+					"a building of ours",
+					function()
+						building(50, 4, cell(5, 5))
+					end,
+				},
+				{
+					"one of an ally in the same cell",
+					function()
+						building(51, ALLIED, cell(5, 5))
+					end,
+				},
+				{
+					"a building dead",
+					function()
+						world.units[50] = nil
+					end,
+				},
+				{
+					"a building given",
+					function()
+						world.units[51].team = 5
+					end,
+				},
+				{
+					"a building of the enemy",
+					function()
+						building(60, ENEMY, cell(4, 3))
+					end,
+				},
+				{
+					"a tower of the other enemy",
+					function()
+						building(61, SgoAlly.ENEMY_TEAM2, cell(3, 6), "turret")
+					end,
+				},
+				{
+					"the start of an enemy seen: its base moves",
+					function()
+						enemyam.START_SEEN[ENEMY], enemyam.BASES[ENEMY] = true, nil
+					end,
+				},
+				{
+					"a building of the enemy dead",
+					function()
+						enemyam:offBase(ENEMY, 60)
+						enemyam:removeStatic(60)
+					end,
+				},
+				{
+					"a team of ours dead",
+					function()
+						alliesam.DEAD[ALLIED] = true
+					end,
+				},
+				{
+					"it is back",
+					function()
+						alliesam.DEAD[ALLIED] = nil
+					end,
+				},
+				{
+					"an enemy team dead",
+					function()
+						enemyam.DEAD[ENEMY] = true
+					end,
+				},
+				{
+					"no enemy known",
+					function()
+						enemyam.DEAD[SgoAlly.ENEMY_TEAM2] = true
+						enemyam:removeStatic(61)
+					end,
+				},
+				{
+					"none of ours",
+					function()
+						for _, team in ipairs(TEAMS) do
+							alliesam.DEAD[team] = true
+						end
+					end,
+				},
+			}
+			for _, EVENT in ipairs(EVENTS) do
+				EVENT[2]()
+				same(EVENT[1])
+			end
+		end)
+
+		it("is the one made from nothing in a game drawn by chance", function()
+			local seed = 7
+			local function draw(n) -- 1 to n
+				seed = (seed * 137 + 187) % 65536
+				return math.floor(seed / 65536 * n) + 1
+			end
+			for step = 1, 200 do
+				local unitID, i = 100 + draw(20), draw(world.grid.gridArea)
+				if enemyam.STATICS[unitID] then
+					enemyam:removeStatic(unitID)
+				elseif world.units[unitID] then
+					world.units[unitID] = nil
+				elseif draw(3) == 1 then
+					world:place(unitID, "turret", ENEMY, i)
+					enemyam:addStatic(unitID, world.DEFS[world.ids.turret], ENEMY)
+				else
+					world:place(unitID, "mex", TEAMS[draw(#TEAMS)], i)
+				end
+				same("step " .. step)
+			end
+		end)
+
+		it("makes nothing again while nothing changed, and only the side that did", function()
+			same("the starts")
+			assert.equal(2, fills)
+			later()
+			control:Held(1)
+			assert.equal(2, fills)
+			world:place(50, "mex", 4, cell(5, 5))
+			later()
+			control:Held(1)
+			assert.equal(3, fills)
+		end)
+	end)
+
 	it("knows team 0 as a team of the alliance (the 83-guarda: its lane was empty)", function()
 		local alliesam = world.ally.alliesam
 		alliesam.TEAMS = { 0, OURS }
