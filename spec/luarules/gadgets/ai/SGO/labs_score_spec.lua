@@ -1338,29 +1338,23 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 	end)
 
 	describe("the scouts of a lab", function()
-		it("are over the ones wanted of their kind: of the air half of the ground, the radar planes few", function()
+		it("are the ones of the ground over the ones wanted, of the team all of them", function()
 			local ScoutKind = world.env.LotsGM.ScoutKind
 			assert.same({ "ground", "air", "radar" }, {
 				ScoutKind({ mtype = "bot", radarDistance = 0 }),
 				ScoutKind({ mtype = "air", radarDistance = 1140 }), -- armpeep
 				ScoutKind({ mtype = "air", radarDistance = 2500 }), -- armawac
 			})
-			local kind = "ground"
 			local SCOUT_KINDS = world.ai.alliesam.PURPOSES[SgoTeam.TEAM].SCOUT_KINDS
-			SCOUT_KINDS.ground, SCOUT_KINDS.air, labstm.SCOUT_QUEUED.radar = 2, 1, 1
-			labstm.ScoutKindOfLab = function()
-				return kind
-			end
+			SCOUT_KINDS.ground, SCOUT_KINDS.air = 2, 1
 			world.ai.scouttm.ScoutWant = function()
 				return 4
 			end
-			local INPUTS, LAB = world.env.LabsTM.INPUTS, { BATCHES = {} } ---@type table, table
-			local ratios = {}
-			for _, name in ipairs({ "ground", "air", "radar" }) do
-				kind = name
-				ratios[#ratios + 1] = INPUTS.scoutRatio(labstm, LAB)
+			labstm.Input = function()
+				return 3
 			end
-			assert.same({ 2 / 4, 1 / (0.5 * 4), 1 / 1 }, ratios)
+			local scoutRatio = world.env.LabsTM.INPUTS.scoutRatio
+			assert.same({ 2 / 4, 3 / 4 }, { scoutRatio(labstm, { BATCHES = {} }), scoutRatio(labstm, nil) })
 		end)
 	end)
 
@@ -1372,7 +1366,7 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 			assert.matches(
 				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=batch:army score=0.30"
 					.. " top=mex:0.73,batch:army:0.30,batch:scout:0.15"
-					.. " why=armyQuota:1.00>0.60,metalIncome:0.00>0.50,advantage:1.00>1.00,labRoleQuota:0.00>1.00$",
+					.. " why=armyQuota:1.00>0.60,metalIncome:0.00>0.50,advantage:1.00>1.00$",
 				world.echoes[#world.echoes]
 			)
 		end)

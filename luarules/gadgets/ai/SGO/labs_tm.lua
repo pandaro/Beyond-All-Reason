@@ -90,12 +90,6 @@ function LabsTM:Scouts(kind) --the scouts of the kind, alive, in a lab or ordere
 	return self.ai.alliesam:Scouts(self.teamId, kind) + self.SCOUT_QUEUED[kind]
 end
 
-function LabsTM:ScoutKindOfLab(rec) --of the scouts that the lab makes: of the first of its candidates
-	local CANDIDATES = self:Candidates(rec.UNIT.defId, "scout")
-	local UNIT = CANDIDATES and CANDIDATES[1] and self.ai.armygm.DEFS[CANDIDATES[1]] ---@type table?
-	return UNIT and LotsGM.ScoutKind(UNIT) or "ground"
-end
-
 function LabsTM:queueScouts(typeName, defId, change) --the scouts ordered, by their kind
 	local UNIT = typeName == "scout" and self.ai.armygm.DEFS[defId] ---@type table?
 	if UNIT then
@@ -257,8 +251,7 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		orderFrame = -ORDER_GRACE, --when the last batch was ordered
 		stallFrom = nil, --when a batch was ordered to a lab with none: until its first unit goes in
 		started = false, --its first batch is in
-		chosen = nil, --the purpose of the unit that Accept chose, for the batch asked next
-		chosenDefId = nil,
+		chosenDefId = nil, --the unit that Accept chose, for the batch asked next, and how many
 		chosenCount = nil,
 		sinceBuilder = 0, --the units it started since its last builder ordered (order 63, nextBatch)
 		who = "lab:" .. behaviour.id, --for the lines of the choices
@@ -376,38 +369,32 @@ end
 --the batch that is asked next. A lab of level 2 or more makes no scouts (order 34)
 function LabsTM:Accept(INTENT, rec)
 	local purpose = INTENT.type
-	if purpose == "builder" and not AirSwitch.ON and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
-		return false --a lab of planes makes the army of the role of the air, its builders have no behaviour (behaviours.lua)
-	elseif purpose == "scout" and (rec.UNIT.techLevel or 1) >= 2 then
+	if purpose == "scout" and (rec.UNIT.techLevel or 1) >= 2 then
 		return false
 	elseif not COMPOSED[purpose] then
 		return self:Builder(rec.UNIT.defId, purpose) ~= nil
 	end
 	local defId, count = self:Choose(rec, purpose)
-	rec.chosen, rec.chosenDefId, rec.chosenCount = defId and purpose, defId, count
+	rec.chosenDefId, rec.chosenCount = defId, count
 	return defId ~= nil
 end
 
---the unit def ID of a batch of the purpose for the lab and its size; nil if there is none: the choice of Accept, else of
---Choose (Builder for a builder or a rez)
+--the unit def ID of the batch of the purpose that the lab accepted and its size; nil if there is none: the choice of
+--Accept, or Builder (a builder or a rez)
 function LabsTM:unitOf(rec, purpose)
 	if not COMPOSED[purpose] then
 		return self:Builder(rec.UNIT.defId, purpose)
-	elseif rec.chosen == purpose then
-		return rec.chosenDefId, rec.chosenCount
 	end
-	return self:Choose(rec, purpose)
+	return rec.chosenDefId, rec.chosenCount
 end
 
 --ask the next batch of the lab and order it; false, and the lab is expected to stop, if there is none
 function LabsTM:ask(rec)
-	rec.chosen = nil
 	local typeName, size = self:nextBatch(rec)
 	local defId, count = nil, nil ---@type integer?, integer?
 	if typeName then
 		defId, count = self:unitOf(rec, typeName)
 	end
-	rec.chosen = nil
 	size = size or count
 	if not typeName or not defId or not size then
 		if not rec.nothing then

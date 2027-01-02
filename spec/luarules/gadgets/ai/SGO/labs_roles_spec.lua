@@ -107,26 +107,9 @@ describe("SGO the labs, the air and the gifts of the team", function()
 		table.insert(DEFS[ids.armcom].BUILDS, "armsy")
 	end
 
-	describe("the army of the labs", function()
-		it("comes not from a lab of planes while one of the land is ready", function()
-			addPlanes()
-			local LAND, AIR = lab("armlab", cell(2, 1)), lab("armap", cell(3, 2))
-			local INPUTS = world.env.LabsTM.INPUTS ---@type table
-			LAND.ready, AIR.ready = false, true
-			assert.are.equal(0, INPUTS.labRoleQuota(labstm, AIR))
-			LAND.ready = true
-			assert.are.same({ math.huge, 0 }, { INPUTS.labRoleQuota(labstm, AIR), INPUTS.labRoleQuota(labstm, LAND) })
-		end)
-
-		-- order 121 (pandaro)
-		it("comes from a shipyard too while a lab of the land is ready", function()
-			addShips()
-			local LAND, WATER = lab("armlab", cell(2, 1)), lab("armsy", cell(3, 2))
-			local INPUTS = world.env.LabsTM.INPUTS ---@type table
-			LAND.ready, WATER.ready = true, true
-			assert.are.same({ "land", "water" }, { labstm:LabKind(ids.armlab), labstm:LabKind(ids.armsy) })
-			assert.are.same({ 0, 0 }, { INPUTS.labRoleQuota(labstm, WATER), INPUTS.labRoleQuota(labstm, LAND) })
-		end)
+	it("a shipyard is of the water, by its army", function()
+		addShips()
+		assert.are.same({ "land", "water" }, { labstm:LabKind(ids.armlab), labstm:LabKind(ids.armsy) })
 	end)
 
 	-- order 77: the lab of planes, on its switch (AIR_LAB, on)

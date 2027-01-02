@@ -321,9 +321,7 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 
 		before_each(function()
-			labstm.nextBatch = function()
-				return "army"
-			end
+			wants("army")
 			finishLab()
 		end)
 
@@ -369,9 +367,7 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 
 		it("asks nothing for a purpose that the lab does not build", function()
-			labstm.nextBatch = function()
-				return "nada"
-			end
+			wants("nada")
 			for _ = 1, 4 do
 				produce("armpw", true)
 			end
@@ -407,9 +403,7 @@ describe("SGO LabsTM and LabsB", function()
 				end
 				return candidates(self, labDefId, purpose)
 			end
-			labstm.nextBatch = function()
-				return "scout"
-			end
+			wants("scout")
 			finishLab()
 			assert.are.same({ -ids.armpw }, batches()[1])
 			local unitID = produce("armpw", true)
@@ -549,9 +543,7 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 
 		it("leaves nothing to come of the units that were in it, and asks nothing more", function()
-			labstm.nextBatch = function()
-				return "army"
-			end
+			wants("army")
 			finishLab()
 			local first = produce("armpw")
 			labB:OwnerDead()
@@ -590,9 +582,7 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 
 		it("is none when the next batch is asked before the lab runs out", function()
-			labstm.nextBatch = function()
-				return "army"
-			end
+			wants("army")
 			finishLab()
 			for _ = 1, 10 do
 				world.frame = world.frame + 100

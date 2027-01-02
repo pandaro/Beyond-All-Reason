@@ -11,8 +11,6 @@ shard_include("debug_gm")
 --TEMPORARY, all the numbers: a first tuning, to be measured
 local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab is left for another whose score is this part over it
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
-local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
-local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
 --given), batch (type: the purpose of LotsGM; which unit is of labs_composition.lua)
 local OPTIONS = {
@@ -48,8 +46,6 @@ local OPTIONS = {
 			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.2 },
 			{ input = "metalIncome", curve = "linear", from = 0, to = 20, floor = 0.5 },
 			{ input = "advantage", curve = "linear", from = 0.5, to = 1, floor = 0.6 }, --behind, fewer lots of the army
-			--no army from a lab of planes while one of the land is ready (labs_roles.lua)
-			{ input = "labRoleQuota", curve = "inverse", from = 1, to = 1.5 },
 		},
 	},
 	{
@@ -81,7 +77,7 @@ local ARMY_SHARE = 0.4
 
 --the inputs that depend on the lab that asks: the others are the same for the whole team
 ---@type table<string, boolean>
-local GROUP_INPUTS = { labRoleQuota = true, scoutRatio = true } --and the ones of AddInput
+local GROUP_INPUTS = { scoutRatio = true } --and the ones of AddInput
 --the inputs in the order they are worked out (Chooser): baseDanger reads baseThreat, armyQuota armyShare. The ones of
 --the economy that the options here read (metalIncome, energyIncome) are of ManagementTM
 local INPUT_ORDER = {
@@ -91,7 +87,6 @@ local INPUT_ORDER = {
 	"armyShare",
 	"armyQuota",
 	"unscouted",
-	"labRoleQuota",
 	"baseThreat",
 	"baseDanger",
 	"t2Labs",
@@ -220,20 +215,11 @@ function INPUTS.scouts(self)
 	return units(self, "scout")
 end
 
---the scouts over the ones wanted (ScoutTM:ScoutWant); of the lab that asks, of the kind it makes (T81,
---ScoutKindOfLab): of the ground over the ones wanted, of the air over AIR_SCOUT_SHARE of them, radar planes over RADAR_PLANES
+--the scouts over the ones wanted (ScoutTM:ScoutWant); for a lab that asks, the ones of the ground: a lab of planes never
+--picks (AirBatch)
 function INPUTS.scoutRatio(self, rec)
 	local want = math.max(self.ai.scouttm:ScoutWant(), 1)
-	if not (rec and rec.BATCHES) then
-		return self:Input("scouts") / want
-	end
-	local kind = self:ScoutKindOfLab(rec)
-	if kind == "air" then
-		return self:Scouts("air") / (AIR_SCOUT_SHARE * want)
-	elseif kind == "radar" then
-		return self:Scouts("radar") / RADAR_PLANES
-	end
-	return self:Scouts("ground") / want
+	return (rec and rec.BATCHES and self:Scouts("ground") or self:Input("scouts")) / want
 end
 
 --the units finished before the last ARMY_MINUTES leave the window of the spending, and its sums: before any input is
