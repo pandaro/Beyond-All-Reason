@@ -12,6 +12,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 	local labstm ---@type table
 	local ids ---@type table<string, integer>
 	local rec ---@type table the lab, as LabsTM keeps it
+	local TAKEN = {} ---@type table<string, table> the units that noRoles took out of the table of the roles
 
 	before_each(function()
 		world = SgoTeam.new({})
@@ -24,8 +25,21 @@ describe("SGO LabsTM, the composition of a lot", function()
 		labstm = SgoTeam.loadLabs(world)
 		SgoTeam.place(world, LAB_ID, "armlab", world.grid:GridToIndex(2, 2))
 		rec = { id = LAB_ID, UNIT = world.DEFS[ids.armlab] }
-		world.env.UnitRoles.ON = false -- the vote; the roles below
 	end)
+
+	after_each(function()
+		for name, ROLES in pairs(TAKEN) do
+			world.env.UnitRoles.UNITS[name], TAKEN[name] = ROLES, nil
+		end
+	end)
+
+	-- the army of armlab out of the table of the roles: the vote of the army is for when the roles give nobody
+	local function noRoles()
+		local UNITS = world.env.UnitRoles.UNITS
+		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
+			TAKEN[name], UNITS[name] = UNITS[name], nil
+		end
+	end
 
 	local function income(metal)
 		world.ai.economytm.NOW.metal.income = metal
@@ -71,6 +85,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 			end
 			return LIST
 		end
+		noRoles()
 		income(20)
 		assert.same({ "armpw", 5 }, { choose() })
 		assert.same({
@@ -106,47 +121,44 @@ describe("SGO LabsTM, the composition of a lot", function()
 		world.ai.raidertm.GuardLacks = function()
 			return lacks
 		end
-		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
-			world.DEFS[ids[name]].raider = name == "armham"
-		end
-		local HAM = world.DEFS[ids.armham]
-		assert.same({ "armpw", 5 }, { choose() })
+		local PAWN = world.DEFS[ids.armpw]
+		PAWN.raider = true
+		assert.same({ "armham", 2 }, { choose() }) -- of the roles: two of 130 are the closest to LOT_METAL
 		lacks = 1
-		assert.same({ "armham", 1 }, { choose() })
-		lacks = HAM.metalCost
-		assert.same({ "armham", 1 }, { choose() })
-		lacks = HAM.metalCost + 1
-		assert.same({ "armham", 2 }, { choose() })
-		lacks = 100 * HAM.metalCost
-		assert.same({ "armham", labstm:CountOf(HAM) }, { choose() })
+		assert.same({ "armpw", 1 }, { choose() })
+		lacks = PAWN.metalCost
+		assert.same({ "armpw", 1 }, { choose() })
+		lacks = PAWN.metalCost + 1
+		assert.same({ "armpw", 2 }, { choose() })
+		lacks = 100 * PAWN.metalCost
+		assert.same({ "armpw", labstm:CountOf(PAWN) }, { choose() })
 		lacks = -1
-		assert.same({ "armpw", 5 }, { choose() })
+		assert.same({ "armham", 2 }, { choose() })
 		lacks = 1
-		HAM.raider = false -- the lab makes none
-		assert.same({ "armpw", 5 }, { choose() })
+		PAWN.raider = false -- the lab makes none
+		assert.same({ "armham", 2 }, { choose() })
 	end)
 
 	-- order 150 (pandaro): two raiders of the type that the labs make are in the quota
 	it("tells the group the type of the raiders, and fills what it lacks once it knows it", function()
-		local HAM = world.DEFS[ids.armham]
-		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
-			world.DEFS[ids[name]].raider = name == "armham"
-		end
-		local TOLD, after = nil, 2 * HAM.metalCost ---@type table?, number
+		local PAWN = world.DEFS[ids.armpw]
+		PAWN.raider = true
+		local TOLD, after = nil, 2 * PAWN.metalCost ---@type table?, number
 		world.ai.raidertm.RaiderIs = function(_, UNIT)
 			TOLD = UNIT
 		end
 		world.ai.raidertm.GuardLacks = function()
 			return TOLD and after or math.huge
 		end
-		assert.same({ "armham", 2 }, { choose() })
-		assert.equal(HAM, TOLD)
+		assert.same({ "armpw", 2 }, { choose() })
+		assert.equal(PAWN, TOLD)
 		TOLD, after = nil, 0 -- of that type it lacks none: a lot of the army
-		assert.equal("armpw", (choose()))
+		assert.equal("armham", (choose()))
 	end)
 
 	describe("the units", function()
 		it("are the army of the lab: with nothing seen, the cheap raider that has the most dps per metal", function()
+			noRoles()
 			assert.same({ "armpw", 5 }, { choose() })
 			local NAMES = {}
 			for n = 1, labstm.recordCount do
@@ -180,6 +192,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		it(
 			"are the mobile antiair while the army lacks the metal of it that MilitaryTM wants, else the others",
 			function()
+				noRoles()
 				world.DEFS[ids.armjeth].category = "antiair"
 				world.ai.airtm.AAWant = function()
 					return 200
@@ -219,6 +232,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end)
 
 		it("are the bigger ones once we know who is there and where, but the raiders", function()
+			noRoles()
 			world.DEFS[ids.armpw].raider = true
 			choose()
 			assert.same({ 1, 1, 1 }, { result("armpw", "heavy"), result("armham", "heavy"), result("armwar", "heavy") })
@@ -238,6 +252,8 @@ describe("SGO LabsTM, the composition of a lot", function()
 	end)
 
 	describe("the dps per metal", function()
+		before_each(noRoles)
+
 		it(
 			"is on the layers by the part of the mobile enemies in each: with the planes seen comes the antiair",
 			function()
@@ -282,6 +298,8 @@ describe("SGO LabsTM, the composition of a lot", function()
 	end)
 
 	describe("the hp per metal", function()
+		before_each(noRoles)
+
 		it("is over the best of the candidates", function()
 			choose()
 			assert.are.equal(1, result("armham", "hp"))
@@ -290,6 +308,8 @@ describe("SGO LabsTM, the composition of a lot", function()
 	end)
 
 	describe("the range", function()
+		before_each(noRoles)
+
 		it("counts only with towers seen: then a unit that does not outrange them loses", function()
 			choose()
 			assert.are.equal(1, result("armpw", "outrange"))
@@ -303,6 +323,8 @@ describe("SGO LabsTM, the composition of a lot", function()
 	end)
 
 	describe("the cost", function()
+		before_each(noRoles)
+
 		it("is in seconds of metal income: the expensive units come with a high income", function()
 			income(10)
 			choose()
@@ -363,6 +385,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		end)
 
 		it("is the part of the targets reached: the blobs seen and the points contested, not the bases", function()
+			noRoles()
 			world.blobs.G = { { POS = { x = 100, z = 100 } } }
 			world.blobs.STATIC = { { POS = { x = 200, z = 100 } } }
 			world.points = {
@@ -399,6 +422,7 @@ describe("SGO LabsTM, the composition of a lot", function()
 		local METAL ---@type table<string, number>
 
 		before_each(function()
+			noRoles()
 			METAL = {}
 			world.ai.alliesam.ArmyMetal = function(_, _, defId)
 				local total = 0 ---@type number
@@ -662,8 +686,8 @@ describe("SGO LabsTM, the composition of a lot", function()
 		it("is made, one, up to 0.15 of the metal of the army with it, by the roles and by the vote", function()
 			army(679, 0) -- 120 of 799: over 0.15
 			assert.is_nil(labstm:artilleryUnit({ ids.armrock }, rec.UNIT))
-			for _, on in ipairs({ true, false }) do
-				world.env.UnitRoles.ON = on
+			for _, take in ipairs({ function() end, noRoles }) do
+				take()
 				army(681, 0)
 				assert.same({ "armrock", 1 }, { choose() })
 				army(1479, 120) -- 240 of 1599
@@ -718,6 +742,8 @@ describe("SGO LabsTM, the composition of a lot", function()
 	end)
 
 	describe("the draw", function()
+		before_each(noRoles)
+
 		it("is among the first TOP with a score over 0", function()
 			world.env.math.random = function()
 				return 0.999999
@@ -739,6 +765,8 @@ describe("SGO LabsTM, the composition of a lot", function()
 	end)
 
 	describe("the line", function()
+		before_each(noRoles)
+
 		it("has the choice, how many, the first three, the considerations of the choice and the enemy", function()
 			choose()
 			local CONSIDER = world.env.LabsTM.CONSIDERATIONS.army

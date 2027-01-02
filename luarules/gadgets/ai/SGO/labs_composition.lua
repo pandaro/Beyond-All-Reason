@@ -140,7 +140,7 @@ function LabsTM:Choose(rec, purpose)
 		self:unreached(rec, purpose, false)
 		return artillery, 1
 	end
-	local chosen = purpose == "army" and not air and UnitRoles.ON and self:fromRoles(rec, CANDIDATES)
+	local chosen = purpose == "army" and not air and self:fromRoles(rec, CANDIDATES)
 	if chosen then
 		self:unreached(rec, purpose, false)
 		return chosen, self:CountOf(self.ai.armygm.DEFS[chosen])
@@ -169,7 +169,7 @@ end
 
 --order 112 (pandaro): while the group of raiders is under its quota, with the ones made already (RaiderTM:GuardLacks), the
 --lot is of the raiders of the candidates only (UNIT.raider of ArmyGM), scored and drawn as every lot: as many as it takes
---to fill the metal it lacks, a lot at most (CountOf). With the roles on, only the unit that the role gives now
+--to fill the metal it lacks, a lot at most (CountOf). Only the unit that the role gives now
 --(roleUnit), whatever it costs. RaiderTM is told its type, and asked again what it lacks: two of them are in its quota (order
 --150). A line "[SGO bb] <frame> <team> guard event=lab lacks=150
 --unit=armflash count=2"; nil if it lacks none, of that type too, or with no raider scored (unit=none count=0): the lot of before
@@ -180,7 +180,7 @@ function LabsTM:guardLot(rec, CANDIDATES, CONSIDER)
 		return nil
 	end
 	local RAIDERS, DEFS, count = self.RAIDERS, self.ai.armygm.DEFS, 0
-	local only = UnitRoles.ON and self:roleUnit(CANDIDATES, "raider", math.huge)
+	local only = self:roleUnit(CANDIDATES, "raider", math.huge)
 	for _, defId in ipairs(CANDIDATES) do
 		if DEFS[defId].raider and (not only or defId == only) then
 			count = count + 1
@@ -257,9 +257,8 @@ function LabsTM:mostCost(LAB)
 	return T2_COST_TO * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST)
 end
 
---order 95: the mobile artillery (UNIT.artillery of ArmyGM) that the lab makes now, whether the lab votes or goes
---by the roles; nil if none. One that reaches a target, of a cost admitted (mostCost), with which the artillery is at most
---ARTILLERY_SHARE of the metal of the army: so never before the army it stands with. Not while the mobile antiair
+--order 95: the mobile artillery (UNIT.artillery of ArmyGM) that the lab makes now, before the roles; nil if none. One that
+--reaches a target, of a cost admitted (mostCost), with which the artillery is at most ARTILLERY_SHARE of the metal of the army: so never before the army it stands with. Not while the mobile antiair
 --lacks (aaLack), nor while the group of raiders lacks some (guardLot). Of more, the one the army has the least metal of (leastHeld)
 function LabsTM:artilleryUnit(CANDIDATES, LAB)
 	local held, army = self.ai.alliesam:ArtilleryMetal(self.teamId)
@@ -423,7 +422,7 @@ end
 function LabsTM:standScout(CANDIDATES)
 	local DEFS = self.ai.armygm.DEFS
 	for _, defId in ipairs(CANDIDATES) do
-		if UnitRoles.ON and UnitRoles.Sign(DEFS[defId], "scout") then
+		if UnitRoles.Sign(DEFS[defId], "scout") then
 			return defId
 		end
 	end

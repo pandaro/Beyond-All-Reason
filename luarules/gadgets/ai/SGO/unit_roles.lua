@@ -1,7 +1,6 @@
 --the roles of the units, written by hand by pandaro and not worked out from their data. The labs choose by them
 --(labs_composition.lua), ArmyGM takes the raiders from them, AlliesAM counts the antiair by them
 UnitRoles = {}
-UnitRoles.ON = true --false: the labs of the ground and of the water vote on the data of the units
 --the signs, in the order in which a role looks for its unit: first, the choice of the role; returns, one with a special
 --use, but without it the role has nobody; double, whose first role is another; standin, for want of a specialist
 UnitRoles.SIGNS = { "first", "returns", "double", "standin" } ---@type string[]

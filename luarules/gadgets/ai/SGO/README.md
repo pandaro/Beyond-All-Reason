@@ -464,7 +464,7 @@ A target that the bombers did not kill (`bomb`) goes to the trace of `AirTM` (`F
 - **The raiders** of the group (`UNIT.raider`) are the ones with that role; the data decides only for a unit that is not in the table. The antiair of the army (`AntiairMetal`) counts the role `aa` too. A lab without scouts makes the one with that role (`standScout`).
 - The other roles change nothing: the builders, the rez, the engineers and the radars go by `LotsGM`, the planes by `AirWant`, and nobody makes the rest.
 
-In the black box the line `role`. With `UnitRoles.ON` false the labs vote on the data of the units.
+In the black box the line `role`.
 
 ### The deadlines
 

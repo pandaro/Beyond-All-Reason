@@ -44,10 +44,6 @@ describe("SGO LabsTM and LabsB", function()
 		SgoTeam.load(world)
 		world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 		labstm = SgoTeam.loadLabs(world)
-		world.env.UnitRoles.ON = false -- the vote: the lots are the point here
-		world.env.LabsTM.UNIT_INPUTS.returns = function() -- the same unit again: the lots are the point here
-			return 0
-		end
 		labstm.scoutLab = false -- the scouts of the opening are over
 		newLab()
 		-- the cadence of the builders apart (orders 63, 89: cadence() takes it back): the first two at once, then none
@@ -234,7 +230,7 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(-ids.armck, batches()[2][1])
 			produce("armck")
 			assert.are.equal(3, #batches())
-			assert.are.equal(-ids.armpw, batches()[3][1])
+			assert.are.equal(-ids.armham, batches()[3][1]) -- no army yet: the first of the roles, battle
 		end)
 
 		it("counts the builders and the fighters of the kind of the lab, alive, in a lab or ordered", function()
@@ -312,12 +308,18 @@ describe("SGO LabsTM and LabsB", function()
 			SgoTeam.place(world, 20, "armck", cell(3, 3))
 			SgoTeam.place(world, 10, "armcom", cell(2, 2))
 			labstm = SgoTeam.loadLabs(world)
-			world.env.UnitRoles.ON = false -- the vote: the lots are the point here
 			assert.are.equal(1, alive("builder"))
 		end)
 	end)
 
 	describe("a batch of more than one unit", function()
+		before_each(function() -- the group of raiders lacks metal: a full lot of them
+			world.DEFS[ids.armpw].raider = true
+			world.ai.raidertm.GuardLacks = function()
+				return math.huge
+			end
+		end)
+
 		before_each(function()
 			labstm.nextBatch = function()
 				return "army"
@@ -657,19 +659,17 @@ describe("SGO LabsTM and LabsB", function()
 			SgoTeam.load(world)
 			world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM]
 			labstm = SgoTeam.loadLabs(world)
-			world.env.UnitRoles.ON = false -- the vote: the lots are the point here
-			world.env.LabsTM.UNIT_INPUTS.returns = function()
-				return 0
-			end
 			labstm.scoutLab = false -- the scouts of the opening are over
 			newLab()
 		end)
 
 		-- the lab makes, one at a time, all that it was asked, until count batches were asked: the units and the size of
-		-- every batch, "armpw 1"
+		-- every batch, "armham 1"
 		local function asked(count)
-			local NAMES, LIST, made =
-				{ [-ids.armck] = "armck", [-ids.armpw] = "armpw", [-ids.armflea] = "armflea" }, {}, 0
+			local NAMES, LIST, made = {}, {}, 0
+			for _, name in ipairs({ "armck", "armpw", "armham", "armrock", "armflea" }) do
+				NAMES[-ids[name]] = name
+			end
 			while #batches() < count do
 				local COMMANDS = {}
 				for _, BATCH in ipairs(batches()) do
@@ -687,24 +687,28 @@ describe("SGO LabsTM and LabsB", function()
 			return LIST
 		end
 
-		it("are a builder, then twice a soldier and a builder; the fourth builder after 6 units of the vote", function()
+		it("are a builder, then twice a soldier and a builder; the fourth builder after 6 units of the army", function()
 			finishLab()
 			local LIST = asked(12)
-			local FIRST = { "armck 1", "armpw 1", "armck 1", "armpw 1", "armck 1" }
+			-- the roles: battle, then ranged, that has less metal
+			local FIRST = { "armck 1", "armham 1", "armck 1", "armrock 1", "armck 1" }
 			assert.are.same(FIRST, { unpack(LIST, 1, 5) })
 			local units, n = 0, 6
 			while LIST[n] ~= "armck 1" do
 				units, n = units + tonumber(LIST[n]:match("%d+$")), n + 1
 			end
 			assert.is_true(units >= 6)
-			assert.is_true(units > n - 6) -- the lots of the vote, not one at a time
+			assert.is_true(units > n - 6) -- the lots of Choose, not one at a time
 		end)
 
 		it("the raiders made: of the batches of the army of the ground, till they are out (order 112)", function()
 			assert.same({ 0, 0 }, { labstm:RaidersMade() })
+			world.DEFS[ids.armpw].raider = true
+			world.ai.raidertm.GuardLacks = function()
+				return math.huge
+			end
 			finishLab()
 			asked(4) -- the second soldier ordered, not out
-			world.DEFS[ids.armpw].raider = true
 			local size, out = 0, 0
 			for _, batch in ipairs(labstm.LABS[LAB_ID].BATCHES) do
 				if batch.type == "army" and batch.defId == ids.armpw then
@@ -732,14 +736,14 @@ describe("SGO LabsTM and LabsB", function()
 			assert.same({ { 2 }, 1 }, { seen, (select(2, labstm:RaidersMade())) })
 		end)
 
-		it("one soldier before a builder, though the vote wants five", function()
+		it("one soldier before a builder, though Choose wants five", function()
 			local Choose = labstm.Choose
 			labstm.Choose = function(self, rec, purpose)
 				local defId = Choose(self, rec, purpose)
 				return defId, 5
 			end
 			finishLab()
-			assert.are.same({ "armck 1", "armpw 1", "armck 1", "armpw 1", "armck 1", "armpw 5" }, asked(6))
+			assert.are.same({ "armck 1", "armham 1", "armck 1", "armrock 1", "armck 1", "armrock 5" }, asked(6))
 		end)
 
 		it("hold the rez till the first three builders are out or ordered, and again when one dies", function()
@@ -774,8 +778,8 @@ describe("SGO LabsTM and LabsB", function()
 			labstm:clear(rec)
 			local before = #batches()
 			labstm:ask(rec)
-			assert.are.same({ -ids.armpw }, batches()[before + 1])
-			produce("armpw", true)
+			assert.are.same({ -ids.armrock }, batches()[before + 1]) -- 120 alive, and 130 of battle
+			produce("armrock", true)
 			assert.are.same({ -ids.armck }, batches()[before + 2])
 		end)
 
@@ -804,7 +808,7 @@ describe("SGO LabsTM and LabsB", function()
 
 		-- order 120 (pandaro)
 		describe("with the scouts of the opening", function()
-			local FIRST = { "armck 1", "armpw 1", "armck 1", "armpw 1", "armck 1" }
+			local FIRST = { "armck 1", "armham 1", "armck 1", "armrock 1", "armck 1" }
 
 			local function draw(count)
 				labstm.scoutLab, labstm.openingScouts = nil, count
@@ -965,7 +969,7 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.same({ -ids.armck }, typesAsked())
 			builders(5) -- only builders spent: the army is under its share
 			local asked = typesAsked()
-			assert.are.equal(-ids.armpw, asked[#asked])
+			assert.are.equal(-ids.armham, asked[#asked]) -- no army yet: the first of the roles, battle
 			assert.are.equal("batch:army", labstm.CHOSEN[labstm.LABS[LAB_ID]].name)
 		end)
 
