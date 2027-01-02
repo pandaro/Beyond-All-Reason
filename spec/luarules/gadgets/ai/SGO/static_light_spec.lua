@@ -230,7 +230,7 @@ describe("SGO StaticTM, the vote of order 154", function()
 			assert.same({ ids.armpb, true }, { defID, statictm.voteLight })
 		end)
 
-		it("off, the three ask Vote as before; the tower of a place won always does", function()
+		it("is not the one of the tower of a place won, that asks Vote", function()
 			breachAt(cell(3, 3))
 			local votes = 0
 			local Vote = statictm.Vote
@@ -243,9 +243,6 @@ describe("SGO StaticTM, the vote of order 154", function()
 			end
 			assert.is_truthy(statictm:PushTower(builder, centre(cell(3, 3)).x, centre(cell(3, 3)).z))
 			assert.equal(1, votes)
-			statictm.LIGHT_VOTE = false
-			assert.same({ cell(3, 3), cell(3, 3), cell(3, 3) }, asked())
-			assert.equal(4, votes)
 			assert.is_false(statictm.voteLight)
 		end)
 

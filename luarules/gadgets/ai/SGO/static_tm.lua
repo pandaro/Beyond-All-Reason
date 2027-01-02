@@ -103,7 +103,7 @@ end
 -- the answers to who builds
 
 --a tower of the ground on the line by the vote (order 44), of the classes of a static (StaticVote; order 155), or with who expands now
---(BuildersTM:Expands) only its own (expanderTower; order 96) by its vote (OwnVote; order 154): the pairs from the best, only the ones that cover something
+--(BuildersTM:Expands) only its own (expanderTower; order 96) by its vote (LightVote; order 154): the pairs from the best, only the ones that cover something
 --not covered (covers; with none, no tower: an answer as another), only the urgent ones with urgent; of
 --a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (ControlAM:SafeTo, order 43), the free
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
@@ -116,7 +116,7 @@ function StaticTM:LineTower(builder, urgent)
 	local own = self.ai.builderstm:Expands(builder) and self:expanderTower(builder) or nil ---@type integer?
 	local count = 0 ---@type integer
 	if own then
-		count = self:OwnVote(builder, own, urgent and "hole" or "line")
+		count = self:LightVote(builder, own, urgent and "hole" or "line")
 	else
 		count = self.STATIC_VOTE and self:StaticVote(builder) or self:Vote(builder)
 	end
@@ -240,25 +240,22 @@ end
 --LineTower. The key of the place promised, the tower, x, z, why (breach, choke or both) and its cell; else nil, and as
 --why, the last, none (it closes nothing), low (the best vote under LIGHT_LEAST) or noplace. A line towervote
 function StaticTM:PairTower(builder, x, z)
-	local staticam, defID = self.ai.staticam, self:expanderTower(builder)
-	local breach, chokes = staticam:OpenBreach(self.teamId).count, staticam:OpenChokes(self.teamId).count
-	if not defID or not self.LIGHT_VOTE and breach + chokes == 0 then
+	local defID = self:expanderTower(builder)
+	if not defID then
 		return nil, defID, nil, nil, "none"
 	end
 	self.voteMexX, self.voteMexZ = x, z
-	local count = self:OwnVote(builder, defID, "pair")
+	local count = self:LightVote(builder, defID, "pair")
 	self.voteMexX, self.voteMexZ = nil, nil
-	local why = self.voteLight and count == 0 and self.voteCount > 0 and "low" or "none"
+	local why = count == 0 and self.voteCount > 0 and "low" or "none"
 	for n = 1, count do
 		local PAIR = self.VOTES[n]
-		if PAIR.breach > 0 or PAIR.choke > 0 then
-			why = "noplace"
-			local key, placeX, placeZ = self:PairPlace(builder, PAIR.defID, PAIR.i)
-			if key then
-				self:voteLine(n, count, false, builder)
-				why = PAIR.breach > 0 and (PAIR.choke > 0 and "both" or "breach") or "choke"
-				return key, PAIR.defID, placeX, placeZ, why, PAIR.i
-			end
+		why = "noplace"
+		local key, placeX, placeZ = self:PairPlace(builder, PAIR.defID, PAIR.i)
+		if key then
+			self:voteLine(n, count, false, builder)
+			why = PAIR.breach > 0 and (PAIR.choke > 0 and "both" or "breach") or "choke"
+			return key, PAIR.defID, placeX, placeZ, why, PAIR.i
 		end
 	end
 	return nil, defID, nil, nil, why
@@ -277,9 +274,8 @@ function StaticTM:PairPlace(builder, defID, i)
 	return key, x, z, "noplace"
 end
 
---an LLT by the vote in the area of the commander (order 59): the pairs from the best (OwnVote, only the LLT) of the cells
---whose middle is within radius of x, z (order 60: the others never voted, addCell); as LineTower, only a pair that covers
---something not covered (covers), a cell it may make
+--an LLT by the vote in the area of the commander (order 59): the pairs from the best (LightVote, only the LLT) of the
+--cells whose middle is within radius of x, z (order 60: the others never voted, addCell); as LineTower, a cell it may make
 --(mayDefend), safe (SafeTo), where it may work (CommanderTM:MayWork), with a free place (PlacementTM:PlaceInCell):
 --promised, its key, the tower and x, z; nil if none; a line towervote
 function StaticTM:AreaTower(builder, x, z, radius)
@@ -290,13 +286,13 @@ function StaticTM:AreaTower(builder, x, z, radius)
 		return nil
 	end
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = x, z, radius
-	local count = self:OwnVote(builder, defID, "area")
+	local count = self:LightVote(builder, defID, "area")
 	self.voteAreaR = nil
 	for n = 1, count do
 		local V = self.VOTES[n]
 		local i, madeID = V.i, V.defID
 		local POS = grid.CELLS[i].POS
-		local may = self:covers(V) and commandertm:MayWork(builder.id, POS.x, POS.z)
+		local may = commandertm:MayWork(builder.id, POS.x, POS.z)
 		may = may and builderstm:mayDefend(builder, madeID, POS.x, POS.z)
 		if may and self.ai.controlam:SafeTo(builder.UNIT, builder.id, POS.x, POS.z) then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", madeID, builder.id, builder.UNIT, i, "G")

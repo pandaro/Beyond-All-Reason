@@ -1,7 +1,7 @@
 --the towers of the ground by a vote (order 44, pandaro): every pair of a cell and a tower gets one, and the best that can
 --be made is. Methods of StaticTM (static_tm.lua), for its answers: PushTower. LineTower of a static only with STATIC_VOTE
---off: else static_post.lua; of who expands, and of the commander with the army (AreaTower), only with LIGHT_VOTE off: else
---static_light.lua. The candidates of the three are the same.
+--off: else static_post.lua. The ones of who expands, and of the commander with the army, have the vote of static_light.lua.
+--The candidates of the three are the same.
 --Which towers: the classes of who builds, or the only one asked (Vote); a heavy one not while another is under way
 --(heavyBlocked), nor if the income does not hold it (held: static_big.lua).
 --Which cells: the ones of our lane as far from our section of the line (TacticTM:LineCells) as the longest range of those

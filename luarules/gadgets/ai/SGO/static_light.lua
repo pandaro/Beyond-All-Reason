@@ -9,7 +9,6 @@
 --  safe   1 - the metal of the enemies known that may fire there over ours (balanceAt), 0 at least
 --A cell with no need is not voted, and nothing else of it is counted
 
-local LIGHT_VOTE = 1 --@tune 0 1 1: on; off the tower is the one of Vote, that covers something
 local LIGHT_LEAST = 0.2 --@tune 0.05 0.5 the vote under which no tower is made
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -17,7 +16,7 @@ local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight
 
 function StaticTM:initLight()
-	self.LIGHT_VOTE, self.LIGHT_LEAST = LIGHT_VOTE > 0, LIGHT_LEAST ---@type boolean, number
+	self.LIGHT_LEAST = LIGHT_LEAST ---@type number
 	self.voteLight = false ---@type boolean the last vote is of LightVote
 	self.lightAsk = "-" ---@type string who asked it, for its line
 end
@@ -31,16 +30,8 @@ function StaticTM:safePart(x, z) --1 with no enemy that may fire at x, z, 0 with
 	return math.max(0, 1 - self:balanceAt(x, z))
 end
 
---the vote of who expands for its own tower defID: LightVote, or Vote with LIGHT_VOTE off. How many pairs of VOTES may be
---made, the best first. ask, for the black box: line, hole (LineTower, urgent), pair, area
-function StaticTM:OwnVote(builder, defID, ask)
-	if self.LIGHT_VOTE then
-		return self:LightVote(builder, defID, ask)
-	end
-	return self:Vote(builder, defID)
-end
-
---the vote (see the top) in VOTES, the best first: how many of the voteCount voted are not under LIGHT_LEAST
+--the vote (see the top) for the tower defID in VOTES, the best first: how many of the voteCount voted are not under
+--LIGHT_LEAST. ask, for the black box: line, hole (LineTower, urgent), pair, area
 function StaticTM:LightVote(builder, defID, ask)
 	self.voteCount, self.voteStrong, self.voteLight, self.lightAsk, self.nearFar = 0, 0, true, ask, 0
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
@@ -108,7 +99,7 @@ end
 --"[SGO bb] <frame> <team> lightvote event=made ask=pair unit=20 post=expansion def=armllt cell=812 vote=0.412 need=1.00
 --place=0.55 safe=0.75 breach=1 choke=0.40 choke_need=0.50 ahead=0.80 near=0.60 apart=1.00 open=2 lane=4 breach_cells=3
 --near_far=900 voted=24": a tower of LightVote chosen (made), or its best vote under LIGHT_LEAST (low; cell 0 with no cell
---voted: nothing open, or no candidate that covers it). ask: see OwnVote; open and lane, the chokes; voted, the cells with a
+--voted: nothing open, or no candidate that covers it). ask: see LightVote; open and lane, the chokes; voted, the cells with a
 --need
 function StaticTM:lightLine(event, V, builder, defID)
 	if not DebugGM.BLACKBOX then

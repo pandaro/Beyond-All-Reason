@@ -1475,7 +1475,7 @@ describe("SGO CommanderB (order 49)", function()
 			militarytm.LINES = { [0] = LINE }
 			army({ 900, 384 })
 			SgoTeam.armyIs(tactictm, "line")
-			statictm.OwnVote = function()
+			statictm.LightVote = function()
 				return 0
 			end
 			world.ai.placementtm.RadarPlaces = function()
@@ -1578,7 +1578,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("an LLT by the vote, the nano of the line and the radar, only in its area", function()
 			local far, near = world.grid.gridArea, world.grid:RawPosToIndex(750, 384) -- far: the last cell
-			statictm.OwnVote = function(self) -- as addCell: only the cells of the area
+			statictm.LightVote = function(self) -- as addCell: only the cells of the area
 				local count = 0
 				for _, i in ipairs({ far, near }) do
 					local POS = world.grid.CELLS[i].POS
@@ -1606,7 +1606,7 @@ describe("SGO CommanderB (order 49)", function()
 			end
 			commander:Job()
 			assert.same({ "defence", "commander:llt", near }, { commander.job, commander.need, CELL })
-			statictm.OwnVote = function()
+			statictm.LightVote = function()
 				return 0
 			end
 			local AREA ---@type number[]?
@@ -1642,7 +1642,7 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("on the line no job past it: neither a tower nor the radar", function()
-			statictm.OwnVote = function(self)
+			statictm.LightVote = function(self)
 				self.VOTES[1] = { i = world.grid:RawPosToIndex(750, 384), breach = 1 }
 				return 1
 			end
@@ -1670,7 +1670,7 @@ describe("SGO CommanderB (order 49)", function()
 		-- order 60: the glitch
 		it("free with the army still, one vote; the army moved or HELP_RECHECK later, a new one", function()
 			local votes, AREA = 0, {}
-			statictm.OwnVote = function(self)
+			statictm.LightVote = function(self)
 				votes, AREA = votes + 1, { self.voteAreaX, self.voteAreaZ, self.voteAreaR }
 				return 0
 			end
@@ -1944,7 +1944,7 @@ describe("SGO CommanderB (order 49)", function()
 			SgoTeam.armyIs(tactictm, "advance") -- the army pushes, the commander does not follow
 			assert.is_false(commander.CARD.pushing)
 			local free ---@type boolean?
-			statictm.OwnVote = function(self, builder)
+			statictm.LightVote = function(self, builder)
 				free = builder.isCommander and builder.CARD.pushing
 				return 0
 			end

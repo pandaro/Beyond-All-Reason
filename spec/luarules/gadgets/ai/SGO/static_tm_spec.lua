@@ -679,8 +679,8 @@ describe("SGO StaticTM", function()
 		)
 	end)
 
-	-- order 122 (pandaro): no tower when none would cover something not covered; the vote of the statics, and every one with
-	-- LIGHT_VOTE off
+	-- order 122 (pandaro): no tower when none would cover something not covered; the vote of the statics with
+	-- STATIC_VOTE off
 	describe("the pairs that cover nothing (order 122)", function()
 		local world, statictm, builder ---@type table, table, table
 		local PAIRS ---@type table[] the pairs voted, the best first
@@ -698,7 +698,6 @@ describe("SGO StaticTM", function()
 				return true
 			end
 			world.ai.builderstm.mayDefend, world.ai.controlam.SafeTo = yes, yes
-			world.ai.commandertm.MayWork = yes
 			world.ai.placementtm.PlaceInCell = function(_, _, _, _, _, i)
 				placed = i
 				return 5, 100, 100
@@ -708,7 +707,7 @@ describe("SGO StaticTM", function()
 				PAIRS[i] = { i = i, defID = world.ids.armllt, breach = 0, choke = 0, tread = 0, mex = 0 }
 				PAIRS[i].line, PAIRS[i].fort, PAIRS[i].nano = 1, 1, 1
 			end
-			statictm.LIGHT_VOTE, statictm.STATIC_VOTE = false, false
+			statictm.STATIC_VOTE = false
 			statictm.Vote = function(self)
 				self.VOTES = PAIRS
 				return #PAIRS
@@ -716,10 +715,9 @@ describe("SGO StaticTM", function()
 			statictm.voteLine = function() end
 		end)
 
-		it("are never made: with no other pair, no tower, on the line and with the army", function()
+		it("are never made: with no other pair, no tower", function()
 			assert.is_nil(statictm:LineTower(builder, false))
 			assert.is_nil(statictm:LineTower(builder, true))
-			assert.is_nil(statictm:AreaTower(builder, 100, 100, 500))
 			assert.is_nil(placed)
 		end)
 
@@ -728,9 +726,6 @@ describe("SGO StaticTM", function()
 				PAIRS[3][item] = 0.1
 				placed = nil
 				assert.equal(5, (statictm:LineTower(builder, false)), item)
-				assert.equal(3, placed, item)
-				placed = nil
-				assert.equal(5, (statictm:AreaTower(builder, 100, 100, 500)), item)
 				assert.equal(3, placed, item)
 				PAIRS[3][item] = 0
 			end
