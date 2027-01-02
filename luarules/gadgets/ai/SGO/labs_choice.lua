@@ -13,12 +13,13 @@ shard_include("air_switch")
 --and their mean; reach, the part of the targets that the units reach from there, on average over the units (a ship or a
 --sub, also the ones within its range on the ground from its water: MapGM:InReach): a veto at 0. The score is their
 --product by the weight of the lab: HOVER_WEIGHT for a lab of hovers (the user: little efficient, avoided as much as
---possible), 1 for the others. TEMPORARY, all the numbers
+--possible), VEHICLE_WEIGHT for one of vehicles (order 156, pandaro: better where they can fight), 1 for the others. TEMPORARY, all the numbers
 local LAB_CONSIDERATIONS = {
 	{ input = "vote", curve = "linear", from = 0, to = 1 },
 	{ input = "reach", curve = "linear", from = 0, to = 0.5 },
 }
 local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
+local VEHICLE_WEIGHT = 1.10 --@tune 1.08 1.10
 --order 77 (pandaro: the air works without what makes its lab be born; that is decided later): the switch of the lab of
 --planes, here only. On, once an advanced lab of ours is finished (T2Finished), the T1 lab of planes of the faction
 --(labOfKind), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
@@ -123,7 +124,7 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 		REC.out = "army"
 		return REC
 	end
-	local hovers = 0
+	local hovers, vehicles = 0, 0
 	for _, defId in ipairs(ARMY) do
 		local mtype, range = DEFS[defId].mtype, DEFS[defId].RANGE.G
 		local area, spots = mapgm:NetworkShare(mtype, REC.x, REC.z)
@@ -135,11 +136,11 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 		end
 		REC.area, REC.spots = REC.area + area, REC.spots + spots
 		REC.reach = REC.reach + (count > 0 and reached / count or 0)
-		hovers = hovers + (mtype == "hov" and 1 or 0)
+		hovers, vehicles = hovers + (mtype == "hov" and 1 or 0), vehicles + (mtype == "veh" and 1 or 0)
 	end
 	REC.area, REC.spots, REC.reach = REC.area / #ARMY, REC.spots / #ARMY, REC.reach / #ARMY
 	REC.hovers = hovers * 2 > #ARMY
-	REC.weight = REC.hovers and HOVER_WEIGHT or 1
+	REC.weight = REC.hovers and HOVER_WEIGHT or vehicles * 2 > #ARMY and VEHICLE_WEIGHT or 1
 	return REC
 end
 

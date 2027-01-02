@@ -58,6 +58,7 @@ describe("SGO LabsTM, the kind of lab", function()
 			local name = NAMES and (purpose == "builder" and NAMES[1] or purpose == "army" and NAMES[2])
 			return name and { ids[name] } or nil
 		end
+		world.shares = { veh = { 0.9, 0.9 } } -- by their weight the vehicles are a little under the bots
 	end)
 
 	local function choose(fallback)
@@ -76,7 +77,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		assert.are.equal("armlab", name)
 		assert.are.equal("place", SCORES.armsy)
 		assert.are.near(0.95, SCORES.armlab, 1e-9)
-		assert.are.near(0.85, SCORES.armvp, 1e-9)
+		assert.are.near(0.85 * 1.1, SCORES.armvp, 1e-9)
 		assert.are.near(0.05, SCORES.armhp, 1e-9)
 	end)
 
@@ -280,7 +281,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		end
 		assert.same({
 			{ "armlab", 0.94999999999999996, false },
-			{ "armvp", 0.85000000000000009, false },
+			{ "armvp", 0.93500000000000016, false },
 			{ "armhp", 0.050000000000000003, false },
 			{ "armsy", 0, "place" },
 		}, LIST)
@@ -322,7 +323,7 @@ describe("SGO LabsTM, the kind of lab", function()
 	end)
 
 	it("on a mixed map, takes the hovers only when nothing else reaches a target", function()
-		world.shares = { bot = { 0.5, 0.5 }, veh = { 0.5, 0.5 }, hov = { 1, 1 }, shp = { 0.5, 0.5 } }
+		world.shares = { bot = { 0.5, 0.5 }, veh = { 0.4, 0.4 }, hov = { 1, 1 }, shp = { 0.5, 0.5 } }
 		assert.are.equal("armlab", (choose()))
 		world.stuck = { bot = true, veh = true, shp = true }
 		assert.are.equal("armhp", (choose()))
@@ -330,10 +331,24 @@ describe("SGO LabsTM, the kind of lab", function()
 
 	it("puts the hovers behind at the same vote and reach, and the lower unit def ID first of two as good", function()
 		world.siteless[ids.armsy] = true
+		world.shares = { veh = { 1 / 1.1, 1 / 1.1 } }
 		local name, SCORES = choose()
 		assert.are.equal("armlab", name)
 		assert.are.same({ 1, 1 }, { SCORES.armlab, SCORES.armvp })
 		assert.is_true(SCORES.armhp < SCORES.armlab)
+	end)
+
+	-- order 156 (pandaro)
+	it("puts the vehicles before the bots if they have at least nine tenths of their vote and reach", function()
+		world.siteless[ids.armsy] = true
+		world.shares = { veh = { 0.97, 0.97 } }
+		local name, SCORES = choose()
+		assert.are.equal("armvp", name)
+		assert.are.near(1.067, SCORES.armvp, 1e-9)
+		world.shares = { veh = { 0.86, 0.86 } }
+		name, SCORES = choose()
+		assert.are.equal("armlab", name)
+		assert.are.near(0.946, SCORES.armvp, 1e-9)
 	end)
 
 	it("vetoes a lab whose army reaches no target: none, or the best vote for the first lab", function()
