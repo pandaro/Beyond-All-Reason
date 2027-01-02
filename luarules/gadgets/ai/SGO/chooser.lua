@@ -145,6 +145,16 @@ function Chooser.ReadInput(self, input, CONTEXT)
 	return self.VALUES[input]
 end
 
+--as Input, for a line of the black box: an input not worked out yet in the frame stays so, for who chooses by it later in
+--the frame. Not for one that reads other inputs (Input keeps them)
+function Chooser:Peek(name)
+	local frame = spGetGameFrame()
+	if frame == self.valuesFrame or frame == self.INPUT_FRAME[name] then
+		return self.VALUES[name]
+	end
+	return (self.INPUTS[name] --[[@as fun(self: table): number]])(self)
+end
+
 --the product of the considerations by the weight of the option (Utility.Score); the inputs of a group or a lab from
 --CONTEXT
 function Chooser:score(RECORD, CONTEXT)

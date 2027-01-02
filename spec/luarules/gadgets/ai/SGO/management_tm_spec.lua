@@ -379,6 +379,38 @@ describe("SGO ManagementTM", function()
 		end)
 	end)
 
+	it("the lines of the black box keep no input of the frame for who chooses after them", function()
+		local economytm, part = world.ai.economytm, 0.3
+		economytm.Part = function()
+			return part
+		end
+		local YARD = { UNIT = world.DEFS[ids.armfus], id = 900, second = false }
+		eco.defID = ids.armfus
+		local WRITE = {
+			yard = function()
+				managementtm:YardResumed(YARD, eco)
+			end,
+			energybuild = function()
+				managementtm:EnergyLine(eco, "eco", "low")
+			end,
+		}
+		local VALUES = { yard = " metal=0.30 energy=0.30", energybuild = " energy=0.300 metal=0.300 ask=1.20 " }
+		for kind, write in pairs(WRITE) do
+			world.frame, part, economytm.NOW.energy.pull = world.frame + 1, 0.3, 3600
+			write()
+			assert.equal(1, lines(VALUES[kind]))
+			part, economytm.NOW.energy.pull = 0.9, 6000 -- the turn of EconomyTM comes after it
+			local READ = {}
+			for n, name in ipairs({ "metalLevel", "energyLevel", "energyAsk" }) do
+				READ[n] = managementtm:Input(name)
+			end
+			assert.same({ 0.9, 0.9, 2 }, READ)
+			part, world.echoes = 0.3, {}
+			write() -- what a choice has read in the frame is what the line says
+			assert.equal(1, lines("=0.90"))
+		end
+	end)
+
 	describe("the lines yard of the black box", function()
 		it("open, done with its seconds, dead; blocked once until the yards change", function()
 			assert.is_true(builderstm:tryFusion(eco))

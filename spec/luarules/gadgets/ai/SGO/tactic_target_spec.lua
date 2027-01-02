@@ -805,6 +805,95 @@ describe("SGO tactic_target", function()
 				assert.same({ 600, 600, "mex+breach+enemy", 1, 600, 600 }, target(3))
 			end)
 
+			-- a choice may use again the speed of a blob that another one has asked (onwardLook): never one of the black box
+			describe("the trust read later is the same with the black box and without, after", function()
+				local speed ---@type number
+				before_each(function()
+					for n, X in ipairs({ 1, 4 }) do
+						local x, z = centre(X, 3)
+						world.blobs.G[n] = M.newBlob(40 + n, x, z + 100, 10)
+					end
+					world.ai.enemyam.Speed = function()
+						return speed
+					end
+					world.frame = 600 * 30
+					for X = 1, 4 do
+						world.ages[cell(X, 3)], ratio[cell(X, 3)] = 300 * 30, 9999
+					end
+					tactictm.fromX, tactictm.fromZ = 384, 640
+				end)
+
+				local function same(step)
+					local OUT = {}
+					for n, on in ipairs({ false, true }) do
+						world.env.DebugGM.BLACKBOX, speed = on, 1
+						world.frame = 600 * 30 - 1000 * n -- a race of its own, and the same frame at the end
+						race()
+						step()
+						speed, world.frame = 100, 600 * 30
+						OUT[n] = {}
+						for X = 1, 4 do
+							OUT[n][X] = math.floor(wins(X)[2] * 1000)
+						end
+					end
+					assert.same(OUT[1], OUT[2])
+				end
+
+				it("a vote, with its lines pushvote and targetways", function()
+					same(function()
+						local _, T = tactictm:pushVote(LINE)
+						world.ai.militarytm.LINES[world.env.Toolbox.FRONT_KEY] = LINE
+						tactictm:targetOf(T, tactictm.GATHER)
+						tactictm:pushVoteLine("gather", 100)
+					end)
+					assert.equal(1, #M.lines("targetways"))
+				end)
+
+				it("a line pushwait, that looks at the cells with nothing", function()
+					same(function()
+						tactictm.EMPTY = { tactictm:raceAt(cell(4, 3)) }
+						if world.env.DebugGM.BLACKBOX then -- as gatherStart
+							tactictm:pushWait("nocell", 100, LINE, 0, 0)
+						end
+					end)
+				end)
+
+				it("the target of who waits alone, the race of its frame asked again or not", function()
+					local WAIT = { x = 384, z = 640, MEMBERS = {}, count = 1, PHASE = LINE.PHASE }
+					world.ai.militarytm.LINES[world.env.Toolbox.JOIN_KEY] = WAIT
+					world.env.MilitaryTM.LineMetal = function()
+						return 100
+					end
+					for _, again in ipairs({ false, true }) do
+						same(function()
+							assert.is_true(wins(1)[1]) -- a choice asked the speed of one
+							world.frame = world.frame + 30
+							if world.env.DebugGM.BLACKBOX then -- as victoryTurn
+								assert.truthy(tactictm:aloneText(0):find("alone=yes"))
+							end
+							if again then
+								tactictm:raceCells()
+							end
+						end)
+					end
+				end)
+
+				it("a cell that does not go on the stack: too far, or no better", function()
+					for _, far in ipairs({ 0, 9999 }) do
+						same(function()
+							local IN = { i = cell(1, 3), x = 128, z = 640, kind = "mex", fromD = far }
+							local TOP = { i = cell(4, 3), x = 896, z = 640, kind = "mex", fromD = far }
+							local T = tactictm:raceAt(cell(2, 3))
+							tactictm.STACK, tactictm.STACK_NO, T.armyD = { IN, TOP }, {}, 0
+							ratio[cell(1, 3)] = 1e6
+							assert.is_truthy(tactictm:stackRefuses(LINE, T, world.frame))
+							assert.is_nil(TOP.lookFrame) -- no choice has asked it
+						end)
+					end
+					assert.equal(1, #M.lines("stack event=no why=estimate cell=" .. cell(2, 3) .. " .* topp0=0 "))
+				end)
+			end)
+
 			it("a line pushvote with the first of the vote, its items and how many were looked at", function()
 				world.env.DebugGM.BLACKBOX = true
 				local _, T = tactictm:pushVote(LINE)

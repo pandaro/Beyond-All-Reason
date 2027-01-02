@@ -938,13 +938,14 @@ function TacticTM:pushWait(reason, frame, LINE, cells, estimate)
 end
 
 function TacticTM:emptyWins(LINE) --the army would start for one of the cells with nothing (EMPTY): the black box alone
+	local SPEEDS, wins = self.BLOB_SPEED, false
+	self.BLOB_SPEED = {}
 	self:lookKnown()
 	for _, T in ipairs(self.EMPTY) do
-		if self:mayTake(LINE, T, true) then
-			return true
-		end
+		wins = wins or self:mayTake(LINE, T, true)
 	end
-	return false
+	self.BLOB_SPEED = SPEEDS
+	return wins
 end
 
 --"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 boldness=0.36

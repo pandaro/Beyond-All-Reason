@@ -256,7 +256,10 @@ function TacticTM:aloneTarget(won)
 end
 
 function TacticTM:aloneText(won) --the end of the line won: " alone=yes alonecell=845", no and 0 with none (aloneTarget)
+	local SPEEDS = self.BLOB_SPEED
+	self.BLOB_SPEED = {}
 	local i = self:aloneTarget(won)
+	self.BLOB_SPEED = SPEEDS
 	return string.format(" alone=%s alonecell=%d", i and "yes" or "no", i or 0)
 end
 

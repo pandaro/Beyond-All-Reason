@@ -27,9 +27,11 @@ describe("SGO ManagementTM, the levels of the energy", function()
 		commander.ready, builder.ready = true, true
 		managementtm.OPENING.over = true
 		world.ai.labstm.T1Again = function() end
-		local Input = managementtm.Input
-		managementtm.Input = function(self, name)
-			return name == "fusions" and fusions or VALUES[name] or Input(self, name)
+		for _, reader in ipairs({ "Input", "Peek" }) do
+			local read = managementtm[reader]
+			managementtm[reader] = function(self, name)
+				return name == "fusions" and fusions or VALUES[name] or read(self, name)
+			end
 		end
 		world.ai.economytm.EnergyKind, world.ai.economytm.wind = nil, 30 -- the wind is what the eco makes
 	end)

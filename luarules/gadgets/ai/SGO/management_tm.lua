@@ -778,9 +778,9 @@ function ManagementTM:EnergyLine(builder, role, rule)
 		(self.OPENING.over or level2) and role or "opening",
 		self.ai.armygm.DEFS[builder.defID].name,
 		rule or "-",
-		self:Input("energyLevel"),
-		self:Input("metalLevel"),
-		self:Input("energyAsk"),
+		self:Peek("energyLevel"),
+		self:Peek("metalLevel"),
+		self:Peek("energyAsk"),
 		self.ENERGY_LEVELS and 1 or 0
 	)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "energybuild", text)
@@ -956,8 +956,8 @@ function ManagementTM:yardLine(event, UNIT, unitID, second, builder, more)
 			unitID,
 			builder and builder.id or 0,
 			second and "yes" or "no",
-			self:Input("metalLevel"),
-			self:Input("energyLevel"),
+			self:Peek("metalLevel"),
+			self:Peek("energyLevel"),
 			more
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "yard", text)

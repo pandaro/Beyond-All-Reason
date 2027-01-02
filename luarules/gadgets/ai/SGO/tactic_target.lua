@@ -94,7 +94,9 @@ function TacticTM:initTargets()
 	self.OPEN_SPOTS, self.OPEN_GEOS = {}, {} ---@type integer[], integer[]
 	self.openSpots, self.openGeos = 0, 0 ---@type integer, integer
 	self.HOLDS = {} ---@type table<integer, integer> cell -> the frame of the last raceCells with a spot or a geo not ours in it
-	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
+	--blob ID -> its speed, for a vote (enemyArrival). What the black box counts by itself has another one for that time: here
+	--only what a choice has asked
+	self.BLOB_SPEED = {} ---@type table<integer, number>
 	self.LOOKED = {} ---@type table a cell as a target, to look at its point (isHeld)
 end
 
@@ -168,13 +170,13 @@ end
 function TacticTM:raceCells(SOME, POINT)
 	local ai, RACE, count = self.ai, self.RACE, 0
 	local frame = Spring.GetGameFrame()
+	for id in pairs(self.BLOB_SPEED) do --before the return: the race of this frame may be of the black box (aloneText)
+		self.BLOB_SPEED[id] = nil
+	end
 	if self.raceFrame == frame and self.raceWhole and not POINT then
 		return self.raceCount
 	end
 	self.raceFrame, self.raceWhole = frame, not SOME
-	for id in pairs(self.BLOB_SPEED) do
-		self.BLOB_SPEED[id] = nil
-	end
 	local FACTION = ai.builderstm and ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and ai.armygm.UNITS[FACTION.builder] ---@type table?
 	local baseX, baseZ = ai.alliesam:Base(self.teamId)
@@ -696,10 +698,13 @@ function TacticTM:pushVoteLine(event, frame)
 		text = text .. string.format(" %s=%.2f", item, FIRST.ITEMS[item])
 	end
 	DebugGM.BB(frame, self.teamId, "pushvote", text .. (self.front and self:frontsText(T, FIRST) or ""))
+	local SPEEDS = self.BLOB_SPEED
+	self.BLOB_SPEED = {}
 	if event ~= "switch" then
 		self:comVoteLines(event, frame)
 	end
 	if event ~= "onward" then
 		self.ai.forecasttm:TargetWays(event, self.ai.militarytm.LINES[Toolbox.FRONT_KEY], T, frame)
 	end
+	self.BLOB_SPEED = SPEEDS
 end

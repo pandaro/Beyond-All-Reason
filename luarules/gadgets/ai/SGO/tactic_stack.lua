@@ -91,19 +91,22 @@ end
 
 -- on the march
 
---the estimate of now of S, of the stack, read once a turn; out of the race too
-function TacticTM:stackEstimate(LINE, S, frame)
+function TacticTM:stackRead(LINE, S) --the estimate of now of S, of the stack; out of the race too
+	local T = S.com and S or self.CELL_TARGETS[S.i]
+	self:targetWins(LINE, T)
+	return math.min(T.targetRatio, MOST)
+end
+
+function TacticTM:stackEstimate(LINE, S, frame) --stackRead, once a turn
 	if S.lookFrame ~= frame then
-		local T = S.com and S or self.CELL_TARGETS[S.i]
-		self:targetWins(LINE, T)
-		S.estimate, S.lookFrame = math.min(T.targetRatio, MOST), frame
+		S.estimate, S.lookFrame = self:stackRead(LINE, S), frame
 	end
 	return S.estimate
 end
 
---why the cell T does not go on top (see the top): the first that fails of held, loses, estimate, start (as far from
---P0), army (as far from the army); nil if it goes. The distances are looked at first: a cell that they keep out has no
---estimate, but for the one line of the black box of a cell in a push, that says the first
+--why the cell T does not go on top (see the top): start (as far from P0), army (as far from the army), held, loses,
+--estimate; nil if it goes. The distances are looked at first: a cell that they keep out has no estimate, but for the one line
+--of the black box of a cell in a push (stackLookLine)
 function TacticTM:stackRefuses(LINE, T, frame)
 	local STACK, start, army = self.STACK, false, false
 	T.fromD = Toolbox.Distance(self.fromX, self.fromZ, T.centreX, T.centreZ)
@@ -111,25 +114,20 @@ function TacticTM:stackRefuses(LINE, T, frame)
 		start = start or T.fromD >= S.fromD
 		army = army or T.armyD >= Toolbox.Distance(LINE.x, LINE.z, S.x, S.z)
 	end
+	local why = start and "start" or army and "army" or self:isHeld(T) and "held" or nil
+	if not why and not self:targetWins(LINE, T) then
+		why = "loses"
+	elseif not why then
+		local estimate, better = math.min(T.targetRatio, MOST), true
+		for _, S in ipairs(STACK) do
+			better = better and estimate > self:stackEstimate(LINE, S, frame)
+		end
+		why = not better and "estimate" or nil
+	end
 	local key = T.com and -T.com or T.i --a commander apart from the cell
-	local line = DebugGM.BLACKBOX and not self.STACK_NO[key]
-	local why = start and "start" or army and "army" or nil
-	if why and not line then
-		return why
-	end
-	local refused = self:isHeld(T) and "held" or nil
-	if refused and not line then
-		return refused
-	end
-	local wins, better = self:targetWins(LINE, T), true
-	local estimate = math.min(T.targetRatio, MOST)
-	for _, S in ipairs(STACK) do
-		better = better and (wins or line) and estimate > self:stackEstimate(LINE, S, frame)
-	end
-	why = refused or not wins and "loses" or not better and "estimate" or why
-	if line or DebugGM.BLACKBOX and not why then
+	if DebugGM.BLACKBOX and not (why and self.STACK_NO[key]) then
 		self.STACK_NO[key] = why ~= nil
-		self:stackLookLine(LINE, T, self:targetOf(T, self.LOOKED).kind, estimate, why, frame)
+		self:stackLookLine(LINE, T, why, frame)
 	end
 	return why
 end
@@ -229,23 +227,32 @@ end
 
 --"[SGO bb] <frame> <team> stack event=in cell=845 kind=mex top=812 topkind=mex+enemy estimate=1.60 topestimate=1.20 p0=820
 --topp0=1300 army=400 toparmy=900 depth=2": a cell goes on top of the one that was there (top): the estimates, how far they
---are from P0 and from the army, how many are in the stack then. event=no, with why (stackRefuses), the same of one that does not, once a cell
---in a push. The others: event=base cell=812 kind=mex estimate=1.20 x=900 z=700 depth=1 (x, z: P0), event=out why=won
+--are from P0 and from the army, how many are in the stack then. event=no, with why (stackRefuses, but the first that fails of held, loses, estimate, start,
+--army), the same of one that does not, once a cell in a push. The others: event=base cell=812 kind=mex estimate=1.20 x=900 z=700 depth=1 (x, z: P0), event=out why=won
 --cell=845 kind=mex depth=1 (end=leave with why=end), event=next (stackNext)
-function TacticTM:stackLookLine(LINE, T, kind, estimate, why, frame)
-	local STACK = self.STACK
+function TacticTM:stackLookLine(LINE, T, why, frame)
+	local STACK, SPEEDS = self.STACK, self.BLOB_SPEED
 	local TOP = STACK[#STACK]
+	self.BLOB_SPEED = {}
+	local wins, better, topEstimate = self:targetWins(LINE, T), true, 0
+	local estimate = math.min(T.targetRatio, MOST)
+	for _, S in ipairs(STACK) do
+		topEstimate = self:stackRead(LINE, S) --not kept: the turn has yet to ask for it
+		better = better and estimate > topEstimate
+	end
+	self.BLOB_SPEED = SPEEDS
+	why = why and (self:isHeld(T) and "held" or not wins and "loses" or not better and "estimate" or why)
 	local text = "event=%s cell=%d kind=%s top=%d topkind=%s estimate=%.2f topestimate=%.2f"
 		.. " p0=%d topp0=%d army=%d toparmy=%d depth=%d"
 	text = string.format(
 		text,
 		why and "no why=" .. why or "in",
 		T.i,
-		kind,
+		self:targetOf(T, self.LOOKED).kind,
 		TOP.i,
 		TOP.kind,
 		estimate,
-		self:stackEstimate(LINE, TOP, frame),
+		topEstimate,
 		T.fromD,
 		TOP.fromD,
 		T.armyD,
