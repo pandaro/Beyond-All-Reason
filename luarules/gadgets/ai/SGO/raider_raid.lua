@@ -653,11 +653,7 @@ function RaiderTM:raidLine(RAID, T, event, how, frame)
 		return
 	end
 	local _, _, x, z = self:raidPlace(RAID)
-	local ROAD, length, lastX, lastZ = RAID.ROAD, 0, x, z
-	for n = 1, RAID.count do
-		length = length + Toolbox.Distance(lastX, lastZ, ROAD[2 * n - 1], ROAD[2 * n])
-		lastX, lastZ = ROAD[2 * n - 1], ROAD[2 * n]
-	end
+	local length = Toolbox.RoadLength(RAID.ROAD, RAID.count, x, z)
 	local text =
 		"event=%s raid=%d why=%s metal=%d units=%d home=%d keep=%d x=%d z=%d cell=%d tox=%d toz=%d secs=%.1f vote=%.3f"
 	text = string.format(

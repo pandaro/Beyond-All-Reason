@@ -45,6 +45,14 @@ describe("SGO Toolbox", function()
 		end)
 	end)
 
+	it("RoadLength: along the points of a road, after what was done before; and the last point", function()
+		local ROAD = { 3, 4, 3, 10, 11, 16, 99, 99 }
+		assert.same({ 21, 11, 16 }, { Toolbox.RoadLength(ROAD, 3, 0, 0) })
+		assert.same({ 105, 3, 4 }, { Toolbox.RoadLength(ROAD, 1, 0, 0, 100) })
+		assert.same({ 0, 7, 8 }, { Toolbox.RoadLength(ROAD, 0, 7, 8) })
+		assert.same({ 2, 7, 8 }, { Toolbox.RoadLength(ROAD, -1, 7, 8, 2) })
+	end)
+
 	describe("ClearTail", function()
 		it("drops what a longer use left in a list after n", function()
 			local LIST = { 1, 2, 3, 4, 5 }

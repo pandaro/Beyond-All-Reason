@@ -334,10 +334,7 @@ function BuildersB:order(cmdID, params, toX, toZ)
 		length, lastX, lastZ = Toolbox.Distance(lastX, lastZ, freeX, freeZ), freeX, freeZ
 	end
 	local ROAD = controlam.ROAD
-	for k = 1, road - 1 do
-		length = length + Toolbox.Distance(lastX, lastZ, ROAD[2 * k - 1], ROAD[2 * k])
-		lastX, lastZ = ROAD[2 * k - 1], ROAD[2 * k]
-	end
+	length, lastX, lastZ = Toolbox.RoadLength(ROAD, road - 1, lastX, lastZ, length)
 	length = length + Toolbox.Distance(lastX, lastZ, toX, toZ)
 	local speed = self.UNIT.speed ---@type number
 	self.arrivalFrame = frame + (speed > 0 and length / speed * Toolbox.SECOND or 0)

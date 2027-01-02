@@ -283,16 +283,13 @@ function AirTM:startStrike(frame, k, risk, force, UNIT)
 		STRIKE.LOST[kind] = 0
 	end
 	local count = self:AirRoad(UNIT, self.rallyX, self.rallyZ, STRIKE.x, STRIKE.z)
-	local ROAD, length, lastX, lastZ = STRIKE.ROAD, 0, self.rallyX, self.rallyZ ---@type number[], number, number, number
+	local ROAD = STRIKE.ROAD ---@type number[]
 	for n = 1, 2 * count do
 		ROAD[n] = self.AIR_ROAD[n]
 	end
 	Toolbox.ClearTail(ROAD, 2 * count)
 	STRIKE.roadCount = count
-	for n = 1, count do
-		length, lastX, lastZ =
-			length + Toolbox.Distance(ROAD[2 * n - 1], ROAD[2 * n], lastX, lastZ), ROAD[2 * n - 1], ROAD[2 * n]
-	end
+	local length = Toolbox.RoadLength(ROAD, count, self.rallyX, self.rallyZ)
 	STRIKE.timeout = MilitaryB.Timeout(mathMax(UNIT.speed or 0, 1), length)
 	local AT, place = STRIKE.AT, { fighter = 0, scout = 0, bomber = 0 }
 	local reach = RALLY_REACH * RALLY_REACH

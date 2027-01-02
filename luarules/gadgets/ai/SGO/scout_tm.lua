@@ -671,18 +671,16 @@ function ScoutTM:scoutGo(scout, x, z)
 	local UNIT, ROUTE, count = scout.UNIT, scout.ROUTE, scout.routeCount
 	scout.homing = false
 	local CMDS, PARAMS, OPTS = self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS
-	local length, lastX, lastZ = 0, x, z ---@type number, number, number
 	for k = 1, count do
 		local px, pz = ROUTE[2 * k - 1], ROUTE[2 * k]
 		local POINT = PARAMS[k] or {}
 		POINT[1], POINT[2], POINT[3] = px, 0, pz
 		CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, POINT, k == 1 and 0 or CMD.OPT_SHIFT
-		length = length + Toolbox.Distance(px, pz, lastX, lastZ)
-		lastX, lastZ = px, pz
 	end
 	for k = #CMDS, count + 1, -1 do
 		CMDS[k], OPTS[k] = nil, nil
 	end
+	local length = Toolbox.RoadLength(ROUTE, count, x, z)
 	local timeout = MilitaryB.Timeout(UNIT.speed or 0, length)
 	local taken = scout:GiveQueue(CMDS, PARAMS, OPTS, timeout) and true or false
 	if taken then

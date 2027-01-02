@@ -351,14 +351,7 @@ function PathGM:RoadLength(mtype, LAB_LIST, x, z, toX, toZ, COSTS)
 	if count == 0 then
 		return math.huge
 	end
-	local length, lastX, lastZ = 0, x, z ---@type number, number, number
-	for n = 1, count do
-		local pointX = ROAD[2 * n - 1] --[[@as number]]
-		local pointZ = ROAD[2 * n] --[[@as number]]
-		length = length + Toolbox.Distance(pointX, pointZ, lastX, lastZ)
-		lastX, lastZ = pointX, pointZ
-	end
-	return length
+	return (Toolbox.RoadLength(ROAD, count, x, z))
 end
 
 --of the count points XS[n], ZS[n], in the order given, the closest by road from x, z (RoadLength): its place and the

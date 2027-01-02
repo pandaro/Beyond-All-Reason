@@ -71,6 +71,18 @@ function Toolbox.DistanceSquared(x1, z1, x2, z2) --the square of Distance, to co
 	return dx * dx + dz * dz
 end
 
+--elmos from x, z along the count points of ROAD (x and z of each, in a row), after length elmos already done (0 if nil);
+--and the last point, x, z with none
+function Toolbox.RoadLength(ROAD, count, x, z, length)
+	length = length or 0
+	for n = 1, count do
+		local nextX, nextZ = ROAD[2 * n - 1], ROAD[2 * n]
+		length = length + Toolbox.Distance(x, z, nextX, nextZ)
+		x, z = nextX, nextZ
+	end
+	return length, x, z
+end
+
 function Toolbox.Ramp(x, low, high) --x linear from 0 at low to 1 at high
 	return math.min(math.max((x - low) / (high - low), 0), 1)
 end
