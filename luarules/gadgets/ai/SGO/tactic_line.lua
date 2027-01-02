@@ -424,7 +424,7 @@ function TacticTM:fallenLook(POINT)
 	local ARMY = militarytm.LINES[Toolbox.FRONT_KEY]
 	local force, seconds = 0, 0
 	if ARMY and ARMY.count > 0 then
-		local speed = militarytm:slowestSpeed(ARMY)
+		local speed = Toolbox.SlowestSpeed(ARMY.MEMBERS)
 		force = MilitaryTM.LineMetal(ARMY)
 		seconds = speed > 0 and Toolbox.Distance(ARMY.x, ARMY.z, POINT.x, POINT.z) / speed or 0
 	end

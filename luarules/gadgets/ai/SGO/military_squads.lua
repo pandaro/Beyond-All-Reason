@@ -8,7 +8,6 @@ local SUPPORT = { radar = true, jammer = true, targeting = true } --not the anti
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
-local mathMin = math.min
 
 function MilitaryTM.IsSupport(UNIT)
 	return SUPPORT[UNIT.category] == true or (UNIT.shieldRadius or 0) > 0
@@ -162,28 +161,12 @@ end
 
 --the middle of the units of the squad; false if none is there
 function MilitaryTM:centre(SQUAD)
-	local MEMBERS = SQUAD.MEMBERS
-	local sumX, sumZ = 0, 0 ---@type number, number
-	local count = 0
-	for n = 1, #MEMBERS do
-		local x, z = MEMBERS[n]:Position()
-		if x then
-			sumX, sumZ, count = sumX + x, sumZ + z, count + 1
-		end
-	end
-	if count == 0 then
+	local x, z = Toolbox.Middle(SQUAD.MEMBERS, #SQUAD.MEMBERS)
+	if not x then
 		return false
 	end
-	SQUAD.centreX, SQUAD.centreZ = sumX / count, sumZ / count
+	SQUAD.centreX, SQUAD.centreZ = x, z
 	return true
-end
-
-function MilitaryTM:slowestSpeed(SQUAD) --the speed of the slowest unit of the squad, in elmos a second
-	local MEMBERS, least = SQUAD.MEMBERS, math.huge
-	for n = 1, #MEMBERS do
-		least = mathMin(least, MEMBERS[n].UNIT.speed or 0)
-	end
-	return least < math.huge and least or 0
 end
 
 -- the orders to a squad
@@ -214,7 +197,7 @@ end
 --army since, its timeout not past and not earlier than the new one) is not given again: true, counted for the turn only
 function MilitaryTM:OrderSquad(SQUAD, cmdID, x, z)
 	local length = mathSqrt(Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z))
-	local timeout = MilitaryB.Timeout(self:slowestSpeed(SQUAD), length)
+	local timeout = MilitaryB.Timeout(Toolbox.SlowestSpeed(SQUAD.MEMBERS), length)
 	if
 		SQUAD.sentCmd == cmdID
 		and SQUAD.sentX == x

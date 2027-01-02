@@ -329,11 +329,7 @@ function RaiderTM:leakSeconds(LEAK, x, z, speed)
 end
 
 function RaiderTM:guardSpeed() --of its slowest unit: the whole group goes; 1 with none
-	local least = HUGE
-	for _, behaviour in ipairs(self.GUARDS) do
-		least = math.min(least, behaviour.UNIT.speed or 0)
-	end
-	return least < HUGE and math.max(least, 1) or 1
+	return math.max(Toolbox.SlowestSpeed(self.GUARDS), 1)
 end
 
 --of the leaks in our section that the group reaches, the closest to x, z, or the biggest when it started (of two the

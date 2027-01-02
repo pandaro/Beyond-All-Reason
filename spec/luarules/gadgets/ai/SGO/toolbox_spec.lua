@@ -32,6 +32,31 @@ describe("SGO Toolbox", function()
 		assert.is_false(Toolbox.GoesOut(Toolbox.BUILDING_KEY) or Toolbox.GoesOut(nil))
 	end)
 
+	describe("a group", function()
+		local function at(x, z, speed) -- a behaviour there, or nowhere without x
+			return {
+				UNIT = { speed = speed },
+				Position = function()
+					return x, z
+				end,
+			}
+		end
+
+		it("Middle: of the first count units, of the ones that are there", function()
+			local LIST = { at(0, 10), at(nil), at(6, 20), at(900, 900) }
+			assert.same({ 3, 15, 2 }, { Toolbox.Middle(LIST, 3) })
+			assert.same({ 302, 310, 3 }, { Toolbox.Middle(LIST, 4) })
+			local x, z, placed = Toolbox.Middle({ at(nil) }, 1)
+			assert.same({ 0 }, { placed, x, z })
+			assert.equal(0, (select(3, Toolbox.Middle({}, 0))))
+		end)
+
+		it("SlowestSpeed: 0 with none, and of one that does not move", function()
+			assert.equal(40, Toolbox.SlowestSpeed({ at(0, 0, 90), at(nil, nil, 40), at(0, 0, 60) }))
+			assert.same({ 0, 0 }, { Toolbox.SlowestSpeed({}), Toolbox.SlowestSpeed({ at(0, 0, 90), at(0, 0) }) })
+		end)
+	end)
+
 	describe("Distance", function()
 		it("gives the distance between two points on the map, and its square", function()
 			assert.equal(5, Toolbox.Distance(1, 2, 4, 6))

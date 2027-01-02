@@ -27,17 +27,7 @@ end
 
 --the middle of the group, and how many units it is of; nil, nil, 0 with none
 function RaiderTM:GuardMiddle()
-	local sumX, sumZ, count, GUARDS = 0, 0, 0, self.GUARDS
-	for n = 1, #GUARDS do
-		local x, z = GUARDS[n]:Position()
-		if x then
-			sumX, sumZ, count = sumX + x, sumZ + z, count + 1
-		end
-	end
-	if count == 0 then
-		return nil, nil, 0
-	end
-	return sumX / count, sumZ / count, count
+	return Toolbox.Middle(self.GUARDS, #self.GUARDS)
 end
 
 --the black box only: the group is on the leak, the units that were not yet go now (LEAK.units counts them); why: see

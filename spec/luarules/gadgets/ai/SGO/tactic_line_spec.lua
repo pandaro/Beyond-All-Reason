@@ -176,11 +176,13 @@ describe("SGO TacticTM", function()
 
 			it("counts the metal of the army, and the enemy there in the seconds of its way", function()
 				world.ai.militarytm.LINES = {
-					[world.env.Toolbox.FRONT_KEY] = { count = 1, x = 400, z = 200, MEMBERS = {} },
+					[world.env.Toolbox.FRONT_KEY] = {
+						count = 1,
+						x = 400,
+						z = 200,
+						MEMBERS = { { UNIT = { speed = 50 } } },
+					},
 				}
-				world.ai.militarytm.slowestSpeed = function()
-					return 50
-				end
 				world.env.MilitaryTM.LineMetal = function()
 					return 700
 				end

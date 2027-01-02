@@ -87,6 +87,30 @@ function Toolbox.Ramp(x, low, high) --x linear from 0 at low to 1 at high
 	return math.min(math.max((x - low) / (high - low), 0), 1)
 end
 
+--the middle of the first count behaviours of LIST, and how many units it is of: the ones that are there; nil, nil, 0
+--with none
+function Toolbox.Middle(LIST, count)
+	local sumX, sumZ, placed = 0, 0, 0 ---@type number, number, integer
+	for n = 1, count do
+		local x, z = LIST[n]:Position()
+		if x then
+			sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
+		end
+	end
+	if placed == 0 then
+		return nil, nil, 0
+	end
+	return sumX / placed, sumZ / placed, placed
+end
+
+function Toolbox.SlowestSpeed(LIST) --of the behaviours of LIST, in elmos a second; 0 with none
+	local least = math.huge ---@type number
+	for n = 1, #LIST do
+		least = math.min(least, LIST[n].UNIT.speed or 0)
+	end
+	return least < math.huge and least or 0
+end
+
 function Toolbox.ClearTail(list, n) --drop what a longer use left in list after n: 0 empties it
 	for k = #list, n + 1, -1 do
 		list[k] = nil

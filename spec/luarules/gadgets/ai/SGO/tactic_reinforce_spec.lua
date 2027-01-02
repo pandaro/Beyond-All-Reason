@@ -232,10 +232,11 @@ describe("SGO tactic_reinforce", function()
 			plan()
 			told(1, "why=noline army=216 line=216$")
 			tactictm.HomeLine = nil
-			militarytm.slowestSpeed = function()
-				return 0
-			end
+			local PAWN = world.DEFS[world.ids.armpw]
+			local speed = PAWN.speed
+			PAWN.speed = 0
 			plan()
+			PAWN.speed = speed
 			told(2, "why=speed army=216 line=216$")
 		end)
 

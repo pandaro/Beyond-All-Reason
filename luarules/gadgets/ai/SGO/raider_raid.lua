@@ -204,17 +204,11 @@ end
 
 --where the raid is: its middle, and its unit closest to it that stands where its network passes (nil: none)
 function RaiderTM:raidPlace(RAID)
-	local sumX, sumZ, count = 0, 0, 0
-	for _, behaviour in ipairs(RAID.UNITS) do
-		local x, z = behaviour:Position()
-		if x then
-			sumX, sumZ, count = sumX + x, sumZ + z, count + 1
-		end
-	end
-	if count == 0 then
+	local middleX, middleZ = Toolbox.Middle(RAID.UNITS, #RAID.UNITS)
+	if not middleX then
 		return nil
 	end
-	local middleX, middleZ, least, atX, atZ = sumX / count, sumZ / count, HUGE, nil, nil
+	local least, atX, atZ = HUGE, nil, nil
 	for _, behaviour in ipairs(RAID.UNITS) do
 		local x, z = behaviour:Position()
 		local distance = x and Toolbox.DistanceSquared(x, z, middleX, middleZ) or HUGE
@@ -458,11 +452,7 @@ function RaiderTM:raidMove(RAID, frame)
 end
 
 function RaiderTM:raidSpeed(RAID) --of its slowest unit
-	local least = HUGE
-	for _, behaviour in ipairs(RAID.UNITS) do
-		least = math.min(least, behaviour.UNIT.speed or 0)
-	end
-	return least < HUGE and math.max(least, 1) or 1
+	return math.max(Toolbox.SlowestSpeed(RAID.UNITS), 1)
 end
 
 -- the flight

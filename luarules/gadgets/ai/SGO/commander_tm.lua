@@ -344,17 +344,9 @@ end
 --the middle of the units of the army (MilitaryTM.LINES) and how many; nil without one
 function CommanderTM:ArmyMiddle()
 	local LINE = self.ai.militarytm.LINES[Toolbox.FRONT_KEY]
-	local count, x, z = 0, 0, 0
-	for n = 1, LINE and LINE.count or 0 do
-		local unitX, unitZ = LINE.MEMBERS[n]:Position()
-		if unitX then
-			count, x, z = count + 1, x + unitX, z + unitZ
-		end
+	if LINE then
+		return Toolbox.Middle(LINE.MEMBERS, LINE.count)
 	end
-	if count == 0 then
-		return nil
-	end
-	return x / count, z / count, count
 end
 
 --its place with the army (order 64, pandaro): the row of the units of the army across the way from the middle of the

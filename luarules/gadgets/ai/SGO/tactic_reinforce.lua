@@ -69,7 +69,7 @@ end
 
 function TacticTM:blockStart(ARMY, WAITING, frame) --who goes, if anybody (see the top)
 	local militarytm, UNITS = self.ai.militarytm, self.BLOCK_UNITS
-	local speed = militarytm:slowestSpeed(WAITING)
+	local speed = Toolbox.SlowestSpeed(WAITING.MEMBERS)
 	local seconds = speed > 0 and Toolbox.Distance(WAITING.x, WAITING.z, ARMY.x, ARMY.z) / speed or 0
 	local lineX, lineZ = self:linePressed(seconds, self:HomeLine())
 	if speed <= 0 or not lineX then
