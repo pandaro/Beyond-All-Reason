@@ -486,6 +486,8 @@ function StaticTM.MiddleBold(p, bold)
 	return 1 - (2 * p - 1) * (1 - bold)
 end
 
+-- the black box
+
 --order 72 (pandaro: do the towers not go forward? the black box only): a Vote that left cells by the balance
 --(BALANCE_TOP): "[SGO bb] <frame> <team> towerveto unit=12 post=static cells=3 voted=14 cell=812 p=0.62
 --balance=1.80 enemy=900 ours=500 bold=0.48 mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00": the
