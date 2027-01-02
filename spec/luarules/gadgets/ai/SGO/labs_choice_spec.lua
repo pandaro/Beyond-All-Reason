@@ -167,6 +167,19 @@ describe("SGO LabsTM, the kind of lab", function()
 			assert.are.same({ SgoTeam.TEAM, true, true, false }, told) -- now it is a lab of hovers
 		end)
 
+		it("is not reached by a lab whose army reaches a target for a small part only", function()
+			local Candidates, ships = world.ai.lotsgm.Candidates, { ids.armdecade, ids.armsh, ids.armdecade }
+			world.ai.lotsgm.Candidates = function(self, labDefId, purpose)
+				return purpose == "army" and labDefId == ids.armsy and ships or Candidates(self, labDefId, purpose)
+			end
+			world.stuck = { shp = true } -- one in three gets to a target
+			front = 3
+			assert.are.equal("armvp", first())
+			assert.are.same({ SgoTeam.TEAM, true, true, false }, told)
+			world.stuck, front = {}, 3
+			assert.are.equal("armsy", first())
+		end)
+
 		it("leaves no lab out if none gets anywhere", function()
 			GETS = { bot = {}, veh = {}, hov = {}, shp = {} }
 			assert.are.equal("armvp", first())

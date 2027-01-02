@@ -133,6 +133,18 @@ describe("SGO FrontsAM, the front of each team", function()
 			assert.same({ 2, 3, 1 }, fronted()) -- what is settled stays: the seat left is the one of the north
 		end)
 
+		it("that has ordered its lab takes the seat of nobody else", function()
+			local FRONTS = { { LAND, 200, 0, 5000, 5000 }, { SEA, 100, 0, 5000, 0 }, { LAND, 1, 0, 5000, 9000 } }
+			load(FRONTS, { { 625, 500 }, { 625, 875 }, { 625, 62 } })
+			assert.same({ 1, 1, 2 }, fronted())
+			fronts:TeamReaches(3, { true })
+			fronts:Settles(3)
+			assert.same({ 1, 1, 1 }, fronted())
+			fronts:TeamReaches(1, { true, true, true }) -- the first by vote for the sea, and not the last for the land
+			fronts:TeamReaches(2, { true, true, true })
+			assert.same({ 2, 1, 1 }, fronted())
+		end)
+
 		it("stays where it is if none of its labs gets anywhere, and so does a player that tells nothing", function()
 			fronts:TeamReaches(3, {})
 			assert.same({ 2, 1, 3 }, fronted())

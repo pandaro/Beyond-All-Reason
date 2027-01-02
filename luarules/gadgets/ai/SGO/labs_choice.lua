@@ -86,6 +86,7 @@ end
 ---@field area number
 ---@field spots number
 ---@field reach number
+---@field finds number the part of its army that reaches a target at least
 ---@field weight number
 ---@field kind string? of most of its army: bot, vehicle or hover, as the kinds of Players.Facts
 ---@field mix number? of the first lab, of bots or of vehicles: its score over the labs of its kind (mixLabs)
@@ -110,6 +111,7 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 		area = 0,
 		spots = 0,
 		reach = 0,
+		finds = 0,
 		weight = 1,
 		score = 0,
 		vote = 0,
@@ -137,6 +139,7 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 		end
 		REC.area, REC.spots = REC.area + area, REC.spots + spots
 		REC.reach = REC.reach + (count > 0 and reached / count or 0)
+		REC.finds = REC.finds + (reached > 0 and 1 / #ARMY or 0)
 		OF[mtype] = (OF[mtype] or 0) + 1
 	end
 	REC.area, REC.spots, REC.reach = REC.area / #ARMY, REC.spots / #ARMY, REC.reach / #ARMY
@@ -147,10 +150,10 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 end
 
 --order 156 (pandaro): a lab is in the vote of the first one only if it gets to the front of the team (FrontsAM:OfTeam) and
---to some targets. It gets to a front if most of its army does from its place (Arrives): one tank in five that swims does not
---take a lab of vehicles to the sea. The front of a team is one where a lab gets, but one of hovers, that are avoided
+--to some targets: most of its army does, from its place (Arrives; finds). One tank in five that swims does not take a lab of
+--vehicles to the sea, nor one ship whose guns get to one base a shipyard. The front of a team is one where a lab gets, but one of hovers, that are avoided
 --(TeamReaches); with no such front every lab stays in the vote. In REC.FRONTS the part of the army that gets to each front;
---out "front" the ones that do not get to ours. Nothing with one front
+--out "front" the ones that do not get to ours, "target" the ones that reach no target. Nothing with one front
 function LabsTM:labFronts(RECORDS)
 	local frontsam, lotsgm = self.ai.frontsam, self.ai.lotsgm ---@type table?, table none in some specs
 	if not frontsam or not frontsam:OfTeam(self.teamId) then
@@ -167,7 +170,7 @@ function LabsTM:labFronts(RECORDS)
 				arrive = arrive + (frontsam:Arrives(front, UNIT.mtype, REC.x, REC.z, UNIT.RANGE.G) and 1 or 0)
 			end
 			REC.FRONTS[front] = #ARMY > 0 and arrive / #ARMY or 0
-			if REC.FRONTS[front] > 0.5 and REC.reach > 0 and REC.kind ~= "hover" then
+			if REC.FRONTS[front] > 0.5 and REC.finds > 0.5 and REC.kind ~= "hover" then
 				REACHES[front] = true
 			end
 		end
@@ -176,8 +179,8 @@ function LabsTM:labFronts(RECORDS)
 	local front = frontsam:OfTeam(self.teamId)
 	for _, REC in ipairs(RECORDS) do
 		REC.front = front
-		if REACHES[front] and not REC.out and REC.FRONTS[front] <= 0.5 then
-			REC.out = "front"
+		if REACHES[front] and not REC.out then
+			REC.out = REC.FRONTS[front] <= 0.5 and "front" or REC.finds <= 0.5 and "target" or nil
 		end
 	end
 end
