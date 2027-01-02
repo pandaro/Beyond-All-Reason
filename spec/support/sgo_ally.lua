@@ -319,7 +319,11 @@ local function newSpring(world)
 		IsUnitInLos = function(unitID)
 			return world.units[unitID] ~= nil and world.units[unitID].hidden ~= true
 		end,
+		-- a line of the black box with the black box off is an error
 		Echo = function(line)
+			if string.find(line, "^%[SGO bb%]") and not world.env.DebugGM.BLACKBOX then
+				error("a line of the black box with the black box off: " .. line, 2)
+			end
 			world.echoes[#world.echoes + 1] = line
 		end,
 		GetModOptions = function()

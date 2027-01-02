@@ -102,6 +102,7 @@ describe("SGO ControlAM, the line of the enemy", function()
 			assert.equal(1, team)
 			return LISTS[class]
 		end
+		world.env.DebugGM.BLACKBOX = true
 		control:linesLines(1800, 1)
 		local function line(side)
 			for n = #world.echoes, 1, -1 do

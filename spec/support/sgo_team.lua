@@ -795,7 +795,11 @@ local function newSpring(world)
 			return 0
 		end,
 		-- the lines of the choice of the lab (LabsTM) apart, in world.labLines
+		-- a line of the black box with the black box off is an error
 		Echo = function(line)
+			if string.find(line, "^%[SGO bb%]") and not world.env.DebugGM.BLACKBOX then
+				error("a line of the black box with the black box off: " .. line, 2)
+			end
 			local LINES = string.find(line, "^%[SGO lab%] team=%d+ frame=%d+ who=") and world.labLines or world.echoes
 			LINES[#LINES + 1] = line
 		end,
@@ -1595,10 +1599,12 @@ end
 -- world.blobs (kind -> the blobs of EnemyAM) and world.points (of ControlAM); what the AI ordered
 -- (world.orders: unit, commands, params, options; none, and GiveOrder false, while world.refuseOrders) and echoed. The modules are made with load.
 ---@param spots table[]? the metal spots: x, y, z
+---@param sideX integer? the cells of the map in X, 4 if nil
+---@param sideZ integer? and in Z, 3 if nil
 ---@return table world
-function SgoTeam.new(spots)
+function SgoTeam.new(spots, sideX, sideZ)
 	local world = { frame = 0, units = {}, orders = {}, echoes = {}, labLines = {}, lines = {}, drawings = {} }
-	world.sideX, world.sideZ = 4, 3
+	world.sideX, world.sideZ = sideX or 4, sideZ or 3
 	world.spots = spots or {}
 	world.starts = { [SgoTeam.TEAM] = { x = 128 + 256, z = 128 + 256 } } -- cell 2, 2
 	world.starts[SgoTeam.ENEMY_TEAM] = { x = 128 + 3 * 256, z = 128 + 2 * 256 } -- cell 4, 3
