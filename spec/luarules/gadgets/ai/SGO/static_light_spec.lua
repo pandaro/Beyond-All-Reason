@@ -3,7 +3,7 @@
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 -- order 154 (pandaro): the vote of the light tower of who expands and of the commander with the army, and of the popup of
--- who expands of level 2 (static_light.lua), and what it would take for a static, in the black box alone (static_shadow.lua)
+-- who expands of level 2 (static_light.lua). The one of a static: static_post_spec.lua
 describe("SGO StaticTM, the vote of order 154", function()
 	local world ---@type table
 	local ids ---@type table<string, integer>
@@ -211,7 +211,7 @@ describe("SGO StaticTM, the vote of order 154", function()
 				"treadItem",
 				"redExtractors",
 				"mexItem",
-				"shadowVote",
+				"StaticVote",
 			}) do
 				statictm[name] = function()
 					error(name)
@@ -286,145 +286,6 @@ describe("SGO StaticTM, the vote of order 154", function()
 			assert.same({ 1, "low", cell(3, 3) }, { #LOW, field(LOW[1], "event"), field(LOW[1], "cell") })
 			assert.near(0.75, field(LOW[1], "vote"), 1e-9)
 			assert.same({}, lines("towervote"))
-		end)
-	end)
-
-	describe("of a static, in the black box alone", function()
-		before_each(function()
-			builder.post = "static"
-			breachAt(cell(3, 3))
-			world.ai.economytm.Now = function()
-				return 8.8 -- half of what an armhlt asks: 440 / 25
-			end
-		end)
-
-		local function told() -- the tower of LineTower and its line staticvote
-			placed = {}
-			local _, defID = statictm:LineTower(builder, false)
-			return { defID, unpack(placed) }, lines("staticvote")
-		end
-
-		it("the tower is the one of Vote with the black box on and off, and one line a tower", function()
-			local OFF, NONE = told()
-			assert.same({ ids.armbeamer, cell(3, 3) }, OFF)
-			assert.equal(0, #NONE)
-			world.env.DebugGM.BLACKBOX = true
-			local ON, LINES = told()
-			assert.same(OFF, ON) -- and no other place asked
-			assert.equal(1, #LINES)
-			BREACH.count = 0
-			assert.same({ {}, {} }, { told() }) -- no tower, no line
-		end)
-
-		it("says the two towers, their new votes, the items, the needs and the parts of the one of now", function()
-			world.env.DebugGM.BLACKBOX = true
-			chokeAt(cell(3, 3), 600, 4)
-			world.treads[cell(2, 2)], world.treads[cell(3, 3)] = 100, 300
-			local Covered = world.ai.alliesam.Covered
-			world.ai.alliesam.Covered = function(self, team, layer, x, z, allied)
-				return x == centre(cell(2, 2)).x and z == centre(cell(2, 2)).z
-					or Covered(self, team, layer, x, z, allied)
-			end
-			for i in ipairs(world.grid.CELLS) do
-				ADVANCE[i] = 0.2
-			end
-			ADVANCE[cell(3, 3)], FOES[cell(3, 3)] = 0.3, 20
-			ADVANCE[cell(2, 3)] = 0.9
-			local _, LINES = told()
-			local line = LINES[1]
-			local now = (0.6 + 1) / 2 * 0.8
-			assert.same({ "static", "armbeamer", "medium", cell(3, 3) }, {
-				field(line, "post"),
-				field(line, "now"),
-				field(line, "class"),
-				field(line, "cell"),
-			})
-			assert.near(now, field(line, "vote"), 1e-3)
-			assert.same({ "armbeamer", "medium", cell(2, 3) }, {
-				field(line, "new"),
-				field(line, "new_class"),
-				field(line, "new_cell"),
-			})
-			assert.near((1.8 + 1) / 2, field(line, "new_vote"), 1e-3)
-			assert.same({ 1, 0.25, 0.75, 0, 0.3, 0.8, 1, 1 }, {
-				field(line, "need_breach"),
-				field(line, "need_choke"),
-				field(line, "need_tread"),
-				field(line, "need_mex"),
-				field(line, "p"),
-				field(line, "safe"),
-				field(line, "economy"),
-				field(line, "new_economy"),
-			})
-			for _, key in ipairs({
-				"line",
-				"breach",
-				"choke",
-				"middle",
-				"fort",
-				"near",
-				"nano",
-				"tread",
-				"mex",
-				"apart",
-				"away",
-			}) do
-				assert.is_number(field(line, key), key)
-			end
-		end)
-
-		it(
-			"the needs: with neither a breach nor a choke, the part of the ways and of the extractors not covered",
-			function()
-				statictm.BREACH, statictm.CHOKES = BREACH, CHOKES
-				BREACH.count = 0
-				world.treads[cell(3, 3)] = 300
-				world.env.DebugGM.BLACKBOX = true
-				local _, LINES = told()
-				local line = LINES[1]
-				assert.same({ 0, 0, 1, 1 }, {
-					field(line, "breach"),
-					field(line, "need_choke"),
-					field(line, "need_tread"),
-					field(line, "tread"),
-				})
-				assert.near((1 + 1) / 2, field(line, "vote"), 1e-3) -- all of the traffic is open and it covers it
-			end
-		)
-
-		it("a heavy one is worth the part of the income it asks, and the mean of four", function()
-			world.env.DebugGM.BLACKBOX = true
-			statictm:Vote(builder)
-			local NOW = statictm.VOTES[1]
-			local count = statictm:shadowPairs(builder, NOW)
-			local seen = false
-			for n = 1, count do
-				local V = statictm.SHADOW[n]
-				if V.defID == ids.armhlt and V.i == cell(3, 3) then
-					seen = true
-					assert.near(0.5, V.economy, 1e-9)
-					assert.near((1 + 1 + 0 + 0) / 4 * 0.5, V.score, 1e-9) -- no tower of ours, no nano
-				end
-				assert.are_not.equal(ids.armllt, V.defID)
-			end
-			assert.is_true(seen) -- though Vote leaves it: the income does not hold it
-			statictm.HEAVY = { id = 700, defID = ids.armhlt }
-			for n = 1, (statictm:shadowPairs(builder, NOW)) do
-				assert.are_not.equal(ids.armhlt, statictm.SHADOW[n].defID)
-			end
-		end)
-
-		it("the new one is the best in a cell that it may make and safe; its place is not promised", function()
-			world.env.DebugGM.BLACKBOX = true
-			for i in ipairs(world.grid.CELLS) do
-				ADVANCE[i] = 0.2
-			end
-			ADVANCE[cell(2, 3)], ADVANCE[cell(3, 2)], ADVANCE[cell(3, 3)] = 1, 0.9, 0.4
-			world.ai.controlam.SafeTo = function(_, _, _, x, z)
-				return world.grid:RawPosToIndex(x, z) ~= cell(2, 3)
-			end
-			local GOT, LINES = told()
-			assert.same({ 2, cell(3, 2) }, { #GOT, field(LINES[1], "new_cell") })
 		end)
 	end)
 end)

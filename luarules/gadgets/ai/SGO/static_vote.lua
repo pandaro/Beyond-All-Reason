@@ -1,6 +1,7 @@
 --the towers of the ground by a vote (order 44, pandaro): every pair of a cell and a tower gets one, and the best that can
---be made is. Methods of StaticTM (static_tm.lua), for its answers: LineTower of a static and PushTower. Of who expands, and
---of the commander with the army (AreaTower), only with LIGHT_VOTE off: else static_light.lua, with the same candidates.
+--be made is. Methods of StaticTM (static_tm.lua), for its answers: PushTower. LineTower of a static only with STATIC_VOTE
+--off: else static_post.lua; of who expands, and of the commander with the army (AreaTower), only with LIGHT_VOTE off: else
+--static_light.lua. The candidates of the three are the same.
 --Which towers: the classes of who builds, or the only one asked (Vote); a heavy one not while another is under way
 --(heavyBlocked), nor if the income does not hold it (held: static_big.lua).
 --Which cells: the ones of our lane as far from our section of the line (TacticTM:LineCells) as the longest range of those
@@ -59,6 +60,7 @@ function StaticTM:initVote() --tables used again by every vote
 	self.TOWER_TRY.tower, self.TOWER_TRY.mobile, self.TOWER_TRY.road = 0, 0, 0
 	--its milliseconds (lap): in the vote, in the roads, in the places, and of the longest call
 	self.TOWER_TRY.voteMs, self.TOWER_TRY.safeMs, self.TOWER_TRY.placeMs, self.TOWER_TRY.maxMs = 0, 0, 0, 0
+	self.TOWER_TRY.staticCalls, self.TOWER_TRY.staticMs = 0, 0 --the calls of StaticVote and their milliseconds, in voteMs too
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
 	self.voteBold = 0 ---@type number the boldness of the team at the last Vote (ControlAM:BoldNow)
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
@@ -73,11 +75,11 @@ function StaticTM:initVote() --tables used again by every vote
 	self.ownCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the place the tower covers (PushTower, PairTower)
 	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
-	--for shadowVote: the part of the traffic on our section on its cells not covered (treadCells), and of the red extractors
+	--for StaticVote: the part of the traffic on our section on its cells not covered (treadCells), and of the red extractors
 	--the ones not covered (redExtractors)
 	self.treadNeed, self.mexNeed = 0, 0 ---@type number, number
 	self:initLight() --static_light.lua
-	self:initShadow() --static_shadow.lua
+	self:initPost() --static_post.lua
 end
 
 -- the candidates
@@ -381,7 +383,7 @@ end
 --every one of TowerClasses of the ground it makes but the light (order 96, pandaro). How many: 0 at once with no tower to
 --vote, and then no cell is counted in voteStrong
 function StaticTM:Vote(builder, onlyDefID)
-	self.voteCount, self.voteStrong, self.voteLight = 0, 0, false
+	self.voteCount, self.voteStrong, self.voteLight, self.voteStatic = 0, 0, false, false
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	local here = builderX and self.ai.gridgm:RawPosToIndex(builderX, builderZ)
 	if not here then
@@ -541,6 +543,8 @@ function StaticTM:voteLine(n, count, urgent, builder)
 		return
 	elseif self.voteLight then
 		return self:lightChosen(n, count, urgent, builder)
+	elseif self.voteStatic then
+		return self:staticChosen(n, count, urgent, builder)
 	end
 	local post = StaticTM.PostOf(builder)
 	self.ai.forecasttm:SmallVote(n, count, post, spGetGameFrame())
@@ -594,9 +598,9 @@ end
 --"[SGO bb] <frame> <team> towerlook path=1 breach=4 chokes=3 open=2" a minute: a path of StaticAM to the base, the cells
 --of the open breach (0 if closed), the chokes of the land in our lane and the ones not covered. With it the line
 --"[SGO bb] <frame> <team> towertry calls=12 made=3 strong=2 reach=4 unsafe=2 room=5 noplace=1 tower=1
---mobile=0 road=1 vote_ms=8.1 safe_ms=3.0 place_ms=5.2 max_ms=2.4": the sums of LineTower in the minute, then zero
+--mobile=0 road=1 vote_ms=8.1 safe_ms=3.0 place_ms=5.2 max_ms=2.4 static_calls=4 static_ms=5.0": the sums of LineTower in the minute, then zero
 --(order 45; strong by cell, order 46); tower, mobile and road say why unsafe, and make it; then the milliseconds in the
---vote, in the roads and in the places, and of the longest call
+--vote, in the roads and in the places, and of the longest call; the calls of StaticVote and their milliseconds, in vote_ms too
 function StaticTM:lookLine(frame)
 	if not DebugGM.BLACKBOX or frame < self.lookFrame + Toolbox.MINUTE then
 		return
@@ -615,7 +619,7 @@ function StaticTM:lookLine(frame)
 	local TRY = self.TOWER_TRY
 	text = string.format(
 		"calls=%d made=%d strong=%d reach=%d unsafe=%d room=%d noplace=%d tower=%d mobile=%d road=%d"
-			.. " vote_ms=%.1f safe_ms=%.1f place_ms=%.1f max_ms=%.1f",
+			.. " vote_ms=%.1f safe_ms=%.1f place_ms=%.1f max_ms=%.1f static_calls=%d static_ms=%.1f",
 		TRY.calls,
 		TRY.made,
 		TRY.strong,
@@ -629,7 +633,9 @@ function StaticTM:lookLine(frame)
 		TRY.voteMs,
 		TRY.safeMs,
 		TRY.placeMs,
-		TRY.maxMs
+		TRY.maxMs,
+		TRY.staticCalls,
+		TRY.staticMs
 	)
 	DebugGM.BB(frame, self.teamId, "towertry", text)
 	for key in pairs(TRY) do

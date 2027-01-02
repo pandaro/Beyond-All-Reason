@@ -10,7 +10,8 @@ shard_include("debug_gm")
 --AreaTower: of the commander with the army;
 --RetreatTower: its one at a retreat; BaseTower: of the opening; Antiair: of the air (static_air.lua); GunPlace: only the
 --place, of a gun of who has nothing to do. The ones of the
---ground by a vote (static_vote.lua; the light ones and the popup of who expands static_light.lua), one heavy at a time (static_big.lua). PlacementTM finds the exact place in the cell,
+--ground by a vote (of a static static_post.lua; the light ones and the popup of who expands static_light.lua; the one of a
+--place won static_vote.lua), one heavy at a time (static_big.lua). PlacementTM finds the exact place in the cell,
 --and asks TowerRoom if it is far enough from the other towers; BuildersTM, BuildersB and CommanderB make the tower. It
 --gives no order. Not here: the radars and the nano turrets of the front (not armed: builders_static.lua), when the
 --commander and an expander go to a place
@@ -101,7 +102,7 @@ end
 
 -- the answers to who builds
 
---a tower of the ground on the line by the vote (order 44), of the classes of a static, or with who expands now
+--a tower of the ground on the line by the vote (order 44), of the classes of a static (StaticVote; order 155), or with who expands now
 --(BuildersTM:Expands) only its own (expanderTower; order 96) by its vote (OwnVote; order 154): the pairs from the best, only the ones that cover something
 --not covered (covers; with none, no tower: an answer as another), only the urgent ones with urgent; of
 --a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (ControlAM:SafeTo, order 43), the free
@@ -109,11 +110,16 @@ end
 --safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
 --x, z; nil if none. A line towervote. With the
 --black box, the sums of the line towertry: reach and unsafe by cell (and why unsafe: SafeTo), room and noplace by
---pair (order 45), and the milliseconds of the vote, of the roads and of the places (lap); of a static shadowVote, too
+--pair (order 45), and the milliseconds of the vote, of the roads and of the places (lap)
 function StaticTM:LineTower(builder, urgent)
 	local start = DebugGM.BLACKBOX and spGetTimerMicros() or nil
 	local own = self.ai.builderstm:Expands(builder) and self:expanderTower(builder) or nil ---@type integer?
-	local count = own and self:OwnVote(builder, own, urgent and "hole" or "line") or self:Vote(builder)
+	local count = 0 ---@type integer
+	if own then
+		count = self:OwnVote(builder, own, urgent and "hole" or "line")
+	else
+		count = self.STATIC_VOTE and self:StaticVote(builder) or self:Vote(builder)
+	end
 	local mark = self:lap("voteMs", start)
 	local placementtm, grid, LEFT, TRY = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT, self.TOWER_TRY
 	local builderstm = self.ai.builderstm
@@ -145,9 +151,6 @@ function StaticTM:LineTower(builder, urgent)
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 				mark = self:lap("placeMs", mark)
 				if key then
-					if bb and not own then
-						self:shadowVote(builder, V)
-					end
 					self:voteLine(n, count, urgent, builder)
 					if bb then
 						TRY.made = TRY.made + 1
@@ -576,6 +579,6 @@ end
 
 shard_include("static_vote")
 shard_include("static_light")
-shard_include("static_shadow")
+shard_include("static_post")
 shard_include("static_big")
 shard_include("static_air")

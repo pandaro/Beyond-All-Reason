@@ -30,7 +30,7 @@ function StaticTM:held(UNIT) --the income holds the heavy tower (HEAVY_INCOME)
 	return self.ai.economytm:Now("metal", "income") >= UNIT.metalCost * HEAVY_INCOME / (UNIT.techLevel or 1)
 end
 
---the metal income over the one that a heavy tower asks (held), 1 at most: for shadowVote
+--the metal income over the one that a heavy tower asks (held), 1 at most: for StaticVote
 function StaticTM:incomePart(UNIT)
 	local asked = UNIT.metalCost * HEAVY_INCOME / (UNIT.techLevel or 1)
 	return math.min(1, self.ai.economytm:Now("metal", "income") / asked)

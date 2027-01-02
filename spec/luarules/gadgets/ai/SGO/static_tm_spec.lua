@@ -10,7 +10,7 @@ describe("SGO StaticTM", function()
 			"static_tm",
 			"static_vote",
 			"static_light",
-			"static_shadow",
+			"static_post",
 			"static_big",
 			"static_air",
 		}) do
@@ -422,6 +422,7 @@ describe("SGO StaticTM", function()
 
 		it("counts the places left for it from 0 at every cell of LineTower, one that ends at once too", function()
 			local builder, builderstm = world.ai.builderstm.BUILDERS[20], world.ai.builderstm
+			statictm.STATIC_VOTE = false
 			world.env.DebugGM.BLACKBOX = true
 			local cell ---@type integer
 			statictm.TowerRoom = function()
@@ -707,7 +708,7 @@ describe("SGO StaticTM", function()
 				PAIRS[i] = { i = i, defID = world.ids.armllt, breach = 0, choke = 0, tread = 0, mex = 0 }
 				PAIRS[i].line, PAIRS[i].fort, PAIRS[i].nano = 1, 1, 1
 			end
-			statictm.LIGHT_VOTE = false
+			statictm.LIGHT_VOTE, statictm.STATIC_VOTE = false, false
 			statictm.Vote = function(self)
 				self.VOTES = PAIRS
 				return #PAIRS
@@ -759,13 +760,14 @@ describe("SGO StaticTM", function()
 				return true
 			end
 			world.ai.controlam.SafeTo = world.ai.builderstm.mayDefend
+			statictm.STATIC_VOTE = false
 			statictm.Vote = function(self) -- the light laser tower in every cell
 				for i = 1, #world.ai.gridgm.CELLS do
 					self.VOTES[i] = { i = i, defID = ids.armllt, breach = 1 }
 				end
 				return #world.ai.gridgm.CELLS
 			end
-			statictm.voteLine, statictm.shadowVote = function() end, function() end
+			statictm.voteLine = function() end
 			reads = 0
 		end)
 
@@ -776,7 +778,7 @@ describe("SGO StaticTM", function()
 			assert.is_true(TRY.voteMs > 0 and TRY.safeMs > 0 and TRY.placeMs > 0)
 			assert.equal(reads - 1, TRY.maxMs)
 			assert.equal(TRY.maxMs, TRY.voteMs + TRY.safeMs + TRY.placeMs)
-			local text = " vote_ms=%.1f safe_ms=%.1f place_ms=%.1f max_ms=%.1f"
+			local text = " vote_ms=%.1f safe_ms=%.1f place_ms=%.1f max_ms=%.1f static_calls=0 static_ms=0.0"
 			text = string.format(text, TRY.voteMs, TRY.safeMs, TRY.placeMs, TRY.maxMs)
 			local line ---@type string?
 			world.env.DebugGM.BB = function(_, _, name, written)
