@@ -96,13 +96,7 @@ function RaiderTM:Remove(behaviour) --it is dead
 		end
 		militarytm:Dismiss(behaviour)
 	end
-	local GUARDS = self.GUARDS
-	for n = 1, #GUARDS do
-		if GUARDS[n] == behaviour then
-			table.remove(GUARDS, n)
-			return
-		end
-	end
+	Toolbox.Drop(self.GUARDS, behaviour)
 end
 
 --with no line the group is with the army, in the squad of its network, at the posts of the army; with one it is back at

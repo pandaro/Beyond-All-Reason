@@ -1,3 +1,5 @@
+shard_include("toolbox")
+
 GridGM = class(Module)
 
 function GridGM:Name()
@@ -132,13 +134,7 @@ end
 function GridGM:nearCells(X, Z, R) --a new list of the indexes within R cells of X, Z in order of index, X, Z and edges excluded
 	local list = {}
 	self:AreaCells(X, Z, R, list)
-	local own = self:GridToIndex(X, Z)
-	for n, i in ipairs(list) do
-		if i == own then
-			table.remove(list, n)
-			break
-		end
-	end
+	Toolbox.Drop(list, self:GridToIndex(X, Z))
 	return list
 end
 
@@ -426,13 +422,7 @@ function GridLayer:Unmark(i) --take the cell i out of LIST keeping the order of 
 	if not self.marked[i] then
 		return
 	end
-	local LIST = self.LIST
-	for n = 1, #LIST do --LIST is short
-		if LIST[n] == i then
-			table.remove(LIST, n)
-			break
-		end
-	end
+	Toolbox.Drop(self.LIST, i) --it is short
 	self.marked[i] = nil
 	local CELL = self.CELLS[i]
 	if self.resetCell and CELL then

@@ -311,12 +311,7 @@ function BuildersTM:Remove(builder) --dead, or no longer ours: its flight is ove
 	self.BUILDERS[builder.id] = nil
 	self.STATIC_HOLE[builder.id] = nil
 	self.ai.signalsam:TeamBuilder(self.teamId, builder.id, false)
-	for n, other in ipairs(self.LIST) do
-		if other == builder then
-			table.remove(self.LIST, n)
-			break
-		end
-	end
+	Toolbox.Drop(self.LIST, builder)
 	self:posts(nil)
 end
 

@@ -110,13 +110,7 @@ function MilitaryTM:removeSquad(SQUAD) --it is empty: gone from the list
 	if self.FORMING[SQUAD.mtype] == SQUAD then
 		self.FORMING[SQUAD.mtype] = nil
 	end
-	local SQUADS = self.SQUADS
-	for n = 1, #SQUADS do
-		if SQUADS[n] == SQUAD then
-			table.remove(SQUADS, n)
-			break
-		end
-	end
+	Toolbox.Drop(self.SQUADS, SQUAD)
 end
 
 function MilitaryTM:addMember(SQUAD, behaviour)
@@ -146,12 +140,7 @@ function MilitaryTM:leave(behaviour)
 	end
 	behaviour.squad = nil
 	local MEMBERS = SQUAD.MEMBERS
-	for n = 1, #MEMBERS do
-		if MEMBERS[n] == behaviour then
-			table.remove(MEMBERS, n)
-			break
-		end
-	end
+	Toolbox.Drop(MEMBERS, behaviour)
 	SQUAD.force = SQUAD.force - behaviour.UNIT.metalCost
 	SQUAD.members = SQUAD.members + 1
 	if #MEMBERS == 0 then

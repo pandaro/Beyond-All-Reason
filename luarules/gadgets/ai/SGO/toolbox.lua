@@ -117,6 +117,16 @@ function Toolbox.ClearTail(list, n) --drop what a longer use left in list after 
 	end
 end
 
+function Toolbox.Drop(LIST, value) --the first value equal out of LIST, the others in their order; true if it was there
+	for n = 1, #LIST do
+		if LIST[n] == value then
+			table.remove(LIST, n)
+			return true
+		end
+	end
+	return false
+end
+
 --sets of nodes, PARENT[node] the parent of the node (itself for a root): the root of the set of node, halving the path
 function Toolbox.Find(PARENT, node)
 	local up = PARENT[node]

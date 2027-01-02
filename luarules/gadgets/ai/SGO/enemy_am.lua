@@ -681,12 +681,7 @@ function EnemyAM:unpile(unitID) --seen again, on the radar, hitting us, or dead:
 		return
 	end
 	local IDS = self.MEMORY_CELLS:Get(i).IDS
-	for n = 1, #IDS do
-		if IDS[n] == unitID then
-			table.remove(IDS, n)
-			break
-		end
-	end
+	Toolbox.Drop(IDS, unitID)
 	if #IDS == 0 then
 		self.MEMORY_CELLS:Unmark(i)
 	end
@@ -879,12 +874,7 @@ function EnemyAM:removeStatic(unitID)
 	self:staticChanged(BUILDING.UNIT)
 	self:RemoveStaticThreat(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
-	for n, OTHER in ipairs(CELL.BUILDINGS) do
-		if OTHER == BUILDING then
-			table.remove(CELL.BUILDINGS, n)
-			break
-		end
-	end
+	Toolbox.Drop(CELL.BUILDINGS, BUILDING)
 	if #CELL.BUILDINGS == 0 then
 		self.ENEMY_STATIC:Unmark(BUILDING.INDEX)
 		return

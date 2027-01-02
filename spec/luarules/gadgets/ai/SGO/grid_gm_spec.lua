@@ -1,13 +1,14 @@
 ---@diagnostic disable: undefined-field, call-non-callable, inject-field
 
--- Loads the runtime's class, AIBase and Module, then SGO/grid_gm.lua, in an environment of their own whose map is
+-- Loads the runtime's class, AIBase and Module, then the Toolbox and grid_gm.lua of SGO, in an environment of their own whose map is
 -- elmoX by elmoZ elmos; ground height is x + z / 1000 so a cell position shows which point it was read at.
 local function newGridGM(elmoX, elmoZ)
-	local env = setmetatable({}, { __index = _G })
+	local env = setmetatable({ shard_include = function() end }, { __index = _G }) -- the one include is in the list
 	for _, path in ipairs({
 		"luarules/gadgets/ai/shard_runtime/class.lua",
 		"luarules/gadgets/ai/shard_runtime/aibase.lua",
 		"luarules/gadgets/ai/shard_runtime/module.lua",
+		"luarules/gadgets/ai/SGO/toolbox.lua",
 		"luarules/gadgets/ai/SGO/grid_gm.lua",
 	}) do
 		local chunk = assert(loadfile(path))

@@ -575,13 +575,7 @@ function LabsTM:left(batch) --a unit of the batch is out of the lab
 	self.leaving = nil
 	if batch.out >= batch.size then
 		self:scoutsOver(rec, batch.out)
-		local BATCHES = rec.BATCHES
-		for n, other in ipairs(BATCHES) do
-			if other == batch then
-				table.remove(BATCHES, n)
-				break
-			end
-		end
+		Toolbox.Drop(rec.BATCHES, batch)
 	end
 end
 

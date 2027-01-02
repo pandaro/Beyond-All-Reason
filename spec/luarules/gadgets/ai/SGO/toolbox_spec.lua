@@ -20,6 +20,15 @@ describe("SGO Toolbox", function()
 		end
 	)
 
+	it("Drop: the first equal out of a list, in order; it says if it was there", function()
+		local LIST = { 4, 7, 9, 7 }
+		assert.is_true(Toolbox.Drop(LIST, 7))
+		assert.same({ 4, 9, 7 }, LIST)
+		assert.is_false(Toolbox.Drop(LIST, 5))
+		assert.same({ 4, 9, 7 }, LIST)
+		assert.is_false(Toolbox.Drop({}, 5))
+	end)
+
 	it("names the posts of the lines, in a row from the group of raiders to the army", function()
 		local KEYS = { Toolbox.GUARD_KEY, Toolbox.JOIN_KEY, Toolbox.BUILDING_KEY, Toolbox.FRONT_KEY }
 		assert.same({ -3, -2, -1, 0 }, KEYS)

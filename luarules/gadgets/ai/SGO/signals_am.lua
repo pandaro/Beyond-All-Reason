@@ -156,12 +156,8 @@ function SignalsAM:PointFalls(POINT)
 end
 
 function SignalsAM:PointOut(POINT)
-	for n, OTHER in ipairs(self.FALLEN) do
-		if OTHER == POINT then
-			table.remove(self.FALLEN, n)
-			self.commanderVersion = self.commanderVersion + 1
-			return
-		end
+	if Toolbox.Drop(self.FALLEN, POINT) then
+		self.commanderVersion = self.commanderVersion + 1
 	end
 end
 

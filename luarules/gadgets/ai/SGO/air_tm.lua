@@ -343,13 +343,7 @@ end
 
 function AirTM:Remove(plane) --it is dead
 	self:strikeLost(plane)
-	local PLANES = self.PLANES
-	for n = #PLANES, 1, -1 do
-		if PLANES[n] == plane then
-			table.remove(PLANES, n)
-			return
-		end
-	end
+	Toolbox.Drop(self.PLANES, plane)
 end
 
 --the mode of the air: hidden, or line from the first threat of the air seen (EnemyAM:AirThreat), for good. A line

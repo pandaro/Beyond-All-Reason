@@ -605,12 +605,7 @@ function RaiderTM:raidDead(behaviour, frame) --a unit of the raid is dead; with 
 	end
 	RAID.BY_ID[behaviour.id] = nil
 	RAID.metal = RAID.metal - behaviour.UNIT.metalCost
-	for n, other in ipairs(RAID.UNITS) do
-		if other == behaviour then
-			table.remove(RAID.UNITS, n)
-			break
-		end
-	end
+	Toolbox.Drop(RAID.UNITS, behaviour)
 	if #RAID.UNITS == 0 then
 		if RAID.FLEE then
 			self:fleeOver(RAID, "dead", frame)
