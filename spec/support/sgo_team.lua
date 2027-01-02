@@ -1878,9 +1878,9 @@ function SgoTeam.loadMilitary(world)
 		self.sightFrame = -1
 		return env.EnemyAM.InSight(self)
 	end
-	enemyam.Antiair = function(self)
+	enemyam.Antiair = function(self, forLine)
 		self.antiairFrame = -1
-		return env.EnemyAM.Antiair(self)
+		return env.EnemyAM.Antiair(self, forLine)
 	end
 	for name in pairs(armyFakes(world)) do
 		world.ai.tactictm[name] = nil

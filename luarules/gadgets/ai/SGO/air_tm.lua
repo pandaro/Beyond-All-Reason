@@ -86,9 +86,8 @@ function AirTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.aaWant, self.aaWantFrame = 0, -HUGE ---@type number, number of AAWant
 	self.aaLine = 0 ---@type number the threat of the air at the last line aa
-	--of AirGo: its value, at its last line, when, the antiair of the enemy in metal
-	self.airStopGo, self.airStopLine = 1, 1 ---@type number, number
-	self.airStopFrame, self.airAntiair = -HUGE, 0 ---@type number, number
+	self.airStopGo, self.airStopFrame = 1, -HUGE ---@type number, number of AirGo: its value, when
+	self.airStopLine = 1 ---@type number the value at the last line airstop
 	---@type table<string, table<integer, table?>> the trace of the failures: kind -> target -> till, force, known, lost, WHO
 	self.FAILED = {}
 	for _, kind in ipairs(TRACE_KINDS) do
@@ -224,15 +223,19 @@ end
 --the air goes (1) or stops (0) (T81, as aa_threat of BARb): the antiair of the enemy (EnemyAM:Antiair, the metal of
 --its antiair seen and remembered) over the metal of our planes (AlliesAM:AirMetal, at least AIR_STOP_LEAST):
 --1 up to AIR_STOP_FROM, 0 from AIR_STOP_TO, a line between; the planes are made again as the ratio falls. At 0
---AirWant asks for no plane. Every AIR_STOP_FRAMES; a line airstop at every change of
---AIR_STOP_STEP
+--AirWant asks for no plane. Every AIR_STOP_FRAMES
 function AirTM:AirGo()
 	local frame = spGetGameFrame()
-	if frame - self.airStopFrame < AIR_STOP_FRAMES then
-		return self.airStopGo
+	if frame - self.airStopFrame >= AIR_STOP_FRAMES then
+		self.airStopGo, self.airStopFrame = self:airStop(false), frame
 	end
-	self.airStopFrame = frame
-	local antiair = self.ai.enemyam:Antiair() ---@type number
+	return self.airStopGo
+end
+
+--the count of AirGo as it is now, and the antiair of the enemy; forLine: for the black box (EnemyAM:Antiair). A line
+--airstop at every change of AIR_STOP_STEP
+function AirTM:airStop(forLine)
+	local antiair = self.ai.enemyam:Antiair(forLine) ---@type number
 	local air = self.ai.alliesam:AirMetal(self.teamId)
 	local ratio = antiair / mathMax(air, AIR_STOP_LEAST)
 	local go = mathMax(0, math.min(1, (AIR_STOP_TO - ratio) / (AIR_STOP_TO - AIR_STOP_FROM)))
@@ -241,17 +244,16 @@ function AirTM:AirGo()
 		self.airStopLine = go
 		if DebugGM.BLACKBOX then
 			local text = string.format("go=%.2f antiair=%d air=%d ratio=%.2f", go, antiair, air, ratio)
-			DebugGM.BB(frame, self.teamId, "airstop", text)
+			DebugGM.BB(spGetGameFrame(), self.teamId, "airstop", text)
 		end
 	end
-	self.airStopGo, self.airAntiair = go, antiair
-	return go
+	return go, antiair
 end
 
 --the line air of the black box, every minute (T81): our planes of the army by kind (alive or in a lab) and their metal,
 --the scouts of the air and the radar planes, the metal of the planes of the enemy in sight (EnemyAM) and of its antiair
---(AirGo), AirGo, AAWant, our mobile antiair (its metal) and our towers that hit planes, the strikes (order 77) and
---their targets killed
+--(airStop), what AirGo would say now, the last AAWant that a lab asked (0 if none did), our mobile antiair (its metal)
+--and our towers that hit planes, the strikes (order 77) and their targets killed
 function AirTM:AirText()
 	local labstm, alliesam, DEFS = self.ai.labstm, self.ai.alliesam, self.ai.armygm.DEFS ---@type table, table, table
 	local fighters, bombers, gunships = 0, 0, 0
@@ -271,7 +273,7 @@ function AirTM:AirText()
 	for _, TOWER in ipairs(alliesam:List(self.teamId, "turret")) do
 		towers = towers + (TOWER.UNIT.RANGE.A > 0 and 1 or 0)
 	end
-	local go, aaWant = self:AirGo(), self:AAWant()
+	local go, antiair = self:airStop(true)
 	return string.format(
 		"fighters=%d bombers=%d gunships=%d air_metal=%d air_scouts=%d radar_planes=%d enemy_air=%d enemy_aa=%d"
 			.. " go=%.2f aa_want=%d aa_mobile=%d aa_towers=%d bombs=%d bombed=%d",
@@ -282,9 +284,9 @@ function AirTM:AirText()
 		labstm:Scouts("air"),
 		labstm:Scouts("radar"),
 		self.ai.enemyam:AirMetal(),
-		self.airAntiair,
+		antiair,
 		go,
-		aaWant,
+		self.aaWant,
 		alliesam:AntiairMetal(self.teamId),
 		towers,
 		self.bombs,

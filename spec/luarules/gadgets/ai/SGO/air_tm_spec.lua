@@ -81,7 +81,7 @@ describe("SGO air_tm", function()
 			assert.equal(1, airtm:AirGo()) -- every AIR_STOP_FRAMES
 			next(AIR_STOP_FRAMES)
 			assert.equal(1, airtm:AirGo()) -- (80 + 125) / 300: under AIR_STOP_FROM
-			assert.equal(205, airtm.airAntiair)
+			assert.same({ 1, 205 }, { airtm:airStop(false) })
 			world.DEFS[world.ids.armrl].metalCost = 1000
 			world.enemies = {} -- the mobile one out of sight: remembered
 			world.ai.enemyam.LIST = world.enemies
@@ -95,6 +95,42 @@ describe("SGO air_tm", function()
 
 		it("AirText: the line air", function()
 			assert.matches("^fighters=0 bombers=0 gunships=0 air_metal=0 .* bombs=0 bombed=0$", airtm:AirText())
+		end)
+
+		it(
+			"AirText moves neither the clock of AAWant nor the one of AirGo, and tells the stop with no AirGo",
+			function()
+				local enemyam, gunships = world.ai.enemyam, 20000
+				enemyam.GunshipMetal = function()
+					return gunships
+				end
+				world.ai.alliesam.ArmyMetal = function()
+					return 0, 40000
+				end
+				world.DEFS[world.ids.armrl].metalCost = 1000
+				SgoTeam.place(world, 800, "armrl", 1, 800, 400, SgoTeam.ENEMY_TEAM)
+				world.statics[800] = { id = 800, UNIT = world.DEFS[world.ids.armrl], POS = { x = 800, z = 400 } }
+				assert.matches(" enemy_aa=1000 go=0%.27 aa_want=0 ", airtm:AirText()) -- nobody asked AAWant
+				assert.equal(2000, airtm:AAWant())
+				local go = airtm:AirGo()
+				next(AIR_STOP_FRAMES - 1)
+				gunships = 30000
+				world.statics[800] = nil
+				assert.matches(" enemy_aa=0 go=1%.00 aa_want=2000 ", airtm:AirText())
+				assert.equal(go, airtm:AirGo()) -- as long as with no line
+				next(1)
+				assert.same({ 3000, 1 }, { airtm:AAWant(), airtm:AirGo() })
+			end
+		)
+
+		it("AirText: an antiair that only the line saw is not remembered by AirGo", function()
+			enemy(900, "armjeth", 800, 500, false, as("armjeth", "antiair"))
+			assert.matches(" enemy_aa=125 ", airtm:AirText())
+			world.enemies = {} -- out of sight
+			world.ai.enemyam.LIST = world.enemies
+			next(AA_MEMORY_HALF)
+			assert.matches(" enemy_aa=62 ", airtm:AirText()) -- the line remembers it
+			assert.equal(0, world.ai.enemyam:Antiair())
 		end)
 	end)
 end)

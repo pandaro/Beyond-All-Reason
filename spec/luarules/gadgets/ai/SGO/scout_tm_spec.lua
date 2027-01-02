@@ -1937,7 +1937,7 @@ describe("SGO scout_tm", function()
 			assert.same({ 1, nil }, { scouttm.AGGRESS_ENDS.killed, scouttm.PREY_LEFT[901] })
 			assert.equal(
 				1,
-				#M.lines(" scout scout=%d+ def=armflea kind=aggress prey=armck id=901 frames=1 how=killed push=0.00$")
+				#M.lines(" scout scout=%d+ def=armflea kind=aggress prey=armck id=901 frames=1 how=killed push=1.00$")
 			)
 		end)
 
@@ -2128,6 +2128,27 @@ describe("SGO scout_tm", function()
 			world.DEFS[world.ids.armrad].radarDistance = 600 -- too short to be a radar of the cover
 			scouttm:knowLine(world.frame)
 			assert.equal(1, #M.lines(" know .* radars=0 radar_cover=0.000 "))
+		end)
+
+		it("knowLine tells the last ScoutWant of the game and does not ask it again", function()
+			world.env.DebugGM.BLACKBOX = true
+			world.ai.scoutedam.Unscouted = function()
+				return 0
+			end
+			local part = 0.25
+			world.ai.controlam.KnownPart = function()
+				return part, part, part
+			end
+			local wanted = scouttm.scoutWantFrame
+			scouttm:knowLine(world.frame)
+			assert.equal(wanted, scouttm.scoutWantFrame)
+			assert.equal(1, #M.lines(" know area=0.00 sight=0.00 known=0.00 .* want=7.0 before=7.0 "))
+			scouttm.scoutWantFrame = -math.huge
+			assert.equal(6, scouttm:ScoutWant())
+			world.frame, part = world.frame + SCOUT_LOOK_FRAMES, 1
+			scouttm:knowLine(world.frame)
+			assert.equal(1, #M.lines(" know area=0.25 sight=0.25 known=0.25 .* want=6.0 before=6.0 "))
+			assert.equal(1, scouttm:Known())
 		end)
 	end)
 end)

@@ -390,6 +390,7 @@ function EnemyAM:military()
 	--the mobile antiair seen (Antiair): unit ID -> the frame it was last seen, its metal
 	self.AA_SEEN, self.AA_METAL = {}, {} ---@type table<integer, integer?>, table<integer, number?>
 	self.antiairFrame, self.antiair = -1, 0 ---@type integer, number
+	self.AA_LINE_SEEN, self.AA_LINE_METAL = {}, {} ---@type table<integer, integer?>, table<integer, number?> of the line air
 end
 
 --a unit that dies, of any team: if of the enemy (not an object), its UNIT, its metal (one under way the part already in
@@ -515,14 +516,17 @@ end
 
 --the antiair of the enemy, in metal (T81, AirTM:AirGo): its buildings that hit planes, seen and alive, and its
 --mobile units of the ground that hit planes, seen, then remembered halving every AA_MEMORY_HALF out of sight until they
---die. Once a frame for all the teams, again after a change of the sets or of the buildings
+--die. Once a frame for all the teams, again after a change of the sets or of the buildings. forLine: for a line of the
+--black box, with a memory of its own, as the memory has what was in sight when it was asked
+---@param forLine boolean?
 ---@return number
-function EnemyAM:Antiair()
+function EnemyAM:Antiair(forLine)
 	local frame = self.game:Frame()
-	if self.antiairFrame == frame then
+	if self.antiairFrame == frame and not forLine then
 		return self.antiair
 	end
-	local SEEN, METAL = self.AA_SEEN, self.AA_METAL
+	local SEEN = forLine and self.AA_LINE_SEEN or self.AA_SEEN
+	local METAL = forLine and self.AA_LINE_METAL or self.AA_METAL
 	local antiair = 0 ---@type number
 	for _, BUILDING in pairs(self.STATICS) do
 		if BUILDING.UNIT.RANGE.A > 0 then
@@ -542,7 +546,9 @@ function EnemyAM:Antiair()
 			antiair = antiair + (METAL[id] or 0) * 0.5 ^ ((frame - seen) / AA_MEMORY_HALF)
 		end
 	end
-	self.antiairFrame, self.antiair = frame, antiair
+	if not forLine then
+		self.antiairFrame, self.antiair = frame, antiair
+	end
 	return antiair
 end
 

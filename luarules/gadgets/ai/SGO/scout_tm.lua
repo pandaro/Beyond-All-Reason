@@ -160,7 +160,7 @@ function ScoutTM:Init()
 	self.SCOUT_ENDS = {} ---@type table<string, integer> how the trips of the scouts ended
 	self.AGGRESS_ENDS = {} ---@type table<string, integer> how their attacks ended
 	--of the last ScoutWant: the push, what we know, the area and the sight, the scouts wanted, when
-	self.scoutPush, self.scoutKnown, self.scoutArea, self.scoutSight = 0, 0, 0, 0 ---@type number, number, number, number
+	self.scoutPush, self.scoutKnown, self.scoutArea, self.scoutSight = 1, 0, 0, 0 ---@type number, number, number, number
 	self.scoutBefore, self.scoutRaiders = SCOUTS_BASE + SCOUTS_PUSH, 0 ---@type number, number of the last ScoutWant
 	self.scoutCost = nil ---@type number? the metal of our last scout of the ground (of the air with none yet)
 	self.scoutWant, self.scoutWantFrame = SCOUTS_BASE + SCOUTS_PUSH, -SCOUT_LOOK_FRAMES ---@type number, integer
@@ -1494,9 +1494,9 @@ function ScoutTM:scoutType()
 end
 
 --the line know of the black box: what we know, the mean age of the cells in seconds and over the time of the game, the
---scouts wanted, without the raiders too, and their metal; the scouts, the radars of the alliance (AlliesAM) and the part of the cells of the map that they reach
+--scouts wanted, without the raiders too, and their metal; the scouts, the radars of the alliance (AlliesAM) and the part of the cells of the map that they reach.
+--Of ScoutWant the last answer that the game asked
 function ScoutTM:knowLine(frame)
-	self:ScoutWant()
 	local alliesam, gridgm, scoutedam = self.ai.alliesam, self.ai.gridgm, self.ai.scoutedam ---@type table, table, table
 	local covered = 0
 	for i = 1, gridgm.gridArea do
