@@ -87,9 +87,6 @@ describe("SGO ControlAM", function()
 				local POS = world.starts[teamId]
 				return POS and world.grid:PosToIndex(POS)
 			end,
-			AddEnemyStarts = function(self, LIST)
-				LIST[#LIST + 1] = self:StartOf(ENEMY)
-			end,
 		}
 		ally.zonesgm = {
 			Chokes = function()

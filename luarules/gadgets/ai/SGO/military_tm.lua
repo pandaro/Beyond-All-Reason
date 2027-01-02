@@ -212,36 +212,30 @@ function MilitaryTM:UnitDead(unit)
 end
 
 -- the turn: Plan (the army and the squads out of contact) and React (the squads in contact), each with its period in
--- the calendar (ai.lua); Update is both in one turn, every squad once
-
-function MilitaryTM:Update()
-	self:turn("all")
-end
+-- the calendar (ai.lua)
 
 function MilitaryTM:Plan() --the lines: all but the squads in contact
-	self:turn("plan")
+	self:turn(false)
 end
 
 function MilitaryTM:React() --only the squads in contact (inContact): they gather or fight
-	self:turn("react")
+	self:turn(true)
 end
 
---which: "all", "plan" or "react". A squad is turned by the one of its contact; the rest of the army by plan
-function MilitaryTM:turn(which)
+function MilitaryTM:turn(contact) --the squads in contact or the others; the rest of the army with the others
 	local frame = spGetGameFrame()
 	self.turns = self.turns + 1 --every squad may have an order again
-	local plan = which ~= "react"
-	if plan then
+	if not contact then
 		self:planStart(frame)
 	end
 	local SQUADS = self.SQUADS
 	for n = #SQUADS, 1, -1 do
 		local SQUAD = SQUADS[n]
-		if SQUAD and not SQUAD.gone and (which == "all" or (which == "react") == self:inContact(SQUAD)) then
+		if SQUAD and not SQUAD.gone and contact == self:inContact(SQUAD) then
 			self:turnSquad(SQUAD)
 		end
 	end
-	if plan then
+	if not contact then
 		self:planEnd(frame)
 	end
 end

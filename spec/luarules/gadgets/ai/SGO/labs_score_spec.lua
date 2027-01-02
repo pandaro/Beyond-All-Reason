@@ -1106,12 +1106,6 @@ describe("SGO LabsTM: the score, and ManagementTM", function()
 				RezLack = function()
 					return 0
 				end,
-				ScoutWant = function()
-					return 3
-				end,
-				Known = function()
-					return 0
-				end,
 			}
 			-- a family of the spec with two options: the first weighs 1, its input ready; the other 0.5, its input at 1
 			world.env.LabsTM.AddInput("firstReady", function()

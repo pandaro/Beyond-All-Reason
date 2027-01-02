@@ -129,7 +129,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(5, #world.orders[#world.orders].commands)
 		end)
 
-		it("turns a squad in contact in React, the others and the army in Plan, every squad once in Update", function()
+		it("turns a squad in contact in React, the others and the army in Plan", function()
 			world.blobs.G[1] = newBlob(1, 1000, 700, 10)
 			local list = army(12)
 			local SQUAD = squadOf(list[1])
@@ -152,9 +152,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:Plan()
 			militarytm:React()
 			assert.same({ { true }, 2 }, { TURNED, armies }) -- in contact: React only, and no army there
-			TURNED = {}
-			militarytm:Update()
-			assert.same({ { true }, 3 }, { TURNED, armies })
 		end)
 	end)
 
@@ -289,7 +286,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.env.DebugGM.BLACKBOX = true
 			militarytm:OrderSquad(squadOf(army(3)[1]), CMD.MOVE, BASE_X, BASE_Z)
 			world.frame = 1800
-			militarytm:Update()
+			militarytm:Plan()
 			M.airtm:Update()
 
 			local pattern = "^%[SGO bb%] 1800 1 military forming=%d squads=bot:3:%a+ scouts=0 lost=0 .* supports=0"

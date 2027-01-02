@@ -33,7 +33,7 @@ describe("SGO ManagementTM, the levels of the energy", function()
 				return name == "fusions" and fusions or VALUES[name] or read(self, name)
 			end
 		end
-		world.ai.economytm.EnergyKind, world.ai.economytm.wind = nil, 30 -- the wind is what the eco makes
+		world.ai.economytm.wind = 30 -- the wind is what the eco makes
 	end)
 
 	local function levels(energy, metal, ask)

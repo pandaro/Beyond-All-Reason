@@ -340,7 +340,7 @@ function SgoAlly.withPlaces(world, ally, CONTROL)
 		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")
 	end
 	for _, name in ipairs(PLACES) do
-		CONTROL[name] = world.env.ControlAM[name]
+		CONTROL[name] = assert(world.env.ControlAM[name], name)
 	end
 	CONTROL.ai = ally
 	CONTROL.LANE_CODE, CONTROL.HELD = {}, {} -- the territory, not made: a spec writes its cells

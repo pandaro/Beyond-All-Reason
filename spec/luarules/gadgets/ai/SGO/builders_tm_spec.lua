@@ -226,9 +226,6 @@ describe("SGO BuildersTM and BuildersB", function()
 		local setEconomy
 
 		local function advsolEconomy(CHANGE)
-			world.ai.economytm.EnergyKind = function() -- on a windy map too: the wind falls for minutes
-				return "wind"
-			end
 			ecoBuilder:OwnerDead()
 			builder.post = nil -- order 49: the eco is the first out
 			for unitID = 21, 22 do -- three builders of level 1: the first one is eco

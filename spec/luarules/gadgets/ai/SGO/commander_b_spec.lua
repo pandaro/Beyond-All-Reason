@@ -1597,7 +1597,6 @@ describe("SGO CommanderB (order 49)", function()
 			end
 			statictm.voteLine = function() end
 			local placementtm = world.ai.placementtm
-			placementtm.Taken = function() end
 			local CELL ---@type integer?
 			placementtm.PlaceInCell = function(_, _, _, _, _, i)
 				CELL = i

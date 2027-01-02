@@ -441,10 +441,17 @@ local function cardOf(world, unitID)
 	return CARD
 end
 
+-- the functions NAMES of the class FROM of SGO on TO, a made-up module; an error for one that is not there
+local function borrow(TO, FROM, NAMES)
+	for _, name in ipairs(NAMES) do
+		TO[name] = assert(FROM[name], "no function " .. name .. " to borrow")
+	end
+end
+
 -- the units by purpose (allies_purpose.lua) and the flight of a builder of AlliesAM, the real ones, on the cards of the
 -- fake alliesam
 local function withCards(world, alliesam)
-	for _, name in ipairs({
+	borrow(alliesam, world.env.AlliesAM, {
 		"ClearPurposes",
 		"SetPurpose",
 		"PurposeGone",
@@ -471,9 +478,7 @@ local function withCards(world, alliesam)
 		"CellDefence",
 		"RadarDistance",
 		"TowerDistance",
-	}) do
-		alliesam[name] = world.env.AlliesAM[name]
-	end
+	})
 	alliesam:ClearPurposes(SgoTeam.TEAM) -- the counts are there without a LabsTM too
 end
 
@@ -846,9 +851,7 @@ local function withPlaces(world, ai, CONTROL)
 	if not world.env.ControlAM then
 		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")
 	end
-	for _, name in ipairs(PLACES) do
-		CONTROL[name] = world.env.ControlAM[name]
-	end
+	borrow(CONTROL, world.env.ControlAM, PLACES)
 	CONTROL.ai, CONTROL.game = ai, world.game
 	CONTROL.FOOT_KEPT, CONTROL.BOLD = {}, {}
 	CONTROL.FOOT_OURS, CONTROL.FOOT_ENEMY = {}, {} -- not taken: a spec writes its cells
@@ -895,9 +898,7 @@ local function withEco(world, ai, ECO)
 	if not world.env.EcoAM then
 		world.env.VFS.Include(ROOT .. "SGO/eco_am.lua")
 	end
-	for _, name in ipairs(ECO_ASKS) do
-		ECO[name] = world.env.EcoAM[name]
-	end
+	borrow(ECO, world.env.EcoAM, ECO_ASKS)
 	ECO.ai = ai
 	return ECO
 end
@@ -919,9 +920,7 @@ local function withOpen(world, ai, STATIC)
 	if not world.env.StaticAM then
 		world.env.VFS.Include(ROOT .. "SGO/static_am.lua")
 	end
-	for _, name in ipairs({ "initOpen", "OpenBreach", "breachPart", "OpenChokes", "Exposed", "addExposed", "onFoot" }) do
-		STATIC[name] = world.env.StaticAM[name]
-	end
+	borrow(STATIC, world.env.StaticAM, { "initOpen", "OpenBreach", "breachPart", "OpenChokes" })
 	STATIC.ai = ai
 	STATIC:initOpen()
 	return STATIC
@@ -1867,7 +1866,7 @@ function SgoTeam.loadMilitary(world)
 	-- what the military reads of the enemies (SGO 3, task 3.4): the methods of EnemyAM on the fake, on the world
 	env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
 	local enemyam = world.ai.enemyam
-	for _, name in ipairs({
+	borrow(enemyam, env.EnemyAM, {
 		"military",
 		"DeadWorth",
 		"Where",
@@ -1876,12 +1875,7 @@ function SgoTeam.loadMilitary(world)
 		"Health",
 		"InSight",
 		"Antiair",
-		"intrusion",
-		"Intrusions",
-		"Intrusion",
-	}) do
-		enemyam[name] = env.EnemyAM[name]
-	end
+	})
 	enemyam.game = world.game
 	enemyam:military()
 	-- the specs change the enemies at any time, without the events of EnemyAM: read again at every call
@@ -2306,7 +2300,8 @@ function SgoTeam.military()
 	function M.turn(frames)
 		world.frame = world.frame + (frames or 11)
 		raidertm:Update()
-		militarytm:Update()
+		militarytm:Plan()
+		militarytm:React()
 		M.airtm:Update()
 		M.scouttm:Update()
 	end
