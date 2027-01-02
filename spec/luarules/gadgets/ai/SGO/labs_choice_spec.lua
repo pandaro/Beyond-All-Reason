@@ -264,6 +264,18 @@ describe("SGO LabsTM, the kind of lab", function()
 			assert.is_truthy(bb[1]:find("chose=1 why=place", 1, true))
 		end)
 
+		-- order 156 (pandaro)
+		it("leaves the team drawn on the land if anybody of the alliance has a lab of planes", function()
+			world.ai.signalsam.airTeam = TEAM
+			assert.are.equal("armap", first())
+			world.ai.alliesam.LAB_LIST[1] = { team = 9, defId = ids.armlab }
+			local LAB = world.DEFS[ids.armlab]
+			LAB.maxRange, LAB.strikeRange, LAB.metalCost, LAB.energyCost = 0, 0, 500, 1000
+			assert.are.equal("armap", first())
+			world.ai.alliesam.LAB_LIST[2] = { team = 9, defId = ids.armap } -- a player not of SGO
+			assert.are.equal("armvp", first()) -- as the others: a lab of bots is there
+		end)
+
 		it("leaves the team drawn on the land if it has no place for the lab of planes", function()
 			world.ai.signalsam.airTeam = TEAM
 			world.siteless[ids.armap] = true

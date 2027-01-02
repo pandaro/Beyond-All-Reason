@@ -280,8 +280,8 @@ end
 --the faction, the lab that is missing), and again, ordering, every time that the commander is about to begin it, by the labs
 --of the alliance known then (order 156, pandaro), till one is begun (labBegun). It is the one of ChooseLab; where no lab
 --of the land has a place and no shipyard reaches a target, the lab of planes, behind the base (PlacementTM:bestCandidate;
---order 145, pandaro), and for the team that starts with it (drawAir), if it has a place for it; the lab of FactionLists if
---no lab is placed. Its line is written the first time (choice=provisional) and when it is ordered (choice=first, FirstOrdered)
+--order 145, pandaro), and for the team that starts with it (drawAir), if it has a place for it and the alliance has no lab
+--of planes of anybody (order 156, pandaro); the lab of FactionLists if no lab is placed. Its line is written the first time (choice=provisional) and when it is ordered (choice=first, FirstOrdered)
 function LabsTM:FirstLab(side, ordering)
 	local COUNT = self:knownLabs()
 	local defId, RECORDS = self:ChooseLab(side, nil, true, COUNT)
@@ -294,7 +294,8 @@ function LabsTM:FirstLab(side, ordering)
 	local airId = not kept and self:airPlaced(COMMANDER) or nil
 	if AirSwitch.ON and COMMANDER then
 		self:drawAir(airId ~= nil)
-		airId = airId or self.ai.signalsam.airTeam == self.teamId and self:airPlaced(COMMANDER) or nil
+		local drawn = self.ai.signalsam.airTeam == self.teamId and not COUNT.air
+		airId = airId or drawn and self:airPlaced(COMMANDER) or nil
 	end
 	defId = airId or defId
 	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
