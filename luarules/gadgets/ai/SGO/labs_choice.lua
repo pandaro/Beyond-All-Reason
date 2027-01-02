@@ -87,7 +87,8 @@ end
 ---@field spots number
 ---@field reach number
 ---@field weight number
----@field hovers boolean? most of its army
+---@field kind string? of most of its army: bot, vehicle or hover, as the kinds of Players.Facts
+---@field mix number? of the first lab, of bots or of vehicles: its score over the labs of its kind (mixLabs)
 ---@field score number
 ---@field vote number
 ---@field VALUES number[] of the considerations
@@ -124,7 +125,7 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 		REC.out = "army"
 		return REC
 	end
-	local hovers, vehicles = 0, 0
+	local OF = { bot = 0, veh = 0, hov = 0 }
 	for _, defId in ipairs(ARMY) do
 		local mtype, range = DEFS[defId].mtype, DEFS[defId].RANGE.G
 		local area, spots = mapgm:NetworkShare(mtype, REC.x, REC.z)
@@ -136,11 +137,12 @@ function LabsTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 		end
 		REC.area, REC.spots = REC.area + area, REC.spots + spots
 		REC.reach = REC.reach + (count > 0 and reached / count or 0)
-		hovers, vehicles = hovers + (mtype == "hov" and 1 or 0), vehicles + (mtype == "veh" and 1 or 0)
+		OF[mtype] = (OF[mtype] or 0) + 1
 	end
 	REC.area, REC.spots, REC.reach = REC.area / #ARMY, REC.spots / #ARMY, REC.reach / #ARMY
-	REC.hovers = hovers * 2 > #ARMY
-	REC.weight = REC.hovers and HOVER_WEIGHT or vehicles * 2 > #ARMY and VEHICLE_WEIGHT or 1
+	local half = #ARMY / 2
+	REC.kind = OF.bot > half and "bot" or OF.veh > half and "vehicle" or OF.hov > half and "hover" or nil
+	REC.weight = REC.kind == "hover" and HOVER_WEIGHT or REC.kind == "vehicle" and VEHICLE_WEIGHT or 1
 	return REC
 end
 
@@ -165,7 +167,7 @@ function LabsTM:labFronts(RECORDS)
 				arrive = arrive + (frontsam:Arrives(front, UNIT.mtype, REC.x, REC.z, UNIT.RANGE.G) and 1 or 0)
 			end
 			REC.FRONTS[front] = #ARMY > 0 and arrive / #ARMY or 0
-			if REC.FRONTS[front] > 0.5 and REC.reach > 0 and not REC.hovers then
+			if REC.FRONTS[front] > 0.5 and REC.reach > 0 and REC.kind ~= "hover" then
 				REACHES[front] = true
 			end
 		end
@@ -184,10 +186,36 @@ local function lowerDefId(a, b) --of two labs as high, the lower unit def ID fir
 	return a.UNIT.defId < b.UNIT.defId
 end
 
+--order 156 (pandaro): the alliance mixes bots and vehicles. When the best lab is of one of the two, the choice is between the
+--two alone: each by what valueOf gives over one and the labs of its kind that the alliance has (COUNT, knownLabs), of any
+--faction. The one chosen; of two as good the best without the mix
+local function mixLabs(RECORDS, BEST, COUNT, valueOf)
+	if BEST.kind ~= "bot" and BEST.kind ~= "vehicle" then
+		return BEST
+	end
+	local CHOSEN = nil ---@type LabRecord?
+	for _, REC in ipairs(RECORDS) do
+		if REC.kind == "bot" or REC.kind == "vehicle" then
+			REC.mix = valueOf(REC) / (1 + (COUNT[REC.kind] or 0))
+			local more = not CHOSEN or REC.mix > CHOSEN.mix or REC.mix == CHOSEN.mix and valueOf(REC) > valueOf(CHOSEN)
+			CHOSEN = more and REC or CHOSEN
+		end
+	end
+	return CHOSEN
+end
+
+local function scoreOf(REC)
+	return REC.score
+end
+
+local function voteOf(REC) --with no lab that reaches a target
+	return REC.out and 0 or REC.vote * REC.weight
+end
+
 --the lab of side to build: its unit def ID, nil if none reaches a target (with fallback, the best vote then: a team
---needs a lab), and the records of the labs scored, the best first. EXCEPT: unit def IDs left out. first: the first lab of
---the team, that goes by its front too (labFronts)
-function LabsTM:ChooseLab(side, EXCEPT, fallback, first)
+--needs a lab), and the records of the labs scored, the best first. EXCEPT: unit def IDs left out. COUNT: for the first lab of
+--the team, that goes by its front (labFronts) and by the labs of the alliance (mixLabs) too, how many they are by kind
+function LabsTM:ChooseLab(side, EXCEPT, fallback, COUNT)
 	local FACTION = FactionLists[side]
 	local COMMANDER = FACTION and self.ai.armygm.UNITS[FACTION.commander] ---@type table?
 	if not COMMANDER then
@@ -203,7 +231,7 @@ function LabsTM:ChooseLab(side, EXCEPT, fallback, first)
 			bestArea, bestSpots = math.max(bestArea, REC.area), math.max(bestSpots, REC.spots)
 		end
 	end
-	if first then
+	if COUNT then
 		self:labFronts(RECORDS)
 	end
 	for _, REC in ipairs(RECORDS) do
@@ -212,19 +240,18 @@ function LabsTM:ChooseLab(side, EXCEPT, fallback, first)
 		REC.score = Utility.Score(REC, LAB_CONSIDERATIONS, REC.out and 0 or REC.weight)
 	end
 	Utility.Sort(RECORDS, #RECORDS, lowerDefId)
-	local BEST = RECORDS[1]
-	if BEST and BEST.score > 0 then
-		return BEST.UNIT.defId, RECORDS
-	elseif not fallback then
-		return nil, RECORDS
-	end
-	local chosen, most = nil, 0 ---@type integer?, number
-	for _, REC in ipairs(RECORDS) do
-		if not REC.out and REC.vote * REC.weight > most then
-			chosen, most = REC.UNIT.defId, REC.vote * REC.weight
+	local BEST, valueOf = RECORDS[1], scoreOf ---@type LabRecord?, fun(REC: LabRecord): number
+	if not BEST or BEST.score <= 0 then
+		if not fallback then
+			return nil, RECORDS
+		end
+		BEST, valueOf = nil, voteOf
+		for _, REC in ipairs(RECORDS) do
+			BEST = voteOf(REC) > (BEST and voteOf(BEST) or 0) and REC or BEST
 		end
 	end
-	return chosen, RECORDS
+	BEST = BEST and COUNT and mixLabs(RECORDS, BEST, COUNT, valueOf) or BEST
+	return BEST and BEST.UNIT.defId, RECORDS
 end
 
 --the labs of the alliance known now, of anybody, by kind (Players.Facts: bot, vehicle, air...): the ones that are there,
@@ -256,7 +283,8 @@ end
 --order 145, pandaro), and for the team that starts with it (drawAir), if it has a place for it; the lab of FactionLists if
 --no lab is placed. Its line is written the first time (choice=provisional) and when it is ordered (choice=first, FirstOrdered)
 function LabsTM:FirstLab(side, ordering)
-	local defId, RECORDS = self:ChooseLab(side, nil, true, true)
+	local COUNT = self:knownLabs()
+	local defId, RECORDS = self:ChooseLab(side, nil, true, COUNT)
 	local FACTION = FactionLists[side]
 	local COMMANDER = FACTION and self.ai.armygm.UNITS[FACTION.commander] ---@type table?
 	local kept = not COMMANDER or RECORDS[1] ~= nil and RECORDS[1].score > 0
@@ -271,7 +299,7 @@ function LabsTM:FirstLab(side, ordering)
 	defId = airId or defId
 	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
 	defId = defId or DEFAULT and DEFAULT.defId
-	self.FIRST = { defId = defId, RECORDS = RECORDS, COUNT = self:knownLabs() }
+	self.FIRST = { defId = defId, RECORDS = RECORDS, COUNT = COUNT }
 	if not ordering then
 		self:labLine("provisional", defId, RECORDS, self.FIRST)
 	end
@@ -423,24 +451,27 @@ end
 --choice=first weight=1.00 out=armsy:place reach=armlab:1.00": the line of the choice (Utility.ChoiceLine), the kinds of
 --lab scored the best first, the ones left out with why, the reach of the others. Of the first lab (FIRST) also "front=2
 --frontreach=armlab:1.00,armvp:0.00 bots=1 vehicles=0": the front of the team (0: one for the map, or none), the part of the
---army of each lab with a place that gets there, the labs of bots and of vehicles counted (knownLabs)
+--army of each lab with a place that gets there, the labs of bots and of vehicles counted (knownLabs), and, where they
+--are mixed, "mix=armlab:1.00>0.50,armvp:0.95>0.95", the score of each before and after (mixLabs)
 function LabsTM:labLine(why, defId, RECORDS, FIRST)
 	if not DebugGM.LINES.lab then
 		return
 	end
-	local CHOSEN, OUT, REACHES, GETS = NO_LAB, {}, {}, {}
+	local CHOSEN, OUT, REACHES, GETS, MIX = NO_LAB, {}, {}, {}, {}
 	for _, REC in ipairs(RECORDS) do
 		CHOSEN = REC.UNIT.defId == defId and REC or CHOSEN
 		OUT[#OUT + 1] = REC.out and REC.UNIT.name .. ":" .. REC.out or nil
 		REACHES[#REACHES + 1] = not REC.out and string.format("%s:%.2f", REC.UNIT.name, REC.reach) or nil
 		GETS[#GETS + 1] = REC.x and REC.front and string.format("%s:%.2f", REC.UNIT.name, REC.FRONTS[REC.front]) or nil
+		MIX[#MIX + 1] = REC.mix and string.format("%s:%.2f>%.2f", REC.UNIT.name, REC.score, REC.mix) or nil
 	end
 	local more = "choice=%s weight=%.2f out=%s reach=%s"
 	more = string.format(more, why, CHOSEN.weight, table.concat(OUT, ","), table.concat(REACHES, ","))
 	if FIRST then
 		local front, COUNT = RECORDS[1] and RECORDS[1].front or 0, FIRST.COUNT
-		local text = " front=%d frontreach=%s bots=%d vehicles=%d"
-		more = more .. string.format(text, front, table.concat(GETS, ","), COUNT.bot or 0, COUNT.vehicle or 0)
+		local text = " front=%d frontreach=%s bots=%d vehicles=%d mix=%s"
+		local gets, mix = table.concat(GETS, ","), table.concat(MIX, ",")
+		more = more .. string.format(text, front, gets, COUNT.bot or 0, COUNT.vehicle or 0, mix)
 	end
 	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
 	local chose = UNIT and UNIT.name or "none"

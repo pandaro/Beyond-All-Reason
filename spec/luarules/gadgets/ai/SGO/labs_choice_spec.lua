@@ -393,7 +393,21 @@ describe("SGO LabsTM, the kind of lab", function()
 			"^%[SGO lab%] team=1 frame=0 who=team chose=armsy score=1%.00 top=armsy:1%.00",
 			world.labLines[1]
 		)
-		assert.matches(" choice=provisional .* front=0 frontreach= bots=0 vehicles=0$", world.labLines[1])
+		assert.matches(" choice=provisional .* front=0 frontreach= bots=0 vehicles=0 mix=$", world.labLines[1])
+	end)
+
+	it("mixes no lab that is not of bots or vehicles, and the two also where nothing reaches a target", function()
+		local COUNT = { bot = 0, vehicle = 1, naval = 5, hover = 5 }
+		local function mixed()
+			return world.DEFS[labstm:ChooseLab("arm", nil, true, COUNT)].name
+		end
+		world.shares = { bot = { 0.5, 0.5 }, veh = { 0.5, 0.5 }, shp = { 0.8, 0.8 }, hov = { 1, 1 } }
+		assert.are.equal("armsy", mixed()) -- five already
+		world.stuck = { bot = true, veh = true, hov = true, shp = true }
+		world.shares.shp = { 0.1, 0.1 }
+		assert.are.equal("armlab", mixed()) -- 0.5 against 0.55 / 2
+		COUNT.vehicle = 0
+		assert.are.equal("armvp", mixed())
 	end)
 
 	-- order 156 (pandaro)
@@ -406,6 +420,35 @@ describe("SGO LabsTM, the kind of lab", function()
 			commander = SgoTeam.behaviour(world, 10)
 			builderstm = world.ai.builderstm
 			world.labLines = {}
+			local LAB = world.DEFS[ids.armlab] -- what Players.Facts asks of a building
+			LAB.maxRange, LAB.strikeRange, LAB.metalCost, LAB.energyCost = 0, 0, 500, 1000
+		end)
+
+		-- the kinds of the labs of count teams, one after the other, each ordered: b and v. vehicles: the vote of theirs,
+		-- the one of the bots is 1. north: the one of them whose front only the bots get to
+		local function line(count, vehicles, north)
+			local KINDS, signalsam = {}, world.ai.signalsam
+			signalsam.FIRST_LABS = {}
+			world.shares = { veh = { vehicles, vehicles } }
+			for team = 1, count do
+				labstm.teamId = team
+				world.stuck = { veh = team == north }
+				local defId = labstm:FirstLab("arm", true)
+				labstm:FirstOrdered()
+				KINDS[team] = defId == ids.armlab and "b" or defId == ids.armvp and "v" or "?"
+			end
+			return table.concat(KINDS)
+		end
+
+		it("mixes bots and vehicles in the alliance: the table of the order", function()
+			assert.are.same({ "v", "vbv", "vbvbvbvb" }, { line(1, 0.97), line(3, 0.97), line(8, 0.97) }) -- Comet
+			assert.are.same({ "bvb", "bvbvbvbv" }, { line(3, 0.86), line(8, 0.86) }) -- Ascendancy
+			for north = 1, 7 do
+				local kinds = line(8, 0.86, north)
+				assert.are.equal("b", kinds:sub(north, north))
+				assert.are.equal(4, select(2, kinds:gsub("b", "")))
+			end
+			assert.are.equal("bvbvbvbb", line(8, 0.86, 8)) -- the last one has no choice
 		end)
 
 		local function team() -- the lab and the builder of the team, by name, as everybody reads them
@@ -445,8 +488,6 @@ describe("SGO LabsTM, the kind of lab", function()
 
 		it("counts the labs of the alliance, of anybody and under way, and the ones ordered, each once", function()
 			local LIST, signalsam = world.ai.alliesam.LAB_LIST, world.ai.signalsam
-			local LAB = world.DEFS[ids.armlab] -- what Players.Facts asks of a building
-			LAB.maxRange, LAB.strikeRange, LAB.metalCost, LAB.energyCost = 0, 0, 500, 1000
 			LIST[1] = { team = 2, defId = ids.armlab, finished = false }
 			LIST[2] = { team = 3, defId = ids.armvp, finished = true }
 			signalsam:FirstLab(2, ids.armlab) -- its yard is there
@@ -454,7 +495,7 @@ describe("SGO LabsTM, the kind of lab", function()
 			signalsam:FirstLab(SgoTeam.TEAM, ids.armvp) -- ours, tried before
 			assert.are.same({ bot = 1, vehicle = 2 }, labstm:knownLabs())
 			assert.is_true(builderstm:tryOpening(commander, "lab"))
-			assert.matches(" bots=1 vehicles=2$", world.labLines[1])
+			assert.matches(" bots=1 vehicles=2 mix=armlab:1%.00>0%.50,armvp:0%.99>0%.33$", world.labLines[1])
 			signalsam:TeamGone(4)
 			assert.are.same({ bot = 1, vehicle = 1 }, labstm:knownLabs())
 		end)
