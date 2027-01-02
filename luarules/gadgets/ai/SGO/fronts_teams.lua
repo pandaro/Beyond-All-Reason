@@ -5,12 +5,13 @@
 --  who goes there: the vote of a player for a front is one over the distance from its start to the middle of the front,
 --  the votes of a player one in all; the seats are given from the highest vote of all down.
 --A team of SGO tells the fronts where a lab of its own gets (TeamReaches, LabsTM:labFronts). One whose front is not among
---them takes the closest to it that is, seat or not; the seat that it leaves goes to the first by vote that gets there, else
---nobody has it. What a player not of SGO reaches is not known: it stays where it is, and is called to no seat
+--them takes the closest to it that is, seat or not; the seat that it leaves goes to the first by vote that gets there and
+--has not ordered its lab yet (Settles), else nobody has it. What a player not of SGO reaches is not known: it stays where it is, and is called to no seat
 
 function FrontsAM:initTeams()
 	self.TEAM_FRONT = {} ---@type table<integer, integer> team of the alliance -> its front (OfTeam)
 	self.TEAM_REACHES = {} ---@type table<integer, table<integer, boolean>?> team of SGO -> the fronts where it gets
+	self.SETTLED = {} ---@type table<integer, boolean?> team of SGO -> its lab is ordered: it is called to no other front
 	self.frontVersion = 0 ---@type integer one more when a team has another front than before
 end
 
@@ -85,8 +86,8 @@ function FrontsAM:moveTeams(LIST, OF, LEFT)
 	for _, front in ipairs(EMPTY) do
 		for _, VOTE in ipairs(LIST) do
 			local team, REACH = VOTE.team, REACHES[VOTE.team]
-			local comes = VOTE.front == front and OF[team] ~= front and not MOVED[team] and REACH and REACH[front]
-			if comes and LEFT[front] > 0 then
+			local comes = VOTE.front == front and OF[team] ~= front and REACH and REACH[front]
+			if comes and LEFT[front] > 0 and not MOVED[team] and not self.SETTLED[team] then
 				move(team, front, "seat")
 			end
 		end
@@ -94,12 +95,15 @@ function FrontsAM:moveTeams(LIST, OF, LEFT)
 	return MOVED
 end
 
-function FrontsAM:dealFronts(asking) --the front of every team whose start is known, again from nothing
+function FrontsAM:dealFronts(asking) --the front of every team whose start is known, again from nothing but the ones settled
 	local LIST, players = self:frontVotes()
 	self:frontSeats(players)
 	local BEFORE, OF, LEFT = self.TEAM_FRONT, {}, {} ---@type table<integer, integer>, table<integer, integer>, integer[]
 	for front, FRONT in ipairs(self.FRONTS) do
 		LEFT[front] = FRONT.seats
+	end
+	for team in pairs(self.SETTLED) do
+		OF[team], LEFT[BEFORE[team]] = BEFORE[team], LEFT[BEFORE[team]] - 1
 	end
 	for _, VOTE in ipairs(LIST) do
 		if not OF[VOTE.team] and LEFT[VOTE.front] > 0 then
@@ -130,6 +134,10 @@ function FrontsAM:TeamReaches(team, REACHES)
 	if not same then
 		self:dealFronts(team)
 	end
+end
+
+function FrontsAM:Settles(team) --its first lab is ordered, for the front that it has now
+	self.SETTLED[team] = true
 end
 
 --who goes as mtype gets from x, z to the front: to a point of its stretches, or, if it only swims, to water within range

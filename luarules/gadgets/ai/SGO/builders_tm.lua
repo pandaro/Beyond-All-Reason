@@ -270,27 +270,30 @@ function BuildersTM:Add(builder) --a BuildersB, made with its unit
 	end
 end
 
---the units of the team: the ones of FactionLists for the side, but the lab that LabsTM chooses (FirstLab) and the
---cheapest builder that it makes. For the labs, and to count (BuildingsTM:CountOf, of every side): what a builder makes is
---of its own side (DefOf)
+--the units of the team: the ones of FactionLists for the side, but the lab and the builder (setLab). For the labs, and to
+--count (BuildingsTM:CountOf, of every side): what a builder makes is of its own side (DefOf)
 function BuildersTM:setFaction(FACTION, side)
+	local armygm = self.ai.armygm
 	---@diagnostic disable-next-line: missing-fields
 	local TEAM = {} ---@type FactionList
 	for kind, name in pairs(FACTION) do
 		TEAM[kind] = name
-	end
-	local armygm = self.ai.armygm
-	local labId = self.ai.labstm:FirstLab(side)
-	if labId then
-		local BUILDERS = self.ai.lotsgm:Candidates(labId, "builder")
-		TEAM.lab = armygm.DEFS[labId].name
-		TEAM.builder = BUILDERS and BUILDERS[1] and armygm.DEFS[BUILDERS[1]].name or TEAM.builder
-	end
-	self.FACTION, self.side = TEAM, side
-	self.BUILDER = armygm.UNITS[TEAM.builder]
-	for kind, name in pairs(TEAM) do
 		self.DEFS[kind] = armygm.UNITS[name] and armygm.UNITS[name].defId
 	end
+	self.FACTION, self.side = TEAM, side
+	self:setLab(self.ai.labstm:FirstLab(side, false))
+end
+
+--the lab of the team, that LabsTM chooses (FirstLab; nil: the one of FactionLists), and the cheapest builder that it makes,
+--together: for the time being when the side is known, for good when the lab is ordered (JOBS.lab)
+function BuildersTM:setLab(labId)
+	local armygm, TEAM, FACTION = self.ai.armygm, self.FACTION, FactionLists[self.side]
+	local BUILDERS = labId and self.ai.lotsgm:Candidates(labId, "builder")
+	TEAM.lab = labId and armygm.DEFS[labId].name or FACTION.lab
+	TEAM.builder = BUILDERS and BUILDERS[1] and armygm.DEFS[BUILDERS[1]].name or FACTION.builder
+	self.BUILDER = armygm.UNITS[TEAM.builder]
+	self.DEFS.lab = armygm.UNITS[TEAM.lab] and armygm.UNITS[TEAM.lab].defId
+	self.DEFS.builder = self.BUILDER and self.BUILDER.defId
 end
 
 function BuildersTM:isLab(defID) --a lab, of any kind
@@ -1069,13 +1072,25 @@ function JOBS.energy(self, builder, INTENT)
 	return self:tryEnergy(builder, INTENT)
 end
 
---another lab of the kind of LabsTM (NewLab, its intent); in the opening, the lab of FactionLists in a cell of its own
+--another lab of the kind of LabsTM (NewLab, its intent); in the opening the lab of the team, in a cell of its own. Order 156
+--(pandaro): while no lab of ours was ever begun it is chosen here, at every try, by what is known now (FirstLab)
 function JOBS.lab(self, builder, INTENT)
-	if not INTENT then
-		local defID = self.DEFS.lab
-		return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, "lab", defID)
+	if INTENT then
+		return self:tryLabOf(builder, INTENT, "NewLab")
 	end
-	return self:tryLabOf(builder, INTENT, "NewLab")
+	local labstm = self.ai.labstm
+	local first = not labstm.labBegun
+	if first then
+		self:setLab(labstm:FirstLab(self.side, true))
+	end
+	local defID = self.DEFS.lab
+	if not defID or not self:builds(builder, defID) or not self:tryPlace(builder, "lab", defID) then
+		return false
+	end
+	if first then
+		labstm:FirstOrdered()
+	end
+	return true
 end
 
 function JOBS.t2lab(self, builder, INTENT)

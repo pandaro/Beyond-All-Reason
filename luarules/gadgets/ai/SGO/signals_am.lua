@@ -50,6 +50,8 @@ function SignalsAM:Init()
 	self.RAID_DEALT, self.RAID_HURT = {}, {} ---@type table<integer, number?>, table<integer, number?> cell -> metal
 	self.T2_LAB = {} ---@type table<integer, boolean?> team of SGO -> it has an advanced lab, or a builder took one
 	self.airTeam = nil ---@type integer|false|nil the team that starts with the lab of planes (AirTeam); nil before the draw
+	--order 156: the first lab of every team of SGO, from its order on, a unit def ID (FirstLab)
+	self.FIRST_LABS = {} ---@type table<integer, integer?>
 	self.TEAM_PLACES = {} ---@type table<integer, table?> team of SGO -> what it told of its places (teamPlaces)
 end
 
@@ -78,6 +80,7 @@ function SignalsAM:TeamGone(teamId)
 		end
 	end
 	self.FREED[teamId] = FREED
+	self.FIRST_LABS[teamId] = nil
 	self:GuardAt(teamId, nil, nil)
 	self:ArmyAt(teamId, nil, nil)
 	self:GatherEnds(teamId, "dead")
@@ -245,6 +248,11 @@ end
 --order 147 (pandaro): the team of SGO that starts with the lab of planes of the alliance, false for none (LabsTM:drawAir)
 function SignalsAM:AirTeam(team)
 	self.airTeam = team
+end
+
+--order 156 (pandaro): the team orders its first lab (LabsTM:FirstOrdered): the others count it before it is there
+function SignalsAM:FirstLab(team, defId)
+	self.FIRST_LABS[team] = defId
 end
 
 -- the base and the builders of the teams of SGO, for ControlAM:WhereFor, so only for the black box. The ones of a dead

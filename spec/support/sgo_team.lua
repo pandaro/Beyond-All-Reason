@@ -1113,6 +1113,11 @@ local function newAI(world)
 		TURRET_LIST = world.turrets,
 		ALL = {}, -- the cards in a row: a spec puts there the ones it needs
 		LAB_LIST = world.labList, -- the labs of the alliance (LAB: x, z, halfX, halfZ)
+		FACTS = {},
+		factsOf = function(self, defId)
+			self.ai = world.ai
+			return world.env.AlliesAM.factsOf(self, defId)
+		end,
 		-- the register: a card (id, team, defId, UNIT, x, z, finished) for every unit of world.units, by team and key
 		List = function(_, teamId, key)
 			return registerList(world, teamId, key)

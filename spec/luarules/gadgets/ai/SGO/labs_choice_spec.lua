@@ -29,6 +29,7 @@ describe("SGO LabsTM, the kind of lab", function()
 		local defId = #world.DEFS + 1
 		local UNIT = { defId = defId, side = "arm", isImmobile = false, BUILDS = {}, techLevel = 1, speed = 50 }
 		UNIT.RANGE = { G = 300, A = 0, S = 0, W = 0 }
+		UNIT.maxRange, UNIT.strikeRange, UNIT.metalCost, UNIT.energyCost = 0, 0, 100, 1000
 		for field, value in pairs(FIELDS) do
 			UNIT[field] = value
 		end
@@ -377,7 +378,91 @@ describe("SGO LabsTM, the kind of lab", function()
 			"^%[SGO lab%] team=1 frame=0 who=team chose=armsy score=1%.00 top=armsy:1%.00",
 			world.labLines[1]
 		)
-		assert.matches(" choice=first ", world.labLines[1])
+		assert.matches(" choice=provisional .* front=0 frontreach= bots=0 vehicles=0$", world.labLines[1])
+	end)
+
+	-- order 156 (pandaro)
+	describe("the first lab, chosen when it is ordered", function()
+		local builderstm, commander ---@type table, table
+
+		before_each(function()
+			world.siteless[ids.armsy] = true
+			SgoTeam.place(world, 10, "armcom", 6)
+			commander = SgoTeam.behaviour(world, 10)
+			builderstm = world.ai.builderstm
+			world.labLines = {}
+		end)
+
+		local function team() -- the lab and the builder of the team, by name, as everybody reads them
+			local DEFS, FACTION = builderstm.DEFS, builderstm.FACTION
+			assert.are.same({ ids[FACTION.lab], ids[FACTION.builder] }, { DEFS.lab, DEFS.builder })
+			assert.are.equal(FACTION.builder, builderstm.BUILDER.name)
+			return FACTION.lab .. " " .. FACTION.builder
+		end
+
+		it("is another one at every try, with its builder, till one is begun, and the same for good after", function()
+			assert.are.equal("armlab armck", team())
+			world.stuck = { bot = true }
+			assert.is_true(builderstm:tryOpening(commander, "lab"))
+			assert.are.equal("armvp armcv", team())
+			assert.are.equal(-ids.armvp, world.orders[#world.orders].commands[1])
+			assert.are.equal(ids.armvp, world.ai.signalsam.FIRST_LABS[SgoTeam.TEAM])
+			assert.matches("chose=armvp .* choice=first ", world.labLines[1])
+			world.stuck = { veh = true }
+			assert.is_true(builderstm:tryOpening(commander, "lab"))
+			assert.are.equal("armlab armck", team())
+			assert.are.equal(ids.armlab, world.ai.signalsam.FIRST_LABS[SgoTeam.TEAM])
+			labstm:Add({ id = 600, UNIT = world.DEFS[ids.armlab] })
+			world.stuck = { bot = true }
+			builderstm:tryOpening(commander, "lab")
+			assert.are.equal("armlab armck", team())
+			assert.are.equal(2, #world.labLines)
+		end)
+
+		it("with no place is not ordered: no one is told, no line", function()
+			builderstm.tryPlace = function()
+				return false
+			end
+			assert.is_false(builderstm:tryOpening(commander, "lab"))
+			assert.are.same({}, world.ai.signalsam.FIRST_LABS)
+			assert.are.same({}, world.labLines)
+		end)
+
+		it("counts the labs of the alliance, of anybody and under way, and the ones ordered, each once", function()
+			local LIST, signalsam = world.ai.alliesam.LAB_LIST, world.ai.signalsam
+			local LAB = world.DEFS[ids.armlab] -- what Players.Facts asks of a building
+			LAB.maxRange, LAB.strikeRange, LAB.metalCost, LAB.energyCost = 0, 0, 500, 1000
+			LIST[1] = { team = 2, defId = ids.armlab, finished = false }
+			LIST[2] = { team = 3, defId = ids.armvp, finished = true }
+			signalsam:FirstLab(2, ids.armlab) -- its yard is there
+			signalsam:FirstLab(4, ids.armvp) -- ordered only
+			signalsam:FirstLab(SgoTeam.TEAM, ids.armvp) -- ours, tried before
+			assert.are.same({ bot = 1, vehicle = 2 }, labstm:knownLabs())
+			assert.is_true(builderstm:tryOpening(commander, "lab"))
+			assert.matches(" bots=1 vehicles=2$", world.labLines[1])
+			signalsam:TeamGone(4)
+			assert.are.same({ bot = 1, vehicle = 1 }, labstm:knownLabs())
+		end)
+
+		it("keeps the team on its front (Settles), and its line says who gets there", function()
+			local settled = 0
+			world.ai.frontsam = {
+				FRONTS = { {}, {} },
+				OfTeam = function()
+					return 2
+				end,
+				Arrives = function(_, front, mtype)
+					return mtype ~= "veh" or front == 1
+				end,
+				TeamReaches = function() end,
+				Settles = function(_, which)
+					settled = which
+				end,
+			}
+			assert.is_true(builderstm:tryOpening(commander, "lab"))
+			assert.are.equal(SgoTeam.TEAM, settled)
+			assert.matches(" front=2 frontreach=armlab:1%.00,armhp:1%.00,armvp:0%.00 bots=0", world.labLines[1])
+		end)
 	end)
 
 	describe("the option lab", function()

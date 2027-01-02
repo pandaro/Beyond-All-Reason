@@ -34,7 +34,9 @@ local spGetGameFrame = Spring.GetGameFrame
 
 local INPUTS = LabsTM.INPUTS --of the options (labs_score.lua)
 
-function LabsTM:initLabs() --for NewLab, at the Init of LabsTM
+function LabsTM:initLabs() --for FirstLab and NewLab, at the Init of LabsTM
+	self.labBegun = false ---@type boolean a lab of ours was there, under way too: the first one is chosen no more
+	self.FIRST = nil ---@type table? the last choice of FirstLab, for its line: defId, RECORDS, COUNT
 	self.newLabId = nil ---@type integer? the other lab of the last choice
 	self.newLabKnown = false ---@type boolean it is chosen since the last ChoiceTurn
 	self.newLabWritten = false ---@type boolean its line is written
@@ -224,11 +226,35 @@ function LabsTM:ChooseLab(side, EXCEPT, fallback, first)
 	return chosen, RECORDS
 end
 
---the first lab of the team, for BuildersTM when the side is known: the one of ChooseLab; where no lab of the land has a
---place and no shipyard reaches a target, the lab of planes, behind the base (PlacementTM:bestCandidate; order 145,
---pandaro), and for the team that starts with it (drawAir), if it has a place for it; the lab of FactionLists if no lab is
---placed. Its line is written always
-function LabsTM:FirstLab(side)
+--the labs of the alliance known now, of anybody, by kind (Players.Facts: bot, vehicle, air...): the ones that are there,
+--under way too (AlliesAM.LAB_LIST), and the first lab ordered by another team of SGO that has none there yet (SignalsAM)
+function LabsTM:knownLabs()
+	local alliesam = self.ai.alliesam
+	local COUNT, HAS = {}, { [self.teamId] = true } ---@type table<string, integer>, table<integer, boolean>
+	local function add(defId)
+		local FACTS = alliesam:factsOf(defId)
+		local kind = FACTS and FACTS.LAB and FACTS.LAB.kind or "none"
+		COUNT[kind] = (COUNT[kind] or 0) + 1
+	end
+	for _, CARD in ipairs(alliesam.LAB_LIST) do
+		HAS[CARD.team] = true
+		add(CARD.defId)
+	end
+	for team, defId in pairs(self.ai.signalsam.FIRST_LABS) do
+		if not HAS[team] then
+			add(defId)
+		end
+	end
+	return COUNT
+end
+
+--the first lab of the team, for BuildersTM. Chosen when the side is known, for who asks before it is there (the builder of
+--the faction, the lab that is missing), and again, ordering, every time that the commander is about to begin it, by the labs
+--of the alliance known then (order 156, pandaro), till one is begun (labBegun). It is the one of ChooseLab; where no lab
+--of the land has a place and no shipyard reaches a target, the lab of planes, behind the base (PlacementTM:bestCandidate;
+--order 145, pandaro), and for the team that starts with it (drawAir), if it has a place for it; the lab of FactionLists if
+--no lab is placed. Its line is written the first time (choice=provisional) and when it is ordered (choice=first, FirstOrdered)
+function LabsTM:FirstLab(side, ordering)
 	local defId, RECORDS = self:ChooseLab(side, nil, true, true)
 	local FACTION = FactionLists[side]
 	local COMMANDER = FACTION and self.ai.armygm.UNITS[FACTION.commander] ---@type table?
@@ -244,8 +270,22 @@ function LabsTM:FirstLab(side)
 	defId = airId or defId
 	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
 	defId = defId or DEFAULT and DEFAULT.defId
-	self:labLine("first", defId, RECORDS)
+	self.FIRST = { defId = defId, RECORDS = RECORDS, COUNT = self:knownLabs() }
+	if not ordering then
+		self:labLine("provisional", defId, RECORDS, self.FIRST)
+	end
 	return defId
+end
+
+--the lab of the last FirstLab is ordered: the others of SGO know it before it is there, and no one calls the team to another
+--front
+function LabsTM:FirstOrdered()
+	local FIRST, frontsam = self.FIRST, self.ai.frontsam ---@type table, table? none in some specs
+	self.ai.signalsam:FirstLab(self.teamId, FIRST.defId)
+	if frontsam and frontsam:OfTeam(self.teamId) then
+		frontsam:Settles(self.teamId)
+	end
+	self:labLine("first", FIRST.defId, FIRST.RECORDS, FIRST)
 end
 
 function LabsTM:airPlaced(COMMANDER) --the unit def ID of the lab of planes of COMMANDER that has a place; nil if none
@@ -380,19 +420,27 @@ end
 
 --"[SGO lab] team=1 frame=0 who=team chose=armlab score=0.62 top=armlab:0.62,armsy:0.00 why=vote:0.80>0.80,reach:1.00>1.00
 --choice=first weight=1.00 out=armsy:place reach=armlab:1.00": the line of the choice (Utility.ChoiceLine), the kinds of
---lab scored the best first, the ones left out with why, the reach of the others
-function LabsTM:labLine(why, defId, RECORDS)
+--lab scored the best first, the ones left out with why, the reach of the others. Of the first lab (FIRST) also "front=2
+--frontreach=armlab:1.00,armvp:0.00 bots=1 vehicles=0": the front of the team (0: one for the map, or none), the part of the
+--army of each lab with a place that gets there, the labs of bots and of vehicles counted (knownLabs)
+function LabsTM:labLine(why, defId, RECORDS, FIRST)
 	if not DebugGM.LINES.lab then
 		return
 	end
-	local CHOSEN, OUT, REACHES = NO_LAB, {}, {}
+	local CHOSEN, OUT, REACHES, GETS = NO_LAB, {}, {}, {}
 	for _, REC in ipairs(RECORDS) do
 		CHOSEN = REC.UNIT.defId == defId and REC or CHOSEN
 		OUT[#OUT + 1] = REC.out and REC.UNIT.name .. ":" .. REC.out or nil
 		REACHES[#REACHES + 1] = not REC.out and string.format("%s:%.2f", REC.UNIT.name, REC.reach) or nil
+		GETS[#GETS + 1] = REC.x and REC.front and string.format("%s:%.2f", REC.UNIT.name, REC.FRONTS[REC.front]) or nil
 	end
 	local more = "choice=%s weight=%.2f out=%s reach=%s"
 	more = string.format(more, why, CHOSEN.weight, table.concat(OUT, ","), table.concat(REACHES, ","))
+	if FIRST then
+		local front, COUNT = RECORDS[1] and RECORDS[1].front or 0, FIRST.COUNT
+		local text = " front=%d frontreach=%s bots=%d vehicles=%d"
+		more = more .. string.format(text, front, table.concat(GETS, ","), COUNT.bot or 0, COUNT.vehicle or 0)
+	end
 	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
 	local chose = UNIT and UNIT.name or "none"
 	local CONSIDERATIONS = CHOSEN == NO_LAB and {} or LAB_CONSIDERATIONS

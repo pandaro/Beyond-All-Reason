@@ -122,6 +122,17 @@ describe("SGO FrontsAM, the front of each team", function()
 			assert.equal("[SGO bb] 0 1 frontmove from=2 to=3 why=seat vote=0.35", world.echoes[#world.echoes])
 		end)
 
+		it("leaves its seat to nobody that has ordered its lab already", function()
+			fronts:TeamReaches(1, { true, true, true })
+			fronts:TeamReaches(2, { true, true, true })
+			fronts:Settles(1)
+			fronts:TeamReaches(3, { true, true })
+			assert.same({ 2, 3, 2 }, fronted()) -- the second by vote
+			fronts:Settles(2)
+			fronts:TeamReaches(3, { true, true, true })
+			assert.same({ 2, 3, 1 }, fronted()) -- what is settled stays: the seat left is the one of the north
+		end)
+
 		it("stays where it is if none of its labs gets anywhere, and so does a player that tells nothing", function()
 			fronts:TeamReaches(3, {})
 			assert.same({ 2, 1, 3 }, fronted())

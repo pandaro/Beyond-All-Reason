@@ -242,6 +242,7 @@ end
 -- what the behaviours of the labs say
 
 function LabsTM:Add(behaviour) --a LabsB, made with its unit
+	self.labBegun = true
 	self.LABS[behaviour.id] = {
 		b = behaviour,
 		id = behaviour.id,
